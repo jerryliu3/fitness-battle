@@ -29,8 +29,11 @@ describe("server-push", () => {
       [
         {
           provider: "strava",
+          externalId: "old",
           sport: "running",
           startedAt: "2026-10-01T10:00:00.000Z", // older than 48h
+          distanceM: 10_000,
+          movingSec: 3_000,
         },
         {
           provider: "garmin",

@@ -1,5 +1,6 @@
 import { activityFromSample } from "../fitness/samples";
-import { sameWorkout, type Activity } from "../compete/ledger";
+import { sameWorkout } from "../compete/ledger";
+import type { Activity } from "../compete/sports";
 import type { CategorySlug, FitnessProviderId } from "../types";
 
 const SPORTS = new Set<CategorySlug>(["running", "cycling", "walking", "strength"]);
