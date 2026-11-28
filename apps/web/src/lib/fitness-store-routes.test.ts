@@ -2,13 +2,31 @@ import { describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({
   upsert: vi.fn(async (_rows: unknown) => ({ error: null })),
   existing: [] as Record<string, unknown>[],
+  boardExisting: [] as Record<string, unknown>[],
 }));
+vi.mock("./server-push", () => ({ notifySyncedActivities: vi.fn(async () => undefined), notifyBattleRankChanges: vi.fn(), snapshotBattleRanks: vi.fn() }));
 vi.mock("./env", () => ({ serverEnv: { supabaseServiceRoleKey: "test-only" } }));
 vi.mock("./supabase/config", () => ({ getSupabaseConfig: () => ({ configured: true, supabaseUrl: "http://localhost:54621" }) }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({
   from: (table: string) => table === "categories" ? { select: async () => ({ data: [{ id: "category", slug: "running" }], error: null }) }
     : table === "activities" ? {
-      select: () => ({ eq: async () => ({ data: mock.existing, error: null }) }),
+      select: (cols?: string) => {
+        const boardQuery =
+          typeof cols === "string" && cols.includes("compete_key");
+        if (boardQuery) {
+          return {
+            eq: () => ({
+              gte: () => ({
+                neq: async () => ({
+                  data: mock.boardExisting ?? [],
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        return { eq: async () => ({ data: mock.existing, error: null }) };
+      },
       upsert: mock.upsert,
     }
     : { select: () => ({ eq: async () => ({ data: [], error: null }) }) },
