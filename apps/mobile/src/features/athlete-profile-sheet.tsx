@@ -2,7 +2,7 @@ import { useFocusStyles } from "../ui/focus";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, TextInput, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
-import { SPORTS, athleteCardModel, athleteCardModelForPeer, formatMemberSince, shellTabFromPath } from "@fitness-battle/shared";
+import { SPORTS, athleteCardModel, athleteCardModelForPeer, formatMemberSince, shellTabFromPath, type AthleteCardModel } from "@fitness-battle/shared";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useAuth } from "../lib/auth";
 import { requestApi } from "../lib/api";
@@ -52,6 +52,7 @@ export function AthleteProfileSheet({ athlete, onClose }: { athlete: AthleteProf
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [remoteCard, setRemoteCard] = useState<AthleteCardModel | null>(null);
   const [openOwnPage, setOpenOwnPage] = useState(false);
   const [pendingFullProfile, setPendingFullProfile] = useState<Record<string, string> | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -64,6 +65,7 @@ export function AthleteProfileSheet({ athlete, onClose }: { athlete: AthleteProf
   useEffect(() => {
     let cancelled = false;
     setProfile(null);
+    setRemoteCard(null);
     setConfirmBlock(false);
     setReporting(false);
     setMessage("");
@@ -71,25 +73,36 @@ export function AthleteProfileSheet({ athlete, onClose }: { athlete: AthleteProf
     setBusy(false);
     if (athlete && !athlete.you && user && !offlineMode && isAccountId(athlete.id)) {
       setProfileLoading(true);
-      void (async () => {
-        try {
-          const { data } = await supabase
-            .from("profiles")
-            .select("city, country_code, created_at, lifetime_overtakes, primary_sport")
-            .eq("id", athlete.id)
-            .maybeSingle();
-          if (!cancelled && data) setProfile(data as PublicProfile);
-        } finally {
+      void Promise.all([
+        supabase
+          .from("profiles")
+          .select("city, country_code, created_at, lifetime_overtakes, primary_sport")
+          .eq("id", athlete.id)
+          .maybeSingle(),
+        accessToken
+          ? requestApi<{ card?: AthleteCardModel }>(
+              mobileEnv.apiUrl,
+              accessToken,
+              `/api/athletes/${encodeURIComponent(athlete.id)}/profile`,
+              { cacheMs: 30_000 },
+            ).catch(() => null)
+          : Promise.resolve(null),
+      ])
+        .then(([{ data }, payload]) => {
+          if (cancelled) return;
+          if (data) setProfile(data as PublicProfile);
+          if (payload?.card) setRemoteCard(payload.card);
+        })
+        .finally(() => {
           if (!cancelled) setProfileLoading(false);
-        }
-      })();
+        });
     } else {
       setProfileLoading(false);
     }
     return () => {
       cancelled = true;
     };
-  }, [athlete?.id, athlete?.you, user?.id, offlineMode]);
+  }, [accessToken, athlete?.id, athlete?.you, user?.id, offlineMode]);
   async function submitReport() {
     if (!athlete || busy || message.trim().length < 10) return;
     const targetKey = key;
@@ -142,6 +155,7 @@ export function AthleteProfileSheet({ athlete, onClose }: { athlete: AthleteProf
     if (athlete.you && state?.ratings?.length) {
       return { ...athleteCardModel(state), memberSince };
     }
+    if (remoteCard) return remoteCard;
     return athleteCardModelForPeer({
       name: athlete.name,
       avatarUrl: athlete.avatarUrl,
@@ -152,13 +166,14 @@ export function AthleteProfileSheet({ athlete, onClose }: { athlete: AthleteProf
       memberSince,
       sport: sportName,
     });
-  }, [athlete, city, countryCode, memberSince, own?.lifetimeOvertakes, profile?.lifetime_overtakes, sportName, state]);
+  }, [athlete, city, countryCode, memberSince, own?.lifetimeOvertakes, profile?.lifetime_overtakes, remoteCard, sportName, state]);
+  const resolvedScore = remoteCard?.score ?? athlete?.score ?? null;
   const fullProfileParams = athlete
     ? {
         id: athlete.id,
         name: athlete.name,
         ...(athlete.avatarUrl ? { avatarUrl: athlete.avatarUrl } : {}),
-        ...(athlete.score != null ? { score: String(athlete.score) } : {}),
+        ...(resolvedScore != null ? { score: String(resolvedScore) } : {}),
         ...(athlete.contextLabel ? { contextLabel: athlete.contextLabel } : {}),
         ...(athlete.contextValue ? { contextValue: athlete.contextValue } : {}),
         ...(athlete.contextDetail ? { contextDetail: athlete.contextDetail } : {}),

@@ -55,7 +55,7 @@ import {
   startCloudTrackerConnect,
 } from "../src/lib/tracker-connect";
 import { SHELL_RADIUS } from "../src/theme";
-import { FocusButton, FocusSheet, FocusSidePanel } from "../src/ui/focus";
+import { FocusButton, FocusSheet } from "../src/ui/focus";
 import { AthleteCrest } from "../src/features/athlete-crest";
 import { AthleteProfileEditor } from "../src/features/athlete-edit-panel";
 import { RankSymbol } from "../src/ui/rank-symbol";
@@ -116,7 +116,6 @@ const styles=useThemedStyles(stylesThemes);
   const [authBusy, setAuthBusy] = useState(false);
   const [authNote, setAuthNote] = useState<string | null>(null);
   const [confirmFreeze, setConfirmFreeze] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(params.edit === "1");
   const [cardDragging, setCardDragging] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const panel = inlineConnections ? "connections" : params.panel ?? null;
@@ -127,7 +126,7 @@ const styles=useThemedStyles(stylesThemes);
     } else if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace({ pathname: "/athlete", params: { edit: "1" } });
+      router.replace("/settings");
     }
   }
   const appliedTracker = useRef<string | null>(null);
@@ -142,8 +141,11 @@ const styles=useThemedStyles(stylesThemes);
   }
 
   useEffect(() => {
-    if (params.edit === "1") setSettingsOpen(true);
-  }, [params.edit]);
+    if (params.edit === "1") {
+      router.setParams({ edit: undefined });
+      router.push("/settings");
+    }
+  }, [params.edit, router]);
 
   useEffect(() => {
     setNote(null);
@@ -212,16 +214,15 @@ const styles=useThemedStyles(stylesThemes);
     } else if (router.canGoBack()) {
       router.back();
     } else if (panel) {
-      router.replace({ pathname: "/athlete", params: { edit: "1" } });
+      router.replace("/settings");
     } else {
       router.replace("/today");
     }
   };
   const pageHeader = (
     <ScreenHeader
-      localBack
-      hidden={!panel && settingsOpen}
-      nativeBar={!panel && !fromOnboarding}
+      localBack={!panel || fromOnboarding}
+      nativeBar={!fromOnboarding}
       title={panel ? titles[panel] : fromOnboarding ? "Sign in" : "Athlete"}
       onBack={exitAthletePanel}
     />
@@ -771,7 +772,7 @@ const styles=useThemedStyles(stylesThemes);
           key={user.id}
           model={cardModel}
           bundled
-          active={!settingsOpen}
+          active
           onInteractionChange={setCardDragging}
         />
 
@@ -835,7 +836,7 @@ const styles=useThemedStyles(stylesThemes);
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Settings"
-            onPress={() => setSettingsOpen(true)}
+            onPress={() => router.push("/settings")}
             style={({ pressed }) => [
               f.button,
               f.secondary,
@@ -934,56 +935,6 @@ const styles=useThemedStyles(stylesThemes);
     </ScrollView>
     </SafeAreaView>
 
-    <FocusSidePanel
-      open={settingsOpen}
-      title="Settings"
-      headerDivider={false}
-      onClose={() => {
-        setSettingsOpen(false);
-        if (params.edit) {
-          router.setParams({ edit: undefined });
-        }
-      }}
-    >
-      <View style={{ gap: 8 }}>
-        <SettingsRow
-          title="Data Sync"
-          detail="Trackers & history"
-          onPress={() => {
-            setPanel("connections");
-          }}
-        />
-        <SettingsRow
-          title="Preferences"
-          detail="Units & sports"
-          onPress={() => {
-            setPanel("preferences");
-          }}
-        />
-        <SettingsRow
-          title="Notifications"
-          detail="Your updates, your choice"
-          onPress={() => {
-            router.push({ pathname: "/notifications", params: { returnTo: "edit" } });
-          }}
-        />
-        <SettingsRow
-          title="How scoring works"
-          detail="Levels & eligibility"
-          onPress={() => {
-            setPanel("scoring");
-          }}
-        />
-
-        <SettingsRow
-          title="Account"
-          detail="Reset password, sign out & delete account"
-          onPress={() => {
-            setPanel("account");
-          }}
-        />
-      </View>
-    </FocusSidePanel>
     {note ? <Toast message={note} onDismiss={() => setNote(null)} /> : null}
     </View>
   );

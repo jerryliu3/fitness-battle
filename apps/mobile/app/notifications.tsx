@@ -3,7 +3,6 @@ import { useFocusStyles } from "../src/ui/focus";
 import { createThemedStyles, useThemedStyles, legacyColors, useThemeColors } from "../src/theme";
 import { AppText, SectionHeader, textStyle } from "../src/ui/section";
 import { ScreenHeader } from "../src/ui/screen-header";
-import { IconButton } from "../src/ui/icon-button";
 import {
   isSupabaseConfigured,
   NOTIFICATION_CATEGORIES,
@@ -207,19 +206,19 @@ const styles=useThemedStyles(stylesThemes);
     }
   }
 
+  const goBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/settings");
+    }
+  };
+
   if (!prefs) {
     return (
       <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+        <ScreenHeader title="Notifications" onBack={goBack} />
         <View style={f.content}>
-          <IconButton icon="back" label="Return to previous screen"
-            onPress={() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.replace({ pathname: "/athlete", params: { edit: "1" } });
-              }
-            }}
-          />
           <Text style={styles.copy}>
             {note ?? "Loading notification settings…"}
           </Text>
@@ -234,17 +233,9 @@ const styles=useThemedStyles(stylesThemes);
     );
   }
 
-  const goBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace({ pathname: "/athlete", params: { edit: "1" } });
-    }
-  };
-
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
-      <ScreenHeader nativeBar={false} title="Notifications" onBack={goBack} />
+      <ScreenHeader title="Notifications" onBack={goBack} />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.card}>
           <View style={[styles.row, styles.rowFirst]}>
@@ -312,7 +303,7 @@ const styles=useThemedStyles(stylesThemes);
 
 const stylesThemes = createThemedStyles(themeColors=>{const colors=legacyColors(themeColors);return {
   safe: { flex: 1, backgroundColor: colors.paper },
-  scroll: { paddingHorizontal: 20, paddingBottom: 20, gap: 12 },
+  scroll: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20, gap: 12 },
   back: {
     ...textStyle("body"),
     color: colors.muted,

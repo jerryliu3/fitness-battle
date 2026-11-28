@@ -11,7 +11,7 @@ import { useCompetitionCourse } from "./use-competition-course";
 import { GeographicCourse } from "./geographic-course";
 import { useCompeteStore } from "../lib/compete-store";
 import { type GestureResponderEvent, Image, Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { competeEventCarouselPageIndex, formatActivityAge, competitionCourseWindow, coursePreviewLanes, initialsFromName, type ArenaSceneLane, buildArenaModel, competitionQueue, competitionTrack, competeNow, isGeographicCompete, isMetricCompete, ordinalPlace, SPORTS, type CompeteState, type SportId } from "@fitness-battle/shared";
+import { competeEventCarouselPageIndex, formatActivityAge, competitionCourseWindow, coursePreviewLanes, initialsFromName, isGeographicCourseMapUnit, type ArenaSceneLane, buildArenaModel, competitionQueue, competitionTrack, competeNow, isGeographicCompete, isMetricCompete, ordinalPlace, SPORTS, type CompeteState, type SportId } from "@fitness-battle/shared";
 import { AppText, textStyle } from "../ui/section";
 import { useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
@@ -198,7 +198,7 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, onSe
   const [timedOut, setTimedOut] = useState(false);
   const cached = snapshotCache.get(cacheKey);
   const uri = cached ?? (shown?.key === cacheKey ? shown.uri : "");
-  const canMapCapture = nativeCourseMapAvailable && Boolean(mobileEnv.mapboxAccessToken) && !offlineMode && !courseError && lanes.length > 0 && (unit === "mi" || unit === "km");
+  const canMapCapture = nativeCourseMapAvailable && Boolean(mobileEnv.mapboxAccessToken) && !offlineMode && !courseError && lanes.length > 0 && isGeographicCourseMapUnit(unit);
   const capturing = !uri && canMapCapture && Boolean(course);
   const ready = Boolean(uri) || !canMapCapture || timedOut;
   useCoursePreviewReady(ready);

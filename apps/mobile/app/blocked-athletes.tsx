@@ -24,8 +24,14 @@ const f=useFocusStyles();
     finally { setBusy(""); }
   }
   return <SafeAreaView style={f.safe} edges={["top", "bottom"]}>
+    <ScreenHeader
+      title="Blocked athletes"
+      onBack={() => {
+        if (router.canGoBack()) router.back();
+        else router.replace({ pathname: "/athlete-settings", params: { panel: "account" } });
+      }}
+    />
     <ScrollView contentContainerStyle={f.content}><SectionStack divided={false}>
-      <ScreenHeader title="Blocked athletes" onBack={() => router.back()} />
       <AppText role="body" secondary>Blocked athletes are hidden from your view. Your standings and existing fields stay the same.</AppText>
       {error ? <><AppText role="body" secondary>{error}</AppText><FocusButton label="Retry" secondary onPress={() => void reload()} /></> : !ready ? <AppText role="body" secondary>Loading…</AppText> : blocks.length === 0 ? <AppText role="body" secondary>You haven't blocked anyone.</AppText> : blocks.map(item => <View key={item.id} style={f.row}>
         <AppText role="label" style={f.grow}>{item.name}</AppText>

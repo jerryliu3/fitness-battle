@@ -66,7 +66,7 @@ const s=useThemedStyles(sThemes);
             <EffortRail compact />
           </View>
           {streak && <View accessibilityLabel={`${streak.count} week activity streak${streak.active ? "" : ", inactive this week"}`} style={s.streak}>
-            <View style={{ opacity: streak.active ? 1 : .4 }}><AppIcon name={streak.active ? "flameFilled" : "flame"} size={22} color={streakGold} /></View>
+            <View style={{ opacity: streak.active ? 1 : .4 }}><AppIcon name={streak.active ? "flameFilled" : "flame"} size={22} color={c.podiumGold} /></View>
             <Text style={s.debugBtnText}>{streak.count}</Text>
           </View>}
         </View>

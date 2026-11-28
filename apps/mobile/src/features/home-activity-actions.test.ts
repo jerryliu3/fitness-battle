@@ -26,7 +26,7 @@ vi.mock("../ui/anchored-menu", async () => {
    const [open, setOpen] = useState(false);
    return { open, toggle: () => setOpen((v) => !v), close: () => setOpen(false), anchorRef: { current: null }, menuLayout: null };
   },
-  AnchoredMenu: ({ open, onDismiss, children }: any) => open ? createElement("AnchoredMenu", { onDismiss }, children) : null,
+  AnchoredMenu: ({ open, onDismiss, variant, dimBackdrop, children }: any) => open ? createElement("AnchoredMenu", { onDismiss, variant, dimBackdrop }, children) : null,
   AnchoredMenuItem: ({ label, onPress }: any) => createElement("MenuItem", { label, onPress }),
  };
 });
@@ -53,6 +53,8 @@ describe("native Home actions", () => {
  it("shows validation errors inside the open sheet, then saves picker values", async () => {
   await act(async () => button("Add activity").props.onPress());
   const menu = renderer.root.findByType("AnchoredMenu" as any);
+  expect(menu.props.variant).toBe("glass");
+  expect(menu.props.dimBackdrop).toBe(false);
   const onDismiss = menu.props.onDismiss;
   const runningItem = renderer.root.findAllByType("MenuItem" as any).find((node) => node.props.label === "Running")!;
   await act(async () => runningItem.props.onPress());

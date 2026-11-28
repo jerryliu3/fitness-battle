@@ -62,6 +62,32 @@ it("loads public identity and shows the selected standings context", async () =>
   expect(JSON.stringify(renderer.toJSON())).toContain("View full profile");
   expect(JSON.stringify(renderer.toJSON())).not.toContain("Athlete details");
 });
+
+it("hydrates effort score and highlights from the remote profile endpoint when peer score is null", async () => {
+  mocks.request.mockResolvedValueOnce({
+    card: {
+      name: "Peer",
+      city: "Toronto",
+      location: "Toronto",
+      countryCode: "CA",
+      initials: "PE",
+      avatarUrl: null,
+      sport: "Running",
+      score: 1142,
+      rank: "Gold",
+      records: [{ id: "stat:sessions", kind: "stat", label: "Sessions", value: "18", date: "" }],
+      overtakes: 5,
+      rounds: 4,
+      streak: 3,
+      streakActive: true,
+    },
+  });
+  await act(async () => { renderer = create(createElement(AthleteProfileSheet, { athlete: { id, name: "Peer", score: null }, onClose: mocks.close })); });
+  expect(mocks.request).toHaveBeenCalledWith("https://example.test", "token", `/api/athletes/${id}/profile`, { cacheMs: 30_000 });
+  const crest = renderer.root.findByType("AthleteCrest" as never).props.model;
+  expect(crest.score).toBe(1142);
+  expect(crest.records).toHaveLength(1);
+});
 it("shows own details and navigates only after the sheet closes", async () => {
   await act(async () => { renderer = create(createElement(AthleteProfileSheet, { athlete: { id: "you", name: "Me", you: true }, onClose: mocks.close })); });
   expect(mocks.lookup).not.toHaveBeenCalled();

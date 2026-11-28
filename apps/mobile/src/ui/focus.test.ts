@@ -52,7 +52,7 @@ vi.mock("react-native-safe-area-context", () => ({
 vi.mock("./icon-button", () => ({ IconButton: "IconButton" }));
 vi.mock("./use-reduced-motion", () => ({ useReducedMotion: () => false }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
-import { FocusButton, FocusSegments, FocusSheet, FocusSidePanel } from "./focus";
+import { FocusButton, FocusSegments, FocusSheet } from "./focus";
 let renderer: ReactTestRenderer;
 afterEach(async () => {
   if (renderer) await act(async () => renderer.unmount());
@@ -157,20 +157,6 @@ it("springs a short drag back, but dismisses a deliberate downward flick", async
   await act(async () => surface.props.onPanResponderRelease({}, { dy: 30, vy: 1 }));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
-
-it("dismisses side panels from their header or leading edge without stealing chart swipes", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const onClose = vi.fn();
-  await act(async () => { renderer = create(createElement(FocusSidePanel, { open: true, title: "Preferences", onClose })); });
-  const surface = renderer.root.findAllByType("AnimatedView" as never).find(node => node.props.onPanResponderRelease)!;
-  const gesture = { dx: 120, dy: 0, vx: .2, numberActiveTouches: 1, x0: 10, y0: 400 };
-  expect(surface.props.onMoveShouldSetPanResponderCapture({}, gesture)).toBe(true);
-  expect(surface.props.onMoveShouldSetPanResponderCapture({}, { ...gesture, x0: 150 })).toBe(false);
-  expect(surface.props.onMoveShouldSetPanResponderCapture({}, { ...gesture, x0: 150, y0: 60 })).toBe(true);
-  await act(async () => surface.props.onPanResponderRelease({}, gesture));
-  expect(onClose).toHaveBeenCalledTimes(1);
-});
-
 
 it("keeps full-screen map drags inside the map and permits header dismissal", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
