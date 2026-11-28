@@ -1,12 +1,41 @@
-import { createElement } from "react";
+import { createElement, useRef } from "react";
 import { act, create } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
 vi.mock("../theme", () => ({ useThemeColors: () => ({}) }));
 vi.mock("./use-reduced-motion", () => ({ useReducedMotion: () => true }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) }));
-vi.mock("react-native", () => ({ View: "View", ScrollView: "ScrollView", useWindowDimensions: () => ({ height: 200 }),
-  PanResponder: { create: () => ({ panHandlers: {} }) },
-  Animated: { View: "Sheet", Value: class { constructor(public value: number) {} setValue(value: number) { this.value = value; } stopAnimation() {} }, timing: (value: { setValue(n: number): void }, config: { toValue: number }) => ({ start: () => value.setValue(config.toValue) }) },
+vi.mock("react-native", () => ({ View: "View", useWindowDimensions: () => ({ height: 200 }) }));
+vi.mock("react-native-gesture-handler", () => {
+  const makeGesture = () => {
+    const gesture: Record<string, unknown> = {};
+    for (const method of ["enabled", "maxPointers", "activeOffsetY", "failOffsetX", "maxDistance"]) {
+      gesture[method] = () => gesture;
+    }
+    for (const method of ["onStart", "onUpdate", "onEnd"]) {
+      gesture[method] = (callback: unknown) => { gesture[method] = callback; return gesture; };
+    }
+    return gesture;
+  };
+  return { GestureDetector: "GestureDetector", GestureHandlerRootView: "GestureRoot",
+    Gesture: { Pan: makeGesture, Tap: makeGesture, Race: (...gestures: unknown[]) => gestures } };
+});
+const animation = vi.hoisted(() => ({
+  frame: null as number | null,
+  destination: 0,
+}));
+vi.mock("react-native-reanimated", () => ({
+  default: { View: "Sheet", ScrollView: "ScrollView" },
+  useSharedValue: (value: unknown) => useRef({ value }).current,
+  useAnimatedStyle: (style: () => Record<string, unknown>) => new Proxy({}, { get: (_, key) => style()[key as string] }),
+  cancelAnimation: vi.fn(),
+  withTiming: (value: number) => {
+    animation.destination = value;
+    return animation.frame ?? value;
+  },
+}));
+vi.mock("react-native-worklets", () => ({
+  scheduleOnUI: (fn: Function, ...args: unknown[]) => fn(...args),
+  scheduleOnRN: (fn: Function, ...args: unknown[]) => fn(...args),
 }));
 import { CompeteSheet } from "./compete-sheet";
 it("keeps stops ordered and body heights nonnegative on short screens", async () => {
@@ -15,15 +44,15 @@ it("keeps stops ordered and body heights nonnegative on short screens", async ()
   await act(async () => { tree = create(createElement(CompeteSheet, { active: true, expandRequest: 0, overview: "Timeline", children: "Standings" })); });
   try {
     const sheet = () => tree.root.findByType("Sheet" as never);
-    const before = sheet().props.style.transform[0].translateY.value;
+    const before = sheet().props.style[1].transform[0].translateY;
     await act(async () => tree.root.findByProps({ accessibilityRole: "adjustable" }).props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
-    expect(sheet().props.style.transform[0].translateY.value).toBeLessThanOrEqual(before);
+    expect(sheet().props.style[1].transform[0].translateY).toBeLessThanOrEqual(before);
     const overview = tree.root.findAllByType("View" as never).find(node => node.props.onLayout)!;
     await act(async () => overview.props.onLayout({ nativeEvent: { layout: { height: 20 } } }));
-    expect(tree.root.findByType("ScrollView" as never).props.style.height).toBeGreaterThan(0);
+    expect(tree.root.findByType("ScrollView" as never).props.style[1].height).toBeGreaterThan(0);
     await act(async () => overview.props.onLayout({ nativeEvent: { layout: { height: 1000 } } }));
-    expect(tree.root.findByType("ScrollView" as never).props.style.height).toBeGreaterThan(0);
-    expect(sheet().props.style.transform[0].translateY.value).toBe(0);
+    expect(tree.root.findByType("ScrollView" as never).props.style[1].height).toBeGreaterThan(0);
+    expect(sheet().props.style[1].transform[0].translateY).toBe(0);
   } finally { await act(async () => tree.unmount()); vi.unstubAllGlobals(); }
 });
 
@@ -38,4 +67,41 @@ it("publishes only the collapsed height when the sheet expands", async () => {
     await act(async () => tree.root.findByProps({ accessibilityRole: "adjustable" }).props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
     expect(tree.root.findByType("Height" as never).props.value).toBe(154);
   } finally { if (tree) await act(async () => tree.unmount()); vi.unstubAllGlobals(); }
+});
+
+
+it("starts an interrupted drag at the live position and ignores layout retargets until release", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let tree!: ReturnType<typeof create>;
+  try {
+    await act(async () => {
+      tree = create(createElement(CompeteSheet, { active: true, expandRequest: 0, overview: "Timeline", children: "Standings" }));
+    });
+    const offset = () => tree.root.findByType("Sheet" as never).props.style[1].transform[0].translateY;
+    const [pan, tap] = tree.root.findAllByType("GestureDetector" as never)[0].props.gesture;
+    animation.frame = 4; // Freeze the expanding snap partway to its destination (0).
+    await act(async () => tap.onEnd({}, true));
+    expect(offset()).toBe(4);
+
+    await act(async () => {
+      pan.onStart({ absoluteY: 180 });
+      pan.onUpdate({ absoluteY: 180 });
+    });
+    expect(offset()).toBe(4);
+
+    const overview = tree.root.findAllByType("View" as never).find(node => node.props.onLayout)!;
+    await act(async () => overview.props.onLayout({ nativeEvent: { layout: { height: 20 } } }));
+    expect(offset()).toBe(4);
+    await act(async () => pan.onUpdate({ absoluteY: 181 }));
+    expect(offset()).toBe(5);
+
+    animation.frame = null;
+    await act(async () => pan.onEnd({ velocityY: 750 }, true));
+    expect(animation.destination).toBe(62);
+    expect(offset()).toBe(62);
+  } finally {
+    animation.frame = null;
+    if (tree) await act(async () => tree.unmount());
+    vi.unstubAllGlobals();
+  }
 });
