@@ -1,6 +1,9 @@
 import { useCompetitionSheetHeight } from "./competition-sheet-height";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, PanResponder, ScrollView, View, useWindowDimensions } from "react-native";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { View, useWindowDimensions } from "react-native";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useThemeColors } from "../theme";
 import { useReducedMotion } from "./use-reduced-motion";
@@ -23,54 +26,89 @@ export function CompeteSheet({ children, expandRequest, active, overview, scroll
   const { setMinimum } = useCompetitionSheetHeight();
   useEffect(() => { if (active) setMinimum(minimum); }, [active, minimum, setMinimum]);
   const middle = Math.max(minimum, maximum * .42);
-  const stops = [minimum, middle, maximum];
   const bodyHeight = Math.max(120, maximum - headingHeight - 44);
   const scrollPaddingBottom = safeBottom + 48;
-  const viewportHeight = (snapIndex: number) =>
-    Math.max(80, stops[snapIndex] - headingHeight - 44);
-  const [index, setIndex] = useState(0);
-  const indexRef = useRef(0);
-  const offset = useRef(new Animated.Value(maximum - stops[0])).current;
-  const origin = useRef(0);
-  const reduced = useReducedMotion();
-  const snap = (next: number) => {
-    indexRef.current = next;
-    setIndex(next);
-    Animated.timing(offset, { toValue: maximum - stops[next], duration: reduced ? 0 : 280, useNativeDriver: true }).start();
-  };
-  const snapRef = useRef(snap);
-  snapRef.current = snap;
-  useEffect(() => {
-    offset.stopAnimation();
-    offset.setValue(maximum - [minimum, middle, maximum][indexRef.current]);
-  }, [maximum, offset, minimum, middle]);
-  useEffect(() => { if (active) snapRef.current(defaultIndex); }, [active, defaultIndex]);
-  useEffect(() => { if (expandRequest) snapRef.current(2); }, [expandRequest]);
-  useEffect(() => () => offset.stopAnimation(), [offset]);
-  const createSheetPan = (tapToggle: boolean) => PanResponder.create({
-    onStartShouldSetPanResponder: () => tapToggle,
-    onMoveShouldSetPanResponder: tapToggle
-      ? undefined
-      : (_, gesture) => Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-    onPanResponderGrant: () => offset.stopAnimation(value => { origin.current = value; }),
-    onPanResponderMove: (_, gesture) => {
-      const value = Math.max(0, Math.min(maximum - minimum, origin.current + gesture.dy));
-      offset.setValue(value);
-    },
-    onPanResponderRelease: (_, gesture) => {
-      if (tapToggle && Math.abs(gesture.dy) < 5) { snapRef.current(indexRef.current === 2 ? 1 : 2); return; }
-      const visible = maximum - origin.current - gesture.dy - gesture.vy * 100;
-      const points = [minimum, middle, maximum];
-      snapRef.current(points.reduce((best, value, next) => Math.abs(value - visible) < Math.abs(points[best] - visible) ? next : best, 0));
-    },
-    onPanResponderTerminate: () => snapRef.current(indexRef.current),
-  });
-  const pan = useMemo(() => createSheetPan(true), [maximum, offset, minimum, middle]);
-  const overviewPan = useMemo(() => createSheetPan(false), [maximum, offset, minimum, middle]);
-  return <Animated.View pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active} style={{ position: "absolute", left: 0, right: 0, bottom: bottomInset, height: maximum, zIndex: flipping ? 100 : 30, transform: [{ translateY: offset }], backgroundColor: c.card, borderTopWidth: 1, borderColor: c.line, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: flipping ? "visible" : "hidden" }}>
+  const [index, setIndex] = useState<number>(defaultIndex);
+  const initialStops = [maximum - minimum, maximum - middle, 0];
+  const stops = useSharedValue(initialStops);
+  const target = useSharedValue<number>(defaultIndex);
+  const offset = useSharedValue(initialStops[defaultIndex]);
+  const drag = useSharedValue<{ origin: number; y: number; limit: number; threshold: number } | null>(null);
+  const deferredSnap = useSharedValue(false);
+  const duration = useReducedMotion() ? 0 : 280;
 
-    {(!hasDock || index !== 0) && <View {...pan.panHandlers} accessible accessibilityRole="adjustable" accessibilityLabel="Competition sheet height" accessibilityValue={{ text: ["Minimized", "Partially expanded", "Fully expanded"][index] }} accessibilityActions={[{ name: "increment", label: "Expand" }, { name: "decrement", label: "Minimize" }]} onAccessibilityAction={event => snap(Math.max(0, Math.min(2, index + (event.nativeEvent.actionName === "increment" ? 1 : -1))))} style={{ height: 44, alignItems: "center", justifyContent: "center" }}><View style={{ width: 40, height: 4, borderRadius: 4, backgroundColor: c.muted }} /></View>}
-    {overview && <View {...overviewPan.panHandlers} onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>{overview}</View>}
-    <ScrollView removeClippedSubviews={false} style={{ height: viewportHeight(index), overflow: flipping ? "visible" : "hidden", zIndex: flipping ? 1 : 0 }} nestedScrollEnabled scrollEnabled={scrollable && !flipping && index > 0} contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: scrollPaddingBottom, minHeight: bodyHeight }}><FlipLayer.Provider value={setFlipping}>{children}</FlipLayer.Provider></ScrollView>
+  const snap = (next: number, duration: number) => {
+    "worklet";
+    target.value = next;
+    if (drag.value) {
+      deferredSnap.value = true;
+      return;
+    }
+    offset.value = withTiming(stops.value[next], { duration });
+    scheduleOnRN(setIndex, next);
+  };
+  // Refresh the stops without stealing the position from an in-progress drag.
+  useEffect(() => {
+    scheduleOnUI((collapsed, partial) => {
+      "worklet";
+      if (stops.value[0] === collapsed && stops.value[1] === partial) return;
+      stops.value = [collapsed, partial, 0];
+      if (!drag.value) offset.value = withTiming(stops.value[target.value], { duration });
+    }, maximum - minimum, maximum - middle);
+  }, [maximum, minimum, middle, stops, drag, offset, target, duration]);
+  useEffect(() => { if (active) scheduleOnUI(snap, defaultIndex, duration); }, [active, defaultIndex]);
+  useEffect(() => { if (expandRequest) scheduleOnUI(snap, 2, duration); }, [expandRequest]);
+
+  const createSheetPan = (threshold: number) => Gesture.Pan()
+    .enabled(active)
+    .maxPointers(1)
+    .activeOffsetY([-threshold, threshold])
+    .failOffsetX([-threshold, threshold])
+    .onStart(event => {
+      "worklet";
+      // The snap and drag share a UI-thread value. Taking over never writes a
+      // fallback position, and absoluteY stays stable as the handle moves.
+      if (drag.value) return;
+      cancelAnimation(offset);
+      const origin = offset.value;
+      drag.value = { origin, y: event.absoluteY, limit: Math.max(origin, stops.value[0]), threshold };
+    })
+    .onUpdate(event => {
+      "worklet";
+      const start = drag.value;
+      if (start?.threshold === threshold) offset.value = Math.max(0, Math.min(start.limit, start.origin + event.absoluteY - start.y));
+    })
+    .onEnd((event, success) => {
+      "worklet";
+      if (drag.value?.threshold !== threshold) return;
+      drag.value = null;
+      const projected = offset.value + event.velocityY * .1;
+      const points = stops.value;
+      const next = success && !deferredSnap.value
+        ? points.reduce((best, value, i) => Math.abs(value - projected) < Math.abs(points[best] - projected) ? i : best, 0)
+        : target.value;
+      deferredSnap.value = false;
+      snap(next, duration);
+    });
+  const grip = Gesture.Race(
+    createSheetPan(5),
+    Gesture.Tap().enabled(active).maxDistance(5).onEnd((_, success) => {
+      "worklet";
+      if (success) snap(target.value === 2 ? 1 : 2, duration);
+    }),
+  );
+  const overviewPan = createSheetPan(8);
+  const position = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
+  const viewport = useAnimatedStyle(() => ({ height: Math.max(80, maximum - offset.value - headingHeight - 44) }));
+  return <Animated.View pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active} style={[{ position: "absolute", left: 0, right: 0, bottom: bottomInset, height: maximum, zIndex: flipping ? 100 : 30, backgroundColor: c.card, borderTopWidth: 1, borderColor: c.line, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: flipping ? "visible" : "hidden" }, position]}>
+    {/* A local root also supports callers rendered inside Android modals. */}
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      {(!hasDock || index !== 0) && <GestureDetector gesture={grip}><View accessible accessibilityRole="adjustable" accessibilityLabel="Competition sheet height" accessibilityValue={{ text: ["Minimized", "Partially expanded", "Fully expanded"][index] }} accessibilityActions={[{ name: "increment", label: "Expand" }, { name: "decrement", label: "Minimize" }]} onAccessibilityAction={event => scheduleOnUI((step) => {
+        "worklet";
+        snap(Math.max(0, Math.min(2, target.value + step)), duration);
+      }, event.nativeEvent.actionName === "increment" ? 1 : -1)} style={{ height: 44, alignItems: "center", justifyContent: "center" }}><View style={{ width: 40, height: 4, borderRadius: 4, backgroundColor: c.muted }} /></View></GestureDetector>}
+      {overview && <GestureDetector gesture={overviewPan}><View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>{overview}</View></GestureDetector>}
+      <Animated.ScrollView removeClippedSubviews={false} style={[{ overflow: flipping ? "visible" : "hidden", zIndex: flipping ? 1 : 0 }, viewport]} nestedScrollEnabled scrollEnabled={scrollable && !flipping && index > 0} contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: scrollPaddingBottom, minHeight: bodyHeight }}><FlipLayer.Provider value={setFlipping}>{children}</FlipLayer.Provider></Animated.ScrollView>
+    </GestureHandlerRootView>
   </Animated.View>;
 }
