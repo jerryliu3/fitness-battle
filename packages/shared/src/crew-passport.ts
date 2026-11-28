@@ -191,3 +191,54 @@ export function crewSettingsTargetConfig(sport: CrewSportOption, format: CrewFor
         : "Default shared distance (km)";
   return { effectiveFormat, spec, label };
 }
+
+export interface EditableCrewInput {
+  id: string;
+  name: string;
+  sport: string;
+  format: string;
+  target_sessions: number;
+  journey_km: number;
+  target_hours?: number;
+}
+
+export interface CrewSettingsDraft {
+  name: string;
+  sport: CrewSportOption;
+  format: CrewFormatOption;
+  target: number;
+}
+
+/** Whether the crew settings sheet has a valid change ready to save. */
+export function canSaveCrewSettings(
+  crew: Omit<EditableCrewInput, "id">,
+  draft: CrewSettingsDraft,
+): boolean {
+  const trimmedName = draft.name.trim();
+  if (!trimmedName) return false;
+  const initial = resolveEditableCrewSettings(crew);
+  const { effectiveFormat } = crewSettingsTargetConfig(draft.sport, draft.format);
+  return (
+    trimmedName !== crew.name.trim() ||
+    draft.sport !== initial.sport ||
+    effectiveFormat !== initial.format ||
+    draft.target !== initial.target
+  );
+}
+
+/** Build the PATCH payload for updating crew settings from a draft. */
+export function buildCrewSettingsPatch(
+  crew: EditableCrewInput,
+  draft: CrewSettingsDraft,
+) {
+  const { effectiveFormat } = crewSettingsTargetConfig(draft.sport, draft.format);
+  return {
+    crewId: crew.id,
+    name: draft.name.trim(),
+    sport: draft.sport,
+    format: effectiveFormat,
+    targetHours: effectiveFormat === "duration" ? draft.target : (crew.target_hours ?? 10),
+    targetSessions: effectiveFormat === "personal_target" ? Math.round(draft.target) : crew.target_sessions,
+    journeyKm: effectiveFormat === "cooperative" ? draft.target : crew.journey_km,
+  };
+}

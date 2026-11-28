@@ -168,6 +168,7 @@ export async function PATCH(request: Request) {
   const supabase = await createRequestClient(request);
   const body = (await request.json().catch(() => ({}))) as {
     crewId?: string;
+    name?: string;
     sport?: string;
     format?: string;
     targetSessions?: number;
@@ -176,6 +177,11 @@ export async function PATCH(request: Request) {
   };
   if (!body.crewId) {
     return NextResponse.json({ error: "crew_id_required" }, { status: 400 });
+  }
+  const hasName = body.name !== undefined;
+  const trimmedName = typeof body.name === "string" ? body.name.trim() : "";
+  if (hasName && !trimmedName) {
+    return NextResponse.json({ error: "name_required" }, { status: 400 });
   }
   const sport = body.sport ?? "all";
   const format = body.format ?? "duration";
@@ -204,6 +210,7 @@ export async function PATCH(request: Request) {
     p_target_sessions: Math.round(targetSessions),
     p_journey_km: journeyKm,
     p_target_hours: targetHours,
+    ...(hasName ? { p_name: trimmedName.slice(0, 80) } : {}),
   });
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
