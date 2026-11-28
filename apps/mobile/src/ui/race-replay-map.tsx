@@ -9,7 +9,7 @@ import {MapAttribution} from "./map-attribution";
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
 export function ReplayMap({course,features,focused,tracked,followId,tilted,overlayTop,overlayBottom,profileId,profile,onSelect,onError}:{course:ReplayCourse;features:ReturnType<typeof replayFeatures>;focused:number|null;tracked:number[];followId:number|null;tilted:boolean;overlayTop:number;overlayBottom:number;profileId:number|null;profile:ReactNode;onSelect:(id:number)=>void;onError:()=>void}) {
   const {mode,colors}=useAppTheme();
-  const [gesturing,setGesturing]=useState(false);
+  const gesturingRef=useRef(false);
   const [layoutSize,setLayoutSize]=useState<{w:number;h:number}|null>(null);
   const [failed,setFailed]=useState(false),[ready,setReady]=useState(false);
   const camera=useRef<ComponentRef<typeof Camera>>(null);
@@ -18,15 +18,15 @@ export function ReplayMap({course,features,focused,tracked,followId,tilted,overl
   const profileCoordinate=features.features.find(feature=>feature.id===profileId)?.geometry.coordinates;
   useEffect(()=>{
     if(!ready || followId===null || !target) { lastFollow.current=null; return; }
-    if(gesturing) return;
+    if(gesturingRef.current) return;
     camera.current?.setCamera({
       centerCoordinate:target.geometry.coordinates,
-      heading:replayCourseBearing(course,target.properties.distanceM),
+      heading:tilted ? replayCourseBearing(course,target.properties.distanceM) : 0,
       ...(lastFollow.current!==followId ? {zoomLevel:14} : {}),
       animationDuration:0,
     });
     lastFollow.current=followId;
-  },[course,followId,gesturing,ready,target]);
+  },[course,followId,ready,target,tilted]);
   useEffect(()=>{
     if(ready) camera.current?.setCamera({pitch:tilted ? 55 : 0,animationDuration:0});
   },[ready,tilted]);
@@ -34,22 +34,32 @@ export function ReplayMap({course,features,focused,tracked,followId,tilted,overl
   const bounds=useMemo(()=>{
     const sw=[180,85],ne=[-180,-85];for(const p of course.points){sw[0]=Math.min(sw[0],p[0]);sw[1]=Math.min(sw[1],p[1]);ne[0]=Math.max(ne[0],p[0]);ne[1]=Math.max(ne[1],p[1]);}return {sw,ne,paddingTop:overlayTop+24,paddingBottom:overlayBottom+24,paddingLeft:40,paddingRight:40};
   },[course,overlayTop,overlayBottom]);
+  const lastCourse=useRef<ReplayCourse|null>(null);
+  const wasFollowing=useRef(false);
   useEffect(()=>{
-    if(!ready || followId!==null) return;
+    if(!ready || followId!==null) {
+      if(followId!==null) wasFollowing.current=true;
+      return;
+    }
+    if(lastCourse.current===course && !wasFollowing.current) return;
+    lastCourse.current=course;
+    wasFollowing.current=false;
     camera.current?.fitBounds(bounds.ne,bounds.sw,[bounds.paddingTop,bounds.paddingRight,bounds.paddingBottom,bounds.paddingLeft],0);
-  },[ready,followId,bounds]);
+  },[ready,followId,course,bounds]);
   if(!mobileEnv.mapboxAccessToken) return <View style={[StyleSheet.absoluteFill,{alignItems:"center",justifyContent:"center",padding:24,backgroundColor:colors.paper}]}><AppText role="caption" secondary>Map access is not configured.</AppText></View>;
-  return <View style={StyleSheet.absoluteFill} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width>0 && height>0) setLayoutSize({w:width,h:height});}}>{layoutSize ? <MapView style={{width:layoutSize.w,height:layoutSize.h}} zoomEnabled scrollEnabled={followId===null}
-    onTouchStart={()=>setGesturing(true)}
-    onTouchEnd={event=>{if(event.nativeEvent.touches.length===0) setGesturing(false);}}
-    onTouchCancel={()=>setGesturing(false)}
+  return <View style={StyleSheet.absoluteFill} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width>0 && height>0) setLayoutSize({w:width,h:height});}}>{layoutSize ? <MapView style={{width:layoutSize.w,height:layoutSize.h}} zoomEnabled scrollEnabled
+    onCameraChanged={event=>{gesturingRef.current=Boolean(event.gestures?.isGestureActive);}}
+    onMapIdle={()=>{gesturingRef.current=false;}}
     onDidFinishLoadingMap={()=>setReady(true)}
     onDidFinishLoadingStyle={()=>setReady(true)} styleURL="mapbox://styles/mapbox/standard" attributionEnabled={false} logoEnabled logoPosition={{left:12,bottom:overlayBottom+8}} onMapLoadingError={()=>{setFailed(true);onError();}}>
     <Camera ref={camera} defaultSettings={{bounds,animationDuration:0}} />
     <StyleImport id="basemap" existing config={{lightPreset:mode==="dark" ? "night" : "day"}} />
     <ShapeSource id="race-course" shape={route}><LineLayer id="race-course-outline" slot="top" style={{lineColor:mode==="dark" ? colors.textOnAction : colors.white,lineWidth:6,lineEmissiveStrength:1}} /><LineLayer id="race-course-line" slot="top" style={{lineColor:mode==="dark" ? colors.actionPrimary : colors.textOnAction,lineWidth:3,lineEmissiveStrength:1}} /></ShapeSource>
     <ShapeSource id="race-runners" shape={features} hitbox={{width:44,height:44}} onPress={event=>{const id=Number(event.features[0]?.properties?.id);if(Number.isSafeInteger(id)) onSelect(id);}}><CircleLayer id="race-runner-points" slot="top" style={{circleEmissiveStrength:1,
-      circleRadius:["case",["==",["get","id"],focused ?? -1],7,["in",["get","id"],["literal",tracked]],5.5,["interpolate",["linear"],["zoom"],10,2.2,13,3.2,15,4.5]],
+      circleRadius:["interpolate",["linear"],["zoom"],
+        10,["case",["==",["get","id"],focused ?? -1],7,["in",["get","id"],["literal",tracked]],5.5,2.2],
+        13,["case",["==",["get","id"],focused ?? -1],7,["in",["get","id"],["literal",tracked]],5.5,3.2],
+        15,["case",["==",["get","id"],focused ?? -1],7,["in",["get","id"],["literal",tracked]],5.5,4.5]],
       circleColor:["case",["==",["get","id"],focused ?? -1],"#FFB800",["==",["get","id"],tracked[0] ?? -1],colors.actionPrimary,
         ["==",["get","id"],tracked[1] ?? -1],"#4ed1fc",
         ["==",["get","id"],tracked[2] ?? -1],"#fc8d66",
