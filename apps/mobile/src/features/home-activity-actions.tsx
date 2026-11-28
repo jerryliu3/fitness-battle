@@ -67,6 +67,8 @@ export function HomeActivityActions({
         }}
         menuLayout={sportMenu.menuLayout}
         accessibilityLabel="Close sport menu"
+        variant="glass"
+        dimBackdrop={false}
       >
         {SPORTS.map(item => (
           <AnchoredMenuItem
