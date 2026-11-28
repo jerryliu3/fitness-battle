@@ -483,7 +483,8 @@ export function ReplayStudioView({
   const [wall, setWall] = useState(false);
   const [includeWheelchair, setIncludeWheelchair] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
-  const [seekWidth, setSeekWidth] = useState(200);
+  const inlineSeekWidthRef = useRef(200);
+  const fullSeekWidthRef = useRef(200);
   const [expandedRunnerId, setExpandedRunnerId] = useState<number | null>(null);
 
   // Multi-athlete pinning + camera focus among pinned athletes
@@ -512,6 +513,14 @@ export function ReplayStudioView({
   // Fetch & precompile replay field with shared cache
   useEffect(() => {
     if (!isRunningSport) return;
+    timeRef.current = 0;
+    lastRankSyncRef.current = 0;
+    setTime(0);
+    setRankTime(0);
+    setPlaying(false);
+    setWall(false);
+    setCameraMode("field");
+
     const cacheKey = replayScopeCacheKey(editionId, distanceSlug, category, ids, includeWheelchair);
     const cached = getCachedReplayField(cacheKey);
     if (cached && validateReplayCourse(cached.data.course, storedDistance)) {
@@ -529,12 +538,6 @@ export function ReplayStudioView({
     setRunners([]);
     setError("");
     setProgress(0);
-    timeRef.current = 0;
-    lastRankSyncRef.current = 0;
-    setTime(0);
-    setRankTime(0);
-    setPlaying(false);
-    setWall(false);
 
     void loadAndCompileReplayField({
       editionId,
@@ -722,6 +725,11 @@ export function ReplayStudioView({
     setPickerOpen(false);
   }
 
+  function focusPinRunner(id: number) {
+    setPinnedIds(prev => (prev.includes(id) ? prev : [...prev, id]));
+    setCameraTargetId(id);
+  }
+
   function togglePinRunner(id: number) {
     setPinnedIds(prev => {
       if (prev.includes(id)) {
@@ -784,15 +792,15 @@ export function ReplayStudioView({
     return { N, gapsM, peak };
   }, [duelPrimaryEntry?.runner, peerEntry?.runner, timeline.duration]);
 
-  const seekToFraction = useCallback((locX: number) => {
-    const frac = Math.max(0, Math.min(1, locX / Math.max(1, seekWidth)));
+  const seekToFraction = useCallback((locX: number, width: number) => {
+    const frac = Math.max(0, Math.min(1, locX / Math.max(1, width)));
     const next = frac * timeline.duration;
     setPlaying(false);
     timeRef.current = next;
     lastRankSyncRef.current = performance.now();
     setTime(next);
     setRankTime(next);
-  }, [seekWidth, timeline.duration]);
+  }, [timeline.duration]);
 
   const handleToggleWall = (nextWall: boolean) => {
     if (nextWall && !timeline.wallAvailable) return;
@@ -849,7 +857,9 @@ export function ReplayStudioView({
       </ScrollView>
     ) : null;
 
-  const renderScrubberBar = (roundedLight = false) => (
+  const renderScrubberBar = (roundedLight = false) => {
+    const widthRef = roundedLight ? fullSeekWidthRef : inlineSeekWidthRef;
+    return (
     <View style={[s.scrubberBar, roundedLight && s.scrubberBarSheet]}>
       <IconButton
         icon={playing ? "pause" : "play"}
@@ -871,10 +881,14 @@ export function ReplayStudioView({
       <AppText role="caption" style={s.scrubTime}>{raceClock(time)}</AppText>
 
       <View
-        onLayout={ev => setSeekWidth(Math.max(1, ev.nativeEvent.layout.width))}
+        onLayout={ev => {
+          widthRef.current = Math.max(1, ev.nativeEvent.layout.width);
+        }}
         onStartShouldSetResponder={() => runners.length > 0}
-        onResponderGrant={ev => seekToFraction(ev.nativeEvent.locationX)}
-        onResponderMove={ev => seekToFraction(ev.nativeEvent.locationX)}
+        onMoveShouldSetResponder={() => runners.length > 0}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={ev => seekToFraction(ev.nativeEvent.locationX, widthRef.current)}
+        onResponderMove={ev => seekToFraction(ev.nativeEvent.locationX, widthRef.current)}
         style={s.scrubTouch}
       >
         <View pointerEvents="none" style={s.scrubTrack}>
@@ -898,7 +912,8 @@ export function ReplayStudioView({
         </AppText>
       </Pressable>
     </View>
-  );
+    );
+  };
 
   const leaderboardBodyEl =
     data && runners.length > 0 ? (
@@ -1173,6 +1188,7 @@ export function ReplayStudioView({
           sport={sport}
           onSportChange={nextSport => {
             if (nextSport === sport) return;
+            setPlaying(false);
             const targetObj = OBSERVATORY_SPORTS.find(sp => sp.id === nextSport) ?? OBSERVATORY_SPORTS[0];
             setSport(nextSport);
             setSportFormat(nextSport === "running" ? distanceSlug : targetObj.formats[0].value);
@@ -1353,7 +1369,7 @@ export function ReplayStudioView({
                   tilted={cameraMode === "chase3d"}
                   overlayTop={74}
                   overlayBottom={pinnedEntries.length > 0 ? 78 : 18}
-                  onSelect={togglePinRunner}
+                  onSelect={focusPinRunner}
                   onError={() => setPlaying(false)}
                 />
               ) : !data ? (
@@ -1461,7 +1477,7 @@ export function ReplayStudioView({
                     runnersCount={runners.length}
                     wall={wall}
                     timelineWallAvailable={timeline.wallAvailable}
-                    onSelectRunner={togglePinRunner}
+                    onSelectRunner={focusPinRunner}
                     onToggleWall={handleToggleWall}
                     onCycleCamera={cycleCameraMode}
                     onClose={() => setMapExpanded(false)}
