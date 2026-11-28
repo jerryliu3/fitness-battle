@@ -32,6 +32,8 @@ import {
   countsOnTrack,
   crewMemberWeekValue,
   crewLineup,
+  buildCrewSettingsPatch,
+  canSaveCrewSettings,
   crewSettingsTargetConfig,
   crewWeeklyMeasureOptions,
   formatCrewRelayVolume,
@@ -134,6 +136,7 @@ export function CrewPanel() {
   const [viewingMember, setViewingMember] = useState<Member | null>(null);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
+  const [editName, setEditName] = useState("");
   const [editSport, setEditSport] = useState<CrewSportOption>("all");
   const [editFormat, setEditFormat] = useState<CrewFormatOption>("duration");
   const [editTarget, setEditTarget] = useState<number>(10);
@@ -181,12 +184,17 @@ export function CrewPanel() {
         setDemoRest(old => ({...old, [restKey]: resting ? null : weekKey}));
         setNote(resting ? "Rest week cleared." : "Rest week set. You can clear it here.");
       } else if (path === "" && method === "PATCH") {
-        const nextSport = (body as { sport?: SportId }).sport ?? (state?.primary ?? "running");
+        const patch = body as { name?: string; sport?: SportId };
+        const nextSport = patch.sport ?? (state?.primary ?? "running");
         if (state?.crewBoard) {
           dispatch({
             type: "opt-in",
             sport: nextSport,
-            crewBoard: { ...state.crewBoard, sport: nextSport },
+            crewBoard: {
+              ...state.crewBoard,
+              sport: nextSport,
+              ...(patch.name ? { crewName: patch.name } : {}),
+            },
           });
         }
         setNote("Saved. Your crew settings are up to date.");
@@ -433,6 +441,7 @@ export function CrewPanel() {
             </div>
             <div className="crew-header-actions"><button type="button" className="crew-invite" onClick={() => requireCrewAccount(() => setPanel(isSolo ? "add" : "invite"))}>Invite</button><button type="button" aria-label="Crew settings" onClick={() => requireCrewAccount(() => {
               const resolved = resolveEditableCrewSettings(crew);
+              setEditName(crew.name);
               setEditSport(resolved.sport);
               setEditFormat(resolved.format);
               setEditTarget(resolved.target);
@@ -675,6 +684,16 @@ export function CrewPanel() {
         ) : (
           <div style={{ display: "grid", gap: 12 }}>
             <label className="fb-field">
+              Crew name
+              <input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                maxLength={60}
+                placeholder="e.g. Dawn Patrol"
+                disabled={busy}
+              />
+            </label>
+            <label className="fb-field">
               Crew sport
               <select
                 value={editSport}
@@ -737,19 +756,24 @@ export function CrewPanel() {
             </AppParagraph>
             <button
               className="fb-btn"
-              disabled={busy}
+              disabled={
+                busy ||
+                !canSaveCrewSettings(crew, {
+                  name: editName,
+                  sport: editSport,
+                  format: editFormat,
+                  target: editTarget,
+                })
+              }
               onClick={() => {
-                const { effectiveFormat } = crewSettingsTargetConfig(editSport, editFormat);
                 void write(
                   "",
-                  {
-                    crewId: crew.id,
+                  buildCrewSettingsPatch(crew, {
+                    name: editName,
                     sport: editSport,
-                    format: effectiveFormat,
-                    targetHours: effectiveFormat === "duration" ? editTarget : (crew.target_hours ?? 10),
-                    targetSessions: effectiveFormat === "personal_target" ? Math.round(editTarget) : crew.target_sessions,
-                    journeyKm: effectiveFormat === "cooperative" ? editTarget : crew.journey_km,
-                  },
+                    format: editFormat,
+                    target: editTarget,
+                  }),
                   "PATCH",
                 );
               }}

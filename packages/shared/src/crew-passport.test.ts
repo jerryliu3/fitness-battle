@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crewContractTarget, crewContractValue, crewSeasonBounds, crewPassportError, crewStampLabel, crewSeasonProgress, crewContractMetrics, crewTargetSpec, crewWeeklyMeasureOptions, formatCrewTargetLabel, resolveEditableCrewSettings } from "./crew-passport";
+import { buildCrewSettingsPatch, canSaveCrewSettings, crewContractTarget, crewContractValue, crewSeasonBounds, crewPassportError, crewStampLabel, crewSeasonProgress, crewContractMetrics, crewTargetSpec, crewWeeklyMeasureOptions, formatCrewTargetLabel, resolveEditableCrewSettings } from "./crew-passport";
 
 describe("crew contracts and passport presentation", () => {
   it("converts displayed targets to canonical values without changing sport scores", () => {
@@ -39,5 +39,24 @@ describe("crew contracts and passport presentation", () => {
     expect(crewWeeklyMeasureOptions("all").map(o => o.id)).toEqual(["duration", "personal_target"]);
     expect(crewWeeklyMeasureOptions("running").map(o => o.id)).toEqual(["duration", "cooperative", "personal_target"]);
     expect(resolveEditableCrewSettings({ sport: "all", format: "duration", target_sessions: 3, journey_km: 40, target_hours: 12 })).toEqual({ sport: "all", format: "duration", target: 12 });
+  });
+  it("tracks dirty state and builds settings patches including crew rename", () => {
+    const crew = { id: "c1", name: "The Crew", sport: "all", format: "duration", target_sessions: 3, journey_km: 40, target_hours: 10 };
+    expect(canSaveCrewSettings(crew, { name: "The Crew", sport: "all", format: "duration", target: 10 })).toBe(false);
+    expect(canSaveCrewSettings(crew, { name: " The Crew ", sport: "all", format: "duration", target: 10 })).toBe(false);
+    expect(canSaveCrewSettings(crew, { name: "   ", sport: "all", format: "duration", target: 15 })).toBe(false);
+    expect(canSaveCrewSettings(crew, { name: "Canada Crew", sport: "all", format: "duration", target: 10 })).toBe(true);
+    expect(canSaveCrewSettings(crew, { name: "The Crew", sport: "running", format: "duration", target: 10 })).toBe(true);
+    expect(canSaveCrewSettings(crew, { name: "The Crew", sport: "all", format: "personal_target", target: 3 })).toBe(true);
+    expect(canSaveCrewSettings(crew, { name: "The Crew", sport: "all", format: "duration", target: 15 })).toBe(true);
+    expect(buildCrewSettingsPatch(crew, { name: "  Canada Crew  ", sport: "all", format: "duration", target: 15 })).toEqual({
+      crewId: "c1",
+      name: "Canada Crew",
+      sport: "all",
+      format: "duration",
+      targetHours: 15,
+      targetSessions: 3,
+      journeyKm: 40,
+    });
   });
 });

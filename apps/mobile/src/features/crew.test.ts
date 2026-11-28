@@ -280,3 +280,45 @@ it("defaults newly created crews to all sports and duration hours", async () => 
     targetHours: 10,
   });
 });
+
+it("disables save settings until a valid change is made and supports renaming the crew", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mock.live = true;
+  mock.state = freshState();
+  mock.data = {
+    crews: [{ crews: { id: "crew", name: "The Crew", sport: "all", format: "duration", journey_km: 40, target_sessions: 3, target_hours: 10, invite_code: "ABC" } }],
+    members: [{ crew_id: "crew", user_id: "audit", display_name: "You", status: "active", rest_week: null }],
+    entries: [],
+    notices: [],
+  };
+  await act(async () => {
+    renderer = create(createElement(CrewHub));
+  });
+  await act(async () => renderer.root.findByProps({ accessibilityLabel: "Crew settings" }).props.onPress());
+  const saveButton = () =>
+    renderer.root.findAllByType("FocusButton" as never).find((b) => b.props.label === "Save settings")!;
+  const nameField = () => renderer.root.findByProps({ label: "Crew name" });
+
+  expect(nameField().props.value).toBe("The Crew");
+  expect(saveButton().props.disabled).toBe(true);
+
+  await act(async () => nameField().props.onChangeText("   "));
+  expect(saveButton().props.disabled).toBe(true);
+
+  await act(async () => nameField().props.onChangeText("The Crew "));
+  expect(saveButton().props.disabled).toBe(true);
+
+  await act(async () => nameField().props.onChangeText("Canada Crew"));
+  expect(saveButton().props.disabled).toBe(false);
+
+  await act(async () => {
+    await saveButton().props.onPress();
+  });
+  expect(JSON.parse(mock.lastWrite?.body ?? "{}")).toMatchObject({
+    crewId: "crew",
+    name: "Canada Crew",
+    sport: "all",
+    format: "duration",
+    targetHours: 10,
+  });
+});

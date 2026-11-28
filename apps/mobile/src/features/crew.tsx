@@ -19,6 +19,8 @@ import {
   competeNow,
   countsForTraining,
   countsOnTrack,
+  buildCrewSettingsPatch,
+  canSaveCrewSettings,
   crewSettingsTargetConfig,
   crewWeeklyMeasureOptions,
   formatCrewRelayVolume,
@@ -144,6 +146,7 @@ const f=useFocusStyles();
   const [viewingMember, setViewingMember] = useState<Member | null>(null);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
+  const [editName, setEditName] = useState("");
   const [editSport, setEditSport] = useState<CrewSportOption>("all");
   const [editFormat, setEditFormat] = useState<CrewFormatOption>("duration");
   const [editTarget, setEditTarget] = useState<number>(10);
@@ -364,6 +367,7 @@ const f=useFocusStyles();
       setCode("");
       if (next === "manage") {
         const resolved = resolveEditableCrewSettings(crew);
+        setEditName(crew.name);
         setEditSport(resolved.sport);
         setEditFormat(resolved.format);
         setEditTarget(resolved.target);
@@ -384,13 +388,18 @@ const f=useFocusStyles();
     try {
       if (!api.live) {
         if (path === "" && method === "PATCH") {
-          const requestedSport = (body as { sport?: CrewSportOption }).sport ?? "all";
+          const patch = body as { name?: string; sport?: CrewSportOption };
+          const requestedSport = patch.sport ?? "all";
           const nextSport: SportId = requestedSport === "all" ? (state?.primary ?? "running") : requestedSport;
           if (state?.crewBoard) {
             dispatch({
               type: "opt-in",
               sport: nextSport,
-              crewBoard: { ...state.crewBoard, sport: nextSport },
+              crewBoard: {
+                ...state.crewBoard,
+                sport: nextSport,
+                ...(patch.name ? { crewName: patch.name } : {}),
+              },
             });
           }
           setPanel(null);
@@ -787,6 +796,15 @@ const f=useFocusStyles();
           </>
         ) : (
           <View style={{ gap: 14 }}>
+            <TextField
+              label="Crew name"
+              placeholder="e.g. Dawn Patrol"
+              value={editName}
+              onChangeText={setEditName}
+              maxLength={60}
+              autoFocus={false}
+              editable={!busy}
+            />
             <View style={{ gap: 8 }}>
               <AppText role="label">Crew sport</AppText>
               <ChipRow>
@@ -852,19 +870,24 @@ const f=useFocusStyles();
             })()}
             <FocusButton
               label={busy ? "Saving…" : "Save settings"}
-              disabled={busy}
+              disabled={
+                busy ||
+                !canSaveCrewSettings(crew, {
+                  name: editName,
+                  sport: editSport,
+                  format: editFormat,
+                  target: editTarget,
+                })
+              }
               onPress={() => {
-                const { effectiveFormat } = crewSettingsTargetConfig(editSport, editFormat);
                 void write(
                   "",
-                  {
-                    crewId: crew.id,
+                  buildCrewSettingsPatch(crew, {
+                    name: editName,
                     sport: editSport,
-                    format: effectiveFormat,
-                    targetHours: effectiveFormat === "duration" ? editTarget : (crew.target_hours ?? 10),
-                    targetSessions: effectiveFormat === "personal_target" ? Math.round(editTarget) : crew.target_sessions,
-                    journeyKm: effectiveFormat === "cooperative" ? editTarget : crew.journey_km,
-                  },
+                    format: editFormat,
+                    target: editTarget,
+                  }),
                   "PATCH",
                 );
               }}
