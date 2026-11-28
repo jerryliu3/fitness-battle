@@ -136,6 +136,7 @@ export async function recordDelivery(
     path?: string;
     deviceCount: number;
     status: OutboxStatus;
+    dedupeKey?: string;
   },
 ): Promise<{ id: string; persisted: boolean }> {
   if (!canPersistNotifications(input.userId)) {
@@ -151,9 +152,66 @@ export async function recordDelivery(
       path: input.path ?? null,
       status: input.status,
       device_count: input.deviceCount,
+      dedupe_key: input.dedupeKey ?? null,
     })
     .select("id")
     .single();
   if (error || !data) throw new Error("outbox_not_saved");
   return { id: data.id as string, persisted: true };
+}
+
+/**
+ * Reserve an outbox row before a live send. Returns null when another delivery
+ * already claimed the same dedupe key (sent / queued).
+ */
+export async function reserveNotificationDedupe(
+  supabase: SupabaseClient,
+  input: {
+    userId: string;
+    category: string;
+    title: string;
+    body: string;
+    path?: string;
+    dedupeKey: string;
+  },
+): Promise<{ id: string } | null> {
+  if (!canPersistNotifications(input.userId)) {
+    return { id: `local-${Date.now()}` };
+  }
+  const { data, error } = await supabase
+    .from("notification_outbox")
+    .insert({
+      user_id: input.userId,
+      category: input.category,
+      title: input.title,
+      body: input.body,
+      path: input.path ?? null,
+      status: "queued",
+      device_count: 0,
+      dedupe_key: input.dedupeKey,
+    })
+    .select("id")
+    .maybeSingle();
+  if (error) {
+    if (error.code === "23505") return null;
+    throw new Error("outbox_not_saved");
+  }
+  if (!data?.id) return null;
+  return { id: data.id as string };
+}
+
+export async function finalizeNotificationOutbox(
+  supabase: SupabaseClient,
+  outboxId: string,
+  input: { status: OutboxStatus; deviceCount: number },
+): Promise<void> {
+  if (!UUID_RE.test(outboxId)) return;
+  const { error } = await supabase
+    .from("notification_outbox")
+    .update({
+      status: input.status,
+      device_count: input.deviceCount,
+    })
+    .eq("id", outboxId);
+  if (error) throw new Error("outbox_not_saved");
 }

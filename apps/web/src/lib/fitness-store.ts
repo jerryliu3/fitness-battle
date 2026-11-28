@@ -1,5 +1,11 @@
 import type { HistoryEffortAward } from "@fitness-battle/shared";
-import { activityFromSample, mergeActivities, normalizeRouteReplay } from "@fitness-battle/shared";
+import {
+  activityFromSample,
+  filterActivitiesForSyncNotification,
+  mergeActivities,
+  normalizeRouteReplay,
+  type Activity,
+} from "@fitness-battle/shared";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   ActivitySample,
@@ -334,20 +340,62 @@ export async function persistSyncedActivities(
   await recomputeMemberships(db, userId);
 
   if (provenance === "recorded") {
+    const freshKeys = new Set<string>();
     const newlySynced = rows
-      .filter(
-        (row) =>
-          row.disposition !== "excluded" &&
-          !existingByKey.has(`${row.provider}:${row.external_id}`),
-      )
+      .filter((row) => {
+        if (row.disposition === "excluded") return false;
+        const key = `${row.provider}:${row.external_id}`;
+        if (existingByKey.has(key)) return false;
+        freshKeys.add(key);
+        return true;
+      })
       .map((row) => ({
         provider: row.provider,
+        externalId: row.external_id,
         sport: row.sport,
         startedAt: row.started_at,
         journalOnly: row.journal_only,
+        distanceM: row.sport === "strength" ? 0 : Number(row.distance_m ?? 0),
+        movingSec: Number(row.moving_sec ?? 0),
       }));
     if (newlySynced.length > 0) {
-      await notifySyncedActivities(db, userId, newlySynced);
+      const boardCutoff = new Date(
+        Date.now() - 48 * 60 * 60 * 1000,
+      ).toISOString();
+      const { data: boardRows } = await db
+        .from("activities")
+        .select(
+          "provider, external_id, sport, started_at, distance_m, moving_sec, compete_key, disposition",
+        )
+        .eq("user_id", userId)
+        .gte("started_at", boardCutoff)
+        .neq("disposition", "excluded");
+      const priorBoard: Activity[] = [];
+      for (const row of boardRows ?? []) {
+        const key = `${row.provider}:${row.external_id}`;
+        if (freshKeys.has(key)) continue;
+        const activity = activityFromSample({
+          id: String(row.compete_key ?? `${row.provider}-${row.external_id}`),
+          provider: row.provider as ActivitySample["provider"],
+          externalId: String(row.external_id),
+          categorySlug: row.sport as ActivitySample["categorySlug"],
+          startedAt: String(row.started_at),
+          metricValue:
+            row.sport === "strength"
+              ? Number(row.moving_sec ?? 0)
+              : Number(row.distance_m ?? 0),
+          movingSec: Number(row.moving_sec ?? 0),
+          rawName: String(row.sport),
+        });
+        if (activity) priorBoard.push(activity);
+      }
+      const toNotify = filterActivitiesForSyncNotification(
+        newlySynced,
+        priorBoard,
+      );
+      if (toNotify.length > 0) {
+        await notifySyncedActivities(db, userId, toNotify);
+      }
     }
   }
   return true;

@@ -34,8 +34,11 @@ describe("server-push", () => {
         },
         {
           provider: "garmin",
+          externalId: "g-1",
           sport: "cycling",
           startedAt: "2026-11-23T09:00:00.000Z",
+          distanceM: 20_000,
+          movingSec: 3_000,
         },
       ],
       now,
@@ -50,7 +53,7 @@ describe("server-push", () => {
         title: "Activity synced",
         path: "/today",
       }),
-      { requireLive: true },
+      expect.objectContaining({ requireLive: true, dedupeKey: expect.any(String) }),
     );
   });
 
