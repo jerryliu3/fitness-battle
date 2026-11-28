@@ -1,7 +1,9 @@
 import {
+  activitySyncedNotificationDedupeKey,
   notificationEvent,
   type CompetitionMoment,
   type NotificationDeliveryPayload,
+  type SyncedActivityNotifyInput,
 } from "@fitness-battle/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { deliverNotificationToUser } from "@/lib/deliver-notification";
@@ -25,12 +27,7 @@ const SPORT_LABELS: Record<string, string> = {
   strength: "strength session",
 };
 
-export interface SyncedActivitySummary {
-  provider: string;
-  sport: string;
-  startedAt: string;
-  journalOnly?: boolean;
-}
+export type SyncedActivitySummary = SyncedActivityNotifyInput;
 
 export interface StandingEntry {
   user_id: string;
@@ -41,9 +38,13 @@ async function sendBestEffort(
   db: SupabaseClient,
   userId: string,
   payload: NotificationDeliveryPayload,
+  dedupeKey?: string,
 ): Promise<void> {
   try {
-    await deliverNotificationToUser(db, userId, payload, { requireLive: true });
+    await deliverNotificationToUser(db, userId, payload, {
+      requireLive: true,
+      dedupeKey,
+    });
   } catch {
     // Best-effort push must never break activity sync or account saves.
   }
@@ -65,12 +66,14 @@ export async function notifySyncedActivities(
   if (recent.length === 0) return;
 
   const latest = recent[recent.length - 1]!;
+  const dedupeKey = activitySyncedNotificationDedupeKey(userId, recent);
+  if (!dedupeKey) return;
   const payload = notificationEvent("activity_synced", {
     count: recent.length,
     sport: SPORT_LABELS[latest.sport] ?? latest.sport,
     provider: PROVIDER_LABELS[latest.provider] ?? latest.provider,
   });
-  await sendBestEffort(db, userId, payload);
+  await sendBestEffort(db, userId, payload, dedupeKey);
 }
 
 /** Compute 1-based ranks from standings rows (score desc, user_id asc). */

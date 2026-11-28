@@ -9,8 +9,10 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendExpoPush, type ExpoPushTicket } from "@/lib/expo-push";
 import {
+  finalizeNotificationOutbox,
   loadRemoteNotificationState,
   recordDelivery,
+  reserveNotificationDedupe,
 } from "@/lib/notifications-store";
 
 export type DeliverToUserResult =
@@ -63,6 +65,8 @@ export async function deliverNotificationToUser(
     prefs?: NotificationPreferences;
     /** When true, refuse stub fallback (product sends). */
     requireLive?: boolean;
+    /** Stable idempotency key (activity sync, etc.). */
+    dedupeKey?: string;
   },
 ): Promise<DeliverToUserResult> {
   const remote = await loadRemoteNotificationState(supabase, userId);
@@ -77,7 +81,29 @@ export async function deliverNotificationToUser(
   const tokens = liveTokens(remote.devices, prefs);
 
   if (tokens.length > 0) {
-    if (options?.requireLive) {
+    let reservedOutboxId: string | null = null;
+    if (options?.requireLive && options.dedupeKey) {
+      const reserved = await reserveNotificationDedupe(supabase, {
+        userId,
+        category: payload.category,
+        title: payload.title,
+        body: payload.body,
+        path: payload.path,
+        dedupeKey: options.dedupeKey,
+      });
+      if (!reserved) {
+        return {
+          ok: true,
+          mode: "expo",
+          payload,
+          deviceCount: 0,
+          outboxId: "deduplicated",
+          persisted: true,
+          message: "deduplicated",
+        };
+      }
+      reservedOutboxId = reserved.id;
+    } else if (options?.requireLive) {
       const fiveMinAgo = new Date(Date.now() - 5 * 60_000).toISOString();
       const { data: recent } = await supabase
         .from("notification_outbox")
@@ -109,23 +135,35 @@ export async function deliverNotificationToUser(
         : send.okCount > 0
           ? "queued"
           : "failed";
-    const outbox = await recordDelivery(supabase, {
-      userId,
-      category: payload.category,
-      title: payload.title,
-      body: payload.body,
-      path: payload.path,
-      deviceCount: tokens.length,
-      status,
-    });
+    let outboxId = reservedOutboxId;
+    let persisted = reservedOutboxId != null;
+    if (reservedOutboxId) {
+      await finalizeNotificationOutbox(supabase, reservedOutboxId, {
+        status,
+        deviceCount: tokens.length,
+      });
+    } else {
+      const outbox = await recordDelivery(supabase, {
+        userId,
+        category: payload.category,
+        title: payload.title,
+        body: payload.body,
+        path: payload.path,
+        deviceCount: tokens.length,
+        status,
+        dedupeKey: options?.dedupeKey,
+      });
+      outboxId = outbox.id;
+      persisted = outbox.persisted;
+    }
     if (send.okCount === 0) {
       return {
         ok: false,
         reason: "expo_failed",
         payload,
         tickets: send.tickets,
-        outboxId: outbox.id,
-        persisted: outbox.persisted,
+        outboxId: outboxId ?? undefined,
+        persisted,
         message: "Expo Push rejected every device token.",
       };
     }
@@ -135,8 +173,8 @@ export async function deliverNotificationToUser(
       payload,
       deviceCount: tokens.length,
       tickets: send.tickets,
-      outboxId: outbox.id,
-      persisted: outbox.persisted,
+      outboxId: outboxId ?? "local",
+      persisted,
     };
   }
 
