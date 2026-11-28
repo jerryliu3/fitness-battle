@@ -13,15 +13,19 @@ const f=useFocusStyles();
 
   return (
     <SafeAreaView style={f.safe} edges={["top"]}>
+      <ScreenHeader
+        title="Settings"
+        onBack={() => {
+          if (router.canGoBack()) {
+            router.back();
+          } else {
+            router.replace("/athlete");
+          }
+        }}
+      />
       <ScrollView contentContainerStyle={f.content}>
-<SectionStack divided={false}>
-        <ScreenHeader
-          title="Settings"
-          onBack={() => {
-            router.replace({ pathname: "/athlete", params: { edit: "1" } });
-          }}
-        />
-        <View style={{ gap: 8 }}>
+        <SectionStack divided={false}>
+          <View style={{ gap: 8 }}>
           <SettingsRow
             title="Edit profile"
             detail="Name, city & card"
@@ -77,9 +81,9 @@ const f=useFocusStyles();
               })
             }
           />
-        </View>
-      </SectionStack>
-</ScrollView>
+          </View>
+        </SectionStack>
+      </ScrollView>
     </SafeAreaView>
   );
 }

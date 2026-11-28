@@ -98,7 +98,6 @@ vi.mock("../ui/focus", () => ((()=>{const mock={
   FocusButton: "Button",
   FocusSegments: "Segments",
   FocusSheet: "Sheet",
-  FocusSidePanel: "SidePanel",
   FocusTextButton: "TextButton",
   f: {},
 };return {...mock,useFocusStyles:()=>("f" in mock ? mock.f : {})};})()));
@@ -153,19 +152,28 @@ describe("tracker callback consumption", () => {
 });
 
 describe("athlete profile navigation and layout", () => {
-  it("opens settings side panel when edit=1 param is set", async () => {
+  it("opens /settings when Settings button is pressed or edit=1 param is set", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     mock.params = { edit: "1" };
     await act(async () => {
       renderer = create(createElement(AthleteScreen));
     });
-    const sidePanel = renderer.root
-      .findAllByType("SidePanel" as never)
-      .find((node) => node.props.title === "Settings");
-    expect(sidePanel?.props.open).toBe(true);
+    expect(mock.setParams).toHaveBeenCalledWith({ edit: undefined });
+    expect(mock.push).toHaveBeenCalledWith("/settings");
+
+    mock.params = {};
+    mock.push.mockClear();
+    await act(async () => {
+      renderer = create(createElement(AthleteScreen));
+    });
+    const settingsBtn = renderer.root.findByProps({ accessibilityLabel: "Settings" });
+    await act(async () => {
+      settingsBtn.props.onPress();
+    });
+    expect(mock.push).toHaveBeenCalledWith("/settings");
   });
 
-  it("subpanel back button calls router.back() when canGoBack is true", async () => {
+  it("subpanel back button calls router.back() when canGoBack is true and uses native glass header", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     mock.params = { panel: "connections" };
     mock.canGoBackValue = true;
@@ -174,6 +182,7 @@ describe("athlete profile navigation and layout", () => {
     });
     const screenHeader = renderer.root.findByType("ScreenHeader" as never);
     expect(screenHeader.props.title).toBe("Data Sync");
+    expect(screenHeader.props.nativeBar).toBe(true);
     await act(async () => {
       screenHeader.props.onBack();
     });
@@ -198,7 +207,7 @@ describe("athlete profile navigation and layout", () => {
     providersMock.list = [];
   });
 
-  it("subpanel back button returns to /athlete with edit=1 when cannot go back", async () => {
+  it("subpanel back button returns to /settings when cannot go back", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     mock.params = { panel: "connections" };
     mock.canGoBackValue = false;
@@ -210,10 +219,7 @@ describe("athlete profile navigation and layout", () => {
     await act(async () => {
       screenHeader.props.onBack();
     });
-    expect(mock.replace).toHaveBeenCalledWith({
-      pathname: "/athlete",
-      params: { edit: "1" },
-    });
+    expect(mock.replace).toHaveBeenCalledWith("/settings");
   });
 
   it("renders profile link row with achievements below crest", async () => {
