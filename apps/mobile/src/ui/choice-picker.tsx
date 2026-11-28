@@ -33,6 +33,7 @@ export function ChoicePicker<T extends string>({
   onChange,
   placeholder = "Choose…",
   systemMenu = true,
+  compact = false,
 }: {
   label: string;
   value: T | "";
@@ -40,6 +41,7 @@ export function ChoicePicker<T extends string>({
   onChange: (value: T) => void;
   placeholder?: string;
   systemMenu?: boolean;
+  compact?: boolean;
 }) {
 const { mode, colors: c } = useAppTheme();
 const f=useFocusStyles();
@@ -53,8 +55,17 @@ const s=useThemedStyles(sThemes);
 
   if (systemMenu && SystemChoice) {
     return <View style={[s.trigger, { position: "relative", flexShrink: 1 }]}>
-      <View pointerEvents="none" accessibilityElementsHidden style={[f.row, { flex: 1, flexShrink: 1, justifyContent: "space-between" }]}>
-        <Text style={[textStyle("body"), { flexShrink: 1, color: c.ink }]}>{options[selected]?.label ?? placeholder}</Text>
+      <View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        style={[
+          f.row,
+          compact
+            ? { flexShrink: 1, gap: 4 }
+            : { flex: 1, flexShrink: 1, justifyContent: "space-between" },
+        ]}
+      >
+        <Text numberOfLines={1} style={[textStyle("body"), { flexShrink: 1, color: c.ink }]}>{options[selected]?.label ?? placeholder}</Text>
         <ChevronDown />
       </View>
       <SystemChoice dark={mode === "dark"} label={label} value={value} options={options} style={StyleSheet.absoluteFill}
@@ -75,7 +86,7 @@ const s=useThemedStyles(sThemes);
           onPress={toggle}
           style={({ pressed }) => [s.trigger, open && s.triggerOpen, pressed && { opacity: 0.7 }]}
         >
-          <Text style={[textStyle("body"), { flexShrink: 1, color: c.ink }]}>
+          <Text numberOfLines={1} style={[textStyle("body"), { flexShrink: 1, color: c.ink }]}>
             {options[selected]?.label ?? placeholder}
           </Text>
           <ChevronDown />

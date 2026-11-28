@@ -147,30 +147,48 @@ export function AthleteProfileEditor({
       <View style={{ gap: 12 }}>
         <View style={[f.row, { gap: 14, alignItems: "center" }]}>
           <ProfilePhoto state={state} editSize={100} />
-          <View style={{ flex: 1, gap: 8 }}>
-            <TextField
-              ref={nameField}
-              label="Name"
-              value={name}
-              onChangeText={value => { setName(value); setError(null); }}
-              maxLength={32}
-              error={error}
-            />
-            <TextField label="City (optional)" value={city} onChangeText={setCity} maxLength={40} />
-            <ChoicePicker
-              label="Gender (optional)"
-              value={gender ?? ""}
-              placeholder="Gender (optional)"
-              options={[
-                { value: "female", label: "Female" },
-                { value: "male", label: "Male" },
-                { value: "other", label: "Other" },
-              ]}
-              onChange={(value) => setGender(value ? (value as ProfileGender) : null)}
-            />
-            <View style={{ gap: 8 }}>
-              <AppText role="label">Country (optional)</AppText>
-              <CountryPicker value={countryCode} onChange={setCountryCode} />
+          <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <TextField
+                  ref={nameField}
+                  label="Name"
+                  value={name}
+                  onChangeText={value => { setName(value); setError(null); }}
+                  maxLength={32}
+                  error={error}
+                />
+              </View>
+              <View style={{ gap: 3, flexShrink: 0 }}>
+                <AppText role="label" accessible={false}>Gender</AppText>
+                <ChoicePicker
+                  compact
+                  label="Gender (optional)"
+                  value={gender ?? ""}
+                  placeholder="Optional"
+                  options={[
+                    { value: "female", label: "Female" },
+                    { value: "male", label: "Male" },
+                    { value: "other", label: "Other" },
+                  ]}
+                  onChange={(value) => setGender(value ? (value as ProfileGender) : null)}
+                />
+              </View>
+            </View>
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <TextField
+                  label="City"
+                  placeholder="Optional"
+                  value={city}
+                  onChangeText={setCity}
+                  maxLength={40}
+                />
+              </View>
+              <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                <AppText role="label" accessible={false}>Country</AppText>
+                <CountryPicker value={countryCode} onChange={setCountryCode} />
+              </View>
             </View>
           </View>
         </View>
