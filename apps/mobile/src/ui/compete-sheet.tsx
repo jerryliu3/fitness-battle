@@ -28,7 +28,7 @@ export function CompeteSheet({ children, expandRequest, active, overview, scroll
   const middle = Math.max(minimum, maximum * .42);
   const bodyHeight = Math.max(120, maximum - headingHeight - 44);
   const scrollPaddingBottom = safeBottom + 48;
-  const [index, setIndex] = useState(defaultIndex);
+  const [index, setIndex] = useState<number>(defaultIndex);
   const initialStops = [maximum - minimum, maximum - middle, 0];
   const stops = useSharedValue(initialStops);
   const target = useSharedValue<number>(defaultIndex);
