@@ -45,8 +45,20 @@ export function raceDateError(from: string, through: string): string | null {
 }
 export function raceQuery(input: { get(name: string): string | null }) {
   const sex = input.get("sex") ?? "all";
-  const edition = input.get("edition") ?? "";
-  const editionId = /^[1-9]\d*$/.test(edition) && Number.isSafeInteger(Number(edition)) ? Number(edition) : null;
+  const rawEditions = (input.get("editions") ?? input.get("edition") ?? "").trim();
+  const editionParts = rawEditions ? rawEditions.split(",").map(s => s.trim()).filter(Boolean) : [];
+  const parsedEditions: number[] = [];
+  let hasInvalidEdition = false;
+  for (const part of editionParts) {
+    if (/^[1-9]\d*$/.test(part) && Number.isSafeInteger(Number(part))) {
+      const id = Number(part);
+      if (!parsedEditions.includes(id)) parsedEditions.push(id);
+    } else {
+      hasInvalidEdition = true;
+    }
+  }
+  const editionIds = hasInvalidEdition ? [] : parsedEditions;
+  const editionId = editionIds.length === 1 ? editionIds[0] : null;
   const year = Number(input.get("year"));
   const page = Number(input.get("page"));
   const percentile = input.get("percentile") ?? "all";
@@ -58,7 +70,8 @@ export function raceQuery(input: { get(name: string): string | null }) {
   const through = (input.get("through") ?? "").trim();
   return {
     editionId,
-    editionError: edition && !editionId ? "Choose a valid event edition." : null,
+    editionIds,
+    editionError: rawEditions && (hasInvalidEdition || editionIds.length === 0) ? "Choose a valid event edition." : null,
     sex: RACE_CATEGORY_FILTERS.some(c => c.value === sex) ? sex : "all",
     percentile: RACE_PERCENTILE_FILTERS.some(p => p.value === percentile) ? percentile : "all",
     year: timeframe === "year" && validYear ? year : null,

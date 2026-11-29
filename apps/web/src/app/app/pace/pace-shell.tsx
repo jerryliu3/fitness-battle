@@ -81,11 +81,13 @@ function PaceShellInner({ children }: { children: ReactNode }) {
         distance: detail?.distance || searchParams.get("distance") || "marathon",
       });
       if (detail?.edition || searchParams.get("edition")) q.set("edition", detail?.edition || searchParams.get("edition") || "6");
-      window.history.replaceState(null, "", `/app/pace/replay?${q}`);
+      if (detail?.sex && detail.sex !== "all") q.set("sex", detail.sex);
+      if (detail?.ids) q.set("ids", detail.ids);
+      router.push(`/app/standings/replay?${q}`, { scroll: false });
     };
     window.addEventListener("ovt:open-replay", handler);
     return () => window.removeEventListener("ovt:open-replay", handler);
-  }, [searchParams]);
+  }, [searchParams, router]);
 
   // Listen for signed-out Save / Pin account creation prompts
   useEffect(() => {
