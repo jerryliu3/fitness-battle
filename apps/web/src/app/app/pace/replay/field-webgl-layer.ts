@@ -64,8 +64,13 @@ export class FieldWebGLLayer implements mapboxgl.CustomLayerInterface {
   private dirty = false;
   private readonly translatedMatrix = new Float32Array(16);
 
-  // Overtaek deep slate-ink (#1c3547) at 0.42 opacity for clean overlapping pack density
-  private readonly color: [number, number, number, number] = [28 / 255, 53 / 255, 71 / 255, 0.42];
+  // Overtaek deep slate-ink (#1c3547) in light mode; gold (#FFB800) in dark mode
+  private color: [number, number, number, number] = [1.0, 184 / 255, 0, 0.85];
+
+  setDarkMode(_dark: boolean) {
+    this.color = [1.0, 184 / 255, 0, 0.85];
+    this.map?.triggerRepaint();
+  }
 
   onAdd(map: mapboxgl.Map, gl: WebGL2RenderingContext) {
     this.map = map;

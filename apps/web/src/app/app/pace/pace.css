@@ -347,6 +347,7 @@
 }
 
 .ovt-seg {
+  position: relative;
   display: inline-flex;
   gap: 3px;
   background: var(--ovt-soft);
@@ -354,7 +355,22 @@
   padding: 3px;
 }
 
+.ovt-seg-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 5px rgba(20, 43, 59, 0.08);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+
 .ovt-seg button {
+  position: relative;
+  z-index: 1;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -364,34 +380,38 @@
   color: var(--ovt-muted);
   white-space: nowrap;
   cursor: pointer;
+  transition: color 0.2s ease;
 }
 
 .ovt-seg button.on {
-  background: #ffffff;
-  box-shadow: 0 1px 5px rgba(20, 43, 59, 0.08);
   color: var(--ovt-ink);
 }
 
 .ovt-seg.is-dark {
-  background: #1c2e38;
-  border: 1px solid #324954;
+  background: var(--rp-seg-bg, #1c2e38);
+  border: 1px solid var(--rp-border, #324954);
   padding: 2px;
   height: 36px;
   align-items: center;
   box-sizing: border-box;
 }
 
+.ovt-seg.is-dark .ovt-seg-pill {
+  top: 2px;
+  bottom: 2px;
+  background: #FFB800;
+  box-shadow: none;
+}
+
 .ovt-seg.is-dark button {
-  color: #9fa5af;
+  color: var(--rp-seg-text, rgba(248, 250, 252, 0.82));
   padding: 0 13px;
   height: 30px;
   font-size: 12.5px;
 }
 
 .ovt-seg.is-dark button.on {
-  background: #FFB800;
   color: #142b3b;
-  box-shadow: none;
 }
 
 .ovt-seg.is-dark button:disabled {
@@ -1487,7 +1507,7 @@
   gap: 12px;
   flex-wrap: wrap;
   padding: 14px 18px;
-  border-bottom: 1px solid #243845;
+  border-bottom: 0;
 }
 
 .ovt-replay-head .title {
@@ -1595,7 +1615,7 @@
 .ovt-map-top-actions {
   position: absolute;
   top: 14px;
-  right: 52px;
+  right: 14px;
   z-index: 3;
   display: flex;
   align-items: center;
@@ -1641,6 +1661,61 @@
   pointer-events: none;
 }
 
+@keyframes ovtFocusHaloPulse {
+  0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0.65; }
+  100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+}
+.ovt-trail-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+  overflow: visible;
+}
+.ovt-focus-dot-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  will-change: transform;
+}
+.ovt-focus-dot-halo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #FFB800;
+  animation: ovtFocusHaloPulse 1.6s ease-out infinite;
+}
+.ovt-pinned-dot-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  will-change: transform;
+}
+.ovt-pinned-dot-core,
+.ovt-focus-dot-core {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: content-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #FFB800;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+}
 .ovt-pinned-cards {
   position: absolute;
   left: 16px;
@@ -2771,7 +2846,346 @@
 .race-explorer .replay-telemetry-heading button:last-child { flex:none; justify-content:center; width:30px; font-size:18px; }
 
 
-/* Replay moments: a compact editorial layer above the transport, not another modal. */
+.ovt-pinned-overtakes-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ovt-pinned-overtakes-check input {
+  accent-color: var(--action-primary);
+}
+/* Universal Replay Studio theme token system (light glass vs dark) */
+.ovt-replay-studio[data-replay-theme="dark"] {
+  --rp-surface: #111f29;
+  --rp-glass: rgba(17, 31, 41, 0.88);
+  --rp-border: rgba(248, 250, 252, 0.16);
+  --rp-text: #f8fafc;
+  --rp-text-muted: rgba(248, 250, 252, 0.78);
+  --rp-seg-bg: #1c2e38;
+  --rp-seg-text: rgba(248, 250, 252, 0.82);
+}
+.ovt-replay-studio[data-replay-theme="light"] {
+  --rp-surface: rgba(255, 255, 255, 0.88);
+  --rp-glass: rgba(255, 255, 255, 0.82);
+  --rp-border: rgba(20, 43, 59, 0.15);
+  --rp-text: #142b3b;
+  --rp-text-muted: rgba(20, 43, 59, 0.72);
+  --rp-seg-bg: rgba(255, 255, 255, 0.78);
+  --rp-seg-text: rgba(20, 43, 59, 0.74);
+}
+.ovt-replay-studio[data-replay-theme] .ovt-replay-shell,
+.ovt-replay-studio[data-replay-theme] .ovt-replay-controls {
+  background: var(--rp-surface) !important;
+  backdrop-filter: blur(16px);
+  color: var(--rp-text) !important;
+  border-color: var(--rp-border) !important;
+}
+.ovt-replay-studio[data-replay-theme] .ovt-camera-toggle,
+.ovt-replay-studio[data-replay-theme] .ovt-pinned-card,
+.ovt-replay-studio[data-replay-theme] .ovt-map-head,
+.ovt-replay-studio[data-replay-theme] .ovt-map-legend,
+.ovt-replay-studio[data-replay-theme] .ovt-map-hud,
+.ovt-replay-studio[data-replay-theme] .ovt-speed-menu,
+.ovt-replay-studio[data-replay-theme] .ovt-speed-btn,
+.ovt-replay-studio[data-replay-theme] .ovt-cam-hint {
+  background: var(--rp-glass) !important;
+  backdrop-filter: blur(16px);
+  color: var(--rp-text) !important;
+  border-color: var(--rp-border) !important;
+}
+.ovt-replay-studio[data-replay-theme] .ovt-replay-shell :is(h1, h2, h3, strong, b, p, span, small, label),
+.ovt-replay-studio[data-replay-theme] .ovt-progressrow .time,
+.ovt-replay-studio[data-replay-theme] .ovt-speed-option,
+.ovt-replay-studio[data-replay-theme] .ovt-pinned-overtakes-check {
+  color: var(--rp-text) !important;
+}
+.ovt-replay-studio[data-replay-theme] .ovt-seg.is-dark button {
+  color: var(--rp-text) !important;
+}
+.ovt-replay-studio[data-replay-theme] .ovt-seg.is-dark button.on {
+  color: #142b3b !important;
+}
+.ovt-replay-map-stage .mapboxgl-ctrl-bottom-left,
+.ovt-replay-map-stage .mapboxgl-ctrl-bottom-right {
+  top: 52px;
+  right: 14px;
+  bottom: auto;
+  left: auto;
+}
+.ovt-scrubber-dot {
+  position: absolute;
+  top: -6px;
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #FFB800;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 3;
+}
+.ovt-scrubber-dot:hover {
+  transform: translate(-50%, -50%) scale(1.35);
+}
+.ovt-cam-seg-wrap {
+  position: relative;
+}
+.ovt-cam-seg-wrap button.is-muted {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ovt-cam-hint {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  z-index: 40;
+  pointer-events: none;
+}
+.ovt-overtake-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 12;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.ovt-overtake-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  border: 3px solid #FFB800;
+  transform: translate(-50%, -50%);
+}
+.ovt-replay-studio[data-replay-theme] .ovt-overtake-plus1 {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -145%);
+  color: #FFB800 !important;
+  font-size: 15px;
+  font-weight: 900;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+.ovt-speed-wrap {
+  position: relative;
+}
+@keyframes ovtFocusHaloPulse {
+  0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0.65; }
+  100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+}
+.ovt-trail-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+  overflow: visible;
+}
+.ovt-focus-dot-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  will-change: transform;
+}
+.ovt-focus-dot-halo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #FFB800;
+  animation: ovtFocusHaloPulse 1.6s ease-out infinite;
+}
+.ovt-pinned-dot-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  will-change: transform;
+}
+.ovt-pinned-dot-core,
+.ovt-focus-dot-core {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: content-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #FFB800;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+}
+.ovt-pinned-cards {
+  padding: 2px;
+  bottom: 12px !important;
+  right: 14px !important;
+  max-width: none !important;
+  z-index: 15 !important;
+  scrollbar-width: none;
+}
+.ovt-pinned-cards::-webkit-scrollbar {
+  display: none;
+}
+.ovt-replay-controls {
+  position: relative;
+  z-index: 20;
+}
+.ovt-speed-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  min-width: 110px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  display: grid;
+  gap: 2px;
+  z-index: 100;
+}
+.ovt-speed-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  text-align: left;
+}
+.ovt-speed-option:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.ovt-speed-option.is-active {
+  background: color-mix(in srgb, var(--action-primary) 18%, transparent);
+  color: var(--action-primary);
+}
+.ovt-pinned-card.is-overtaking {
+  animation: ovtOvertakePulse 0.9s ease-out infinite;
+  border-color: var(--action-primary);
+}
+.ovt-overtake-flash-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--action-primary);
+  color: #171914;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ovt-pinned-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.ovt-pinned-action-btn,
+.ovt-pinned-action-link {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 650;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink) !important;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ovt-pinned-action-btn:hover,
+.ovt-pinned-action-link:hover {
+  border-color: var(--ink);
+}
+.ovt-overtakes-row td {
+  background: color-mix(in srgb, var(--paper) 60%, var(--card));
+  padding: 10px 14px;
+}
+.ovt-overtakes-drawer {
+  display: grid;
+  gap: 8px;
+}
+.ovt-overtakes-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.ovt-overtakes-drawer-head a {
+  font-weight: 650;
+  color: var(--ink);
+  text-decoration: underline;
+}
+.ovt-overtakes-carousel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+.ovt-overtakes-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.ovt-overtakes-chip:hover {
+  border-color: var(--ink);
+}
 .replay-overtake-studio {
   display:grid; gap:8px; padding:13px 15px 10px; border:1px solid var(--line);
   border-radius:17px; color:var(--ink);
@@ -2794,7 +3208,7 @@
 .replay-moments button > small { font-size:10px; color:var(--muted); }
 .race-explorer .replay-moments button.replay-moment-past { opacity:.65; }
 .replay-moment-disclaimer { margin:0; }
-.replay-timeline-track { position:relative; min-width:0; display:flex; align-items:center; }
+.replay-timeline-track { position:relative; flex:1; min-width:0; display:flex; align-items:center; }
 .replay-timeline-track input { width:100%; position:relative; z-index:1; }
 .replay-moment-ticks { position:absolute; inset:0 8px; pointer-events:none; }
 .replay-moment-ticks span { position:absolute; width:2px; height:6px; bottom:0; border-radius:2px; background:var(--ink); opacity:.5; transform:translateX(-50%); }

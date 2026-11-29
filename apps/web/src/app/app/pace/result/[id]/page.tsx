@@ -13,7 +13,7 @@ export default async function ResultPage({ params }: { params: Promise<{ id: str
   let report;
   try { report = await loadRaceReport(numericId); }
   catch { return <main className="rankings-wrap"><AppHeading level={1} role="display">Result unavailable</AppHeading><p>Please try again in a moment.</p><Link href={`/pace/result/${id}`}>Retry</Link></main>; }
-  if (!report) notFound();
+  if (!report?.result) notFound();
   const r = report.result;
   const fasterThan = raceFasterThan(report);
   const distance = RACE_DISTANCES.find(d => d.stored === r.distance_slug);

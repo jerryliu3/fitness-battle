@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
 import { AppHeading } from "@/ui/section";
 import { useRaceFavorites } from "./favorites";
+import { SegmentedToggle } from "./segmented-toggle";
 
 const ReplayPlayer = dynamic(
   () => import("./replay/replay-player").then(m => m.ReplayPlayer),
@@ -29,7 +30,7 @@ function PaceShellInner({ children }: { children: ReactNode }) {
   const { state } = useCompete();
   const saved = useRaceFavorites();
 
-  const isReplayRoute = pathname.includes("/pace/replay");
+  const isReplayRoute = pathname.includes("/pace/replay") || pathname.includes("/standings/replay");
   const isSubPage =
     pathname.includes("/pace/saved") ||
     pathname.includes("/pace/coverage") ||
@@ -76,6 +77,11 @@ function PaceShellInner({ children }: { children: ReactNode }) {
       }
       setReplayVisited(true);
       setActiveTab("replay");
+      const q = new URLSearchParams({
+        distance: detail?.distance || searchParams.get("distance") || "marathon",
+      });
+      if (detail?.edition || searchParams.get("edition")) q.set("edition", detail?.edition || searchParams.get("edition") || "6");
+      window.history.replaceState(null, "", `/app/pace/replay?${q}`);
     };
     window.addEventListener("ovt:open-replay", handler);
     return () => window.removeEventListener("ovt:open-replay", handler);
@@ -114,14 +120,12 @@ function PaceShellInner({ children }: { children: ReactNode }) {
 
   function switchTab(target: ActiveTab) {
     if (target === "replay") setReplayVisited(true);
-    if (isSubPage || (isReplayRoute && target === "observatory")) {
-      const q = new URLSearchParams({ distance });
-      if (edition) q.set("edition", edition);
-      if (sex && sex !== "all") q.set("sex", sex);
-      router.push(target === "replay" ? `/pace/replay?${q}` : `/pace?${q}`);
-      return;
-    }
+    const q = new URLSearchParams({ distance });
+    if (edition) q.set("edition", edition);
+    if (sex && sex !== "all") q.set("sex", sex);
+    const nextUrl = target === "replay" ? `/app/standings/replay?${q}` : `/app/standings/all-time?${q}`;
     setActiveTab(target);
+    router.push(nextUrl, { scroll: false });
   }
 
   return (
@@ -138,23 +142,16 @@ function PaceShellInner({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        <nav className="ovt-topnav" aria-label="Overview and Replay destinations">
-          <button
-            type="button"
-            className={`ovt-nav-tab ${!isSubPage && activeTab === "observatory" ? "active" : ""}`}
-            aria-current={!isSubPage && activeTab === "observatory" ? "page" : undefined}
-            onClick={() => switchTab("observatory")}
-          >
-            Overview
-          </button>
-          <button
-            type="button"
-            className={`ovt-nav-tab ${!isSubPage && activeTab === "replay" ? "active" : ""}`}
-            aria-current={!isSubPage && activeTab === "replay" ? "page" : undefined}
-            onClick={() => switchTab("replay")}
-          >
-            ▶ Replay Studio
-          </button>
+        <nav aria-label="Overview and Replay destinations">
+          <SegmentedToggle
+            ariaLabel="Overview and Replay destinations"
+            value={isSubPage ? ("" as ActiveTab) : activeTab}
+            options={[
+              { value: "observatory", label: "Overview" },
+              { value: "replay", label: "▶ Replay Studio" },
+            ]}
+            onChange={switchTab}
+          />
         </nav>
 
         <div className="ovt-mast-right">

@@ -1,7 +1,7 @@
 "use client";
 
 import { AppHeading, AppText, typographyStyle } from "@/ui/section";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import {
@@ -23,6 +23,8 @@ import {
   replayCoordinateAt,
   replayDistance,
   replayFeatures,
+  replayLateralOffsetM,
+  replayOvertakes,
   selectFieldRankSlice,
   validateReplayCourse,
   type CompiledReplayRunner,
@@ -37,6 +39,7 @@ import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/map
 import { useRaceFavorites } from "../favorites";
 import { coursePreviewsMemoryCache, coverageMemoryCache, formatEditionDisplay, RaceRouteArt } from "../race-explorer";
 import { RequestRaceCta } from "../request-race-cta";
+import { SegmentedToggle } from "../segmented-toggle";
 import { computeSplitMetrics, SportFilterBar, SPORTS, type SportId } from "../sport-filter-bar";
 import { FieldWebGLLayer } from "./field-webgl-layer";
 
@@ -331,7 +334,7 @@ function DuelAthleteCard({
             {entry.runner.bib ? ` · #${entry.runner.bib}` : ""}
           </b>
           <small>
-            {(entry.distM / 1000).toFixed(2)} km (est.) · Finish {raceClock(entry.finishMs)}
+            {(entry.distM / 1000).toFixed(2)} km · Finish {raceClock(entry.finishMs)}
           </small>
         </>
       ) : (
@@ -480,7 +483,22 @@ export function ReplayPlayer({
   const scrubberClockRef = useRef<HTMLSpanElement | null>(null);
   const scrubberInputRef = useRef<HTMLInputElement | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(64);
+  const [speed, setSpeed] = useState(1);
+  const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
+  const [mapTheme, setMapTheme] = useState<"light" | "dark">("dark");
+  const [camHintOpen, setCamHintOpen] = useState(false);
+  const [showOvertakes, setShowOvertakes] = useState(true);
+  const focusDotRef = useRef<HTMLDivElement | null>(null);
+  const focusCoordRef = useRef<[number, number] | null>(null);
+  const pinnedDotRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const pinnedCoordsRef = useRef<Record<number, [number, number]>>({});
+  const trailPathRef = useRef<SVGPathElement | null>(null);
+  const trailCoordsRef = useRef<[number, number][]>([]);
+  const overtakeOverlayRef = useRef<HTMLDivElement | null>(null);
+  const overtakeRingRef = useRef<HTMLSpanElement | null>(null);
+  const overtakeCoordRef = useRef<[number, number] | null>(null);
+  const prevTargetTimeRef = useRef<number>(0);
+  const activePulseRef = useRef<{ key: string; otherId: number; startedAt: number } | null>(null);
   const [wall, setWall] = useState(false);
   const [includeWheelchair, setIncludeWheelchair] = useState(false);
   const [reduced, setReduced] = useState(false);
@@ -553,7 +571,8 @@ export function ReplayPlayer({
         return next;
       }
       const next = [...prev, id];
-      setCameraTargetId(curr => curr ?? id);
+      setCameraTargetId(id);
+      if (prev.length === 0) setCameraMode("follow");
       return next;
     });
   }
@@ -711,6 +730,40 @@ export function ReplayPlayer({
     [field],
   );
 
+  const [expandedOvertakeId, setExpandedOvertakeId] = useState<number | null>(null);
+  const activeOvertakeRunner = useMemo(() => {
+    const targetId = cameraTargetId ?? duelPrimaryId ?? pinnedIds[0] ?? null;
+    if (targetId === null) return null;
+    return runners.find(r => r.id === targetId) ?? null;
+  }, [cameraTargetId, duelPrimaryId, pinnedIds, runners]);
+  const overtakes = useMemo(
+    () => (activeOvertakeRunner ? replayOvertakes(activeOvertakeRunner, runners, timeline.origin) : []),
+    [activeOvertakeRunner, runners, timeline.origin],
+  );
+  const expandedOvertakes = useMemo(() => {
+    if (expandedOvertakeId === null) return [];
+    const r = runners.find(x => x.id === expandedOvertakeId);
+    return r ? replayOvertakes(r, runners, timeline.origin) : [];
+  }, [expandedOvertakeId, runners, timeline.origin]);
+  const isFlashingOvertake = useMemo(
+    () => overtakes.some(e => Math.abs(e.timeMs - time) <= 1500),
+    [overtakes, time],
+  );
+  const jumpToPass = (moment: number) => {
+    const nextTime = Math.max(0, Math.min(timeline.duration, moment - 1000));
+    timeRef.current = nextTime;
+    setTime(nextTime);
+    setRankTime(nextTime);
+    if (scrubberClockRef.current) scrubberClockRef.current.textContent = raceClock(nextTime);
+    if (hudClockRef.current) {
+      hudClockRef.current.textContent =
+        timeline.origin !== null ? new Date(timeline.origin + nextTime).toLocaleTimeString() : raceClock(nextTime);
+    }
+    if (ready && map.current && data) {
+      pushMapFrameRef.current(nextTime);
+    }
+  };
+
   // Highlighted subset (pinned / camera target / duel) rendered as crisp Mapbox circles above the WebGL field
   const highlightedRunners = useMemo(() => {
     const idSet = new Set<number>(pinnedIds);
@@ -741,6 +794,11 @@ export function ReplayPlayer({
     if (!instance || !data || !courseIndex) return;
     if (fieldLayerRef.current) {
       evaluateFieldDistances(field, targetTime, fieldDistancesRef.current);
+      // Exclude highlighted/pinned runners from WebGL field layer so they are only drawn once (crisp Float64 Mapbox layer)
+      for (const hr of highlightedRunners) {
+        const idx = field.idToIndex.get(hr.id);
+        if (idx !== undefined) fieldDistancesRef.current[idx] = -1;
+      }
       const activeCount = fillMercatorPositions(
         courseIndex,
         field,
@@ -756,11 +814,133 @@ export function ReplayPlayer({
     }
     const pinnedSrc = instance.getSource("runners") as mapboxgl.GeoJSONSource | undefined;
     if (pinnedSrc) {
-      pinnedSrc.setData(
-        highlightedRunners.length > 0
-          ? replayFeatures(data.course, highlightedRunners, targetTime, timeline.origin, courseIndex)
-          : { type: "FeatureCollection", features: [] },
-      );
+      pinnedSrc.setData({ type: "FeatureCollection", features: [] });
+    }
+
+    // Update synchronous main-thread dots for ALL pinned/highlighted runners (zero worker lag / zero jitter)
+    const nextPinnedCoords: Record<number, [number, number]> = {};
+    for (const hr of highlightedRunners) {
+      if (hr.id === cameraTargetId) continue;
+      const eff =
+        targetTime - (timeline.origin !== null && Number.isFinite(hr.startMs) ? hr.startMs - timeline.origin : 0);
+      const distM = replayDistance(hr, Math.max(0, eff)) ?? 0;
+      const coord = replayCoordinateAt(courseIndex, distM, replayLateralOffsetM(hr.id, distM));
+      nextPinnedCoords[hr.id] = coord;
+      const el = pinnedDotRefs.current[hr.id];
+      if (el) {
+        const px = instance.project(coord);
+        el.style.transform = `translate3d(${px.x}px, ${px.y}px, 0)`;
+        el.style.opacity = "1";
+      }
+    }
+    pinnedCoordsRef.current = nextPinnedCoords;
+
+    // Update synchronous main-thread focus dot (zero GeoJSON worker lag / zero jitter)
+    if (cameraTargetId !== null) {
+      const idx = field.idToIndex.get(cameraTargetId);
+      const r = idx !== undefined ? runners[idx] : undefined;
+      if (r) {
+        const eff =
+          targetTime - (timeline.origin !== null && Number.isFinite(r.startMs) ? r.startMs - timeline.origin : 0);
+        const distM = replayDistance(r, Math.max(0, eff)) ?? 0;
+        const coord = replayCoordinateAt(courseIndex, distM);
+        focusCoordRef.current = coord;
+        if (focusDotRef.current) {
+          const px = instance.project(coord);
+          focusDotRef.current.style.transform = `translate3d(${px.x}px, ${px.y}px, 0)`;
+          focusDotRef.current.style.opacity = "1";
+        }
+      }
+    } else {
+      focusCoordRef.current = null;
+      if (focusDotRef.current) focusDotRef.current.style.opacity = "0";
+    }
+
+    // Gold trail behind the active/pinned athlete:
+    // Use Mapbox's native 3D GPU line layer in tilted POV (pitch > 0), and synchronous SVG in 2D (pitch === 0) for zero jitter
+    const trailSrc = instance.getSource("pinned-trail") as mapboxgl.GeoJSONSource | undefined;
+    if (activeOvertakeRunner) {
+      const eff =
+        targetTime -
+        (timeline.origin !== null && Number.isFinite(activeOvertakeRunner.startMs)
+          ? activeOvertakeRunner.startMs - timeline.origin
+          : 0);
+      const distM = replayDistance(activeOvertakeRunner, Math.max(0, eff)) ?? 0;
+      const coords: [number, number][] = [];
+      for (const pt of data.course.points) {
+        if (pt[2] <= distM) coords.push([pt[0], pt[1]]);
+        else break;
+      }
+      coords.push(replayCoordinateAt(courseIndex, distM));
+      trailCoordsRef.current = coords;
+      const isTilted = cameraMode === "chase3d" || instance.getPitch() > 1;
+      if (isTilted) {
+        if (trailPathRef.current) trailPathRef.current.setAttribute("d", "");
+        trailSrc?.setData({
+          type: "Feature",
+          properties: {},
+          geometry: { type: "LineString", coordinates: coords.length >= 2 ? coords : [coords[0], coords[0]] },
+        });
+      } else {
+        trailSrc?.setData({ type: "FeatureCollection", features: [] });
+        if (trailPathRef.current) {
+          let d = "";
+          for (let i = 0; i < coords.length; i++) {
+            const p = instance.project(coords[i]);
+            d += `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+          }
+          trailPathRef.current.setAttribute("d", d);
+        }
+      }
+    } else {
+      trailCoordsRef.current = [];
+      if (trailPathRef.current) trailPathRef.current.setAttribute("d", "");
+      trailSrc?.setData({ type: "FeatureCollection", features: [] });
+    }
+
+    // Synchronous main-thread overtake gold pulse ring + "+1" (zero worker lag / zero jitter)
+    const nowPerf = performance.now();
+    const prevT = prevTargetTimeRef.current;
+    prevTargetTimeRef.current = targetTime;
+    const activePass = showOvertakes
+      ? overtakes.find(
+          e =>
+            (targetTime >= prevT && e.timeMs > prevT && e.timeMs <= targetTime) ||
+            (targetTime >= e.timeMs - 200 && targetTime <= e.timeMs + 1100),
+        )
+      : undefined;
+    if (activePass) {
+      const key = `${activePass.otherId}-${activePass.timeMs}`;
+      if (!activePulseRef.current || activePulseRef.current.key !== key) {
+        activePulseRef.current = { key, otherId: activePass.otherId, startedAt: nowPerf };
+      }
+    }
+    const pulse = activePulseRef.current;
+    if (pulse && nowPerf - pulse.startedAt <= 1500) {
+      const otherIdx = field.idToIndex.get(pulse.otherId);
+      const otherRunner = otherIdx !== undefined ? runners[otherIdx] : undefined;
+      let coord: [number, number] | null = null;
+      if (otherRunner) {
+        const eff =
+          targetTime -
+          (timeline.origin !== null && Number.isFinite(otherRunner.startMs) ? otherRunner.startMs - timeline.origin : 0);
+        const distM = replayDistance(otherRunner, Math.max(0, eff)) ?? 0;
+        coord = replayCoordinateAt(courseIndex, distM, replayLateralOffsetM(otherRunner.id, distM));
+      }
+      overtakeCoordRef.current = coord;
+      if (coord && overtakeOverlayRef.current && overtakeRingRef.current) {
+        const progress = Math.max(0, Math.min(1, (nowPerf - pulse.startedAt) / 1500));
+        const px = instance.project(coord);
+        overtakeOverlayRef.current.style.transform = `translate3d(${px.x}px, ${px.y}px, 0)`;
+        overtakeOverlayRef.current.style.opacity = String(1 - progress);
+        const size = 6 + progress * 48;
+        overtakeRingRef.current.style.width = `${size}px`;
+        overtakeRingRef.current.style.height = `${size}px`;
+      }
+    } else {
+      if (pulse && nowPerf - pulse.startedAt > 1500) activePulseRef.current = null;
+      overtakeCoordRef.current = null;
+      if (overtakeOverlayRef.current) overtakeOverlayRef.current.style.opacity = "0";
     }
   };
 
@@ -843,20 +1023,43 @@ export function ReplayPlayer({
               nextTime - (timeline.origin !== null && Number.isFinite(r.startMs) ? r.startMs - timeline.origin : 0);
             const distM = replayDistance(r, Math.max(0, effectiveTime)) ?? 0;
             const coord = replayCoordinateAt(courseIndex, distM);
-            if (cameraMode === "follow") {
-              map.current.jumpTo({
-                center: coord,
-                zoom: Math.max(map.current.getZoom(), 13.8),
-                pitch: 0,
-                bearing: 0,
-              });
-            } else if (cameraMode === "chase3d") {
-              map.current.jumpTo({
-                center: coord,
-                zoom: 15.2,
-                pitch: 58,
-                bearing: computeCourseBearing(courseIndex, distM),
-              });
+            if (!map.current.isZooming()) {
+              if (cameraMode === "follow") {
+                map.current.jumpTo({
+                  center: coord,
+                  pitch: 0,
+                  bearing: 0,
+                });
+              } else if (cameraMode === "chase3d") {
+                map.current.jumpTo({
+                  center: coord,
+                  pitch: 58,
+                  bearing: computeCourseBearing(courseIndex, distM),
+                });
+              }
+              if (focusDotRef.current && focusCoordRef.current) {
+                const px = map.current.project(focusCoordRef.current);
+                focusDotRef.current.style.transform = `translate3d(${px.x}px, ${px.y}px, 0)`;
+              }
+              for (const [idStr, c] of Object.entries(pinnedCoordsRef.current)) {
+                const el = pinnedDotRefs.current[Number(idStr)];
+                if (el) {
+                  const px = map.current.project(c);
+                  el.style.transform = `translate3d(${px.x}px, ${px.y}px, 0)`;
+                }
+              }
+              if (trailPathRef.current && trailCoordsRef.current.length > 0) {
+                let d = "";
+                for (let i = 0; i < trailCoordsRef.current.length; i++) {
+                  const p = map.current.project(trailCoordsRef.current[i]);
+                  d += `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+                }
+                trailPathRef.current.setAttribute("d", d);
+              }
+              if (overtakeOverlayRef.current && overtakeCoordRef.current) {
+                const px = map.current.project(overtakeCoordRef.current);
+                overtakeOverlayRef.current.style.transform = `translate3d(${px.x}px, ${px.y}px, 0)`;
+              }
             }
           }
         }
@@ -961,6 +1164,7 @@ export function ReplayPlayer({
         },
       });
       const fieldLayer = new FieldWebGLLayer();
+      fieldLayer.setDarkMode(mapTheme === "dark");
       fieldLayerRef.current = fieldLayer;
       instance.addLayer(fieldLayer);
       instance.addSource("runners", {
@@ -972,18 +1176,61 @@ export function ReplayPlayer({
         type: "circle",
         source: "runners",
         slot: "top",
-        paint: { "circle-opacity": 0.28 },
+        paint: {
+          "circle-opacity": 0,
+          "circle-radius-transition": { duration: 0, delay: 0 },
+          "circle-opacity-transition": { duration: 0, delay: 0 },
+          "circle-emissive-strength": 1,
+        },
+      });
+      instance.addSource("pinned-trail", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      instance.addLayer({
+        id: "pinned-trail",
+        type: "line",
+        source: "pinned-trail",
+        slot: "top",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#FFB800", "line-width": 4.5, "line-opacity": 1, "line-emissive-strength": 1 },
+      });
+      instance.addSource("runners-pulse", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      instance.addLayer({
+        id: "runners-pulse",
+        type: "circle",
+        source: "runners-pulse",
+        slot: "top",
+        paint: {
+          "circle-radius": 2,
+          "circle-radius-transition": { duration: 0, delay: 0 },
+          "circle-color": "transparent",
+          "circle-stroke-width": 3,
+          "circle-stroke-color": "#FFB800",
+          "circle-stroke-opacity": 1,
+          "circle-stroke-opacity-transition": { duration: 0, delay: 0 },
+          "circle-emissive-strength": 1,
+        },
       });
       instance.addLayer({
         id: "runners",
         type: "circle",
         source: "runners",
         slot: "top",
+        paint: { "circle-emissive-strength": 1 },
       });
       applyRunnerLayerPaint(instance, pinnedIds, cameraTargetId, replayMode === "duel" ? (peerId ?? -1) : -1);
       const bounds = new mapboxgl.LngLatBounds();
       for (const point of course.points) bounds.extend([point[0], point[1]]);
       instance.fitBounds(bounds, { padding: 56, duration: 0 });
+      try {
+        instance.setConfigProperty("basemap", "lightPreset", mapTheme === "dark" ? "night" : "day");
+      } catch {
+        // ignore if basemap preset is unavailable
+      }
       setReady(true);
     });
     instance.on("click", event => {
@@ -1006,6 +1253,38 @@ export function ReplayPlayer({
         14,
       );
       if (picked !== null) togglePinRunnerRef.current(picked);
+    });
+
+    instance.on("move", () => {
+      if (focusDotRef.current && focusCoordRef.current) {
+        const px = instance.project(focusCoordRef.current);
+        focusDotRef.current.style.transform = `translate3d(${px.x}px, ${px.y}px, 0)`;
+      }
+      for (const [idStr, c] of Object.entries(pinnedCoordsRef.current)) {
+        const el = pinnedDotRefs.current[Number(idStr)];
+        if (el) {
+          const px = instance.project(c);
+          el.style.transform = `translate3d(${px.x}px, ${px.y}px, 0)`;
+        }
+      }
+      if (trailPathRef.current && trailCoordsRef.current.length > 0) {
+        let d = "";
+        let penDown = false;
+        for (let i = 0; i < trailCoordsRef.current.length; i++) {
+          const p = instance.project(trailCoordsRef.current[i]);
+          if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > 12000 || Math.abs(p.y) > 12000) {
+            penDown = false;
+            continue;
+          }
+          d += `${penDown ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+          penDown = true;
+        }
+        trailPathRef.current.setAttribute("d", d);
+      }
+      if (overtakeOverlayRef.current && overtakeCoordRef.current) {
+        const px = instance.project(overtakeCoordRef.current);
+        overtakeOverlayRef.current.style.transform = `translate3d(${px.x}px, ${px.y}px, 0)`;
+      }
     });
 
     const visObserver = new IntersectionObserver(entries => {
@@ -1031,7 +1310,7 @@ export function ReplayPlayer({
     if (ready && !playing) {
       pushMapFrameRef.current(time);
     }
-  }, [ready, time, playing, highlightedRunners, field, courseIndex]);
+  }, [ready, time, playing, cameraMode, highlightedRunners, field, courseIndex]);
 
   const { rankDistances, leaderDistM } = useMemo(() => {
     const out = new Float32Array(field.count);
@@ -1078,7 +1357,45 @@ export function ReplayPlayer({
     const activeFocus = replayMode === "duel" ? duelPrimaryId : cameraTargetId;
     const pId = replayMode === "duel" ? (peerId ?? -1) : -1;
     applyRunnerLayerPaint(map.current, highlightPinned, activeFocus, pId);
+    if (map.current.getLayer("runners-halo")) {
+      map.current.setPaintProperty("runners-halo", "circle-radius", 0);
+      map.current.setPaintProperty("runners-halo", "circle-opacity", 0);
+    }
   }, [ready, pinnedIds, cameraTargetId, duelPrimaryId, peerId, replayMode]);
+
+  // Keep the camera-focused athlete's live gold halo pulsing continuously when paused
+  useEffect(() => {
+    if (!ready || !map.current || cameraTargetId === null) {
+      if (ready && map.current?.getLayer("runners-halo")) {
+        map.current.setPaintProperty("runners-halo", "circle-radius", 0);
+        map.current.setPaintProperty("runners-halo", "circle-opacity", 0);
+      }
+      return;
+    }
+    if (playing) return;
+    let rafId = 0;
+    const tick = () => {
+      const inst = map.current;
+      if (inst && inst.getLayer("runners-halo")) {
+        const phase = (performance.now() % 1600) / 1600;
+        inst.setPaintProperty("runners-halo", "circle-radius", [
+          "case",
+          ["==", ["get", "id"], cameraTargetId],
+          6 + phase * 16,
+          0,
+        ]);
+        inst.setPaintProperty("runners-halo", "circle-opacity", [
+          "case",
+          ["==", ["get", "id"], cameraTargetId],
+          0.55 * (1 - phase),
+          0,
+        ]);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [ready, cameraTargetId, playing]);
 
   useEffect(() => {
     if (!ready || !map.current || !courseIndex || playing || cameraMode === "field" || !cameraTargetEntry) return;
@@ -1086,7 +1403,6 @@ export function ReplayPlayer({
     if (cameraMode === "follow") {
       map.current.easeTo({
         center: coord,
-        zoom: Math.max(map.current.getZoom(), 13.8),
         pitch: 0,
         bearing: 0,
         duration: 450,
@@ -1094,7 +1410,6 @@ export function ReplayPlayer({
     } else if (cameraMode === "chase3d") {
       map.current.easeTo({
         center: coord,
-        zoom: 15.2,
         pitch: 58,
         bearing: computeCourseBearing(courseIndex, cameraTargetEntry.distM),
         duration: 500,
@@ -1179,7 +1494,7 @@ export function ReplayPlayer({
   const source = data ? raceSourceUrl(data.course.sourceUrl) : null;
 
   return (
-    <div className="ovt-replay-studio">
+    <div className="ovt-replay-studio" data-replay-theme={mapTheme}>
       <div className="ovt-replay-filter-card">
         <SportFilterBar
           sport={sport}
@@ -1327,47 +1642,75 @@ export function ReplayPlayer({
                 )}
               </div>
               <div className="ovt-replay-head-controls">
-                <div className="ovt-seg is-dark" role="tablist" aria-label="Start clock alignment">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={!wall}
-                    className={!wall ? "on" : ""}
-                    title="All athletes start together at 0:00 chip time"
-                    onClick={() => {
-                      if (!wall) return;
-                      setWall(false);
-                      timeRef.current = 0;
-                      setTime(0);
-                      setRankTime(0);
-                      setPlaying(false);
-                    }}
-                  >
-                    Chip time
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={wall}
-                    className={wall ? "on" : ""}
-                    disabled={!timeline.wallAvailable}
-                    title={
-                      timeline.wallAvailable
-                        ? "Replay actual time-of-day wave starts"
-                        : "Time-of-day wave start times are not available for this edition"
+                <SegmentedToggle
+                  variant="dark"
+                  ariaLabel="Map theme"
+                  value={mapTheme}
+                  options={[
+                    { value: "light", label: "Light" },
+                    { value: "dark", label: "Dark" },
+                  ]}
+                  onChange={t => {
+                    setMapTheme(t);
+                    fieldLayerRef.current?.setDarkMode(t === "dark");
+                    try {
+                      map.current?.setConfigProperty("basemap", "lightPreset", t === "dark" ? "night" : "day");
+                    } catch {
+                      // ignore if basemap preset is unavailable
                     }
-                    onClick={() => {
-                      if (wall || !timeline.wallAvailable) return;
-                      setWall(true);
-                      timeRef.current = 0;
-                      setTime(0);
-                      setRankTime(0);
-                      setPlaying(false);
-                    }}
-                  >
-                    Time of day
-                  </button>
-                </div>
+                  }}
+                />
+                <SegmentedToggle
+                  variant="dark"
+                  className="ovt-cam-seg-wrap"
+                  ariaLabel="Camera mode"
+                  value={cameraMode}
+                  options={[
+                    { value: "field", label: "Stationary" },
+                    { value: "follow", label: "Follow Athlete", muted: cameraTargetId === null && pinnedIds.length === 0 },
+                    { value: "chase3d", label: "POV", muted: cameraTargetId === null && pinnedIds.length === 0 },
+                  ]}
+                  onMutedInteract={() => setCamHintOpen(true)}
+                  onMouseLeave={() => setCamHintOpen(false)}
+                  onChange={m => {
+                    if (m !== "field" && cameraTargetId === null && pinnedIds.length > 0) {
+                      setCameraTargetId(pinnedIds[0]);
+                    }
+                    setCameraMode(m);
+                  }}
+                >
+                  {camHintOpen && (
+                    <div className="ovt-cam-hint" role="tooltip">
+                      Please pin an athlete to select this view
+                    </div>
+                  )}
+                </SegmentedToggle>
+                <SegmentedToggle
+                  variant="dark"
+                  ariaLabel="Start clock alignment"
+                  value={wall ? "wall" : "chip"}
+                  options={[
+                    { value: "chip", label: "Chip time", title: "All athletes start together at 0:00 chip time" },
+                    {
+                      value: "wall",
+                      label: "Time of day",
+                      disabled: !timeline.wallAvailable,
+                      title: timeline.wallAvailable
+                        ? "Replay actual time-of-day wave starts"
+                        : "Time-of-day wave start times are not available for this edition",
+                    },
+                  ]}
+                  onChange={v => {
+                    const nextWall = v === "wall";
+                    if (nextWall === wall) return;
+                    if (nextWall && !timeline.wallAvailable) return;
+                    setWall(nextWall);
+                    timeRef.current = 0;
+                    setTime(0);
+                    setRankTime(0);
+                    setPlaying(false);
+                  }}
+                />
               </div>
             </div>
 
@@ -1375,17 +1718,6 @@ export function ReplayPlayer({
           {data && (
             <>
               <div className="ovt-map-top-actions">
-                <button
-                  type="button"
-                  className={`ovt-camera-toggle ${cameraMode !== "field" ? "active" : ""}`}
-                  onClick={cycleCameraMode}
-                >
-                  {cameraMode === "field"
-                    ? "◉ Field camera"
-                    : cameraMode === "follow"
-                      ? "◎ Following athlete"
-                      : "◈ 3D Chase POV"}
-                </button>
                 <button
                   type="button"
                   className={`ovt-camera-toggle ${mapExpanded ? "active" : ""}`}
@@ -1405,7 +1737,7 @@ export function ReplayPlayer({
                 </strong>
                 <span>
                   {cameraTargetEntry
-                    ? `${(cameraTargetEntry.distM / 1000).toFixed(2)} / ${(totalMeters / 1000).toFixed(1)} km · ${cameraTargetEntry.runner.name} (est.)`
+                    ? `${(cameraTargetEntry.distM / 1000).toFixed(2)} / ${(totalMeters / 1000).toFixed(1)} km · ${cameraTargetEntry.runner.name}`
                     : `${runners.length} athletes`}
                 </span>
               </div>
@@ -1423,12 +1755,14 @@ export function ReplayPlayer({
                         className={`ovt-pinned-card ${isCameraTarget ? "is-focused" : ""}`}
                         onClick={() => {
                           setCameraTargetId(entry.runner.id);
+                          setExpandedOvertakeId(entry.runner.id);
                           if (cameraMode === "field") setCameraMode("follow");
                         }}
                         onKeyDown={e => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
                             setCameraTargetId(entry.runner.id);
+                            setExpandedOvertakeId(entry.runner.id);
                             if (cameraMode === "field") setCameraMode("follow");
                           }
                         }}
@@ -1454,6 +1788,19 @@ export function ReplayPlayer({
                             : `${(entry.distM / 1000).toFixed(2)} km`}
                           {isCameraTarget && cameraMode !== "field" ? " · ◎ Camera" : ""}
                         </small>
+                        {isCameraTarget && (
+                          <div className="ovt-pinned-card-actions" onClick={e => e.stopPropagation()}>
+                            <small>Overtakes: {overtakes.filter(e => e.timeMs <= rankTime).length}</small>
+                            <label className="ovt-pinned-overtakes-check">
+                              <input
+                                type="checkbox"
+                                checked={showOvertakes}
+                                onChange={e => setShowOvertakes(e.target.checked)}
+                              />
+                              <span>Show</span>
+                            </label>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1510,11 +1857,38 @@ export function ReplayPlayer({
               Map access is not configured.
             </div>
           ) : (
-            <div
-              ref={container}
-              className="ovt-replay-mapbox-canvas"
-              aria-label="Estimated race positions along the reviewed course"
-            />
+            <>
+              <div
+                ref={container}
+                className="ovt-replay-mapbox-canvas"
+                aria-label="Estimated race positions along the reviewed course"
+              />
+              <svg className="ovt-trail-svg" aria-hidden="true">
+                <path ref={trailPathRef} fill="none" stroke="#FFB800" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {highlightedRunners
+                .filter(hr => hr.id !== cameraTargetId)
+                .map(hr => (
+                  <div
+                    key={hr.id}
+                    ref={el => {
+                      pinnedDotRefs.current[hr.id] = el;
+                    }}
+                    className="ovt-pinned-dot-wrap"
+                    aria-hidden="true"
+                  >
+                    <span className="ovt-pinned-dot-core" />
+                  </div>
+                ))}
+              <div ref={focusDotRef} className="ovt-focus-dot-wrap" aria-hidden="true">
+                <span className="ovt-focus-dot-halo" />
+                <span className="ovt-focus-dot-core" />
+              </div>
+              <div ref={overtakeOverlayRef} className="ovt-overtake-overlay" aria-hidden="true">
+                <span ref={overtakeRingRef} className="ovt-overtake-ring" />
+                <div className="ovt-overtake-plus1">+1</div>
+              </div>
+            </>
           )}
 
           {mapError && (
@@ -1546,43 +1920,85 @@ export function ReplayPlayer({
               {playing ? "Ⅱ" : "▶"}
             </button>
             <span ref={scrubberClockRef} className="time">{raceClock(time)}</span>
-            <input
-              ref={scrubberInputRef}
-              key={`${scopeKey}|${wall ? "w" : "c"}|${timeline.duration}`}
-              type="range"
-              className="ovt-thin-scrubber"
-              min={0}
-              max={Math.max(timeline.duration, 1)}
-              step="any"
-              defaultValue={time}
-              aria-label="Replay elapsed race time"
-              onChange={e => {
-                const nextTime = Number(e.target.value);
-                setPlaying(false);
-                timeRef.current = nextTime;
-                setTime(nextTime);
-                setRankTime(nextTime);
-                if (scrubberClockRef.current) scrubberClockRef.current.textContent = raceClock(nextTime);
-                if (hudClockRef.current) {
-                  hudClockRef.current.textContent =
-                    timeline.origin !== null
-            ? formatRaceReplayWallClock(timeline.origin + nextTime, replayWallTimeZone)
-            : raceClock(nextTime);
-                }
-                if (ready && map.current && data) {
-                  pushMapFrameRef.current(nextTime);
-                }
-              }}
-            />
+            <div className="replay-timeline-track">
+              <input
+                ref={scrubberInputRef}
+                key={`${scopeKey}|${wall ? "w" : "c"}|${timeline.duration}`}
+                type="range"
+                className="ovt-thin-scrubber"
+                min={0}
+                max={Math.max(timeline.duration, 1)}
+                step="any"
+                defaultValue={time}
+                aria-label="Replay elapsed race time"
+                onChange={e => {
+                  const nextTime = Number(e.target.value);
+                  setPlaying(false);
+                  timeRef.current = nextTime;
+                  setTime(nextTime);
+                  setRankTime(nextTime);
+                  if (scrubberClockRef.current) scrubberClockRef.current.textContent = raceClock(nextTime);
+                  if (hudClockRef.current) {
+                    hudClockRef.current.textContent =
+                      timeline.origin !== null
+                        ? formatRaceReplayWallClock(timeline.origin + nextTime, replayWallTimeZone)
+                        : raceClock(nextTime);
+                  }
+                  if (ready && map.current && data) {
+                    pushMapFrameRef.current(nextTime);
+                  }
+                }}
+              />
+              {showOvertakes && overtakes.length > 0 && (
+                <div className="replay-moment-ticks">
+                  {overtakes
+                    .filter((_, i) => i % Math.max(1, Math.ceil(overtakes.length / 90)) === 0)
+                    .map((event, index) => (
+                      <button
+                        key={index}
+                        type="button"
+                        className="ovt-scrubber-dot"
+                        title={`Overtake ${event.otherName} at ${raceClock(event.timeMs)}`}
+                        aria-label={`Jump to overtake ${event.otherName} at ${raceClock(event.timeMs)}`}
+                        style={{ left: `${(100 * event.timeMs) / Math.max(timeline.duration, 1)}%` }}
+                        onClick={() => jumpToPass(event.timeMs)}
+                      />
+                    ))}
+                </div>
+              )}
+            </div>
             <span className="time">{raceClock(timeline.duration)}</span>
-            <button
-              type="button"
-              className="ovt-speed-btn"
-              onClick={() => setSpeed(s => (s === 64 ? 128 : s === 128 ? 256 : s === 256 ? 512 : 64))}
-              title="Cycle playback speed"
-            >
-              {speed}×
-            </button>
+            <div className="ovt-speed-wrap">
+              <button
+                type="button"
+                className="ovt-speed-btn"
+                aria-haspopup="listbox"
+                aria-expanded={speedMenuOpen}
+                onClick={() => setSpeedMenuOpen(v => !v)}
+              >
+                {speed}× ▾
+              </button>
+              {speedMenuOpen && (
+                <div className="ovt-speed-menu" role="listbox" aria-label="Playback speed">
+                  {[1, 16, 64, 256, 1024].map(v => (
+                    <button
+                      key={v}
+                      type="button"
+                      role="option"
+                      aria-selected={speed === v}
+                      className={`ovt-speed-option ${speed === v ? "is-active" : ""}`}
+                      onClick={() => {
+                        setSpeed(v);
+                        setSpeedMenuOpen(false);
+                      }}
+                    >
+                      <span>{v}×</span>
+                      {speed === v && <span>✓</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             {ids !== null && (
               <button type="button" className="ovt-speed-btn" disabled={busy} onClick={() => setIds(null)}>
                 All runners
@@ -1596,13 +2012,7 @@ export function ReplayPlayer({
         <section className="ovt-replay-panel" aria-label="Replay standings and head-to-head comparison">
           <div className="ovt-replay-panel-top">
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <strong>
-                {replayMode === "field"
-                  ? "Live order (est.)"
-                  : replayMode === "finish"
-                    ? "Finish order"
-                    : "Head-to-head"}
-              </strong>
+              <strong>Results</strong>
               {pinnedIds.length > 0 && replayMode !== "duel" && (
                 <button
                   type="button"
@@ -1645,45 +2055,24 @@ export function ReplayPlayer({
                 </>
               )}
 
-              <div className="ovt-seg" role="tablist" aria-label="Replay leaderboard mode">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={replayMode === "field"}
-                  className={replayMode === "field" ? "on" : ""}
-                  onClick={() => {
-                    setReplayMode("field");
-                    setPage(0);
-                  }}
-                >
-                  Live order
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={replayMode === "finish"}
-                  className={replayMode === "finish" ? "on" : ""}
-                  onClick={() => {
-                    setReplayMode("finish");
-                    setPage(0);
-                  }}
-                >
-                  Finish order
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={replayMode === "duel"}
-                  className={replayMode === "duel" ? "on" : ""}
-                  onClick={() => {
+              <SegmentedToggle
+                ariaLabel="Replay leaderboard mode"
+                value={replayMode}
+                options={[
+                  { value: "field", label: "Live order" },
+                  { value: "finish", label: "Finish order" },
+                  { value: "duel", label: "Head-to-head" },
+                ]}
+                onChange={mode => {
+                  if (mode === "duel") {
                     if (duelPrimaryId === null && pinnedIds.length >= 1) setDuelPrimaryId(pinnedIds[0]);
                     if (peerId === null && pinnedIds.length >= 2) setPeerId(pinnedIds[1]);
-                    setReplayMode("duel");
-                  }}
-                >
-                  Head-to-head
-                </button>
-              </div>
+                  } else {
+                    setPage(0);
+                  }
+                  setReplayMode(mode);
+                }}
+              />
             </div>
           </div>
 
@@ -1693,33 +2082,42 @@ export function ReplayPlayer({
                 <table className="ovt-replay-table">
                   <thead>
                     <tr>
-                      <th>{replayMode === "finish" ? "Rank" : "Est. rank*"}</th>
+                      <th>{replayMode === "finish" ? "Rank" : "Rank"}</th>
                       <th>Runner</th>
                       <th>At {raceClock(rankTime)}</th>
-                      <th>Est. gap</th>
+                      <th>Gap</th>
                       <th>Splits · elapsed</th>
-                      <th>Pin</th>
+                      <th>Selections</th>
                     </tr>
                   </thead>
                   <tbody>
                     {pageSlice.map((entry, idx) => {
                       const rank = safePage * pageSize + idx + 1;
                       const isPinned = pinnedIds.includes(entry.runner.id);
+                      const isExpanded = expandedOvertakeId === entry.runner.id;
                       const gapM = Math.max(0, leaderDistM - entry.distM);
                       return (
-                        <tr key={entry.runner.id} className={isPinned ? "active" : ""}>
-                          <td>
-                            <b>{replayMode === "field" && rankTime === 0 ? "—" : `#${rank}`}</b>
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="ovt-namebtn"
-                              onClick={() => togglePinRunner(entry.runner.id)}
-                            >
-                              {entry.runner.name}
-                            </button>
-                          </td>
+                        <Fragment key={entry.runner.id}>
+                          <tr
+                            className={`${isPinned ? "active" : ""} ${isExpanded ? "is-expanded" : ""}`}
+                            onClick={() => setExpandedOvertakeId(prev => (prev === entry.runner.id ? null : entry.runner.id))}
+                            style={{ cursor: "pointer" }}
+                          >
+                            <td>
+                              <b>{replayMode === "field" && rankTime === 0 ? "—" : `#${rank}`}</b>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="ovt-namebtn"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  setExpandedOvertakeId(prev => (prev === entry.runner.id ? null : entry.runner.id));
+                                }}
+                              >
+                                {entry.runner.name}
+                              </button>
+                            </td>
                           <td>
                             <b>
                               {entry.finished
@@ -1775,6 +2173,38 @@ export function ReplayPlayer({
                             </div>
                           </td>
                         </tr>
+                        {isExpanded && (
+                          <tr className="ovt-overtakes-row">
+                            <td colSpan={6}>
+                              <div className="ovt-overtakes-drawer">
+                                <div className="ovt-overtakes-drawer-head">
+                                  <span>
+                                    <strong>{expandedOvertakes.length.toLocaleString()}</strong> overtakes total
+                                  </span>
+                                </div>
+                                {expandedOvertakes.length > 0 ? (
+                                  <div className="ovt-overtakes-carousel" aria-label="Estimated overtakes">
+                                    {expandedOvertakes.map((ev, i) => (
+                                      <button
+                                        key={`${ev.otherId}-${i}-${ev.timeMs}`}
+                                        type="button"
+                                        className="ovt-overtakes-chip"
+                                        onClick={() => jumpToPass(ev.timeMs)}
+                                      >
+                                        <strong>{raceClock(ev.timeMs)}</strong>
+                                        <span>↗ {ev.otherName}</span>
+                                        <small>({(ev.distanceM / 1000).toFixed(1)} km)</small>
+                                      </button>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="rankings-note">No passing moments inferred from the loaded splits.</span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
                       );
                     })}
                   </tbody>
@@ -1951,7 +2381,7 @@ export function ReplayPlayer({
                       <div className="ovt-duel-moment">
                         <strong>{Math.abs(Math.round(gapM)).toLocaleString()} m</strong>
                         <span>
-                          {Math.abs(gapM) < 2 ? "Estimated even at this moment" : `${aheadRunner.name} ahead (est.)`}
+                          {Math.abs(gapM) < 2 ? "Even at this moment" : `${aheadRunner.name} ahead`}
                         </span>
                         <span style={{ flex: 1 }} />
                         <button

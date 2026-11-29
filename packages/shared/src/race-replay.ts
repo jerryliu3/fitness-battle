@@ -186,21 +186,28 @@ function hash32(seed: number): number {
   return (x ^ (x >>> 16)) >>> 0;
 }
 
-function runnerLateralParams(runnerId: number): [number, number, number] {
+function runnerLateralParams(runnerId: number): [number, number, number, number, number, number] {
   const u1 = hash32(runnerId ^ 0x9e3779b9) / 4294967296;
   const u2 = hash32(runnerId ^ 0x7f4a7c15) / 4294967296;
   const u3 = hash32(runnerId ^ 0x517cc1b7) / 4294967296;
   const u4 = hash32(runnerId ^ 0x2c1b3c6d) / 4294967296;
+  const u5 = hash32(runnerId ^ 0x94d049bb) / 4294967296;
+  const u6 = hash32(runnerId ^ 0xbf58476d) / 4294967296;
   const baseM = (u1 + u2 - 1) * REPLAY_LANE_SPREAD_M;
-  const freq = (2 * Math.PI) / (180 + u3 * 160);
-  const phase = u4 * 2 * Math.PI;
-  return [baseM, freq, phase];
+  // Longer wavelengths (550m–1350m) + secondary harmonic for organic, non-uniform drift
+  const freq1 = (2 * Math.PI) / (550 + u3 * 800);
+  const phase1 = u4 * 2 * Math.PI;
+  const freq2 = (2 * Math.PI) / (290 + u5 * 460);
+  const phase2 = u6 * 2 * Math.PI;
+  const amp = 0.25 + u5 * 1.65;
+  return [baseM, freq1, phase1, freq2, phase2, amp];
 }
 
-/** Deterministic lateral road offset (metres) with gentle slow weaving across the road width. */
+/** Deterministic lateral road offset (metres) with slow, organic per-runner drift. */
 export function replayLateralOffsetM(runnerId: number, distanceM: number): number {
-  const [baseM, freq, phase] = runnerLateralParams(runnerId);
-  const raw = baseM + REPLAY_WEAVE_AMP_M * Math.sin(distanceM * freq + phase);
+  const [baseM, freq1, phase1, freq2, phase2, amp] = runnerLateralParams(runnerId);
+  const wave = Math.sin(distanceM * freq1 + phase1) + 0.55 * Math.sin(distanceM * freq2 + phase2);
+  const raw = baseM + amp * 0.65 * wave;
   return Math.max(-REPLAY_ROAD_HALF_WIDTH_M, Math.min(REPLAY_ROAD_HALF_WIDTH_M, raw));
 }
 
@@ -246,7 +253,6 @@ export async function loadReplayField(fetchPage:(after:number)=>Promise<ReplayPa
   }
 }
 
-<<<<<<< HEAD
 const MAX_MERCATOR_LAT = 85.0511287798066;
 
 export function lngLatToMercator(lon: number, lat: number): [number, number] {
@@ -581,13 +587,7 @@ export function fillMercatorPositions(
     const f = clamped * invStep;
     const b = f >= maxBucket ? maxBucket : (f | 0);
     const frac = f - b;
-    const rawLane = laneBaseM[i] + REPLAY_WEAVE_AMP_M * Math.sin(clamped * weaveFreq[i] + weavePhase[i]);
-    const laneM =
-      rawLane > REPLAY_ROAD_HALF_WIDTH_M
-        ? REPLAY_ROAD_HALF_WIDTH_M
-        : rawLane < -REPLAY_ROAD_HALF_WIDTH_M
-          ? -REPLAY_ROAD_HALF_WIDTH_M
-          : rawLane;
+    const laneM = replayLateralOffsetM(field.ids[i], clamped);
     const off = written << 1;
     outXY[off] = dx[b] + frac * (dx[b + 1] - dx[b]) + laneM * (nx[b] + frac * (nx[b + 1] - nx[b]));
     outXY[off + 1] = dy[b] + frac * (dy[b + 1] - dy[b]) + laneM * (ny[b] + frac * (ny[b + 1] - ny[b]));
@@ -858,13 +858,7 @@ export function pickNearestRunnerId(
     const f = clamped * invStep;
     const b = f >= maxBucket ? maxBucket : (f | 0);
     const frac = f - b;
-    const rawLane = laneBaseM[i] + REPLAY_WEAVE_AMP_M * Math.sin(clamped * weaveFreq[i] + weavePhase[i]);
-    const laneM =
-      rawLane > REPLAY_ROAD_HALF_WIDTH_M
-        ? REPLAY_ROAD_HALF_WIDTH_M
-        : rawLane < -REPLAY_ROAD_HALF_WIDTH_M
-          ? -REPLAY_ROAD_HALF_WIDTH_M
-          : rawLane;
+    const laneM = replayLateralOffsetM(field.ids[i], clamped);
     const px = dx[b] + frac * (dx[b + 1] - dx[b]) + laneM * (nx[b] + frac * (nx[b + 1] - nx[b])) - clickDx;
     const py = dy[b] + frac * (dy[b + 1] - dy[b]) + laneM * (ny[b] + frac * (ny[b + 1] - ny[b])) - clickDy;
     const dSq = px * px + py * py;
