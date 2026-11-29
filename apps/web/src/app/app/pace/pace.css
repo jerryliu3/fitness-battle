@@ -387,6 +387,11 @@
   color: var(--ovt-ink);
 }
 
+.ovt-seg:not(:has(.ovt-seg-pill)) button.on {
+  background: #ffffff;
+  box-shadow: 0 1px 5px rgba(20, 43, 59, 0.08);
+}
+
 .ovt-seg.is-dark {
   background: var(--rp-seg-bg, #1c2e38);
   border: 1px solid var(--rp-border, #324954);
