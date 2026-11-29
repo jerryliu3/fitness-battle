@@ -379,7 +379,7 @@ export function RaceExplorer({
     if (wc) urlParams.set("wheelchair", "1");
 
     if (typeof window !== "undefined") {
-      window.history.replaceState(null, "", `/app/pace?${urlParams.toString()}`);
+      window.history.replaceState(null, "", `/app/standings/all-time?${urlParams.toString()}`);
     }
 
     const cached = clientResultsCache.get(cacheKey);
