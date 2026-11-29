@@ -17,7 +17,13 @@ import "@/ui/product-typography.css";
 
 function PlayChrome({ children }: { children: ReactNode }) {
   const path = usePathname();
-  if (path === "/app/pace" || path.startsWith("/app/pace/")) return children;
+  if (
+    path === "/app/pace" ||
+    path.startsWith("/app/pace/") ||
+    path === "/app/standings" ||
+    path.startsWith("/app/standings/")
+  )
+    return children;
   // The guest journey does not need the account shell's startup animation or tab warmup.
   if (path === "/app/welcome") {
     return <div className="phone-frame"><div className="phone-shell" style={{ overflowY: "auto" }}>
@@ -30,7 +36,11 @@ function PlayChrome({ children }: { children: ReactNode }) {
 
 export default function PlayLayout({ children }: { children: ReactNode }) {
   const path = usePathname() ?? "";
-  const isPace = path === "/app/pace" || path.startsWith("/app/pace/");
+  const isPace =
+    path === "/app/pace" ||
+    path.startsWith("/app/pace/") ||
+    path === "/app/standings" ||
+    path.startsWith("/app/standings/");
   return (
     <CompeteProvider passive={isPace}>
       <Suspense fallback={null}><OnboardingNavigation /></Suspense>

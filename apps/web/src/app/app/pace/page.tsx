@@ -1,10 +1,15 @@
-import PaceDistance from "./pace-distance";
-import { RACE_DISTANCES } from "@fitness-battle/shared";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default async function PacePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function PaceRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const raw = await searchParams;
-  const distance = RACE_DISTANCES.find(d => d.slug === raw.distance)?.slug ?? "marathon";
-  return <PaceDistance params={Promise.resolve({ distance })} searchParams={Promise.resolve(raw)} />;
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === "string") qs.set(k, v);
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  redirect(`/app/standings/all-time${suffix}`);
 }
