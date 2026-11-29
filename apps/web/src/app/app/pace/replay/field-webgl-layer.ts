@@ -13,14 +13,19 @@ void main() {
 const FRAGMENT_SHADER = `#version 300 es
 precision mediump float;
 uniform vec4 u_color;
+uniform vec4 u_strokeColor;
 uniform float u_aa;
+uniform float u_border;
 out vec4 fragColor;
 void main() {
   float dist = length(gl_PointCoord - vec2(0.5));
-  float alpha = 1.0 - smoothstep(0.5 - u_aa, 0.5, dist);
-  if (alpha <= 0.004) discard;
-  float a = u_color.a * alpha;
-  fragColor = vec4(u_color.rgb * a, a);
+  float outerAlpha = 1.0 - smoothstep(0.5 - u_aa, 0.5, dist);
+  if (outerAlpha <= 0.004) discard;
+  float innerEdge = max(0.0, 0.5 - u_border);
+  float fillMix = 1.0 - smoothstep(innerEdge - u_aa, innerEdge, dist);
+  vec4 col = mix(u_strokeColor, u_color, fillMix);
+  float a = col.a * outerAlpha;
+  fragColor = vec4(col.rgb * a, a);
 }
 `;
 
@@ -54,7 +59,9 @@ export class FieldWebGLLayer implements mapboxgl.CustomLayerInterface {
   private uMatrixLoc: WebGLUniformLocation | null = null;
   private uPointSizeLoc: WebGLUniformLocation | null = null;
   private uColorLoc: WebGLUniformLocation | null = null;
+  private uStrokeColorLoc: WebGLUniformLocation | null = null;
   private uAaLoc: WebGLUniformLocation | null = null;
+  private uBorderLoc: WebGLUniformLocation | null = null;
 
   private capacityFloats = 0;
   private activeCount = 0;
@@ -64,11 +71,13 @@ export class FieldWebGLLayer implements mapboxgl.CustomLayerInterface {
   private dirty = false;
   private readonly translatedMatrix = new Float32Array(16);
 
-  // Overtaek deep slate-ink (#1c3547) in light mode; gold (#FFB800) in dark mode
-  private color: [number, number, number, number] = [1.0, 184 / 255, 0, 0.85];
+  // Gold runner dot with subtle white hairline border so overlapping athletes stay distinct in dense packs
+  private color: [number, number, number, number] = [1.0, 184 / 255, 0, 0.9];
+  private strokeColor: [number, number, number, number] = [1.0, 1.0, 1.0, 0.85];
 
-  setDarkMode(_dark: boolean) {
-    this.color = [1.0, 184 / 255, 0, 0.85];
+  setDarkMode(dark: boolean) {
+    this.color = [1.0, 184 / 255, 0, dark ? 0.88 : 0.9];
+    this.strokeColor = [1.0, 1.0, 1.0, dark ? 0.65 : 0.85];
     this.map?.triggerRepaint();
   }
 
@@ -96,7 +105,9 @@ export class FieldWebGLLayer implements mapboxgl.CustomLayerInterface {
     this.uMatrixLoc = gl.getUniformLocation(program, "u_matrix");
     this.uPointSizeLoc = gl.getUniformLocation(program, "u_pointSize");
     this.uColorLoc = gl.getUniformLocation(program, "u_color");
+    this.uStrokeColorLoc = gl.getUniformLocation(program, "u_strokeColor");
     this.uAaLoc = gl.getUniformLocation(program, "u_aa");
+    this.uBorderLoc = gl.getUniformLocation(program, "u_border");
 
     this.vao = gl.createVertexArray();
     this.vbo = gl.createBuffer();
@@ -182,15 +193,19 @@ export class FieldWebGLLayer implements mapboxgl.CustomLayerInterface {
           : z <= 15
             ? 2.7 + ((z - 12.5) / 2.5) * 1.7
             : 4.4;
+    const borderCss = z <= 11 ? 0.55 : z <= 13.5 ? 0.75 : 0.95;
     const dpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 2.5);
-    const pointSizePx = (radiusCss * 2 + 1.5) * dpr;
-    const aa = Math.min(0.45, (1.25 * dpr) / Math.max(1, pointSizePx));
+    const pointSizePx = ((radiusCss + borderCss) * 2 + 1.5) * dpr;
+    const aa = Math.min(0.45, (1.15 * dpr) / Math.max(1, pointSizePx));
+    const borderNorm = (borderCss * dpr) / Math.max(1, pointSizePx);
 
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(this.uMatrixLoc, false, m);
     gl.uniform1f(this.uPointSizeLoc, pointSizePx);
     gl.uniform4fv(this.uColorLoc, this.color);
+    gl.uniform4fv(this.uStrokeColorLoc, this.strokeColor);
     gl.uniform1f(this.uAaLoc, aa);
+    gl.uniform1f(this.uBorderLoc, borderNorm);
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
