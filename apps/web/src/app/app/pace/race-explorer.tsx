@@ -999,7 +999,7 @@ export function RaceExplorer({
           }}
         >
           <div className="ovt-chart-overlay-label">
-            <div className="ovt-count">{isRunningSport && data ? data.cohortTotal.toLocaleString() : "0"}</div>
+            <div className="ovt-count">{isRunningSport && data?.cohortTotal != null ? data.cohortTotal.toLocaleString() : "0"}</div>
             <small>{isRunningSport ? (edition ? "Edition finishers" : "Published field") : `${activeSportObj.label} field`}</small>
           </div>
 
