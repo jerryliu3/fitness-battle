@@ -1171,18 +1171,6 @@ export function ReplayPlayer({
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
       });
-      instance.addLayer({
-        id: "runners-halo",
-        type: "circle",
-        source: "runners",
-        slot: "top",
-        paint: {
-          "circle-opacity": 0,
-          "circle-radius-transition": { duration: 0, delay: 0 },
-          "circle-opacity-transition": { duration: 0, delay: 0 },
-          "circle-emissive-strength": 1,
-        },
-      });
       instance.addSource("pinned-trail", {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
@@ -1194,26 +1182,6 @@ export function ReplayPlayer({
         slot: "top",
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#FFB800", "line-width": 4.5, "line-opacity": 1, "line-emissive-strength": 1 },
-      });
-      instance.addSource("runners-pulse", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-      });
-      instance.addLayer({
-        id: "runners-pulse",
-        type: "circle",
-        source: "runners-pulse",
-        slot: "top",
-        paint: {
-          "circle-radius": 2,
-          "circle-radius-transition": { duration: 0, delay: 0 },
-          "circle-color": "transparent",
-          "circle-stroke-width": 3,
-          "circle-stroke-color": "#FFB800",
-          "circle-stroke-opacity": 1,
-          "circle-stroke-opacity-transition": { duration: 0, delay: 0 },
-          "circle-emissive-strength": 1,
-        },
       });
       instance.addLayer({
         id: "runners",
@@ -1357,10 +1325,6 @@ export function ReplayPlayer({
     const activeFocus = replayMode === "duel" ? duelPrimaryId : cameraTargetId;
     const pId = replayMode === "duel" ? (peerId ?? -1) : -1;
     applyRunnerLayerPaint(map.current, highlightPinned, activeFocus, pId);
-    if (map.current.getLayer("runners-halo")) {
-      map.current.setPaintProperty("runners-halo", "circle-radius", 0);
-      map.current.setPaintProperty("runners-halo", "circle-opacity", 0);
-    }
   }, [ready, pinnedIds, cameraTargetId, duelPrimaryId, peerId, replayMode]);
 
   // Keep the camera-focused athlete's live gold halo pulsing continuously when paused
