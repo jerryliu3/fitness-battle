@@ -255,7 +255,13 @@ export function RaceExplorer({
   const [sport, setSport] = useState<SportId>("running");
   const [sportFormat, setSportFormat] = useState<string>(initialDistance);
   const [distance, setDistance] = useState(initialDistance);
-  const [edition, setEdition] = useState(query.editionId?.toString() ?? "");
+  const [selectedEditionIds, setSelectedEditionIds] = useState<number[]>(() =>
+    query.editionIds && query.editionIds.length > 0
+      ? query.editionIds
+      : query.editionId !== null
+        ? [query.editionId]
+        : [],
+  );
   const [search, setSearch] = useState(query.query);
   const [sex, setSex] = useState(query.sex);
   const [includeWheelchair, setIncludeWheelchair] = useState(query.includeWheelchair);
@@ -268,8 +274,12 @@ export function RaceExplorer({
 
   useEffect(() => {
     if (initial) {
+      const initEd =
+        query.editionIds && query.editionIds.length > 0
+          ? query.editionIds.join(",")
+          : (query.editionId?.toString() ?? "");
       clientResultsCache.set(
-        `${initialDistance}|${query.editionId ?? ""}|${query.sex}|${query.includeWheelchair ? "wc" : "open"}|${query.query}|${query.page}`,
+        `${initialDistance}|${initEd}|${query.sex}|${query.includeWheelchair ? "wc" : "open"}|${query.query}|${query.page}`,
         initial,
       );
     }
@@ -353,7 +363,7 @@ export function RaceExplorer({
   const abortControllerRef = useRef<AbortController | null>(null);
   function fetchResultsClient(next: {
     distance?: string;
-    edition?: string;
+    editionIds?: number[];
     sex?: string;
     includeWheelchair?: boolean;
     search?: string;
@@ -361,7 +371,8 @@ export function RaceExplorer({
     preserveSelection?: boolean;
   }) {
     const d = next.distance ?? distance;
-    const ed = next.edition ?? edition;
+    const edIds = next.editionIds ?? selectedEditionIds;
+    const edKey = edIds.join(",");
     const sx = next.sex ?? sex;
     const q = (next.search ?? search).trim();
     const pg = next.page ?? 1;
@@ -372,9 +383,10 @@ export function RaceExplorer({
     }
 
     const wc = next.includeWheelchair ?? includeWheelchair;
-    const cacheKey = `${d}|${ed}|${sx}|${wc ? "wc" : "open"}|${q}|${pg}`;
+    const cacheKey = `${d}|${edKey}|${sx}|${wc ? "wc" : "open"}|${q}|${pg}`;
     const urlParams = new URLSearchParams({ distance: d, sex: sx, timeframe: "all", page: String(pg) });
-    if (ed) urlParams.set("edition", ed);
+    if (edIds.length === 1) urlParams.set("edition", String(edIds[0]));
+    else if (edIds.length > 1) urlParams.set("editions", edKey);
     if (q) urlParams.set("q", q);
     if (wc) urlParams.set("wheelchair", "1");
 
@@ -527,17 +539,24 @@ export function RaceExplorer({
     }
   }, [overlayIds, distance, sex, editions, overlayData]);
 
-  function selectScopeEdition(edId: number | null) {
-    const val = edId === null ? "" : String(edId);
-    setEdition(val);
-    setModalMode(null);
-    fetchResultsClient({ edition: val, page: 1 });
+  function toggleScopeEdition(edId: number) {
+    const next = selectedEditionIds.includes(edId)
+      ? selectedEditionIds.filter(id => id !== edId)
+      : [...selectedEditionIds, edId];
+    setSelectedEditionIds(next);
+    fetchResultsClient({ editionIds: next, page: 1 });
+  }
+
+  function clearScopeEditions() {
+    if (selectedEditionIds.length === 0) return;
+    setSelectedEditionIds([]);
+    fetchResultsClient({ editionIds: [], page: 1 });
   }
 
   function toggleOverlayEdition(edId: number) {
-    if (edition) {
-      setEdition("");
-      fetchResultsClient({ edition: "", page: 1 });
+    if (selectedEditionIds.length > 0) {
+      setSelectedEditionIds([]);
+      fetchResultsClient({ editionIds: [], page: 1 });
     }
     setOverlayIds(prev => {
       const next = prev.includes(edId) ? prev.filter(id => id !== edId) : [...prev.slice(-2), edId];
@@ -557,9 +576,16 @@ export function RaceExplorer({
     );
   }
 
-  const selectedEditionMeta = useMemo(
-    () => editions.find(e => String(e.edition_id) === edition) ?? null,
-    [editions, edition],
+  const selectedEditionMetas = useMemo(
+    () =>
+      selectedEditionIds.map(id => {
+        const meta = editions.find(e => e.edition_id === id);
+        return {
+          id,
+          label: meta ? formatEditionDisplay(meta.event_name, meta.edition_year) : `Edition #${id}`,
+        };
+      }),
+    [editions, selectedEditionIds],
   );
 
   const personalEfforts = useMemo(() => {
@@ -651,7 +677,7 @@ export function RaceExplorer({
     const densities = allDensities.slice(startBin, endBin);
     const smoothed = allSmoothed.slice(startBin, endBin);
 
-    const activeOverlays = (edition ? [] : overlayIds)
+    const activeOverlays = (selectedEditionIds.length > 0 ? [] : overlayIds)
       .map((edId, idx) => {
         const ov = overlayData[`${distance}|${edId}|${sex}`];
         if (!ov || !ov.analytics.bins.length || ov.analytics.total <= 0) return null;
@@ -676,7 +702,7 @@ export function RaceExplorer({
     const maxDensity = Math.max(0.025, ...densities, ...smoothed, ...activeOverlays.flatMap(o => o.smoothed)) * 1.12;
 
     return { startBin, numBins, minMs, maxMs, densities, smoothed, activeOverlays, maxDensity };
-  }, [analytics, overlayIds, overlayData, edition, distance, sex, zoomRange]);
+  }, [analytics, overlayIds, overlayData, selectedEditionIds, distance, sex, zoomRange]);
 
   const activeInspectMs = hoverTimeMs ?? inspectTimeMs;
   const activeInspectStats = useMemo(
@@ -884,9 +910,9 @@ export function RaceExplorer({
               if (nextVal === distance) return;
               setDistance(nextVal);
               setSportFormat(nextVal);
-              setEdition("");
+              setSelectedEditionIds([]);
               setOverlayIds([]);
-              fetchResultsClient({ distance: nextVal, edition: "", page: 1 });
+              fetchResultsClient({ distance: nextVal, editionIds: [], page: 1 });
             } else {
               setSportFormat(nextVal);
             }
@@ -905,8 +931,8 @@ export function RaceExplorer({
                 setModalSearch("");
                 setModalMode("compare");
               }}
-              disabled={!isRunningSport || Boolean(edition)}
-              title={edition ? "Return to All-time field to overlay multiple race curves" : "Overlay up to 3 race distributions"}
+              disabled={!isRunningSport || selectedEditionIds.length > 0}
+              title={selectedEditionIds.length > 0 ? "Return to All-time field to overlay multiple race curves" : "Overlay up to 3 race distributions"}
             >
               ＋ Compare races
             </button>
@@ -939,14 +965,25 @@ export function RaceExplorer({
                 {allSavedPinned ? "★ Saved pinned" : "☆ Saved results"}
               </button>
 
-              {isRunningSport && edition && (
+              {isRunningSport && selectedEditionMetas.map(ed => (
                 <button
+                  key={ed.id}
                   type="button"
                   className="ovt-chip gold"
-                  onClick={() => selectScopeEdition(null)}
+                  onClick={() => toggleScopeEdition(ed.id)}
+                  title={`Remove ${ed.label} from explored races`}
+                >
+                  {ed.label} <span>×</span>
+                </button>
+              ))}
+              {isRunningSport && selectedEditionMetas.length > 1 && (
+                <button
+                  type="button"
+                  className="ovt-chip"
+                  onClick={clearScopeEditions}
                   title="Return to All-time field"
                 >
-                  ← {selectedEditionMeta ? formatEditionDisplay(selectedEditionMeta.event_name, selectedEditionMeta.edition_year) : "Selected race"} <span>×</span>
+                  Clear all ({selectedEditionMetas.length}) <span>×</span>
                 </button>
               )}
 
@@ -1000,7 +1037,15 @@ export function RaceExplorer({
         >
           <div className="ovt-chart-overlay-label">
             <div className="ovt-count">{isRunningSport && data?.cohortTotal != null ? data.cohortTotal.toLocaleString() : "0"}</div>
-            <small>{isRunningSport ? (edition ? "Edition finishers" : "Published field") : `${activeSportObj.label} field`}</small>
+            <small>
+              {isRunningSport
+                ? selectedEditionIds.length === 0
+                  ? "Published field"
+                  : selectedEditionIds.length === 1
+                    ? "Edition finishers"
+                    : `${selectedEditionIds.length} races selected`
+                : `${activeSportObj.label} field`}
+            </small>
           </div>
 
           {!isRunningSport || !chartModel || !analytics ? (
@@ -1324,7 +1369,7 @@ export function RaceExplorer({
             )}
           </div>
 
-          {isRunningSport && !edition && overlayIds.length > 0 && (
+          {isRunningSport && selectedEditionIds.length === 0 && overlayIds.length > 0 && (
             <div className="ovt-chart-footer-right">
               <div className="ovt-overlaychips">
                 {overlayIds.map((edId, idx) => {
@@ -1388,8 +1433,8 @@ export function RaceExplorer({
           <RequestRaceCta surface="observatory" />
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {edition && (
-            <Link href={`/pace/history?edition=${edition}&distance=${distance}&sex=${sex}`} className="ovt-btn quiet">
+          {selectedEditionIds.length === 1 && (
+            <Link href={`/pace/history?edition=${selectedEditionIds[0]}&distance=${distance}&sex=${sex}`} className="ovt-btn quiet">
               Compare years ↗
             </Link>
           )}
@@ -1409,7 +1454,7 @@ export function RaceExplorer({
       {isRunningSport && coverage && (
         <div className="ovt-race-shelf" role="region" aria-label="Race editions carousel">
           {eventGroups.map(ed => {
-            const isSelected = String(ed.edition_id) === edition;
+            const isSelected = selectedEditionIds.includes(ed.edition_id);
             const isComparing = overlayIds.includes(ed.edition_id);
             const isSavedEdition = savedEditions.includes(ed.edition_id);
             const coursePts = coursePreviews[`${ed.edition_id}:${ed.distance_slug}`] ?? null;
@@ -1418,7 +1463,7 @@ export function RaceExplorer({
               <article
                 key={`${ed.edition_id}:${ed.distance_slug}`}
                 className={`ovt-race-card ${isSelected ? "selected" : ""} ${isComparing ? "comparing" : ""}`}
-                onClick={() => selectScopeEdition(isSelected ? null : ed.edition_id)}
+                onClick={() => toggleScopeEdition(ed.edition_id)}
               >
                 <RaceRouteArt eventName={ed.event_name} year={ed.edition_year} coursePoints={coursePts} />
                 <div className="ovt-race-info">
@@ -1440,7 +1485,7 @@ export function RaceExplorer({
                       type="button"
                       className={`ovt-btn ${isSelected ? "ink" : ""}`}
                       aria-pressed={isSelected}
-                      onClick={() => selectScopeEdition(isSelected ? null : ed.edition_id)}
+                      onClick={() => toggleScopeEdition(ed.edition_id)}
                     >
                       {isSelected ? "✓ Exploring" : "Explore"}
                     </button>
@@ -1474,15 +1519,15 @@ export function RaceExplorer({
       <div className="ovt-athlete-head">
         <div className="ovt-mini-title-lead">
           <AppHeading level={2} role="heading">
-            {edition
-              ? selectedEditionMeta
-                ? `${formatEditionDisplay(selectedEditionMeta.event_name, selectedEditionMeta.edition_year)} rankings`
-                : "Race rankings"
-              : "Athlete index"}
+            {selectedEditionMetas.length === 1
+              ? `${selectedEditionMetas[0].label} rankings`
+              : selectedEditionMetas.length > 1
+                ? `${selectedEditionMetas.length} races rankings`
+                : "Athlete index"}
           </AppHeading>
           <MissingResultCta
             surface="observatory"
-            defaultRace={selectedEditionMeta ? formatEditionDisplay(selectedEditionMeta.event_name, selectedEditionMeta.edition_year) : ""}
+            defaultRace={selectedEditionMetas.length === 1 ? selectedEditionMetas[0].label : ""}
           />
         </div>
 
@@ -1505,16 +1550,16 @@ export function RaceExplorer({
           <button type="submit" className="ovt-btn primary" disabled={loading}>
             Search
           </button>
-          {(search || selectedBucket !== null || edition) && (
+          {(search || selectedBucket !== null || selectedEditionIds.length > 0) && (
             <button
               type="button"
               className="ovt-btn"
               onClick={() => {
                 setSearch("");
-                setEdition("");
+                setSelectedEditionIds([]);
                 setSelectedBucket(null);
                 setInspectTimeMs(null);
-                fetchResultsClient({ search: "", edition: "", page: 1 });
+                fetchResultsClient({ search: "", editionIds: [], page: 1 });
               }}
             >
               Reset
@@ -1680,7 +1725,7 @@ export function RaceExplorer({
                                     type="button"
                                     className="ovt-btn primary"
                                     style={{ padding: "6px 13px" }}
-                                    onClick={() => openInReplayStudio(detailReport?.result.event_edition_id ?? Number(edition || 6), distance, String(row.id))}
+                                    onClick={() => openInReplayStudio(detailReport?.result.event_edition_id ?? (selectedEditionIds[0] || 6), distance, String(row.id))}
                                   >
                                     ▶ Replay performance
                                   </button>
@@ -1785,7 +1830,7 @@ export function RaceExplorer({
               {eventGroups
                 .filter(e => `${e.event_name} ${e.edition_year}`.toLowerCase().includes(modalSearch.trim().toLowerCase()))
                 .map(ed => {
-                  const isSelected = String(ed.edition_id) === edition;
+                  const isSelected = selectedEditionIds.includes(ed.edition_id);
                   const isComparing = overlayIds.includes(ed.edition_id);
                   return (
                     <div
@@ -1822,7 +1867,7 @@ export function RaceExplorer({
                               type="button"
                               className={`ovt-btn ${isSelected ? "ink" : ""}`}
                               aria-pressed={isSelected}
-                              onClick={() => selectScopeEdition(isSelected ? null : ed.edition_id)}
+                              onClick={() => toggleScopeEdition(ed.edition_id)}
                             >
                               {isSelected ? "✓ Exploring" : "Explore"}
                             </button>

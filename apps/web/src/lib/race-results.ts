@@ -53,11 +53,17 @@ export async function loadRaceResults(distance: string, query: ReturnType<typeof
   if (query.editionError) throw new Error(query.editionError);
   const bounds = raceDateBounds(query);
   const percentile = query.percentile ?? "all";
+  const editionIds = query.editionIds && query.editionIds.length > 0
+    ? query.editionIds
+    : query.editionId !== null
+      ? [query.editionId]
+      : [];
   const baseParams = {
     p_distance: distance,
     p_sex: query.sex,
     p_year: query.year,
-    p_edition_id: query.editionId,
+    p_edition_id: editionIds.length === 1 ? editionIds[0] : null,
+    p_edition_ids: editionIds.length > 1 ? editionIds : null,
     p_query: query.query,
     p_page: query.page,
     p_from: bounds.from,
@@ -76,16 +82,16 @@ export async function loadRaceResults(distance: string, query: ReturnType<typeof
   const task = (async () => {
     try {
       const fetchFromDb = async (): Promise<RaceResultsPage> => {
-        let { data, error } = await client.rpc("rankings_page_scoped", {
-          ...baseParams,
-          p_percentile: percentile,
-        });
+        const rpcParams = editionIds.length > 1
+          ? { ...baseParams, p_percentile: percentile }
+          : (({ p_edition_ids: _ids, ...rest }) => ({ ...rest, p_percentile: percentile }))(baseParams);
+        let { data, error } = await client.rpc("rankings_page_scoped", rpcParams);
         if (
           error
           && query.includeWheelchair
           && (error.code === "PGRST202" || /p_include_wheelchair|schema cache/i.test(error.message))
         ) {
-          const { p_include_wheelchair: _wc, ...legacyParams } = baseParams;
+          const { p_include_wheelchair: _wc, p_edition_ids: _ids, ...legacyParams } = baseParams;
           ({ data, error } = await client.rpc("rankings_page_scoped", {
             ...legacyParams,
             p_percentile: percentile,
