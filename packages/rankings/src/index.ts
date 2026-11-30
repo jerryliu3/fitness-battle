@@ -98,6 +98,13 @@ export type {
   SourceDecisionInput,
 } from "./acquire/types";
 export {
+  MYRACE_LONDON_2026,
+  MYRACE_ORIGIN,
+  myRaceResultsUrl,
+  parseMyRaceResultsHtml,
+  type MyRaceEventConfig,
+} from "./ingest/myrace";
+export {
   NYRR_FINISHERS_API,
   assertNyrrPayloadNotChallenge,
   fetchNyrrFinishers,
