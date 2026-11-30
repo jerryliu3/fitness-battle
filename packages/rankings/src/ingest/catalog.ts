@@ -86,10 +86,12 @@ export const MAJOR_EVENTS: CatalogEvent[] = [
     chronotrackRaceId: null,
     racedayTimingPath: null,
     mapmyrunRouteId: null,
-    replayCourseGpxFixture: null,
-    replayCourseSourceUrl: null,
-    replayCourseAttribution: null,
-    replayCourseReviewNotes: null,
+    replayCourseGpxFixture: "fixtures/courses/london-marathon-2026.gpx",
+    replayCourseSourceUrl: "https://summitroom.app/routes/london.gpx",
+    replayCourseAttribution:
+      "TCS London Marathon 2026 course (SummitRoom GPX trace aligned to the official course)",
+    replayCourseReviewNotes:
+      "Committed GPX trace from Blackheath to The Mall scaled to 42.195 km for replay checkpoint alignment.",
     splitProfileId: "marathon_km10",
     attribution: "Official results, TCS London Marathon",
     note: PUBLIC_LIST,
@@ -207,10 +209,12 @@ export const MAJOR_EVENTS: CatalogEvent[] = [
     chronotrackRaceId: null,
     racedayTimingPath: null,
     mapmyrunRouteId: null,
-    replayCourseGpxFixture: null,
-    replayCourseSourceUrl: null,
-    replayCourseAttribution: null,
-    replayCourseReviewNotes: null,
+    replayCourseGpxFixture: "fixtures/courses/london-marathon-2026.gpx",
+    replayCourseSourceUrl: "https://summitroom.app/routes/london.gpx",
+    replayCourseAttribution:
+      "TCS London Marathon 2026 course (SummitRoom GPX trace aligned to the official course)",
+    replayCourseReviewNotes:
+      "Committed GPX trace from Blackheath to The Mall scaled to 42.195 km for replay checkpoint alignment.",
     splitProfileId: "marathon_km10",
     attribution: "Official results, TCS London Marathon",
     note: PUBLIC_LIST,
