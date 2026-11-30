@@ -45,8 +45,8 @@ export function raceDateError(from: string, through: string): string | null {
 }
 export function raceQuery(input: { get(name: string): string | null }) {
   const sex = input.get("sex") ?? "all";
-  const rawEditions = (input.get("editions") ?? input.get("edition") ?? "").trim();
-  const editionParts = rawEditions ? rawEditions.split(",").map(s => s.trim()).filter(Boolean) : [];
+  const rawEditions = input.get("editions") ?? input.get("edition") ?? "";
+  const editionParts = rawEditions ? rawEditions.split(",") : [];
   const parsedEditions: number[] = [];
   let hasInvalidEdition = false;
   for (const part of editionParts) {
