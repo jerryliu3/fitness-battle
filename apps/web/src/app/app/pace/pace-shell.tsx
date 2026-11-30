@@ -139,7 +139,14 @@ function PaceShellInner({ children }: { children: ReactNode }) {
             className="ovt-brand"
             onClick={() => switchTab("observatory")}
           >
-            <span className="ovt-brandmark" aria-hidden="true">↗</span>
+            <img
+              src="/brand/overtaek/mark-transparent.png"
+              alt=""
+              aria-hidden="true"
+              className="ovt-brandmark-img"
+              width={30}
+              height={30}
+            />
             <span>overtaek</span>
           </button>
         </div>
@@ -324,7 +331,14 @@ export function PaceShell({ children }: { children: ReactNode }) {
           <header className="ovt-mast">
             <div className="ovt-brand-group">
               <span className="ovt-brand">
-                <span className="ovt-brandmark" aria-hidden="true">↗</span>
+                <img
+              src="/brand/overtaek/mark-transparent.png"
+              alt=""
+              aria-hidden="true"
+              className="ovt-brandmark-img"
+              width={30}
+              height={30}
+            />
                 <span>overtaek</span>
               </span>
             </div>

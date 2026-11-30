@@ -117,6 +117,14 @@
   line-height: 1;
 }
 
+.ovt-brandmark-img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
 .ovt-topnav {
   display: flex;
   gap: 4px;
@@ -2837,8 +2845,28 @@
     padding: 10px 12px;
     gap: 8px;
   }
+  .ovt-mast .ovt-brand-group {
+    flex: 1 0 100%;
+  }
+  .ovt-mast > nav {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .ovt-mast-right {
+    margin-left: auto;
+    gap: 6px;
+  }
   .ovt-brand {
     font-size: 18px;
+  }
+  .ovt-brandmark-img {
+    width: 26px;
+    height: 26px;
+  }
+  .ovt-util-pill,
+  .ovt-account {
+    font-size: 12px;
+    padding: 6px 11px;
   }
   .ovt-topnav {
     order: 3;
@@ -3136,9 +3164,47 @@
 }
 
 /* Fullscreen expanded Replay workspace: full-bleed map + scrollable side panel (desktop) / bottom sheet (mobile) */
+.ovt-replay-studio {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
 .ovt-replay-workspace {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ovt-replay-shell,
+.ovt-replay-map-col,
+.ovt-replay-map-stage,
+.ovt-replay-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 650px) {
+  .ovt-replay-head {
+    padding: 12px;
+    gap: 8px;
+  }
+  .ovt-replay-head-controls {
+    width: 100%;
+    gap: 6px;
+  }
+  .ovt-replay-map-stage {
+    height: clamp(380px, 56vh, 560px);
+  }
+  .ovt-replay-controls {
+    padding: 10px 12px 14px;
+  }
+  .ovt-progressrow {
+    gap: 8px;
+  }
+  .ovt-progressrow .time {
+    min-width: 38px;
+    font-size: 11px;
+  }
 }
 .ovt-replay-workspace.is-expanded {
   position: fixed;
