@@ -80,4 +80,16 @@ describe("round settlement and reveal", () => {
     state = reduceCompete(state, { type: "acknowledge-reveal", revealIds: reveal.ids, now: "2026-10-26T04:00:00Z" });
     expect(roundReveal(state)).toBeNull();
   });
+  it("collects all waves closing this week and leaves older results unread", () => {
+    const close = "2026-10-26T04:00:00Z";
+    const state = rollClock(enrolled(), new Date(close));
+    const currentRows = state.periodResults.map((row) => row.sport === "running"
+      ? { ...row, periodStart: "2026-10-22T10:00:00Z" }
+      : row);
+    const old = { ...currentRows[0]!, id: "older", periodEnd: "2026-10-19T04:00:00Z" };
+    const reveal = roundReveal({ ...state, demoNow: close, periodResults: [...currentRows, old] }, true);
+    expect(reveal?.results).toHaveLength(2);
+    expect(reveal?.ids).toEqual(expect.arrayContaining(currentRows.map((row) => row.id)));
+    expect(reveal?.ids).not.toContain(old.id);
+  });
 });

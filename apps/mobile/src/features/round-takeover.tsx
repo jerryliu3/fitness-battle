@@ -29,20 +29,25 @@ export function RoundTakeover({
   const { debugActive, resetDebugState } = useCompeteStore();
   const { blocks } = useAthleteBlocks();
   const hiddenIds = useMemo(() => blocks.map((block) => block.id), [blocks]);
-  const [dismissed, setDismissed] = useState(false);
-  const [dismissedBreakdown, setDismissedBreakdown] = useState<string | null>(null);
+  const [dismissedResult, setDismissedResult] = useState<string | null>(null);
+  const [dismissedBreakdown, setDismissedBreakdown] = useState<string | null>();
+  const breakdownKey = `${DISMISSED_BREAKDOWN_KEY}:${user?.id ?? "guest"}`;
   const path = usePathname();
   const router = useRouter();
   const params = useGlobalSearchParams();
-  const replay = params.results === "latest";
-  const breakdownRequested = params.breakdown === "latest";
+  const onArena = path === "/arena";
+  const replay = onArena && params.results === "latest";
+  const breakdownRequested = onArena && !replay && params.breakdown === "latest";
 
-  useEffect(() => { setDismissed(false); }, [replay, breakdownRequested, user?.id]);
+  useEffect(() => { setDismissedResult(null); }, [replay, breakdownRequested, user?.id]);
   useEffect(() => {
-    void AsyncStorage.getItem(DISMISSED_BREAKDOWN_KEY).then((val) => {
-      if (val) setDismissedBreakdown(val);
-    }).catch(() => {});
-  }, []);
+    let active = true;
+    setDismissedBreakdown(undefined);
+    void AsyncStorage.getItem(breakdownKey).catch(() => null).then((value) => {
+      if (active) setDismissedBreakdown(value);
+    });
+    return () => { active = false; };
+  }, [breakdownKey]);
 
   const canLoadReplay = Boolean(user) && !offlineMode && !debugActive;
   const loadReplay = useCallback(async (result: PeriodResult): Promise<CompetitionReplay | null> => {
@@ -61,13 +66,14 @@ export function RoundTakeover({
           })),
         }
       : state,
+    !replay,
   );
-  const autoBreakdown = !replay && !reveal ? nonRaceWeekBreakdownTarget(state, debugActive || offlineMode ? undefined : user?.createdAt ?? "") : null;
+  const autoBreakdown = !replay && dismissedBreakdown !== undefined ? nonRaceWeekBreakdownTarget(state, debugActive || offlineMode ? undefined : user?.createdAt ?? "") : null;
   const manualBreakdown = breakdownRequested ? settledWeekBreakdownTarget(state) : null;
   const breakdownTarget = manualBreakdown ?? (autoBreakdown && autoBreakdown.periodStart !== dismissedBreakdown ? autoBreakdown : null);
 
-  if (dismissed || !ready || !bootOpened || path !== "/arena") return null;
-  if (replay && reveal) {
+  if (!ready || !bootOpened) return null;
+  if (!breakdownRequested && reveal && reveal.key !== dismissedResult) {
     return (
       <WeekRecap
         key={`${user?.id ?? "guest"}:${reveal.key}`}
@@ -79,10 +85,10 @@ export function RoundTakeover({
         hiddenIds={hiddenIds}
         loadReplay={canLoadReplay ? loadReplay : undefined}
         onClose={() => {
-          setDismissed(true);
+          setDismissedResult(reveal.key);
           dispatch({ type: "acknowledge-reveal", revealIds: reveal.ids });
           if (debugActive) resetDebugState?.();
-          router.replace("/arena");
+          if (replay) router.replace("/arena");
         }}
       />
     );
@@ -99,9 +105,8 @@ export function RoundTakeover({
       dispatch={dispatch}
       hiddenIds={hiddenIds}
       onClose={() => {
-        setDismissed(true);
         setDismissedBreakdown(breakdownTarget.periodStart);
-        void AsyncStorage.setItem(DISMISSED_BREAKDOWN_KEY, breakdownTarget.periodStart).catch(() => {});
+        void AsyncStorage.setItem(breakdownKey, breakdownTarget.periodStart).catch(() => {});
         if (breakdownRequested) router.replace("/arena");
       }}
     />

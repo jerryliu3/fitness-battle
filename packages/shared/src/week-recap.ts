@@ -37,11 +37,15 @@ export function formatAccountPeriodDateRange(
   return formatPeriodDateRange(periodStart, periodEnd, accountTimeZone(state));
 }
 
+function previousCalendarWeek(now: Date) {
+  const { startsAt } = weeklyPeriodBounds(now, APP_TIMEZONE);
+  return weeklyPeriodBounds(new Date(startsAt.getTime() - 1), APP_TIMEZONE);
+}
+
 /** Returns the previous closed Mon-Mon week window when the athlete logged activities (used for non-racers + revisit link). */
 export function settledWeekBreakdownTarget(state: CompeteState): { sport: SportId; periodStart: string; periodEnd: string } | null {
   const now = competeNow(state);
-  const current = weeklyPeriodBounds(now, APP_TIMEZONE);
-  const prev = weeklyPeriodBounds(new Date(current.startsAt.getTime() - 1000), APP_TIMEZONE);
+  const prev = previousCalendarWeek(now);
   const startMs = prev.startsAt.getTime(), endMs = prev.endsAt.getTime();
   const inWindow = state.activities.filter(a => {
     const ms = Date.parse(a.startedAt);
@@ -54,17 +58,19 @@ export function settledWeekBreakdownTarget(state: CompeteState): { sport: SportI
   return { sport, periodStart: prev.startsAt.toISOString(), periodEnd: prev.endsAt.toISOString() };
 }
 
-/** Auto-trigger target for users who logged workouts last week without entering any settled race. */
+/** Auto-trigger target for the latest closed week without a settled race. */
 export function nonRaceWeekBreakdownTarget(state: CompeteState, accountCreatedAt?: string): { sport: SportId; periodStart: string; periodEnd: string } | null {
-  const target = settledWeekBreakdownTarget(state);
-  if (!target) return null;
-  // Imported history can predate signup. Only interrupt after a week closes
-  // during this account's lifetime; manual history remains available.
+  let target = settledWeekBreakdownTarget(state);
+  // Only interrupt for weeks that closed during the account's lifetime.
   if (accountCreatedAt !== undefined) {
     const created = Date.parse(accountCreatedAt);
-    if (!Number.isFinite(created) || Date.parse(target.periodEnd) <= created) return null;
+    const { startsAt, endsAt } = previousCalendarWeek(competeNow(state));
+    if (!Number.isFinite(created) || endsAt.getTime() <= created) return null;
+    target ??= { sport: state.primary, periodStart: startsAt.toISOString(), periodEnd: endsAt.toISOString() };
   }
-  const hasRace = state.periodResults.some(r => Date.parse(r.periodStart) === Date.parse(target.periodStart) && Date.parse(r.periodEnd) === Date.parse(target.periodEnd));
+  if (!target) return null;
+  // Waves can start midweek, but every wave in the calendar week closes together.
+  const hasRace = state.periodResults.some(r => Date.parse(r.periodEnd) === Date.parse(target.periodEnd));
   return hasRace ? null : target;
 }
 

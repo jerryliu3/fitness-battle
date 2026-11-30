@@ -275,7 +275,7 @@ export function athleteCardModel(state: CompeteState, now = competeNow(state)): 
       })
     : defaultHighlightOptions(state, options);
   const records = highlights.map(cardHighlightItem);
-  const streak = weeklyActivityStreak(state.activities, now, state.dailyHealth);
+  const streak = weeklyActivityStreak(state.activities, now);
   const countryCode = state.countryCode ?? null;
   return {
     name: state.name,

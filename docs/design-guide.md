@@ -422,7 +422,7 @@ The lane progress wash is darkest near the start line and fades to transparent a
 
 ### October 21 interaction repairs
 
-Compete opens directly to lanes. Activity progress stays in the lane presentation; it never redirects another tab or asks for a “Got it” acknowledgement. Week-close results open deliberately through “Latest week results”; closing removes the replay query and ordinary revisits do not reopen an overlay.
+Compete opens directly to lanes. Activity progress stays in the lane presentation; it never redirects another tab or asks for a “Got it” acknowledgement. The latest closed week recap opens after startup on the first visit of the new Eastern week, from any product screen. Finishing it dismisses the automatic recap. “Latest week results” still reopens race results on demand.
 
 Sheets initially focus their heading, keeping keyboards and select menus closed until requested. Start Line uses an empty, clearly named session field, duration chips, and inline validation for name, valid Eastern date/time, future start, and 15–240 minutes. Demo scheduling is explicitly local to the account and crew; RSVP never logs training.
 

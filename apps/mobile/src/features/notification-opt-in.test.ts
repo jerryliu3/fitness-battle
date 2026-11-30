@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   defaultNotificationPreferences,
   defaultNotificationPromptState,
@@ -48,12 +48,15 @@ import { NotificationOptInStrip } from "./notification-opt-in";
 describe("NotificationOptInStrip", () => {
   beforeEach(() => {
     const now = new Date("2026-11-23T12:00:00Z");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
     mock.prefs = defaultNotificationPreferences(now);
     mock.promptState = defaultNotificationPromptState();
     mock.enableNativePush.mockReset();
     mock.dismissNotificationOptIn.mockReset();
     mock.playCue.mockReset();
   });
+  afterEach(() => vi.useRealTimers());
 
   it("enables push with rival_moves when the overtake CTA is pressed", async () => {
     const granted = {
@@ -94,7 +97,7 @@ describe("NotificationOptInStrip", () => {
 
   it("records Maybe later cooldown and hides the strip when dismissed", async () => {
     mock.dismissNotificationOptIn.mockResolvedValue(
-      recordNotificationMaybeLater(new Date("2026-11-23T12:00:00Z")),
+      recordNotificationMaybeLater(new Date()),
     );
 
     let renderer!: ReactTestRenderer;

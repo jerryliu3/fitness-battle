@@ -5,7 +5,7 @@ import { freshState, reduceCompete, rollClock } from "@fitness-battle/shared";
 const route = vi.hoisted(() => ({ path: "/arena", replay: false, debug:false }));
 vi.mock("@/components/compete-context",()=>({useCompete:()=>({debugActive:route.debug,lastDebugEvent:route.debug?{id:"week-closing",nonce:1}:null,resetDebugState:()=>{}})}));
 vi.mock("@/components/auth-context", () => ({
-  useAuth: () => ({ user: { id: "athlete" } }),
+  useAuth: () => ({ user: { id: "athlete", createdAt: "2026-10-01T00:00:00Z" } }),
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => route.path,
@@ -43,11 +43,12 @@ function settled() {
     activityId: "run",
     now,
   });
-  return rollClock(state, new Date("2026-10-26T04:00:00Z"));
+  const closedAt = "2026-10-26T04:00:00Z";
+  return { ...rollClock(state, new Date(closedAt)), demoNow: closedAt };
 }
-describe("deliberate week results", () => {
-  it("keeps ordinary Compete visits free of takeover dialogs, even with pending results", () => {
-    route.path = "/arena";
+describe("weekly recap navigation", () => {
+  it("automatically opens the latest race recap from Crew", () => {
+    route.path = "/app/field";
     route.replay = false;
     const state = settled();
     expect(state.periodResults.length).toBeGreaterThan(0);
@@ -55,7 +56,21 @@ describe("deliberate week results", () => {
       renderToStaticMarkup(
         createElement(WeekReveal, { state, ready: true, onDismiss: vi.fn() }),
       ),
-    ).toBe("");
+    ).toContain("Reveal my finish");
+  });
+  it("opens a non-race breakdown even with pending results from an older week", () => {
+    route.path = "/app/today";
+    route.replay = false;
+    const state = settled();
+    state.periodResults = state.periodResults.map((row) => ({
+      ...row,
+      periodStart: "2026-10-13T10:00:00Z",
+      periodEnd: "2026-10-19T04:00:00Z",
+      acknowledgedAt: null,
+    }));
+    expect(renderToStaticMarkup(
+      createElement(WeekReveal, { state, ready: true, onDismiss: vi.fn() }),
+    )).toContain("Week breakdown");
   });
   it("opens acknowledged results only through the explicit results link", () => {
     route.path = "/arena";
