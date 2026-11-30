@@ -94,7 +94,7 @@ describe("NotificationOptInStrip", () => {
 
   it("records Maybe later cooldown and hides the strip when dismissed", async () => {
     mock.dismissNotificationOptIn.mockResolvedValue(
-      recordNotificationMaybeLater(new Date("2026-11-23T12:00:00Z")),
+      recordNotificationMaybeLater(new Date()),
     );
 
     let renderer!: ReactTestRenderer;
