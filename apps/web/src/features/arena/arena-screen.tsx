@@ -22,7 +22,6 @@ import { AuthPrompt } from "@/components/auth-gate";
 import { FieldStage } from "@/features/field/components/field-stage";
 import { buildFieldModel } from "@/features/field/model";
 import { buildSplitBoard } from "@/features/split/model";
-import { WeekReveal } from "@/features/split/components/week-reveal";
 import { SleepPanel } from "@/features/health/sleep-panel";
 import { QueuedField } from "./queued-field";
 import "./queued-field.css";
@@ -40,7 +39,7 @@ function formatCompetitionDateRange(startsAt: Date, endsAt: Date): string {
 }
 
 export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean; onExit?: () => void }) {
-  const { state, dispatch, loadStatus, standingsStale, refresh, saveError } = useCompete();
+  const { state, dispatch, standingsStale, refresh, saveError } = useCompete();
   const { user } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -241,19 +240,6 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
       {selectedSport && selectedSport !== "sleep" ? queue?.queued || queue?.awaitingField ? <QueuedField state={state} event={selectedSport} now={now} onCancel={() => { dispatch({ type: "opt-out", sport: selectedSport }); setImmersiveAccount(null); }} /> : <CompetitionPanel key={`${account}:${selectedSport}:${period.startsAt.toISOString()}`} active={immersive} standings={<FieldStage timelineFraction={metricImmersive ? pointsFraction : undefined} competeEvent={selectedSport} onFocusAthlete={id => { setAthleteFocus(previous => ({ id, request: (previous?.request ?? 0) + 1 })); }} standingsOnly key={`${account}:${selectedSport}:${state.units}`} tabActive={immersive} replayState={state} sportTitle={SPORTS.find(s=>s.id===selectedSport)?.name} model={buildFieldModel(state,selectedSport,track,now)} boardRows={buildSplitBoard(state,selectedSport,track,now).rows} queueOverlay={queue && (queue.queued || queue.awaitingField) ? <QueuedField state={state} event={selectedSport} now={now} onCancel={() => dispatch({ type: "opt-out", sport: selectedSport })} /> : undefined} />} activity={visible => <RaceUpdates state={state} sport={selectedSport} active={visible} />} /> : null}
       {selectedSport === "sleep" && (queue && (queue.queued || queue.awaitingField) ? <QueuedField state={state} event="sleep" now={now} onCancel={() => dispatch({type:"opt-out-health",metric:"sleep"})} /> : <SleepPanel hideChart={immersive} state={state} now={now} onJoin={() => openRegistration("sleep")} onLeave={()=>dispatch({type:sleep.renews?"schedule-leave":"resume-renewal",metric:"sleep"})} leaveLabel={sleep.renews?"Stop after this week":"Keep playing next week"} />)}
       </CompeteSheet>
-      <div hidden={immersive}>
-
-
-      <div className="club-competition-extras">
-      <WeekReveal
-        state={state}
-        ready={loadStatus === "ready" || loadStatus === "local"}
-        onDismiss={(revealIds) => dispatch({ type: "acknowledge-reveal", revealIds })}
-      />
-
-
-      </div>
-      </div>
       <Sheet open={register} hideTitle={Boolean(sport)} minimal={Boolean(sport)} title={registrationCrew ? "Crew Derby" : sport ? `${eventRegistration(state, sport, now).name} Registration` : "Choose an event"} body={sport ? "" : "Pick your next start line."} onClose={() => { if (!joinBusy) setRegister(false); }} scrollResetKey={sport ?? "choose"} onClosed={() => {
         setRegistrationBackground(null);
         const event = pendingEntry.current;

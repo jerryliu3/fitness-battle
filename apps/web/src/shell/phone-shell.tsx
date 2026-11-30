@@ -2,6 +2,7 @@
 import { RankAvatar } from "@/ui/rank-symbol";
 
 import { useAuth } from "@/components/auth-context";
+import { WeekReveal } from "@/features/split/components/week-reveal";
 import { useCompete, useCompeteFieldRefresh } from "@/components/compete-context";
 import { ArenaScreen } from "@/features/arena/arena-screen";
 import { FieldScreen } from "@/features/field/field-screen";
@@ -22,7 +23,7 @@ import * as ScrollArea from "@radix-ui/react-scroll-area";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EffortRail } from "@/features/progress/effort-rail";
 import { ApplicationBootGate } from "./application-boot-gate";
 import { BootSplash } from "./boot-splash";
@@ -65,10 +66,11 @@ export function PhoneShell({
     state,
     loadStatus,
     retryLoad,
+    dispatch,
   } = useCompete();
   const [clock, setClock] = useState(0);
   useEffect(() => { const timer = setInterval(() => setClock(value => value + 1), 60_000); return () => clearInterval(timer); }, []);
-  const streak = useMemo(() => state ? weeklyActivityStreak(state.activities, competeNow(state), state.dailyHealth) : null, [state, clock]);
+  const streak = useMemo(() => state ? weeklyActivityStreak(state.activities, competeNow(state)) : null, [state, clock]);
   const tab = shellTabFromPath(path);
   const onAthlete = productPath.startsWith("/athlete");
   const progressDetail =
@@ -173,6 +175,12 @@ export function PhoneShell({
       <BootSplash waiting={bootAnimDone} onAnimationComplete={() => setBootAnimDone(true)} />
     }>
     <ShellBootReadiness />
+    {!hideTabs && state && (!user || state.onboardingCompleted) && <Suspense fallback={null}><WeekReveal
+      key={user?.id ?? "guest"}
+      state={state}
+      ready={loadStatus === "ready" || loadStatus === "local"}
+      onDismiss={(revealIds) => dispatch({ type: "acknowledge-reveal", revealIds })}
+    /></Suspense>}
     <div className="phone-frame">
       <div className="phone-shell">
         {!onAthlete && productPath !== "/week" && !progressDetail && active === "today" && <header className="focus-shell-header">

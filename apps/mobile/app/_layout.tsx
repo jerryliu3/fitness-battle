@@ -11,7 +11,8 @@ import { NavigationAppearance } from "../src/ui/navigation-appearance";
 import { AppearanceSync } from "../src/ui/appearance-sync";
 import { useThemeColors } from "../src/theme";
 import { AppThemeProvider, useAppTheme } from "../src/appearance";
-import { OnboardingNavigation } from "../src/lib/onboarding-navigation";
+import { RoundTakeover } from "../src/features/round-takeover";
+import { OnboardingNavigation, useOnboardingRequired } from "../src/lib/onboarding-navigation";
 import { ToastProvider } from "../src/ui/toast";
 import { AppText, textStyle } from "../src/ui/section";
 import {
@@ -59,6 +60,14 @@ import { useReducedMotion } from "../src/ui/use-reduced-motion";
 import { NavigationWarmup } from "../src/lib/navigation-warmup";
 import { applyExpoUpdateOnLaunch } from "../src/lib/expo-ota";
 import { OfflineNotice } from "../src/ui/offline-notice";
+
+function WeeklyRecapNavigation() {
+  const path = usePathname();
+  const { pending, required } = useOnboardingRequired();
+  const { state, canWrite, dispatch, accountKey } = useCompeteStore();
+  if (!state || pending || required || path === "/" || path === "/welcome" || path === "/onboarding" || path.startsWith("/auth")) return null;
+  return <RoundTakeover key={accountKey} state={state} ready={canWrite} dispatch={dispatch} />;
+}
 
 function BlockPrivacyGate({ children }: { children: ReactNode }) {
 const SHELL_COLORS=useThemeColors();
@@ -244,6 +253,7 @@ const SHELL_COLORS=useThemeColors();
                               animation: reduced ? "none" : Platform.OS === "ios" ? "default" : "slide_from_right",
                             }}
                           />
+                          <WeeklyRecapNavigation />
                         </BlockPrivacyGate>
                       </BootGate>
                     ) : null}

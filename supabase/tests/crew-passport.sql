@@ -3,7 +3,7 @@ do $$
 <<fixture>>
 declare
   owner_id uuid := gen_random_uuid(); member_id uuid := gen_random_uuid(); outsider uuid := gen_random_uuid(); crew uuid := gen_random_uuid();
-  category uuid := (select id from public.categories limit 1); season uuid; contract uuid; replacement uuid; result jsonb; receipt uuid;
+  category uuid := (select id from public.categories limit 1); season uuid; contract uuid; replacement uuid; renewed uuid; result jsonb; receipt uuid;
   starts timestamptz := date_trunc('week', clock_timestamp() at time zone 'America/New_York') at time zone 'America/New_York';
   previous_start timestamptz; next_end timestamptz;
 begin
@@ -25,7 +25,7 @@ begin
     perform public.set_crew_contract(crew,'Lost update','sessions',1,null);
     raise exception 'stale replacement allowed';
   exception when others then if sqlerrm <> 'contract_changed' then raise; end if; end;
-  replacement := public.set_crew_contract(crew,'One shared session','sessions',1,contract);
+  replacement := public.set_crew_contract(crew,'Shared distance','distance_m',1000,contract);
   if (select cancelled_at from public.crew_contracts where id=contract) is null then raise exception 'replacement erased history'; end if;
   if (select season_id from public.crew_contracts where id=replacement) <> season then raise exception 'season association missing'; end if;
   begin
@@ -38,23 +38,30 @@ begin
   update public.crew_contracts set starts_at=previous_start,ends_at=starts where id=replacement;
   insert into public.activities(user_id,provider,external_id,category_id,started_at,metric_value,sport,distance_m,moving_sec,provenance,disposition,compete_key)
   select owner_id,'strava',crew::text||':'||n,category,previous_start+interval '1 hour',1000,'running',1000,600,
-    case when n=2 then 'demo' else 'manual' end,case when n=3 then 'excluded' else 'counted' end,'passport-sql-'||n from generate_series(1,3)n;
+    case when n=2 then 'demo' else 'recorded' end,case when n=3 then 'excluded' else 'counted' end,'passport-sql-'||n from generate_series(1,3)n;
   update private.competition_fact_versions v set accepted_at=previous_start+interval '2 hours' where v.owner_id=fixture.owner_id;
   result := public.crew_passport(crew);
-  if (select result_value from public.crew_contracts where id=replacement) <> 1 then raise exception 'eligibility filter changed'; end if;
+  renewed := (result->'contract'->>'id')::uuid;
+  if renewed is null or renewed = replacement or not exists (
+    select 1 from public.crew_contracts where id=renewed and title='Shared distance'
+      and metric='distance_m' and target=1000 and starts_at=starts and ends_at=next_end
+      and season_id=fixture.season and cardinality(member_ids)=2 and settled_at is null
+  ) then raise exception 'weekly contract did not renew with a fresh result'; end if;
+  if (select result_value from public.crew_contracts where id=replacement) <> 1000 then raise exception 'eligibility filter changed'; end if;
   if jsonb_array_length(result->'stamps') <> 1 then raise exception 'incorrect earned stamps: %',result; end if;
   select id into receipt from public.crew_passport_stamps where contract_id=replacement and code='contract_finish';
   if receipt is null then raise exception 'finish stamp missing'; end if;
-  perform public.crew_passport(crew);
+  if (public.crew_passport(crew)->'contract'->>'id')::uuid is distinct from renewed
+    then raise exception 'duplicate renewal on retry'; end if;
   if (select count(*) from public.crew_passport_stamps where contract_id=replacement) <> 1 then raise exception 'duplicate stamps on retry'; end if;
   insert into public.activities(user_id,provider,external_id,category_id,started_at,metric_value,sport,distance_m,moving_sec,provenance,disposition,compete_key)
-    values(member_id,'strava',crew::text||':late',category,previous_start+interval '3 hours',1000,'running',1000,600,'manual','counted','passport-late');
+    values(member_id,'strava',crew::text||':late',category,previous_start+interval '3 hours',1000,'running',1000,600,'recorded','counted','passport-late');
   perform public.crew_passport(crew);
-  if (select result_value from public.crew_contracts where id=replacement) <> 1
+  if (select result_value from public.crew_contracts where id=replacement) <> 1000
     or (select count(*) from public.crew_passport_stamps where contract_id=replacement) <> 1 then raise exception 'closed results changed after late import'; end if;
   -- Leaving does not delete the crew's receipts; the recorded roster is stable.
   update public.crew_members set status='declined' where crew_id=crew and user_id=fixture.owner_id;
-  perform public.set_crew_contract(crew,'Next week','sessions',1,null);
+  perform public.set_crew_contract(crew,'Next week','sessions',1,renewed);
   if not exists(select 1 from public.crew_passport_stamps where id=receipt) then raise exception 'weekly replacement erased stamp'; end if;
   perform set_config('request.jwt.claim.sub',outsider::text,true);
   begin perform public.crew_passport(crew); raise exception 'outsider read passport';

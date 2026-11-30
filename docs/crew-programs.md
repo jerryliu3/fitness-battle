@@ -38,7 +38,12 @@ at the exclusive deadline, including its existing closing lock. The usual counte
 non-history, non-demo, non-stub and non-future eligibility rules apply. No direct
 training-row query reconstructs a closed result. Counts and values remain exact.
 
-An authorized passport read settles due contracts under the crew lock. Result
+The first authorized passport read of the week settles due contracts and renews
+the most recent objective if the crew has no current contract. Renewal keeps the
+title, metric and target, snapshots the current sport and active roster, and
+associates the new week with its own season. An objective that is invalid for
+the current sport or roster requires a new target. Skipped weeks are not
+backfilled. The crew lock serializes renewal and replacement. Result
 values are written once and receipts are unique by `(contract_id, code)`, making
 repeated reads harmless. Goal attainment during the week shows “Reached”; stamps
 are earned only at close. There is no dependency on a scheduled job or a client

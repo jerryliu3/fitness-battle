@@ -80,7 +80,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const season = clubLifetimeTotals(loaded.state, now);
   const records = personalRecordHistory(loaded.state, now);
   const topRecord = records[0];
-  const streak = weeklyActivityStreak(loaded.state.activities, now, loaded.state.dailyHealth);
+  const streak = weeklyActivityStreak(loaded.state.activities, now);
   const proudMoments: { id: string; label: string; detail: string }[] = [];
   if (streak.count >= 4) {
     proudMoments.push({

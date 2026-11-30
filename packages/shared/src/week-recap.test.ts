@@ -212,6 +212,16 @@ describe("week recap highlights, breakdown, hr ranges & non-race fallback", () =
     expect(hr.ranges.map(r => r.id)).toEqual(["160-180", "140-160"]);
   });
 
+  it("opens an empty closed week for an existing account only", () => {
+    const state = { ...stateWith([]), demoNow: "2026-11-02T05:00:00Z" };
+    expect(nonRaceWeekBreakdownTarget(state, "2026-10-01T00:00:00Z")).toEqual({
+      sport: state.primary,
+      periodStart: "2026-10-26T04:00:00.000Z",
+      periodEnd: "2026-11-02T05:00:00.000Z",
+    });
+    expect(nonRaceWeekBreakdownTarget(state, state.demoNow)).toBeNull();
+  });
+
   it("detects non-race closed week activities for Week breakdown auto-open", () => {
     const base = freshState(new Date("2026-11-02T15:00:00Z"));
     const withWorkouts = {
@@ -226,6 +236,10 @@ describe("week recap highlights, breakdown, hr ranges & non-race fallback", () =
     expect(nonRaceWeekBreakdownTarget(withWorkouts, "invalid")).toBeNull();
     expect(nonRaceWeekBreakdownTarget(withWorkouts, "2026-11-02T04:59:59Z")?.sport).toBe("cycling");
     expect(nonRaceWeekBreakdownTarget(withWorkouts, "2026-10-26T04:00:00Z")?.sport).toBe("cycling");
+    expect(nonRaceWeekBreakdownTarget({
+      ...withWorkouts,
+      periodResults: [{ ...result, periodStart: "2026-10-29T10:00:00Z" }],
+    })).toBeNull();
     const pages = weekRecapPages([], nonRaceWeekBreakdownTarget(withWorkouts));
     expect(pages).toHaveLength(1);
     expect(pages[0]?.kind).toBe("effort");

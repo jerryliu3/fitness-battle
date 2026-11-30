@@ -31,7 +31,7 @@ const s=useThemedStyles(sThemes);
   const path = usePathname();
   const [clock, setClock] = useState(0);
   useEffect(() => { const timer = setInterval(() => setClock(value => value + 1), 60_000); return () => clearInterval(timer); }, []);
-  const streak = useMemo(() => state ? weeklyActivityStreak(state.activities, competeNow(state), state.dailyHealth) : null, [state, clock]);
+  const streak = useMemo(() => state ? weeklyActivityStreak(state.activities, competeNow(state)) : null, [state, clock]);
   const onAthlete = isAthleteSettingsPath(path);
 
   function handleSelectDebug(eventId: DebugEventId) {

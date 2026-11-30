@@ -136,6 +136,19 @@ it("lights the weekly streak fire when counted activity exists earlier in the sa
   vi.useRealTimers();
 });
 
+it("keeps last week's streak outlined on Monday with only daily steps", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const now = "2026-11-30T17:00:00Z";
+  const state = freshState(new Date(now));
+  state.demoNow = now;
+  state.activities = [{ id: "sun", sport: "strength", startedAt: "2026-11-30T04:59:59Z", movingSec: 2400, distanceM: 0, avgHr: null, verified: false, source: "manual", provenance: "manual", disposition: "counted" }];
+  state.dailyHealth = [{ day: "2026-11-30", provider: "apple_health", steps: 3500 }];
+  mock.state = state;
+  await act(async () => { renderer = create(createElement(AppHeader)); });
+  const streak = renderer.root.findByProps({ accessibilityLabel: "1 week activity streak, inactive this week" });
+  expect(streak.findByType("AppIcon" as never).props.name).toBe("flame");
+});
+
 it("hides native debug controls in release builds", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("__DEV__", false);
