@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import type { RaceCoverage } from "@fitness-battle/shared";
+import { RACE_DISTANCES, type RaceCoverage } from "@fitness-battle/shared";
 import {
   getCachedCoursePreviews,
   getCachedCoverage,
@@ -47,16 +47,26 @@ export function ObservatoryReplayShell({
   const [activeTab, setActiveTab] = useState<ShellTab>(initialTab);
   const [replayMounted, setReplayMounted] = useState<boolean>(initialTab === "replay");
   const [myResultsMounted, setMyResultsMounted] = useState<boolean>(false);
+  const [observatoryScope, setObservatoryScope] = useState<{
+    edition: string;
+    distance: string;
+    sex: string;
+  }>({
+    edition: initialTab === "observatory" ? (initialEdition || "") : "",
+    distance: initialDistance || "marathon",
+    sex: initialSex || "all",
+  });
+
   const [replayScope, setReplayScope] = useState<{
     edition: string;
     distance: string;
     sex: string;
     ids: string;
   }>({
-    edition: initialEdition || "6",
+    edition: initialTab === "replay" ? (initialEdition || "") : "",
     distance: initialDistance || "marathon",
     sex: initialSex || "all",
-    ids: initialIds || "",
+    ids: initialTab === "replay" ? (initialIds || "") : "",
   });
 
   const [coverage, setCoverage] = useState<RaceCoverage[] | null>(() => getCachedCoverage());
@@ -99,7 +109,25 @@ export function ObservatoryReplayShell({
           value={activeTab}
           options={SHELL_TABS}
           onChange={next => {
-            if (next === "replay") setReplayMounted(true);
+            if (next === "replay") {
+              setReplayMounted(true);
+              if (!replayScope.edition && observatoryScope.edition) {
+                const distObj = RACE_DISTANCES.find(d => d.slug === observatoryScope.distance);
+                const key = `${observatoryScope.edition}:${distObj?.stored ?? "marathon"}`;
+                const hasPreviewMap =
+                  Object.keys(coursePreviews).length === 0 ||
+                  Boolean(coursePreviews[key] && coursePreviews[key].length >= 2);
+                if (hasPreviewMap) {
+                  setReplayScope(prev => ({
+                    ...prev,
+                    edition: observatoryScope.edition,
+                    distance: observatoryScope.distance,
+                    sex: observatoryScope.sex,
+                    ids: "",
+                  }));
+                }
+              }
+            }
             if (next === "my_results") setMyResultsMounted(true);
             setActiveTab(next);
           }}
@@ -117,6 +145,7 @@ export function ObservatoryReplayShell({
             coverage={coverage}
             coursePreviews={coursePreviews}
             onRequireAuth={(action, target) => setAuthPrompt({ action, target })}
+            onScopeChange={setObservatoryScope}
             onOpenReplay={opts => {
               setReplayScope({
                 edition: String(opts.editionId),
@@ -140,6 +169,7 @@ export function ObservatoryReplayShell({
               initialIds={replayScope.ids}
               coverage={coverage}
               coursePreviews={coursePreviews}
+              onScopeChange={next => setReplayScope(prev => ({ ...prev, ...next }))}
               onRequireAuth={(action, target) => setAuthPrompt({ action, target })}
             />
           </View>

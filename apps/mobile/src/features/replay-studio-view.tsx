@@ -393,14 +393,20 @@ function FullScreenReplayStage({
   );
 }
 
+function parseReplayEditionId(raw: string | undefined | null): number | null {
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
 export function ReplayStudioView({
-  initialEdition = "6",
+  initialEdition = "",
   initialDistance = "marathon",
   initialSex = "all",
   initialIds = "",
   coverage,
   coursePreviews,
   active = true,
+  onScopeChange,
   onRequireAuth,
 }: {
   initialEdition?: string;
@@ -410,6 +416,7 @@ export function ReplayStudioView({
   coverage: RaceCoverage[] | null;
   coursePreviews: Record<string, [number, number][]>;
   active?: boolean;
+  onScopeChange?: (opts: { edition: string; distance: string; sex: string; ids: string }) => void;
   onRequireAuth: (action: "save" | "pin", target?: string) => void;
 }) {
   const c = useThemeColors();
@@ -423,7 +430,7 @@ export function ReplayStudioView({
 
   const [sport, setSport] = useState<ObservatorySportId>("running");
   const [sportFormat, setSportFormat] = useState<string>(initialDistance || "marathon");
-  const [editionId, setEditionId] = useState<number>(Number(initialEdition) || 6);
+  const [editionId, setEditionId] = useState<number | null>(() => parseReplayEditionId(initialEdition));
   const [distanceSlug, setDistanceSlug] = useState<string>(initialDistance || "marathon");
   const [category, setCategory] = useState<string>(initialSex || "all");
   const [ids, setIds] = useState<string | null>(initialIds ? initialIds : null);
@@ -432,14 +439,15 @@ export function ReplayStudioView({
 
   // Sync incoming scope props (e.g., tapping ▶ on a race card in Observatory)
   useEffect(() => {
-    const nextEd = Number(initialEdition) || 6;
+    const nextEd = parseReplayEditionId(initialEdition);
     if (nextEd !== editionId) setEditionId(nextEd);
     if (initialDistance && initialDistance !== distanceSlug) {
       setDistanceSlug(initialDistance);
       setSportFormat(initialDistance);
     }
-    if (initialIds) setIds(initialIds);
-  }, [initialEdition, initialDistance, initialIds]);
+    if (initialSex && initialSex !== category) setCategory(initialSex);
+    setIds(initialIds ? initialIds : null);
+  }, [initialEdition, initialDistance, initialSex, initialIds]);
 
   const activeSportObj = OBSERVATORY_SPORTS.find(sp => sp.id === sport) ?? OBSERVATORY_SPORTS[0];
   const isRunningSport = sport === "running";
@@ -456,9 +464,11 @@ export function ReplayStudioView({
   );
   const activeRaceMeta = useMemo(
     () =>
-      allRaceEditions.find(g => g.edition_id === editionId && g.distance_slug === storedDistance) ??
-      allRaceEditions.find(g => g.edition_id === editionId) ??
-      null,
+      editionId !== null
+        ? (allRaceEditions.find(g => g.edition_id === editionId && g.distance_slug === storedDistance) ??
+          allRaceEditions.find(g => g.edition_id === editionId) ??
+          null)
+        : null,
     [allRaceEditions, editionId, storedDistance],
   );
 
@@ -520,6 +530,16 @@ export function ReplayStudioView({
     setPlaying(false);
     setWall(false);
     setCameraMode("field");
+
+    if (editionId === null) {
+      abort.current?.abort();
+      setBusy(false);
+      setData(null);
+      setRunners([]);
+      setError("");
+      setProgress(0);
+      return;
+    }
 
     const cacheKey = replayScopeCacheKey(editionId, distanceSlug, category, ids, includeWheelchair);
     const cached = getCachedReplayField(cacheKey);
@@ -723,6 +743,12 @@ export function ReplayStudioView({
     setIds(null);
     setPage(0);
     setPickerOpen(false);
+    onScopeChange?.({
+      edition: String(nextEditionId),
+      distance: distObj.slug,
+      sex: category,
+      ids: "",
+    });
   }
 
   function focusPinRunner(id: number) {
@@ -1200,10 +1226,18 @@ export function ReplayStudioView({
               setDistanceSlug(nextVal);
               setSportFormat(nextVal);
               const nextStored = RACE_DISTANCES.find(d => d.slug === nextVal)?.stored;
-              const match = allRaceEditions.find(ed => ed.distance_slug === nextStored);
-              if (match) setEditionId(match.edition_id);
+              const keepsCurrentEdition =
+                editionId !== null && allRaceEditions.some(ed => ed.edition_id === editionId && ed.distance_slug === nextStored);
+              const nextEd = keepsCurrentEdition ? editionId : null;
+              setEditionId(nextEd);
               setIds(null);
               setPage(0);
+              onScopeChange?.({
+                edition: nextEd !== null ? String(nextEd) : "",
+                distance: nextVal,
+                sex: category,
+                ids: "",
+              });
             } else {
               setSportFormat(nextVal);
             }
@@ -1212,6 +1246,12 @@ export function ReplayStudioView({
           onSexChange={nextSex => {
             setCategory(nextSex);
             setPage(0);
+            onScopeChange?.({
+              edition: editionId !== null ? String(editionId) : "",
+              distance: distanceSlug,
+              sex: nextSex,
+              ids: ids ?? "",
+            });
           }}
         />
         {isRunningSport ? (
@@ -1328,6 +1368,15 @@ export function ReplayStudioView({
           </View>
 
           {/* Theme-matched Replay Map Shell */}
+          {editionId === null ? (
+            <View style={s.emptyCard}>
+              <AppText role="heading">Select a race above to start the replay</AppText>
+              <AppText role="caption" secondary>
+                Choose any race edition with a GPS course map to watch the field unfold.
+              </AppText>
+            </View>
+          ) : (
+          <>
           <View style={s.replayShell}>
             <View style={s.replayHead}>
               <AppText role="label" numberOfLines={1} style={s.replayTitle}>
@@ -1490,6 +1539,8 @@ export function ReplayStudioView({
               </SafeAreaProvider>
             </CompetitionSheetHeight>
           </Modal>
+          </>
+          )}
         </>
       )}
 

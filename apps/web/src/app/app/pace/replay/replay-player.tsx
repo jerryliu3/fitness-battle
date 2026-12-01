@@ -6,6 +6,7 @@ import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import {
   analyzeRaceSplits,
+  APP_ICON_PATHS,
   buildCompiledReplayField,
   buildReplayCourseIndex,
   compileReplayRunner,
@@ -24,7 +25,9 @@ import {
   replayDistance,
   replayFeatures,
   replayLateralOffsetM,
+  replayOvertaken,
   replayOvertakes,
+  replayScrubberBounds,
   selectFieldRankSlice,
   validateReplayCourse,
   type CompiledReplayRunner,
@@ -32,6 +35,7 @@ import {
   type ReplayCompactPage,
   type ReplayCourseIndex,
   type ReplayData,
+  type ReplayOvertake,
 } from "@fitness-battle/shared";
 import { webEnv } from "@/lib/env";
 import { useAuth } from "@/components/auth-context";
@@ -57,8 +61,11 @@ function computeCourseBearing(courseIndex: ReplayCourseIndex, metres: number): n
   return Number.isFinite(brng) ? (brng + 360) % 360 : 0;
 }
 
+type PulseKind = "overtake" | "overtaken";
+
 type ActiveOvertakePulse = {
   key: string;
+  kind: PulseKind;
   otherId: number;
   startedAt: number;
   coord: [number, number] | null;
@@ -428,6 +435,11 @@ function DuelAthleteCard({
   );
 }
 
+function parseReplayEditionId(raw: string | undefined | null): number | null {
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
 export function ReplayPlayer({
   scope,
   initialIds,
@@ -488,7 +500,7 @@ export function ReplayPlayer({
 
   const [sport, setSport] = useState<SportId>("running");
   const [sportFormat, setSportFormat] = useState<string>(scope.distance || "marathon");
-  const [editionId, setEditionId] = useState<number>(Number(scope.edition) || 6);
+  const [editionId, setEditionId] = useState<number | null>(() => parseReplayEditionId(scope.edition));
   const [distanceSlug, setDistanceSlug] = useState<string>(scope.distance || "marathon");
   const [category, setCategory] = useState(scope.sex);
   const clock = "chip";
@@ -500,11 +512,15 @@ export function ReplayPlayer({
   const isRunningSport = sport === "running";
 
   useEffect(() => {
-    const nextEd = Number(scope.edition) || 6;
+    const nextEd = parseReplayEditionId(scope.edition);
     if (nextEd !== editionId) setEditionId(nextEd);
-    if (scope.distance && scope.distance !== distanceSlug) setDistanceSlug(scope.distance);
-    if (initialIds) setIds(initialIds);
-  }, [scope.edition, scope.distance, initialIds]);
+    if (scope.distance && scope.distance !== distanceSlug) {
+      setDistanceSlug(scope.distance);
+      setSportFormat(scope.distance);
+    }
+    if (scope.sex && scope.sex !== category) setCategory(scope.sex);
+    setIds(initialIds ? initialIds : null);
+  }, [scope.edition, scope.distance, scope.sex, initialIds]);
 
   const [data, setData] = useState<ReplayData | null>(null);
   const [busy, setBusy] = useState(false);
@@ -523,6 +539,9 @@ export function ReplayPlayer({
   const [mapTheme, setMapTheme] = useState<"light" | "dark">("light");
   const [camHintOpen, setCamHintOpen] = useState(false);
   const [showOvertakes, setShowOvertakes] = useState(true);
+  const [showOvertakenCounter, setShowOvertakenCounter] = useState(false);
+  const [showOvertakenOnMap, setShowOvertakenOnMap] = useState(true);
+  const [cropToRaceTime, setCropToRaceTime] = useState(false);
   const [overtakeHudDismissed, setOvertakeHudDismissed] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const focusDotRef = useRef<HTMLDivElement | null>(null);
@@ -534,6 +553,7 @@ export function ReplayPlayer({
   const overtakeLayerRef = useRef<HTMLDivElement | null>(null);
   const activePulsesRef = useRef<ActiveOvertakePulse[]>([]);
   const overtakeCountRef = useRef<HTMLElement | null>(null);
+  const overtakenCountRef = useRef<HTMLElement | null>(null);
   const prevTargetTimeRef = useRef<number>(0);
   const [wall, setWall] = useState(true);
   const [includeWheelchair, setIncludeWheelchair] = useState(false);
@@ -574,9 +594,11 @@ export function ReplayPlayer({
 
   const activeRaceMeta = useMemo(
     () =>
-      allRaceEditions.find(g => g.edition_id === editionId && g.distance_slug === storedDistance) ??
-      allRaceEditions.find(g => g.edition_id === editionId) ??
-      null,
+      editionId !== null
+        ? (allRaceEditions.find(g => g.edition_id === editionId && g.distance_slug === storedDistance) ??
+          allRaceEditions.find(g => g.edition_id === editionId) ??
+          null)
+        : null,
     [allRaceEditions, editionId, storedDistance],
   );
 
@@ -586,15 +608,31 @@ export function ReplayPlayer({
     return null;
   }, [data?.timeZone, activeRaceMeta]);
 
+  function emitReplayScope(nextEd: number | null, nextDist: string, nextSex: string, nextIds: string | null) {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(
+      new CustomEvent("ovt:replay-scope", {
+        detail: {
+          edition: nextEd !== null ? String(nextEd) : "",
+          distance: nextDist,
+          sex: nextSex,
+          ids: nextIds ?? "",
+        },
+      }),
+    );
+  }
+
   function selectRaceEdition(nextEditionId: number, nextDistanceStored?: string) {
     const distObj = nextDistanceStored
       ? (RACE_DISTANCES.find(d => d.stored === nextDistanceStored) ?? distanceObj)
       : distanceObj;
     setEditionId(nextEditionId);
     setDistanceSlug(distObj.slug);
+    setSportFormat(distObj.slug);
     setIds(null);
     setPage(0);
     setPickerOpen(false);
+    emitReplayScope(nextEditionId, distObj.slug, category, null);
   }
 
   function togglePinRunner(id: number) {
@@ -615,11 +653,11 @@ export function ReplayPlayer({
 
   const scopeKey = useMemo(() => {
     const params = new URLSearchParams({
-      edition: String(editionId),
       distance: distanceSlug,
       sex: category,
       clock,
     });
+    if (editionId !== null) params.set("edition", String(editionId));
     if (includeWheelchair) params.set("wheelchair", "1");
     return params.toString();
   }, [editionId, distanceSlug, category, clock, includeWheelchair]);
@@ -633,6 +671,19 @@ export function ReplayPlayer({
   }, [active, playing, mapExpanded]);
 
   useEffect(() => {
+    if (editionId === null) {
+      abort.current?.abort();
+      setBusy(false);
+      setData(null);
+      setError("");
+      setProgress(0);
+      timeRef.current = 0;
+      setTime(0);
+      setRankTime(0);
+      setPlaying(false);
+      return;
+    }
+
     const cacheKey = `${scopeKey}|${ids ?? ""}`;
     const cached = replayDataMemoryCache.get(cacheKey);
     if (cached) {
@@ -776,32 +827,47 @@ export function ReplayPlayer({
     () => (activeOvertakeRunner ? replayOvertakes(activeOvertakeRunner, runners, timeline.origin) : []),
     [activeOvertakeRunner, runners, timeline.origin],
   );
+  const overtaken = useMemo(
+    () => (activeOvertakeRunner && showOvertakenCounter ? replayOvertaken(activeOvertakeRunner, runners, timeline.origin) : []),
+    [activeOvertakeRunner, showOvertakenCounter, runners, timeline.origin],
+  );
   const expandedOvertakes = useMemo(() => {
     if (expandedOvertakeId === null) return [];
     const r = runners.find(x => x.id === expandedOvertakeId);
     return r ? replayOvertakes(r, runners, timeline.origin) : [];
   }, [expandedOvertakeId, runners, timeline.origin]);
+  const scrubberBounds = useMemo(
+    () => replayScrubberBounds(activeOvertakeRunner, timeline.origin, timeline.duration, cropToRaceTime),
+    [activeOvertakeRunner, timeline.origin, timeline.duration, cropToRaceTime],
+  );
   const athleteSpan = useMemo(() => {
-    if (!activeOvertakeRunner || timeline.duration <= 0) return null;
-    const startMs =
-      timeline.origin !== null && Number.isFinite(activeOvertakeRunner.startMs)
-        ? Math.max(0, activeOvertakeRunner.startMs - timeline.origin)
-        : 0;
-    const endMs = Math.min(timeline.duration, startMs + activeOvertakeRunner.splits.finishMs);
+    if (scrubberBounds.athleteStartMs === null || scrubberBounds.athleteEndMs === null || timeline.duration <= 0) {
+      return null;
+    }
     const denom = Math.max(timeline.duration, 1);
     return {
-      startMs,
-      endMs,
-      startPct: (100 * startMs) / denom,
-      endPct: (100 * endMs) / denom,
+      startMs: scrubberBounds.athleteStartMs,
+      endMs: scrubberBounds.athleteEndMs,
+      startPct: (100 * scrubberBounds.athleteStartMs) / denom,
+      endPct: (100 * scrubberBounds.athleteEndMs) / denom,
     };
-  }, [activeOvertakeRunner, timeline.origin, timeline.duration]);
+  }, [scrubberBounds.athleteStartMs, scrubberBounds.athleteEndMs, timeline.duration]);
 
-  const clearActivePulses = () => {
-    for (const p of activePulsesRef.current) {
-      p.el.remove();
+  const clearActivePulses = (kind?: PulseKind) => {
+    if (!kind) {
+      for (const p of activePulsesRef.current) {
+        p.el.remove();
+      }
+      activePulsesRef.current = [];
+      return;
     }
-    activePulsesRef.current = [];
+    const list = activePulsesRef.current;
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].kind === kind) {
+        list[i].el.remove();
+        list.splice(i, 1);
+      }
+    }
   };
 
   const reprojectActivePulses = (instance: mapboxgl.Map) => {
@@ -816,7 +882,7 @@ export function ReplayPlayer({
     }
   };
 
-  const spawnOvertakePulse = (key: string, otherId: number, nowPerf: number) => {
+  const spawnOvertakePulse = (key: string, otherId: number, nowPerf: number, kind: PulseKind = "overtake") => {
     const layer = overtakeLayerRef.current;
     if (!layer) return;
     const list = activePulsesRef.current;
@@ -826,16 +892,51 @@ export function ReplayPlayer({
       oldest?.el.remove();
     }
     const el = document.createElement("div");
-    el.className = "ovt-overtake-overlay";
+    el.className = kind === "overtaken" ? "ovt-overtake-overlay is-overtaken" : "ovt-overtake-overlay";
     const ringEl = document.createElement("span");
-    ringEl.className = "ovt-overtake-ring";
+    ringEl.className = kind === "overtaken" ? "ovt-overtake-ring is-overtaken" : "ovt-overtake-ring";
     const badgeEl = document.createElement("div");
-    badgeEl.className = "ovt-overtake-plus1";
+    badgeEl.className = kind === "overtaken" ? "ovt-overtake-plus1 is-overtaken" : "ovt-overtake-plus1";
     badgeEl.textContent = "+1";
     el.appendChild(ringEl);
     el.appendChild(badgeEl);
     layer.appendChild(el);
-    list.push({ key, otherId, startedAt: nowPerf, coord: null, el, ringEl, badgeEl });
+    list.push({ key, kind, otherId, startedAt: nowPerf, coord: null, el, ringEl, badgeEl });
+  };
+
+  const emitCrossingsInWindow = (
+    events: ReadonlyArray<ReplayOvertake>,
+    prevT: number,
+    targetTime: number,
+    nowPerf: number,
+    kind: PulseKind,
+  ) => {
+    if (events.length === 0) return;
+    if (targetTime > prevT) {
+      let lo = 0;
+      let hi = events.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (events[mid].timeMs <= prevT) lo = mid + 1;
+        else hi = mid;
+      }
+      const crossed: ReplayOvertake[] = [];
+      for (let i = lo; i < events.length && events[i].timeMs <= targetTime; i++) {
+        crossed.push(events[i]);
+      }
+      if (crossed.length > 0) {
+        const step = Math.max(1, Math.ceil(crossed.length / MAX_PULSES_PER_FRAME));
+        for (let i = 0; i < crossed.length; i += step) {
+          const ev = crossed[i];
+          spawnOvertakePulse(`${kind}:${ev.otherId}-${ev.timeMs}`, ev.otherId, nowPerf, kind);
+        }
+      }
+    } else if (!activePulsesRef.current.some(p => p.kind === kind)) {
+      const nearPass = events.find(e => targetTime >= e.timeMs - 200 && targetTime <= e.timeMs + 400);
+      if (nearPass) {
+        spawnOvertakePulse(`${kind}:${nearPass.otherId}-${nearPass.timeMs}`, nearPass.otherId, nowPerf, kind);
+      }
+    }
   };
 
   useEffect(() => {
@@ -844,8 +945,12 @@ export function ReplayPlayer({
   }, [activeOvertakeRunner?.id]);
 
   useEffect(() => {
-    if (!showOvertakes) clearActivePulses();
+    if (!showOvertakes) clearActivePulses("overtake");
   }, [showOvertakes]);
+
+  useEffect(() => {
+    if (!showOvertakenCounter || !showOvertakenOnMap) clearActivePulses("overtaken");
+  }, [showOvertakenCounter, showOvertakenOnMap]);
 
   useEffect(() => {
     clearActivePulses();
@@ -869,13 +974,17 @@ export function ReplayPlayer({
   }, [mapExpanded]);
 
   const seekToTime = (rawTime: number, pause = false) => {
-    const nextTime = Math.max(0, Math.min(timeline.duration, rawTime));
+    const minBound = timeline.duration > 0 ? scrubberBounds.minMs : 0;
+    const maxBound = timeline.duration > 0 ? scrubberBounds.maxMs : 0;
+    const nextTime = Math.max(minBound, Math.min(maxBound, rawTime));
     if (pause) setPlaying(false);
     timeRef.current = nextTime;
     setTime(nextTime);
     setRankTime(nextTime);
     if (scrubberInputRef.current) scrubberInputRef.current.value = String(nextTime);
-    if (scrubberClockRef.current) scrubberClockRef.current.textContent = raceClock(nextTime);
+    if (scrubberClockRef.current) {
+      scrubberClockRef.current.textContent = raceClock(Math.max(0, nextTime - scrubberBounds.minMs));
+    }
     if (hudClockRef.current) {
       hudClockRef.current.textContent =
         timeline.origin !== null
@@ -885,10 +994,27 @@ export function ReplayPlayer({
     if (overtakeCountRef.current) {
       overtakeCountRef.current.textContent = countOvertakesAt(overtakes, nextTime).toLocaleString();
     }
+    if (overtakenCountRef.current) {
+      overtakenCountRef.current.textContent = countOvertakesAt(overtaken, nextTime).toLocaleString();
+    }
     if (ready && map.current && data) {
       pushMapFrameRef.current(nextTime);
     }
   };
+
+  useEffect(() => {
+    if (timeline.duration <= 0) return;
+    if (scrubberBounds.cropped && (timeRef.current < scrubberBounds.minMs || timeRef.current > scrubberBounds.maxMs)) {
+      seekToTime(Math.max(scrubberBounds.minMs, Math.min(scrubberBounds.maxMs, timeRef.current)));
+      return;
+    }
+    if (scrubberClockRef.current) {
+      scrubberClockRef.current.textContent = raceClock(Math.max(0, timeRef.current - scrubberBounds.minMs));
+    }
+    if (scrubberInputRef.current) {
+      scrubberInputRef.current.value = String(timeRef.current);
+    }
+  }, [scrubberBounds.cropped, scrubberBounds.minMs, scrubberBounds.maxMs, timeline.duration]);
 
   const jumpToPass = (moment: number) => {
     seekToTime(moment - 1000);
@@ -1028,39 +1154,22 @@ export function ReplayPlayer({
       trailSrc?.setData({ type: "FeatureCollection", features: [] });
     }
 
-    // Independent synchronous main-thread overtake pulse rings + "+1" badges (zero worker lag, each on its own timer)
+    // Independent synchronous main-thread overtake & overtaken pulse rings + "+1" badges (zero worker lag, each on its own timer)
     const nowPerf = performance.now();
     const prevT = prevTargetTimeRef.current;
     prevTargetTimeRef.current = targetTime;
-    if (!showOvertakes || !activeOvertakeRunner) {
+    const anyPulseEnabled = showOvertakes || (showOvertakenCounter && showOvertakenOnMap);
+    if (!anyPulseEnabled || !activeOvertakeRunner) {
       clearActivePulses();
     } else {
       if (targetTime < prevT) {
         clearActivePulses();
-      } else if (targetTime > prevT) {
-        // Binary search first overtake with timeMs > prevT
-        let lo = 0;
-        let hi = overtakes.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >>> 1;
-          if (overtakes[mid].timeMs <= prevT) lo = mid + 1;
-          else hi = mid;
+      } else {
+        if (showOvertakes) {
+          emitCrossingsInWindow(overtakes, prevT, targetTime, nowPerf, "overtake");
         }
-        const crossed: typeof overtakes = [];
-        for (let i = lo; i < overtakes.length && overtakes[i].timeMs <= targetTime; i++) {
-          crossed.push(overtakes[i]);
-        }
-        if (crossed.length > 0) {
-          const step = Math.max(1, Math.ceil(crossed.length / MAX_PULSES_PER_FRAME));
-          for (let i = 0; i < crossed.length; i += step) {
-            const ev = crossed[i];
-            spawnOvertakePulse(`${ev.otherId}-${ev.timeMs}`, ev.otherId, nowPerf);
-          }
-        }
-      } else if (activePulsesRef.current.length === 0) {
-        const nearPass = overtakes.find(e => targetTime >= e.timeMs - 200 && targetTime <= e.timeMs + 400);
-        if (nearPass) {
-          spawnOvertakePulse(`${nearPass.otherId}-${nearPass.timeMs}`, nearPass.otherId, nowPerf);
+        if (showOvertakenCounter && showOvertakenOnMap) {
+          emitCrossingsInWindow(overtaken, prevT, targetTime, nowPerf, "overtaken");
         }
       }
 
@@ -1148,14 +1257,14 @@ export function ReplayPlayer({
     const tick = (now: number) => {
       const dt = Math.min(now - previous, 100);
       previous = now;
-      const nextTime = Math.min(timeline.duration, timeRef.current + dt * speed);
+      const nextTime = Math.min(scrubberBounds.maxMs, timeRef.current + dt * speed);
       timeRef.current = nextTime;
 
       if (scrubberInputRef.current) {
         scrubberInputRef.current.value = String(nextTime);
       }
       if (scrubberClockRef.current) {
-        scrubberClockRef.current.textContent = raceClock(nextTime);
+        scrubberClockRef.current.textContent = raceClock(Math.max(0, nextTime - scrubberBounds.minMs));
       }
       if (hudClockRef.current) {
         hudClockRef.current.textContent =
@@ -1165,6 +1274,9 @@ export function ReplayPlayer({
       }
       if (overtakeCountRef.current) {
         overtakeCountRef.current.textContent = countOvertakesAt(overtakes, nextTime).toLocaleString();
+      }
+      if (overtakenCountRef.current) {
+        overtakenCountRef.current.textContent = countOvertakesAt(overtaken, nextTime).toLocaleString();
       }
 
       if (ready && map.current) {
@@ -1217,7 +1329,7 @@ export function ReplayPlayer({
         }
       }
 
-      if (nextTime >= timeline.duration) {
+      if (nextTime >= scrubberBounds.maxMs) {
         setTime(nextTime);
         setRankTime(nextTime);
         setPlaying(false);
@@ -1238,7 +1350,7 @@ export function ReplayPlayer({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [playing, reduced, speed, data, courseIndex, field, runners, overtakes, timeline.duration, timeline.origin, replayWallTimeZone, ready, cameraMode, cameraTargetId, replayMode]);
+  }, [playing, reduced, speed, data, courseIndex, field, runners, overtakes, overtaken, timeline.duration, timeline.origin, scrubberBounds.minMs, scrubberBounds.maxMs, replayWallTimeZone, ready, cameraMode, cameraTargetId, replayMode]);
 
   // Let any in-flight overtake pulses finish their independent 1500ms timers even while paused
   useEffect(() => {
@@ -1659,10 +1771,13 @@ export function ReplayPlayer({
               setDistanceSlug(nextVal);
               setSportFormat(nextVal);
               const nextStored = RACE_DISTANCES.find(d => d.slug === nextVal)?.stored;
-              const match = allRaceEditions.find(ed => ed.distance_slug === nextStored);
-              if (match) setEditionId(match.edition_id);
+              const keepsCurrentEdition =
+                editionId !== null && allRaceEditions.some(ed => ed.edition_id === editionId && ed.distance_slug === nextStored);
+              const nextEd = keepsCurrentEdition ? editionId : null;
+              setEditionId(nextEd);
               setIds(null);
               setPage(0);
+              emitReplayScope(nextEd, nextVal, category, null);
             } else {
               setSportFormat(nextVal);
             }
@@ -1671,6 +1786,7 @@ export function ReplayPlayer({
           onSexChange={nextSex => {
             setCategory(nextSex);
             setPage(0);
+            emitReplayScope(editionId, distanceSlug, nextSex, ids);
           }}
           extraRow2={
             isRunningSport ? (
@@ -1761,7 +1877,18 @@ export function ReplayPlayer({
                             if (hasReplayMap) selectRaceEdition(ed.edition_id, ed.distance_slug);
                           }}
                         >
-                          {!hasReplayMap ? "No GPS map" : isActive ? "● Watching" : "▶ Watch"}
+                          {!hasReplayMap ? (
+                            "No GPS map"
+                          ) : isActive ? (
+                            "● Watching"
+                          ) : (
+                            <>
+                              <svg width={12} height={12} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d={APP_ICON_PATHS.play} />
+                              </svg>
+                              Watch
+                            </>
+                          )}
                         </button>
                       </div>
                     </article>
@@ -1770,6 +1897,12 @@ export function ReplayPlayer({
             </div>
           </section>
 
+          {editionId === null ? (
+            <div className="race-empty ovt-replay-empty" role="status">
+              <AppHeading level={2} role="heading">Select a race above to start the replay</AppHeading>
+              <p>Choose any race edition with a GPS course map to watch the field unfold.</p>
+            </div>
+          ) : (
           <div className={`ovt-replay-workspace ${mapExpanded ? "is-expanded" : ""}`}>
           <section className="ovt-replay-shell" aria-label="Course map and playback controls">
             <div className="ovt-replay-head">
@@ -1894,33 +2027,88 @@ export function ReplayPlayer({
                   </span>
                 </div>
                 {activeOvertakeRunner && !overtakeHudDismissed && (
-                  <div className="ovt-overtake-hud" role="region" aria-label="Overtake Counter">
-                    <div className="ovt-overtake-hud-top">
-                      <span>Overtake Counter</span>
-                      <button
-                        type="button"
-                        className="ovt-overtake-hud-close"
-                        aria-label="Dismiss overtake counter"
-                        title="Dismiss overtake counter"
-                        onClick={() => setOvertakeHudDismissed(true)}
-                      >
-                        ×
-                      </button>
+                  <>
+                    <div className="ovt-overtake-hud" role="region" aria-label="Overtake Counter">
+                      <div className="ovt-overtake-hud-top">
+                        <span>Overtake Counter</span>
+                        <button
+                          type="button"
+                          className="ovt-overtake-hud-close"
+                          aria-label="Dismiss overtake counter"
+                          title="Dismiss overtake counter"
+                          onClick={() => setOvertakeHudDismissed(true)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <div className="ovt-overtake-hud-value">
+                        <strong ref={overtakeCountRef}>
+                          {countOvertakesAt(overtakes, time).toLocaleString()}
+                        </strong>
+                      </div>
+                      <div className="ovt-overtake-hud-checks">
+                        <label className="ovt-pinned-overtakes-check">
+                          <input
+                            type="checkbox"
+                            checked={showOvertakes}
+                            onChange={e => setShowOvertakes(e.target.checked)}
+                          />
+                          <span>Show on map</span>
+                        </label>
+                        <label className="ovt-pinned-overtakes-check">
+                          <input
+                            type="checkbox"
+                            checked={cropToRaceTime}
+                            onChange={e => setCropToRaceTime(e.target.checked)}
+                          />
+                          <span>Crop to race time</span>
+                        </label>
+                        <label className="ovt-pinned-overtakes-check">
+                          <input
+                            type="checkbox"
+                            checked={showOvertakenCounter}
+                            onChange={e => {
+                              const next = e.target.checked;
+                              setShowOvertakenCounter(next);
+                              if (next) setShowOvertakenOnMap(true);
+                            }}
+                          />
+                          <span>Overtaken counter</span>
+                        </label>
+                      </div>
                     </div>
-                    <div className="ovt-overtake-hud-value">
-                      <strong ref={overtakeCountRef}>
-                        {countOvertakesAt(overtakes, time).toLocaleString()}
-                      </strong>
-                    </div>
-                    <label className="ovt-pinned-overtakes-check">
-                      <input
-                        type="checkbox"
-                        checked={showOvertakes}
-                        onChange={e => setShowOvertakes(e.target.checked)}
-                      />
-                      <span>Show on map</span>
-                    </label>
-                  </div>
+                    {showOvertakenCounter && (
+                      <div className="ovt-overtake-hud is-overtaken" role="region" aria-label="Overtaken Counter">
+                        <div className="ovt-overtake-hud-top">
+                          <span>Overtaken Counter</span>
+                          <button
+                            type="button"
+                            className="ovt-overtake-hud-close"
+                            aria-label="Hide overtaken counter"
+                            title="Hide overtaken counter"
+                            onClick={() => setShowOvertakenCounter(false)}
+                          >
+                            ×
+                          </button>
+                        </div>
+                        <div className="ovt-overtake-hud-value">
+                          <strong ref={overtakenCountRef}>
+                            {countOvertakesAt(overtaken, time).toLocaleString()}
+                          </strong>
+                        </div>
+                        <div className="ovt-overtake-hud-checks">
+                          <label className="ovt-pinned-overtakes-check">
+                            <input
+                              type="checkbox"
+                              checked={showOvertakenOnMap}
+                              onChange={e => setShowOvertakenOnMap(e.target.checked)}
+                            />
+                            <span>Show on map</span>
+                          </label>
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -2012,11 +2200,6 @@ export function ReplayPlayer({
                 <button type="button" className="ovt-btn" onClick={() => setAttempt(n => n + 1)}>
                   Retry
                 </button>
-                {editionId !== 6 && (
-                  <button type="button" className="ovt-btn gold" onClick={() => selectRaceEdition(6, "marathon")}>
-                    Load Chicago Marathon 2025 Replay →
-                  </button>
-                )}
               </div>
             </div>
           )}
@@ -2075,35 +2258,41 @@ export function ReplayPlayer({
               disabled={reduced || !runners.length}
               aria-label={playing ? "Pause race replay" : "Play race replay"}
               onClick={() => {
-                if (timeRef.current >= timeline.duration) {
-                  timeRef.current = 0;
-                  setTime(0);
-                  setRankTime(0);
+                if (timeRef.current >= scrubberBounds.maxMs || timeRef.current < scrubberBounds.minMs) {
+                  seekToTime(scrubberBounds.minMs);
                 }
                 setPlaying(v => !v);
               }}
             >
-              {playing ? "Ⅱ" : "▶"}
+              <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d={APP_ICON_PATHS[playing ? "pause" : "play"]} />
+              </svg>
             </button>
-            <span ref={scrubberClockRef} className="time">{raceClock(time)}</span>
+            <span ref={scrubberClockRef} className="time">{raceClock(Math.max(0, time - scrubberBounds.minMs))}</span>
             <div className="replay-timeline-track">
               <input
                 ref={scrubberInputRef}
-                key={`${scopeKey}|${wall ? "w" : "c"}|${timeline.duration}`}
+                key={`${scopeKey}|${wall ? "w" : "c"}|${scrubberBounds.minMs}|${scrubberBounds.maxMs}`}
                 type="range"
                 className="ovt-thin-scrubber"
-                min={0}
-                max={Math.max(timeline.duration, 1)}
+                min={scrubberBounds.minMs}
+                max={scrubberBounds.maxMs}
                 step="any"
-                defaultValue={time}
-                aria-label="Replay elapsed race time"
+                defaultValue={Math.max(scrubberBounds.minMs, Math.min(scrubberBounds.maxMs, time))}
+                aria-label={
+                  scrubberBounds.cropped && activeOvertakeRunner
+                    ? `${activeOvertakeRunner.name} race time`
+                    : "Replay elapsed race time"
+                }
                 onChange={e => {
                   seekToTime(Number(e.target.value), true);
                 }}
               />
-              {(athleteSpan || (showOvertakes && overtakes.length > 0)) && (
+              {((athleteSpan && !scrubberBounds.cropped) ||
+                (showOvertakes && overtakes.length > 0) ||
+                (showOvertakenCounter && showOvertakenOnMap && overtaken.length > 0)) && (
                 <div className="replay-moment-ticks">
-                  {athleteSpan && activeOvertakeRunner && (
+                  {athleteSpan && !scrubberBounds.cropped && activeOvertakeRunner && (
                     <>
                       <button
                         type="button"
@@ -2138,22 +2327,46 @@ export function ReplayPlayer({
                   {showOvertakes &&
                     overtakes.length > 0 &&
                     overtakes
+                      .filter(ev => ev.timeMs >= scrubberBounds.minMs && ev.timeMs <= scrubberBounds.maxMs)
                       .filter((_, i) => i % Math.max(1, Math.ceil(overtakes.length / 90)) === 0)
-                      .map((event, index) => (
-                        <button
-                          key={index}
-                          type="button"
-                          className="ovt-scrubber-dot"
-                          title={`Overtake ${event.otherName} at ${raceClock(event.timeMs)}`}
-                          aria-label={`Jump to overtake ${event.otherName} at ${raceClock(event.timeMs)}`}
-                          style={{ left: `${(100 * event.timeMs) / Math.max(timeline.duration, 1)}%` }}
-                          onClick={() => jumpToPass(event.timeMs)}
-                        />
-                      ))}
+                      .map((event, index) => {
+                        const relLabel = raceClock(Math.max(0, event.timeMs - scrubberBounds.minMs));
+                        return (
+                          <button
+                            key={`ov-${index}`}
+                            type="button"
+                            className="ovt-scrubber-dot"
+                            title={`Overtake ${event.otherName} at ${relLabel}`}
+                            aria-label={`Jump to overtake ${event.otherName} at ${relLabel}`}
+                            style={{ left: `${(100 * (event.timeMs - scrubberBounds.minMs)) / scrubberBounds.spanMs}%` }}
+                            onClick={() => jumpToPass(event.timeMs)}
+                          />
+                        );
+                      })}
+                  {showOvertakenCounter &&
+                    showOvertakenOnMap &&
+                    overtaken.length > 0 &&
+                    overtaken
+                      .filter(ev => ev.timeMs >= scrubberBounds.minMs && ev.timeMs <= scrubberBounds.maxMs)
+                      .filter((_, i) => i % Math.max(1, Math.ceil(overtaken.length / 90)) === 0)
+                      .map((event, index) => {
+                        const relLabel = raceClock(Math.max(0, event.timeMs - scrubberBounds.minMs));
+                        return (
+                          <button
+                            key={`ot-${index}`}
+                            type="button"
+                            className="ovt-scrubber-dot is-overtaken"
+                            title={`Overtaken by ${event.otherName} at ${relLabel}`}
+                            aria-label={`Jump to overtaken by ${event.otherName} at ${relLabel}`}
+                            style={{ left: `${(100 * (event.timeMs - scrubberBounds.minMs)) / scrubberBounds.spanMs}%` }}
+                            onClick={() => jumpToPass(event.timeMs)}
+                          />
+                        );
+                      })}
                 </div>
               )}
             </div>
-            <span className="time">{raceClock(timeline.duration)}</span>
+            <span className="time">{raceClock(scrubberBounds.cropped ? scrubberBounds.spanMs : timeline.duration)}</span>
             <div className="ovt-speed-wrap">
               <button
                 type="button"
@@ -2186,7 +2399,15 @@ export function ReplayPlayer({
               )}
             </div>
             {ids !== null && (
-              <button type="button" className="ovt-speed-btn" disabled={busy} onClick={() => setIds(null)}>
+              <button
+                type="button"
+                className="ovt-speed-btn"
+                disabled={busy}
+                onClick={() => {
+                  setIds(null);
+                  emitReplayScope(editionId, distanceSlug, category, null);
+                }}
+              >
                 All runners
               </button>
             )}
@@ -2610,6 +2831,7 @@ export function ReplayPlayer({
         </section>
       )}
           </div>
+          )}
         </>
       )}
 
@@ -2669,7 +2891,18 @@ export function ReplayPlayer({
                           disabled={!hasReplayMap}
                           onClick={() => selectRaceEdition(ed.edition_id, ed.distance_slug)}
                         >
-                          {!hasReplayMap ? "No GPS map" : isActive ? "● Watching" : "▶ Replay"}
+                          {!hasReplayMap ? (
+                            "No GPS map"
+                          ) : isActive ? (
+                            "● Watching"
+                          ) : (
+                            <>
+                              <svg width={12} height={12} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d={APP_ICON_PATHS.play} />
+                              </svg>
+                              Replay
+                            </>
+                          )}
                         </button>
                       </div>
                     </div>

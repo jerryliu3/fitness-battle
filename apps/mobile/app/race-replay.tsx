@@ -19,7 +19,7 @@ export default function RaceReplay() {
   return (
     <ObservatoryReplayShell
       initialTab="replay"
-      initialEdition={parsed.editionId ? String(parsed.editionId) : (params.edition ?? "6")}
+      initialEdition={parsed.editionId ? String(parsed.editionId) : (params.edition ?? "")}
       initialDistance={distanceSlug}
       initialSex={parsed.sex}
       initialIds={params.ids ?? ""}
