@@ -1973,18 +1973,35 @@
 }
 
 .ovt-replay-play {
-  display: grid;
-  place-items: center;
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: #FFB800;
   color: #142b3b;
-  border: 0;
-  border-radius: 50%;
-  width: 28px;
-  height: 28px;
-  font-weight: 800;
-  font-size: 11px;
+  border: 1px solid #E5A400;
+  border-radius: 999px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  line-height: 1;
   flex: none;
   cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.ovt-replay-play svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.ovt-replay-play:hover:not(:disabled) {
+  background: #E5A400;
+}
+
+.ovt-replay-play:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .ovt-replay-play:disabled {
@@ -3253,6 +3270,10 @@
   }
   .ovt-progressrow {
     gap: 8px;
+  }
+  .ovt-replay-play {
+    width: 36px;
+    height: 36px;
   }
   .ovt-progressrow .time {
     min-width: 38px;

@@ -6,6 +6,7 @@ import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import {
   analyzeRaceSplits,
+  APP_ICON_PATHS,
   buildCompiledReplayField,
   buildReplayCourseIndex,
   compileReplayRunner,
@@ -1876,7 +1877,18 @@ export function ReplayPlayer({
                             if (hasReplayMap) selectRaceEdition(ed.edition_id, ed.distance_slug);
                           }}
                         >
-                          {!hasReplayMap ? "No GPS map" : isActive ? "● Watching" : "▶ Watch"}
+                          {!hasReplayMap ? (
+                            "No GPS map"
+                          ) : isActive ? (
+                            "● Watching"
+                          ) : (
+                            <>
+                              <svg width={12} height={12} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d={APP_ICON_PATHS.play} />
+                              </svg>
+                              Watch
+                            </>
+                          )}
                         </button>
                       </div>
                     </article>
@@ -2252,7 +2264,9 @@ export function ReplayPlayer({
                 setPlaying(v => !v);
               }}
             >
-              {playing ? "Ⅱ" : "▶"}
+              <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d={APP_ICON_PATHS[playing ? "pause" : "play"]} />
+              </svg>
             </button>
             <span ref={scrubberClockRef} className="time">{raceClock(Math.max(0, time - scrubberBounds.minMs))}</span>
             <div className="replay-timeline-track">
@@ -2877,7 +2891,18 @@ export function ReplayPlayer({
                           disabled={!hasReplayMap}
                           onClick={() => selectRaceEdition(ed.edition_id, ed.distance_slug)}
                         >
-                          {!hasReplayMap ? "No GPS map" : isActive ? "● Watching" : "▶ Replay"}
+                          {!hasReplayMap ? (
+                            "No GPS map"
+                          ) : isActive ? (
+                            "● Watching"
+                          ) : (
+                            <>
+                              <svg width={12} height={12} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d={APP_ICON_PATHS.play} />
+                              </svg>
+                              Replay
+                            </>
+                          )}
                         </button>
                       </div>
                     </div>

@@ -255,7 +255,7 @@ function PaceShellInner({ children }: { children: ReactNode }) {
             value={isSubPage ? ("" as ActiveTab) : activeTab}
             options={[
               { value: "observatory", label: "Overview" },
-              { value: "replay", label: "▶ Replay Studio" },
+              { value: "replay", label: "Replay Studio" },
             ]}
             onChange={switchTab}
           />

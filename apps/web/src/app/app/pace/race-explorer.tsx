@@ -5,6 +5,7 @@ import { AppHeading, typographyStyle } from "@/ui/section";
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   analyzeRaceSplits,
+  APP_ICON_PATHS,
   RACE_DISTANCES,
   RACE_METERS,
   raceClock,
@@ -1742,7 +1743,10 @@ export function RaceExplorer({
                                       style={{ padding: "6px 13px" }}
                                       onClick={() => openInReplayStudio(rowEditionId, distance, String(row.id))}
                                     >
-                                      ▶ Replay performance
+                                      <svg width={12} height={12} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                        <path d={APP_ICON_PATHS.play} />
+                                      </svg>
+                                      Replay performance
                                     </button>
                                   ) : null;
                                 })()}
