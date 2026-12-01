@@ -157,6 +157,58 @@ export function replayTimeline(runners:CompiledReplayRunner[],wall:boolean) {
   const origin=wall && wallAvailable ? starts.reduce((minimum,value)=>Math.min(minimum,value),Infinity) : null;
   return {wallAvailable,origin,duration:runners.reduce((maximum,r,i)=>Math.max(maximum,r.splits.finishMs+(origin!==null ? starts[i]-origin : 0)),0)};
 }
+
+export type ReplayScrubberBounds = {
+  minMs: number;
+  maxMs: number;
+  spanMs: number;
+  athleteStartMs: number | null;
+  athleteEndMs: number | null;
+  cropped: boolean;
+};
+
+/** Computes timeline scrubber bounds, optionally truncated to the selected athlete's start and finish window. */
+export function replayScrubberBounds(
+  selected: CompiledReplayRunner | null | undefined,
+  origin: number | null,
+  duration: number,
+  cropToRaceTime: boolean,
+): ReplayScrubberBounds {
+  const fullMax = Math.max(duration, 1);
+  if (!selected || duration <= 0) {
+    return {
+      minMs: 0,
+      maxMs: fullMax,
+      spanMs: fullMax,
+      athleteStartMs: null,
+      athleteEndMs: null,
+      cropped: false,
+    };
+  }
+  const startMs =
+    origin !== null && Number.isFinite(selected.startMs)
+      ? Math.max(0, Math.min(duration, selected.startMs - origin))
+      : 0;
+  const endMs = Math.max(startMs, Math.min(duration, startMs + selected.splits.finishMs));
+  if (cropToRaceTime && endMs > startMs) {
+    return {
+      minMs: startMs,
+      maxMs: endMs,
+      spanMs: endMs - startMs,
+      athleteStartMs: startMs,
+      athleteEndMs: endMs,
+      cropped: true,
+    };
+  }
+  return {
+    minMs: 0,
+    maxMs: fullMax,
+    spanMs: fullMax,
+    athleteStartMs: startMs,
+    athleteEndMs: endMs,
+    cropped: false,
+  };
+}
 export function replayTelemetry(runner: CompiledReplayRunner, time: number, origin: number | null) {
   const elapsed = time - (origin === null ? 0 : runner.startMs - origin);
   const distanceM = replayDistance(runner, elapsed);

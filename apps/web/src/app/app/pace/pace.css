@@ -1681,8 +1681,13 @@
   font-weight: 650;
 }
 
-.ovt-overtake-hud .ovt-pinned-overtakes-check {
+.ovt-overtake-hud-checks {
+  display: grid;
+  gap: 3px;
   margin-top: 2px;
+}
+
+.ovt-overtake-hud .ovt-pinned-overtakes-check {
   font-size: 11px;
 }
 

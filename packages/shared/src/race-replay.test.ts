@@ -17,6 +17,7 @@ import {
   replayFeatures,
   replayLateralOffsetM,
   replayMercatorOffsetAt,
+  replayScrubberBounds,
   replayTelemetry,
   replayTimeline,
   selectFieldRankSlice,
@@ -472,5 +473,51 @@ describe("edition course replay",()=>{
     const eastern = formatRaceReplayWallClock(tokyoStartMs, "America/New_York");
     expect(eastern).toMatch(/7:10:01/);
     expect(label).not.toBe(eastern);
+  });
+
+  it("truncates scrubber bounds to the selected athlete start and finish when cropped", () => {
+    const origin = Date.parse("2025-10-12T12:30:00Z");
+    const corralRunner = compileReplayRunner(
+      {
+        ...runner,
+        id: 77,
+        startAt: "2025-10-12T13:15:00Z",
+        splits: { ...runner.splits, finishMs: 1_500_000 },
+      },
+      "5k",
+    )!;
+    const duration = 6_000_000;
+
+    const uncropped = replayScrubberBounds(corralRunner, origin, duration, false);
+    expect(uncropped).toEqual({
+      minMs: 0,
+      maxMs: 6_000_000,
+      spanMs: 6_000_000,
+      athleteStartMs: 2_700_000,
+      athleteEndMs: 4_200_000,
+      cropped: false,
+    });
+
+    const croppedWall = replayScrubberBounds(corralRunner, origin, duration, true);
+    expect(croppedWall).toEqual({
+      minMs: 2_700_000,
+      maxMs: 4_200_000,
+      spanMs: 1_500_000,
+      athleteStartMs: 2_700_000,
+      athleteEndMs: 4_200_000,
+      cropped: true,
+    });
+
+    const croppedChip = replayScrubberBounds(corralRunner, null, duration, true);
+    expect(croppedChip).toEqual({
+      minMs: 0,
+      maxMs: 1_500_000,
+      spanMs: 1_500_000,
+      athleteStartMs: 0,
+      athleteEndMs: 1_500_000,
+      cropped: true,
+    });
+
+    expect(replayScrubberBounds(null, origin, duration, true).cropped).toBe(false);
   });
 });
