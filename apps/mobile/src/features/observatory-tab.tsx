@@ -55,6 +55,7 @@ export function ObservatoryTab({
   coverage,
   coursePreviews,
   onOpenReplay,
+  onScopeChange,
   onRequireAuth,
 }: {
   initialDistance?: string;
@@ -64,6 +65,7 @@ export function ObservatoryTab({
   coverage: RaceCoverage[] | null;
   coursePreviews: Record<string, [number, number][]>;
   onOpenReplay: (opts: { editionId: number; distanceSlug: string; sex: string; ids?: string }) => void;
+  onScopeChange?: (opts: { edition: string; distance: string; sex: string }) => void;
   onRequireAuth: (action: "save" | "pin", target?: string) => void;
 }) {
   const c = useThemeColors();
@@ -125,6 +127,10 @@ export function ObservatoryTab({
     () => editions.find(e => String(e.edition_id) === edition) ?? null,
     [editions, edition],
   );
+
+  useEffect(() => {
+    onScopeChange?.({ edition, distance, sex });
+  }, [edition, distance, sex, onScopeChange]);
 
   // Hydrate persisted pins & saved editions
   useEffect(() => {
@@ -851,26 +857,32 @@ export function ObservatoryTab({
                       ) : null}
 
                       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-                        {detailSplits ? (
-                          <Pressable
-                            onPress={() =>
-                              onOpenReplay({
-                                editionId: detailReport?.result.event_edition_id ?? Number(edition || 6),
-                                distanceSlug: distance,
-                                sex,
-                                ids: String(row.id),
-                              })
-                            }
-                            style={s.goldBtn}
-                          >
-                            <View style={s.inlineIconRow}>
-                              <AppIcon name="play" size={12} color={c.textOnAction} />
-                              <AppText role="nav" style={{ color: c.textOnAction }}>
-                                Replay performance
-                              </AppText>
-                            </View>
-                          </Pressable>
-                        ) : null}
+                        {(() => {
+                          const rowEditionId =
+                            detailReport?.result.event_edition_id ??
+                            editions.find(e => e.event_name === row.event_name && e.edition_year === row.edition_year)?.edition_id ??
+                            (edition ? Number(edition) : null);
+                          return detailSplits && rowEditionId ? (
+                            <Pressable
+                              onPress={() =>
+                                onOpenReplay({
+                                  editionId: rowEditionId,
+                                  distanceSlug: distance,
+                                  sex,
+                                  ids: String(row.id),
+                                })
+                              }
+                              style={s.goldBtn}
+                            >
+                              <View style={s.inlineIconRow}>
+                                <AppIcon name="play" size={12} color={c.textOnAction} />
+                                <AppText role="nav" style={{ color: c.textOnAction }}>
+                                  Replay performance
+                                </AppText>
+                              </View>
+                            </Pressable>
+                          ) : null;
+                        })()}
                         <Pressable
                           onPress={() => router.push({ pathname: "/race-result", params: { id: String(row.id) } })}
                           style={s.cardActionBtn}

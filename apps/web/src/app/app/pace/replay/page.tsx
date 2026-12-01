@@ -23,17 +23,10 @@ export default async function ReplayPage({ searchParams }: { searchParams: Promi
   const allGroups = coverage ? raceEventGroups(coverage, "all") : [];
   const requestedDistance = RACE_DISTANCES.find(d => d.slug === params.get("distance"));
 
-  let activeEditionId = query.editionId && !query.editionError ? query.editionId : null;
+  const activeEditionId = query.editionId && !query.editionError ? query.editionId : null;
   let activeDistance = requestedDistance ?? RACE_DISTANCES.find(d => d.slug === "marathon") ?? RACE_DISTANCES[0];
 
-  if (!activeEditionId) {
-    const chicago = allGroups.find(g => g.edition_id === 6 || g.event_name.toLowerCase().includes("chicago"));
-    const chosen = chicago ?? allGroups[0];
-    activeEditionId = chosen?.edition_id ?? 6;
-    if (!requestedDistance && chosen) {
-      activeDistance = RACE_DISTANCES.find(d => d.stored === chosen.distance_slug) ?? activeDistance;
-    }
-  } else if (!requestedDistance) {
+  if (!requestedDistance && activeEditionId) {
     const matchingGroup = allGroups.find(g => g.edition_id === activeEditionId);
     if (matchingGroup) {
       activeDistance = RACE_DISTANCES.find(d => d.stored === matchingGroup.distance_slug) ?? activeDistance;
@@ -50,7 +43,7 @@ export default async function ReplayPage({ searchParams }: { searchParams: Promi
       </div>
       <ReplayPlayer
         scope={{
-          edition: String(activeEditionId),
+          edition: activeEditionId ? String(activeEditionId) : "",
           distance: activeDistance.slug,
           sex: params.get("sex") === "all" ? "all" : query.sex,
           clock,

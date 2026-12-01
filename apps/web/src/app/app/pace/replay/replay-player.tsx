@@ -428,6 +428,11 @@ function DuelAthleteCard({
   );
 }
 
+function parseReplayEditionId(raw: string | undefined | null): number | null {
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
 export function ReplayPlayer({
   scope,
   initialIds,
@@ -488,7 +493,7 @@ export function ReplayPlayer({
 
   const [sport, setSport] = useState<SportId>("running");
   const [sportFormat, setSportFormat] = useState<string>(scope.distance || "marathon");
-  const [editionId, setEditionId] = useState<number>(Number(scope.edition) || 6);
+  const [editionId, setEditionId] = useState<number | null>(() => parseReplayEditionId(scope.edition));
   const [distanceSlug, setDistanceSlug] = useState<string>(scope.distance || "marathon");
   const [category, setCategory] = useState(scope.sex);
   const clock = "chip";
@@ -500,11 +505,15 @@ export function ReplayPlayer({
   const isRunningSport = sport === "running";
 
   useEffect(() => {
-    const nextEd = Number(scope.edition) || 6;
+    const nextEd = parseReplayEditionId(scope.edition);
     if (nextEd !== editionId) setEditionId(nextEd);
-    if (scope.distance && scope.distance !== distanceSlug) setDistanceSlug(scope.distance);
-    if (initialIds) setIds(initialIds);
-  }, [scope.edition, scope.distance, initialIds]);
+    if (scope.distance && scope.distance !== distanceSlug) {
+      setDistanceSlug(scope.distance);
+      setSportFormat(scope.distance);
+    }
+    if (scope.sex && scope.sex !== category) setCategory(scope.sex);
+    setIds(initialIds ? initialIds : null);
+  }, [scope.edition, scope.distance, scope.sex, initialIds]);
 
   const [data, setData] = useState<ReplayData | null>(null);
   const [busy, setBusy] = useState(false);
@@ -574,9 +583,11 @@ export function ReplayPlayer({
 
   const activeRaceMeta = useMemo(
     () =>
-      allRaceEditions.find(g => g.edition_id === editionId && g.distance_slug === storedDistance) ??
-      allRaceEditions.find(g => g.edition_id === editionId) ??
-      null,
+      editionId !== null
+        ? (allRaceEditions.find(g => g.edition_id === editionId && g.distance_slug === storedDistance) ??
+          allRaceEditions.find(g => g.edition_id === editionId) ??
+          null)
+        : null,
     [allRaceEditions, editionId, storedDistance],
   );
 
@@ -586,15 +597,31 @@ export function ReplayPlayer({
     return null;
   }, [data?.timeZone, activeRaceMeta]);
 
+  function emitReplayScope(nextEd: number | null, nextDist: string, nextSex: string, nextIds: string | null) {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(
+      new CustomEvent("ovt:replay-scope", {
+        detail: {
+          edition: nextEd !== null ? String(nextEd) : "",
+          distance: nextDist,
+          sex: nextSex,
+          ids: nextIds ?? "",
+        },
+      }),
+    );
+  }
+
   function selectRaceEdition(nextEditionId: number, nextDistanceStored?: string) {
     const distObj = nextDistanceStored
       ? (RACE_DISTANCES.find(d => d.stored === nextDistanceStored) ?? distanceObj)
       : distanceObj;
     setEditionId(nextEditionId);
     setDistanceSlug(distObj.slug);
+    setSportFormat(distObj.slug);
     setIds(null);
     setPage(0);
     setPickerOpen(false);
+    emitReplayScope(nextEditionId, distObj.slug, category, null);
   }
 
   function togglePinRunner(id: number) {
@@ -615,11 +642,11 @@ export function ReplayPlayer({
 
   const scopeKey = useMemo(() => {
     const params = new URLSearchParams({
-      edition: String(editionId),
       distance: distanceSlug,
       sex: category,
       clock,
     });
+    if (editionId !== null) params.set("edition", String(editionId));
     if (includeWheelchair) params.set("wheelchair", "1");
     return params.toString();
   }, [editionId, distanceSlug, category, clock, includeWheelchair]);
@@ -633,6 +660,19 @@ export function ReplayPlayer({
   }, [active, playing, mapExpanded]);
 
   useEffect(() => {
+    if (editionId === null) {
+      abort.current?.abort();
+      setBusy(false);
+      setData(null);
+      setError("");
+      setProgress(0);
+      timeRef.current = 0;
+      setTime(0);
+      setRankTime(0);
+      setPlaying(false);
+      return;
+    }
+
     const cacheKey = `${scopeKey}|${ids ?? ""}`;
     const cached = replayDataMemoryCache.get(cacheKey);
     if (cached) {
@@ -1659,10 +1699,13 @@ export function ReplayPlayer({
               setDistanceSlug(nextVal);
               setSportFormat(nextVal);
               const nextStored = RACE_DISTANCES.find(d => d.slug === nextVal)?.stored;
-              const match = allRaceEditions.find(ed => ed.distance_slug === nextStored);
-              if (match) setEditionId(match.edition_id);
+              const keepsCurrentEdition =
+                editionId !== null && allRaceEditions.some(ed => ed.edition_id === editionId && ed.distance_slug === nextStored);
+              const nextEd = keepsCurrentEdition ? editionId : null;
+              setEditionId(nextEd);
               setIds(null);
               setPage(0);
+              emitReplayScope(nextEd, nextVal, category, null);
             } else {
               setSportFormat(nextVal);
             }
@@ -1671,6 +1714,7 @@ export function ReplayPlayer({
           onSexChange={nextSex => {
             setCategory(nextSex);
             setPage(0);
+            emitReplayScope(editionId, distanceSlug, nextSex, ids);
           }}
           extraRow2={
             isRunningSport ? (
@@ -1770,6 +1814,12 @@ export function ReplayPlayer({
             </div>
           </section>
 
+          {editionId === null ? (
+            <div className="race-empty ovt-replay-empty" role="status">
+              <AppHeading level={2} role="heading">Select a race above to start the replay</AppHeading>
+              <p>Choose any race edition with a GPS course map to watch the field unfold.</p>
+            </div>
+          ) : (
           <div className={`ovt-replay-workspace ${mapExpanded ? "is-expanded" : ""}`}>
           <section className="ovt-replay-shell" aria-label="Course map and playback controls">
             <div className="ovt-replay-head">
@@ -2012,11 +2062,6 @@ export function ReplayPlayer({
                 <button type="button" className="ovt-btn" onClick={() => setAttempt(n => n + 1)}>
                   Retry
                 </button>
-                {editionId !== 6 && (
-                  <button type="button" className="ovt-btn gold" onClick={() => selectRaceEdition(6, "marathon")}>
-                    Load Chicago Marathon 2025 Replay →
-                  </button>
-                )}
               </div>
             </div>
           )}
@@ -2186,7 +2231,15 @@ export function ReplayPlayer({
               )}
             </div>
             {ids !== null && (
-              <button type="button" className="ovt-speed-btn" disabled={busy} onClick={() => setIds(null)}>
+              <button
+                type="button"
+                className="ovt-speed-btn"
+                disabled={busy}
+                onClick={() => {
+                  setIds(null);
+                  emitReplayScope(editionId, distanceSlug, category, null);
+                }}
+              >
                 All runners
               </button>
             )}
@@ -2610,6 +2663,7 @@ export function ReplayPlayer({
         </section>
       )}
           </div>
+          )}
         </>
       )}
 

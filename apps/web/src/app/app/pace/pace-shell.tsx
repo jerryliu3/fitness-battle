@@ -4,10 +4,12 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { RACE_DISTANCES } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
 import { AppHeading } from "@/ui/section";
 import { useRaceFavorites } from "./favorites";
+import { coursePreviewsMemoryCache } from "./race-explorer";
 import { SegmentedToggle } from "./segmented-toggle";
 
 const ReplayPlayer = dynamic(
@@ -43,51 +45,124 @@ function PaceShellInner({ children }: { children: ReactNode }) {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>(isReplayRoute ? "replay" : "observatory");
   const [replayVisited, setReplayVisited] = useState<boolean>(isReplayRoute);
+  const [hasObservatoryChildren, setHasObservatoryChildren] = useState<boolean>(!isReplayRoute && !isSubPage);
   const [authPrompt, setAuthPrompt] = useState<AuthPromptDetail | null>(null);
 
-  useEffect(() => {
-    if (isReplayRoute) {
-      setActiveTab("replay");
-      setReplayVisited(true);
-    } else if (!isSubPage) {
-      setActiveTab("observatory");
-    }
-  }, [isReplayRoute, isSubPage]);
+  const initialDistance =
+    searchParams.get("distance") ||
+    pathname.match(/\/pace\/(5k|10k|half-marathon|marathon)/)?.[1] ||
+    "marathon";
 
-  // Listen for custom in-memory tab switch requests from RaceExplorer cards ("▶")
-  const [replayScopeOverride, setReplayScopeOverride] = useState<{
+  const [observatoryState, setObservatoryState] = useState<{
+    search: string;
+    distance: string;
+    sex: string;
+    singleEdition: string;
+  }>(() => ({
+    search: !isReplayRoute && !isSubPage ? searchParams.toString() : "",
+    distance: initialDistance,
+    sex: searchParams.get("sex") || "all",
+    singleEdition:
+      !isReplayRoute && !isSubPage && !searchParams.get("editions")
+        ? (searchParams.get("edition") || "")
+        : "",
+  }));
+
+  const [replayScope, setReplayScope] = useState<{
     edition: string;
     distance: string;
     sex: string;
     clock: string;
     ids: string;
-  } | null>(null);
+  }>(() => ({
+    edition: isReplayRoute ? (searchParams.get("edition") || "") : "",
+    distance: initialDistance,
+    sex: searchParams.get("sex") || "all",
+    clock: searchParams.get("clock") || "chip",
+    ids: isReplayRoute ? (searchParams.get("ids") ?? "") : "",
+  }));
 
   useEffect(() => {
-    const handler = (ev: Event) => {
+    if (isSubPage) {
+      setHasObservatoryChildren(false);
+      return;
+    }
+    if (isReplayRoute) {
+      setActiveTab("replay");
+      setReplayVisited(true);
+    } else {
+      setActiveTab("observatory");
+      setHasObservatoryChildren(true);
+    }
+  }, [isReplayRoute, isSubPage]);
+
+  useEffect(() => {
+    if (!isReplayRoute || hasObservatoryChildren) return;
+    setReplayScope({
+      edition: searchParams.get("edition") || "",
+      distance: searchParams.get("distance") || "marathon",
+      sex: searchParams.get("sex") || "all",
+      clock: searchParams.get("clock") || "chip",
+      ids: searchParams.get("ids") ?? "",
+    });
+  }, [isReplayRoute, hasObservatoryChildren, searchParams]);
+
+  function buildReplayUrl(scope: { edition: string; distance: string; sex: string; ids: string }) {
+    const q = new URLSearchParams({ distance: scope.distance || "marathon" });
+    if (scope.edition) q.set("edition", scope.edition);
+    if (scope.sex && scope.sex !== "all") q.set("sex", scope.sex);
+    if (scope.ids) q.set("ids", scope.ids);
+    return `/app/standings/replay?${q.toString()}`;
+  }
+
+  // Listen for custom in-memory tab switch requests from RaceExplorer ("View Replay" / "Replay performance")
+  useEffect(() => {
+    const onOpenReplay = (ev: Event) => {
       const detail = (ev as CustomEvent<{ edition?: string; distance?: string; sex?: string; clock?: string; ids?: string }>).detail;
-      if (detail) {
-        setReplayScopeOverride({
-          edition: detail.edition || searchParams.get("edition") || "6",
-          distance: detail.distance || searchParams.get("distance") || "marathon",
-          sex: detail.sex || searchParams.get("sex") || "all",
-          clock: detail.clock || "chip",
-          ids: detail.ids || "",
-        });
-      }
+      const nextScope = {
+        edition: detail?.edition ?? "",
+        distance: detail?.distance || observatoryState.distance || "marathon",
+        sex: detail?.sex || observatoryState.sex || "all",
+        clock: detail?.clock || "chip",
+        ids: detail?.ids ?? "",
+      };
+      setReplayScope(nextScope);
       setReplayVisited(true);
       setActiveTab("replay");
-      const q = new URLSearchParams({
-        distance: detail?.distance || searchParams.get("distance") || "marathon",
-      });
-      if (detail?.edition || searchParams.get("edition")) q.set("edition", detail?.edition || searchParams.get("edition") || "6");
-      if (detail?.sex && detail.sex !== "all") q.set("sex", detail.sex);
-      if (detail?.ids) q.set("ids", detail.ids);
-      router.push(`/app/standings/replay?${q}`, { scroll: false });
+      const nextUrl = buildReplayUrl(nextScope);
+      if (hasObservatoryChildren && !isSubPage) {
+        window.history.replaceState(null, "", nextUrl);
+      } else {
+        router.push(nextUrl, { scroll: false });
+      }
     };
-    window.addEventListener("ovt:open-replay", handler);
-    return () => window.removeEventListener("ovt:open-replay", handler);
-  }, [searchParams, router]);
+
+    const onObservatoryScope = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ search: string; distance: string; sex: string; singleEdition: string }>).detail;
+      if (detail) setObservatoryState(detail);
+    };
+
+    const onReplayScope = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ edition: string; distance: string; sex: string; ids: string }>).detail;
+      if (!detail) return;
+      setReplayScope(prev => {
+        const next = { ...prev, ...detail };
+        if (activeTab === "replay") {
+          window.history.replaceState(null, "", buildReplayUrl(next));
+        }
+        return next;
+      });
+    };
+
+    window.addEventListener("ovt:open-replay", onOpenReplay);
+    window.addEventListener("ovt:observatory-scope", onObservatoryScope);
+    window.addEventListener("ovt:replay-scope", onReplayScope);
+    return () => {
+      window.removeEventListener("ovt:open-replay", onOpenReplay);
+      window.removeEventListener("ovt:observatory-scope", onObservatoryScope);
+      window.removeEventListener("ovt:replay-scope", onReplayScope);
+    };
+  }, [observatoryState.distance, observatoryState.sex, hasObservatoryChildren, isSubPage, activeTab, router]);
 
   // Listen for signed-out Save / Pin account creation prompts
   useEffect(() => {
@@ -106,28 +181,51 @@ function PaceShellInner({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const distance =
-    replayScopeOverride?.distance ||
-    searchParams.get("distance") ||
-    pathname.match(/\/pace\/(5k|10k|half-marathon|marathon)/)?.[1] ||
-    "marathon";
-  const edition = replayScopeOverride?.edition || searchParams.get("edition") || "6";
-  const sex = replayScopeOverride?.sex || searchParams.get("sex") || "all";
-  const clock = replayScopeOverride?.clock || searchParams.get("clock") || "chip";
-  const ids = replayScopeOverride?.ids ?? searchParams.get("ids") ?? "";
-
   const isSaved = pathname.includes("/pace/saved");
   const displayName = state?.name || user?.displayName || (user?.email ? user.email.split("@")[0] : null);
   const savedCount = user && saved.ready ? saved.ids.length : 0;
 
   function switchTab(target: ActiveTab) {
-    if (target === "replay") setReplayVisited(true);
-    const q = new URLSearchParams({ distance });
-    if (edition) q.set("edition", edition);
-    if (sex && sex !== "all") q.set("sex", sex);
-    const nextUrl = target === "replay" ? `/app/standings/replay?${q}` : `/app/standings/all-time?${q}`;
-    setActiveTab(target);
-    router.push(nextUrl, { scroll: false });
+    if (target === "replay") {
+      setReplayVisited(true);
+      let nextScope = replayScope;
+      if (!replayScope.edition && observatoryState.singleEdition) {
+        const distObj = RACE_DISTANCES.find(d => d.slug === observatoryState.distance);
+        const previews = coursePreviewsMemoryCache.data;
+        const previewKey = `${observatoryState.singleEdition}:${distObj?.stored ?? "marathon"}`;
+        const canReplay = !previews || Boolean(previews[previewKey] && previews[previewKey].length >= 2);
+        if (canReplay) {
+          nextScope = {
+            ...replayScope,
+            edition: observatoryState.singleEdition,
+            distance: observatoryState.distance || replayScope.distance || "marathon",
+            sex: observatoryState.sex || replayScope.sex || "all",
+            ids: "",
+          };
+          setReplayScope(nextScope);
+        }
+      }
+      const nextUrl = buildReplayUrl(nextScope);
+      setActiveTab("replay");
+      if (hasObservatoryChildren && !isSubPage) {
+        window.history.replaceState(null, "", nextUrl);
+      } else {
+        router.push(nextUrl, { scroll: false });
+      }
+      return;
+    }
+
+    const q = new URLSearchParams({ distance: observatoryState.distance || replayScope.distance || "marathon" });
+    if (observatoryState.sex && observatoryState.sex !== "all") q.set("sex", observatoryState.sex);
+    const nextUrl = observatoryState.search
+      ? `/app/standings/all-time?${observatoryState.search}`
+      : `/app/standings/all-time?${q.toString()}`;
+    setActiveTab("observatory");
+    if (hasObservatoryChildren && !isSubPage) {
+      window.history.replaceState(null, "", nextUrl);
+    } else {
+      router.push(nextUrl, { scroll: false });
+    }
   }
 
   return (
@@ -201,7 +299,7 @@ function PaceShellInner({ children }: { children: ReactNode }) {
               style={{ display: activeTab === "observatory" ? "block" : "none" }}
               aria-hidden={activeTab !== "observatory"}
             >
-              {!isReplayRoute ? children : null}
+              {hasObservatoryChildren ? children : null}
             </div>
             {(replayVisited || isReplayRoute) && (
               <div
@@ -209,7 +307,7 @@ function PaceShellInner({ children }: { children: ReactNode }) {
                 style={{ display: activeTab === "replay" ? "block" : "none" }}
                 aria-hidden={activeTab !== "replay"}
               >
-                {isReplayRoute ? (
+                {!hasObservatoryChildren && isReplayRoute ? (
                   children
                 ) : (
                   <main className="rankings-wrap ovt-replay-main">
@@ -222,12 +320,12 @@ function PaceShellInner({ children }: { children: ReactNode }) {
                     <ReplayPlayer
                       active={activeTab === "replay"}
                       scope={{
-                        edition: String(edition || "6"),
-                        distance,
-                        sex,
-                        clock,
+                        edition: replayScope.edition,
+                        distance: replayScope.distance,
+                        sex: replayScope.sex,
+                        clock: replayScope.clock,
                       }}
-                      initialIds={ids}
+                      initialIds={replayScope.ids}
                     />
                   </main>
                 )}

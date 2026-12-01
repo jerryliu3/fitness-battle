@@ -392,6 +392,16 @@ export function RaceExplorer({
 
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", `/app/standings/all-time?${urlParams.toString()}`);
+      window.dispatchEvent(
+        new CustomEvent("ovt:observatory-scope", {
+          detail: {
+            search: urlParams.toString(),
+            distance: d,
+            sex: sx,
+            singleEdition: edIds.length === 1 ? String(edIds[0]) : "",
+          },
+        }),
+      );
     }
 
     const cached = clientResultsCache.get(cacheKey);
@@ -1720,16 +1730,22 @@ export function RaceExplorer({
                               )}
 
                               <div className="ovt-detail-actions">
-                                {detailSplits && (
-                                  <button
-                                    type="button"
-                                    className="ovt-btn primary"
-                                    style={{ padding: "6px 13px" }}
-                                    onClick={() => openInReplayStudio(detailReport?.result.event_edition_id ?? (selectedEditionIds[0] || 6), distance, String(row.id))}
-                                  >
-                                    ▶ Replay performance
-                                  </button>
-                                )}
+                                {(() => {
+                                  const rowEditionId =
+                                    detailReport?.result.event_edition_id ??
+                                    editions.find(e => e.event_name === row.event_name && e.edition_year === row.edition_year)?.edition_id ??
+                                    (selectedEditionIds.length === 1 ? selectedEditionIds[0] : null);
+                                  return detailSplits && rowEditionId !== null ? (
+                                    <button
+                                      type="button"
+                                      className="ovt-btn primary"
+                                      style={{ padding: "6px 13px" }}
+                                      onClick={() => openInReplayStudio(rowEditionId, distance, String(row.id))}
+                                    >
+                                      ▶ Replay performance
+                                    </button>
+                                  ) : null;
+                                })()}
                                 <Link href={`/pace/result/${row.id}`} className="ovt-btn" style={{ padding: "6px 13px" }}>
                                   Full report →
                                 </Link>

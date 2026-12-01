@@ -2573,6 +2573,18 @@
   color: var(--ovt-muted);
 }
 
+.race-empty.ovt-replay-empty {
+  padding: 28px 24px;
+  border: 1px solid var(--ovt-line);
+  border-radius: 18px;
+  background: var(--ovt-paper);
+  margin-top: 4px;
+}
+
+.race-empty.ovt-replay-empty p {
+  margin: 6px 0 0;
+}
+
 .rankings-shell h1.race-athlete-name {
   font-size: clamp(28px, 4.5vw, 44px);
   font-weight: 760;
