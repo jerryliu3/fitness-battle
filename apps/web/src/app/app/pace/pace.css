@@ -1626,7 +1626,19 @@
   display: grid;
   gap: 4px;
   backdrop-filter: blur(6px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  box-shadow: inset 2.5px 0 0 #FFB800, 0 4px 16px rgba(0, 0, 0, 0.14);
+}
+
+.ovt-overtake-hud.is-overtaken {
+  box-shadow: inset 2.5px 0 0 #9fa5af, 0 4px 16px rgba(0, 0, 0, 0.14);
+}
+
+.ovt-overtake-hud.is-overtaken .ovt-pinned-overtakes-check input {
+  accent-color: #626A74;
+}
+
+.ovt-replay-studio[data-replay-theme="dark"] .ovt-overtake-hud.is-overtaken .ovt-pinned-overtakes-check input {
+  accent-color: #D7E3EC;
 }
 
 .ovt-overtake-hud-top {
@@ -3060,6 +3072,12 @@
   pointer-events: auto;
   z-index: 3;
 }
+.ovt-scrubber-dot.is-overtaken {
+  background: #626A74;
+}
+.ovt-replay-studio[data-replay-theme="dark"] .ovt-scrubber-dot.is-overtaken {
+  background: #D7E3EC;
+}
 .ovt-scrubber-dot:hover {
   transform: translate(-50%, -50%) scale(1.35);
 }
@@ -3165,6 +3183,14 @@
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
   transform: translate(-50%, -50%);
 }
+.ovt-overtake-ring.is-overtaken {
+  border-color: #626A74;
+  box-shadow: 0 0 0 1.2px rgba(255, 255, 255, 0.92);
+}
+.ovt-replay-studio[data-replay-theme="dark"] .ovt-overtake-ring.is-overtaken {
+  border-color: #D7E3EC;
+  box-shadow: 0 0 0 1px rgba(17, 31, 41, 0.9);
+}
 .ovt-replay-studio[data-replay-theme] .ovt-overtake-plus1 {
   position: absolute;
   top: 0;
@@ -3178,6 +3204,16 @@
   paint-order: stroke fill;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   white-space: nowrap;
+}
+.ovt-replay-studio[data-replay-theme] .ovt-overtake-plus1.is-overtaken {
+  color: #626A74 !important;
+  -webkit-text-stroke: 0.9px rgba(255, 255, 255, 0.95);
+  text-shadow: 0 1px 3px rgba(20, 43, 59, 0.32);
+}
+.ovt-replay-studio[data-replay-theme="dark"] .ovt-overtake-plus1.is-overtaken {
+  color: #D7E3EC !important;
+  -webkit-text-stroke: 0.9px rgba(17, 31, 41, 0.92);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
 }
 
 /* Fullscreen expanded Replay workspace: full-bleed map + scrollable side panel (desktop) / bottom sheet (mobile) */

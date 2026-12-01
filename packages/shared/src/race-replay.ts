@@ -929,6 +929,51 @@ export function pickNearestRunnerId(
  * while both athletes are actively racing (not standing at the finish).
  */
 export type ReplayOvertake={timeMs:number;distanceM:number;otherId:number;otherName:string};
+
+function collectPairCrossings(
+  passer: CompiledReplayRunner,
+  passed: CompiledReplayRunner,
+  passerOffset: number,
+  passedOffset: number,
+  otherId: number,
+  otherName: string,
+  events: ReplayOvertake[],
+) {
+  for (let a = 1; a < passer.points.length; a++) {
+    const start = passer.points[a - 1], end = passer.points[a];
+    if (end.ordinal !== start.ordinal + 1 || end.elapsedMs <= start.elapsedMs) continue;
+    const av = (end.distanceM - start.distanceM) / (end.elapsedMs - start.elapsedMs);
+    for (let b = 1; b < passed.points.length; b++) {
+      const peerStart = passed.points[b - 1], peerEnd = passed.points[b];
+      if (peerEnd.ordinal !== peerStart.ordinal + 1 || peerEnd.elapsedMs <= peerStart.elapsedMs) continue;
+      const bv = (peerEnd.distanceM - peerStart.distanceM) / (peerEnd.elapsedMs - peerStart.elapsedMs);
+      if (av <= bv) continue;
+      const left = Math.max(start.elapsedMs + passerOffset, peerStart.elapsedMs + passedOffset);
+      const right = Math.min(end.elapsedMs + passerOffset, peerEnd.elapsedMs + passedOffset);
+      if (left >= right) continue;
+      const passerAtLeft = start.distanceM + av * (left - passerOffset - start.elapsedMs);
+      const passedAtLeft = peerStart.distanceM + bv * (left - passedOffset - peerStart.elapsedMs);
+      const difference = passerAtLeft - passedAtLeft;
+      const crossing = left - difference / (av - bv);
+      // Require a genuine behind-to-ahead crossing inside both active segments.
+      if (
+        difference < -0.001 &&
+        crossing > left &&
+        crossing <= right &&
+        crossing < passer.splits.finishMs + passerOffset &&
+        crossing < passed.splits.finishMs + passedOffset
+      ) {
+        events.push({
+          timeMs: crossing,
+          distanceM: passerAtLeft + av * (crossing - left),
+          otherId,
+          otherName,
+        });
+      }
+    }
+  }
+}
+
 export function replayOvertakes(selected:CompiledReplayRunner,field:CompiledReplayRunner[],origin:number|null):ReplayOvertake[] {
   const offset=(runner:CompiledReplayRunner)=>origin===null ? 0 : runner.startMs-origin;
   const selectedOffset=offset(selected);
@@ -938,30 +983,22 @@ export function replayOvertakes(selected:CompiledReplayRunner,field:CompiledRepl
     if(other.id===selected.id) continue;
     const otherOffset=offset(other);
     if(!Number.isFinite(otherOffset)) continue;
-    for(let a=1;a<selected.points.length;a++) {
-      const start=selected.points[a-1],end=selected.points[a];
-      if(end.ordinal!==start.ordinal+1 || end.elapsedMs<=start.elapsedMs) continue;
-      const av=(end.distanceM-start.distanceM)/(end.elapsedMs-start.elapsedMs);
-      for(let b=1;b<other.points.length;b++) {
-        const peerStart=other.points[b-1],peerEnd=other.points[b];
-        if(peerEnd.ordinal!==peerStart.ordinal+1 || peerEnd.elapsedMs<=peerStart.elapsedMs) continue;
-        const bv=(peerEnd.distanceM-peerStart.distanceM)/(peerEnd.elapsedMs-peerStart.elapsedMs);
-        if(av<=bv) continue;
-        const left=Math.max(start.elapsedMs+selectedOffset,peerStart.elapsedMs+otherOffset);
-        const right=Math.min(end.elapsedMs+selectedOffset,peerEnd.elapsedMs+otherOffset);
-        if(left>=right) continue;
-        const selectedAtLeft=start.distanceM+av*(left-selectedOffset-start.elapsedMs);
-        const otherAtLeft=peerStart.distanceM+bv*(left-otherOffset-peerStart.elapsedMs);
-        const difference=selectedAtLeft-otherAtLeft;
-        const crossing=left-difference/(av-bv);
-        // Require a genuine behind-to-ahead crossing inside both active segments.
-        if(difference < -0.001 && crossing>left && crossing<=right &&
-          crossing<selected.splits.finishMs+selectedOffset &&
-          crossing<other.splits.finishMs+otherOffset) {
-          events.push({timeMs:crossing,distanceM:selectedAtLeft+av*(crossing-left),otherId:other.id,otherName:other.name});
-        }
-      }
-    }
+    collectPairCrossings(selected, other, selectedOffset, otherOffset, other.id, other.name, events);
+  }
+  return events.sort((a,b)=>a.timeMs-b.timeMs);
+}
+
+/** Symmetric counterpart to `replayOvertakes`: moments when another active runner passes `selected`. */
+export function replayOvertaken(selected:CompiledReplayRunner,field:CompiledReplayRunner[],origin:number|null):ReplayOvertake[] {
+  const offset=(runner:CompiledReplayRunner)=>origin===null ? 0 : runner.startMs-origin;
+  const selectedOffset=offset(selected);
+  if(!Number.isFinite(selectedOffset)) return [];
+  const events:ReplayOvertake[]=[];
+  for(const other of field) {
+    if(other.id===selected.id) continue;
+    const otherOffset=offset(other);
+    if(!Number.isFinite(otherOffset)) continue;
+    collectPairCrossings(other, selected, otherOffset, selectedOffset, other.id, other.name, events);
   }
   return events.sort((a,b)=>a.timeMs-b.timeMs);
 }

@@ -17,6 +17,8 @@ import {
   replayFeatures,
   replayLateralOffsetM,
   replayMercatorOffsetAt,
+  replayOvertaken,
+  replayOvertakes,
   replayScrubberBounds,
   replayTelemetry,
   replayTimeline,
@@ -519,5 +521,74 @@ describe("edition course replay",()=>{
     });
 
     expect(replayScrubberBounds(null, origin, duration, true).cropped).toBe(false);
+  });
+
+  it("computes symmetric overtaken events when faster or later-wave runners pass the selected athlete", () => {
+    const origin = Date.parse("2025-10-12T12:30:00Z");
+    const earlyStarter = compileReplayRunner(
+      {
+        id: 101,
+        name: "Early Runner",
+        startAt: "2025-10-12T12:30:00Z",
+        splits: {
+          clock: "chip",
+          finishMs: 1_800_000,
+          sourceUrl: "https://example.test/results",
+          checkpoints: [
+            { distanceM: 2000, elapsedMs: 600_000 },
+            { distanceM: 4000, elapsedMs: 1_400_000 },
+          ],
+        },
+      },
+      "5k",
+    )!;
+    const surgingChaser = compileReplayRunner(
+      {
+        id: 202,
+        name: "Surging Chaser",
+        startAt: "2025-10-12T12:31:00Z",
+        splits: {
+          clock: "chip",
+          finishMs: 1_400_000,
+          sourceUrl: "https://example.test/results",
+          checkpoints: [
+            { distanceM: 2000, elapsedMs: 560_000 },
+            { distanceM: 4000, elapsedMs: 1_100_000 },
+          ],
+        },
+      },
+      "5k",
+    )!;
+    const slowerPeer = compileReplayRunner(
+      {
+        id: 303,
+        name: "Slower Peer",
+        startAt: "2025-10-12T12:30:00Z",
+        splits: {
+          clock: "chip",
+          finishMs: 2_100_000,
+          sourceUrl: "https://example.test/results",
+          checkpoints: [
+            { distanceM: 2000, elapsedMs: 550_000 },
+            { distanceM: 4000, elapsedMs: 1_650_000 },
+          ],
+        },
+      },
+      "5k",
+    )!;
+
+    const field = [earlyStarter, surgingChaser, slowerPeer];
+    const overtakenEvents = replayOvertaken(earlyStarter, field, origin);
+    const chaserOvertakes = replayOvertakes(surgingChaser, [earlyStarter], origin);
+    const earlyOvertakes = replayOvertakes(earlyStarter, field, origin);
+
+    expect(overtakenEvents).toHaveLength(1);
+    expect(overtakenEvents[0].otherId).toBe(202);
+    expect(overtakenEvents[0].otherName).toBe("Surging Chaser");
+    expect(overtakenEvents[0].timeMs).toBeCloseTo(chaserOvertakes[0].timeMs, 5);
+    expect(overtakenEvents[0].distanceM).toBeCloseTo(chaserOvertakes[0].distanceM, 5);
+
+    // Slower Peer started faster to 2K (550s vs 600s) then faded; Early Runner passes Slower Peer in segment 2
+    expect(earlyOvertakes.map(e => e.otherId)).toEqual([303]);
   });
 });
