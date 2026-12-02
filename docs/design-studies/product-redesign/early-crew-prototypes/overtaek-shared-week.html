@@ -1,0 +1,123 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Urbanist:wght@500;600;700;800&display=swap');
+#ot-week-preview { font-family: Urbanist, sans-serif; color: var(--ot-ink); --ot-gold:#ffb800; --ot-ink:light-dark(#142b3b,#f4f6f9); --ot-muted:light-dark(#637482,#9ba3b4); --ot-canvas:light-dark(#f8f9f6,#0b0c10); --ot-card:light-dark(#ffffff,#15171d); --ot-line:light-dark(#e3e9e7,#272b36); --ot-silver:light-dark(#79838d,#acbfcc); --ot-soft:light-dark(#e9eff2,#20232c); --ot-shadow:light-dark(#142b3b14,#00000040); --ot-glow:light-dark(#ffb8001f,#ffb80024); --ot-silver-glow:light-dark(#acbfcc2e,#acbfcc14); max-width:640px; margin:auto; }
+#ot-week-preview * { box-sizing:border-box; }
+#ot-week-preview button { font-family:inherit; font-size:14px; font-weight:600; cursor:pointer; }
+#ot-week-preview button:focus-visible { outline:2px solid var(--ot-ink); outline-offset:3px; }
+#ot-week-preview .ot-modes { display:flex; gap:6px; justify-content:flex-start; margin-bottom:16px; }
+#ot-week-preview .ot-modes button { border:1px solid var(--ot-line); color:var(--ot-muted); background:var(--ot-card); padding:8px 16px; border-radius:999px; min-height:44px; }
+#ot-week-preview .ot-modes button[aria-pressed=true] { border-color:var(--ot-ink); color:var(--ot-ink); }
+#ot-week-preview .ot-product { padding:28px; border-radius:28px; background:radial-gradient(ellipse at 50% 0%,var(--ot-glow),transparent 52%),radial-gradient(ellipse at 110% 42%,var(--ot-silver-glow),transparent 65%),var(--ot-canvas); }
+#ot-week-preview .ot-top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+#ot-week-preview .ot-small { font-size:13px; line-height:18px; color:var(--ot-muted); font-weight:500; }
+#ot-week-preview h2 { font-size:32px; line-height:38px; font-weight:700; letter-spacing:-.025em; margin:4px 0 0; color:var(--ot-ink); }
+#ot-week-preview .ot-week { white-space:nowrap; font-size:14px; color:var(--ot-muted); }
+#ot-week-preview .ot-read { display:flex; gap:10px; align-items:baseline; margin:28px 0 24px; flex-wrap:wrap; }
+#ot-week-preview .ot-number { font-size:48px; line-height:54px; font-weight:800; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+#ot-week-preview .ot-unit { font-size:16px; line-height:24px; color:var(--ot-muted); }
+#ot-week-preview .ot-chart { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:12px; align-items:end; height:146px; }
+#ot-week-preview .ot-day { display:flex; flex-direction:column; gap:8px; height:100%; align-items:center; justify-content:flex-end; min-width:0; }
+#ot-week-preview .ot-stack { width:100%; max-width:42px; display:flex; flex-direction:column-reverse; gap:3px; justify-content:flex-start; }
+#ot-week-preview .ot-segment { height:24px; border-radius:5px; background:var(--ot-gold); transition:background 280ms ease,opacity 280ms ease; }
+#ot-week-preview .ot-segment.is-peer { background:var(--ot-silver); opacity:.32; }
+#ot-week-preview .ot-future { width:100%; max-width:42px; height:24px; border-radius:5px; background:repeating-linear-gradient(135deg,var(--ot-soft) 0 3px,transparent 3px 7px); }
+#ot-week-preview .ot-date { font-size:13px; line-height:18px; color:var(--ot-muted); }
+#ot-week-preview .ot-chart-line { height:1px; background:var(--ot-line); margin-top:12px; }
+#ot-week-preview .ot-receipt { margin:16px 0 24px; min-height:40px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:14px; line-height:20px; }
+#ot-week-preview .ot-marker { width:8px;height:8px;border-radius:50%;background:var(--ot-gold); }
+#ot-week-preview .ot-member-panel { background:var(--ot-card); border:1px solid var(--ot-line); border-radius:20px; padding:16px; box-shadow:0 16px 32px -24px var(--ot-shadow); }
+#ot-week-preview .ot-grid-head { display:grid;grid-template-columns:minmax(108px,1.6fr) repeat(7,minmax(0,1fr)) 26px;gap:7px; margin-bottom:8px; align-items:center; }
+#ot-week-preview .ot-grid-head span { text-align:center; font-size:12px; color:var(--ot-muted); }
+#ot-week-preview .ot-member { display:grid;grid-template-columns:minmax(108px,1.6fr) repeat(7,minmax(0,1fr)) 26px;gap:7px;align-items:center;width:100%;border:0;background:transparent;color:var(--ot-ink);text-align:left;padding:12px 0;min-height:52px; }
+#ot-week-preview .ot-name { display:flex; align-items:center; gap:8px; font-size:17px; line-height:24px; font-weight:600; min-width:0; }
+#ot-week-preview .ot-avatar { width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:var(--ot-soft);font-size:13px;flex-shrink:0; }
+#ot-week-preview .ot-member[aria-pressed=true] .ot-avatar { background:var(--ot-gold);color:#142b3b; }
+#ot-week-preview .ot-member[aria-pressed=true] .ot-name { font-weight:800; text-decoration:underline; text-underline-offset:4px; }
+#ot-week-preview .ot-cell { height:18px; background:var(--ot-soft); border-radius:4px; }
+#ot-week-preview .ot-cell.done { background:var(--ot-gold); }
+#ot-week-preview .ot-cell.future { background:repeating-linear-gradient(135deg,var(--ot-soft) 0 3px,transparent 3px 7px); }
+#ot-week-preview .ot-member.is-peer .done { background:var(--ot-silver);opacity:.32; }
+#ot-week-preview .ot-total { text-align:right; font-size:17px;font-weight:700;font-variant-numeric:tabular-nums; }
+#ot-week-preview .ot-panel-heading { display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px; }
+#ot-week-preview h3 { font-size:20px;line-height:26px;font-weight:700;letter-spacing:-.015em;margin:0; }
+#ot-week-preview .ot-clear { border:1px solid var(--ot-line);border-radius:999px;background:var(--ot-card);color:var(--ot-ink);padding:8px 14px;min-height:44px; }
+#ot-week-preview .ot-clear[aria-pressed=true] { border-color:var(--ot-ink); }
+#ot-week-preview .ot-legend { display:flex;gap:16px;flex-wrap:wrap;margin-top:16px;align-items:center; }
+#ot-week-preview .ot-key { display:inline-block;width:10px;height:10px;background:var(--ot-gold);border-radius:3px;margin-right:5px; }
+#ot-week-preview .ot-key.future { background:repeating-linear-gradient(135deg,var(--ot-silver) 0 1px,transparent 1px 4px); }
+@media(max-width:440px) { #ot-week-preview .ot-product { padding:20px 16px; } #ot-week-preview .ot-member-panel{padding:12px;} #ot-week-preview .ot-grid-head,#ot-week-preview .ot-member {grid-template-columns:minmax(80px,1.6fr) repeat(7,minmax(0,1fr)) 20px;gap:4px;} #ot-week-preview .ot-name{font-size:14px;gap:5px;} #ot-week-preview .ot-avatar{width:24px;height:24px;} #ot-week-preview .ot-chart{gap:9px;} #ot-week-preview h2{font-size:28px;line-height:34px;} #ot-week-preview .ot-top{align-items:flex-start;flex-direction:column;gap:4px;} }
+@media(prefers-reduced-motion:reduce) { #ot-week-preview .ot-segment{transition:none;} }
+</style>
+<div id="ot-week-preview">
+  <div class="ot-modes" aria-label="Appearance">
+    <button type="button" data-mode="light" aria-pressed="true">Light</button>
+    <button type="button" data-mode="dark" aria-pressed="false">Dark</button>
+  </div>
+  <section class="ot-product" aria-label="Crew weekly contributions">
+    <div class="ot-top"><div><div class="ot-small">Crew · 4 members</div><h2>Turkey Trotters</h2></div><span class="ot-week">Nov 23–29</span></div>
+    <div class="ot-read"><span class="ot-number">11</span><span class="ot-unit">sessions this week</span></div>
+    <div class="ot-chart" role="img" aria-label="Crew sessions Monday 3, Tuesday 3, Wednesday 2, Thursday 3. Friday through Sunday have not elapsed."></div>
+    <div class="ot-chart-line"></div>
+    <div class="ot-receipt" aria-live="polite"><span class="ot-marker" aria-hidden="true"></span><span class="ot-selection">Whole crew · 4 contributors</span></div>
+    <div class="ot-member-panel">
+      <div class="ot-panel-heading"><h3>The week together</h3><button type="button" class="ot-clear" aria-pressed="true">All crew</button></div>
+      <div class="ot-grid-head" aria-hidden="true"><span></span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><span></span></div>
+      <div class="ot-members" aria-label="Focus a crew member"></div>
+      <div class="ot-legend ot-small"><span><span class="ot-key"></span>Recorded</span><span><span class="ot-key future"></span>Upcoming</span></div>
+    </div>
+  </section>
+</div>
+<script>
+(() => {
+const root = document.getElementById('ot-week-preview');
+const members = [
+ {id:'jerry',name:'Jerry',days:[1,0,1,1,0,0,0]},
+ {id:'sophia',name:'Sophia',days:[1,1,0,1,0,0,0]},
+ {id:'alex',name:'Alex',days:[1,1,1,0,0,0,0]},
+ {id:'priya',name:'Priya',days:[0,1,0,1,0,0,0]}
+];
+const weekdays = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+let state = {member:null,mode:matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'};
+const validMember = value => members.some(m => m.id === value) ? value : null;
+const restore = raw => { const saved=raw?.modelContent; if(saved) state={member:validMember(saved.member),mode:saved.mode==='dark'?'dark':'light'}; };
+restore(window.openai?.widgetState);
+const chart=root.querySelector('.ot-chart');
+for(let day=0;day<7;day++) {
+ const col=document.createElement('div');col.className='ot-day';
+ const stack=document.createElement('div');stack.className='ot-stack';
+ if(day>3){const future=document.createElement('div');future.className='ot-future';stack.append(future);}
+ else members.forEach(m=>{if(m.days[day]){const mark=document.createElement('div');mark.className='ot-segment';mark.dataset.member=m.id;stack.append(mark);}});
+ const label=document.createElement('span');label.className='ot-date';label.textContent=weekdays[day];
+ if(day<4){const total=document.createElement('span');total.className='ot-date';total.textContent=members.reduce((sum,m)=>sum+m.days[day],0);col.append(total);}
+ col.append(stack,label);chart.append(col);
+}
+const rows=root.querySelector('.ot-members');
+members.forEach(m=>{
+ const button=document.createElement('button');button.type='button';button.className='ot-member';button.dataset.member=m.id;button.setAttribute('aria-pressed','false');
+ const dates=m.days.map((v,i)=>v?weekdays[i]:null).filter(Boolean);
+ button.setAttribute('aria-label',`${m.name}, ${dates.length} sessions on ${dates.join(', ')}. Focus contribution.`);
+ const name=document.createElement('span');name.className='ot-name';
+ const avatar=document.createElement('span');avatar.className='ot-avatar';avatar.textContent=m.name[0];avatar.setAttribute('aria-hidden','true');
+ name.append(avatar,document.createTextNode(m.name));button.append(name);
+ m.days.forEach((value,day)=>{const cell=document.createElement('span');cell.className='ot-cell'+(day>3?' future':value?' done':'');cell.setAttribute('aria-hidden','true');button.append(cell);});
+ const total=document.createElement('span');total.className='ot-total';total.textContent=dates.length;button.append(total);
+ button.addEventListener('click',()=>{state.member=state.member===m.id?null:m.id;render();save();});rows.append(button);
+});
+function render(){
+ root.style.colorScheme=state.mode;
+ root.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));
+ root.querySelectorAll('.ot-segment').forEach(mark=>mark.classList.toggle('is-peer',state.member!==null&&mark.dataset.member!==state.member));
+ root.querySelectorAll('.ot-member').forEach(row=>{row.setAttribute('aria-pressed',String(row.dataset.member===state.member));row.classList.toggle('is-peer',state.member!==null&&row.dataset.member!==state.member);});
+ const m=members.find(m=>m.id===state.member),count=m?.days.reduce((sum,v)=>sum+v,0);
+ root.querySelector('.ot-selection').textContent=m?`${m.name} · ${count} sessions · ${Math.round(count/11*100)}% of the crew`:'Whole crew · 4 contributors';
+ root.querySelector('.ot-clear').setAttribute('aria-pressed',String(state.member===null));
+ chart.setAttribute('aria-label',m?`${m.name}: ${m.days.slice(0,4).join(', ')} sessions from Monday through Thursday, highlighted within the unchanged crew totals of 3, 3, 2, 3.`:'Crew sessions Monday 3, Tuesday 3, Wednesday 2, Thursday 3. Friday through Sunday have not elapsed.');
+}
+function save(){window.openai?.setWidgetState({modelContent:{member:state.member,mode:state.mode}}).catch(()=>{});}
+root.querySelector('.ot-clear').addEventListener('click',()=>{state.member=null;render();save();});
+root.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{state.mode=button.dataset.mode;render();save();}));
+window.addEventListener('openai:set_globals',event=>{if(event.detail?.globals?.widgetState){restore(event.detail.globals.widgetState);render();}});
+render();
+if(globalThis.Tweak){const material={glow:14};const tweak=new Tweak({container:root.querySelector('.ot-product'),onChange:()=>{root.style.setProperty('--ot-glow',`rgb(255 184 0 / ${material.glow}%)`);}});tweak.addSlider(material,'glow',{label:'Gold atmosphere',min:0,max:24,unit:'%',reference:'overtaek.canvas.goldOpacity'});}
+})();
+</script>
