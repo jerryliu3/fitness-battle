@@ -291,7 +291,7 @@ const f=useFocusStyles();
       {selectedSpecial && specialView?.mode === "register" ? (
         <FocusSheet open hideTitle title={selectedSpecial.title} onClose={() => { if (!specialBusy) setSpecialView(null); }}>
           <SpecialEventRegistrationSheet
-            onPartnerChanged={() => void specialEvents.reload()}
+            onPartnerChanged={() => void specialEvents.refreshPartnerEntries()}
             state={state}
             edition={selectedSpecial}
             busy={specialBusy}

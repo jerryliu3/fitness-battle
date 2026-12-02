@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { partnerInviteError, usesPartnerInvite, type SpecialEventEdition } from "@fitness-battle/shared";
 import { useAuth } from "../lib/auth";
 import { requestApi } from "../lib/api";
+import { apiReadScope, invalidateApiReads } from "../lib/api-read-cache";
 import { mobileEnv } from "../lib/env";
 import { useCachedApi } from "../lib/use-cached-api";
 
@@ -13,6 +14,11 @@ export function useSpecialEvents(enabled: boolean) {
   const reload = useCallback(async () => {
     await api.reload();
   }, [api.reload]);
+
+  const refreshPartnerEntries = useCallback(async () => {
+    if (accessToken) invalidateApiReads(apiReadScope(mobileEnv.apiUrl, accessToken));
+    await reload();
+  }, [accessToken, reload]);
 
   const register = useCallback(
     async (editionId: string, options?: { crewId?: string | null; groupValue?: string | null }) => {
@@ -37,7 +43,7 @@ export function useSpecialEvents(enabled: boolean) {
         const { supabase } = await import("../lib/supabase");
         const result = await supabase.rpc("weekly_team_partner_invite", { p_edition_id: editionId, p_action: "withdraw" });
         if (result.error) throw new Error(partnerInviteError(result.error.message));
-        await reload();
+        await refreshPartnerEntries();
         return;
       }
       await requestApi(mobileEnv.apiUrl, accessToken, "/api/special-events", {
@@ -45,7 +51,7 @@ export function useSpecialEvents(enabled: boolean) {
       });
       await reload();
     },
-    [accessToken, editions, reload],
+    [accessToken, editions, refreshPartnerEntries, reload],
   );
 
   return {
@@ -53,6 +59,7 @@ export function useSpecialEvents(enabled: boolean) {
     busy: api.busy,
     error: api.error,
     reload,
+    refreshPartnerEntries,
     register,
     cancel,
   };
