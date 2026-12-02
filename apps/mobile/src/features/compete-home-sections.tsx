@@ -55,7 +55,7 @@ function EventTint({ event }: { event: CompeteEvent }) {
   </Svg></View>;
 }
 
-export function ExploreEvents({ onChoose, state, now }: { onChoose(event: CompeteEvent): void; state: CompeteState; now: Date }) {
+export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(event: CompeteEvent): void; state: CompeteState; now: Date; teamSports: ReadonlySet<CompeteEvent> }) {
   const c = useThemeColors();
   return <View style={{ gap: 20 }}>
     <AppText role="heading" accessibilityRole="header">Event registration</AppText>
@@ -67,7 +67,7 @@ export function ExploreEvents({ onChoose, state, now }: { onChoose(event: Compet
       <ScrollView style={pageCarouselStyles.viewport} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[pageCarouselStyles.content, { gap: 12 }]}>
         {category.events.map(event => {
           const name = event === "sleep" ? "Sleep" : sportById(event).name;
-          const action = competeRegistrationAction(state, event, now);
+          const action = teamSports.has(event) ? "View formats" : competeRegistrationAction(state, event, now);
           return <Pressable key={event} accessibilityRole="button" accessibilityLabel={`${name}, ${action}`} onPress={() => onChoose(event)} style={({ pressed }) => ({ width: 158, minHeight: 104, padding: 14, gap: 8, borderWidth: 1, borderColor: c.line, borderRadius: 20, backgroundColor: c.card, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}>
               <EventTint event={event} />
               <EventArt event={event} />

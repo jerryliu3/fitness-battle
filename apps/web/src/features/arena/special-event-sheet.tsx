@@ -17,6 +17,7 @@ import {
   specialEventSideCode,
   specialEventSideLabel,
   specialEventStatusBadge,
+  usesPartnerInvite,
   type CompeteState,
   type SpecialEventEdition,
   type SpecialEventStandings,
@@ -25,6 +26,7 @@ import { AppHeading, AppParagraph, AppText } from "@/ui/section";
 import { CountryCombobox } from "@/ui/country-combobox";
 import { WaveCountdown } from "@/ui/wave-countdown";
 import { CompeteIcon, EventArt } from "./event-home";
+import { WeeklyTeamPartnerInvite } from "./weekly-team-partner-invite";
 import { SpecialEventRelayPanel } from "./special-event-relay-panel";
 
 export function SpecialEventRegistrationSheet({
@@ -35,6 +37,7 @@ export function SpecialEventRegistrationSheet({
   fullscreen = false,
   standingsOverride,
   standingsErrorOverride,
+  onPartnerChanged,
   onRegister,
   onCancel,
   onClose,
@@ -46,6 +49,7 @@ export function SpecialEventRegistrationSheet({
   fullscreen?: boolean;
   standingsOverride?: SpecialEventStandings | null;
   standingsErrorOverride?: string;
+  onPartnerChanged?(): void;
   onRegister(options: { crewId?: string | null; groupValue?: string | null }): void;
   onCancel(): void;
   onClose(): void;
@@ -381,7 +385,9 @@ export function SpecialEventRegistrationSheet({
       {error ? <AppParagraph typographyRole="caption" role="alert">{error}</AppParagraph> : null}
 
       <div style={{ display: "grid", gap: 8 }}>
-        {detail.canRegister ? (
+        {detail.canRegister && usesPartnerInvite(edition.config) ? (
+          <WeeklyTeamPartnerInvite key={edition.id} editionId={edition.id} onChanged={onPartnerChanged} />
+        ) : detail.canRegister ? (
           <button
             type="button"
             className="fb-btn"

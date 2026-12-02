@@ -38,7 +38,8 @@ begin
     admin_id, null, 'test-crew-relay-' || substr(admin_id::text, 1, 8), 'crew-relay', 'running',
     'Crew Relay', '1 baton per day',
     '{"version":1,"grouping":{"kind":"crew","minRoster":2,"maxRoster":8},"match":{"kind":"single_round","targetHeatSize":8,"minHeatSize":2},"cadence":{"unit":"single_week","roundCount":1,"scoreMode":"round_window"},"scoring":{"mode":"relay_handoff","legsPerDay":1,"assignmentMode":"manual","lockPolicy":"full_week","maxLegsPerMember":4},"divisionMode":"none"}'::jsonb,
-    now_at - interval '1 day', now_at + interval '1 day', now_at + interval '1 day', now_at + interval '8 days', true
+    now_at - interval '1 day', start_at + interval '1 day', start_at + interval '1 day',
+    ((day1 + 8)::timestamp at time zone 'America/New_York'), true
   );
 
   perform set_config('request.jwt.claim.sub', a1::text, true); perform public.register_special_event(relay_manual.id, crew_a, null);
@@ -48,7 +49,7 @@ begin
 
   -- Set Day 1 baton to Alice before start (after aligning start_at to today).
   update public.special_event_editions
-  set starts_at = start_at + interval '1 day', registration_closes_at = start_at + interval '1 day', ends_at = start_at + interval '8 days'
+  set starts_at = start_at + interval '1 day', registration_closes_at = start_at + interval '1 day', ends_at = ((day1 + 8)::timestamp at time zone 'America/New_York')
   where id = relay_manual.id;
 
   perform set_config('request.jwt.claim.sub', a1::text, true);
@@ -93,13 +94,15 @@ begin
     admin_id, null, 'test-rand-relay-' || substr(admin_id::text, 1, 8), 'crew-relay-random', 'running',
     'Mystery Baton', 'Random draw',
     '{"version":1,"grouping":{"kind":"crew","minRoster":2,"maxRoster":8},"match":{"kind":"single_round","targetHeatSize":8,"minHeatSize":2},"cadence":{"unit":"single_week","roundCount":1,"scoreMode":"round_window"},"scoring":{"mode":"relay_handoff","legsPerDay":1,"assignmentMode":"random","lockPolicy":"full_week","maxLegsPerMember":4},"divisionMode":"none"}'::jsonb,
-    now_at - interval '1 day', now_at + interval '1 day', now_at + interval '1 day', now_at + interval '8 days', true
+    now_at - interval '1 day', start_at + interval '1 day', start_at + interval '1 day',
+    ((day1 + 8)::timestamp at time zone 'America/New_York'), true
   );
   perform set_config('request.jwt.claim.sub', a1::text, true); perform public.register_special_event(relay_random.id, crew_a, null);
   perform set_config('request.jwt.claim.sub', a2::text, true); perform public.register_special_event(relay_random.id, crew_a, null);
   perform set_config('request.jwt.claim.sub', b1::text, true); perform public.register_special_event(relay_random.id, crew_b, null);
   perform set_config('request.jwt.claim.sub', b2::text, true); perform public.register_special_event(relay_random.id, crew_b, null);
 
+  perform set_config('request.jwt.claim.sub', a1::text, true);
   begin
     perform public.set_special_event_relay_legs(relay_random.id, crew_a, '[]'::jsonb);
     raise exception 'manual edit allowed on random relay';

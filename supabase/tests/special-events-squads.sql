@@ -29,11 +29,11 @@ begin
     (jp1, 'JP Solo', 'JP')
   on conflict (id) do update set display_name = excluded.display_name, country_code = excluded.country_code;
 
-  insert into public.sport_ratings(user_id, sport, open_elo, verified_elo, opted_in) values
-    (us1, 'running', 1900, 1900, true), (us2, 'running', 1800, 1800, true), (us3, 'running', 1700, 1700, true),
-    (us4, 'running', 1200, 1200, true), (us5, 'running', 1100, 1100, true),
-    (ca1, 'running', 1850, 1850, true), (ca2, 'running', 1750, 1750, true), (ca3, 'running', 1650, 1650, true),
-    (jp1, 'running', 1500, 1500, true)
+  insert into public.sport_ratings(user_id, sport, open_elo, verified_elo, opted_in, lock_period) values
+    (us1, 'running', 1900, 1900, true, now_at), (us2, 'running', 1800, 1800, true, now_at), (us3, 'running', 1700, 1700, true, now_at),
+    (us4, 'running', 1200, 1200, true, now_at), (us5, 'running', 1100, 1100, true, now_at),
+    (ca1, 'running', 1850, 1850, true, now_at), (ca2, 'running', 1750, 1750, true, now_at), (ca3, 'running', 1650, 1650, true, now_at),
+    (jp1, 'running', 1500, 1500, true, now_at)
   on conflict (user_id, sport) do update set verified_elo = excluded.verified_elo;
 
   -- 1. Country 3v3 with 5 US + 3 CA + 1 JP -> forms 2 equal 3-person squads; 2 US + 1 JP become spectators.

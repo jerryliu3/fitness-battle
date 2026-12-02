@@ -13,7 +13,7 @@ import { CoursePreviewReadyProvider } from "../../src/features/course-preview-re
 import { CompeteIcon, CrewEvents, ExploreEvents, CompeteResults } from "../../src/features/compete-home-sections";
 import { CompeteSheet } from "../../src/ui/compete-sheet";
 import { SectionStack, AppText } from "../../src/ui/section";
-import { APP_TIMEZONE, competePeriodWindow, weeklyCompetitionLastDay, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, getAppColors, isMetricCompete, type CompeteState, type CrewBoardPin, type CompeteEvent } from "@fitness-battle/shared";
+import { APP_TIMEZONE, competePeriodWindow, weeklyCompetitionLastDay, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventStatusBadge, getAppColors, isMetricCompete, type CompeteState, type CrewBoardPin, type CompeteEvent } from "@fitness-battle/shared";
 import { ScopedThemeProvider, useAppTheme } from "../../src/appearance";
 import { useThemeColors } from "../../src/theme";
 import { useFocusStyles } from "../../src/ui/focus";
@@ -87,6 +87,7 @@ const f=useFocusStyles();
   const [register, setRegister] = useState(false);
   const [selection,setSelection]=useState<{account:string;sport:SportId|"sleep"}|null>(null);
   useEffect(()=>{if(requestedEvent&&SPORTS.some(s=>s.id===requestedEvent))setSelection({account:accountKey,sport:requestedEvent as SportId});},[requestedEvent,accountKey]);
+  const [individualDetails, setIndividualDetails] = useState(false);
   const [sport, setSport] = useState<SportId | "sleep" | null>(null);
   const specialEvents = useSpecialEvents(!persistent && focused && !experience.immersive);
   const pullRefresh = usePullRefresh();
@@ -98,6 +99,7 @@ const f=useFocusStyles();
     return Promise.all([pullRefresh(), specialEvents.reload()]);
   };
   const [specialView, setSpecialView] = useState<{ id: string; mode: "register" | "fullscreen" } | null>(null);
+  const pendingTeamView = useRef<typeof specialView>(null);
   const [specialBusy, setSpecialBusy] = useState(false);
   const [specialError, setSpecialError] = useState("");
   const selectedSpecial = specialView
@@ -105,7 +107,7 @@ const f=useFocusStyles();
     : null;
   const joinFlight = useRef<object | null>(null);
   const pendingEntry = useRef<CompeteEvent | null>(null);
-  useEffect(() => { setRegister(false); setRegistrationBackground(null); setSport(null); setRegistrationCrew(null); setJoinError(""); setSpecialView(null); setSpecialBusy(false); setSpecialError(""); joinFlight.current = null; pendingEntry.current = null; }, [accountKey]);
+  useEffect(() => { setRegister(false); setRegistrationBackground(null); setSport(null); setIndividualDetails(false); setRegistrationCrew(null); setJoinError(""); setSpecialView(null); setSpecialBusy(false); setSpecialError(""); joinFlight.current = null; pendingEntry.current = null; pendingTeamView.current = null; }, [accountKey]);
   const currentAccount = useRef(accountKey);
   currentAccount.current = accountKey;
   const latestState = useRef(state);
@@ -143,6 +145,13 @@ const f=useFocusStyles();
   }, [experience.immersive, selectedSport]);
   if (!state) return null;
   const now = competeNow(state);
+  const teamEntries = weeklyTeamEntries(specialEvents.editions, now);
+  const teamOptions = teamEntries.filter(edition => edition.sport === sport);
+  const hasFormatChoice = teamOptions.length > 0 && !registrationCrew;
+  const showFormatChoice = hasFormatChoice && !individualDetails;
+  const teamSports = new Set(teamEntries.map(edition => edition.sport));
+  const featuredEditions = specialEvents.editions.filter(edition => !isWeeklyTeamEdition(edition) || edition.entry || edition.partnerInvitePending);
+
   const headerPeriod = selectedSport && selectedSport !== "sleep" ? competePeriodWindow(state, now, selectedSport) : weeklyPeriodBounds(now);
   const dateOptions: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: APP_TIMEZONE };
   const dateRange = `${headerPeriod.startsAt.toLocaleDateString("en-US", dateOptions)} – ${weeklyCompetitionLastDay(headerPeriod.endsAt).toLocaleDateString("en-US", dateOptions)}`;
@@ -159,6 +168,7 @@ const f=useFocusStyles();
   const arenaSport = selectedSport && selectedSport !== "sleep" ? selectedSport : state.primary;
   function openRegistration(event: CompeteEvent | null = null) {
     if (!state) return;
+    setIndividualDetails(false);
     setRegistrationBackground({ account: accountKey, state });
     setRegistrationCrew(null); setJoinError("");
     setSport(event);
@@ -228,9 +238,10 @@ const f=useFocusStyles();
           <EventHome active={focused && !experience.immersive} state={registrationBackground?.account === accountKey ? registrationBackground.state : state} accountKey={accountKey} onEnter={experience.enter} onRecovery={() => experience.enter(accountKey, "sleep")} />
 
         </>}
-        {!persistent && <CrewEvents state={state} editions={specialEvents.editions} now={now} onChoose={() => router.navigate("/field")} onSelectEdition={edition => { setSpecialError(""); setSpecialView({ id: edition.id, mode: edition.entry ? "fullscreen" : "register" }); }} />}
-        {!persistent && <ExploreEvents now={now} state={registrationBackground?.account === accountKey ? registrationBackground.state : state} onChoose={event => {
-          if (event === "sleep" && sleepOptedIn) experience.enter(accountKey, "sleep");
+        {!persistent && <CrewEvents state={state} editions={featuredEditions} now={now} onChoose={() => router.navigate("/field")} onSelectEdition={edition => { setSpecialError(""); setSpecialView({ id: edition.id, mode: edition.entry ? "fullscreen" : "register" }); }} />}
+        {!persistent && <ExploreEvents teamSports={teamSports} now={now} state={registrationBackground?.account === accountKey ? registrationBackground.state : state} onChoose={event => {
+          if (event !== "sleep" && teamSports.has(event)) openRegistration(event);
+          else if (event === "sleep" && sleepOptedIn) experience.enter(accountKey, "sleep");
           else if (event !== "sleep" && active.some(r => r.sport === event)) experience.enter(accountKey, event);
           else openRegistration(event);
         }} />}
@@ -250,11 +261,33 @@ const f=useFocusStyles();
       ) : null}
       <FocusSheet open={register} hideTitle={Boolean(sport)} title={registrationCrew ? "Crew Derby" : sport ? `${eventRegistration(state, sport, now).name} Registration` : "Choose an event"} onClose={() => { joinFlight.current = null; setRegister(false); }} onClosed={() => {
         setRegistrationBackground(null);
+        const teamView = pendingTeamView.current;
+        pendingTeamView.current = null;
+        if (teamView) {
+          setSpecialError("");
+          setSpecialView(teamView);
+          return;
+        }
         const event = pendingEntry.current;
         pendingEntry.current = null;
         if (event) experience.enter(accountKey, event);
       }}>
-        {sport ? <EventRegistration key={`${accountKey}:${sport}`} state={state} event={sport} crew={Boolean(registrationCrew)} registered={sport === "sleep" ? sleepOptedIn : active.some(r => r.sport === sport)} error={joinError || saveError || undefined} onClaim={() => void claimEntry()} onView={() => { pendingEntry.current = sport; setRegister(false); }} /> : <View style={{ gap: 10 }}>
+        {showFormatChoice && sport ? <View style={{ gap: 12 }}>
+          <AppText role="heading" accessibilityRole="header">{eventRegistration(state, sport, now).name}</AppText>
+          <AppText role="body" secondary>Enter either format or both.</AppText>
+          <Pressable accessibilityRole="button" accessibilityLabel="Individual" style={f.chip} onPress={() => setIndividualDetails(true)}>
+            <AppText role="label">Individual</AppText>
+            <AppText role="caption" secondary>{active.some(rating => rating.sport === sport) ? "View Individual entry" : "Compete on your own"}</AppText>
+          </Pressable>
+          <AppText role="heading" accessibilityRole="header">Team</AppText>
+          {teamOptions.map(edition => <Pressable key={edition.id} accessibilityRole="button" style={f.chip} onPress={() => {
+            pendingTeamView.current = { id: edition.id, mode: edition.entry ? "fullscreen" : "register" };
+            setRegister(false);
+          }}>
+            <AppText role="label">{edition.title}</AppText>
+            <AppText role="caption" secondary>{specialEventStatusBadge(edition, now)}</AppText>
+          </Pressable>)}
+        </View> : sport ? <EventRegistration key={`${accountKey}:${sport}`} state={state} event={sport} crew={Boolean(registrationCrew)} registered={sport === "sleep" ? sleepOptedIn : active.some(r => r.sport === sport)} error={joinError || saveError || undefined} onBack={hasFormatChoice ? () => setIndividualDetails(false) : undefined} onClaim={() => void claimEntry()} onView={() => { pendingEntry.current = sport; setRegister(false); }} /> : <View style={{ gap: 10 }}>
           {[...SPORTS.map(item => ({ id: item.id, name: item.name })), { id: "sleep" as const, name: "Sleep & recovery" }].filter(item => item.id === "sleep" ? !sleepOptedIn : !active.some(r => r.sport === item.id)).map(item => {
             const registered = item.id === "sleep" ? sleepOptedIn : active.some(r => r.sport === item.id);
             return <Pressable key={item.id} accessibilityRole="button" disabled={registered} accessibilityLabel={`${item.name}, ${registered ? "already registered" : "view event details"}`} onPress={() => setSport(item.id)} style={[f.chip, { opacity: registered ? 0.5 : 1 }]}><AppText role="label">{item.name}</AppText><AppText role="caption" secondary>{registered ? "Already registered" : "View event details →"}</AppText></Pressable>;
@@ -264,6 +297,7 @@ const f=useFocusStyles();
       {selectedSpecial && specialView?.mode === "register" ? (
         <FocusSheet open hideTitle title={selectedSpecial.title} onClose={() => { if (!specialBusy) setSpecialView(null); }}>
           <SpecialEventRegistrationSheet
+            onPartnerChanged={specialEvents.refreshPartnerEntries}
             state={state}
             edition={selectedSpecial}
             busy={specialBusy}

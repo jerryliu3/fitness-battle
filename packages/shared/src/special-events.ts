@@ -9,7 +9,7 @@ import { APP_TIMEZONE, accountTimeZone, dayKey, shiftAppDay, startOfZonedDay, we
 import type { RegistrationRuleCard } from "./event-registration";
 
 export type SpecialEventSport = SportId;
-export type SpecialEventProfileAttr = "country_code" | "city_slug" | "gender" | "rank_tier" | "random";
+export type SpecialEventProfileAttr = "country_code" | "city_slug" | "gender" | "rank_tier" | "random" | "partner_pair";
 export type SpecialEventLeftoverPolicy = "spectate" | "wildcard" | "step_down";
 
 export type SpecialEventGrouping =
@@ -84,6 +84,7 @@ export interface SpecialEventEdition {
   finalizedAt: string | null;
   settledAt: string | null;
   entrantCount: number;
+  partnerInvitePending?: boolean;
   entry: SpecialEventEntrySummary | null;
   receipts: SpecialEventReceipt[];
 }
@@ -134,7 +135,8 @@ export type SpecialEventPresetId =
   | "crew_relay_random"
   | "country_squads_3v3"
   | "city_squads_3v3"
-  | "random_squads_2v2";
+  | "random_squads_2v2"
+  | "invited_pairs_2v2";
 
 export interface SpecialEventPresetMeta {
   id: SpecialEventPresetId;
@@ -215,6 +217,15 @@ export const SPECIAL_EVENT_PRESETS: readonly SpecialEventPresetMeta[] = [
       match: { kind: "single_round", targetHeatSize: 4, minHeatSize: 2 },
     }),
   },
+  {
+    id: "invited_pairs_2v2", label: "Invited Pairs 2v2", weeks: 1, seriesKey: "weekly-team-pairs",
+    defaultTitle: "Pairs Showdown", defaultSubtitle: "Bring a partner for a Monday 2v2 matchup",
+    config: baseConfig({
+      grouping: { kind: "profile_attr", attr: "partner_pair", targetSquadSize: 2, minSquadSize: 2, leftoverPolicy: "spectate" },
+      match: { kind: "single_round", targetHeatSize: 2, minHeatSize: 2 },
+      divisionMode: "none",
+    }),
+  },
 ];
 
 function sixAmEastern(day: Date, timeZone = APP_TIMEZONE): Date {
@@ -241,7 +252,7 @@ export function buildSpecialEventPreset(presetId: SpecialEventPresetId, sport: S
   const win = nextSpecialEventWindow(now, preset.weeks);
   return {
     slug: `${dayKey(win.startsAt, APP_TIMEZONE)}-${sport}-${preset.seriesKey}`.slice(0, 80),
-    seriesKey: `${sport}-${preset.seriesKey}`.slice(0, 64),
+    seriesKey: (presetId === "invited_pairs_2v2" ? `${preset.seriesKey}-${sport}` : `${sport}-${preset.seriesKey}`).slice(0, 64),
     sport,
     title: preset.defaultTitle,
     subtitle: preset.defaultSubtitle,
@@ -257,7 +268,7 @@ export function buildSpecialEventPreset(presetId: SpecialEventPresetId, sport: S
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{2,79}$/;
 const SERIES_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PROFILE_ATTRS = new Set<SpecialEventProfileAttr>(["country_code", "city_slug", "gender", "rank_tier", "random"]);
+const PROFILE_ATTRS = new Set<SpecialEventProfileAttr>(["country_code", "city_slug", "gender", "rank_tier", "random", "partner_pair"]);
 const LEFTOVER_POLICIES = new Set<SpecialEventLeftoverPolicy>(["spectate", "wildcard", "step_down"]);
 
 function intIn(value: unknown, min: number, max: number, label: string): number {
@@ -325,6 +336,11 @@ export function validateSpecialEventConfig(input: unknown): SpecialEventConfig {
     scoring = { mode: "relay_handoff", legsPerDay, assignmentMode: s.assignmentMode, lockPolicy: s.lockPolicy, maxLegsPerMember };
   } else throw new Error("Invalid scoring mode.");
 
+  if (grouping.kind === "profile_attr" && grouping.attr === "partner_pair" && (
+    grouping.minSquadSize !== 2 || grouping.targetSquadSize !== 2 || grouping.leftoverPolicy !== "spectate"
+    || match.kind !== "single_round" || match.minHeatSize !== 2 || match.targetHeatSize !== 2
+    || c.unit !== "single_week" || roundCount !== 1 || scoring.mode !== "total_volume"
+  )) throw new Error("Invited pairs must use a single weekly 2v2 match with pooled volume.");
   return { version: 1, grouping, match, cadence: { unit: c.unit, roundCount, scoreMode: c.scoreMode }, scoring, divisionMode: r.divisionMode };
 }
 
@@ -339,7 +355,19 @@ function parseEventMeta(raw: Record<string, unknown>, idLabel: string) {
   if (title.length < 2 || title.length > 80) throw new Error("Title must be 2–80 characters.");
   const subtitle = String(raw.subtitle ?? "").trim();
   if (subtitle.length > 160) throw new Error("Subtitle must be 160 characters or fewer.");
-  return { id, seriesKey, sport, title, subtitle, config: validateSpecialEventConfig(raw.config) };
+  const config = validateSpecialEventConfig(raw.config);
+  if (usesPartnerInvite(config) && !seriesKey.startsWith("weekly-team-")) {
+    throw new Error("Invited pairs require a weekly-team- series key.");
+  }
+  return { id, seriesKey, sport, title, subtitle, config };
+}
+
+function validateInvitedPairStart(config: SpecialEventConfig, start: number) {
+  if (!usesPartnerInvite(config)) return;
+  const monday = weeklyPeriodBounds(new Date(start), APP_TIMEZONE).startsAt;
+  if (sixAmEastern(monday).getTime() !== start) {
+    throw new Error("Invited pairs must start Monday at 6:00 a.m. Eastern.");
+  }
 }
 
 export function validateSpecialEventEditionInput(input: unknown): SaveSpecialEventEditionInput {
@@ -353,6 +381,7 @@ export function validateSpecialEventEditionInput(input: unknown): SaveSpecialEve
   if (![regOpen, regClose, starts, ends].every(Number.isFinite)) throw new Error("Provide valid ISO timestamps.");
   if (!(regOpen! < regClose! && regClose! <= starts! && starts! < ends!)) throw new Error("Timestamps must satisfy registration open < close <= start < end.");
 
+  validateInvitedPairStart(meta.config, starts!);
   return {
     ...meta,
     slug,
@@ -371,6 +400,7 @@ export function validateSpecialEventTemplateInput(input: unknown): SaveSpecialEv
   const cadenceWeeks = intIn(raw.cadenceWeeks ?? 1, 1, 8, "Cadence weeks");
   const nextStart = Date.parse(String(raw.nextStartAt ?? ""));
   if (!Number.isFinite(nextStart)) throw new Error("Provide a valid next start ISO timestamp.");
+  validateInvitedPairStart(meta.config, nextStart);
   return {
     ...meta,
     cadenceWeeks,
@@ -391,7 +421,24 @@ export function specialEventPhase(
   return "upcoming";
 }
 
+export function usesPartnerInvite(config: SpecialEventConfig): boolean {
+  return config.grouping.kind === "profile_attr" && config.grouping.attr === "partner_pair";
+}
+
+export type PartnerInviteAction = "status" | "create" | "accept" | "withdraw";
+export type PartnerInviteStatus = { state: "none" | "pending" | "confirmed"; code: string | null };
+
+export const PARTNER_INVITE_CODE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function partnerInviteError(message: string): string {
+  if (message.includes("registration_closed")) return "Registration has closed.";
+  if (message.includes("partner_invite_conflict")) return "Cancel your current invite before accepting another.";
+  if (message.includes("partner_invite_unavailable")) return "This invite is no longer available. Check the code with your partner.";
+  return "Could not update the partner invite. Try again.";
+}
+
 export function specialEventFormatLabel(config: SpecialEventConfig): string {
+  if (usesPartnerInvite(config)) return "Invited pairs · 2v2";
   if (config.scoring.mode === "relay_handoff") return config.scoring.assignmentMode === "random" ? "Mystery Relay" : "Crew Relay";
   if (config.match.kind === "survivor_heat") return config.cadence.unit === "daily" ? "Daily Survivor" : "Survivor Heat";
   if (config.match.kind === "knockout_1v1") return config.cadence.unit === "weekly" ? `${config.cadence.roundCount}-Week Bracket` : "1v1 Bracket";
@@ -406,6 +453,8 @@ export function specialEventFormatLabel(config: SpecialEventConfig): string {
 export function specialEventStatusBadge(edition: SpecialEventEdition, now: Date): string {
   const phase = specialEventPhase(edition, now);
   const entry = edition.entry;
+  if (edition.partnerInvitePending && phase === "registering") return "Action needed · Partner invite";
+  if (usesPartnerInvite(edition.config) && entry?.status === "completed" && !entry.sideId) return "No matchup";
   if (entry?.status === "spectating") return phase === "active" ? "Watching live" : "Spectator";
   if (entry?.status === "eliminated") return entry.eliminatedRound ? `Out · Round ${entry.eliminatedRound}` : "Eliminated";
   if (phase === "settled") return entry?.finalPlace ? `Finished #${entry.finalPlace}` : "Completed";
@@ -470,7 +519,8 @@ export function specialEventRegistrationDetail(state: CompeteState, edition: Spe
             : `Up to ${config.match.targetHeatSize} athletes`;
 
   const formatDetail =
-    config.grouping.kind === "profile_attr"
+    usesPartnerInvite(config) ? "Both partners must confirm before registration closes. Confirmed pairs are matched at the start."
+    : config.grouping.kind === "profile_attr"
       ? `Real athletes only. Full ${config.grouping.targetSquadSize}-person squads are matched by Effort Score; extra registrants can watch the live race.`
       : config.grouping.kind === "crew"
         ? `Real crews only (${config.grouping.minRoster}+ opted-in teammates). Matched against other crews when registration closes.`
@@ -682,6 +732,22 @@ export function relayTodayHeadline(lineup: SpecialEventRelayLineup): string | nu
   return `${today.map((l) => l.displayName).join(" & ")} on the baton today. Off-day workouts still count toward your weekly sport.`;
 }
 
+/** A recurring team fixture is surfaced under its sport in Compete. */
+export function isWeeklyTeamEdition(edition: SpecialEventEdition): boolean {
+  const { grouping, match, cadence } = edition.config;
+  return edition.seriesKey.startsWith("weekly-team-")
+    && grouping.kind !== "solo"
+    && match.kind === "single_round"
+    && cadence.unit === "single_week";
+}
+
+export function weeklyTeamEntries(editions: readonly SpecialEventEdition[], now: Date) {
+  return sortSpecialEvents(editions.filter(edition =>
+    isWeeklyTeamEdition(edition)
+    && (edition.entry || specialEventPhase(edition, now) === "registering"),
+  ));
+}
+
 export function sortSpecialEvents(editions: readonly SpecialEventEdition[]): SpecialEventEdition[] {
   return [...editions].sort((a, b) => Number(Boolean(b.entry)) - Number(Boolean(a.entry)));
 }
@@ -736,6 +802,14 @@ export function specialEventStatusHero(
   units: UnitSystem = "us",
   roundNumber?: number | null,
 ): { badge: string; tone: "lime" | "danger" | "gold"; headline: string; detail: string } | null {
+  if (usesPartnerInvite(edition.config) && standings.myStatus === "completed" && !edition.entry?.sideId) {
+    return {
+      badge: "No matchup",
+      tone: "gold",
+      headline: "Your pair wasn’t matched",
+      detail: "There wasn’t another confirmed pair available for this matchup.",
+    };
+  }
   const round = standings.rounds.find((r) => r.roundNumber === (roundNumber ?? standings.currentRound)) ?? standings.rounds[standings.rounds.length - 1];
   const heat = round?.heats.find((h) => h.isMine) ?? round?.heats[0];
   if (!round || !heat || heat.sides.length === 0) return null;

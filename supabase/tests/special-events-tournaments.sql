@@ -25,10 +25,10 @@ begin
     (u4, 'Seed 4'), (u5, 'Seed 5'), (u6, 'Seed 6'), (outsider, 'Outsider')
   on conflict (id) do update set display_name = excluded.display_name;
 
-  insert into public.sport_ratings(user_id, sport, open_elo, verified_elo, opted_in) values
-    (u1, 'running', 1800, 1800, true), (u2, 'running', 1700, 1700, true),
-    (u3, 'running', 1600, 1600, true), (u4, 'running', 1500, 1500, true),
-    (u5, 'running', 1400, 1400, true), (u6, 'running', 1300, 1300, true)
+  insert into public.sport_ratings(user_id, sport, open_elo, verified_elo, opted_in, lock_period) values
+    (u1, 'running', 1800, 1800, true, now_at), (u2, 'running', 1700, 1700, true, now_at),
+    (u3, 'running', 1600, 1600, true, now_at), (u4, 'running', 1500, 1500, true, now_at),
+    (u5, 'running', 1400, 1400, true, now_at), (u6, 'running', 1300, 1300, true, now_at)
   on conflict (user_id, sport) do update set verified_elo = excluded.verified_elo;
 
   -- 1. Daily Survivor with 4 real athletes (adaptive -> 3 daily rounds, 1 out/day, daily score reset).

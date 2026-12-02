@@ -1,51 +1,56 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SpecialEventEdition } from "@fitness-battle/shared";
+import { partnerInviteError, usesPartnerInvite, type SpecialEventEdition } from "@fitness-battle/shared";
+import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/auth-context";
 
 export function useSpecialEvents(active: boolean) {
   const { user } = useAuth();
   const enabled = Boolean(user && user.mode === "supabase");
-  const [editions, setEditions] = useState<SpecialEventEdition[]>([]);
+  const owner = enabled ? user?.id ?? "" : "";
+  const [snapshot, setSnapshot] = useState<{ owner: string; editions: SpecialEventEdition[] } | null>(null);
+  const editions = snapshot?.owner === owner ? snapshot.editions : [];
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const accountRef = useRef(user?.id ?? "");
-  accountRef.current = user?.id ?? "";
+  const accountRef = useRef(owner);
+  accountRef.current = owner;
+  const sequence = useRef(0);
 
   const reload = useCallback(async () => {
-    if (!enabled) {
-      setEditions([]);
+    if (!owner) {
+      setSnapshot(null);
       setError("");
       return;
     }
-    const owner = accountRef.current;
+    const attempt = ++sequence.current;
+    const isCurrent = () => accountRef.current === owner && sequence.current === attempt;
     setLoading(true);
     try {
       const response = await fetch("/api/special-events", { cache: "no-store", signal: AbortSignal.timeout(15000) });
       const data = await response.json().catch(() => ({}));
-      if (accountRef.current !== owner) return;
+      if (!isCurrent()) return;
       if (!response.ok) {
         setError(typeof data.error === "string" ? data.error : "");
         return;
       }
-      setEditions(Array.isArray(data.editions) ? (data.editions as SpecialEventEdition[]) : []);
+      setSnapshot({ owner, editions: Array.isArray(data.editions) ? data.editions : [] });
       setError("");
     } catch {
-      if (accountRef.current === owner) setError("Could not load special events.");
+      if (isCurrent()) setError("Could not load special events.");
     } finally {
-      if (accountRef.current === owner) setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [enabled]);
+  }, [owner]);
 
   useEffect(() => {
-    if (!enabled) {
-      setEditions([]);
+    if (!owner) {
+      setSnapshot(null);
       setError("");
       return;
     }
     if (active) void reload();
-  }, [enabled, active, user?.id, reload]);
+  }, [owner, active, reload]);
 
   const mutate = useCallback(
     async (payload: Record<string, unknown>) => {
@@ -77,8 +82,17 @@ export function useSpecialEvents(active: boolean) {
   );
 
   const cancel = useCallback(
-    (editionId: string) => mutate({ action: "cancel", editionId }),
-    [mutate],
+    async (editionId: string) => {
+      const edition = editions.find(item => item.id === editionId);
+      if (edition && usesPartnerInvite(edition.config)) {
+        const result = await createClient().rpc("weekly_team_partner_invite", { p_edition_id: editionId, p_action: "withdraw" });
+        if (result.error) throw new Error(partnerInviteError(result.error.message));
+        await reload();
+        return;
+      }
+      await mutate({ action: "cancel", editionId });
+    },
+    [editions, mutate, reload],
   );
 
   return { editions, loading, error, reload, register, cancel };
