@@ -1,7 +1,7 @@
 import { accountTimeZone, formatAccountDateTime, weeklyPeriodBounds, startOfZonedDay, shiftZonedDay } from "./period";
 import { APP_TIMEZONE, dayKey } from "./timezone";
 import { trainingXpInPeriod } from "./compete/training-xp";
-import { arenaValueDecimals, competeChartUnit } from "./compete-field-view";
+import { arenaValueDecimals, competeChartUnit, competeVolumeFromTotals } from "./compete-field-view";
 import { competeNow, formatVolume } from "./compete/engine";
 import { countsOnTrack } from "./compete/ledger";
 import { roundEnrollment } from "./compete/round-reveal";
@@ -74,15 +74,26 @@ export function nonRaceWeekBreakdownTarget(state: CompeteState, accountCreatedAt
   return hasRace ? null : target;
 }
 
-/** roundReveal already chooses the display track; keep both pages of a sport together. */
+/** roundReveal already chooses the display track; order results by sport. */
 export function weekRecapPages(
   results: readonly PeriodResult[],
   nonRaceWeek?: { sport: SportId; periodStart: string; periodEnd: string } | null,
+  combined = false,
 ): WeekRecapPage[] {
   if (!results.length && nonRaceWeek) {
     return [{ kind: "effort", sport: nonRaceWeek.sport, periodStart: nonRaceWeek.periodStart, periodEnd: nonRaceWeek.periodEnd }];
   }
   const ordered = [...results].sort((a, b) => SPORT_IDS.indexOf(a.sport) - SPORT_IDS.indexOf(b.sport));
+  const first = ordered[0];
+  if (combined && first) {
+    // Competition waves may start midweek. Training covers the full calendar week.
+    const { startsAt, endsAt } = weeklyPeriodBounds(new Date(Date.parse(first.periodEnd) - 1), APP_TIMEZONE);
+    return [
+      { kind: "arrival" },
+      ...ordered.map(result => ({ kind: "results" as const, result })),
+      { kind: "effort", sport: first.sport, periodStart: startsAt.toISOString(), periodEnd: endsAt.toISOString() },
+    ];
+  }
   return [{ kind: "arrival" }, ...ordered.flatMap(result => [
     { kind: "results" as const, result },
     { kind: "effort" as const, sport: result.sport, periodStart: result.periodStart, periodEnd: result.periodEnd, result },
@@ -99,8 +110,7 @@ export function weekRecapCopy(pages: readonly WeekRecapPage[], index: number) {
     page,
     last,
     title: page.kind === "arrival" ? "Small days. Quite a week." : page.kind === "results" ? "Race complete!" : "Week breakdown",
-    label: last ? "Done" : page.kind === "arrival" ? "Reveal my finish →" : page.kind === "results" ? "See breakdown"
-      : `${next && next.kind !== "arrival" ? sportById(next.kind === "results" ? next.result.sport : next.sport).name : "Next sport"} results →`,
+    label: last ? "Done" : page.kind === "arrival" ? "Reveal my finish →" : next?.kind === "results" ? `${sportById(next.result.sport).name} results →` : "See breakdown",
   };
 }
 
@@ -119,14 +129,16 @@ export function weekRecapBreakdown(state: CompeteState, target: WeekRecapTarget)
     ? target.result.movingSec
     : activities.reduce((sum, a) => sum + a.movingSec, 0);
   const best = [...activities].sort((a, b) => {
-    const aScore = sportById(a.sport).gps ? a.distanceM : a.movingSec;
-    const bScore = sportById(b.sport).gps ? b.distanceM : b.movingSec;
+    const aScore = target.result && sportById(a.sport).gps ? a.distanceM : a.movingSec;
+    const bScore = target.result && sportById(b.sport).gps ? b.distanceM : b.movingSec;
     return bScore - aScore || b.movingSec - a.movingSec;
   })[0];
   const fallbackBest = !best && target.result && (target.result.distanceM > 0 || target.result.movingSec > 0)
     ? formatVolume(target.result.sport, target.result.distanceM, target.result.movingSec, state.units, target.result.effort)
     : "—";
-  const bestValue = best ? formatVolume(best.sport, best.distanceM, best.movingSec, state.units) : fallbackBest;
+  const bestValue = best
+    ? target.result ? formatVolume(best.sport, best.distanceM, best.movingSec, state.units) : `${Math.round(best.movingSec / 60)} min`
+    : fallbackBest;
   return {
     stats: [
       { icon: "time" as const, tone: "success" as const, value: `${Math.round(totalSec / 60)} min`, label: "Total time" },
@@ -242,9 +254,13 @@ export function weekRecapHighlights(
           prevPlace.set(r.id, r.place);
         }
       }
-      const fieldTotalText = sport.gps
-        ? `${(totalDistM / divisor).toFixed(1)} ${distUnit}`
-        : `${totalMin} min`;
+      const isSteps = result.sport === "walking";
+      const sessionLabel = isSteps ? "daily total" : "workout";
+      const fieldTotalText = isSteps
+        ? formatVolume(result.sport, 0, 0, state.units, events.reduce((sum, event) => sum + event.effort, 0))
+        : sport.gps
+          ? `${(totalDistM / divisor).toFixed(1)} ${distUnit}`
+          : `${totalMin} min`;
       const finalRows = competitionReplayFrame(index, index.replay.events.length).rows.filter(r => !hiddenIds.includes(r.id));
       const topRow = finalRows[0];
       return [
@@ -252,7 +268,7 @@ export function weekRecapHighlights(
           icon: "bolt",
           tone: "gold",
           title: `Field covered ${fieldTotalText}`,
-          detail: `${events.length} workout${events.length === 1 ? "" : "s"} across ${activeIds.size} competitor${activeIds.size === 1 ? "" : "s"}.`,
+          detail: `${events.length} ${sessionLabel}${events.length === 1 ? "" : "s"} across ${activeIds.size} competitor${activeIds.size === 1 ? "" : "s"}.`,
         },
         activeIds.size > 1
           ? {
@@ -266,14 +282,14 @@ export function weekRecapHighlights(
           : {
             icon: "progress",
             tone: "success",
-            title: "Solo field run",
-            detail: `${totalMin} active minutes logged this round.`,
+            title: isSteps ? "Solo week" : "Solo field run",
+            detail: isSteps ? "One competitor logged steps." : `${totalMin} active minutes logged this round.`,
           },
         ...(topRow ? [{
           icon: "trophy" as const,
           tone: "gold" as const,
           title: topRow.you ? "Top of the leaderboard" : `${topRow.name} led the field`,
-          detail: activeIds.size > 1
+          detail: !isSteps && activeIds.size > 1
             ? `${totalMin} total minutes logged by the field.`
             : `Led ${sport.name} for the week.`,
         }] : []),
@@ -288,7 +304,7 @@ export function weekRecapHighlights(
       icon: "bolt",
       tone: "gold",
       title: `${result.fieldSize} athlete${result.fieldSize === 1 ? "" : "s"} in field`,
-      detail: `${acts.length || 1} session${acts.length === 1 ? "" : "s"} logged in ${sport.name}.`,
+      detail: `${acts.length} session${acts.length === 1 ? "" : "s"} found in your ${sport.name.toLowerCase()} history.`,
     },
     {
       icon: "progress",
@@ -316,7 +332,7 @@ export function weekRecapTraining(state: CompeteState, target: WeekRecapTarget &
       date = new Date(Date.parse(`${date}T12:00:00Z`) + 86400000).toISOString().slice(0, 10)) dates.push(date);
   }
   const trainingXpValues = dates.map(date => trainingXpInPeriod(state, new Date(start),
-    new Date(Math.min(end, competeNow(state).getTime()+1, shiftZonedDay(startOfZonedDay(new Date(`${date}T12:00:00Z`), displayTz),1,displayTz).getTime())), [target.sport]));
+    new Date(Math.min(end, competeNow(state).getTime()+1, shiftZonedDay(startOfZonedDay(new Date(`${date}T12:00:00Z`), displayTz),1,displayTz).getTime())), track ? [target.sport] : SPORT_IDS));
   return {
     available: activities.length > 0 || trainingXpValues.some(v => v > 0),
     hasTrainingXp: trainingXpValues.some(v => v > 0),
@@ -372,35 +388,36 @@ export function weekRecapPodium(
     const unit = competeChartUnit(result.sport, state.units);
     return `${value.toLocaleString("en-US", { maximumFractionDigits: arenaValueDecimals(unit) })} ${unit}`;
   };
-  const youMetric = formatVolume(result.sport, result.distanceM, result.movingSec, state.units, result.effort);
-
-  if (replay) {
-    const index = indexCompetitionReplay(replay, state.units);
-    const visible = competitionReplayFrame(index, index.replay.events.length).rows
-      .filter(row => !hiddenIds.includes(row.id));
-    if (visible.length > 0) {
-      const entries: WeekRecapPodiumEntry[] = visible.slice(0, 3).map(row => ({
-        id: row.id,
-        name: row.name,
-        place: row.place,
-        you: row.you,
-        avatarUrl: row.you ? state.avatarUrl : row.avatarUrl,
-        metricLabel: formatReplayMetric(row.value),
-      }));
-      return PODIUM_SLOTS.map(step => ({ step, entry: entries[step - 1] ?? null }));
-    }
+  if (replay?.athletes.length) {
+    const athletes = replay.athletes.filter(athlete => !hiddenIds.includes(athlete.id));
+    const index = indexCompetitionReplay({ ...replay, athletes }, state.units);
+    const finishers = competitionReplayFrame(index, index.replay.events.length).rows.filter(row => row.value > 0);
+    return PODIUM_SLOTS.map(step => {
+      const tied = finishers.filter(row => row.place === step);
+      const row = tied.find(athlete => athlete.you) ?? tied[0];
+      return {
+        step,
+        entry: row ? {
+          id: row.id,
+          name: row.name,
+          place: row.place,
+          you: row.you,
+          avatarUrl: row.you ? state.avatarUrl : row.avatarUrl,
+          metricLabel: formatReplayMetric(row.value),
+        } : null,
+      };
+    });
   }
 
-  const youEntry: WeekRecapPodiumEntry = {
-    id: "you",
-    name: state.name || "You",
-    place: result.place,
-    you: true,
-    avatarUrl: state.avatarUrl,
-    metricLabel: youMetric,
-  };
   return PODIUM_SLOTS.map(step => ({
     step,
-    entry: result.place === step ? youEntry : null,
+    entry: result.place === step && competeVolumeFromTotals(result.sport, result, state.units) > 0 ? {
+      id: "you",
+      name: state.name || "You",
+      place: result.place,
+      you: true,
+      avatarUrl: state.avatarUrl,
+      metricLabel: formatVolume(result.sport, result.distanceM, result.movingSec, state.units, result.effort),
+    } : null,
   }));
 }
