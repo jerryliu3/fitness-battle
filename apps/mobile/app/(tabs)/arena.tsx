@@ -87,6 +87,7 @@ const f=useFocusStyles();
   const [register, setRegister] = useState(false);
   const [selection,setSelection]=useState<{account:string;sport:SportId|"sleep"}|null>(null);
   useEffect(()=>{if(requestedEvent&&SPORTS.some(s=>s.id===requestedEvent))setSelection({account:accountKey,sport:requestedEvent as SportId});},[requestedEvent,accountKey]);
+  const [individualDetails, setIndividualDetails] = useState(false);
   const [sport, setSport] = useState<SportId | "sleep" | null>(null);
   const specialEvents = useSpecialEvents(!persistent && focused && !experience.immersive);
   const pullRefresh = usePullRefresh();
@@ -106,7 +107,7 @@ const f=useFocusStyles();
     : null;
   const joinFlight = useRef<object | null>(null);
   const pendingEntry = useRef<CompeteEvent | null>(null);
-  useEffect(() => { setRegister(false); setRegistrationBackground(null); setSport(null); setRegistrationCrew(null); setJoinError(""); setSpecialView(null); setSpecialBusy(false); setSpecialError(""); joinFlight.current = null; pendingEntry.current = null; pendingTeamView.current = null; }, [accountKey]);
+  useEffect(() => { setRegister(false); setRegistrationBackground(null); setSport(null); setIndividualDetails(false); setRegistrationCrew(null); setJoinError(""); setSpecialView(null); setSpecialBusy(false); setSpecialError(""); joinFlight.current = null; pendingEntry.current = null; pendingTeamView.current = null; }, [accountKey]);
   const currentAccount = useRef(accountKey);
   currentAccount.current = accountKey;
   const latestState = useRef(state);
@@ -146,6 +147,8 @@ const f=useFocusStyles();
   const now = competeNow(state);
   const teamEntries = weeklyTeamEntries(specialEvents.editions, now);
   const teamOptions = teamEntries.filter(edition => edition.sport === sport);
+  const hasFormatChoice = teamOptions.length > 0 && !registrationCrew;
+  const showFormatChoice = hasFormatChoice && !individualDetails;
   const teamSports = new Set(teamEntries.map(edition => edition.sport));
   const featuredEditions = specialEvents.editions.filter(edition => !isWeeklyTeamEdition(edition) || edition.entry || edition.partnerInvitePending);
 
@@ -165,6 +168,7 @@ const f=useFocusStyles();
   const arenaSport = selectedSport && selectedSport !== "sleep" ? selectedSport : state.primary;
   function openRegistration(event: CompeteEvent | null = null) {
     if (!state) return;
+    setIndividualDetails(false);
     setRegistrationBackground({ account: accountKey, state });
     setRegistrationCrew(null); setJoinError("");
     setSport(event);
@@ -268,20 +272,22 @@ const f=useFocusStyles();
         pendingEntry.current = null;
         if (event) experience.enter(accountKey, event);
       }}>
-        {sport ? <View style={{ gap: 16 }}>
-          {teamOptions.length > 0 && !registrationCrew && <AppText role="heading" accessibilityRole="header">Individual</AppText>}
-          <EventRegistration key={`${accountKey}:${sport}`} state={state} event={sport} crew={Boolean(registrationCrew)} registered={sport === "sleep" ? sleepOptedIn : active.some(r => r.sport === sport)} error={joinError || saveError || undefined} onClaim={() => void claimEntry()} onView={() => { pendingEntry.current = sport; setRegister(false); }} />
-          {teamOptions.length > 0 && !registrationCrew && <View style={{ gap: 8 }}>
-            <AppText role="heading" accessibilityRole="header">Team</AppText>
-            {teamOptions.map(edition => <Pressable key={edition.id} accessibilityRole="button" style={f.chip} onPress={() => {
-              pendingTeamView.current = { id: edition.id, mode: edition.entry ? "fullscreen" : "register" };
-              setRegister(false);
-            }}>
-              <AppText role="label">{edition.title}</AppText>
-              <AppText role="caption" secondary>{specialEventStatusBadge(edition, now)}</AppText>
-            </Pressable>)}
-          </View>}
-        </View> : <View style={{ gap: 10 }}>
+        {showFormatChoice && sport ? <View style={{ gap: 12 }}>
+          <AppText role="heading" accessibilityRole="header">{eventRegistration(state, sport, now).name}</AppText>
+          <AppText role="body" secondary>Enter either format or both.</AppText>
+          <Pressable accessibilityRole="button" accessibilityLabel="Individual" style={f.chip} onPress={() => setIndividualDetails(true)}>
+            <AppText role="label">Individual</AppText>
+            <AppText role="caption" secondary>{active.some(rating => rating.sport === sport) ? "View Individual entry" : "Compete on your own"}</AppText>
+          </Pressable>
+          <AppText role="heading" accessibilityRole="header">Team</AppText>
+          {teamOptions.map(edition => <Pressable key={edition.id} accessibilityRole="button" style={f.chip} onPress={() => {
+            pendingTeamView.current = { id: edition.id, mode: edition.entry ? "fullscreen" : "register" };
+            setRegister(false);
+          }}>
+            <AppText role="label">{edition.title}</AppText>
+            <AppText role="caption" secondary>{specialEventStatusBadge(edition, now)}</AppText>
+          </Pressable>)}
+        </View> : sport ? <EventRegistration key={`${accountKey}:${sport}`} state={state} event={sport} crew={Boolean(registrationCrew)} registered={sport === "sleep" ? sleepOptedIn : active.some(r => r.sport === sport)} error={joinError || saveError || undefined} onBack={hasFormatChoice ? () => setIndividualDetails(false) : undefined} onClaim={() => void claimEntry()} onView={() => { pendingEntry.current = sport; setRegister(false); }} /> : <View style={{ gap: 10 }}>
           {[...SPORTS.map(item => ({ id: item.id, name: item.name })), { id: "sleep" as const, name: "Sleep & recovery" }].filter(item => item.id === "sleep" ? !sleepOptedIn : !active.some(r => r.sport === item.id)).map(item => {
             const registered = item.id === "sleep" ? sleepOptedIn : active.some(r => r.sport === item.id);
             return <Pressable key={item.id} accessibilityRole="button" disabled={registered} accessibilityLabel={`${item.name}, ${registered ? "already registered" : "view event details"}`} onPress={() => setSport(item.id)} style={[f.chip, { opacity: registered ? 0.5 : 1 }]}><AppText role="label">{item.name}</AppText><AppText role="caption" secondary>{registered ? "Already registered" : "View event details →"}</AppText></Pressable>;

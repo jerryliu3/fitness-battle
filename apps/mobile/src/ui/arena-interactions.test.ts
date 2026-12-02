@@ -14,12 +14,15 @@ import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  buildSpecialEventPreset,
   freshState,
   reduceCompete,
   type CompeteState,
+  type SpecialEventEdition,
 } from "@fitness-battle/shared";
 const mock = vi.hoisted(() => ({
   state: null as CompeteState | null,
+  editions: [] as SpecialEventEdition[],
   mounts: 0,
   dispatch: vi.fn(),
   reducedMotion: true,
@@ -159,6 +162,9 @@ vi.mock("./field-course", async () => {
     FieldOverview: (props: object) => createElement("FieldOverview", props),
   };
 });
+vi.mock("../features/use-special-events", () => ({
+  useSpecialEvents: () => ({ editions: mock.editions }),
+}));
 vi.mock("../features/event-registration", () => ({ EventRegistration: "EventRegistration" }));
 import { CompeteExperienceProvider } from "../features/compete-experience";
 import { ArenaScreen } from "../../app/(tabs)/arena";
@@ -174,6 +180,7 @@ async function showDistanceLanes() {
 }
 
 beforeEach(() => {
+  mock.editions = [];
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-22T16:00:00Z"));
 });
@@ -208,6 +215,36 @@ it("opens registration from the event home without entering a field", async () =
   await act(async () => register.props.onPress());
   expect(renderer.root.findAllByType("Sheet" as never).some(node => node.props.title === "Steps Registration" && node.props.open)).toBe(true);
   expect(renderer.root.findAllByType("LaneTrack" as never)).toHaveLength(0);
+});
+
+it("shows both Running formats before mounting Individual registration", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mock.state = freshState();
+  mock.editions = [{
+    ...buildSpecialEventPreset("invited_pairs_2v2", "running"),
+    id: "pairs",
+    rulesVersion: 1,
+    finalizedAt: null,
+    settledAt: null,
+    entrantCount: 0,
+    entry: null,
+    receipts: [],
+  }];
+  await act(async () => { renderer = create(createElement(ArenaScreen)); });
+  const running = renderer.root.findAllByType("Pressable" as never)
+    .find(node => node.props.accessibilityLabel === "Running, View formats")!;
+  await act(async () => running.props.onPress());
+  expect(JSON.stringify(renderer.toJSON())).toContain("Enter either format or both.");
+  expect(JSON.stringify(renderer.toJSON())).toContain("Pairs Showdown");
+  expect(renderer.root.findAllByType("EventRegistration" as never)).toHaveLength(0);
+  const individual = renderer.root.findAllByType("Pressable" as never)
+    .find(node => node.props.accessibilityLabel === "Individual")!;
+  await act(async () => individual.props.onPress());
+  const registration = renderer.root.findByType("EventRegistration" as never);
+  expect(registration.props.event).toBe("running");
+  expect(registration.props.registered).toBe(false);
+  await act(async () => registration.props.onBack());
+  expect(JSON.stringify(renderer.toJSON())).toContain("Enter either format or both.");
 });
 
 it("keeps queued event previews honest and offers Recovery on the home", async () => {
