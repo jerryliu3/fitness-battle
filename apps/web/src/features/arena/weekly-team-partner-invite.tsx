@@ -13,7 +13,7 @@ export function WeeklyTeamPartnerInvite({ editionId, onChanged }: { editionId: s
 
   useEffect(() => {
     let mounted = true;
-    void createClient().rpc("weekly_team_partner_invite", { p_edition_id: editionId, p_action: "status" }).then(result => {
+    void Promise.resolve(createClient().rpc("weekly_team_partner_invite", { p_edition_id: editionId, p_action: "status" })).then(result => {
       if (!mounted) return;
       if (result.error) setError("Could not load the partner invite.");
       else setInvite(result.data as PartnerInviteStatus);
