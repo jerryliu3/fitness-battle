@@ -1,9 +1,17 @@
 import { useEffect, useState } from "react";
 import { Share, TextInput, View } from "react-native";
 import { PARTNER_INVITE_CODE, partnerInviteError, type PartnerInviteAction, type PartnerInviteStatus } from "@fitness-battle/shared";
-import { supabase } from "../lib/supabase";
 import { FocusButton, useFocusStyles } from "../ui/focus";
 import { AppText } from "../ui/section";
+
+async function requestPartnerInvite(editionId: string, action: PartnerInviteAction, code: string | null = null) {
+  const { supabase } = await import("../lib/supabase");
+  const { data, error } = await supabase.rpc("weekly_team_partner_invite", {
+    p_edition_id: editionId, p_action: action, p_code: code,
+  });
+  if (error) throw new Error(partnerInviteError(error.message));
+  return data as PartnerInviteStatus;
+}
 
 export function WeeklyTeamPartnerInvite({ editionId, onChanged }: { editionId: string; onChanged?: () => void }) {
   const f = useFocusStyles();
@@ -14,10 +22,10 @@ export function WeeklyTeamPartnerInvite({ editionId, onChanged }: { editionId: s
 
   useEffect(() => {
     let mounted = true;
-    void supabase.rpc("weekly_team_partner_invite", { p_edition_id: editionId, p_action: "status" }).then(result => {
-      if (!mounted) return;
-      if (result.error) setError("Could not load the partner invite.");
-      else setInvite(result.data as PartnerInviteStatus);
+    void requestPartnerInvite(editionId, "status").then(result => {
+      if (mounted) setInvite(result);
+    }).catch(() => {
+      if (mounted) setError("Could not load the partner invite.");
     });
     return () => { mounted = false; };
   }, [editionId]);
@@ -27,9 +35,7 @@ export function WeeklyTeamPartnerInvite({ editionId, onChanged }: { editionId: s
     setBusy(true);
     setError("");
     try {
-      const result = await supabase.rpc("weekly_team_partner_invite", { p_edition_id: editionId, p_action: action, p_code: action === "accept" ? code.trim() : null });
-      if (result.error) throw new Error(partnerInviteError(result.error.message));
-      const next = result.data as PartnerInviteStatus;
+      const next = await requestPartnerInvite(editionId, action, action === "accept" ? code.trim() : null);
       setInvite(next);
       onChanged?.();
     } catch (err) {

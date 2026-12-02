@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 import { partnerInviteError, usesPartnerInvite, type SpecialEventEdition } from "@fitness-battle/shared";
-import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { requestApi } from "../lib/api";
 import { mobileEnv } from "../lib/env";
@@ -35,6 +34,7 @@ export function useSpecialEvents(enabled: boolean) {
     async (editionId: string) => {
       const edition = editions.find(item => item.id === editionId);
       if (edition && usesPartnerInvite(edition.config)) {
+        const { supabase } = await import("../lib/supabase");
         const result = await supabase.rpc("weekly_team_partner_invite", { p_edition_id: editionId, p_action: "withdraw" });
         if (result.error) throw new Error(partnerInviteError(result.error.message));
         await reload();

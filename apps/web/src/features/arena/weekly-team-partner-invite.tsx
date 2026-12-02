@@ -17,6 +17,8 @@ export function WeeklyTeamPartnerInvite({ editionId, onChanged }: { editionId: s
       if (!mounted) return;
       if (result.error) setError("Could not load the partner invite.");
       else setInvite(result.data as PartnerInviteStatus);
+    }).catch(() => {
+      if (mounted) setError("Could not load the partner invite.");
     });
     return () => { mounted = false; };
   }, [editionId]);
