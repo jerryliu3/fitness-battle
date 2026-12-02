@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SpecialEventEdition } from "@fitness-battle/shared";
+import { partnerInviteError, usesPartnerInvite, type SpecialEventEdition } from "@fitness-battle/shared";
+import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/auth-context";
 
 export function useSpecialEvents(active: boolean) {
@@ -77,8 +78,17 @@ export function useSpecialEvents(active: boolean) {
   );
 
   const cancel = useCallback(
-    (editionId: string) => mutate({ action: "cancel", editionId }),
-    [mutate],
+    async (editionId: string) => {
+      const edition = editions.find(item => item.id === editionId);
+      if (edition && usesPartnerInvite(edition.config)) {
+        const result = await createClient().rpc("weekly_team_partner_invite", { p_edition_id: editionId, p_action: "withdraw" });
+        if (result.error) throw new Error(partnerInviteError(result.error.message));
+        await reload();
+        return;
+      }
+      await mutate({ action: "cancel", editionId });
+    },
+    [editions, mutate, reload],
   );
 
   return { editions, loading, error, reload, register, cancel };

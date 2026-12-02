@@ -87,5 +87,10 @@ Tournament formats remain in Special Events.
 
 The two entries keep their own eligibility rules and results. The same workout
 can score in both if it meets both sets of rules. Weekly Team can use the
-existing crew and profile-based roster formats. Direct partner invitations
-require a separate acceptance and roster-lock flow.
+existing crew and profile-based roster formats.
+
+The **Invited Pairs 2v2** preset uses a Monday start and pooled eligible volume.
+Athletes create and share a single-use invite code from the Team entry. Their
+partner enters it on the same edition. Acceptance creates both entries in one
+transaction. Either member can withdraw the pair before lock. A pending invite
+does not reserve a seat, and an unmatched confirmed pair receives no place.

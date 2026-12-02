@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import type { SpecialEventEdition } from "@fitness-battle/shared";
+import { partnerInviteError, usesPartnerInvite, type SpecialEventEdition } from "@fitness-battle/shared";
+import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { requestApi } from "../lib/api";
 import { mobileEnv } from "../lib/env";
@@ -29,18 +30,26 @@ export function useSpecialEvents(enabled: boolean) {
     [accessToken, reload],
   );
 
+  const editions = Array.isArray(api.data?.editions) ? api.data.editions : [];
   const cancel = useCallback(
     async (editionId: string) => {
+      const edition = editions.find(item => item.id === editionId);
+      if (edition && usesPartnerInvite(edition.config)) {
+        const result = await supabase.rpc("weekly_team_partner_invite", { p_edition_id: editionId, p_action: "withdraw" });
+        if (result.error) throw new Error(partnerInviteError(result.error.message));
+        await reload();
+        return;
+      }
       await requestApi(mobileEnv.apiUrl, accessToken, "/api/special-events", {
         body: { action: "cancel", editionId },
       });
       await reload();
     },
-    [accessToken, reload],
+    [accessToken, editions, reload],
   );
 
   return {
-    editions: Array.isArray(api.data?.editions) ? api.data.editions : [],
+    editions,
     busy: api.busy,
     error: api.error,
     reload,

@@ -147,7 +147,7 @@ const f=useFocusStyles();
   const teamEntries = weeklyTeamEntries(specialEvents.editions, now);
   const teamOptions = teamEntries.filter(edition => edition.sport === sport);
   const teamSports = new Set(teamEntries.map(edition => edition.sport));
-  const featuredEditions = specialEvents.editions.filter(edition => !isWeeklyTeamEdition(edition) || edition.entry);
+  const featuredEditions = specialEvents.editions.filter(edition => !isWeeklyTeamEdition(edition) || edition.entry || edition.partnerInvitePending);
 
   const headerPeriod = selectedSport && selectedSport !== "sleep" ? competePeriodWindow(state, now, selectedSport) : weeklyPeriodBounds(now);
   const dateOptions: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: APP_TIMEZONE };
@@ -291,6 +291,7 @@ const f=useFocusStyles();
       {selectedSpecial && specialView?.mode === "register" ? (
         <FocusSheet open hideTitle title={selectedSpecial.title} onClose={() => { if (!specialBusy) setSpecialView(null); }}>
           <SpecialEventRegistrationSheet
+            onPartnerChanged={() => void specialEvents.reload()}
             state={state}
             edition={selectedSpecial}
             busy={specialBusy}

@@ -109,7 +109,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   const teamEntries = weeklyTeamEntries(specialEvents.editions, now);
   const teamOptions = teamEntries.filter(edition => edition.sport === sport);
   const teamSports = new Set(teamEntries.map(edition => edition.sport));
-  const featuredEditions = specialEvents.editions.filter(edition => !isWeeklyTeamEdition(edition) || edition.entry);
+  const featuredEditions = specialEvents.editions.filter(edition => !isWeeklyTeamEdition(edition) || edition.entry || edition.partnerInvitePending);
 
   const frozen = state.frozenPeriods.includes(primaryFreezePeriodStart(state));
   const active = state.ratings.filter((r) => r.optedIn);
@@ -293,6 +293,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
       >
         {selectedSpecial && specialView?.mode === "register" ? (
           <SpecialEventRegistrationSheet
+            onPartnerChanged={() => void specialEvents.reload()}
             state={state}
             edition={selectedSpecial}
             busy={specialBusy}
