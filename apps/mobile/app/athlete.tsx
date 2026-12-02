@@ -237,7 +237,9 @@ const styles=useThemedStyles(stylesThemes);
       if (!signInResult.error) {
         setPassword("");
         setAuthNote(null);
-        if (params.from === "onboarding") router.replace({ pathname: "/onboarding", params: { invite: params.invite } });
+        router.replace(params.from === "onboarding"
+          ? { pathname: "/onboarding", params: { invite: params.invite } }
+          : "/today");
         return;
       }
       if (offlineMode) {
@@ -311,6 +313,8 @@ const styles=useThemedStyles(stylesThemes);
       setAuthNote(null);
       if (params.from === "onboarding" || guest?.introCompleted) {
         router.replace({ pathname: "/onboarding", params: { invite: params.invite } });
+      } else {
+        router.replace("/today");
       }
     } catch (error) {
       if (marked) void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});

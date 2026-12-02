@@ -30,17 +30,15 @@ The owner wants FIT and health-source metrics imported, retained and displayed f
 
 ## Native startup loading
 
-Startup shows the canvas while bundled fonts load, followed by the launch animation
-running on the UI thread. Native auth, privacy and compete providers mount immediately,
-and navigation and screen requests mount underneath the cover right after the initial
-splash frame paints so loading happens in the background without stalling the animation.
-The splash must still finish its full race animation before revealing the home screen,
-holding its final frame with a spinner if account/privacy readiness, screen requests,
-images or layout are still settling.
-The blocked-athlete privacy read stays behind that cover; ordinary loading never
-shows safety-settings copy. Privacy failures still expose Retry and Sign out. The
-launch gate remains mounted across sign-in and foreground privacy refresh, so later
-reads do not replay startup. Account and privacy reads still gate protected content.
+After bundled fonts resolve, Split Reveal plays once over either the
+signed-out entry or the signed-in destination. The centered trail pulses
+until the destination is ready, then the cover opens over the mounted
+screen. With reduced motion, the destination appears directly.
+
+Sign-in and sign-up do not replay the animation. The account handoff waits
+for destination readiness and continues to Home, the requested route, or
+required confirmation and setup. Privacy failures still expose Retry and
+Sign out. Foreground refreshes do not replay startup.
 
 Activity training uses shared Training XP (1,000 XP per sport reference week). Activity details, sync summaries and training totals share that input with the profile Effort Score. Session effort bars compare session volume rather than intensity. No separate XP balance is persisted.
 

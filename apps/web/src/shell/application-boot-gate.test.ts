@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { ApplicationBootGate } from "./application-boot-gate";
+import { LaunchCoverContext } from "./launch-reveal";
 import { useBootLoading } from "./boot-readiness";
 let renderer: ReactTestRenderer;
 let mounts: number;
@@ -60,4 +61,24 @@ describe("web application boot", () => {
     expect(covered()).toBe(false);
     expect(listeners.size).toBe(0);
   });
+});
+
+it("prepares the destination under the independent launch cover", async () => {
+  await act(async () => {
+    renderer = create(createElement(LaunchCoverContext.Provider, { value: true }, tree(true)));
+  });
+  expect(covered()).toBe(true);
+  await frames();
+  expect(covered()).toBe(false);
+  const content = renderer.root.findAllByType("div")[0];
+  expect(content.props.style).toBeUndefined();
+});
+
+it("skips the account handoff for a resolved guest", async () => {
+  await act(async () => {
+    renderer = create(createElement(ApplicationBootGate, {
+      ready: false, skip: true, splash: createElement("splash"), children: createElement(Screen, { loading: true }),
+    }));
+  });
+  expect(covered()).toBe(false);
 });

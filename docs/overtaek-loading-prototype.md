@@ -1,18 +1,33 @@
 # Overtaek loading wordmark
 
-## Current product loader — October 24
+## Production split reveal
 
-Web and mobile now default to the **over / taek staggered race** from the motion
+Split Reveal plays once at native launch and once per web tab when opening
+the app, sign-in, or sign-up. It opens over Welcome for signed-out launches
+and over the mounted destination for signed-in launches. The fully drawn
+trail pulses while readiness checks settle. Reduced motion skips the exit.
+
+Sign-in and account creation use their existing pending controls, then a
+lightweight wait if the destination is still loading. Existing accounts go
+to Home or the requested destination. New accounts follow email confirmation
+or onboarding when required. The branded animation does not replay.
+
+At `/design/loading`, **Finish loading** releases the production animation
+from its hold.
+
+## Previous product loader — October 24
+
+Web and mobile previously defaulted to the **over / taek staggered race** from the motion
 playground: 35% clean vertical overlap, three-letter horizontal overlap, three
 continuous lead changes, and stepped afterimages. It uses the existing product
 ink, paper and tennis tokens. The 5.4-second choreography and SVG coordinates
 live in `packages/shared/src/boot/logo-race.ts`; the design playground imports
 the same motion rather than maintaining a second copy.
 
-Both production loaders remain in each platform’s UI folder. `BootSplash` accepts
+Both earlier loaders remain in each platform’s UI folder. `BootSplash` accepts
 `variant="logo-race"` (default) or `variant="ember"`. The preserved Ember loader
 is exported as `EmberBootSplash`; its original CSS and mascot study remain intact.
-Use `/design/loading` to switch between and replay both actual web loaders.
+Use `/design/loading` to switch between and replay both earlier web loaders.
 Native can select either through the same `variant` prop without another package
 or build-time environment flag.
 

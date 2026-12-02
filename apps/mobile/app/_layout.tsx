@@ -73,8 +73,8 @@ function BlockPrivacyGate({ children }: { children: ReactNode }) {
 const SHELL_COLORS=useThemeColors();
 
   const { ready, error, reload } = useAthleteBlocks();
-  const { signOut } = useAuth();
-  if (ready) return children;
+  const { user, signOut } = useAuth();
+  if (!user || ready) return children;
   if (!error) return <View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} />;
   return <View style={{ flex: 1, padding: 24, justifyContent: "center", gap: 16 }}>
     <AppText role="body">{error}</AppText>
@@ -151,6 +151,8 @@ function RootLayout() {
 
 function RootContent() {
   const { mode } = useAppTheme();
+  const path = usePathname();
+  const destinationReady = path !== "/" && !path.startsWith("/auth/");
 const SHELL_COLORS=useThemeColors();
 
   const reduced = useReducedMotion();
@@ -173,7 +175,7 @@ const SHELL_COLORS=useThemeColors();
 
   useEffect(() => {
     if (!fontsLoaded) return;
-    // Paint frame 0 of the UI-thread splash animation before mounting heavy screens.
+    // Let the font fallback commit before mounting the navigation stack.
     const frame = requestAnimationFrame(() => setScreensMounted(true));
     return () => cancelAnimationFrame(frame);
   }, [fontsLoaded]);
@@ -228,42 +230,42 @@ const SHELL_COLORS=useThemeColors();
       style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }}
     >
       <View style={{ flex: 1, maxWidth: 880, width: "100%", alignSelf: "center" }}>
-        <LaunchGate splashReady={fontsLoaded} fallback={fontFallback}>
-          <HeroUINativeProvider>
-            <MobilePostHogProvider>
-              <AuthProvider>
+        <HeroUINativeProvider>
+          <MobilePostHogProvider>
+            <AuthProvider>
+              <LaunchGate splashReady={fontsLoaded} fallback={fontFallback} destinationReady={destinationReady}>
                 <MobileScreenTracker />
                 <AthleteBlocksProvider>
-                <ToastProvider>
-                  <CompeteProvider navigationReady={fontsLoaded && screensMounted}>
-                    {screensMounted ? (
-                      <BootGate>
-                        <NotificationNavigation />
-                        <BlockPrivacyGate>
-                          <LiveFieldRefresh />
-                          <BackgroundHealthSync />
-                          <NavigationWarmup />
-                          <OnboardingNavigation />
-                          <StatusBar style={mode === "dark" ? "light" : "dark"} />
-                          <OfflineNotice />
-                          <Stack
-                            screenOptions={{
-                              headerShown: false,
-                              contentStyle: { backgroundColor: SHELL_COLORS.paper },
-                              animation: reduced ? "none" : Platform.OS === "ios" ? "default" : "slide_from_right",
-                            }}
-                          />
-                          <WeeklyRecapNavigation />
-                        </BlockPrivacyGate>
-                      </BootGate>
-                    ) : null}
-                  </CompeteProvider>
-                </ToastProvider>
-              </AthleteBlocksProvider>
+                  <ToastProvider>
+                    <CompeteProvider navigationReady={fontsLoaded && screensMounted}>
+                      {screensMounted ? (
+                        <BootGate>
+                          <NotificationNavigation />
+                          <BlockPrivacyGate>
+                            <LiveFieldRefresh />
+                            <BackgroundHealthSync />
+                            <NavigationWarmup />
+                            <OnboardingNavigation />
+                            <StatusBar style={mode === "dark" ? "light" : "dark"} />
+                            <OfflineNotice />
+                            <Stack
+                              screenOptions={{
+                                headerShown: false,
+                                contentStyle: { backgroundColor: SHELL_COLORS.paper },
+                                animation: reduced ? "none" : Platform.OS === "ios" ? "default" : "slide_from_right",
+                              }}
+                            />
+                            <WeeklyRecapNavigation />
+                          </BlockPrivacyGate>
+                        </BootGate>
+                      ) : null}
+                    </CompeteProvider>
+                  </ToastProvider>
+                </AthleteBlocksProvider>
+              </LaunchGate>
             </AuthProvider>
-            </MobilePostHogProvider>
-          </HeroUINativeProvider>
-        </LaunchGate>
+          </MobilePostHogProvider>
+        </HeroUINativeProvider>
       </View>
     </GestureHandlerRootView>
   );

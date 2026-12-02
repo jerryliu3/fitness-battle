@@ -1,17 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BootLoadingContext, BootOpenedContext, useBootCover, useBootRequests } from "./boot-readiness";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { BootLoadingContext, BootOpenedContext, useBootCover, useBootLoading, useBootRequests } from "./boot-readiness";
+import { LaunchCoverContext } from "./launch-reveal";
 
 /** Mount the application first, then uncover its committed content and assets. */
-export function ApplicationBootGate({ ready, splash, children }: {
+export function ApplicationBootGate({ ready, skip = false, splash, children }: {
   ready: boolean;
+  skip?: boolean;
   splash: ReactNode;
   children: ReactNode;
 }) {
   const { pending, report } = useBootRequests();
-  const [opened, setOpened] = useState(false);
-  useBootCover(!opened);
+  const [prepared, setPrepared] = useState(false);
+  const launchCovering = useContext(LaunchCoverContext);
+  const opened = skip || prepared;
+  useBootCover(!opened || launchCovering);
+  useBootLoading(!opened);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (opened || !ready || pending) return;
@@ -33,7 +38,7 @@ export function ApplicationBootGate({ ready, splash, children }: {
         if (image.complete) finish();
       }));
       void Promise.all([document.fonts?.ready, ...assets]).then(() => {
-        if (!cancelled) frame = requestAnimationFrame(() => setOpened(true));
+        if (!cancelled) frame = requestAnimationFrame(() => setPrepared(true));
       });
     });
     return () => {
@@ -43,7 +48,7 @@ export function ApplicationBootGate({ ready, splash, children }: {
     };
   }, [opened, ready, pending]);
   return <BootLoadingContext.Provider value={report}>
-    <BootOpenedContext.Provider value={opened}>
+    <BootOpenedContext.Provider value={opened && !launchCovering}>
       <div ref={content} inert={!opened} aria-hidden={!opened} style={opened ? undefined : { visibility: "hidden" }}>{children}</div>
       {!opened && <div style={{ position: "fixed", inset: 0, zIndex: 10000, overflow: "auto" }}>{splash}</div>}
     </BootOpenedContext.Provider>

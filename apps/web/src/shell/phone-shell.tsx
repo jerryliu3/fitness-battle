@@ -26,10 +26,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EffortRail } from "@/features/progress/effort-rail";
 import { ApplicationBootGate } from "./application-boot-gate";
-import { BootSplash } from "./boot-splash";
 import { ShellBootReadiness } from "./shell-boot-readiness";
 import { DebugEventMenu } from "./debug-event-menu";
-import { isCompeteDataReady, shouldShowBootSplash } from "./boot-gate";
+import { isCompeteDataReady } from "./boot-gate";
 import "./shell.css";
 
 function renderTab(
@@ -80,7 +79,6 @@ export function PhoneShell({
   const [animateDestination, setAnimateDestination] = useState(false);
   useLayoutEffect(() => { setAnimateDestination(!bottomNavigation.current); bottomNavigation.current = false; }, [path]);
   const [intent, setIntent] = useState<ShellTabId | null>(null);
-  const [bootAnimDone, setBootAnimDone] = useState(false);
   const matched = tab?.id ?? null;
   const active = onAthlete ? null : intent ?? matched;
   const competeOrigin = useRef<ShellTabId>("arena");
@@ -171,9 +169,10 @@ export function PhoneShell({
   );
 
   return (
-    <ApplicationBootGate ready={!shouldShowBootSplash(dataReady, bootAnimDone) && !loading} splash={
-      <BootSplash waiting={bootAnimDone} onAnimationComplete={() => setBootAnimDone(true)} />
-    }>
+    <ApplicationBootGate key={accountKey} ready={dataReady && !loading} skip={!loading && !user}
+      splash={<div role="status" style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", background: "var(--paper, #f8f9f6)" }}>
+        Loading your account…
+      </div>}>
     <ShellBootReadiness />
     {!hideTabs && state && (!user || state.onboardingCompleted) && <Suspense fallback={null}><WeekReveal
       key={user?.id ?? "guest"}

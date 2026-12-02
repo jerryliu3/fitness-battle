@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 
 /** Start still until the device preference is known. */
-export function useReducedMotion() {
-  const [reduced, setReduced] = useState(true);
+export function useReducedMotionPreference() {
+  const [reduced, setReduced] = useState<boolean | null>(null);
   useEffect(() => {
     let alive = true;
     let changed = false;
@@ -11,7 +11,7 @@ export function useReducedMotion() {
       .then((value) => {
         if (alive && !changed) setReduced(value);
       })
-      .catch(() => {});
+      .catch(() => { if (alive && !changed) setReduced(true); });
     const subscription = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
       (value) => {
@@ -25,4 +25,8 @@ export function useReducedMotion() {
     };
   }, []);
   return reduced;
+}
+
+export function useReducedMotion() {
+  return useReducedMotionPreference() ?? true;
 }
