@@ -1,5 +1,7 @@
 # Product design guide — Everyday Club
 
+> The [Overtaek product design system](design-system.md) is the first design reference as of November 27, 2026. It supersedes conflicting presentation guidance here and supplies current composition, gold/silver atmosphere, chart, motion, and component rules across mobile, web, Rankings, and Replay. This document supplements compatible details, product behavior, and historical decisions. See the [Tandem analysis and implementation plan](reviews/tandem-design-analysis-2026-11-27.md) for the immediate redesign sequence.
+
 The [appearance foundation](appearance-system.md) adds shared light/dark roles and System preference infrastructure. Production web and native components adopt this contract and expose System/Light/Dark in Athlete Preferences; the chosen roles are yellow actions/charts/progress, Slate secondary accents, and independent neutral text. The canonical palette lives in `packages/shared/src/appearance.ts`; legacy shell names derive from it.
 
 ## Composition and copy principles — November 6, 2026

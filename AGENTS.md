@@ -8,7 +8,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 Living standards (Project store — source of truth):
 
-- Design: `docs/design-guide.md` (Focus athletic UI — ink/tennis tokens, mobile-first)
+- Design: `docs/design-system.md` (priority product design system — gold/silver, mobile-first); `docs/design-guide.md` supplements compatible details and historical behavior.
 - Coding: `docs/coding-principles.md` (monorepo, period/standings, tracker, RLS)
 - Context / setup: `docs/project-context.md`, `docs/setup-plan.md`
 
