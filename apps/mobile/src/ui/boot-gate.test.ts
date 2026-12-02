@@ -1,18 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-const mock = vi.hoisted(() => ({ privacyReady: true, privacyError: "", state: null as unknown, complete: null as null | (() => void) }));
+const mock = vi.hoisted(() => ({ privacyReady: true, privacyError: "", user: { id: "athlete" } as { id: string } | null, prepared: false, state: null as unknown, complete: null as null | (() => void) }));
 vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ ready: mock.privacyReady, error: mock.privacyError }) }));
-vi.mock("../lib/auth", () => ({ useAuth: () => ({ loading: false }) }));
+vi.mock("../lib/auth", () => ({ useAuth: () => ({ loading: false, user: mock.user }) }));
 vi.mock("../lib/compete-store", () => ({
   useCompeteStore: () => ({
     state: mock.state,
+    accountKey: mock.user?.id,
     loadStatus: mock.state === null ? "loading" : "ready",
   }),
 }));
-vi.mock("react-native", () => ({useColorScheme: () => "light",  View: "View", StyleSheet: { absoluteFill: {} } }));
+vi.mock("react-native", () => ({useColorScheme: () => "light",  View: "View", ActivityIndicator: "activity-indicator", StyleSheet: { absoluteFill: {} } }));
+vi.mock("../theme", () => ({ useThemeColors: () => ({ paper: "white", ink: "black" }) }));
 vi.mock("./boot-splash", () => ({ BootSplash: ({ onAnimationComplete }: { onAnimationComplete: () => void }) => {
   mock.complete = onAnimationComplete;
+  return createElement("splash");
+} }));
+vi.mock("./split-reveal-splash", () => ({ SplitRevealSplash: ({ ready, onComplete }: { ready: boolean; onComplete: () => void }) => {
+  mock.prepared = ready;
+  mock.complete = onComplete;
   return createElement("splash");
 } }));
 import { BootGate } from "./boot-gate";
@@ -34,6 +41,8 @@ async function frames() { await act(async () => { await vi.advanceTimersByTimeAs
 beforeEach(() => {
   mounts = 0;
   mock.privacyReady = true;
+  mock.user = { id: "athlete" };
+  mock.prepared = false;
   mock.privacyError = "";
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -68,6 +77,7 @@ describe("native boot gate", () => {
     await frames();
     // Even after background loading finishes, the splash stays up until the full animation completes.
     expect(covered()).toBe(true);
+    expect(mock.prepared).toBe(true);
     expect(renderer.root.find(node => (node.type as unknown) === "splash")).toBe(splash);
     await act(async () => { mock.complete?.(); });
     await frames();
@@ -77,24 +87,34 @@ describe("native boot gate", () => {
     expect(covered()).toBe(false);
     expect(providerMounts).toBe(1);
   });
-  it("keeps the same splash with waiting state when animation finishes before background data", async () => {
+  it("plays on signed-out launch and uses only an account wait after sign-in", async () => {
+    mock.user = null;
     mock.state = null;
-    mock.privacyReady = false;
-    const launch = () => createElement(LaunchGate, null, createElement(BootGate, null, createElement(Screen)));
-    await act(async () => { renderer = create(launch()); });
-    const splash = renderer.root.find(node => (node.type as unknown) === "splash");
-    await act(async () => { mock.complete?.(); });
-    await frames();
+    const launch = (destinationReady: boolean) => createElement(LaunchGate, {
+      destinationReady, children: createElement(BootGate, null, createElement(Screen)),
+    });
+    const waiting = () => renderer.root.findAll(node => (node.type as unknown) === "activity-indicator").length > 0;
+    await act(async () => { renderer = create(launch(false)); });
     expect(covered()).toBe(true);
-    expect(renderer.root.find(node => (node.type as unknown) === "splash")).toBe(splash);
+    expect(mock.prepared).toBe(false);
+    await act(async () => renderer.update(launch(true)));
+    expect(mock.prepared).toBe(true);
+    await act(async () => { mock.complete?.(); });
+    expect(covered()).toBe(false);
+
+    mock.user = { id: "athlete" };
+    await act(async () => renderer.update(launch(true)));
+    expect(covered()).toBe(false);
+    expect(waiting()).toBe(true);
     await act(async () => {
       renderer.root.findAll(node => (node.type as unknown) === "View" && Boolean(node.props.onLayout))[0].props.onLayout();
     });
     mock.state = {};
-    mock.privacyReady = true;
-    await act(async () => renderer.update(launch()));
+    await act(async () => renderer.update(launch(true)));
     await frames();
     expect(covered()).toBe(false);
+    expect(waiting()).toBe(false);
+    expect(mounts).toBe(1);
   });
   it("keeps ready content covered until the full launch animation completes", async () => {
     mock.state = {};
@@ -203,7 +223,6 @@ it("keeps BootOpenedContext false outside and inside BootGate until the launch c
   }
   const launch = () => createElement(LaunchGate, null, createElement(OuterProvider));
   await act(async () => { renderer = create(launch()); });
-  await act(async () => { mock.complete?.(); });
   await frames();
   expect(outerOpened).toBe(false);
   expect(innerOpened).toBe(false);
@@ -213,6 +232,9 @@ it("keeps BootOpenedContext false outside and inside BootGate until the launch c
   mock.state = {};
   await act(async () => renderer.update(launch()));
   await frames();
+  expect(mock.prepared).toBe(true);
+  expect(covered()).toBe(true);
+  await act(async () => { mock.complete?.(); });
   expect(covered()).toBe(false);
   expect(outerOpened).toBe(true);
   expect(innerOpened).toBe(true);

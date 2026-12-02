@@ -4,6 +4,7 @@ import { AppearanceProvider } from "@/theme/appearance-provider";
 import { ThemeProvider } from "@/theme/theme-provider";
 import type { ReactNode } from "react";
 import { AuthProvider } from "./auth-context";
+import { LaunchReveal } from "@/shell/launch-reveal";
 import { PostHogTelemetryProvider } from "./posthog-provider";
 
 export function Providers({
@@ -19,7 +20,7 @@ export function Providers({
     <ThemeProvider initialTheme={initialTheme}>
       <AppearanceProvider initialAppearance={initialAppearance}>
         <AuthProvider>
-          <PostHogTelemetryProvider>{children}</PostHogTelemetryProvider>
+          <PostHogTelemetryProvider><LaunchReveal>{children}</LaunchReveal></PostHogTelemetryProvider>
         </AuthProvider>
       </AppearanceProvider>
     </ThemeProvider>
