@@ -10,6 +10,13 @@ describe("split reveal", () => {
     expect(advanceSplitReveal(exiting, 1000, false)).toBe(SPLIT_REVEAL_END);
   });
 
+  it("clears the logo before the camera rolls up from the diagonal", () => {
+    const render = (time: number) => splitRevealSvg(270, 440, time, 0, "test");
+    expect(render(650)).toMatch(/test-uncut"><rect x="1\d\d/);
+    expect(render(1000)).toMatch(/rotate\(0\) scale\(0.62\) translate\(-180 -7\)/);
+    expect(render(1800)).toMatch(/rotate\(-45\) scale\(0.62\) translate\(-180 -7\)/);
+  });
+
   it("draws the centered trail only after the cut and opens a transparent seam", () => {
     expect(splitRevealSvg(270, 440, 1100, 0, "test")).not.toContain("test-trail");
     const held = splitRevealSvg(270, 440, SPLIT_REVEAL_HOLD, 0, "test");
