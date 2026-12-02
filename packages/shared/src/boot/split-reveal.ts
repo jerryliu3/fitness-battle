@@ -34,11 +34,11 @@ export function splitRevealSvg(width: number, height: number, time: number, puls
       `<path d="M${cx-gap} 0V${height} M${cx+gap} 0V${height}" stroke="${gold}" stroke-width="${4.5*scale}"/>` +
       "</svg>";
   }
-  const lift = ramp(time,665,1470);
+  const lift = ramp(time,1050,1800);
   const roll = -Math.PI/4*lift;
   const heading = roll-Math.PI/4;
   const dx = Math.cos(heading), dy = Math.sin(heading);
-  const distance = -205 + (379/960)*time;
+  const distance = -205 + (379/760)*time;
   const p = distance <= -40 ? distance : 15-55*Math.exp(-(distance+40)/55);
   const lead = distance-p;
   const exit = phase(time,SPLIT_REVEAL_HOLD,EXIT);
@@ -46,7 +46,7 @@ export function splitRevealSvg(width: number, height: number, time: number, puls
   const y = cy + p*dy*scale - (cy+52*scale)*exit**2;
   const tailX = x-13*dx*scale;
   const tailY = y-13*dy*scale;
-  const growth = ramp(time,1390,SPLIT_REVEAL_HOLD);
+  const growth = ramp(time,1650,SPLIT_REVEAL_HOLD);
   const controlX = tailX-52*dx*scale;
   const controlY = tailY-52*dy*scale;
   const firstX = tailX+(controlX-tailX)*growth;
@@ -55,9 +55,9 @@ export function splitRevealSvg(width: number, height: number, time: number, puls
   const secondY = controlY+(height+12-controlY)*growth;
   const endX = firstX+(secondX-firstX)*growth;
   const endY = firstY+(secondY-firstY)*growth;
-  const trailOpacity = ramp(time,1390,1620)*(1-.2*pulse);
+  const trailOpacity = ramp(time,1650,1880)*(1-.2*pulse);
   const trail = growth > 0 ? `<defs><linearGradient id="${id}-trail" gradientUnits="userSpaceOnUse" x1="${tailX}" y1="${tailY}" x2="${endX}" y2="${endY}"><stop offset="0%" stop-color="${gold}"/><stop offset="74%" stop-color="${gold}"/><stop offset="100%" stop-color="${gold}" stop-opacity="${ramp(growth,.78,1)}"/></linearGradient></defs><path d="M${tailX} ${tailY}Q${firstX} ${firstY} ${endX} ${endY}" fill="none" stroke="url(#${id}-trail)" stroke-width="${4.5*scale}" stroke-linecap="round" opacity="${trailOpacity}"/>` : "";
-  const edge = -217+379*phase(time,0,960);
+  const edge = Math.min(distance,174)-12;
   const angle = roll*180/Math.PI;
   const ringOpacity = 1-ramp(time,1110,1480);
   const ring = ringOpacity > 0 ? `<defs>
