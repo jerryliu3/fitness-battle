@@ -214,7 +214,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
           onChoose={() => router.push("/field")}
           onSelectEdition={(edition) => { setSpecialError(""); setSpecialView({ id: edition.id, mode: edition.entry ? "fullscreen" : "register" }); }}
         />
-        <ExploreEvents state={registrationBackground?.account === account ? registrationBackground.state : state} onChoose={event => {
+        <ExploreEvents now={now} state={registrationBackground?.account === account ? registrationBackground.state : state} onChoose={event => {
           if (event === "sleep" ? sleepOptedIn : active.some(r => r.sport === event)) enterEvent(event);
           else openRegistration(event);
         }} />

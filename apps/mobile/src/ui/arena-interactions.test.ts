@@ -204,7 +204,7 @@ it("opens registration from the event home without entering a field", async () =
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mock.state = freshState();
   await act(async () => { renderer = create(createElement(ArenaScreen)); });
-  const register = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Explore Steps")!;
+  const register = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Steps, Register")!;
   await act(async () => register.props.onPress());
   expect(renderer.root.findAllByType("Sheet" as never).some(node => node.props.title === "Steps Registration" && node.props.open)).toBe(true);
   expect(renderer.root.findAllByType("LaneTrack" as never)).toHaveLength(0);
@@ -214,6 +214,7 @@ it("keeps queued event previews honest and offers Recovery on the home", async (
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mock.state = reduceCompete(freshState(), { type: "opt-in", sport: "running", now: new Date().toISOString() });
   await act(async () => { renderer = create(createElement(ArenaScreen)); });
+  expect(renderer.root.findAllByType("Pressable" as never).some(node => node.props.accessibilityLabel === "Running, View registration")).toBe(true);
   expect(JSON.stringify(renderer.toJSON())).toContain("Upcoming wave");
   expect(JSON.stringify(renderer.toJSON())).not.toContain("ahead of");
   expect(JSON.stringify(renderer.toJSON())).not.toContain("Place 1");

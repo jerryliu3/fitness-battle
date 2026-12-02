@@ -229,7 +229,7 @@ const f=useFocusStyles();
 
         </>}
         {!persistent && <CrewEvents state={state} editions={specialEvents.editions} now={now} onChoose={() => router.navigate("/field")} onSelectEdition={edition => { setSpecialError(""); setSpecialView({ id: edition.id, mode: edition.entry ? "fullscreen" : "register" }); }} />}
-        {!persistent && <ExploreEvents state={registrationBackground?.account === accountKey ? registrationBackground.state : state} onChoose={event => {
+        {!persistent && <ExploreEvents now={now} state={registrationBackground?.account === accountKey ? registrationBackground.state : state} onChoose={event => {
           if (event === "sleep" && sleepOptedIn) experience.enter(accountKey, "sleep");
           else if (event !== "sleep" && active.some(r => r.sport === event)) experience.enter(accountKey, event);
           else openRegistration(event);
