@@ -2,7 +2,7 @@ import { pageCarouselStyles } from "../ui/carousel-styles";
 import { useId } from "react";
 import { Platform, ScrollView, Pressable, View, useWindowDimensions } from "react-native";
 import Svg, { Defs, LinearGradient, Stop, Rect, Path } from "react-native-svg";
-import { SPORTS, sportById, type SportId, COMPETE_ART, COMPETE_ART_COLORS, COMPETE_CATEGORIES, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, competeHomeResult, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition } from "@fitness-battle/shared";
+import { SPORTS, sportById, type SportId, COMPETE_ART, COMPETE_ART_COLORS, COMPETE_CATEGORIES, competeRegistrationAction, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, competeHomeResult, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition } from "@fitness-battle/shared";
 import { useThemeColors } from "../theme";
 import { AppText } from "../ui/section";
 import { AppIcon } from "../ui/app-icon";
@@ -55,24 +55,27 @@ function EventTint({ event }: { event: CompeteEvent }) {
   </Svg></View>;
 }
 
-export function ExploreEvents({ onChoose, state }: { onChoose(event: CompeteEvent): void; state: CompeteState }) {
+export function ExploreEvents({ onChoose, state, now }: { onChoose(event: CompeteEvent): void; state: CompeteState; now: Date }) {
   const c = useThemeColors();
-  const categories = COMPETE_CATEGORIES.map(category => ({ ...category, events: category.events.filter(event => event === "sleep" ? !state.healthRatings.some(r => r.metric === "sleep" && r.optedIn) : !state.ratings.some(r => r.sport === event && r.optedIn)) })).filter(category => category.events.length > 0);
-  if (!categories.length) return null;
   return <View style={{ gap: 20 }}>
     <AppText role="heading" accessibilityRole="header">Event registration</AppText>
-    {categories.map(category => <View key={category.id} style={{ gap: 10 }}>
+    {COMPETE_CATEGORIES.map(category => <View key={category.id} style={{ gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <CompeteIcon name={category.id} size={22} />
         <AppText role="label">{category.title}</AppText>
       </View>
       <ScrollView style={pageCarouselStyles.viewport} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[pageCarouselStyles.content, { gap: 12 }]}>
-        {category.events.map(event => <Pressable key={event} accessibilityRole="button" accessibilityLabel={`Explore ${event === "sleep" ? "Sleep" : sportById(event).name}`} onPress={() => onChoose(event)} style={({ pressed }) => ({ width: 158, minHeight: 104, padding: 14, gap: 8, borderWidth: 1, borderColor: c.line, borderRadius: 20, backgroundColor: c.card, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}>
-          <EventTint event={event} />
-          <EventArt event={event} />
-          <View style={{ alignSelf: "flex-start" }}><CompeteIcon name={event} size={28} /></View>
-          <AppText role="label">{event === "sleep" ? "Sleep" : sportById(event).name}</AppText>
-        </Pressable>)}
+        {category.events.map(event => {
+          const name = event === "sleep" ? "Sleep" : sportById(event).name;
+          const action = competeRegistrationAction(state, event, now);
+          return <Pressable key={event} accessibilityRole="button" accessibilityLabel={`${name}, ${action}`} onPress={() => onChoose(event)} style={({ pressed }) => ({ width: 158, minHeight: 104, padding: 14, gap: 8, borderWidth: 1, borderColor: c.line, borderRadius: 20, backgroundColor: c.card, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}>
+              <EventTint event={event} />
+              <EventArt event={event} />
+              <View style={{ alignSelf: "flex-start" }}><CompeteIcon name={event} size={28} /></View>
+              <AppText role="label">{name}</AppText>
+              <AppText role="caption" secondary>{action}</AppText>
+          </Pressable>;
+        })}
       </ScrollView>
     </View>)}
   </View>;

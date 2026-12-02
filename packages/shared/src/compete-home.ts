@@ -1,5 +1,6 @@
 import { APP_ICON_PATHS } from "./product-icons";
 import { competitionTrack, type CompeteState } from "./compete/sports";
+import { competitionQueue } from "./compete/participation";
 import { rankForElo } from "./compete/ranks";
 
 /** Presentation shared by the native and web event homes. */
@@ -10,6 +11,15 @@ export const COMPETE_CATEGORIES = [
 ] as const;
 export type CompeteCategory = typeof COMPETE_CATEGORIES[number]["id"];
 export type CompeteEvent = typeof COMPETE_CATEGORIES[number]["events"][number];
+
+export function competeRegistrationAction(state: CompeteState, event: CompeteEvent, now: Date) {
+  const enrolled = event === "sleep"
+    ? state.healthRatings.some(rating => rating.metric === event && rating.optedIn)
+    : state.ratings.some(rating => rating.sport === event && rating.optedIn);
+  if (!enrolled) return "Register";
+  const queue = competitionQueue(state, event, now);
+  return queue?.queued || queue?.awaitingField ? "View registration" : "Open event";
+}
 
 export const COMPETE_ICONS = {
   special: APP_ICON_PATHS.special,
