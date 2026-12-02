@@ -1,2 +1,5 @@
 # Unified dependency patches contain a space prefix on empty context lines.
 patches/*.patch -whitespace
+
+# Rebuilt reference assets; original reference TSX/CSS remains reviewable.
+docs/design-studies/product-redesign/reference-preview/** linguist-generated=true
