@@ -116,3 +116,4 @@ export * from "./standings";
 export * from "./special-events";
 export * from "./multiplier";
 export * from "./telemetry";
+export * from './precision-material';
