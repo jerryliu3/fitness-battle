@@ -293,7 +293,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
       >
         {selectedSpecial && specialView?.mode === "register" ? (
           <SpecialEventRegistrationSheet
-            onPartnerChanged={() => void specialEvents.reload()}
+            onPartnerChanged={specialEvents.reload}
             state={state}
             edition={selectedSpecial}
             busy={specialBusy}

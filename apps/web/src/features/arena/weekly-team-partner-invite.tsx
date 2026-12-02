@@ -16,12 +16,16 @@ export function WeeklyTeamPartnerInvite({ editionId, onChanged }: { editionId: s
     void Promise.resolve(createClient().rpc("weekly_team_partner_invite", { p_edition_id: editionId, p_action: "status" })).then(result => {
       if (!mounted) return;
       if (result.error) setError("Could not load the partner invite.");
-      else setInvite(result.data as PartnerInviteStatus);
+      else {
+        const status = result.data as PartnerInviteStatus;
+        setInvite(status);
+        if (status.state === "confirmed") onChanged?.();
+      }
     }).catch(() => {
       if (mounted) setError("Could not load the partner invite.");
     });
     return () => { mounted = false; };
-  }, [editionId]);
+  }, [editionId, onChanged]);
 
   async function update(action: PartnerInviteAction) {
     if (busy) return;

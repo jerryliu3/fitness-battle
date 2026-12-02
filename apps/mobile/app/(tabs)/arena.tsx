@@ -273,7 +273,7 @@ const f=useFocusStyles();
           <EventRegistration key={`${accountKey}:${sport}`} state={state} event={sport} crew={Boolean(registrationCrew)} registered={sport === "sleep" ? sleepOptedIn : active.some(r => r.sport === sport)} error={joinError || saveError || undefined} onClaim={() => void claimEntry()} onView={() => { pendingEntry.current = sport; setRegister(false); }} />
           {teamOptions.length > 0 && !registrationCrew && <View style={{ gap: 8 }}>
             <AppText role="heading" accessibilityRole="header">Team</AppText>
-            {teamOptions.map(edition => <Pressable key={edition.id} disabled={Boolean(joinFlight.current)} accessibilityRole="button" style={f.chip} onPress={() => {
+            {teamOptions.map(edition => <Pressable key={edition.id} accessibilityRole="button" style={f.chip} onPress={() => {
               pendingTeamView.current = { id: edition.id, mode: edition.entry ? "fullscreen" : "register" };
               setRegister(false);
             }}>
@@ -291,7 +291,7 @@ const f=useFocusStyles();
       {selectedSpecial && specialView?.mode === "register" ? (
         <FocusSheet open hideTitle title={selectedSpecial.title} onClose={() => { if (!specialBusy) setSpecialView(null); }}>
           <SpecialEventRegistrationSheet
-            onPartnerChanged={() => void specialEvents.refreshPartnerEntries()}
+            onPartnerChanged={specialEvents.refreshPartnerEntries}
             state={state}
             edition={selectedSpecial}
             busy={specialBusy}

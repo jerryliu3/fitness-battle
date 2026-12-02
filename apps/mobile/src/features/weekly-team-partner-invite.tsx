@@ -23,12 +23,14 @@ export function WeeklyTeamPartnerInvite({ editionId, onChanged }: { editionId: s
   useEffect(() => {
     let mounted = true;
     void requestPartnerInvite(editionId, "status").then(result => {
-      if (mounted) setInvite(result);
+      if (!mounted) return;
+      setInvite(result);
+      if (result.state === "confirmed") onChanged?.();
     }).catch(() => {
       if (mounted) setError("Could not load the partner invite.");
     });
     return () => { mounted = false; };
-  }, [editionId]);
+  }, [editionId, onChanged]);
 
   async function update(action: PartnerInviteAction) {
     if (busy) return;
