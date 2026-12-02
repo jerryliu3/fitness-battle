@@ -37,8 +37,8 @@ begin
     (outsider, 'Outsider', null)
   on conflict (id) do update set display_name = excluded.display_name, country_code = excluded.country_code;
 
-  insert into public.sport_ratings(user_id, sport, open_elo, verified_elo, opted_in)
-  values (runner_a, 'running', 1200, 1450, true)
+  insert into public.sport_ratings(user_id, sport, open_elo, verified_elo, opted_in, lock_period)
+  values (runner_a, 'running', 1200, 1450, true, now_at)
   on conflict (user_id, sport) do update set verified_elo = excluded.verified_elo;
 
   insert into public.crews(id, name, invite_code, sport, created_by)

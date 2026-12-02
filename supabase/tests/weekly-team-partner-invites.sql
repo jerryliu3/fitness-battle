@@ -6,6 +6,8 @@ declare
   event_id uuid;
   code uuid;
   result jsonb;
+  selected_side uuid;
+  event_start timestamptz;
   now_at timestamptz := clock_timestamp();
 begin
   foreach athlete in array athletes loop
@@ -78,6 +80,24 @@ begin
     raise exception 'Expected one unmatched pair without a result';
   end if;
 
+  select e.user_id, e.side_id into athlete, selected_side
+  from public.special_event_entries e where e.edition_id = event_id and e.status = 'active' limit 1;
+  select starts_at into event_start from public.special_event_editions where id = event_id;
+  insert into public.activities(user_id, provider, external_id, category_id, started_at, metric_value,
+    sport, distance_m, moving_sec, verified, provenance, disposition, compete_key)
+  values (athlete, 'strava', event_id::text,
+    (select id from public.categories where slug = 'running' limit 1),
+    now_at - interval '30 minutes', 2400, 'running', 2400, 900, true, 'recorded', 'counted', event_id::text);
+  perform set_config('request.jwt.claim.sub', athlete::text, true);
+  if not exists (
+    select 1 from jsonb_array_elements(public.competition_own_facts('running', event_start, event_start + interval '7 days')) fact
+    where (fact->>'distance_m')::numeric = 2400
+  ) then raise exception 'Individual activity source did not contain the run'; end if;
+  result := public.special_event_standings(event_id);
+  if not exists (
+    select 1 from jsonb_array_elements(result->'rounds'->0->'heats'->0->'sides') side
+    where (side->>'sideId')::uuid = selected_side and (side->>'score')::numeric = 2400
+  ) then raise exception 'The same run did not increase the Team standings'; end if;
   perform set_config('request.jwt.claim.sub', athletes[1]::text, true);
   begin
     perform public.weekly_team_partner_invite(event_id, 'withdraw');
