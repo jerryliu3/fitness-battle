@@ -29,6 +29,22 @@ describe("week recap pages", () => {
       .toEqual(["arrival", "running:results", "running:effort", "cycling:results", "cycling:effort"]);
     expect(input).toEqual([cycling, result]);
   });
+  it("summarizes the full calendar week across sports after the last result", () => {
+    const midweek = { ...result, periodStart: "2026-10-28T10:00:00Z" };
+    const cycling = { ...midweek, id: "cycling", sport: "cycling" as const };
+    const pages = weekRecapPages([cycling, midweek], null, true);
+    expect(pages.map(page => page.kind)).toEqual(["arrival", "results", "results", "effort"]);
+    const target = pages[3]!;
+    if (target.kind !== "effort") throw new Error("Missing week breakdown");
+    expect(Date.parse(target.periodStart)).toBe(Date.parse(result.periodStart));
+    const state = stateWith([
+      activity("2026-10-26T12:00:00Z", { distanceM: 20000, movingSec: 1200 }),
+      activity("2026-10-29T12:00:00Z", { sport: "strength", movingSec: 2400 }),
+      activity(result.periodEnd, { movingSec: 3600 }),
+    ]);
+    expect(weekRecapBreakdown(state, target).stats.map(stat => stat.value)).toEqual(["60 min", "2", "40 min"]);
+    expect(weekRecapTraining(state, target).values.at(-1)).toBe(60);
+  });
   it("handles one sport and empty input without phantom sport pages", () => {
     expect(weekRecapPages([result]).length).toBe(3);
     expect(weekRecapPages([])).toEqual([{ kind: "arrival" }]);
@@ -124,6 +140,7 @@ describe("week recap podium", () => {
         { id: "a", name: "Alice Park", you: true },
         { id: "b", name: "Bob Chen", you: false },
         { id: "c", name: "Carla Diaz", you: false },
+        { id: "d", name: "Did not compete", you: false },
       ],
       events: [
         { id: "1", athleteId: "a", at: "2026-10-27T12:00:00Z", distanceM: 9656, movingSec: 3000, effort: 10.4 },
@@ -136,6 +153,13 @@ describe("week recap podium", () => {
       .toEqual(["2:Bob Chen:5.0 mi", "1:Alice Park:6.0 mi", "3:Carla Diaz:3.0 mi"]);
     const filtered = weekRecapPodium(replay, { ...stateWith([]), name: "Alice Park", units: "us" }, result, ["b"]);
     expect(filtered.map(s => `${s.step}:${s.entry?.name ?? "empty"}`)).toEqual(["2:Carla Diaz", "1:Alice Park", "3:empty"]);
+
+    const tied = { ...replay, events: replay.events.map(event => ({ ...event, distanceM: event.athleteId === "c" ? 4828 : 9656 })) };
+    const viewer = { ...tied, athletes: tied.athletes.map(athlete => ({ ...athlete, you: athlete.id === "b" })) };
+    expect(weekRecapPodium(viewer, stateWith([]), result).map(slot => slot.entry?.id ?? null))
+      .toEqual([null, "b", "c"]);
+    expect(weekRecapPodium(tied, stateWith([]), result).map(slot => slot.entry?.id ?? null))
+      .toEqual([null, "a", "c"]);
   });
   it("always renders all 3 podium slots even when fieldSize is 1", () => {
     const solo = weekRecapPodium(null, { ...stateWith([]), name: "Alice Park", units: "us" }, { ...result, place: 1, fieldSize: 1 });
@@ -143,6 +167,8 @@ describe("week recap podium", () => {
     expect(solo[0]?.entry).toBeNull();
     expect(solo[1]?.entry?.you).toBe(true);
     expect(solo[2]?.entry).toBeNull();
+    const empty = weekRecapPodium(null, stateWith([]), { ...result, distanceM: 0 });
+    expect(empty.every(slot => slot.entry === null)).toBe(true);
   });
 });
 
@@ -196,6 +222,19 @@ describe("week recap highlights, breakdown, hr ranges & non-race fallback", () =
     const hr = weekRecapHeartRateRanges(state, { sport: "running", periodStart: result.periodStart, periodEnd: result.periodEnd, result });
     expect(hr.totalMinutes).toBe(75);
     expect(hr.ranges.map(r => `${r.id}:${r.minutes}m`)).toEqual(["160-180:45m", "140-160:30m"]);
+  });
+
+  it("reports daily steps instead of workout minutes", () => {
+    const steps = { ...result, sport: "walking" as const };
+    const replay: CompetitionReplay = {
+      sport: steps.sport, track: steps.track, periodStart: steps.periodStart, periodEnd: steps.periodEnd,
+      through: steps.periodEnd, scope: "field",
+      athletes: [{ id: "a", name: "Alice", you: true }],
+      events: [{ id: "day", athleteId: "a", at: "2026-10-27T12:00:00Z", distanceM: 0, movingSec: 0, effort: 6200 }],
+    };
+    const highlights = weekRecapHighlights(replay, stateWith([]), steps);
+    expect(highlights[0]).toMatchObject({ title: "Field covered 6,200 steps", detail: "1 daily total across 1 competitor." });
+    expect(highlights.map(item => item.detail).join(" ")).not.toContain("0 active minutes");
   });
 
   it("buckets granular routeReplay heart rate samples when available", () => {

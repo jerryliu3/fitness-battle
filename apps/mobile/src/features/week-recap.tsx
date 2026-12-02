@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useRouter } from "expo-router";
@@ -23,7 +23,6 @@ import { AthletePreferencesFields } from "./athlete-preferences";
 import { CompetitionReplayButton } from "./competition-replay";
 import { NotificationOptInStrip } from "./notification-opt-in";
 import { ResultCard } from "./result-card";
-import { WeeklySocialActions } from "./weekly-social";
 import { WeekRecapBackground } from "./week-recap-background";
 import { WeekRecapFit } from "./week-recap-fit";
 
@@ -56,18 +55,16 @@ const PODIUM_STEP = {
   },
 } as const;
 
-export function WeekRecap({ state, results, nonRaceWeek, social, debug = false, dispatch, onClose, loadReplay, hiddenIds = [] }: {
+export function WeekRecap({ state, results, nonRaceWeek, debug = false, dispatch, onClose, loadReplay, hiddenIds = [] }: {
   state: CompeteState; results: PeriodResult[];
   nonRaceWeek?: { sport: SportId; periodStart: string; periodEnd: string } | null;
-  social: boolean;
   debug?: boolean;
   dispatch?: (action: Action) => void;
   onClose: () => void;
   loadReplay?: (result: PeriodResult) => Promise<CompetitionReplay | null>; hiddenIds?: readonly string[];
 }) {
-  const pages = weekRecapPages(results, nonRaceWeek);
+  const pages = weekRecapPages(results, nonRaceWeek, true);
   const [index, setIndex] = useState(0);
-  const [choices, setChoices] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [replays, setReplays] = useState<Record<string, CompetitionReplay | null>>({});
   const { current, page, last, title, label } = weekRecapCopy(pages, index);
@@ -75,15 +72,16 @@ export function WeekRecap({ state, results, nonRaceWeek, social, debug = false, 
   const reduced = useReducedMotion();
   const router = useRouter();
 
-  const currentResult = page.kind === "results" || page.kind === "effort" ? page.result : undefined;
+  const currentResult = page.kind === "results" ? page.result : undefined;
+  const waitingForReplay = Boolean(loadReplay && currentResult && !(currentResult.id in replays));
   useEffect(() => {
-    if (!loadReplay || !currentResult || currentResult.id in replays) return;
+    if (!loadReplay || !currentResult || !waitingForReplay) return;
     let cancelled = false;
     void loadReplay(currentResult)
       .then((data) => { if (!cancelled) setReplays((prev) => ({ ...prev, [currentResult.id]: data })); })
       .catch(() => { if (!cancelled) setReplays((prev) => ({ ...prev, [currentResult.id]: null })); });
     return () => { cancelled = true; };
-  }, [loadReplay, currentResult?.id]);
+  }, [loadReplay, currentResult?.id, waitingForReplay]);
 
   const advance = () => {
     if (page.kind === "arrival" && !celebrated.current) {
@@ -117,10 +115,12 @@ export function WeekRecap({ state, results, nonRaceWeek, social, debug = false, 
                       <AppIcon name="back" size={16} color={WEEK_RECAP_COLORS.text} />
                     </Pressable>
                   )}
-                  <AppIcon name={page.kind === "results" ? page.result.sport : page.sport} size={18} color={WEEK_RECAP_COLORS.text} />
-                  <AppText role="label" style={s.light}>{sportById(page.kind === "results" ? page.result.sport : page.sport).name}</AppText>
                   {page.kind === "results" && (
-                    <View style={s.trackBadge}><AppText role="caption" style={s.mutedLight}>{page.result.track === "verified" ? "GPS" : "Open"}</AppText></View>
+                    <>
+                      <AppIcon name={page.result.sport} size={18} color={WEEK_RECAP_COLORS.text} />
+                      <AppText role="label" style={s.light}>{sportById(page.result.sport).name}</AppText>
+                      <View style={s.trackBadge}><AppText role="caption" style={s.mutedLight}>{page.result.track === "verified" ? "GPS" : "Open"}</AppText></View>
+                    </>
                   )}
                 </View>
                 <AppText role="caption" style={s.mutedLight}>
@@ -139,33 +139,25 @@ export function WeekRecap({ state, results, nonRaceWeek, social, debug = false, 
                   <AnimatedEmber size={180} />
                   <AppText style={s.light}>Your effort added up. Let’s see where it took you.</AppText>
                 </View>
-              ) : page.kind === "results" ? (
+              ) : page.kind === "results" ? waitingForReplay ? (
+                <ActivityIndicator accessibilityLabel="Loading results" color={WEEK_RECAP_COLORS.progress} />
+              ) : (
                 <ResultsView state={state} result={page.result} replay={replays[page.result.id] ?? null} hiddenIds={hiddenIds} reduced={reduced} />
-              ) : <Training state={state} target={{ sport: page.sport, periodStart: page.periodStart, periodEnd: page.periodEnd, result: page.result }} reduced={reduced} debug={debug} />}
+              ) : <Training state={state} target={{ sport: page.sport, periodStart: page.periodStart, periodEnd: page.periodEnd, result: page.result }} showNextRound={results.length <= 1} reduced={reduced} debug={debug} />}
             </WeekRecapFit>
 
             <View style={s.footer}>
               {page.kind === "arrival" ? (
                 <FocusButton label={label} onPress={advance} />
               ) : page.kind === "results" ? (
-                <>
-                  <View style={s.footerRow}>
-                    <View style={s.footerCol}>
-                      <CompetitionReplayButton state={state} selection={page.result} label="Replay round" variant="recap" />
-                    </View>
-                    <View style={s.footerCol}>
-                      <FocusButton label={label} onPress={advance} />
-                    </View>
+                <View style={s.footerRow}>
+                  <View style={s.footerCol}>
+                    <CompetitionReplayButton state={state} selection={page.result} label="Replay round" variant="recap" />
                   </View>
-                  {social && (
-                    <View style={s.linkRow}>
-                      <Pressable accessibilityRole="button" accessibilityLabel="Field choices" onPress={() => { void playCue("light"); setChoices(true); }}
-                        style={({ pressed }) => [s.textLink, pressed && s.pressed]}>
-                        <AppText role="label" style={s.textLinkLabel}>Field choices</AppText>
-                      </Pressable>
-                    </View>
-                  )}
-                </>
+                  <View style={s.footerCol}>
+                    <FocusButton label={label} onPress={advance} />
+                  </View>
+                </View>
               ) : (
                 <View style={s.footerRow}>
                   <View style={s.footerCol}>
@@ -182,10 +174,6 @@ export function WeekRecap({ state, results, nonRaceWeek, social, debug = false, 
               )}
             </View>
 
-            <FocusSheet modal={false} open={choices && page.kind === "results"} title="Field choices" onClose={() => setChoices(false)}>
-              <AppText>Choices appear when eligible athletes are available.</AppText>
-              {page.kind === "results" && <WeeklySocialActions result={page.result} units={state.units} />}
-            </FocusSheet>
             {dispatch && (
               <FocusSheet modal={false} open={preferencesOpen} title="Preferences" onClose={() => setPreferencesOpen(false)}>
                 {preferencesOpen ? <View style={{ gap: 18 }}><AthletePreferencesFields state={state} dispatch={dispatch} /></View> : null}
@@ -305,7 +293,7 @@ function PodiumHero({ replay, state, result, hiddenIds, reduced }: {
   );
 }
 
-function Training({ state, target, reduced, debug }: { state: CompeteState; target: WeekRecapTarget; reduced: boolean; debug: boolean }) {
+function Training({ state, target, showNextRound, reduced, debug }: { state: CompeteState; target: WeekRecapTarget; showNextRound: boolean; reduced: boolean; debug: boolean }) {
   const series = weekRecapTraining(state, target);
   const { stats, nextRound } = weekRecapBreakdown(state, target);
   const hr = weekRecapHeartRateRanges(state, target);
@@ -404,21 +392,23 @@ function Training({ state, target, reduced, debug }: { state: CompeteState; targ
         )}
       </View>
 
-      <View style={[s.glassCard, s.nextCard]}>
-        <View style={s.nextHeader}>
-          <View style={s.rowGap6}>
-            <AppIcon name="calendar" size={16} color={WEEK_RECAP_COLORS.text} />
-            <AppText role="label" style={s.light}>Next round</AppText>
+      {showNextRound && (
+        <View style={[s.glassCard, s.nextCard]}>
+          <View style={s.nextHeader}>
+            <View style={s.rowGap6}>
+              <AppIcon name="calendar" size={16} color={WEEK_RECAP_COLORS.text} />
+              <AppText role="label" style={s.light}>Next round</AppText>
+            </View>
+            <View style={[s.nextPill, nextRound.active ? s.nextPillActive : s.nextPillInactive]}>
+              <AppText role="caption" style={{ color: nextRound.active ? SUCCESS_LIGHT : MUTED_LIGHT }}>{nextRound.pill}</AppText>
+            </View>
           </View>
-          <View style={[s.nextPill, nextRound.active ? s.nextPillActive : s.nextPillInactive]}>
-            <AppText role="caption" style={{ color: nextRound.active ? SUCCESS_LIGHT : MUTED_LIGHT }}>{nextRound.pill}</AppText>
-          </View>
+          <AppText role="row" style={s.light}>{nextRound.detail}</AppText>
+          {nextRound.active && (
+            <NotificationOptInStrip surface="week_recap" variant="recap" compact debug={debug} />
+          )}
         </View>
-        <AppText role="row" style={s.light}>{nextRound.detail}</AppText>
-        {nextRound.active && (
-          <NotificationOptInStrip surface="week_recap" variant="recap" compact debug={debug} />
-        )}
-      </View>
+      )}
     </View>
   );
 }
@@ -481,7 +471,4 @@ const s = StyleSheet.create({
   footerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   footerCol: { flex: 1 },
   secondaryBtn: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255, 255, 255, 0.09)", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.22)" },
-  linkRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 16 },
-  textLink: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
-  textLinkLabel: { color: WEEK_RECAP_COLORS.text, opacity: 0.9 },
 });

@@ -6,6 +6,7 @@ import { freshState, type PeriodResult } from "@fitness-battle/shared";
 const mock = vi.hoisted(() => ({ earned: vi.fn(), cue: vi.fn(), push: vi.fn() }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("react-native", () => ({
+  ActivityIndicator: "ActivityIndicator",
   Animated: {
     Value: class { constructor(public v: number) {} setValue(v: number) { this.v = v; } interpolate() { return 0; } },
     stagger: () => ({ start: () => {}, stop: () => {} }),
@@ -48,7 +49,6 @@ vi.mock("../lib/haptics", () => ({ playPattern: mock.earned, playCue: mock.cue }
 vi.mock("./athlete-preferences", () => ({ AthletePreferencesFields: "AthletePreferencesFields" }));
 vi.mock("./competition-replay", () => ({ CompetitionReplayButton: "Replay" }));
 vi.mock("./result-card", () => ({ ResultCard: "ResultCard", formatPeriodDateRange: () => "Nov 2 – Nov 8" }));
-vi.mock("./weekly-social", () => ({ WeeklySocialActions: "Social" }));
 vi.mock("./week-recap-background", () => ({ WeekRecapBackground: "Background" }));
 vi.mock("./week-recap-fit", () => ({ WeekRecapFit: ({ children }: { children: unknown }) => children }));
 import { WeekRecap } from "./week-recap";
@@ -67,29 +67,40 @@ const press = (label: string) => act(() => {
 const step = () => view!.root.findByProps({ accessibilityRole: "progressbar" }).props.accessibilityValue.now;
 
 describe("native week recap navigation", () => {
-  it("pairs sports, supports Back and acknowledges only after the last page", () => {
+  it("shows sport results before one breakdown, supports Back and acknowledges only after the last page", () => {
     const cycling = { ...running, id: "cycling", sport: "cycling" as const };
     const state = { ...freshState(), periodResults: [running, cycling] };
     const close = vi.fn();
-    act(() => { view = create(createElement(WeekRecap, { state, results: [cycling, running], social: false, onClose: close })); });
+    act(() => { view = create(createElement(WeekRecap, { state, results: [cycling, running], onClose: close })); });
     expect(step()).toBe(1);
     press("Reveal my finish →");
     expect(view!.root.findByType("ResultCard" as never).props.result.id).toBe("running");
     expect(view!.root.findByType("ResultCard" as never).props.variant).toBe("recap");
-    press("See breakdown");
+    press("Cycling results →");
     expect(step()).toBe(3);
     press("Back");
     expect(step()).toBe(2);
     expect(close).not.toHaveBeenCalled();
-    press("See breakdown");
     press("Cycling results →");
     expect(view!.root.findByType("ResultCard" as never).props.result.id).toBe("cycling");
     press("See breakdown");
-    expect(step()).toBe(5);
+    expect(step()).toBe(4);
     expect(close).not.toHaveBeenCalled();
     press("Done");
     expect(close).toHaveBeenCalledTimes(1);
     expect(mock.earned).toHaveBeenCalledTimes(1);
+  });
+  it("waits for the archived replay before showing a podium", async () => {
+    let finish!: (value: null) => void;
+    const loadReplay = vi.fn(() => new Promise<null>(resolve => { finish = resolve; }));
+    act(() => { view = create(createElement(WeekRecap, {
+      state: freshState(), results: [running], loadReplay, onClose: vi.fn(),
+    })); });
+    press("Reveal my finish →");
+    expect(view!.root.findAllByType("ResultCard" as never)).toHaveLength(0);
+    expect(view!.root.findAllByProps({ accessibilityLabel: "Loading results" })).toHaveLength(1);
+    await act(async () => finish(null));
+    expect(view!.root.findByType("ResultCard" as never).props.result.id).toBe("running");
   });
   it("opens Preferences sheet directly on top without leaving or resetting the breakdown page", () => {
     const state = { ...freshState(), periodResults: [running] };
@@ -97,7 +108,7 @@ describe("native week recap navigation", () => {
     const dispatch = vi.fn();
     act(() => {
       view = create(createElement(WeekRecap, {
-        state, results: [running], social: false, dispatch, onClose: close,
+        state, results: [running], dispatch, onClose: close,
       }));
     });
     press("Reveal my finish →");
@@ -114,7 +125,7 @@ describe("native week recap navigation", () => {
   });
   it("does not celebrate already acknowledged results when reopening their recap", () => {
     const state = { ...freshState(), periodResults: [{ ...running, acknowledgedAt: "2026-11-09T08:00:00Z" }] };
-    act(() => { view = create(createElement(WeekRecap, { state, results: [{ ...running, acknowledgedAt: null }], social: false, onClose: vi.fn() })); });
+    act(() => { view = create(createElement(WeekRecap, { state, results: [{ ...running, acknowledgedAt: null }], onClose: vi.fn() })); });
     press("Reveal my finish →");
     expect(mock.earned).not.toHaveBeenCalled();
   });
@@ -124,7 +135,7 @@ it("shows the Training XP that feeds the weekly Effort Score", () => {
   const state = { ...freshState(), periodResults: [running] };
   state.activities = [{ id: "run", sport: "running", startedAt: "2026-11-04T15:00:00Z", distanceM: 5000,
     movingSec: 1800, avgHr: null, verified: true, source: "strava" }];
-  act(() => { view = create(createElement(WeekRecap, { state, results: [running], social: false, onClose: vi.fn() })); });
+  act(() => { view = create(createElement(WeekRecap, { state, results: [running], onClose: vi.fn() })); });
   press("Reveal my finish →");
   press("See breakdown");
   const tab = view!.root.findAllByProps({ accessibilityRole: "tab" })

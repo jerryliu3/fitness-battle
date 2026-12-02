@@ -79,7 +79,6 @@ export function RoundTakeover({
         key={`${user?.id ?? "guest"}:${reveal.key}`}
         state={state}
         results={reveal.results}
-        social={canLoadReplay}
         debug={debugActive}
         dispatch={dispatch}
         hiddenIds={hiddenIds}
@@ -100,7 +99,6 @@ export function RoundTakeover({
       state={state}
       results={[]}
       nonRaceWeek={breakdownTarget}
-      social={false}
       debug={debugActive}
       dispatch={dispatch}
       hiddenIds={hiddenIds}
