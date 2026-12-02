@@ -1,5 +1,7 @@
 # Everyday Club component decisions
 
+The [Overtaek product design system](../design-system.md) takes precedence over conflicting presentation rules below. This document remains a compatible implementation supplement and historical record; use the new guide for current composition, typography, appearance, chart, and motion direction.
+
 Composition follows the [November 6 design-guide principles](../design-guide.md#composition-and-copy-principles--november-6-2026). Header subtitles and explanatory copy are optional. A component API offering a title, subtitle, badge or description does not justify rendering them all. Section boundaries need not each introduce another visible heading.
 
 | Component | Purpose and behavior | Avoid | States / access |

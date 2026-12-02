@@ -1,5 +1,7 @@
 # Appearance foundation
 
+The [Overtaek product design system](design-system.md) takes precedence for presentation direction. This document describes the current implementation and supported color paths. New atmosphere/material recipes and additional themes remain planned until implemented and reviewed; existing token values are unchanged by the guide.
+
 This replaces the abandoned color-study integration with a small foundation based on current main. Medal Gold owns actions, primary chart series and progress; Polished Silver supports secondary accents, and Comparison Silver owns historical chart comparisons. `SHELL_COLORS` is a compatibility view of the canonical light appearance, not a second palette. Experimental alternate themes, diagnostic outlines and study pages are excluded.
 
 ## Contract
