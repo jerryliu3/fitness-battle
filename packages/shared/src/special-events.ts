@@ -682,6 +682,22 @@ export function relayTodayHeadline(lineup: SpecialEventRelayLineup): string | nu
   return `${today.map((l) => l.displayName).join(" & ")} on the baton today. Off-day workouts still count toward your weekly sport.`;
 }
 
+/** A recurring team fixture is surfaced under its sport in Compete. */
+export function isWeeklyTeamEdition(edition: SpecialEventEdition): boolean {
+  const { grouping, match, cadence } = edition.config;
+  return edition.seriesKey.startsWith("weekly-team-")
+    && grouping.kind !== "solo"
+    && match.kind === "single_round"
+    && cadence.unit === "single_week";
+}
+
+export function weeklyTeamEntries(editions: readonly SpecialEventEdition[], now: Date) {
+  return sortSpecialEvents(editions.filter(edition =>
+    isWeeklyTeamEdition(edition)
+    && (edition.entry || specialEventPhase(edition, now) === "registering"),
+  ));
+}
+
 export function sortSpecialEvents(editions: readonly SpecialEventEdition[]): SpecialEventEdition[] {
   return [...editions].sort((a, b) => Number(Boolean(b.entry)) - Number(Boolean(a.entry)));
 }

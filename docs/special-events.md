@@ -75,3 +75,17 @@ Monday closes without requiring a cron job.
   `20261119210000_special_events_demo_isolation_and_seed.sql` in order before deploying.
   Accompanying tests live in `supabase/tests/special-events-*.sql`,
   `packages/shared/src/special-events.test.ts`, and API route tests.
+
+## Weekly Team entries in Compete
+
+A published one-round, one-week team edition whose series key starts with
+`weekly-team-` is offered in its sport's registration sheet beside the regular
+Individual entry. This is an explicit opt-in for edition and template owners.
+Use the existing Monday 06:00 Eastern start and preset registration window.
+Existing editions keep their current placement unless the owner opts them in.
+Tournament formats remain in Special Events.
+
+The two entries keep their own eligibility rules and results. The same workout
+can score in both if it meets both sets of rules. Weekly Team can use the
+existing crew and profile-based roster formats. Direct partner invitations
+require a separate acceptance and roster-lock flow.

@@ -26,7 +26,7 @@ import { SleepPanel } from "@/features/health/sleep-panel";
 import { QueuedField } from "./queued-field";
 import "./queued-field.css";
 import { Sheet } from "@/ui/sheet";
-import { APP_TIMEZONE, competitionQueue, competitionTrack, competeNow, competePeriodWindow, isMetricCompete, primaryFreezePeriodStart, sleepRenewal, SPORTS, weeklyCompetitionLastDay, weeklyPeriodBounds, eventRegistration, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportId } from "@fitness-battle/shared";
+import { APP_TIMEZONE, competitionQueue, competitionTrack, competeNow, competePeriodWindow, isMetricCompete, primaryFreezePeriodStart, sleepRenewal, SPORTS, weeklyCompetitionLastDay, weeklyPeriodBounds, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventStatusBadge, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportId } from "@fitness-battle/shared";
 
 function formatCompetitionDateRange(startsAt: Date, endsAt: Date): string {
   const lastDay = weeklyCompetitionLastDay(endsAt);
@@ -64,6 +64,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   const [joinBusy, setJoinBusy] = useState(false), [joinError, setJoinError] = useState("");
   const specialEvents = useSpecialEvents(tabActive && !immersive);
   const [specialView, setSpecialView] = useState<{ id: string; mode: "register" | "fullscreen" } | null>(null);
+  const pendingTeamView = useRef<typeof specialView>(null);
   const [specialBusy, setSpecialBusy] = useState(false);
   const [specialError, setSpecialError] = useState("");
   const selectedSpecial = specialView
@@ -74,7 +75,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   currentAccount.current = account;
   const latestState = useRef(state);
   latestState.current = state;
-  useEffect(() => { setRegister(false); setRegistrationBackground(null); setSport(null); setRegistrationCrew(null); setJoinError(""); setJoinBusy(false); setSpecialView(null); setSpecialBusy(false); setSpecialError(""); joinFlight.current = null; pendingEntry.current = null; }, [account]);
+  useEffect(() => { setRegister(false); setRegistrationBackground(null); setSport(null); setRegistrationCrew(null); setJoinError(""); setJoinBusy(false); setSpecialView(null); setSpecialBusy(false); setSpecialError(""); joinFlight.current = null; pendingEntry.current = null; pendingTeamView.current = null; }, [account]);
 
   useEffect(() => {
     if (!tabActive || !state || !requestedCrew || !requestedEvent || !SPORTS.some(s => s.id === requestedEvent)) return;
@@ -105,6 +106,11 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   if (!state) return <AppParagraph typographyRole="body" className="fb-copy">Loading your lanes…</AppParagraph>;
 
   const now = competeNow(state);
+  const teamEntries = weeklyTeamEntries(specialEvents.editions, now);
+  const teamOptions = teamEntries.filter(edition => edition.sport === sport);
+  const teamSports = new Set(teamEntries.map(edition => edition.sport));
+  const featuredEditions = specialEvents.editions.filter(edition => !isWeeklyTeamEdition(edition) || edition.entry);
+
   const frozen = state.frozenPeriods.includes(primaryFreezePeriodStart(state));
   const active = state.ratings.filter((r) => r.optedIn);
   const sleepRating = state.healthRatings.find((item) => item.metric === "sleep");
@@ -209,13 +215,14 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
         <EventHome active={tabActive && !immersive} state={registrationBackground?.account === account ? registrationBackground.state : state} onEnter={enterEvent} onRecovery={() => enterEvent("sleep")} onRegister={() => openRegistration()} />
         <CrewEvents
           state={state}
-          editions={specialEvents.editions}
+          editions={featuredEditions}
           now={now}
           onChoose={() => router.push("/field")}
           onSelectEdition={(edition) => { setSpecialError(""); setSpecialView({ id: edition.id, mode: edition.entry ? "fullscreen" : "register" }); }}
         />
-        <ExploreEvents now={now} state={registrationBackground?.account === account ? registrationBackground.state : state} onChoose={event => {
-          if (event === "sleep" ? sleepOptedIn : active.some(r => r.sport === event)) enterEvent(event);
+        <ExploreEvents teamSports={teamSports} now={now} state={registrationBackground?.account === account ? registrationBackground.state : state} onChoose={event => {
+          if (event !== "sleep" && teamSports.has(event)) openRegistration(event);
+          else if (event === "sleep" ? sleepOptedIn : active.some(r => r.sport === event)) enterEvent(event);
           else openRegistration(event);
         }} />
         <CompeteResults state={state} />
@@ -242,12 +249,32 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
       </CompeteSheet>
       <Sheet open={register} hideTitle={Boolean(sport)} minimal={Boolean(sport)} title={registrationCrew ? "Crew Derby" : sport ? `${eventRegistration(state, sport, now).name} Registration` : "Choose an event"} body={sport ? "" : "Pick your next start line."} onClose={() => { if (!joinBusy) setRegister(false); }} scrollResetKey={sport ?? "choose"} onClosed={() => {
         setRegistrationBackground(null);
+        const teamView = pendingTeamView.current;
+        pendingTeamView.current = null;
+        if (teamView) {
+          setSpecialError("");
+          setSpecialView(teamView);
+          return;
+        }
         const event = pendingEntry.current;
         pendingEntry.current = null;
         if (event) enterEvent(event);
       }}>
         {sport ? <>
+          {teamOptions.length > 0 && !registrationCrew && <AppHeading level={3}>Individual</AppHeading>}
           <EventRegistration key={`${account}:${sport}`} state={state} event={sport} crew={Boolean(registrationCrew)} registered={sport === "sleep" ? sleepOptedIn : active.some(r => r.sport === sport)} busy={joinBusy} error={joinError || saveError || ""} onClaim={() => void claimEntry()} onView={() => { pendingEntry.current = sport; setRegister(false); }} />
+          {teamOptions.length > 0 && !registrationCrew && <section>
+            <AppHeading level={3}>Team</AppHeading>
+            <div className="focus-sport-options">
+              {teamOptions.map(edition => <button key={edition.id} disabled={joinBusy} type="button" className="focus-sport-option" onClick={() => {
+                pendingTeamView.current = { id: edition.id, mode: edition.entry ? "fullscreen" : "register" };
+                setRegister(false);
+              }}>
+                <AppText role="label">{edition.title}</AppText>
+                <AppText role="caption" secondary>{specialEventStatusBadge(edition, now)}</AppText>
+              </button>)}
+            </div>
+          </section>}
         </> : <div className="focus-sport-options" aria-label="Sport or category">
           {[...SPORTS.map(item => ({ id: item.id, name: item.name })), { id: "sleep" as const, name: "Sleep & recovery" }].filter(item => item.id === "sleep" ? !sleepOptedIn : !active.some(r => r.sport === item.id)).map(item => {
             const registered = item.id === "sleep" ? sleepOptedIn : active.some(r => r.sport === item.id);

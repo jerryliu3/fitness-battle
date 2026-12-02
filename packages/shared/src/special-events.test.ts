@@ -24,6 +24,7 @@ import {
   specialEventStatusHero,
   sortSpecialEvents,
   validateSpecialEventConfig,
+  weeklyTeamEntries,
   validateSpecialEventEditionInput,
   validateSpecialEventTemplateInput,
   type SpecialEventEdition,
@@ -83,6 +84,18 @@ describe("special events presentation", () => {
     entry: null,
     receipts: [],
   };
+
+  it("surfaces opted-in weekly team formats without exposing tournaments or closed signup", () => {
+    const team = { ...edition, seriesKey: "weekly-team-country" };
+    const tournament = {
+      ...team,
+      config: buildSpecialEventPreset("weekly_knockout_1v1", "running").config,
+    };
+    const registering = new Date("2026-11-19T16:00:00.000Z");
+    const live = new Date("2026-11-24T16:00:00.000Z");
+    expect(weeklyTeamEntries([edition, team, tournament], registering)).toEqual([team]);
+    expect(weeklyTeamEntries([team], live)).toEqual([]);
+  });
 
   it("derives registering, locked gap, active, and spectator phases cleanly", () => {
     const state = freshState();

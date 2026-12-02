@@ -64,7 +64,7 @@ function RegisteredEventCard({ state, sport, active, onEnter }: { state: Compete
   </article>;
 }
 
-export function ExploreEvents({ onChoose, state, now }: { onChoose(event: CompeteEvent): void; state: CompeteState; now: Date }) {
+export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(event: CompeteEvent): void; state: CompeteState; now: Date; teamSports: ReadonlySet<CompeteEvent> }) {
   return <section className="compete-home-section" aria-label="Event registration">
     <AppHeading>Event registration</AppHeading>
     {COMPETE_CATEGORIES.map(category => <div key={category.id} className="compete-category">
@@ -74,7 +74,7 @@ export function ExploreEvents({ onChoose, state, now }: { onChoose(event: Compet
           <EventArt event={event} />
           <CompeteIcon name={event} size={28} />
           <AppText role="label">{event[0].toUpperCase() + event.slice(1)}</AppText>
-          <AppText role="caption" secondary>{competeRegistrationAction(state, event, now)}</AppText>
+          <AppText role="caption" secondary>{teamSports.has(event) ? "View formats" : competeRegistrationAction(state, event, now)}</AppText>
         </button>)}
       </div>
     </div>)}
