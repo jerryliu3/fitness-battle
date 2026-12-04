@@ -115,4 +115,42 @@ describe("strava provider", () => {
     expect(calls.some((url) => url.includes("/oauth/token"))).toBe(true);
     expect(calls.some((url) => url.includes("/athlete/activities"))).toBe(true);
   });
+
+  it("extracts explicit distance bestEfforts from Strava streams", async () => {
+    const http = {
+      fetch: async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("/athlete/activities")) {
+          return new Response(
+            JSON.stringify([
+              { id: 88, name: "10K w/ fast 5K", sport_type: "Run", start_date: "2026-10-04T13:01:30Z", distance: 10000, moving_time: 2600 },
+            ]),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/activities/88/streams")) {
+          return new Response(
+            JSON.stringify({
+              latlng: { data: [[40, -74], [40.02, -74], [40.06, -74], [40.09, -74]] },
+              distance: { data: [0, 2000, 7000, 10000] },
+              time: { data: [0, 600, 1818, 2600] },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      },
+    };
+    const store = {
+      getConnection: async () => ({ userId: "u1", provider: "strava" as const, connectedAt: "2026-09-01T00:00:00Z", status: "connected" as const }),
+      setConnection: async () => {},
+      deleteConnection: async () => {},
+      getTokens: async () => ({ accessToken: "tok", refreshToken: "ref", expiresAt: Math.floor(Date.now() / 1000) + 3600 }),
+      setTokens: async () => {},
+      deleteTokens: async () => {},
+    };
+    const provider = createStravaProvider({ clientId: "id", clientSecret: "sec", redirectUri: "http://cb" }, { http, store });
+    const sync = await provider.syncActivities("u1", { since: "2026-10-01T00:00:00Z" });
+    expect(sync.activities[0]?.bestEfforts?.["5k"]).toBe(1218);
+  });
 });

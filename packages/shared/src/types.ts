@@ -100,6 +100,8 @@ export interface ActivitySample {
   /** High-resolution Google Encoded Polyline for 3D flyovers. */
   detailedPolyline?: string | null;
   routeReplay?: import("./route-replay").RouteReplaySample[] | null;
+  /** Explicit fastest elapsed splits (seconds) keyed by record distance id (e.g. "5k", "10k"). */
+  bestEfforts?: Record<string, number> | null;
   /** Total elevation gain in meters. */
   elevationGainM?: number | null;
   /** Bounding box [minLng, minLat, maxLng, maxLat]. */

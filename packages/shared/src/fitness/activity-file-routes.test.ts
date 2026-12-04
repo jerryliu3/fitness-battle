@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodePolyline } from "../routeGeoUtils";
-import { parseFit, parseGpx, parseTcx } from "./activity-files";
+import { extractBestEffortsFromSeries, parseFit, parseGpx, parseTcx, routeMetadata } from "./activity-files";
 
 describe("GPS geometry in imported files", () => {
   it("retains GPX geometry, endpoints, elevation gain and bounds, skipping invalid points", () => {
@@ -66,4 +66,29 @@ it("retains FIT record speed, heart rate and fractional running cadence", () => 
   const [sample] = parseFit(bytes, "garmin");
   expect(sample.routeReplay?.[0]).toMatchObject({ progress: 0, elapsedSec: 0, speedMps: 3.1, heartRate: 130, cadence: 171, cadenceUnit: "spm" });
   expect(sample.routeReplay?.[1]).toMatchObject({ progress: 1, elapsedSec: 10, speedMps: 3.2, cadence: 172 });
+});
+
+it("extracts fastest interpolated sub-segment bestEfforts and normalizes GPS distance", () => {
+  const efforts = extractBestEffortsFromSeries(
+    [0, 2000, 7000, 10000],
+    [0, 600, 1818, 2600],
+    "running",
+  );
+  expect(efforts).toMatchObject({ "1k": 244, "5k": 1218, "10k": 2600 });
+
+  // GPS track reads 5150m vs official 5000m (within tolerance): scale to 5000m so 5K split isn't inflated fast.
+  const normalized = extractBestEffortsFromSeries(
+    [0, 5150],
+    [0, 1500],
+    "running",
+    5000,
+  );
+  expect(normalized).toMatchObject({ "5k": 1500 });
+
+  // routeMetadata computes bestEfforts from timed GPS points.
+  const meta = routeMetadata([
+    { lat: 40, lon: -74, time: "2026-10-04T13:00:00Z" },
+    { lat: 40.045, lon: -74, time: "2026-10-04T13:20:18Z" },
+  ], "running", 5000);
+  expect(meta.bestEfforts?.["5k"]).toBe(1218);
 });

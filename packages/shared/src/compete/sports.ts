@@ -153,6 +153,7 @@ export interface Activity {
   summaryPolyline?: string | null;
   detailedPolyline?: string | null;
   routeReplay?: import("../route-replay").RouteReplaySample[] | null;
+  bestEfforts?: Record<string, number> | null;
   elevationGainM?: number | null;
   routeBounds?: [number, number, number, number] | null;
   id: string;

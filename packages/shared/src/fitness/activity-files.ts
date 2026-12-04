@@ -1,3 +1,4 @@
+import { RECORD_DISTANCES } from "../compete/progress";
 import { normalizeRouteReplay } from "../route-replay";
 import type { ActivitySample, CategorySlug, FitnessProviderId } from "../types";
 import { calculateRouteBounds, encodePolyline, simplifyCoordinates, type LngLat } from "../routeGeoUtils";
@@ -34,7 +35,103 @@ interface TrackPoint {
   cadenceUnit?: "spm" | "rpm";
 }
 
-export function routeMetadata(points: TrackPoint[], sport: CategorySlug): Partial<ActivitySample> {
+/**
+ * Exact sliding-window fastest elapsed split for each benchmark distance from
+ * cumulative distance (m) and elapsed time (s) series.
+ */
+export function extractBestEffortsFromSeries(
+  distancesM: readonly number[],
+  elapsedSec: readonly number[],
+  sport: CategorySlug,
+  officialDistanceM?: number | null,
+): Record<string, number> | undefined {
+  if (sport !== "running" && sport !== "cycling") return undefined;
+  if (distancesM.length !== elapsedSec.length || distancesM.length < 2) return undefined;
+
+  const dists: number[] = [];
+  const times: number[] = [];
+  let baseD: number | null = null;
+  let baseT: number | null = null;
+  for (let i = 0; i < distancesM.length; i++) {
+    const rawD = distancesM[i]!;
+    const rawT = elapsedSec[i]!;
+    if (!Number.isFinite(rawD) || !Number.isFinite(rawT)) continue;
+    if (baseD == null || baseT == null) {
+      baseD = rawD;
+      baseT = rawT;
+      dists.push(0);
+      times.push(0);
+      continue;
+    }
+    const d = rawD - baseD;
+    const t = rawT - baseT;
+    if (d < dists[dists.length - 1]! || t < times[times.length - 1]!) continue;
+    dists.push(d);
+    times.push(t);
+  }
+  if (dists.length < 2) return undefined;
+
+  const rawTotal = dists[dists.length - 1]!;
+  if (!(rawTotal > 0)) return undefined;
+  let scale = 1;
+  if (officialDistanceM != null && Number.isFinite(officialDistanceM) && officialDistanceM > 0) {
+    const ratio = rawTotal / officialDistanceM;
+    if (ratio < 0.85 || ratio > 1.25) return undefined;
+    scale = officialDistanceM / rawTotal;
+  }
+  const scaled = scale === 1 ? dists : dists.map((d) => d * scale);
+  const totalDist = scaled[scaled.length - 1]!;
+  const maxSpeedMps = sport === "running" ? 8.5 : 35;
+
+  const out: Record<string, number> = {};
+  for (const spec of RECORD_DISTANCES[sport]) {
+    if (totalDist < spec.meters) continue;
+    let best = Infinity;
+
+    // Forward pass: pin start at vertex i, interpolate end at dist[i] + target.
+    let j = 0;
+    for (let i = 0; i < scaled.length; i++) {
+      const targetEnd = scaled[i]! + spec.meters;
+      if (targetEnd > totalDist) break;
+      while (j < scaled.length - 1 && scaled[j]! < targetEnd) j++;
+      if (scaled[j]! < targetEnd) break;
+      let tEnd = times[j]!;
+      if (j > 0 && scaled[j]! > scaled[j - 1]!) {
+        const frac = (targetEnd - scaled[j - 1]!) / (scaled[j]! - scaled[j - 1]!);
+        tEnd = times[j - 1]! + frac * (times[j]! - times[j - 1]!);
+      }
+      const dt = tEnd - times[i]!;
+      if (dt > 0 && dt < best) best = dt;
+    }
+
+    // Backward pass: pin end at vertex j, interpolate start at dist[j] - target.
+    let i = 0;
+    for (let k = 0; k < scaled.length; k++) {
+      if (scaled[k]! < spec.meters) continue;
+      const targetStart = scaled[k]! - spec.meters;
+      while (i < k - 1 && scaled[i + 1]! <= targetStart) i++;
+      let tStart = times[i]!;
+      if (i < k && scaled[i + 1]! > scaled[i]!) {
+        const frac = (targetStart - scaled[i]!) / (scaled[i + 1]! - scaled[i]!);
+        tStart = times[i]! + frac * (times[i + 1]! - times[i]!);
+      }
+      const dt = times[k]! - tStart;
+      if (dt > 0 && dt < best) best = dt;
+    }
+
+    const minRealisticSec = spec.meters / maxSpeedMps;
+    if (Number.isFinite(best) && best >= minRealisticSec) {
+      out[spec.id] = Math.round(best);
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+export function routeMetadata(
+  points: TrackPoint[],
+  sport: CategorySlug,
+  officialDistanceM?: number | null,
+): Partial<ActivitySample> {
   const valid = points.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180);
   if (valid.length < 2) return {};
   const coordinates: LngLat[] = valid.map(p => [p.lon, p.lat]);
@@ -51,17 +148,27 @@ export function routeMetadata(points: TrackPoint[], sport: CategorySlug): Partia
   for (let i = 1; i < valid.length; i++) distances.push(distances[i-1] + haversine(valid[i-1].lat, valid[i-1].lon, valid[i].lat, valid[i].lon));
   const total = distances.at(-1)!;
   const start = valid.find(p => p.time && Number.isFinite(Date.parse(p.time)))?.time;
+  const timedDistances: number[] = [];
+  const timedElapsed: number[] = [];
   const replay = start && total > 0 ? normalizeRouteReplay(valid.flatMap((p, i) => {
     const elapsedSec = p.time ? (Date.parse(p.time) - Date.parse(start)) / 1000 : NaN;
     if (!Number.isFinite(elapsedSec) || elapsedSec < 0) return [];
+    if (!timedElapsed.length || elapsedSec >= timedElapsed[timedElapsed.length - 1]!) {
+      timedDistances.push(distances[i]!);
+      timedElapsed.push(elapsedSec);
+    }
     const dt = i > 0 && valid[i-1].time ? (Date.parse(p.time!) - Date.parse(valid[i-1].time!)) / 1000 : 0;
     const derivedSpeed = dt > 0 && dt <= 30 ? (distances[i] - distances[i-1]) / dt : undefined;
     return [{ progress: distances[i] / total, elapsedSec, speedMps: p.speedMps ?? derivedSpeed, heartRate: p.heartRate,
       cadence: p.cadence, cadenceUnit: p.cadenceUnit }];
   })) : [];
+  const bestEfforts = timedDistances.length >= 2
+    ? extractBestEffortsFromSeries(timedDistances, timedElapsed, sport, officialDistanceM)
+    : undefined;
   return {
     detailedPolyline: encodePolyline(coordinates),
     routeReplay: replay.length ? replay : undefined,
+    bestEfforts,
     summaryPolyline: encodePolyline(simplifyCoordinates(coordinates, { tolerance: 0.00003, highQuality: true })),
     routeBounds: calculateRouteBounds(coordinates),
     elevationGainM: hasElevation ? Math.round(elevationGainM) : null,

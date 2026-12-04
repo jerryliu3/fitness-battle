@@ -90,7 +90,7 @@ export function mapGarminActivity(raw: GarminSummary): ActivitySample | null {
     if (typeof lat !== "number" || typeof lon !== "number" || (lat === 0 && lon === 0)) return [];
     return [{ lat, lon, time: sample.startTimeInSeconds == null || !Number.isFinite(sample.startTimeInSeconds) || Math.abs(sample.startTimeInSeconds * 1000) > 8.64e15 ? undefined : new Date(sample.startTimeInSeconds * 1000).toISOString(),
       elevation: sample.elevationInMeters, heartRate: sample.heartRate, speedMps: sample.speedMetersPerSecond, cadence: sport === "cycling" ? sample.bikeCadenceInRPM : sample.stepsPerMinute, cadenceUnit: sport === "cycling" ? "rpm" as const : "spm" as const }];
-  }), sport) : {};
+  }), sport, distance > 0 ? distance : undefined) : {};
   const lat = raw.startingLatitudeInDegree, lon = raw.startingLongitudeInDegree;
   const hasStart = typeof lat === "number" && typeof lon === "number" && Number.isFinite(lat) && Number.isFinite(lon)
     && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat !== 0 || lon !== 0);

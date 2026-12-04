@@ -25,6 +25,7 @@ export {
   type GarminEnv,
 } from "./garmin-provider";
 export {
+  extractBestEffortsFromSeries,
   routeMetadata,
   parseActivityFile,
   parseFit,
