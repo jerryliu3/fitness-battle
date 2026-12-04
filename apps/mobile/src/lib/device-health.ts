@@ -315,7 +315,7 @@ export async function syncAppleHealth(
   const routeReader=(kit as unknown as Record<string,unknown>).getWorkoutRouteSamples;
   if(typeof routeReader==="function")for(const activity of activities){
     const locations=await new Promise<{latitude:number;longitude:number;timestamp?:string;altitude?:number;speed?:number}[]>(resolve=>routeReader.call(kit,{id:activity.externalId},(error:unknown,result:{data?:{locations?:{latitude:number;longitude:number;timestamp?:string;altitude?:number;speed?:number}[]}})=>resolve(error?[]:result?.data?.locations??[])));
-    Object.assign(activity,routeMetadata(locations.map(p=>({lat:p.latitude,lon:p.longitude,time:p.timestamp,elevation:p.altitude,speedMps:p.speed})),activity.categorySlug));
+    Object.assign(activity,routeMetadata(locations.map(p=>({lat:p.latitude,lon:p.longitude,time:p.timestamp,elevation:p.altitude,speedMps:p.speed})),activity.categorySlug,activity.metricValue>0?activity.metricValue:undefined));
   }
   const healthExtra = startDate === endDate ? undefined : await appleHealthExtra(kit as unknown as Record<string,unknown>,startDate,endDate);
   return postIngest("apple_health", activities, deps,healthExtra);
@@ -526,7 +526,7 @@ export async function syncHealthConnect(
         },
         sport,
       );
-      if(sample)Object.assign(sample,routeMetadata((record.exerciseRoute?.route??[]).map(p=>({lat:p.latitude,lon:p.longitude,time:p.time,elevation:p.altitude?.inMeters})),sample.categorySlug));
+      if(sample)Object.assign(sample,routeMetadata((record.exerciseRoute?.route??[]).map(p=>({lat:p.latitude,lon:p.longitude,time:p.time,elevation:p.altitude?.inMeters})),sample.categorySlug,sample.metricValue>0?sample.metricValue:undefined));
       return sample;
     })
     .filter((item): item is ActivitySample => item != null));

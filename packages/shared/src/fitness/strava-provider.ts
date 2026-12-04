@@ -1,4 +1,4 @@
-import { routeMetadata } from "./activity-files";
+import { extractBestEffortsFromSeries, routeMetadata } from "./activity-files";
 import { journalSampleFromUnmapped } from "./journal-sample";
 import type { ActivitySample, CategorySlug, FitnessConnection } from "../types";
 import { mockFitnessProvider } from "./mock-provider";
@@ -301,26 +301,41 @@ export function createStravaProvider(
   options: { store?: StravaStore; http?: StravaHttp } = {},
 ): FitnessProvider & {
   completeOAuth(userId: string, code: string): Promise<FitnessAuthResult>;
-  routeForActivity(userId:string,id:string,sport:CategorySlug):Promise<Partial<ActivitySample>>;
+  routeForActivity(userId:string,id:string,sport:CategorySlug,officialDistanceM?:number):Promise<Partial<ActivitySample>>;
 } {
   const store = options.store ?? memoryStore();
   const http = options.http ?? { fetch };
 
   return {
-    async routeForActivity(userId,id,sport) {
+    async routeForActivity(userId,id,sport,officialDistanceM) {
       if (!/^\d+$/.test(id)) throw new Error("invalid_strava_activity");
       const tokens=await ensureAccessToken(env,userId,store,http);
-      const response=await http.fetch(`https://www.strava.com/api/v3/activities/${id}/streams?keys=latlng,time,altitude,velocity_smooth,heartrate,cadence&key_by_type=true`,{headers:{Authorization:`Bearer ${tokens.accessToken}`}});
+      const response=await http.fetch(`https://www.strava.com/api/v3/activities/${id}/streams?keys=latlng,time,distance,altitude,velocity_smooth,heartrate,cadence&key_by_type=true`,{headers:{Authorization:`Bearer ${tokens.accessToken}`}});
       if (!response.ok) throw new Error(`strava_streams_failed:${response.status}`);
       const streams=await response.json() as Record<string,{data?:unknown[]}>;
       const positions=streams.latlng?.data??[];
-      if (positions.length>100000) throw new Error("strava_streams_too_large");
+      const distData=streams.distance?.data??[];
+      const timeData=streams.time?.data??[];
+      if (positions.length>100000 || distData.length>100000) throw new Error("strava_streams_too_large");
       const number=(key:string,i:number)=>typeof streams[key]?.data?.[i]==="number" ? streams[key].data![i] as number : undefined;
-      return routeMetadata(positions.flatMap((position,i)=>{
+      const meta = routeMetadata(positions.flatMap((position,i)=>{
         if (!Array.isArray(position)||position.length!==2||!position.every(n=>typeof n==="number"&&Number.isFinite(n))) return [];
         const seconds=number("time",i);
         return [{lat:position[0],lon:position[1],time:seconds==null?undefined:new Date(seconds*1000).toISOString(),elevation:number("altitude",i),speedMps:number("velocity_smooth",i),heartRate:number("heartrate",i),cadence:number("cadence",i),cadenceUnit:sport==="cycling"?"rpm" as const:"spm" as const}];
-      }),sport);
+      }),sport,officialDistanceM);
+      if (distData.length>=2 && distData.length===timeData.length) {
+        const distancesM: number[] = [];
+        const elapsedSec: number[] = [];
+        for (let i=0;i<distData.length;i++) {
+          const d=distData[i], t=timeData[i];
+          if (typeof d==="number" && Number.isFinite(d) && typeof t==="number" && Number.isFinite(t)) {
+            distancesM.push(d); elapsedSec.push(t);
+          }
+        }
+        const streamEfforts = extractBestEffortsFromSeries(distancesM, elapsedSec, sport, officialDistanceM);
+        if (streamEfforts) meta.bestEfforts = streamEfforts;
+      }
+      return meta;
     },
     id: "strava",
     displayName: "Strava",
@@ -441,6 +456,20 @@ export function createStravaProvider(
         activities = activities.filter(
           (item) => item.categorySlug === options.categorySlug,
         );
+      }
+      // Enrich incremental syncs with streams for explicit distance best efforts & replay.
+      // Bulk history reviews skip per-activity stream calls to stay within Strava rate limits.
+      if (options?.advanceCursor !== false && activities.length <= 15) {
+        for (const activity of activities) {
+          const minMeters = activity.categorySlug === "running" ? 1000 : activity.categorySlug === "cycling" ? 10000 : Infinity;
+          if (activity.journalOnly || activity.metricValue < minMeters) continue;
+          try {
+            const route = await this.routeForActivity(userId, activity.externalId, activity.categorySlug, activity.metricValue);
+            Object.assign(activity, Object.fromEntries(Object.entries(route).filter(([, v]) => v !== undefined)));
+          } catch {
+            // Streams are optional (e.g., indoor/manual sessions); keep summary activity.
+          }
+        }
       }
       const syncedAt = new Date().toISOString();
       const lastActivityAt = newestStartedAt(activities) ?? connection.lastActivityAt;

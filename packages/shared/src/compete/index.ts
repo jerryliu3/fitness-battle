@@ -287,7 +287,7 @@ export { roundReveal, roundEnrollment } from "./round-reveal";
 
 export { type EffortMilestone } from "./milestones";
 
-export { RECORD_DISTANCES, recordAttemptsForActivity, personalRecordHistory, weeklyTraining, recordStepPath, type RecordAttempt, type TrainingWeek } from "./progress";
+export { RECORD_DISTANCES, RECORD_SCALE_MAX_RATIO, normalizeBestEfforts, recordAttemptsForActivity, personalRecordHistory, weeklyTraining, recordStepPath, type RecordAttempt, type TrainingWeek } from "./progress";
 export {
   crewRelay,
   crewMemberRelayColor,

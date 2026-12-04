@@ -33,6 +33,7 @@ export function activityFromSample(
     summaryPolyline: sample.summaryPolyline,
     detailedPolyline: sample.detailedPolyline,
     routeReplay: sample.routeReplay,
+    bestEfforts: sample.bestEfforts ?? null,
     elevationGainM: sample.elevationGainM,
     routeBounds: sample.routeBounds,
     sport: sample.categorySlug,

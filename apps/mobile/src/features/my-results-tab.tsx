@@ -3,8 +3,8 @@ import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import {
   RACE_DISTANCES,
-  RACE_METERS,
   formatEditionDisplay,
+  personalRecordHistory,
   raceClock,
   type SavedRaceResult,
 } from "@fitness-battle/shared";
@@ -65,28 +65,28 @@ export function MyResultsTab({
 
   // Personalized best running efforts across benchmark distances for signed-in users
   const personalBests = useMemo(() => {
-    if (!competeState?.activities?.length) return [];
+    if (!competeState) return [];
+    const bestByDistance = new Map(
+      personalRecordHistory(competeState)
+        .filter(r => r.sport === "running")
+        .map(r => [r.distanceId, r]),
+    );
     const out: Array<{ slug: string; label: string; timeMs: number; dateLabel: string }> = [];
     for (const d of RACE_DISTANCES) {
-      const meters = RACE_METERS[d.stored];
-      if (!meters) continue;
-      let best: { timeMs: number; dateLabel: string } | null = null;
-      for (const a of competeState.activities) {
-        if (a.sport !== "running" || a.distanceM < meters || a.movingSec <= 0) continue;
-        const estMs = Math.round(a.movingSec * (meters / a.distanceM) * 1000);
-        if (!best || estMs < best.timeMs) {
-          best = {
-            timeMs: estMs,
-            dateLabel: a.startedAt
-              ? new Date(a.startedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
-              : "Tracked effort",
-          };
-        }
-      }
-      if (best) out.push({ slug: d.slug, label: d.label, timeMs: best.timeMs, dateLabel: best.dateLabel });
+      const recordId = d.stored === "half_marathon" ? "half" : d.stored;
+      const best = bestByDistance.get(recordId);
+      if (!best) continue;
+      out.push({
+        slug: d.slug,
+        label: d.label,
+        timeMs: Math.round(best.seconds * 1000),
+        dateLabel: best.startedAt
+          ? new Date(best.startedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+          : "Tracked effort",
+      });
     }
     return out;
-  }, [competeState?.activities]);
+  }, [competeState]);
 
   return (
     <ScrollView contentContainerStyle={s.content}>

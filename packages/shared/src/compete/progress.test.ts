@@ -59,6 +59,25 @@ describe("progress history", () => {
       ),
     ).toHaveLength(0);
   });
+  it("uses explicit bestEfforts splits and tight-band scaling, without inventing splits on longer sessions", () => {
+    const slightlyLong = run("near5k", "2026-10-04T13:01:30Z", 1244, 5106.6);
+    expect(recordAttemptsForActivity(slightlyLong, now)).toEqual([
+      expect.objectContaining({ distanceId: "5k", seconds: 1218 }),
+    ]);
+
+    const withSplit = {
+      ...run("long-with-split", "2026-10-05T12:00:00Z", 3600, 15000),
+      bestEfforts: { "1k": 210, "5k": 1190, "10k": 2480 },
+    };
+    expect(recordAttemptsForActivity(withSplit, now).map((r) => [r.distanceId, r.seconds])).toEqual([
+      ["1k", 210],
+      ["5k", 1190],
+      ["10k", 2480],
+    ]);
+
+    expect(recordAttemptsForActivity(run("too-long-no-split", "2026-10-06T12:00:00Z", 1500, 5300), now)).toEqual([]);
+  });
+
   it("supports all requested cycling distances, excludes samples and future sessions", () => {
     for (const d of [50000, 100000, 150000, 180000])
       expect(

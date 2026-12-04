@@ -3,6 +3,7 @@ import {
   activityFromSample,
   filterActivitiesForSyncNotification,
   mergeActivities,
+  normalizeBestEfforts,
   normalizeRouteReplay,
   type Activity,
 } from "@fitness-battle/shared";
@@ -308,6 +309,7 @@ export async function persistSyncedActivities(
         summary_polyline: activity.summaryPolyline ?? null,
         detailed_polyline: activity.detailedPolyline ?? null,
         route_replay: activity.routeReplay == null ? null : normalizeRouteReplay(activity.routeReplay),
+        best_efforts: activity.bestEfforts == null ? null : (normalizeBestEfforts(activity.bestEfforts, sport) ?? null),
         route_bounds: activity.routeBounds ?? null,
         elevation_gain_m: activity.elevationGainM ?? null,
         sport,

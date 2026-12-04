@@ -18,6 +18,30 @@ export const RECORD_DISTANCES = {
     { id: "180k", label: "180K", meters: 180000 },
   ],
 } as const;
+export const RECORD_SCALE_MAX_RATIO = 1.05;
+
+export function normalizeBestEfforts(
+  value: unknown,
+  sport?: SportId,
+): Record<string, number> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const allowed =
+    sport === "running" || sport === "cycling"
+      ? new Set<string>(RECORD_DISTANCES[sport].map((d) => d.id))
+      : new Set<string>([
+          ...RECORD_DISTANCES.running.map((d) => d.id),
+          ...RECORD_DISTANCES.cycling.map((d) => d.id),
+        ]);
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    const n = Number(v);
+    if (allowed.has(k) && Number.isFinite(n) && n > 0) {
+      out[k] = Math.round(n * 10) / 10;
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 export interface RecordAttempt {
   activityId: string;
   sport: "running" | "cycling";
@@ -27,7 +51,10 @@ export interface RecordAttempt {
   source: string;
   verified: boolean;
 }
-/** Whole-session times only. A longer workout's average pace is never a best split. */
+/**
+ * Prefer explicit telemetry/provider best-effort splits when available; otherwise
+ * fall back to average-pace scaling only within a tight [+0%, +5%] band above target distance.
+ */
 export function recordAttemptsForActivity(
   a: Activity,
   now = new Date(),
@@ -41,21 +68,30 @@ export function recordAttemptsForActivity(
     a.movingSec <= 0
   )
     return [];
-  return RECORD_DISTANCES[a.sport].flatMap((d) =>
-    a.distanceM >= d.meters && a.distanceM <= d.meters * 1.02
-      ? [
-          {
-            activityId: a.id,
-            sport: a.sport as "running" | "cycling",
-            distanceId: d.id,
-            startedAt: a.startedAt,
-            seconds: a.movingSec,
-            source: provenanceOf(a) === "recorded" ? a.source : provenanceOf(a),
-            verified: isVerifiedActivity(a),
-          },
-        ]
-      : [],
-  );
+  const bestEfforts = normalizeBestEfforts(a.bestEfforts, a.sport);
+  const source = provenanceOf(a) === "recorded" ? a.source : provenanceOf(a);
+  const verified = isVerifiedActivity(a);
+  return RECORD_DISTANCES[a.sport].flatMap((d) => {
+    const splitSec = bestEfforts?.[d.id];
+    const seconds =
+      splitSec != null && a.distanceM >= d.meters * 0.99
+        ? splitSec
+        : a.distanceM >= d.meters && a.distanceM <= d.meters * RECORD_SCALE_MAX_RATIO
+          ? Math.round(a.movingSec * (d.meters / a.distanceM))
+          : null;
+    if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return [];
+    return [
+      {
+        activityId: a.id,
+        sport: a.sport as "running" | "cycling",
+        distanceId: d.id,
+        startedAt: a.startedAt,
+        seconds,
+        source,
+        verified,
+      },
+    ];
+  });
 }
 export function personalRecordHistory(
   state: CompeteState,

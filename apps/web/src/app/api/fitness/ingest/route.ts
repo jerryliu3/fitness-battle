@@ -1,4 +1,4 @@
-import { dayKey, decodePolyline, normalizeRouteReplay } from "@fitness-battle/shared";
+import { dayKey, decodePolyline, normalizeBestEfforts, normalizeRouteReplay } from "@fitness-battle/shared";
 import { persistDailyHealth } from "@/lib/daily-health-store";
 import { markRecoveryCheckedIn } from "@/lib/daily-digest-push";
 import { persistSleepNight } from "@/lib/garmin-record-store";
@@ -35,6 +35,7 @@ function activityFromBody(
   const safeLine=(value:unknown)=>{if(typeof value!=="string"||value.length>500000)return null;try{const points=decodePolyline(value);return points.length>=2&&points.every(([lon,lat])=>Number.isFinite(lon)&&Number.isFinite(lat)&&Math.abs(lon)<=180&&Math.abs(lat)<=90)?value:null;}catch{return null;}};
   return {
     summaryPolyline:safeLine(raw.summaryPolyline),detailedPolyline:safeLine(raw.detailedPolyline),routeReplay:normalizeRouteReplay(raw.routeReplay),
+    bestEfforts:normalizeBestEfforts(raw.bestEfforts,raw.categorySlug)??null,
     id: `${provider}-${raw.externalId}`,
     provider,
     externalId: String(raw.externalId).slice(0, 200),
