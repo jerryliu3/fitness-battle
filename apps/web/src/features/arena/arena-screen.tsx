@@ -118,6 +118,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   const active = state.ratings.filter((r) => r.optedIn);
   const sleepRating = state.healthRatings.find((item) => item.metric === "sleep");
   const sleepOptedIn = Boolean(sleepRating?.optedIn);
+  const individualRegistered = sport === "sleep" ? sleepOptedIn : state?.ratings.some(rating => rating.sport === sport && rating.optedIn) ?? false;
 
   const requested = selection?.account === account ? selection.sport : null;
   const selectedSport = requested && (requested === "sleep" ? sleepOptedIn : active.some(r=>r.sport===requested))
@@ -267,9 +268,12 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
         {showFormatChoice && sport ? <div className="focus-sport-options">
           <AppHeading level={2}>{eventRegistration(state, sport, now).name}</AppHeading>
           <AppText secondary>Enter either format or both.</AppText>
-          <button type="button" className="focus-sport-option" onClick={() => setIndividualDetails(true)}>
+          <button type="button" className="focus-sport-option" onClick={() => {
+            if (individualRegistered) { pendingEntry.current = sport; setRegister(false); }
+            else setIndividualDetails(true);
+          }}>
             <AppText role="label">Individual</AppText>
-            <AppText role="caption" secondary>{active.some(rating => rating.sport === sport) ? "View Individual entry" : "Compete on your own"}</AppText>
+            <AppText role="caption" secondary>{individualRegistered ? "View race" : "Compete on your own"}</AppText>
           </button>
           <AppHeading level={3}>Team</AppHeading>
           {teamOptions.map(edition => <button key={edition.id} type="button" className="focus-sport-option" onClick={() => {
@@ -277,9 +281,9 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
             setRegister(false);
           }}>
             <AppText role="label">{edition.title}</AppText>
-            <AppText role="caption" secondary>{specialEventStatusBadge(edition, now)}</AppText>
+            <AppText role="caption" secondary>{edition.entry?.status === "registered" || edition.entry?.status === "active" ? "View race" : specialEventStatusBadge(edition, now)}</AppText>
           </button>)}
-        </div> : sport ? <EventRegistration key={`${account}:${sport}`} state={state} event={sport} crew={Boolean(registrationCrew)} registered={sport === "sleep" ? sleepOptedIn : active.some(r => r.sport === sport)} busy={joinBusy} error={joinError || saveError || ""} onBack={hasFormatChoice ? () => setIndividualDetails(false) : undefined} onClaim={() => void claimEntry()} onView={() => { pendingEntry.current = sport; setRegister(false); }} /> : <div className="focus-sport-options" aria-label="Sport or category">
+        </div> : sport ? <EventRegistration key={`${account}:${sport}`} state={state} event={sport} crew={Boolean(registrationCrew)} registered={individualRegistered} busy={joinBusy} error={joinError || saveError || ""} onBack={hasFormatChoice ? () => setIndividualDetails(false) : undefined} onClaim={() => void claimEntry()} onView={() => { pendingEntry.current = sport; setRegister(false); }} /> : <div className="focus-sport-options" aria-label="Sport or category">
           {[...SPORTS.map(item => ({ id: item.id, name: item.name })), { id: "sleep" as const, name: "Sleep & recovery" }].filter(item => item.id === "sleep" ? !sleepOptedIn : !active.some(r => r.sport === item.id)).map(item => {
             const registered = item.id === "sleep" ? sleepOptedIn : active.some(r => r.sport === item.id);
             return <button key={item.id} type="button" disabled={registered} className="focus-sport-option" onClick={() => setSport(item.id)}><AppText role="label">{item.name}</AppText><AppText role="caption" secondary>{registered ? "Already registered" : "View event details →"}</AppText></button>;
