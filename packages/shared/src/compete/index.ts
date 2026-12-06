@@ -287,7 +287,42 @@ export { roundReveal, roundEnrollment } from "./round-reveal";
 
 export { type EffortMilestone } from "./milestones";
 
-export { RECORD_DISTANCES, RECORD_SCALE_MAX_RATIO, normalizeBestEfforts, recordAttemptsForActivity, personalRecordHistory, weeklyTraining, recordStepPath, type RecordAttempt, type TrainingWeek } from "./progress";
+export {
+  RECORD_DISTANCES,
+  LONGEST_DISTANCE_ID,
+  LONGEST_DURATION_ID,
+  RECORD_SCALE_MAX_RATIO,
+  recordKind,
+  isIncreasingRecord,
+  recordSpecsForSport,
+  recordSpecFor,
+  recordChipLabel,
+  formatRecordValue,
+  recordAttemptValue,
+  normalizeBestEfforts,
+  recordAttemptsForActivity,
+  personalRecordHistory,
+  weeklyTraining,
+  recordStepPath,
+  type RecordAttempt,
+  type RecordKind,
+  type RecordSpec,
+  type TrainingWeek,
+} from "./progress";
+export {
+  DEFAULT_ALL_TIME_START_ISO,
+  historyScanChunks,
+  historyProgressViewModel,
+  historyImportResultCopy,
+  formatHighlightMetric,
+  highlightReviewBody,
+  splitScanCandidates,
+  extractHistoryHighlights,
+  type HistoryImportProgress,
+  type HistoryScanChunk,
+  type HistoryHighlightSummary,
+  type ExtractedHistoryHighlights,
+} from "./highlights";
 export {
   crewRelay,
   crewMemberRelayColor,

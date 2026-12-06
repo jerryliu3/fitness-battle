@@ -27,6 +27,7 @@ export function countsOnTrack(
   track: "open" | "verified",
 ): boolean {
   if (isSampleActivity(activity)) return false;
+  if (activity.historyHighlight) return false;
   if (dispositionOf(activity) !== "counted") return false;
   if (isJournalActivity(activity)) return false;
   if (track === "verified") return isVerifiedActivity(activity);

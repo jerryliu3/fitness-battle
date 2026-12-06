@@ -20,8 +20,9 @@ import {
   formatDistanceM,
   distanceUnitLabel,
   personalRecordHistory,
-  formatClockTime,
-  RECORD_DISTANCES,
+  formatRecordValue,
+  recordAttemptValue,
+  recordSpecFor,
   RANK_BANDS,
   type ProviderId,
   webProductPath,
@@ -919,7 +920,7 @@ const styles=useThemedStyles(stylesThemes);
               >
                 <AppText role="label">A new best</AppText>
                 <AppText role="caption" secondary>
-                  {formatClockTime(topRecords[0].seconds)} · Fastest {RECORD_DISTANCES[topRecords[0].sport]?.find((d) => d.id === topRecords[0].distanceId)?.label ?? topRecords[0].distanceId}
+                  {formatRecordValue(recordAttemptValue(topRecords[0]), topRecords[0].distanceId, state.units)} · {recordSpecFor(topRecords[0].sport, topRecords[0].distanceId)?.label ?? topRecords[0].distanceId}
                 </AppText>
               </Pressable>
             ) : null}

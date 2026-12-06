@@ -166,7 +166,7 @@ export default function Onboarding() {
             <FocusSegments label="Units" options={[{ value: "us", label: "Imperial" }, { value: "metric", label: "Metric" }]} value={units} onChange={setUnits} />
           </>}
           {step === 1 && <>
-            <AppText secondary>Sync your tracker to bring up to 90 days of workouts. You can also connect later.</AppText>
+            <AppText secondary>Sync your tracker to bring up to 90 days of workouts and your all-time personal records. You can also connect later.</AppText>
             <TrackerConnections preview={preview} />
             {preview && __DEV__ && <HistoryImportPreview />}
           </>}

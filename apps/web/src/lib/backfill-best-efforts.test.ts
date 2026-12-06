@@ -161,7 +161,7 @@ describe("backfillActivityBestEfforts", () => {
     expect(updates).toEqual([
       {
         id: "act-garmin",
-        patch: { best_efforts: { "1k": 240, "5k": 1200, "10k": 2600 } },
+        patch: { best_efforts: { "1k": 240, "1mi": 386, "5k": 1200, "10k": 2600 } },
       },
       {
         id: "act-strava",

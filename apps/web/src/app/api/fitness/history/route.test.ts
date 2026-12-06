@@ -1,15 +1,35 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const mock = vi.hoisted(() => ({ user: vi.fn(), begin: vi.fn(), finish: vi.fn(), status: vi.fn(), window: vi.fn() }));
+const mock = vi.hoisted(() => ({
+  user: vi.fn(),
+  begin: vi.fn(),
+  beginHighlights: vi.fn(),
+  finish: vi.fn(),
+  status: vi.fn(),
+  window: vi.fn(),
+  persistHighlights: vi.fn(),
+}));
 vi.mock("@/lib/auth/request-user", () => ({ resolveRequestUserId: mock.user }));
-vi.mock("@/lib/fitness-history", () => ({ beginFitnessHistory: mock.begin, finishFitnessHistory: mock.finish, fitnessHistoryStatus: mock.status, fitnessSyncWindow: mock.window }));
-import { GET, POST, DELETE } from "./route";
+vi.mock("@/lib/fitness-history", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/fitness-history")>();
+  return {
+    ...actual,
+    beginFitnessHistory: mock.begin,
+    beginFitnessHighlights: mock.beginHighlights,
+    finishFitnessHistory: mock.finish,
+    fitnessHistoryStatus: mock.status,
+    fitnessSyncWindow: mock.window,
+  };
+});
+vi.mock("@/lib/fitness-store", () => ({ persistHighlightActivities: mock.persistHighlights }));
+import { GET, PATCH, POST, DELETE } from "./route";
 
 function request(body: unknown, method = "POST") {
   return new Request("http://localhost/api/fitness/history", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 beforeEach(() => {
-  vi.resetAllMocks(); mock.user.mockResolvedValue("owner");
+  vi.resetAllMocks();
+  mock.user.mockResolvedValue("owner");
   mock.status.mockResolvedValue({ completed: false, provider: null, days: null });
 });
 it("requires authentication for reading and starting history imports", async () => {
@@ -27,6 +47,42 @@ it("claims the authenticated account's selected range without completing it", as
   expect((await POST(request({ userId: "other", provider: "apple_health", days: 30 }))).status).toBe(200);
   expect(mock.begin).toHaveBeenCalledWith("owner", "apple_health", 30);
   expect(mock.finish).not.toHaveBeenCalled();
+});
+it("supports lookback and repeatable highlights mode", async () => {
+  mock.begin.mockResolvedValue({ lease: "ticket-1", since: "2026-10-18", until: "2026-11-17", mode: "initial", lookback: "5y" });
+  expect((await POST(request({ provider: "strava", days: 90, lookback: "5y" }))).status).toBe(200);
+  expect(mock.begin).toHaveBeenCalledWith("owner", "strava", 90, "5y");
+
+  mock.beginHighlights.mockResolvedValue({ lease: "hl-ticket", since: "2025-12-05", until: "2026-12-05", mode: "highlights", lookback: "1y" });
+  expect((await POST(request({ provider: "apple_health", mode: "highlights", lookback: "1y" }))).status).toBe(200);
+  expect(mock.beginHighlights).toHaveBeenCalledWith("owner", "apple_health", "1y");
+
+  expect((await POST(request({ provider: "strava", mode: "highlights", lookback: "invalid" }))).status).toBe(400);
+});
+it("persists verified highlight activities via PATCH without modifying Effort", async () => {
+  mock.window.mockResolvedValue({
+    since: "2020-01-01T00:00:00.000Z",
+    until: "2026-12-05T00:00:00.000Z",
+    mode: "highlights",
+    highlightSince: "2020-01-01T00:00:00.000Z",
+  });
+  mock.persistHighlights.mockResolvedValue(true);
+  const res = await PATCH(request({
+    provider: "strava",
+    lease: "hl-ticket",
+    activities: [
+      { externalId: "1", startedAt: "2022-05-01T12:00:00Z", categorySlug: "running", metricValue: 5000, movingSec: 1200 },
+      { externalId: "2", startedAt: "2023-05-01T12:00:00Z", categorySlug: "running", metricValue: 4000, movingSec: 1100 },
+    ],
+  }, "PATCH"));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ persisted: true, count: 1 });
+  expect(mock.persistHighlights).toHaveBeenCalledWith(
+    "owner",
+    "strava",
+    "hl-ticket",
+    [expect.objectContaining({ externalId: "1", historyHighlight: true })],
+  );
 });
 it("reports the durable account-wide lock", async () => {
   mock.status.mockResolvedValue({ completed: true, provider: "strava", days: 14 });

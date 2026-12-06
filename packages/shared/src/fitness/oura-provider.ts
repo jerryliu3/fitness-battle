@@ -42,7 +42,7 @@ async function ouraGet<T>(
 ): Promise<T[]> {
   const collected: T[] = [];
   let next: string | undefined;
-  for (let page = 0; page < 8; page += 1) {
+  for (let page = 0; page < 20; page += 1) {
     const url = new URL(`${OURA_API}/${path}`);
     url.searchParams.set("start_date", sinceDay);
     url.searchParams.set("end_date", untilDay);

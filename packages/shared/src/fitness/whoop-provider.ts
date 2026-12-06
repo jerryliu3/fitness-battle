@@ -44,7 +44,7 @@ async function paged<T>(
 ): Promise<T[]> {
   const collected: T[] = [];
   let next: string | undefined;
-  for (let page = 0; page < 8; page += 1) {
+  for (let page = 0; page < 20; page += 1) {
     if (next) url.searchParams.set("nextToken", next);
     const response = await http.fetch(url, {
       headers: { Authorization: `Bearer ${accessToken}` },

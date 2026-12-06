@@ -6,29 +6,26 @@ import { useState, type ReactNode } from "react";
 import { RecordChart } from "./record-chart";
 import {
   accountTimeZone,
-  RECORD_DISTANCES,
   competeNow,
-  formatClockTime,
+  formatRecordValue,
   personalRecordHistory,
+  recordAttemptValue,
+  recordChipLabel,
+  recordSpecsForSport,
+  SPORTS,
   type CompeteState,
 } from "@fitness-battle/shared";
 export function TrainingHistory({ state, children }: { state: CompeteState; children?: ReactNode }) {
   const displayTz = accountTimeZone(state);
-  const date = (v: string) =>
-    new Date(v).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone: displayTz,
-    });
   const [distance, setDistance] = useState("");
   const now=competeNow(state);
   const records = personalRecordHistory(state, now);
-  const available = (["running", "cycling"] as const).flatMap((s) =>
-    RECORD_DISTANCES[s]
+  const available = SPORTS.flatMap((s) =>
+    recordSpecsForSport(s.id)
       .filter((d) =>
-        records.some((r) => r.sport === s && r.distanceId === d.id),
+        records.some((r) => r.sport === s.id && r.distanceId === d.id),
       )
-      .map((d) => ({ ...d, sport: s })),
+      .map((d) => ({ ...d, sport: s.id })),
   );
   const active =
     available.find((d) => `${d.sport}:${d.id}` === distance) ?? available[0];
@@ -62,21 +59,20 @@ export function TrainingHistory({ state, children }: { state: CompeteState; chil
                   setReceipt(null);
                 }}
               >
-                {d.sport === "cycling" ? "Ride · " : "Run · "}
-                {d.label}
+                {recordChipLabel(d.sport, d.label)}
               </button>
             ))}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "6px 0 10px", flexWrap: "wrap" }}>
             <AppText role="hero" className="record-time">
-              {formatClockTime(inspected.seconds)}
+              {formatRecordValue(recordAttemptValue(inspected), inspected.distanceId, state.units)}
             </AppText>
             <StatusBadge tone={inspected.verified ? "success" : "neutral"}>
               {inspected.source.replaceAll("_", " ")}
               {inspected.verified ? " · GPS recorded" : ""}
             </StatusBadge>
           </div>
-          <RecordChart rows={rows} selected={inspected.activityId} now={now} displayTimeZone={displayTz} onSelect={setReceipt} />
+          <RecordChart rows={rows} selected={inspected.activityId} now={now} displayTimeZone={displayTz} units={state.units} onSelect={setReceipt} />
           <ActivityRoute units={state.units} key={inspected.activityId} activity={state.activities.find(a => a.id === inspected.activityId)} milestone />
         </Section>
       ) : null}

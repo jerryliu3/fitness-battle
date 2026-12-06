@@ -12,16 +12,45 @@ export const INCREMENTAL_SYNC_DAYS = 14;
 /** After this many hours without a new sample, UI shows "stale". */
 export const SYNC_STALE_HOURS = 36;
 
+export type HistoryLookback = "all" | "5y" | "1y" | "6m";
+
+export type HistoryImportMode = "initial" | "highlights";
+
+export const HISTORY_LOOKBACK_OPTIONS: readonly { value: HistoryLookback; label: string }[] = [
+  { value: "all", label: "All time" },
+  { value: "5y", label: "5 years" },
+  { value: "1y", label: "1 year" },
+  { value: "6m", label: "6 months" },
+];
+
+export function isHistoryLookback(value: unknown): value is HistoryLookback {
+  return value === "all" || value === "5y" || value === "1y" || value === "6m";
+}
+
+export function historyLookbackSince(lookback: HistoryLookback, now = new Date()): string {
+  const since = new Date(now.getTime());
+  if (lookback === "5y") since.setUTCFullYear(since.getUTCFullYear() - 5);
+  else if (lookback === "1y") since.setUTCFullYear(since.getUTCFullYear() - 1);
+  else if (lookback === "6m") since.setUTCMonth(since.getUTCMonth() - 6);
+  else return "2008-01-01T00:00:00.000Z";
+  return since.toISOString();
+}
+
 export interface FitnessHistoryStatus {
   completed: boolean;
   provider: string | null;
   days: number | null;
+  lastHighlightSyncAt?: string | null;
 }
 
 export interface FitnessHistoryTicket {
   lease: string;
   since: string;
   until: string;
+  mode?: HistoryImportMode;
+  lookback?: HistoryLookback;
+  baselineSince?: string;
+  highlightSince?: string;
 }
 
 export type SyncEvidence =

@@ -39,8 +39,13 @@ export {
   BACKFILL_DAYS,
   INCREMENTAL_SYNC_DAYS,
   SYNC_STALE_HOURS,
+  HISTORY_LOOKBACK_OPTIONS,
+  isHistoryLookback,
+  historyLookbackSince,
   syncWindow,
   trackerSyncWindow,
+  type HistoryLookback,
+  type HistoryImportMode,
   type FitnessHistoryStatus,
   type FitnessHistoryTicket,
   evidenceFromConnection,
@@ -48,6 +53,11 @@ export {
   type SyncEvidence,
   type SyncWindow,
 } from "./sync-window";
+export {
+  runCloudHistoryScan,
+  type CloudHistoryScanDeps,
+  type HistoryScanOutcome,
+} from "./history-runner";
 export { activityFromSample } from "./samples";
 export {
   INTEGRATIONS,

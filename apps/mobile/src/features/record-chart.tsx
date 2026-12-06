@@ -5,11 +5,13 @@ import { useId, useState } from "react";
 import { View } from "react-native";
 import { Circle, ClipPath, Defs, G, Line, Path, Rect } from "react-native-svg";
 import {
-  formatClockTime,
+  formatRecordValue,
   personalRecordChart,
+  recordAttemptValue,
   APP_TIMEZONE,
   type ChartDatum,
   type RecordAttempt,
+  type UnitSystem,
 } from "@fitness-battle/shared";
 import { ChartScrubber } from "../ui/chart-scrubber";
 
@@ -19,10 +21,12 @@ export function RecordChart({
   now,
   onSelect,
   displayTimeZone = APP_TIMEZONE,
+  units = "us",
 }: {
   rows: RecordAttempt[];
   selected?: string | null;
   displayTimeZone?: string;
+  units?: UnitSystem;
   now: Date;
   onSelect: (id: string) => void;
 }) {
@@ -36,18 +40,25 @@ const clubColors=useThemeColors();
       timeZone: displayTimeZone,
     });
 
-  const chart = personalRecordChart(rows, now);
+  const chart = personalRecordChart(rows, now, 340, 170, units);
   if (!chart) return null;
   const scrubPoints: ChartDatum[] = chart.points.map(point => ({
-    id: point.activityId, x: point.x, y: point.y, label: date(point.startedAt), value: formatClockTime(point.seconds),
+    id: point.activityId,
+    x: point.x,
+    y: point.y,
+    label: date(point.startedAt),
+    value: formatRecordValue(recordAttemptValue(point), point.distanceId, units),
   }));
   const activePoint = scrubbed ?? (selected ? scrubPoints.find((p) => p.id === selected) : undefined);
+  const axisLabel = chart.increasing
+    ? "Personal record timeline, higher value is further"
+    : "Personal record timeline, lower time is faster";
   return (
     <View style={{ marginVertical: 16 }}>
       <ChartScrubber
         hideSummary
         selectedPointId={selected ?? undefined}
-        label="Personal record timeline, lower time is faster"
+        label={axisLabel}
         points={scrubPoints}
         width={chart.width}
         height={chart.height}
@@ -63,7 +74,7 @@ const clubColors=useThemeColors();
         viewBox={`0 0 ${chart.width} ${chart.height}`}
         width="100%"
         height={190}
-        accessibilityLabel="Personal record timeline, lower time is faster"
+        accessibilityLabel={axisLabel}
       >
         {activePoint && (
           <Defs>
@@ -86,7 +97,7 @@ const clubColors=useThemeColors();
               textAnchor="end"
               fill={clubColors.muted}
             >
-              {formatClockTime(t.seconds)}
+              {t.label}
             </ChartText>
           </G>
         ))}

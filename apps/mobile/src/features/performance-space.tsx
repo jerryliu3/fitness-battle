@@ -13,16 +13,21 @@ import { Pressable, ScrollView, View } from "react-native";
 import { ClipPath, Defs, G, Line, Path, Rect, Circle } from "react-native-svg";
 import {
   accountTimeZone,
-  RECORD_DISTANCES,
   competeNow,
   defaultTrainingSports,
   earliestDataDate,
   effortScoreComparison,
   effortScoreLine,
   formatClockTime,
+  formatRecordValue,
+  isIncreasingRecord,
   personalRecordChart,
   personalRecordHistory,
+  recordAttemptValue,
+  recordChipLabel,
+  recordSpecsForSport,
   sportById,
+  SPORTS,
   trainingBuckets,
   trainingComparison,
   type Activity,
@@ -113,17 +118,17 @@ export function PerformanceSpace({
   );
 
   const availableDistances = useMemo(() => {
-    return (["running", "cycling"] as const).flatMap((sport) =>
-      RECORD_DISTANCES[sport]
+    return SPORTS.flatMap((sportSpec) =>
+      recordSpecsForSport(sportSpec.id)
         .filter((d) =>
           allRecords.some(
-            (r) => r.sport === sport && r.distanceId === d.id,
+            (r) => r.sport === sportSpec.id && r.distanceId === d.id,
           ),
         )
         .map((d) => ({
-          key: `${sport}:${d.id}`,
+          key: `${sportSpec.id}:${d.id}`,
           label: d.label,
-          sport,
+          sport: sportSpec.id,
           distanceId: d.id,
         })),
     );
@@ -148,8 +153,8 @@ export function PerformanceSpace({
   }, [allRecords, activeDistance]);
 
   const prChartData = useMemo(() => {
-    return personalRecordChart(activeDistanceRows, now, 320, 160);
-  }, [activeDistanceRows, now]);
+    return personalRecordChart(activeDistanceRows, now, 320, 160, state.units);
+  }, [activeDistanceRows, now, state.units]);
 
   const formatActivityDate = (iso: string) => {
     const d = new Date(iso);
@@ -168,26 +173,32 @@ export function PerformanceSpace({
       x: p.x,
       y: p.y,
       label: formatActivityDate(p.startedAt),
-      value: formatClockTime(p.seconds),
+      value: formatRecordValue(recordAttemptValue(p), p.distanceId, state.units),
     }));
-  }, [prChartData, displayTz]);
+  }, [prChartData, displayTz, state.units]);
 
   const activePRPoint = scrubbedPRPoint
     ?? (inspectedPRAttempt ? prScrubPoints.find((p) => p.id === inspectedPRAttempt.activityId) : undefined);
 
   const prSummary = useMemo(() => {
-    if (!activeDistanceRows.length) return null;
+    if (!activeDistanceRows.length || !activeDistance) return null;
     const initial = activeDistanceRows[0]!;
     const latest = activeDistanceRows.at(-1)!;
-    const dropSeconds = initial.seconds - latest.seconds;
-    const pct = initial.seconds > 0 ? (dropSeconds / initial.seconds) * 100 : 0;
+    const initialVal = recordAttemptValue(initial);
+    const latestVal = recordAttemptValue(latest);
+    const increasing = isIncreasingRecord(activeDistance.distanceId);
+    const delta = increasing ? latestVal - initialVal : initialVal - latestVal;
+    const pct = initialVal > 0 ? (delta / initialVal) * 100 : 0;
     return {
       initial,
       latest,
-      dropSeconds,
+      initialVal,
+      latestVal,
+      increasing,
+      delta,
       pct,
     };
-  }, [activeDistanceRows]);
+  }, [activeDistanceRows, activeDistance]);
 
   const insightText = volumeComparison.percent == null
     ? null
@@ -356,8 +367,7 @@ export function PerformanceSpace({
                       color: active ? c.card : c.ink,
                     }}
                   >
-                    {d.sport === "cycling" ? "Ride · " : "Run · "}
-                    {d.label}
+                    {recordChipLabel(d.sport, d.label)}
                   </AppText>
                 </Pressable>
               );
@@ -371,20 +381,22 @@ export function PerformanceSpace({
                 <View style={{ gap: 2 }}>
                   <AppText role="caption" secondary>{activePRPoint ? "Selected PR" : "Current PR"}</AppText>
                   <AppText role="hero" style={{ fontVariant: ["tabular-nums"] }}>
-                    {activePRPoint?.value ?? formatClockTime(prSummary.latest.seconds)}
+                    {activePRPoint?.value ?? formatRecordValue(prSummary.latestVal, prSummary.latest.distanceId, state.units)}
                   </AppText>
                 </View>
 
-                {prSummary.dropSeconds > 0 && (
+                {prSummary.delta > 0 && (
                   <View style={{ alignItems: "flex-end", gap: 2 }}>
                     <AppText role="caption" secondary>Improvement</AppText>
                     <View style={s.gainPill}>
                       <AppText role="label" style={{ color: c.tennis }}>
-                        -{formatClockTime(prSummary.dropSeconds)} (-{prSummary.pct.toFixed(1)}%)
+                        {prSummary.increasing ? "+" : "-"}
+                        {formatRecordValue(prSummary.delta, prSummary.latest.distanceId, state.units)} ({prSummary.increasing ? "+" : "-"}
+                        {prSummary.pct.toFixed(1)}%)
                       </AppText>
                     </View>
                     <AppText role="caption" secondary>
-                      from {formatClockTime(prSummary.initial.seconds)}
+                      from {formatRecordValue(prSummary.initialVal, prSummary.initial.distanceId, state.units)}
                     </AppText>
                   </View>
                 )}
@@ -401,7 +413,11 @@ export function PerformanceSpace({
                     plotBottom={prChartData.bottom}
                     dotColor={c.tennis}
                     dotBorderColor={c.card}
-                    label="Personal record progression"
+                    label={
+                      prChartData.increasing
+                        ? "Personal record progression, higher value is further"
+                        : "Personal record progression"
+                    }
                     selectedPointId={inspectedPRAttempt?.activityId}
                     hideSummary
                     onSelectionChange={setScrubbedPRPoint}
@@ -538,7 +554,7 @@ export function PerformanceSpace({
                     </AppText>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <AppText role="value" style={{ fontVariant: ["tabular-nums"] }}>
-                        {formatClockTime(inspectedPRAttempt.seconds)}
+                        {formatRecordValue(recordAttemptValue(inspectedPRAttempt), inspectedPRAttempt.distanceId, state.units)}
                       </AppText>
                       <StatusBadge tone={inspectedPRAttempt.verified ? "success" : "neutral"}>
                         {inspectedPRAttempt.verified ? "GPS recorded" : "Manual"}

@@ -8,11 +8,16 @@ import {
   distanceUnitLabel,
   formatClockTime,
   formatDistanceM,
+  formatRecordValue,
   initialsFromName,
+  isIncreasingRecord,
   personalRecordHistory,
   rankForElo,
-  RECORD_DISTANCES,
+  recordAttemptValue,
+  recordSpecFor,
+  recordSpecsForSport,
   sportById,
+  SPORTS,
   type CompeteState,
 } from "./compete";
 import { APP_TIMEZONE, accountTimeZone } from "./timezone";
@@ -89,7 +94,11 @@ function cardHighlightItem({ id, kind, label, value, date }: AthleteCardHighligh
 
 function defaultHighlightOptions(state: CompeteState, catalog: AthleteCardHighlightOption[]) {
   const primaryRecords = catalog.filter(item => item.id.startsWith(`pb:${state.primary}:`));
-  return [...primaryRecords, ...catalog.filter(item => !primaryRecords.includes(item))]
+  const orderedPrimary = [
+    ...primaryRecords.filter(item => !isIncreasingRecord(item.id.split(":")[2] ?? "")),
+    ...primaryRecords.filter(item => isIncreasingRecord(item.id.split(":")[2] ?? "")),
+  ];
+  return [...orderedPrimary, ...catalog.filter(item => !primaryRecords.includes(item))]
     .slice(0, ATHLETE_CARD_HIGHLIGHT_LIMIT);
 }
 
@@ -101,17 +110,23 @@ export function athleteCardHighlightCatalog(
   const options: AthleteCardHighlightOption[] = [];
 
   const bestRecords = new Map(personalRecordHistory(state, now).map(record => [`${record.sport}:${record.distanceId}`, record]));
-  for (const record of bestRecords.values()) {
+  const orderedRecords = SPORTS.flatMap(s =>
+    recordSpecsForSport(s.id).flatMap(spec => {
+      const rec = bestRecords.get(`${s.id}:${spec.id}`);
+      return rec ? [rec] : [];
+    }),
+  );
+  for (const record of orderedRecords) {
     const sportName = sportById(record.sport).name;
     const distanceLabel =
-      RECORD_DISTANCES[record.sport].find((d) => d.id === record.distanceId)?.label ??
+      recordSpecFor(record.sport, record.distanceId)?.label ??
       record.distanceId.toUpperCase();
     options.push({
       id: `pb:${record.sport}:${record.distanceId}`,
       kind: "record",
       title: `${sportName} ${distanceLabel}`,
       label: distanceLabel,
-      value: formatClockTime(record.seconds),
+      value: formatRecordValue(recordAttemptValue(record), record.distanceId, state.units),
       date: record.startedAt,
       detail: `${sportName} personal best`,
     });
@@ -285,7 +300,11 @@ export function athleteCardModel(state: CompeteState, now = competeNow(state)): 
     initials: initialsFromName(state.name),
     avatarUrl: state.avatarUrl ?? null,
     sport: sportById(state.primary).name, score, rank: state.effortAccounts?.[state.primary] ? RANK_NAMES[state.effortAccounts[state.primary]!.state.officialRankIndex] : score === null ? null : rankForElo(score).name,
-    personalBests: options.filter(item => item.id.startsWith(`pb:${state.primary}:`)).slice(0, 3).map(cardHighlightItem),
+    personalBests: (() => {
+      const primary = options.filter(item => item.id.startsWith(`pb:${state.primary}:`));
+      const timed = primary.filter(item => !isIncreasingRecord(item.id.split(":")[2] ?? ""));
+      return (timed.length > 0 ? timed : primary).slice(0, 3).map(cardHighlightItem);
+    })(),
     podiums: Number(catalog.get("stat:podiums")!.value),
     records, overtakes: state.lifetimeOvertakes, rounds: clubLifetimeTotals(state, now).weeks,
     streak: streak.count, streakActive: streak.active,

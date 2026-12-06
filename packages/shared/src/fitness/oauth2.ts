@@ -259,7 +259,7 @@ export function createOAuth2Provider(
         };
       }
       const since = options?.since ?? syncWindow({ forceBackfill: true }).since;
-      const until = new Date().toISOString();
+      const until = options?.until ?? new Date().toISOString();
       const tokens = await ensureAccess(userId);
       const pulled = await spec.pull(tokens.accessToken, since, until, http);
       let activities = pulled.activities;

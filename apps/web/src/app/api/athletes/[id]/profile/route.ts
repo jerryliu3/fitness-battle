@@ -6,10 +6,11 @@ import {
   clubLifetimeTotals,
   competeNow,
   featuredClubAchievements,
-  formatClockTime,
   formatMemberSince,
+  formatRecordValue,
   personalRecordHistory,
-  RECORD_DISTANCES,
+  recordAttemptValue,
+  recordSpecFor,
   weeklyActivityStreak,
   accountTimeZone,
 } from "@fitness-battle/shared";
@@ -93,9 +94,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     proudMoments.push({
       id: `${topRecord.sport}:${topRecord.distanceId}:${topRecord.activityId}`,
       label: "A new best",
-      detail: `${formatClockTime(topRecord.seconds)} · Fastest ${
-        RECORD_DISTANCES[topRecord.sport]?.find((d) => d.id === topRecord.distanceId)?.label ??
-        topRecord.distanceId
+      detail: `${formatRecordValue(recordAttemptValue(topRecord), topRecord.distanceId, loaded.state.units)} · ${
+        recordSpecFor(topRecord.sport, topRecord.distanceId)?.label ?? topRecord.distanceId
       }`,
     });
   }
