@@ -3,10 +3,12 @@ import { ChartSvg, ChartText } from "@/ui/chart-text";
 import { colors as c } from "@/theme/app-colors";
 
 import {
-  formatClockTime,
+  formatRecordValue,
   personalRecordChart,
+  recordAttemptValue,
   APP_TIMEZONE,
   type RecordAttempt,
+  type UnitSystem,
 } from "@fitness-battle/shared";
 export function RecordChart({
   rows,
@@ -14,11 +16,13 @@ export function RecordChart({
   now,
   onSelect,
   displayTimeZone = APP_TIMEZONE,
+  units = "us",
 }: {
   rows: RecordAttempt[];
   selected: string;
   now: Date;
   displayTimeZone?: string;
+  units?: UnitSystem;
   onSelect: (id: string) => void;
 }) {
   const date = (at: string) =>
@@ -27,16 +31,21 @@ export function RecordChart({
       day: "numeric",
       timeZone: displayTimeZone,
     });
-  const chart = personalRecordChart(rows, now);
+  const chart = personalRecordChart(rows, now, 340, 170, units);
   if (!chart) return null;
+  const axisLabel = chart.increasing
+    ? "Personal record timeline, higher value is further"
+    : "Personal record timeline, lower time is faster";
   return (
     <div className="record-chart">
       <ChartSvg
         viewBox={`0 0 ${chart.width} ${chart.height}`}
         role="group"
-        aria-label="Personal record timeline, lower time is faster"
+        aria-label={axisLabel}
       >
-        <ChartText x={chart.left} y={12} fill="var(--muted)">Finish time</ChartText>
+        <ChartText x={chart.left} y={12} fill="var(--muted)">
+          {chart.kind === "distance" ? "Distance" : chart.kind === "duration" ? "Duration" : "Finish time"}
+        </ChartText>
         {chart.ticks.map((t) => (
           <g key={t.seconds}>
             <line
@@ -53,7 +62,7 @@ export function RecordChart({
               fill="var(--muted, #616c63)"
 
             >
-              {formatClockTime(t.seconds)}
+              {t.label}
             </ChartText>
           </g>
         ))}
@@ -69,7 +78,7 @@ export function RecordChart({
             key={p.activityId}
             role="button"
             tabIndex={0}
-            aria-label={`${date(p.startedAt)}, ${formatClockTime(p.seconds)}`}
+            aria-label={`${date(p.startedAt)}, ${formatRecordValue(recordAttemptValue(p), p.distanceId, units)}`}
             aria-pressed={selected === p.activityId}
             onClick={() => onSelect(p.activityId)}
             onKeyDown={(e) => {

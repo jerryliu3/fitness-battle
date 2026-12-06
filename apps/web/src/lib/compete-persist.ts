@@ -496,6 +496,7 @@ export async function loadCompeteAccount(
         avgHr: row.avg_hr == null ? null : Number(row.avg_hr),
         verified: Boolean(row.verified),
         journalOnly: Boolean(row.journal_only),
+        ...(row.history_highlight ? { historyHighlight: true } : {}),
         source: asActivitySource(String(row.source_label ?? row.provider ?? "manual")),
         provenance: asProvenance(row.provenance),
         disposition: asDisposition(row.disposition),
@@ -796,7 +797,16 @@ async function loadAllRecordAttempts(db: Db, userId: string): Promise<NonNullabl
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await db.from("personal_record_attempts").select("*").eq("user_id", userId).order("started_at").order("activity_id").order("distance_id").range(offset, offset + 999);
     if (error) throw new Error("record_history_unavailable");
-    attempts.push(...(data ?? []).map(r => ({activityId:r.activity_key,sport:r.sport,distanceId:r.distance_id,startedAt:r.started_at,seconds:Number(r.seconds),source:r.source,verified:r.verified})));
+    attempts.push(...(data ?? []).map(r => ({
+      activityId: r.activity_key,
+      sport: r.sport,
+      distanceId: r.distance_id,
+      startedAt: r.started_at,
+      seconds: Number(r.seconds),
+      value: r.record_value == null ? Number(r.seconds) : Number(r.record_value),
+      source: r.source,
+      verified: r.verified,
+    })));
     if ((data?.length ?? 0) < 1000) return attempts;
   }
 }
@@ -831,7 +841,7 @@ async function loadEffortActivities(db: Db,userId:string) {
     const result=await db
       .from("activities")
       .select(
-        "compete_key, sport, started_at, distance_m, moving_sec, avg_hr, verified, provenance, disposition, disposition_reason, source_label, provider, summary_polyline, route_bounds, elevation_gain_m, journal_only, best_efforts",
+        "compete_key, sport, started_at, distance_m, moving_sec, avg_hr, verified, provenance, disposition, disposition_reason, source_label, provider, summary_polyline, route_bounds, elevation_gain_m, journal_only, history_highlight, best_efforts",
       )
       .eq("user_id", userId)
       .not("compete_key", "is", null)

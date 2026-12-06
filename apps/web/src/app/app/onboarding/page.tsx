@@ -138,7 +138,7 @@ function Setup({ preview }: { preview: boolean }) {
       <OnboardingUnits value={units} onChange={setUnits} />
     </>}
     {step === 1 && <>
-      <AppParagraph>Sync your tracker to bring up to 90 days of workouts. You can also connect later.</AppParagraph>
+      <AppParagraph>Sync your tracker to bring up to 90 days of workouts and your all-time personal records. You can also connect later.</AppParagraph>
       {!preview && <TrackerConnections />}
       {preview && process.env.NODE_ENV === "development" && <HistoryImportPreview />}
     </>}

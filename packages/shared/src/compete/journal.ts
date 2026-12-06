@@ -29,6 +29,7 @@ const TRAINING_PROVENANCES: Set<ActivityProvenance> = new Set([
 /** Personal training views: journal rows and compete rows, never demos or excluded tracker rows. */
 export function countsForTraining(activity: Activity): boolean {
   if (isSampleActivity(activity)) return false;
+  if (activity.historyHighlight) return false;
   if (dispositionOf(activity) !== "counted") return false;
   return TRAINING_PROVENANCES.has(provenanceOf(activity));
 }

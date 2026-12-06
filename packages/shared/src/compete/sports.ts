@@ -175,6 +175,8 @@ export interface Activity {
   dispositionReason?: string;
   /** Unsupported / unmapped tracker workouts scored as journal sessions only. */
   journalOnly?: boolean;
+  /** Historical PB/record highlight imported outside active training totals and Effort. */
+  historyHighlight?: boolean;
 }
 
 export interface ReadinessMark {

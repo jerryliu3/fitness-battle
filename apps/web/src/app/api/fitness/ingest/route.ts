@@ -1,4 +1,4 @@
-import { dayKey, decodePolyline, normalizeBestEfforts, normalizeRouteReplay } from "@fitness-battle/shared";
+import { dayKey, extractHistoryHighlights } from "@fitness-battle/shared";
 import { persistDailyHealth } from "@/lib/daily-health-store";
 import { markRecoveryCheckedIn } from "@/lib/daily-digest-push";
 import { persistSleepNight } from "@/lib/garmin-record-store";
@@ -6,47 +6,25 @@ import type { SyncResult, SleepNight } from "@fitness-battle/shared";
 import { NextResponse } from "next/server";
 import type {
   ActivitySample,
-  CategorySlug,
   FitnessProviderId,
   ReadinessSample,
 } from "@fitness-battle/shared";
-import { fitnessSyncWindow, finishFitnessHistory, stageFitnessHistoryReview } from "@/lib/fitness-history";
+import {
+  fitnessSyncWindow,
+  finishFitnessHistory,
+  stageFitnessHistoryReview,
+} from "@/lib/fitness-history";
+import { sanitizeActivitySample } from "@/lib/activity-sanitize";
 import { resolveRequestUserId } from "@/lib/auth/request-user";
 import {
   createProviderStore,
+  persistHighlightActivities,
   persistReadiness,
   persistSyncedActivities,
   serviceDb,
 } from "@/lib/fitness-store";
 
 const DEVICE_PROVIDERS = new Set<FitnessProviderId>(["apple_health", "google_health"]);
-const SPORTS = new Set<CategorySlug>(["running", "cycling", "walking", "strength"]);
-
-function activityFromBody(
-  provider: FitnessProviderId,
-  raw: Partial<ActivitySample>,
-): ActivitySample | null {
-  if (!raw.externalId || !raw.startedAt || !raw.categorySlug) return null;
-  if (!SPORTS.has(raw.categorySlug)) return null;
-  const started = new Date(raw.startedAt);
-  if (Number.isNaN(started.getTime())) return null;
-  const metric = Number(raw.metricValue);
-  if (!Number.isFinite(metric) || metric < 0) return null;
-  const safeLine=(value:unknown)=>{if(typeof value!=="string"||value.length>500000)return null;try{const points=decodePolyline(value);return points.length>=2&&points.every(([lon,lat])=>Number.isFinite(lon)&&Number.isFinite(lat)&&Math.abs(lon)<=180&&Math.abs(lat)<=90)?value:null;}catch{return null;}};
-  return {
-    summaryPolyline:safeLine(raw.summaryPolyline),detailedPolyline:safeLine(raw.detailedPolyline),routeReplay:normalizeRouteReplay(raw.routeReplay),
-    bestEfforts:normalizeBestEfforts(raw.bestEfforts,raw.categorySlug)??null,
-    id: `${provider}-${raw.externalId}`,
-    provider,
-    externalId: String(raw.externalId).slice(0, 200),
-    categorySlug: raw.categorySlug,
-    startedAt: started.toISOString(),
-    metricValue: metric,
-    movingSec: raw.movingSec != null ? Number(raw.movingSec) : undefined,
-    avgHr: raw.avgHr ?? null,
-    rawName: String(raw.rawName ?? raw.categorySlug).slice(0, 200),
-  };
-}
 
 function readinessFromBody(
   provider: FitnessProviderId,
@@ -88,15 +66,29 @@ export async function POST(request: Request) {
   if (body.reviewHistory && typeof body.historyLease !== "string") {
     return NextResponse.json({ error: "invalid_history_import" }, { status: 400 });
   }
-  let window: { since: string; until: string };
-  try { window = await fitnessSyncWindow(userId, provider, body.historyLease, { incremental: false }); }
-  catch { return NextResponse.json({ error: "history_unavailable" }, { status: 409 }); }
+  let window: Awaited<ReturnType<typeof fitnessSyncWindow>>;
+  try {
+    window = await fitnessSyncWindow(userId, provider, body.historyLease, { incremental: false });
+  } catch {
+    return NextResponse.json({ error: "history_unavailable" }, { status: 409 });
+  }
   if ((body.activities?.length ?? 0) > 2000) return NextResponse.json({ error: "too_many_activities" }, { status: 400 });
-  const inWindow = (at: string) => at >= window.since && at <= window.until;
-  const inDayWindow = (day: string) => day >= dayKey(new Date(window.since)) && day <= dayKey(new Date(window.until));
-  const activities = (body.activities ?? [])
-    .map((item) => activityFromBody(provider, item))
+
+  const historyFloor = window.highlightSince ?? window.since;
+  const baselineFloor = window.baselineSince ?? window.since;
+  const inWindow = (at: string) => at >= historyFloor && at <= window.until;
+  const inDayWindow = (day: string) => day >= dayKey(new Date(baselineFloor)) && day <= dayKey(new Date(window.until));
+  const rawValid = (body.activities ?? [])
+    .map((item) => sanitizeActivitySample(provider, item))
     .filter((item): item is ActivitySample => item != null && inWindow(item.startedAt));
+
+  const activities =
+    window.mode === "highlights"
+      ? extractHistoryHighlights(rawValid, window.until).highlights
+      : window.highlightSince && window.highlightSince < baselineFloor
+        ? extractHistoryHighlights(rawValid, baselineFloor).kept
+        : rawValid;
+
   const readiness = (body.readiness ?? [])
     .slice(0, 200)
     .map((item) => readinessFromBody(provider, item))
@@ -106,7 +98,7 @@ export async function POST(request: Request) {
   let staged = false;
   try {
     const dailyHealth = Array.isArray(body.dailyHealth)
-      ? body.dailyHealth.slice(0, 200).filter(r => inDayWindow(r.day)).map((r) => ({ ...r, provider }))
+      ? body.dailyHealth.slice(0, 200).filter((r) => inDayWindow(r.day)).map((r) => ({ ...r, provider }))
       : [];
     const sleeps = (Array.isArray(body.sleepNights) ? body.sleepNights : [])
       .slice(0, 200)
@@ -123,7 +115,7 @@ export async function POST(request: Request) {
           r.score >= 0 &&
           r.score <= 100,
       );
-    const sleepNights = sleeps.map(night => {
+    const sleepNights = sleeps.map((night) => {
       const sleepId =
         night.id.startsWith(provider) || night.id.startsWith("apple-health-") || night.id.startsWith("health-connect-")
           ? night.id
@@ -135,6 +127,19 @@ export async function POST(request: Request) {
         verified: true,
       };
     });
+
+    if (window.mode === "highlights") {
+      persisted = await persistHighlightActivities(userId, provider, body.historyLease!, activities);
+      if (!persisted) return NextResponse.json({ error: "history_unavailable" }, { status: 409 });
+      return NextResponse.json({
+        provider,
+        activities,
+        persisted: true,
+        usedMock: false,
+        historyImported: true,
+      });
+    }
+
     if (body.reviewHistory) {
       staged = await stageFitnessHistoryReview(userId, provider, body.historyLease!, {
         activities, readiness, dailyHealth, sleepNights,
@@ -168,7 +173,9 @@ export async function POST(request: Request) {
   } catch {
     persisted = false;
   } finally {
-    if (body.historyLease && !staged) await finishFitnessHistory(userId, body.historyLease, false).catch(() => {});
+    if (body.historyLease && !staged && window.mode !== "highlights") {
+      await finishFitnessHistory(userId, body.historyLease, false).catch(() => {});
+    }
   }
   if (!persisted) return NextResponse.json({ error: "sync_persistence_failed", persisted: false }, { status: 503 });
 

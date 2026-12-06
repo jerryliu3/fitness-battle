@@ -108,6 +108,8 @@ export interface ActivitySample {
   routeBounds?: [number, number, number, number] | null;
   /** Unsupported tracker sport: training log only, never field scoring. */
   journalOnly?: boolean;
+  /** Pre-90d historical PB/record highlight: excluded from Effort, totals, and fields. */
+  historyHighlight?: boolean;
 }
 
 /** Daily recovery or sleep score from a readiness provider. */

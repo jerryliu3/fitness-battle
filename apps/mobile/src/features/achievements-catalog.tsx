@@ -11,10 +11,11 @@ import {
   clubLifetimeTotals,
   competeNow,
   distanceUnitLabel,
-  formatClockTime,
   formatDistanceM,
+  formatRecordValue,
   personalRecordHistory,
-  RECORD_DISTANCES,
+  recordAttemptValue,
+  recordSpecFor,
   sportById,
   type ClubAchievement,
   type CompeteState,
@@ -144,7 +145,7 @@ export function AchievementsCatalog({
             <View style={[f.card, { flex: 1, padding: 14, backgroundColor: c.card, gap: 4 }]}>
               <AppText role="label">A new best</AppText>
               <AppText role="caption" secondary>
-                {formatClockTime(topRecord.seconds)} · Fastest {RECORD_DISTANCES[topRecord.sport]?.find((d) => d.id === topRecord.distanceId)?.label ?? topRecord.distanceId}
+                {formatRecordValue(recordAttemptValue(topRecord), topRecord.distanceId, state.units)} · {recordSpecFor(topRecord.sport, topRecord.distanceId)?.label ?? topRecord.distanceId}
               </AppText>
             </View>
           ) : null}

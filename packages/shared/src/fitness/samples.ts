@@ -19,7 +19,7 @@ export function activityFromSample(
   if (!COMPETE_SOURCES.has(sample.provider as Activity["source"])) return null;
   const sport = sportById(sample.categorySlug);
   const movingSec = Math.max(0, sample.movingSec ?? (sport.gps ? 0 : sample.metricValue));
-  const distanceM = sport.gps ? Math.max(0, sample.metricValue) : 0;
+  const distanceM = sample.categorySlug !== "strength" ? Math.max(0, sample.metricValue) : 0;
   if (!sample.startedAt || Number.isNaN(new Date(sample.startedAt).getTime())) {
     return null;
   }
@@ -48,6 +48,7 @@ export function activityFromSample(
       sport.gps &&
       (sample.verified ?? sample.provider !== "garmin"),
     journalOnly: Boolean(sample.journalOnly),
+    ...(sample.historyHighlight ? { historyHighlight: true } : {}),
     source: sample.provider as Activity["source"],
     provenance: isDemo ? "demo" : provenance,
     disposition: isDemo ? "excluded" : provenance === "imported" ? "pending" : "counted",

@@ -232,22 +232,12 @@ async function recomputeMemberships(
   }
 }
 
-/** Write synced samples and refresh battle scores. Returns false when skipped. */
-export function persistSyncedActivities(
-  userId: string, activities: ActivitySample[], provenance?: "recorded" | "imported",
-): Promise<boolean>;
-export function persistSyncedActivities(
-  userId: string, activities: ActivitySample[], provenance: "recorded" | "imported", historyReviewLease: string,
-): Promise<false | HistoryEffortAward>;
-export async function persistSyncedActivities(
+async function buildActivityRows(
+  db: SupabaseClient,
   userId: string,
   activities: ActivitySample[],
-  provenance: "recorded" | "imported" = "recorded",
-  historyReviewLease?: string,
-): Promise<boolean | HistoryEffortAward> {
-  const db = serviceDb();
-  if (!db || !isUuid(userId) || activities.length === 0) return false;
-
+  provenance: "recorded" | "imported",
+) {
   const { data: categories, error: categoryError } = await db
     .from("categories")
     .select("id, slug");
@@ -316,6 +306,7 @@ export async function persistSyncedActivities(
         distance_m: sport === "strength" ? 0 : Number(activity.metricValue ?? 0),
         verified: verified && !activity.journalOnly,
         journal_only: Boolean(activity.journalOnly),
+        history_highlight: Boolean(activity.historyHighlight),
         provenance,
         disposition,
         ...(dispositionReason ? { disposition_reason: dispositionReason } : {}),
@@ -324,6 +315,50 @@ export async function persistSyncedActivities(
       },
     ];
   });
+
+  return { rows, existingByKey };
+}
+
+/** Persist repeatable highlight-only archive records without modifying Effort or standings. */
+export async function persistHighlightActivities(
+  userId: string,
+  provider: FitnessProviderId,
+  lease: string,
+  activities: ActivitySample[],
+): Promise<boolean> {
+  const db = serviceDb();
+  if (!db || !isUuid(userId)) return false;
+  const normalized = activities.map((a) => ({ ...a, historyHighlight: true }));
+  const { rows } = normalized.length
+    ? await buildActivityRows(db, userId, normalized, "recorded")
+    : { rows: [] };
+  const { data, error } = await db.rpc("persist_highlight_activities", {
+    p_user: userId,
+    p_provider: provider,
+    p_lease: lease,
+    p_rows: rows,
+  });
+  if (error) throw new Error(error.message);
+  return Boolean(data);
+}
+
+/** Write synced samples and refresh battle scores. Returns false when skipped. */
+export function persistSyncedActivities(
+  userId: string, activities: ActivitySample[], provenance?: "recorded" | "imported",
+): Promise<boolean>;
+export function persistSyncedActivities(
+  userId: string, activities: ActivitySample[], provenance: "recorded" | "imported", historyReviewLease: string,
+): Promise<false | HistoryEffortAward>;
+export async function persistSyncedActivities(
+  userId: string,
+  activities: ActivitySample[],
+  provenance: "recorded" | "imported" = "recorded",
+  historyReviewLease?: string,
+): Promise<boolean | HistoryEffortAward> {
+  const db = serviceDb();
+  if (!db || !isUuid(userId) || activities.length === 0) return false;
+
+  const { rows, existingByKey } = await buildActivityRows(db, userId, activities, provenance);
   if (rows.length === 0) return false;
 
   if (historyReviewLease) {

@@ -7,32 +7,29 @@ import { RecordChart } from "./record-chart";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import {
   accountTimeZone,
-  RECORD_DISTANCES,
   competeNow,
-  formatClockTime,
+  formatRecordValue,
   personalRecordHistory,
+  recordAttemptValue,
+  recordChipLabel,
+  recordSpecsForSport,
+  SPORTS,
   type CompeteState,
 } from "@fitness-battle/shared";
 
 export function TrainingHistory({ state, children }: { state: CompeteState; children?: ReactNode }) {
   const displayTz = accountTimeZone(state);
-  const date = (v: string) =>
-    new Date(v).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone: displayTz,
-    });
 const f=useFocusStyles();
 
   const [distance,setDistance]=useState(""),[receipt,setReceipt]=useState<string|null>(null);
   const now=competeNow(state);
   const records = personalRecordHistory(state, now),
-    available = (["running", "cycling"] as const).flatMap((s) =>
-      RECORD_DISTANCES[s]
+    available = SPORTS.flatMap((s) =>
+      recordSpecsForSport(s.id)
         .filter((d) =>
-          records.some((r) => r.sport === s && r.distanceId === d.id),
+          records.some((r) => r.sport === s.id && r.distanceId === d.id),
         )
-        .map((d) => ({ ...d, sport: s })),
+        .map((d) => ({ ...d, sport: s.id })),
     );
   const active =
       available.find((d) => `${d.sport}:${d.id}` === distance) ?? available[0],
@@ -62,22 +59,19 @@ const f=useFocusStyles();
                     setReceipt(null);
                   }}
                 >
-                  <AppText role="label">
-                    {d.sport === "cycling" ? "Ride · " : "Run · "}
-                    {d.label}
-                  </AppText>
+                  <AppText role="label">{recordChipLabel(d.sport, d.label)}</AppText>
                 </Pressable>
               ))}
             </View>
           </ScrollView>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 6, flexWrap: "wrap" }}>
-            <Text style={f.massive}>{formatClockTime(inspected.seconds)}</Text>
+            <Text style={f.massive}>{formatRecordValue(recordAttemptValue(inspected), inspected.distanceId, state.units)}</Text>
             <StatusBadge tone={inspected.verified ? "success" : "neutral"}>
               {inspected.source.replaceAll("_", " ")}
               {inspected.verified ? " · GPS recorded" : ""}
             </StatusBadge>
           </View>
-          <RecordChart rows={rows} selected={receipt} now={now} displayTimeZone={displayTz} onSelect={setReceipt} />
+          <RecordChart rows={rows} selected={receipt} now={now} displayTimeZone={displayTz} units={state.units} onSelect={setReceipt} />
           <ActivityRoute units={state.units} history={state.activities} key={inspected.activityId} activity={state.activities.find(a => a.id === inspected.activityId)} milestone />
         </Section>
       ) : null}

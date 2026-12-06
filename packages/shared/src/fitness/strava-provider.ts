@@ -269,14 +269,17 @@ async function fetchAthleteActivities(
   accessToken: string,
   sinceIso: string,
   http: StravaHttp,
+  untilIso?: string,
 ): Promise<StravaActivityRaw[]> {
   const after = Math.floor(new Date(sinceIso).getTime() / 1000);
+  const before = untilIso ? Math.ceil(new Date(untilIso).getTime() / 1000) : null;
   const collected: StravaActivityRaw[] = [];
   for (let page = 1; page <= 10; page += 1) {
     const url = new URL("https://www.strava.com/api/v3/athlete/activities");
     url.searchParams.set("after", String(after));
+    if (before != null && Number.isFinite(before)) url.searchParams.set("before", String(before));
     url.searchParams.set("page", String(page));
-    url.searchParams.set("per_page", "100");
+    url.searchParams.set("per_page", "200");
     const response = await http.fetch(url.toString(), {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
@@ -285,7 +288,7 @@ async function fetchAthleteActivities(
     }
     const batch = (await response.json()) as StravaActivityRaw[];
     collected.push(...batch);
-    if (batch.length < 100) break;
+    if (batch.length < 200) break;
   }
   return collected;
 }
@@ -448,7 +451,7 @@ export function createStravaProvider(
       const since =
         options?.since ?? syncWindow({ forceBackfill: true }).since;
       const tokens = await ensureAccessToken(env, userId, store, http);
-      const raw = await fetchAthleteActivities(tokens.accessToken, since, http);
+      const raw = await fetchAthleteActivities(tokens.accessToken, since, http, options?.until);
       let activities = raw
         .map((item) => mapStravaActivity(item))
         .filter((item): item is ActivitySample => item != null);
