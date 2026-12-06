@@ -45,6 +45,7 @@ import { playCue, playPattern } from "../lib/haptics";
 import { NotificationOptInStrip } from "./notification-opt-in";
 
 const ignore = () => {};
+const zoomInBeats = [0.55, 0.83, 0.95, 0.985] as const;
 
 export function CompetitionMoment({
   moment,
@@ -108,6 +109,7 @@ export function CompetitionMoment({
   const [speed, setSpeed] = useState(1);
   const [replayGeneration, setReplayGeneration] = useState(0);
   const previousCount = useRef(0);
+  const previousFocus = useRef(0);
   const confirmed = useRef(false);
   const progressRef = useRef(reduced ? 1 : 0);
   const lastReduced = useRef(reduced);
@@ -136,15 +138,25 @@ export function CompetitionMoment({
   const summary = competitionMomentProgressSummary(moment, frame);
   useEffect(() => { onOvertakeCountChange?.(frame.count); }, [frame.count, onOvertakeCountChange]);
   useEffect(() => {
-    if (frame.count > previousCount.current && !passedBy) {
-      const soleLead = frame.rank === 1 && frame.lanes.every((lane) => lane.you || lane.value < frame.youValue);
-      if (reduced) stopHaptics.current = playPattern("confirm");
-      else if (soleLead) stopHaptics.current = playPattern("lead");
-      else if (count > 1 && frame.count === count) stopHaptics.current = playPattern("combo");
-      else void playCue("light");
-    }
+    const crossed = frame.count > previousCount.current;
+    const focusBefore = previousFocus.current;
     previousCount.current = frame.count;
-  }, [frame.count, frame.rank, count, passedBy, reduced]);
+    previousFocus.current = frame.focus;
+    if (!moment.plan.hasOvertake) return;
+    if (reduced) {
+      if (crossed) stopHaptics.current = playPattern("confirm");
+      return;
+    }
+    if (!playing || frame.done) return;
+
+    // Follow the camera envelope. Closer thresholds pack the taps near the pass.
+    // A crossing takes priority if a frame advances through multiple beats.
+    if (crossed) {
+      void playCue("medium");
+    } else if (zoomInBeats.some(beat => focusBefore < beat && frame.focus >= beat)) {
+      void playCue(frame.focus >= 0.95 ? "light" : "soft");
+    }
+  }, [frame.count, frame.done, frame.focus, moment.plan.hasOvertake, playing, reduced]);
 
   const lanes: ArenaLane[] = frame.lanes.map((lane) => ({
     ...lane,
@@ -188,6 +200,7 @@ export function CompetitionMoment({
   const togglePlayback = () => {
     if (ended) {
       previousCount.current = 0;
+      previousFocus.current = 0;
       progressRef.current = 0;
       stopHaptics.current();
       setProgress(0);
