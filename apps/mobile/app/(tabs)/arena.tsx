@@ -10,10 +10,10 @@ import { useCompeteExperience } from "../../src/features/compete-experience";
 import { RaceUpdates } from "../../src/features/race-updates";
 import { EventHome } from "../../src/features/event-home";
 import { CoursePreviewReadyProvider } from "../../src/features/course-preview-ready";
-import { CompeteIcon, CrewEvents, ExploreEvents, CompeteResults } from "../../src/features/compete-home-sections";
+import { CompeteIcon, EventArt, CrewEvents, ExploreEvents, CompeteResults } from "../../src/features/compete-home-sections";
 import { CompeteSheet } from "../../src/ui/compete-sheet";
 import { SectionStack, AppText } from "../../src/ui/section";
-import { APP_TIMEZONE, competePeriodWindow, weeklyCompetitionLastDay, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventStatusBadge, getAppColors, isMetricCompete, type CompeteState, type CrewBoardPin, type CompeteEvent } from "@fitness-battle/shared";
+import { APP_TIMEZONE, competePeriodWindow, weeklyCompetitionLastDay, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, getAppColors, isMetricCompete, type CompeteState, type CrewBoardPin, type CompeteEvent } from "@fitness-battle/shared";
 import { ScopedThemeProvider, useAppTheme } from "../../src/appearance";
 import { useThemeColors } from "../../src/theme";
 import { useFocusStyles } from "../../src/ui/focus";
@@ -23,7 +23,7 @@ import {
 } from "@fitness-battle/shared";
 import { useGlobalSearchParams, usePathname, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, BackHandler, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
 import { CompetitionField } from "../../src/features/competition-field";
 import { forgetCourseCameras } from "../../src/features/deferred-course-map";
@@ -43,6 +43,7 @@ export default function ArenaRoute() { return <ArenaScreen />; }
 export function ArenaScreen({ persistent = false }: { persistent?: boolean }) {
 const f=useFocusStyles();
   const c = useThemeColors();
+  const { width, fontScale } = useWindowDimensions();
   const {
     state,
     accountKey,
@@ -276,21 +277,30 @@ const f=useFocusStyles();
         {showFormatChoice && sport ? <View style={{ gap: 12 }}>
           <AppText role="heading" accessibilityRole="header">{eventRegistration(state, sport, now).name}</AppText>
           <AppText role="body" secondary>Enter either format or both.</AppText>
-          <Pressable accessibilityRole="button" accessibilityLabel={individualRegistered ? "Individual, View race" : "Individual"} style={f.chip} onPress={() => {
-            if (individualRegistered) { pendingEntry.current = sport; setRegister(false); }
-            else setIndividualDetails(true);
-          }}>
-            <AppText role="label">Individual</AppText>
-            <AppText role="caption" secondary>{individualRegistered ? "View race" : "Compete on your own"}</AppText>
-          </Pressable>
-          <AppText role="heading" accessibilityRole="header">Team</AppText>
-          {teamOptions.map(edition => <Pressable key={edition.id} accessibilityRole="button" style={f.chip} onPress={() => {
-            pendingTeamView.current = { id: edition.id, mode: edition.entry ? "fullscreen" : "register" };
-            setRegister(false);
-          }}>
-            <AppText role="label">{edition.title}</AppText>
-            <AppText role="caption" secondary>{edition.entry?.status === "registered" || edition.entry?.status === "active" ? "View race" : specialEventStatusBadge(edition, now)}</AppText>
-          </Pressable>)}
+          <View style={{ flexDirection: width < 360 || fontScale > 1.2 ? "column" : "row", gap: 10 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <FormatCard sport={sport} title="Individual" description="Compete on your own" entered={individualRegistered} onPress={() => {
+                if (individualRegistered) { pendingEntry.current = sport; setRegister(false); }
+                else setIndividualDetails(true);
+              }} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
+              {teamOptions.map(edition => <FormatCard
+                key={edition.id}
+                sport={sport}
+                title="Team"
+                description={edition.title}
+                format={specialEventFormatLabel(edition.config)}
+                team
+                entered={edition.entry?.status === "registered" || edition.entry?.status === "active"}
+                action={edition.entry || edition.partnerInvitePending ? specialEventStatusBadge(edition, now) : undefined}
+                onPress={() => {
+                  pendingTeamView.current = { id: edition.id, mode: edition.entry ? "fullscreen" : "register" };
+                  setRegister(false);
+                }}
+              />)}
+            </View>
+          </View>
         </View> : sport ? <EventRegistration key={`${accountKey}:${sport}`} state={state} event={sport} crew={Boolean(registrationCrew)} registered={individualRegistered} error={joinError || saveError || undefined} onBack={hasFormatChoice ? () => setIndividualDetails(false) : undefined} onClaim={() => void claimEntry()} onView={() => { pendingEntry.current = sport; setRegister(false); }} /> : <View style={{ gap: 10 }}>
           {[...SPORTS.map(item => ({ id: item.id, name: item.name })), { id: "sleep" as const, name: "Sleep & recovery" }].filter(item => item.id === "sleep" ? !sleepOptedIn : !active.some(r => r.sport === item.id)).map(item => {
             const registered = item.id === "sleep" ? sleepOptedIn : active.some(r => r.sport === item.id);
@@ -371,6 +381,30 @@ const f=useFocusStyles();
       ) : content}
     </CompetitionTimelineProvider></CompetitionSheetHeight>
   );
+}
+
+function FormatCard({ sport, title, description, format, team, entered, action, onPress }: {
+  sport: CompeteEvent;
+  title: string;
+  description: string;
+  format?: string;
+  team?: boolean;
+  entered: boolean;
+  action?: string;
+  onPress(): void;
+}) {
+  const c = useThemeColors();
+  const label = entered ? "View race" : action ?? "View details";
+  return <Pressable accessibilityRole="button" accessibilityLabel={team || entered ? [title, team ? description : null, label].filter(Boolean).join(", ") : title} onPress={onPress}
+    style={({ pressed }) => ({ minHeight: 142, flexGrow: 1, justifyContent: "flex-end", gap: 5, padding: 12, borderRadius: 20, borderWidth: 1, borderColor: c.line, overflow: "hidden", backgroundColor: team ? c.actionSoft : c.accentSecondarySoft, opacity: pressed ? 0.7 : 1 })}>
+    <EventArt event={sport} gold={team} />
+    <AppText role="label">{title}</AppText>
+    <AppText role="caption" secondary>{description}</AppText>
+    {format && <AppText role="caption" secondary>{format}</AppText>}
+    <View style={{ alignSelf: "flex-start", marginTop: 3, backgroundColor: entered ? c.card : c.actionPrimary, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 5 }}>
+      <AppText role="caption" style={{ color: entered ? c.ink : c.textOnAction }}>{label}</AppText>
+    </View>
+  </Pressable>;
 }
 
 function ArenaSheet({ persistent, children, defaultSheetIndex, onRefresh, ...props }: { persistent: boolean; children: React.ReactNode; onRefresh: () => Promise<unknown>; expandRequest: number; active: boolean; overview?: React.ReactNode; scrollable?: boolean; defaultSheetIndex?: 0 | 1 | 2 }) {

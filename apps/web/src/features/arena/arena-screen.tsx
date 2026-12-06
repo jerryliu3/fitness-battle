@@ -7,7 +7,7 @@ import { SpecialEventFullscreen } from "./special-event-fullscreen";
 import { SpecialEventRegistrationSheet } from "./special-event-sheet";
 import { useSpecialEvents } from "./use-special-events";
 import { RaceUpdates } from "./race-updates";
-import { CompeteIcon, EventHome, CrewEvents, ExploreEvents, CompeteResults } from "./event-home";
+import { CompeteIcon, EventArt, EventHome, CrewEvents, ExploreEvents, CompeteResults } from "./event-home";
 import { CompeteSheet } from "./compete-sheet";
 import { StatusBadge, AppParagraph, AppText, AppHeading } from "@/ui/section";
 
@@ -26,7 +26,26 @@ import { SleepPanel } from "@/features/health/sleep-panel";
 import { QueuedField } from "./queued-field";
 import "./queued-field.css";
 import { Sheet } from "@/ui/sheet";
-import { APP_TIMEZONE, competitionQueue, competitionTrack, competeNow, competePeriodWindow, isMetricCompete, primaryFreezePeriodStart, sleepRenewal, SPORTS, weeklyCompetitionLastDay, weeklyPeriodBounds, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventStatusBadge, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportId } from "@fitness-battle/shared";
+import { APP_TIMEZONE, competitionQueue, competitionTrack, competeNow, competePeriodWindow, isMetricCompete, primaryFreezePeriodStart, sleepRenewal, SPORTS, weeklyCompetitionLastDay, weeklyPeriodBounds, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportId } from "@fitness-battle/shared";
+
+function FormatCard({ sport, title, description, format, team, entered, action, onClick }: {
+  sport: CompeteEvent;
+  title: string;
+  description: string;
+  format?: string;
+  team?: boolean;
+  entered: boolean;
+  action?: string;
+  onClick(): void;
+}) {
+  return <button type="button" className="compete-format-card" data-team={team} onClick={onClick}>
+    <EventArt event={sport} gold={team} />
+    <AppText role="label">{title}</AppText>
+    <AppText role="caption" secondary>{description}</AppText>
+    {format && <AppText role="caption" secondary>{format}</AppText>}
+    <AppText role="caption" className="compete-format-action" data-entered={entered}>{entered ? "View race" : action ?? "View details"}</AppText>
+  </button>;
+}
 
 function formatCompetitionDateRange(startsAt: Date, endsAt: Date): string {
   const lastDay = weeklyCompetitionLastDay(endsAt);
@@ -268,21 +287,30 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
         {showFormatChoice && sport ? <div className="focus-sport-options">
           <AppHeading level={2}>{eventRegistration(state, sport, now).name}</AppHeading>
           <AppText secondary>Enter either format or both.</AppText>
-          <button type="button" className="focus-sport-option" onClick={() => {
-            if (individualRegistered) { pendingEntry.current = sport; setRegister(false); }
-            else setIndividualDetails(true);
-          }}>
-            <AppText role="label">Individual</AppText>
-            <AppText role="caption" secondary>{individualRegistered ? "View race" : "Compete on your own"}</AppText>
-          </button>
-          <AppHeading level={3}>Team</AppHeading>
-          {teamOptions.map(edition => <button key={edition.id} type="button" className="focus-sport-option" onClick={() => {
-            pendingTeamView.current = { id: edition.id, mode: edition.entry ? "fullscreen" : "register" };
-            setRegister(false);
-          }}>
-            <AppText role="label">{edition.title}</AppText>
-            <AppText role="caption" secondary>{edition.entry?.status === "registered" || edition.entry?.status === "active" ? "View race" : specialEventStatusBadge(edition, now)}</AppText>
-          </button>)}
+          <div className="compete-format-grid">
+            <div>
+              <FormatCard sport={sport} title="Individual" description="Compete on your own" entered={individualRegistered} onClick={() => {
+                if (individualRegistered) { pendingEntry.current = sport; setRegister(false); }
+                else setIndividualDetails(true);
+              }} />
+            </div>
+            <div>
+              {teamOptions.map(edition => <FormatCard
+                key={edition.id}
+                sport={sport}
+                title="Team"
+                description={edition.title}
+                format={specialEventFormatLabel(edition.config)}
+                team
+                entered={edition.entry?.status === "registered" || edition.entry?.status === "active"}
+                action={edition.entry || edition.partnerInvitePending ? specialEventStatusBadge(edition, now) : undefined}
+                onClick={() => {
+                  pendingTeamView.current = { id: edition.id, mode: edition.entry ? "fullscreen" : "register" };
+                  setRegister(false);
+                }}
+              />)}
+            </div>
+          </div>
         </div> : sport ? <EventRegistration key={`${account}:${sport}`} state={state} event={sport} crew={Boolean(registrationCrew)} registered={individualRegistered} busy={joinBusy} error={joinError || saveError || ""} onBack={hasFormatChoice ? () => setIndividualDetails(false) : undefined} onClaim={() => void claimEntry()} onView={() => { pendingEntry.current = sport; setRegister(false); }} /> : <div className="focus-sport-options" aria-label="Sport or category">
           {[...SPORTS.map(item => ({ id: item.id, name: item.name })), { id: "sleep" as const, name: "Sleep & recovery" }].filter(item => item.id === "sleep" ? !sleepOptedIn : !active.some(r => r.sport === item.id)).map(item => {
             const registered = item.id === "sleep" ? sleepOptedIn : active.some(r => r.sport === item.id);

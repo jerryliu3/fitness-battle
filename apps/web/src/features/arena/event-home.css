@@ -146,3 +146,41 @@
 
 .compete-races.is-single{overflow-x:hidden}
 .compete-races.is-single>*{flex:1 0 100%;min-width:0}
+
+.compete-format-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 10px;
+}
+.compete-format-grid > div {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.compete-format-card {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: end;
+  gap: 5px;
+  min-height: 142px;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  color: var(--ink);
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+}
+.compete-format-card[data-team="true"] { background: var(--action-soft); }
+.compete-format-card .compete-art { opacity: .55; }
+.compete-format-action {
+  justify-self: start;
+  margin-top: 3px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: var(--app-podium-gold);
+  color: var(--app-text-on-action);
+}
+.compete-format-action[data-entered="true"] { background: var(--card); color: var(--ink); }
