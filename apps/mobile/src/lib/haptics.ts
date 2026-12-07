@@ -31,9 +31,6 @@ export function cancelHaptics() {
 AppState.addEventListener("change", state => { if (state !== "active") cancelHaptics(); });
 subscribeHaptics(() => { if (!hapticsEnabled()) cancelHaptics(); });
 const patterns = {
-  pass: [[0, "light"]],
-  lead: [[0, "light"], [140, "medium"]],
-  combo: [[0, "light"], [140, "medium"]],
   earned: [[0, "soft"], [140, "light"], [340, "medium"]],
   confirm: [[0, "soft"], [120, "light"]],
 } as const satisfies Record<string, readonly (readonly [number, HapticCue])[]>;
