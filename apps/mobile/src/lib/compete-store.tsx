@@ -19,6 +19,8 @@ import {
   arenaBaselineStorageKey,
   countedActivityIds,
   FIELD_REFRESH_MS,
+  PULL_SYNC_COOLDOWN_MS,
+  hasSyncUpdates,
   fieldChangeNotice,
   fieldSeenStorageKey,
   freshState,
@@ -670,9 +672,9 @@ export function CompeteProvider({ children, navigationReady = true }: { children
 
   const connectedPullProviders = (state?.links ?? []).filter(link => link.status === "connected" && ["strava", "whoop", "oura"].includes(link.provider)).map(link => link.provider).sort().join(",");
   const lastPullSync = useRef(0);
-  const PULL_SYNC_COOLDOWN_MS = 5 * 60_000;
   useEffect(() => {
     if (!owner || auth.offlineMode || loadStatus !== "ready" || !connectedPullProviders) return;
+    const providers = connectedPullProviders.split(",").filter(Boolean);
     let stopped = false, running = false;
     const sync = async (force = false) => {
       if (stopped || running || AppState.currentState !== "active") return;
@@ -687,15 +689,15 @@ export function CompeteProvider({ children, navigationReady = true }: { children
         if (!account || account.userId !== owner || stopped) return;
         lastPullSync.current = Date.now();
         const headers = { Authorization: `Bearer ${account.token}`, "Content-Type": "application/json" };
-        const response = await fetchWithTimeout(`${mobileEnv.apiUrl}/api/fitness/status`, { headers });
-        if (!response.ok) return;
-        const body = await response.json();
-        for (const connection of body.connections ?? []) {
+        let updated = false;
+        for (const provider of providers) {
           if (stopped || accountRef.current !== owner) return;
-          if (connection.status !== "connected" || !["strava", "whoop", "oura"].includes(connection.provider)) continue;
-          await fetchWithTimeout(`${mobileEnv.apiUrl}/api/fitness/sync`, { method: "POST", headers, body: JSON.stringify({ provider: connection.provider, automatic: true }) });
+          const res = await fetchWithTimeout(`${mobileEnv.apiUrl}/api/fitness/sync`, { method: "POST", headers, body: JSON.stringify({ provider, automatic: true }) });
+          if (!res.ok) continue;
+          const synced = (await res.json().catch(() => null)) as Parameters<typeof hasSyncUpdates>[0];
+          if (hasSyncUpdates(synced)) updated = true;
         }
-        if (!stopped && accountRef.current === owner) await refresh();
+        if (updated && !stopped && accountRef.current === owner) await refresh();
       } catch { /* Retry on next foreground or active hourly interval. */ }
       finally { running = false; }
     };

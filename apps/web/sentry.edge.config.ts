@@ -15,7 +15,7 @@ Sentry.init({
   dsn: webEnv.sentryDsn || undefined,
   enabled: enabled && Boolean(webEnv.sentryDsn),
   environment,
-  tracesSampleRate: 0.1,
+  tracesSampleRate: 0,
   beforeSend(event) {
     const message = event.exception?.values?.[0]?.value ?? event.message;
     if (shouldDropTelemetryErrorMessage(message)) return null;

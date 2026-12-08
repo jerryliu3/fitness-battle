@@ -5,7 +5,7 @@ import { SaveRaceResult } from "../../favorites";
 import { notFound } from "next/navigation";
 import { loadRaceReport } from "@/lib/race-results";
 import { raceClock, raceSourceUrl, raceFasterThan, racePercentLabel, RACE_DISTANCES, RACE_CATEGORIES } from "@fitness-battle/shared";
-export const dynamic = "force-dynamic";
+export const revalidate = 86400;
 export default async function ResultPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const numericId = Number(id);

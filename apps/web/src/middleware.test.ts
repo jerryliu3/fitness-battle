@@ -55,19 +55,24 @@ describe("middleware", () => {
       expect(new URL(res.headers.get("location")!).pathname).toBe("/app/arena");
     });
 
-    it("bypasses auth session refresh for public read-only rankings APIs", async () => {
+    it("bypasses auth session refresh for API, analytics proxy, and public pace routes", async () => {
       for (const path of [
         "/api/rankings?distance=marathon",
         "/api/rankings/coverage",
         "/api/rankings/courses",
         "/api/rankings/replay?edition=18&distance=marathon",
+        "/api/rankings/saved",
+        "/api/compete",
+        "/ingest/e/",
+        "/app/pace/marathon",
+        "/app/standings/all-time",
       ]) {
         const res = await middleware(new NextRequest(`https://overtaek.xyz${path}`));
         expect(res.status).toBe(200);
       }
       expect(updateSession).not.toHaveBeenCalled();
 
-      await middleware(new NextRequest("https://overtaek.xyz/api/rankings/saved"));
+      await middleware(new NextRequest("https://overtaek.xyz/app/today"));
       expect(updateSession).toHaveBeenCalledTimes(1);
     });
   });

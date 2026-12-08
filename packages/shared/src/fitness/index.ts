@@ -50,6 +50,8 @@ export {
   type FitnessHistoryTicket,
   evidenceFromConnection,
   evidenceLabel,
+  hasSyncUpdates,
+  PULL_SYNC_COOLDOWN_MS,
   type SyncEvidence,
   type SyncWindow,
 } from "./sync-window";

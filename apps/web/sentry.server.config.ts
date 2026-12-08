@@ -15,7 +15,7 @@ Sentry.init({
   dsn: webEnv.sentryDsn || undefined,
   enabled: enabled && Boolean(webEnv.sentryDsn),
   environment,
-  tracesSampleRate: 0.1,
+  tracesSampleRate: 0,
   replaysSessionSampleRate: 0,
   replaysOnErrorSampleRate: 0,
   beforeSend(event) {

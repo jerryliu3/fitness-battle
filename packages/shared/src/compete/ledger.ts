@@ -34,12 +34,14 @@ export function countsOnTrack(
   return true;
 }
 
+const WORKOUT_MATCH_WINDOW_MS = 120_000;
+
 export function sameWorkout(left: Activity, right: Activity): boolean {
   if (left.sport !== right.sport) return false;
   const startGap = Math.abs(
     new Date(left.startedAt).getTime() - new Date(right.startedAt).getTime(),
   );
-  if (Number.isNaN(startGap) || startGap > 120_000) return false;
+  if (Number.isNaN(startGap) || startGap > WORKOUT_MATCH_WINDOW_MS) return false;
   if (!sportById(left.sport).gps) {
     const timeGap = Math.abs(left.movingSec - right.movingSec);
     const toleranceSec = Math.max(120, Math.max(left.movingSec, right.movingSec) * 0.1);
@@ -57,6 +59,10 @@ function prefer(left: Activity, right: Activity): Activity {
   return Date.parse(left.startedAt) <= Date.parse(right.startedAt) ? left : right;
 }
 
+function workoutBucket(sport: SportId, ms: number): number {
+  return Math.floor(ms / WORKOUT_MATCH_WINDOW_MS);
+}
+
 export function mergeActivities(
   existing: Activity[],
   incoming: Activity[],
@@ -64,25 +70,59 @@ export function mergeActivities(
   const next = existing.map((activity) =>
     isSampleActivity(activity) ? normalizeSampleActivity(activity) : { ...activity },
   );
+  const indexById = new Map<string, number>();
+  const buckets = new Map<string, number[]>();
+
+  const indexEntry = (idx: number, item: Activity) => {
+    indexById.set(item.id, idx);
+    if (dispositionOf(item) === "excluded") return;
+    const ms = Date.parse(item.startedAt);
+    if (!Number.isFinite(ms)) return;
+    const key = `${item.sport}:${workoutBucket(item.sport, ms)}`;
+    const list = buckets.get(key);
+    if (list) {
+      if (!list.includes(idx)) list.push(idx);
+    } else {
+      buckets.set(key, [idx]);
+    }
+  };
+
+  for (let i = 0; i < next.length; i += 1) {
+    indexEntry(i, next[i]!);
+  }
+
   for (const raw of incoming) {
     const activity = isSampleActivity(raw)
       ? normalizeSampleActivity(raw)
       : { ...raw };
-    const twinIndex = next.findIndex(
-      (item) =>
-        item.id === activity.id ||
-        (dispositionOf(item) !== "excluded" &&
-          dispositionOf(activity) !== "excluded" &&
-          sameWorkout(item, activity)),
-    );
+    let twinIndex = indexById.get(activity.id) ?? -1;
+    if (dispositionOf(activity) !== "excluded") {
+      const ms = Date.parse(activity.startedAt);
+      if (Number.isFinite(ms)) {
+        const base = workoutBucket(activity.sport, ms);
+        for (let b = base - 1; b <= base + 1; b += 1) {
+          const candidates = buckets.get(`${activity.sport}:${b}`);
+          if (!candidates) continue;
+          for (const idx of candidates) {
+            if (twinIndex >= 0 && idx >= twinIndex) continue;
+            const item = next[idx]!;
+            if (dispositionOf(item) !== "excluded" && sameWorkout(item, activity)) {
+              twinIndex = idx;
+            }
+          }
+        }
+      }
+    }
     if (twinIndex < 0) {
+      const idx = next.length;
       next.push(activity);
+      indexEntry(idx, activity);
       continue;
     }
     const twin = next[twinIndex]!;
     if (twin.id === activity.id) {
       const excluded = activity.disposition === "excluded";
-      next[twinIndex] = isSampleActivity(activity)
+      const updated: Activity = isSampleActivity(activity)
         ? normalizeSampleActivity(activity)
         : {
             ...activity,
@@ -91,25 +131,38 @@ export function mergeActivities(
               ? (activity.dispositionReason ?? twin.dispositionReason)
               : twin.dispositionReason,
           };
+      next[twinIndex] = updated;
+      indexEntry(twinIndex, updated);
       continue;
     }
     const winner = prefer(twin, activity);
     const loser = winner.id === activity.id ? twin : activity;
-    next[twinIndex] = isSampleActivity(winner)
+    const updatedWinner: Activity = isSampleActivity(winner)
       ? normalizeSampleActivity(winner)
       : {
           ...winner,
           disposition: dispositionOf(winner) === "pending" ? "pending" : "counted",
         };
+    if (twin.id !== updatedWinner.id && indexById.get(twin.id) === twinIndex) {
+      indexById.delete(twin.id);
+    }
+    next[twinIndex] = updatedWinner;
+    indexEntry(twinIndex, updatedWinner);
     const excluded: Activity = {
       ...loser,
       disposition: "excluded",
       verified: false,
       dispositionReason: `Already counted from ${provenanceOf(winner)} ${winner.source}.`,
     };
-    const loserIndex = next.findIndex((item) => item.id === excluded.id);
-    if (loserIndex >= 0) next[loserIndex] = excluded;
-    else next.push(excluded);
+    const loserIndex = indexById.get(excluded.id) ?? -1;
+    if (loserIndex >= 0) {
+      next[loserIndex] = excluded;
+      indexEntry(loserIndex, excluded);
+    } else {
+      const idx = next.length;
+      next.push(excluded);
+      indexEntry(idx, excluded);
+    }
   }
   return next;
 }

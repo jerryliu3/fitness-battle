@@ -136,8 +136,11 @@ export async function loadRaceReport(id: number): Promise<import("@fitness-battl
 
   const task = (async () => {
     try {
-      const { data, error } = await client.rpc("rankings_result_with_identity", { p_id: id });
-      if (error) throw new Error("Result unavailable");
+      const data = await withNextCache(["rankings-report", String(id)], 86400, async () => {
+        const { data, error } = await client.rpc("rankings_result_with_identity", { p_id: id });
+        if (error) throw new Error("Result unavailable");
+        return data as import("@fitness-battle/shared").RaceResultReport | null;
+      });
       if (reportCache.size > 300) {
         const firstKey = reportCache.keys().next().value;
         if (firstKey !== undefined) reportCache.delete(firstKey);
@@ -191,17 +194,21 @@ export async function loadRaceCoverage(): Promise<import("@fitness-battle/shared
 export async function loadEditionHistory(edition: number, distance: string, sex: string): Promise<import("@fitness-battle/shared").RaceEditionTrend[]> {
   const client = createRankingsClient();
   if (!client) throw new Error("Rankings unavailable");
-  const { data, error } = await client.rpc("rankings_edition_history", { p_edition_id: edition, p_distance: distance, p_sex: sex });
-  if (error || !Array.isArray(data)) throw new Error("History unavailable");
-  return data;
+  return withNextCache(["rankings-edition-history", String(edition), distance, sex], 3600, async () => {
+    const { data, error } = await client.rpc("rankings_edition_history", { p_edition_id: edition, p_distance: distance, p_sex: sex });
+    if (error || !Array.isArray(data)) throw new Error("History unavailable");
+    return data as import("@fitness-battle/shared").RaceEditionTrend[];
+  });
 }
 
 export async function loadAthleteHistory(id: number, page: number): Promise<import("@fitness-battle/shared").RaceAthleteHistory | null> {
   const client = createRankingsClient();
   if (!client) throw new Error("Rankings unavailable");
-  const { data, error } = await client.rpc("rankings_athlete_page", { p_athlete_id: id, p_page: page });
-  if (error) throw new Error("Athlete history unavailable");
-  return data;
+  return withNextCache(["rankings-athlete", String(id), String(page)], 3600, async () => {
+    const { data, error } = await client.rpc("rankings_athlete_page", { p_athlete_id: id, p_page: page });
+    if (error) throw new Error("Athlete history unavailable");
+    return data as import("@fitness-battle/shared").RaceAthleteHistory | null;
+  });
 }
 
 export async function loadReplayPage(
