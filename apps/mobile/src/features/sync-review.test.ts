@@ -2,7 +2,8 @@ vi.mock("../ui/screen-fade", () => ({ ScreenFade: ({ children }: { children: unk
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
-import { encodePolyline, freshState, type SyncReviewReceipt } from "@fitness-battle/shared";
+import { encodePolyline, freshState, weekRecapBreakdown, type Activity, type SyncReviewReceipt } from "@fitness-battle/shared";
+import { useSyncReviewGate } from "../lib/use-sync-review";
 vi.mock("../ui/sync-energy-core", () => ({ SyncEnergyCore: "SyncEnergyCore" }));
 vi.mock("../ui/material-back", () => ({ MaterialClose: "MaterialClose" }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
@@ -51,6 +52,36 @@ vi.mock("react-native", () => ({useColorScheme: () => "light",
   },
 }));
 import { SyncReview, computeWindowStart, SyncReviewCarouselDots } from "./sync-review";
+
+it("keeps settled-week workouts in the recap while holding current-week imports for review", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const known = { ...freshState(), demoNow: "2026-12-07T15:00:00Z" };
+  const run: Activity = {
+    id: "garmin-run", sport: "running", startedAt: "2026-12-06T17:45:46Z",
+    distanceM: 2003, movingSec: 3607, avgHr: null, verified: true, source: "garmin",
+  };
+  const strength: Activity = {
+    ...run, id: "garmin-strength", sport: "strength", distanceM: 0, movingSec: 1195,
+  };
+  const current = { ...run, id: "garmin-current", startedAt: "2026-12-07T05:00:00Z" };
+  const blocked = { current: false };
+  let gate!: ReturnType<typeof useSyncReviewGate>;
+  function Harness() {
+    gate = useSyncReviewGate(vi.fn(), known, "account", blocked);
+    return null;
+  }
+  let view!: ReturnType<typeof create>;
+  act(() => { view = create(createElement(Harness)); });
+  let snapshot!: ReturnType<typeof freshState>;
+  act(() => { snapshot = gate.holdRemote({ ...known, activities: [run, strength, current] }, known, true); });
+  const { stats } = weekRecapBreakdown(snapshot, {
+    sport: "running", periodStart: "2026-11-30T05:00:00Z", periodEnd: "2026-12-07T05:00:00Z",
+  });
+  expect(stats.map(stat => stat.value)).toEqual(["80 min", "2", "60 min"]);
+  act(() => gate.present("account"));
+  expect(gate.receipt?.activities.map(activity => activity.id)).toEqual([current.id]);
+  act(() => view.unmount());
+});
 it("a native full-screen swipe confirms the selected activities once without navigating away", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const done = vi.fn(() => "running" as const),
