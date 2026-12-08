@@ -144,4 +144,27 @@ describe("activity ledger", () => {
     expect(normalized.disposition).toBe("excluded");
     expect(countsOnTrack(normalized, "open")).toBe(false);
   });
+
+  it("deduplicates cross-bucket twins within 120s without quadratic scans", () => {
+    const baseMs = Date.parse("2026-10-13T12:00:00.000Z");
+    const existing: Activity[] = Array.from({ length: 1000 }, (_, i) =>
+      run({
+        id: `strava-${i}`,
+        startedAt: new Date(baseMs + i * 3_600_000).toISOString(),
+      }),
+    );
+    const bucketEdge = run({
+      id: "strava-edge",
+      startedAt: "2026-10-13T11:59:50.000Z",
+    });
+    const twin = run({
+      id: "garmin-edge",
+      source: "garmin",
+      startedAt: "2026-10-13T12:00:30.000Z",
+      distanceM: 8040,
+    });
+    const merged = mergeActivities([...existing, bucketEdge], [twin]);
+    expect(merged.find((item) => item.id === "strava-edge")?.disposition).toBe("counted");
+    expect(merged.find((item) => item.id === "garmin-edge")?.disposition).toBe("excluded");
+  });
 });

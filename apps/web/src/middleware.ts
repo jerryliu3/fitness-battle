@@ -89,26 +89,24 @@ function redirectToDenied(request: NextRequest, sessionResponse: NextResponse, r
   return redirectResponse;
 }
 
-function isPublicRankingsReadApi(pathname: string, method: string): boolean {
-  if (method !== "GET" && method !== "HEAD") return false;
-  if (pathname === "/api/rankings") return true;
-  if (!pathname.startsWith("/api/rankings/")) return false;
+function shouldBypassSessionRefresh(pathname: string): boolean {
   return (
-    !pathname.startsWith("/api/rankings/saved") &&
-    !pathname.startsWith("/api/rankings/race-requests") &&
-    !pathname.startsWith("/api/rankings/missing-results")
+    pathname === "/.well-known/apple-app-site-association" ||
+    pathname === "/.well-known/assetlinks.json" ||
+    pathname === "/ingest" ||
+    pathname.startsWith("/ingest/") ||
+    pathname === "/monitoring" ||
+    pathname.startsWith("/monitoring/") ||
+    pathname.startsWith("/api/") ||
+    pathname === "/app/pace" ||
+    pathname.startsWith("/app/pace/") ||
+    pathname === "/app/standings" ||
+    pathname.startsWith("/app/standings/")
   );
 }
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (
-    pathname === "/.well-known/apple-app-site-association" ||
-    pathname === "/.well-known/assetlinks.json" ||
-    isPublicRankingsReadApi(pathname, request.method)
-  ) {
-    return NextResponse.next();
-  }
 
   const aliasTarget = LEGACY_TAB_ALIASES[pathname];
   if (aliasTarget) {
@@ -161,12 +159,16 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
+  if (shouldBypassSessionRefresh(pathname)) {
+    return NextResponse.next();
+  }
+
   return updateSession(request);
 }
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|ingest(?:/|$)|monitoring(?:/|$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?|ttf|eot|css|js|map|glb|gltf|uint8|bin|json|txt|xml)$).*)",
     "/design/:path*",
     "/ux/:path*",
     "/admin/:path*",

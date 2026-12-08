@@ -248,14 +248,23 @@ async function buildActivityRows(
 
   const table = db.from("activities") as unknown as {
     select?: (cols: string) => {
-      eq: (col: string, val: string) => PromiseLike<{ data: Record<string, string | null>[] | null }>;
+      eq: (col: string, val: string) => PromiseLike<{ data: Record<string, string | null>[] | null }> & {
+        in?: (col: string, vals: string[]) => PromiseLike<{ data: Record<string, string | null>[] | null }>;
+      };
     };
   };
+  let existingRows: Record<string, string | null>[] = [];
+  if (typeof table.select === "function") {
+    const byUser = table.select("provider, external_id, disposition, disposition_reason").eq("user_id", userId);
+    const externalIds = activities.map((a) => a.externalId);
+    const query =
+      typeof byUser.in === "function" && externalIds.length > 0 && externalIds.length <= 200
+        ? byUser.in("external_id", externalIds)
+        : byUser;
+    existingRows = (await query).data ?? [];
+  }
   const existingByKey = new Map(
-    (typeof table.select === "function"
-      ? (await table.select("provider, external_id, disposition, disposition_reason").eq("user_id", userId)).data ?? []
-      : []
-    ).map((r) => [`${r.provider}:${r.external_id}`, r]),
+    existingRows.map((r) => [`${r.provider}:${r.external_id}`, r]),
   );
   const mergedById = new Map(
     mergeActivities(

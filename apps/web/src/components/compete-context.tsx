@@ -15,6 +15,8 @@ import {
   applyDebugEvent,
   applyRemoteSnapshot,
   FIELD_REFRESH_MS,
+  PULL_SYNC_COOLDOWN_MS,
+  hasSyncUpdates,
   fieldChangeNotice,
   fieldSeenStorageKey,
   freshState,
@@ -629,7 +631,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
   const connectedPullProviders = (state?.links ?? []).filter(link => link.status === "connected" && ["strava", "whoop", "oura"].includes(link.provider)).map(link => link.provider).sort().join(",");
   useEffect(() => {
     if (loading || !userId || offlineMode || passive || loadStatus !== "ready" || !connectedPullProviders) return;
-    const PULL_SYNC_COOLDOWN_MS = 5 * 60_000;
+    const providers = connectedPullProviders.split(",").filter(Boolean);
     let stopped = false, running = false;
     const sync = async (force = false) => {
       if (stopped || running || document.visibilityState === "hidden") return;
@@ -637,15 +639,15 @@ export function CompeteProvider({ children, passive = false }: { children: React
       running = true;
       lastPullSyncRef.current = Date.now();
       try {
-        const response = await fetch("/api/fitness/status");
-        if (!response.ok) return;
-        const body = await response.json();
-        for (const connection of body.connections ?? []) {
+        let updated = false;
+        for (const provider of providers) {
           if (stopped || userIdRef.current !== userId) return;
-          if (connection.status !== "connected" || !["strava", "whoop", "oura"].includes(connection.provider)) continue;
-          await fetch("/api/fitness/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: connection.provider, automatic: true }) });
+          const res = await fetch("/api/fitness/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider, automatic: true }) });
+          if (!res.ok) continue;
+          const synced = (await res.json().catch(() => null)) as Parameters<typeof hasSyncUpdates>[0];
+          if (hasSyncUpdates(synced)) updated = true;
         }
-        if (!stopped && userIdRef.current === userId) await refresh();
+        if (updated && !stopped && userIdRef.current === userId) await refresh();
       } catch { /* A later foreground or hourly attempt retries. */ }
       finally { running = false; }
     };
@@ -885,7 +887,7 @@ export function useCompeteFieldRefresh(active: boolean) {
         timer = setTimeout(tick, delay);
       });
     };
-    void refresh();
+    void refresh({ ifStale: true });
     timer = setTimeout(tick, FIELD_REFRESH_MS);
     return () => {
       stopped = true;

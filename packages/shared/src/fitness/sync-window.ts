@@ -155,3 +155,24 @@ export function evidenceLabel(evidence: SyncEvidence): string {
       return "Linked · last sync is old";
   }
 }
+
+/** Minimum interval between automatic foreground pull-provider sync passes. */
+export const PULL_SYNC_COOLDOWN_MS = 30 * 60_000;
+
+/** True when a `/api/fitness/sync` response persisted at least one workout or health record. */
+export function hasSyncUpdates(
+  payload: {
+    activities?: unknown[];
+    readiness?: unknown[];
+    dailyHealth?: unknown[];
+    sleepNights?: unknown[];
+  } | null | undefined,
+): boolean {
+  if (!payload) return false;
+  return (
+    (payload.activities?.length ?? 0) > 0 ||
+    (payload.readiness?.length ?? 0) > 0 ||
+    (payload.dailyHealth?.length ?? 0) > 0 ||
+    (payload.sleepNights?.length ?? 0) > 0
+  );
+}

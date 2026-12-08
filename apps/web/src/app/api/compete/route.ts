@@ -19,10 +19,35 @@ import { competitionAuthorityDatabase } from "@/lib/competition-authority";
 import { createRequestClient } from "@/lib/supabase/request";
 import { committedScoreHistory, competeAccountJsonState } from "@/lib/compete-save-route";
 
+function deepEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (left == null || right == null || typeof left !== typeof right) return false;
+  if (typeof left !== "object") return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left)) {
+    const other = right as unknown[];
+    if (left.length !== other.length) return false;
+    for (let i = 0; i < left.length; i += 1) {
+      if (!deepEqual(left[i], other[i])) return false;
+    }
+    return true;
+  }
+  const a = left as Record<string, unknown>;
+  const b = right as Record<string, unknown>;
+  const keysA = Object.keys(a).filter((key) => a[key] !== undefined);
+  const keysB = Object.keys(b).filter((key) => b[key] !== undefined);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
+    if (!deepEqual(a[key], b[key])) return false;
+  }
+  return true;
+}
+
 function sameLiveDocument(left: CompeteState, right: CompeteState): boolean {
-  return (
-    JSON.stringify(prepareCompeteStateForAccount(left)) ===
-    JSON.stringify(prepareCompeteStateForAccount(right))
+  return deepEqual(
+    prepareCompeteStateForAccount(left),
+    prepareCompeteStateForAccount(right),
   );
 }
 

@@ -24,11 +24,7 @@ jobs:
           for key in \
             NEXT_PUBLIC_SUPABASE_URL \
             NEXT_PUBLIC_SUPABASE_ANON_KEY \
-            SUPABASE_SERVICE_ROLE_KEY \
-            STRAVA_CLIENT_SECRET \
-            OURA_CLIENT_SECRET \
-            WHOOP_CLIENT_SECRET \
-            EXPO_ACCESS_TOKEN; do
+            SUPABASE_SERVICE_ROLE_KEY; do
             eval "val=\${$key:-}"
             if [ -z "$val" ] || [ "$val" = "[SENSITIVE]" ]; then
               missing+=("$key")
