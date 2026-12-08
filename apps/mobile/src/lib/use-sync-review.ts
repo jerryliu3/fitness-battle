@@ -15,6 +15,7 @@ import {
   planSyncReview,
   reduceCompete,
   selectedSyncActions,
+  weeklyPeriodBounds,
   type Action,
   type Activity,
   type CompeteState,
@@ -184,7 +185,12 @@ export function useSyncReviewGate(
     const previous = pending.current;
     if (!known || (previous && !previous.deferred) || (skip && !previous)) return next;
     const deferred = defer || Boolean(previous?.deferred);
-    const activities = changedSyncActivities(next.activities, known.activities, competeNow(next)).filter(a => countsOnTrack(a, "open") && a.source !== "manual" && a.source !== "history");
+    const now = competeNow(next);
+    const weekStart = weeklyPeriodBounds(now).startsAt.getTime();
+    // Settled recaps need persisted workouts as soon as the account snapshot loads.
+    const activities = changedSyncActivities(next.activities, known.activities, now).filter(a =>
+      Date.parse(a.startedAt) >= weekStart && countsOnTrack(a, "open") && a.source !== "manual" && a.source !== "history",
+    );
     if (!activities.length) {
       if (pending.current?.deferred) {
         pending.current = null;
@@ -193,7 +199,7 @@ export function useSyncReviewGate(
       return next;
     }
     const actions: Action[] = [...new Set(activities.map(a => a.source))].filter((provider): provider is NonNullable<Action["provider"]> => provider !== "manual" && provider !== "history").map(provider => ({
-      type: "apply-sync", provider, accountId: c.account ?? undefined, now: competeNow(next).toISOString(), activities: activities.filter(a => a.source === provider),
+      type: "apply-sync", provider, accountId: c.account ?? undefined, now: now.toISOString(), activities: activities.filter(a => a.source === provider),
     }));
     stage(activities, actions, undefined, next, deferred);
     if (previous && pending.current) pending.current.receipt.day = previous.receipt.day;
