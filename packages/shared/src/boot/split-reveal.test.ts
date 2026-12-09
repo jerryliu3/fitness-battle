@@ -26,4 +26,12 @@ describe("split reveal", () => {
     expect(splitRevealSvg(270, 440, SPLIT_REVEAL_END - 150, 0, "test")).toContain("V440 M");
     expect(splitRevealSvg(270, 440, SPLIT_REVEAL_END, 0, "test")).not.toContain("<rect");
   });
+
+  it("renders dark mode background and ring colors when requested", () => {
+    const startDark = splitRevealSvg(270, 440, 650, 0, "test", "dark");
+    expect(startDark).toContain('fill="#0b0c10"');
+    expect(startDark).toContain('stroke="#f4f6f9"');
+    const splitDark = splitRevealSvg(270, 440, SPLIT_REVEAL_END - 150, 0, "test", "dark");
+    expect(splitDark).toContain('fill="#0b0c10"');
+  });
 });
