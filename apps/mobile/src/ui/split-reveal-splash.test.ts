@@ -5,6 +5,17 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 const mocks = vi.hoisted(() => ({
   reduced: false,
   now: 0,
+  mode: "light" as "light" | "dark",
+}));
+
+vi.mock("../appearance", () => ({
+  useAppTheme: () => ({
+    mode: mocks.mode,
+    colors: {
+      paper: mocks.mode === "dark" ? "#0b0c10" : "#f8f9f6",
+      ink: mocks.mode === "dark" ? "#f4f6f9" : "#142b3b",
+    },
+  }),
 }));
 
 vi.mock("./use-reduced-motion", () => ({
@@ -32,6 +43,7 @@ let renderer: ReactTestRenderer;
 
 beforeEach(() => {
   mocks.reduced = false;
+  mocks.mode = "light";
   mocks.now = 0;
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -90,5 +102,23 @@ describe("SplitRevealSplash", () => {
       await vi.advanceTimersByTimeAsync(SPLIT_REVEAL_END);
     });
     expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses dark mode surface and ink tokens for the splash and spinner", async () => {
+    mocks.mode = "dark";
+    await act(async () => {
+      renderer = create(createElement(SplitRevealSplash, { ready: false, onComplete: vi.fn() }));
+    });
+    await act(async () => {
+      renderer.root.findAllByType("View" as never)[0].props.onLayout({
+        nativeEvent: { layout: { width: 390, height: 844 } },
+      });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SPLIT_REVEAL_HOLD + 200);
+    });
+    const xml = renderer.root.findByType("SvgXml" as never).props.xml as string;
+    expect(xml).toContain('fill="#0b0c10"');
+    expect(renderer.root.findByType("ActivityIndicator" as never).props.color).toBe("#f4f6f9");
   });
 });

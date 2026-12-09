@@ -2,9 +2,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ActivityIndicator, AppState, StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { advanceSplitReveal, splitRevealSvg, SPLIT_REVEAL_END, SPLIT_REVEAL_HOLD } from "@fitness-battle/shared/boot";
+import { useAppTheme } from "../appearance";
 import { useReducedMotionPreference } from "./use-reduced-motion";
 
 export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onComplete: () => void }) {
+  const { mode, colors } = useAppTheme();
   const reduced = useReducedMotionPreference();
   const id = "split" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -61,12 +63,13 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
   const scale = width > 0 && height > 0 ? Math.min(1.35, width / 270, height / 440) : 1;
   const displayTime = reduced ? SPLIT_REVEAL_HOLD : time;
   const showSpinner = Boolean((waiting && !ready) || (reduced && !ready));
+  const placeholderBg = mode === "dark" ? colors.paper : "#fff";
 
   return <View style={StyleSheet.absoluteFill} accessible accessibilityRole="progressbar" accessibilityLabel="Loading Overtaek"
     onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}>
     {width > 0 && height > 0
-      ? <SvgXml width={width} height={height} xml={splitRevealSvg(width, height, displayTime, 0, id)} />
-      : <View style={[StyleSheet.absoluteFill, { backgroundColor: "#fff" }]} />}
+      ? <SvgXml width={width} height={height} xml={splitRevealSvg(width, height, displayTime, 0, id, mode)} />
+      : <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderBg }]} />}
     {showSpinner && width > 0 && height > 0 ? (
       <View
         pointerEvents="none"
@@ -78,7 +81,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
           alignItems: "center",
         }}
       >
-        <ActivityIndicator size="small" color="#142b3b" accessibilityLabel="Loading your data" />
+        <ActivityIndicator size="small" color={colors.ink} accessibilityLabel="Loading your data" />
       </View>
     ) : null}
   </View>;

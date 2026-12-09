@@ -1,3 +1,5 @@
+import { APP_COLORS, type ColorMode } from "../appearance";
+
 // The route completes before the readiness gate releases the exit.
 export const SPLIT_REVEAL_HOLD = 2380;
 export const SPLIT_REVEAL_END = SPLIT_REVEAL_HOLD + 870;
@@ -20,17 +22,19 @@ const ARROW = "M137 30L143 28L144 26L152 23L153 21L155 21L155 20L157 20L157 19L1
 const GOLD = "#f7c948";
 
 /** Shared, data-free SVG scene for the browser and react-native-svg. */
-export function splitRevealSvg(width: number, height: number, time: number, pulse: number, id: string) {
+export function splitRevealSvg(width: number, height: number, time: number, pulse: number, id: string, mode: ColorMode = "light") {
   const cx = width/2;
   const cy = height/2;
   const scale = Math.min(1.35, width/270, height/440);
   const gold = GOLD;
+  const background = mode === "dark" ? APP_COLORS.dark.paper : "white";
+  const mark = mode === "dark" ? APP_COLORS.dark.ink : "black";
   const gap = cx*ramp(time,EXIT,SPLIT_REVEAL_END);
   const root = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
   if (gap > 0) {
     if (gap >= cx) return root + "</svg>";
     return root +
-      `<rect x="0" width="${cx-gap}" height="${height}" fill="white"/><rect x="${cx+gap}" width="${cx-gap}" height="${height}" fill="white"/>` +
+      `<rect x="0" width="${cx-gap}" height="${height}" fill="${background}"/><rect x="${cx+gap}" width="${cx-gap}" height="${height}" fill="${background}"/>` +
       `<path d="M${cx-gap} 0V${height} M${cx+gap} 0V${height}" stroke="${gold}" stroke-width="${4.5*scale}"/>` +
       "</svg>";
   }
@@ -64,7 +68,7 @@ export function splitRevealSvg(width: number, height: number, time: number, puls
     <clipPath id="${id}-uncut"><rect x="${edge}" y="-100" width="400" height="200" transform="rotate(-45)"/></clipPath>
     <clipPath id="${id}-cut"><rect x="-400" y="-100" width="${400+edge}" height="200" transform="rotate(-45)"/></clipPath>
     </defs><g transform="translate(${cx} ${cy}) scale(${scale}) rotate(${angle}) translate(${-lead*Math.SQRT1_2} ${lead*Math.SQRT1_2})" opacity="${ringOpacity}">
-    <circle r="43" fill="none" stroke="black" stroke-width="15" clip-path="url(#${id}-uncut)"/>
-    <g clip-path="url(#${id}-cut)"><path d="${CUT_RING}" fill="black" transform="scale(.62) translate(-95 -95)"/></g></g>` : "";
-  return root + `<rect width="${width}" height="${height}" fill="white"/>${trail}${ring}<path d="${ARROW}" fill="${gold}" opacity="${ramp(time,40,230)}" transform="translate(${x+.95*dy*scale} ${y-.95*dx*scale}) rotate(${angle}) scale(${.62*scale}) translate(-180 -7)"/></svg>`;
+    <circle r="43" fill="none" stroke="${mark}" stroke-width="15" clip-path="url(#${id}-uncut)"/>
+    <g clip-path="url(#${id}-cut)"><path d="${CUT_RING}" fill="${mark}" transform="scale(.62) translate(-95 -95)"/></g></g>` : "";
+  return root + `<rect width="${width}" height="${height}" fill="${background}"/>${trail}${ring}<path d="${ARROW}" fill="${gold}" opacity="${ramp(time,40,230)}" transform="translate(${x+.95*dy*scale} ${y-.95*dx*scale}) rotate(${angle}) scale(${.62*scale}) translate(-180 -7)"/></svg>`;
 }
