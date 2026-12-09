@@ -24,6 +24,7 @@ import { EventRegistration } from "../src/features/event-registration";
 import { decodePhoto } from "../src/lib/profile-photo";
 import { uploadNativeProfileAvatar } from "../src/lib/avatar-upload";
 import { useReducedMotion } from "../src/ui/use-reduced-motion";
+import { useBootLoading, useBootOpened } from "../src/ui/boot-readiness";
 import { useAuth } from "../src/lib/auth";
 import { useCompeteStore } from "../src/lib/compete-store";
 
@@ -37,7 +38,9 @@ export default function Onboarding() {
   const preview = params.preview === "1";
   const previewSport = preview ? SPORTS.find(item => item.id === params.sport)?.id : undefined;
   const key = `onboarding-draft:v7:${user?.id ?? "guest"}`;
+  const bootOpened = useBootOpened();
   const [ready, setReady] = useState(false), [loadedKey, setLoadedKey] = useState("");
+  useBootLoading(!preview && (!state || !ready));
   const [step, setStep] = useState(0);
   const [registered, setRegistered] = useState(false);
   const [saving, setSaving] = useState(false), [saveError, setSaveError] = useState<string | null>(null);
@@ -144,7 +147,7 @@ export default function Onboarding() {
     router.replace(completionRoute);
   }
 
-  return <Modal visible presentationStyle="fullScreen" animationType={reduced ? "none" : "fade"}>
+  const content = (
     <SafeAreaProvider><SafeAreaView style={f.safe} edges={["top", "bottom"]}>
         <OnboardingProgress index={step} count={titles.length} />
         <OnboardingCanvas>
@@ -182,5 +185,7 @@ export default function Onboarding() {
         </MotionStep></View>
         </OnboardingCanvas>
     </SafeAreaView></SafeAreaProvider>
-  </Modal>;
+  );
+  if (!bootOpened) return content;
+  return <Modal visible presentationStyle="fullScreen" animationType={reduced ? "none" : "fade"}>{content}</Modal>;
 }

@@ -36,6 +36,7 @@ import * as WebBrowser from "expo-web-browser";
 import { HeroUINativeProvider } from "heroui-native/provider";
 import { useEffect, useState, type ReactNode } from "react";
 import { Platform, Text, View } from "react-native";
+import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "../global.css";
 // Registers the foreground notification handler and background health sync task.
@@ -49,6 +50,7 @@ import {
 } from "../src/lib/analytics";
 import {
   CompeteProvider,
+  CompeteSyncOverlay,
   useCompeteFieldRefresh,
   useCompeteStore,
 } from "../src/lib/compete-store";
@@ -146,7 +148,7 @@ function NotificationNavigation() {
 }
 
 function RootLayout() {
-  return <AppThemeProvider><MedalGoldStyles /><AppearanceSync /><NavigationAppearance><RootContent /></NavigationAppearance></AppThemeProvider>;
+  return <AppThemeProvider><SafeAreaProvider initialMetrics={initialWindowMetrics}><MedalGoldStyles /><AppearanceSync /><NavigationAppearance><RootContent /></NavigationAppearance></SafeAreaProvider></AppThemeProvider>;
 }
 
 function RootContent() {
@@ -237,7 +239,7 @@ const SHELL_COLORS=useThemeColors();
                 <MobileScreenTracker />
                 <AthleteBlocksProvider>
                   <ToastProvider>
-                    <CompeteProvider navigationReady={fontsLoaded && screensMounted}>
+                    <CompeteProvider navigationReady={fontsLoaded && screensMounted} externalOverlay>
                       {screensMounted ? (
                         <BootGate>
                           <NotificationNavigation />
@@ -256,6 +258,7 @@ const SHELL_COLORS=useThemeColors();
                               }}
                             />
                             <WeeklyRecapNavigation />
+                            <CompeteSyncOverlay />
                           </BlockPrivacyGate>
                         </BootGate>
                       ) : null}

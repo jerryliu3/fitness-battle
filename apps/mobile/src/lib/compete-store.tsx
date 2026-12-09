@@ -1,5 +1,5 @@
 import { Toast } from "../ui/toast";
-import { useBootOpened } from "../ui/boot-readiness";
+import { useBootLoading, useBootOpened } from "../ui/boot-readiness";
 import { playCue, playPattern } from "./haptics";
 import { clubAchievements, weeklyActivityStreak, competeNow, rankForElo } from "@fitness-battle/shared";
 import { useCompetitionExperience } from "./use-competition-experience";
@@ -161,6 +161,16 @@ async function competeAccount(preferred?: {
 }
 
 const CompeteContext = createContext<CompeteContextValue | null>(null);
+const CompeteOverlayContext = createContext<(() => ReactNode) | null>(null);
+
+function SyncReviewLoadingFallback() {
+  useBootLoading(true);
+  return <Text accessibilityLiveRegion="polite">Opening today’s recap…</Text>;
+}
+
+export function CompeteSyncOverlay() {
+  return useContext(CompeteOverlayContext)?.() ?? null;
+}
 
 function readIds(raw: string | null): string[] | null {
   if (!raw) return null;
@@ -188,7 +198,7 @@ async function preloadBaselineCache(
   }
 }
 
-export function CompeteProvider({ children, navigationReady = true }: { children: ReactNode; navigationReady?: boolean }) {
+export function CompeteProvider({ children, navigationReady = true, externalOverlay = false }: { children: ReactNode; navigationReady?: boolean; externalOverlay?: boolean }) {
   const bootOpened = useBootOpened();
   const navigationReadyRef = useRef(navigationReady);
   navigationReadyRef.current = navigationReady;
@@ -1220,6 +1230,21 @@ export function CompeteProvider({ children, navigationReady = true }: { children
     setState(prior);
   }, []);
 
+  const renderSyncOverlay = () => (syncReview.receipt || experience.moment) && state ? (
+    <Suspense fallback={<SyncReviewLoadingFallback />}>
+      <SyncReview
+        key={accountRef.current ?? "guest"}
+        debug={debugActive}
+        receipt={syncReview.receipt}
+        moment={experience.moment}
+        remaining={experience.remaining}
+        onAcknowledge={() => { experience.acknowledge(); if (debugActive && experience.remaining <= 1) resetDebugState(); }}
+        state={state}
+        onComplete={(selected, quiet) => { const result=syncReview.finish(selected, quiet); if(debugActive && (quiet || syncReview.receipt?.preview || selected?.length === 0)) resetDebugState(); return result; }}
+      />
+    </Suspense>
+  ) : null;
+
   return (
     <CompeteContext.Provider
       value={{
@@ -1251,31 +1276,16 @@ export function CompeteProvider({ children, navigationReady = true }: { children
         resetDebugState,
       }}
     >
-      <Toast key={`${owner ?? "guest"}:${noticeAttempt}`}
-        message={saveConflict && draftBackupFailed ? "Could not preserve the local draft. Try again." : saveConflict ? "Your account changed elsewhere. Reload to continue. Your local draft will be kept as a recovery copy." : saveError ?? ""}
-        action={{ label: saving ? "Saving…" : saveConflict ? "Reload account" : "Retry save", onPress: retrySave, disabled: saving }}
-        durationMs={null}
-        priority={saveConflict ? 20 : 10}
-      />
-      {children}
-      {bootOpened && (syncReview.receipt || experience.moment) && state ? (
-        <Suspense
-          fallback={
-            <Text accessibilityLiveRegion="polite">Opening today’s recap…</Text>
-          }
-        >
-          <SyncReview
-            key={accountRef.current ?? "guest"}
-            debug={debugActive}
-            receipt={syncReview.receipt}
-            moment={experience.moment}
-            remaining={experience.remaining}
-            onAcknowledge={() => { experience.acknowledge(); if (debugActive && experience.remaining <= 1) resetDebugState(); }}
-            state={state}
-            onComplete={(selected, quiet) => { const result=syncReview.finish(selected, quiet); if(debugActive && (quiet || syncReview.receipt?.preview || selected?.length === 0)) resetDebugState(); return result; }}
-          />
-        </Suspense>
-      ) : null}
+      <CompeteOverlayContext.Provider value={renderSyncOverlay}>
+        <Toast key={`${owner ?? "guest"}:${noticeAttempt}`}
+          message={saveConflict && draftBackupFailed ? "Could not preserve the local draft. Try again." : saveConflict ? "Your account changed elsewhere. Reload to continue. Your local draft will be kept as a recovery copy." : saveError ?? ""}
+          action={{ label: saving ? "Saving…" : saveConflict ? "Reload account" : "Retry save", onPress: retrySave, disabled: saving }}
+          durationMs={null}
+          priority={saveConflict ? 20 : 10}
+        />
+        {children}
+        {!externalOverlay && bootOpened ? renderSyncOverlay() : null}
+      </CompeteOverlayContext.Provider>
     </CompeteContext.Provider>
   );
 }

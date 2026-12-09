@@ -26,6 +26,7 @@ export function useCachedApi<T>(path: string | null) {
   currentKey.current = key;
   const sequence = useRef(0);
   const [result, setResult] = useState<{ key: string; data?: T; error: string; busy: boolean }>({ key: "", error: "", busy: false });
+  const [settledKey, setSettledKey] = useState("");
   const cached = scope && path ? peekApiRead<T>(scope, path) : undefined;
   const reload = useCallback(async (options?: { silent?: boolean }) => {
     if (!token || !path) return false;
@@ -38,8 +39,12 @@ export function useCachedApi<T>(path: string | null) {
       if (currentKey.current !== key || attempt !== sequence.current) return false;
       if (userId) writePersistedApiRead(mobileEnv.apiUrl, userId, path, data);
       setResult({ key, data, error: "", busy: false });
+      setSettledKey(key);
       return true;
     } catch (error) {
+      if (currentKey.current === key && attempt !== sequence.current) {
+        return false;
+      }
       if (currentKey.current === key && attempt === sequence.current) {
         const fallback = peekApiRead<T>(scope, path);
         setResult(previous => {
@@ -52,6 +57,7 @@ export function useCachedApi<T>(path: string | null) {
             busy: false,
           };
         });
+        setSettledKey(key);
       }
       return false;
     }
@@ -92,5 +98,6 @@ export function useCachedApi<T>(path: string | null) {
     return () => subscription.remove();
   }, [reload, scope, path]));
   const active = result.key === key ? result : undefined;
-  return { data: scope && path ? active?.data ?? cached : undefined, error: active?.error ?? "", busy: active?.busy ?? false, reload };
+  const settled = !token || !path || settledKey === key;
+  return { data: scope && path ? active?.data ?? cached : undefined, error: active?.error ?? "", busy: active?.busy ?? false, settled, reload };
 }

@@ -21,23 +21,14 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeInsets } from "./safe-insets";
 
 import { useReducedMotion } from "./use-reduced-motion";
 import { IconButton } from "./icon-button";
 import { useDismissPan } from "./use-dismiss-pan";
 import { playCue } from "../lib/haptics";
 const AnimatedSafeAreaView = Animated.createAnimatedComponent(SafeAreaView);
-
-function useSafeInsets() {
-  try {
-    return typeof useSafeAreaInsets === "function"
-      ? useSafeAreaInsets()
-      : { top: 0, bottom: 0, left: 0, right: 0 };
-  } catch {
-    return { top: 0, bottom: 0, left: 0, right: 0 };
-  }
-}
 
 export function FocusSheet({
   open,

@@ -10,6 +10,9 @@ import { useThemeColors } from "../../src/theme";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { Animated, Easing, Platform, View, useWindowDimensions } from "react-native";
 import { useOnboardingRequired } from "../../src/lib/onboarding-navigation";
+import { useAuth } from "../../src/lib/auth";
+import { useCompeteStore } from "../../src/lib/compete-store";
+import { useBootLoading } from "../../src/ui/boot-readiness";
 import { Redirect } from "expo-router";
 import { Tabs } from "expo-router";
 import { PhoneTabBar } from "../../src/ui/phone-tab-bar";
@@ -34,7 +37,13 @@ export default function TabLayout() {
   const experience = { event, immersive: immersive && compete, enter: (account: string, sport: CompeteEvent) => { setEvent({ account, sport }); setImmersive(true); }, close: closeEvent };
   const host = <Animated.View pointerEvents={experience.immersive ? "auto" : "none"} accessibilityElementsHidden={!experience.immersive} importantForAccessibility={experience.immersive ? "auto" : "no-hide-descendants"} style={{ position: "absolute", inset: 0, transform: [{ translateX: slide }], zIndex: 100 }}><ArenaScreen persistent /></Animated.View>;
   const { pending, required } = useOnboardingRequired();
-  if (pending) return <View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} />;
+  const { user } = useAuth();
+  const { state, accountKey } = useCompeteStore();
+  // Mount tabs immediately when cached state already completed onboarding so Home loads during splash.
+  const cachedCompleted = Boolean(state && state.onboardingCompleted && (!user || accountKey === user.id));
+  const waitingForOnboardingCheck = pending && !cachedCompleted;
+  useBootLoading(waitingForOnboardingCheck);
+  if (waitingForOnboardingCheck) return <View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} />;
   if (required) return <Redirect href="/onboarding" />;
   if (Platform.OS === "ios") return <CompeteExperienceProvider value={experience}><View style={{ flex: 1 }}><CoursePreviewPrefetch /><View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} accessibilityElementsHidden={experience.immersive} importantForAccessibility={experience.immersive ? "no-hide-descendants" : "auto"}>
     <NativeTabs tintColor={SHELL_COLORS.ink} blurEffect={mode === "dark" ? "systemUltraThinMaterialDark" : "systemUltraThinMaterialLight"} backgroundColor={SHELL_COLORS.surfaceNavigation} disableTransparentOnScrollEdge>

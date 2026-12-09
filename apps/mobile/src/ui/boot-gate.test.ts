@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-const mock = vi.hoisted(() => ({ privacyReady: true, privacyError: "", user: { id: "athlete" } as { id: string } | null, prepared: false, state: null as unknown, complete: null as null | (() => void) }));
+const mock = vi.hoisted(() => ({ privacyReady: true, privacyError: "", user: { id: "athlete" } as { id: string } | null, prepared: false, state: null as unknown, loadStatus: undefined as string | undefined, complete: null as null | (() => void) }));
 vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ ready: mock.privacyReady, error: mock.privacyError }) }));
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ loading: false, user: mock.user }) }));
 vi.mock("../lib/compete-store", () => ({
   useCompeteStore: () => ({
     state: mock.state,
     accountKey: mock.user?.id,
-    loadStatus: mock.state === null ? "loading" : "ready",
+    loadStatus: mock.loadStatus ?? (mock.state === null ? "loading" : "ready"),
   }),
 }));
 vi.mock("react-native", () => ({useColorScheme: () => "light",  View: "View", ActivityIndicator: "activity-indicator", StyleSheet: { absoluteFill: {} } }));
@@ -43,6 +43,7 @@ beforeEach(() => {
   mock.privacyReady = true;
   mock.user = { id: "athlete" };
   mock.prepared = false;
+  mock.loadStatus = undefined;
   mock.privacyError = "";
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -90,6 +91,7 @@ describe("native boot gate", () => {
   it("plays on signed-out launch and uses only an account wait after sign-in", async () => {
     mock.user = null;
     mock.state = null;
+    mock.loadStatus = "local";
     const launch = (destinationReady: boolean) => createElement(LaunchGate, {
       destinationReady, children: createElement(BootGate, null, createElement(Screen)),
     });
@@ -97,12 +99,17 @@ describe("native boot gate", () => {
     await act(async () => { renderer = create(launch(false)); });
     expect(covered()).toBe(true);
     expect(mock.prepared).toBe(false);
+    await act(async () => {
+      renderer.root.findAll(node => (node.type as unknown) === "View" && Boolean(node.props.onLayout))[0].props.onLayout();
+    });
     await act(async () => renderer.update(launch(true)));
+    await frames();
     expect(mock.prepared).toBe(true);
     await act(async () => { mock.complete?.(); });
     expect(covered()).toBe(false);
 
     mock.user = { id: "athlete" };
+    mock.loadStatus = "loading";
     await act(async () => renderer.update(launch(true)));
     expect(covered()).toBe(false);
     expect(waiting()).toBe(true);
@@ -110,11 +117,29 @@ describe("native boot gate", () => {
       renderer.root.findAll(node => (node.type as unknown) === "View" && Boolean(node.props.onLayout))[0].props.onLayout();
     });
     mock.state = {};
+    mock.loadStatus = "ready";
     await act(async () => renderer.update(launch(true)));
     await frames();
     expect(covered()).toBe(false);
     expect(waiting()).toBe(false);
     expect(mounts).toBe(1);
+  });
+  it("waits for remote account hydration even when cached state is present", async () => {
+    mock.user = { id: "athlete" };
+    mock.state = {};
+    mock.loadStatus = "loading";
+    const launch = () => createElement(LaunchGate, null, createElement(BootGate, null, createElement(Screen)));
+    await act(async () => { renderer = create(launch()); });
+    await act(async () => {
+      renderer.root.findAll(node => (node.type as unknown) === "View" && Boolean(node.props.onLayout))[0].props.onLayout();
+    });
+    await frames();
+    expect(covered()).toBe(true);
+    expect(mock.prepared).toBe(false);
+    mock.loadStatus = "ready";
+    await act(async () => renderer.update(launch()));
+    await frames();
+    expect(mock.prepared).toBe(true);
   });
   it("keeps ready content covered until the full launch animation completes", async () => {
     mock.state = {};

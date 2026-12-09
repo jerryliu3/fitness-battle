@@ -59,6 +59,7 @@ export function CompetitionMoment({
   dimension = defaultCompeteFieldView(moment.sport),
   course = null,
   autoStart = true,
+  active = true,
   replayTuning,
 }: {
   moment: Moment;
@@ -72,6 +73,7 @@ export function CompetitionMoment({
   dimension?: FieldViewDimension;
   course?: RaceCourse | null;
   autoStart?: boolean;
+  active?: boolean;
   replayTuning?: CompetitionReplayTuning;
 }) {
   const c = useThemeColors();
@@ -104,19 +106,20 @@ export function CompetitionMoment({
   const [sceneReady, setSceneReady] = useState(false);
   useEffect(() => setSceneReady(false), [viewDimension]);
 
-  const [progress, setProgress] = useState(reduced ? 1 : 0);
+  const [progress, setProgress] = useState(reduced && active ? 1 : 0);
   const [playing, setPlaying] = useState(autoStart);
   const [speed, setSpeed] = useState(1);
   const [replayGeneration, setReplayGeneration] = useState(0);
   const previousCount = useRef(0);
   const previousFocus = useRef(0);
   const confirmed = useRef(false);
-  const progressRef = useRef(reduced ? 1 : 0);
+  const progressRef = useRef(reduced && active ? 1 : 0);
   const lastReduced = useRef(reduced);
   progressRef.current = progress;
   const passedBy = !moment.plan.hasOvertake && Boolean(moment.plan.passedByIds?.length);
   const count = passedBy ? moment.plan.passedByIds?.length ?? 0 : moment.plan.overtakenIds.length;
   useEffect(() => {
+    if (!active) return;
     if (lastReduced.current !== reduced) {
       lastReduced.current = reduced;
       progressRef.current = 0;
@@ -130,7 +133,7 @@ export function CompetitionMoment({
     const from = progressRef.current;
     const duration = (replayTuning?.durationMs ?? (6500 + count * 2200) * (embedded ? 1.5 : 1)) / speed;
     return startActivePlayback(duration * (1 - from), (next) => setProgress(from + (1 - from) * next));
-  }, [moment.id, reduced, count, playing, speed, embedded, viewDimension, sceneReady, replayGeneration, replayTuning?.durationMs]);
+  }, [moment.id, active, reduced, count, playing, speed, embedded, viewDimension, sceneReady, replayGeneration, replayTuning?.durationMs]);
 
   const stopHaptics = useRef<() => void>(() => {});
   useEffect(() => () => stopHaptics.current(), [moment.id]);
