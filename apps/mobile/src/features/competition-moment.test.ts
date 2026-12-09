@@ -156,3 +156,32 @@ it("uses the onboarding presentation clock and finishes in eight seconds", async
     preferences.reduced = true; vi.restoreAllMocks(); vi.unstubAllGlobals();
   }
 });
+
+it("warms the onboarding map before entry and finishes the replay if it never loads", async () => {
+  preferences.reduced = false;
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let tick: (() => void) | undefined;
+  let now = 0;
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => { tick = callback; return 1; });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const props = {
+    moment: createOnboardingOvertakeMoment("You", "cycling"), embedded: true,
+    practice: true, localMapFallback: true, remaining: 1, onConfirm: vi.fn(),
+    replayTuning: ONBOARDING_REPLAY_TUNING,
+  };
+  let renderer!: ReactTestRenderer;
+  try {
+    await act(async () => { renderer = create(createElement(CompetitionMoment, { ...props, active: false })); });
+    expect(renderer.root.findByType("GeographicCourse" as never)).toBeTruthy();
+    expect(tick).toBeUndefined();
+    await act(async () => renderer.update(createElement(CompetitionMoment, props)));
+    expect(tick).toBeDefined();
+    await act(async () => { now = 8000; tick?.(); });
+    expect(renderer.root.findAllByType("GeographicCourse" as never)).toHaveLength(0);
+    expect(renderer.root.findByProps({ accessibilityLabel: "Replay" })).toBeTruthy();
+  } finally {
+    if (renderer) await act(async () => renderer.unmount());
+    preferences.reduced = true; vi.restoreAllMocks(); vi.unstubAllGlobals();
+  }
+});

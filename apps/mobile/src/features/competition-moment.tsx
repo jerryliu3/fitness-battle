@@ -47,6 +47,8 @@ import { NotificationOptInStrip } from "./notification-opt-in";
 const ignore = () => {};
 const zoomInBeats = [0.55, 0.83, 0.95, 0.985] as const;
 
+const MAP_REVEAL_PROGRESS_LIMIT = 0.1;
+
 export function CompetitionMoment({
   moment,
   remaining,
@@ -60,6 +62,7 @@ export function CompetitionMoment({
   course = null,
   autoStart = true,
   active = true,
+  localMapFallback = false,
   replayTuning,
 }: {
   moment: Moment;
@@ -74,6 +77,7 @@ export function CompetitionMoment({
   course?: RaceCourse | null;
   autoStart?: boolean;
   active?: boolean;
+  localMapFallback?: boolean;
   replayTuning?: CompetitionReplayTuning;
 }) {
   const c = useThemeColors();
@@ -113,8 +117,9 @@ export function CompetitionMoment({
   const previousCount = useRef(0);
   const previousFocus = useRef(0);
   const confirmed = useRef(false);
-  const progressRef = useRef(reduced && active ? 1 : 0);
+  const progressRef = useRef(progress);
   const lastReduced = useRef(reduced);
+  const waitingForMap = viewDimension === "4d" && !sceneReady && !localMapFallback;
   progressRef.current = progress;
   const passedBy = !moment.plan.hasOvertake && Boolean(moment.plan.passedByIds?.length);
   const count = passedBy ? moment.plan.passedByIds?.length ?? 0 : moment.plan.overtakenIds.length;
@@ -129,11 +134,11 @@ export function CompetitionMoment({
       setProgress(1);
       return;
     }
-    if (!playing || progressRef.current >= 1 || (viewDimension === "4d" && !sceneReady)) return;
+    if (!playing || progressRef.current >= 1 || waitingForMap) return;
     const from = progressRef.current;
     const duration = (replayTuning?.durationMs ?? (6500 + count * 2200) * (embedded ? 1.5 : 1)) / speed;
     return startActivePlayback(duration * (1 - from), (next) => setProgress(from + (1 - from) * next));
-  }, [moment.id, active, reduced, count, playing, speed, embedded, viewDimension, sceneReady, replayGeneration, replayTuning?.durationMs]);
+  }, [moment.id, active, reduced, count, playing, speed, embedded, waitingForMap, replayGeneration, replayTuning?.durationMs]);
 
   const stopHaptics = useRef<() => void>(() => {});
   useEffect(() => () => stopHaptics.current(), [moment.id]);
@@ -259,6 +264,7 @@ export function CompetitionMoment({
     </View>
   );
 
+  const showLocalTrack = localMapFallback && viewDimension === "4d" && !sceneReady;
   const overlayControls = (viewDimension === "4d" && courseOptions) || (
     <FieldArenaChromeStack slots={{
       view: <FieldViewSwitcher value={viewDimension} event={moment.sport} onChange={chooseView} />,
@@ -289,26 +295,34 @@ export function CompetitionMoment({
             active
           />
         ) : null}
-        {viewDimension === "4d" ? (
-          <GeographicCourse
-            cardSessionKey={replayGeneration}
-            course={course ?? assigned.course ?? (debug ? DEMO_RACE_COURSE : null)}
-            error={assigned.error}
-            onRetry={assigned.retry}
-            hiddenIds={hiddenIds}
-            onReady={() => setSceneReady(true)}
-            replay={frame}
-            optionsTop={null}
-            onOptionsChange={embedded ? undefined : setCourseOptions}
-            onChoose2D={embedded ? undefined : () => chooseView("2d")}
-            overlaysHidden={!practice}
-            lanes={frame.lanes}
-            unit={moment.unit}
-            selectedId={moment.plan.youId}
-            focusRequest={0}
-            onSelect={ignore}
-          />
-        ) : viewDimension === "2d" ? (
+        {viewDimension === "4d" && (!showLocalTrack || progress < MAP_REVEAL_PROGRESS_LIMIT) ? (
+          <View style={[StyleSheet.absoluteFill, showLocalTrack && { opacity: 0 }]}
+            pointerEvents={showLocalTrack ? "none" : "auto"}
+            accessibilityElementsHidden={showLocalTrack}
+            importantForAccessibility={showLocalTrack ? "no-hide-descendants" : "auto"}
+          >
+            <GeographicCourse
+              trackBootLoading={!localMapFallback}
+              cardSessionKey={replayGeneration}
+              course={course ?? assigned.course ?? (debug ? DEMO_RACE_COURSE : null)}
+              error={assigned.error}
+              onRetry={assigned.retry}
+              hiddenIds={hiddenIds}
+              onReady={() => { if (!localMapFallback || progressRef.current < MAP_REVEAL_PROGRESS_LIMIT) setSceneReady(true); }}
+              replay={frame}
+              optionsTop={null}
+              onOptionsChange={embedded ? undefined : setCourseOptions}
+              onChoose2D={embedded ? undefined : () => chooseView("2d")}
+              overlaysHidden={!practice}
+              lanes={frame.lanes}
+              unit={moment.unit}
+              selectedId={moment.plan.youId}
+              focusRequest={0}
+              onSelect={ignore}
+            />
+          </View>
+        ) : null}
+        {viewDimension === "2d" || showLocalTrack ? (
           height > 0 && (
             <LaneTrack
               replayFocusIds={frame.replayFocusIds}
