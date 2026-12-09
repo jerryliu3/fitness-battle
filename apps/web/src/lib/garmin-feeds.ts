@@ -58,7 +58,8 @@ export function garminSleep(item: GarminRecord): SleepNight | null {
 }
 
 export function garminFileUrl(item: GarminRecord): string {
-  const url = new URL(String(item.callbackURL));
+  let url: URL;
+  try { url = new URL(String(item.callbackURL)); } catch { throw new Error("invalid_activity_file_url"); }
   if (url.protocol !== "https:" || url.hostname !== "apis.garmin.com" || url.port || url.username || url.password || url.pathname !== "/wellness-api/rest/activityFile") throw new Error("invalid_activity_file_url");
   return url.toString();
 }

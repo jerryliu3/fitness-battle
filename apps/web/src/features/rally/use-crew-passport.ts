@@ -1,10 +1,11 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { crewSessionDraftId, emptyCrewProgram, readLocalCrewProgram, mutateLocalCrewProgram, type LocalCrewProgram, type CrewOverviewInput, type CrewPassport, type CrewPassportMutation } from "@fitness-battle/shared";
+import { crewSessionDraftId, emptyCrewProgram, isCrewUuid, readLocalCrewProgram, mutateLocalCrewProgram, type LocalCrewProgram, type CrewOverviewInput, type CrewPassport, type CrewPassportMutation } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 
 export function useCrewPassport(crewId: string, input: CrewOverviewInput) {
   const { user, offlineMode } = useAuth();
+  const validCrew = isCrewUuid(crewId);
   const [remote, setRemote] = useState<CrewPassport>();
   const [local, setLocal] = useState<LocalCrewProgram>();
   const [error, setError] = useState("");
@@ -15,6 +16,7 @@ export function useCrewPassport(crewId: string, input: CrewOverviewInput) {
   useEffect(() => { if (offlineMode && user && serialized) { try { localStorage.setItem(key, serialized); } catch { setError("Could not save your crew on this device."); } } }, [offlineMode, key, serialized, user?.id]);
   const reload = useCallback(async () => {
     if (!user) return false;
+    if (!offlineMode && !validCrew) { setRemote(undefined); setError(""); return false; }
     try {
       if (offlineMode) { const saved = localStorage.getItem(key); setLocal(saved ? JSON.parse(saved) : emptyCrewProgram()); }
       else {
@@ -25,10 +27,12 @@ export function useCrewPassport(crewId: string, input: CrewOverviewInput) {
       }
       setError(""); return true;
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load crew programs."); return false; }
-  }, [user?.id, offlineMode, key, crewId]);
+  }, [user?.id, offlineMode, validCrew, key, crewId]);
   useEffect(() => { void reload(); }, [reload]);
   async function save(body: CrewPassportMutation) {
-    if (!user || body.crewId !== crewId) throw Error("Sign in to manage your crew.");
+    if (!user || body.crewId !== crewId || (!offlineMode && !validCrew)) {
+      throw Error(!user ? "Sign in to manage your crew." : "Create or join a crew to manage your crew.");
+    }
     if (offlineMode) {
       if (!latest.current.snapshot) throw Error("Your crew is still loading.");
       const next = mutateLocalCrewProgram(latest.current.snapshot, latest.current.input, body, crewSessionDraftId());
@@ -39,5 +43,12 @@ export function useCrewPassport(crewId: string, input: CrewOverviewInput) {
     if (!response.ok || result.persisted !== true) { if (response.status === 409) await reload(); throw Error(result.error || "Could not save your crew."); }
     if (!await reload()) throw Error("Saved. Refresh to load your updated crew.");
   }
-  return { data: offlineMode ? snapshot?.passport : remote, error, reload, save, available: !!user, unavailable: "Sign in to manage your crew." };
+  return {
+    data: offlineMode ? snapshot?.passport : remote,
+    error,
+    reload,
+    save,
+    available: !!user && (offlineMode || validCrew),
+    unavailable: !user ? "Sign in to manage your crew." : "Create or join a crew to manage your crew.",
+  };
 }

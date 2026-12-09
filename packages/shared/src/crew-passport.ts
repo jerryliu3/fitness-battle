@@ -78,6 +78,10 @@ export function crewSeasonBounds(start: string, end: string) {
   if (Date.parse(endsAt) <= Date.parse(startsAt)) throw Error("The end date must follow the start date.");
   return { startsAt, endsAt };
 }
+export function isCrewUuid(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 export function crewPassportError(code: string) {
   if (code.includes("not_a_member")) return "Your crew membership has changed. Refresh your crews.";
   if (code.includes("contract_changed")) return "A teammate changed the contract. Review it and try again.";
