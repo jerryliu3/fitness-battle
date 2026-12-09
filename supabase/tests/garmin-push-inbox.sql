@@ -26,4 +26,23 @@ begin
   if (select completed_at is null or payload is not null from private.garmin_push_inbox where id = job.id) then
     raise exception 'successful payload was not cleared';
   end if;
+
+  -- Permanent dead-letter parks the delivery and keeps payload/last_error for inspection.
+  perform public.enqueue_garmin_push('inbox-dead-letter', '{"activities":[]}'::jsonb);
+  select * into job from public.claim_garmin_push();
+  perform public.dead_letter_garmin_push(job.id, job.lease_id, 'invalid_activity_file_sessions');
+  if (select completed_at is null or dead_lettered_at is null or payload is null or last_error <> 'invalid_activity_file_sessions' from private.garmin_push_inbox where id = job.id) then
+    raise exception 'dead-letter did not park delivery cleanly';
+  end if;
+  select * into second_job from public.claim_garmin_push();
+  if second_job.id is not null then raise exception 'dead-lettered job was claimed again'; end if;
+
+  -- Retry cap dead-letters after 10 attempts.
+  perform public.enqueue_garmin_push('inbox-retry-cap', '{"activities":[]}'::jsonb);
+  update private.garmin_push_inbox set attempts = 9 where payload_hash = 'inbox-retry-cap';
+  select * into job from public.claim_garmin_push();
+  perform public.finish_garmin_push(job.id, job.lease_id, false);
+  if (select completed_at is null or dead_lettered_at is null from private.garmin_push_inbox where id = job.id) then
+    raise exception 'exhausted job was not dead-lettered';
+  end if;
 end $$;

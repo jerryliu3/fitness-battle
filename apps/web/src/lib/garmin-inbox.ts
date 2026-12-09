@@ -23,8 +23,30 @@ export async function enqueueGarminPush(raw: string): Promise<void> {
   if (error) throw new Error("enqueue_failed");
 }
 
-export async function drainGarminPush(maxItems = 20): Promise<{ processed: number; failed: number }> {
-  let processed = 0; let failed = 0;
+const PERMANENT_GARMIN_ERRORS = new Set([
+  "invalid_payload",
+  "invalid_activity_summary",
+  "invalid_activity_time",
+  "invalid_activity_samples",
+  "invalid_permissions",
+  "unsupported_activity_file",
+  "invalid_activity_file_sessions",
+  "activity_file_id_missing",
+  "invalid_activity_file_url",
+  "garmin_file_too_large",
+  "garmin_file_empty",
+]);
+
+/** True for deterministic payload/auth errors that retrying cannot fix. */
+export function isPermanentGarminError(message: string): boolean {
+  if (PERMANENT_GARMIN_ERRORS.has(message)) return true;
+  if (!message.startsWith("garmin_file_download_failed:")) return false;
+  const status = Number(message.slice("garmin_file_download_failed:".length));
+  return status >= 400 && status < 500 && status !== 429;
+}
+
+export async function drainGarminPush(maxItems = 20): Promise<{ processed: number; failed: number; deadLettered?: number }> {
+  let processed = 0; let failed = 0; let deadLettered = 0;
   const db = serviceDb();
   if (!db) throw new Error("store_unavailable");
   const deadline = Date.now() + 40_000;
@@ -32,8 +54,8 @@ export async function drainGarminPush(maxItems = 20): Promise<{ processed: numbe
     const { data, error } = await db.rpc("claim_garmin_push");
     if (error) throw new Error("claim_failed");
     const job = Array.isArray(data) ? data[0] : data;
-    if (!job) return { processed, failed };
-    let success = false;
+    if (!job) break;
+    let success = false; let parked = false;
     try {
       const grouped = new Map<string, ActivitySample[]>();
       const touched = new Set<string>();
@@ -83,14 +105,26 @@ export async function drainGarminPush(maxItems = 20): Promise<{ processed: numbe
       }
       success = true;
     } catch (error) {
-      failed++;
       const message = error instanceof Error && /^[a-zA-Z0-9_:.-]{1,120}$/.test(error.message) ? error.message : "processing_failed";
-      await db.rpc("record_garmin_push_error", { p_id: job.id, p_lease: job.lease_id, p_error: message });
+      if (isPermanentGarminError(message)) {
+        const { error: dlError } = await db.rpc("dead_letter_garmin_push", { p_id: job.id, p_lease: job.lease_id, p_error: message });
+        if (!dlError) {
+          parked = true;
+          deadLettered++;
+          console.error("[garmin-inbox] dead-lettered push", { jobId: job.id, error: message });
+        }
+      }
+      if (!parked) {
+        failed++;
+        await db.rpc("record_garmin_push_error", { p_id: job.id, p_lease: job.lease_id, p_error: message });
+      }
     } finally {
-      const { error: finishError } = await db.rpc("finish_garmin_push", { p_id: job.id, p_lease: job.lease_id, p_success: success });
-      if (finishError) throw new Error("finish_failed");
+      if (!parked) {
+        const { error: finishError } = await db.rpc("finish_garmin_push", { p_id: job.id, p_lease: job.lease_id, p_success: success });
+        if (finishError) throw new Error("finish_failed");
+      }
     }
     processed++;
   }
-  return { processed, failed };
+  return deadLettered > 0 ? { processed, failed, deadLettered } : { processed, failed };
 }
