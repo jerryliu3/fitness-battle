@@ -3,7 +3,7 @@ import { useBootLoading } from "../ui/boot-readiness";
 import { useThemeColors } from "../theme";
 import type { FieldMapChromeSlot } from "@fitness-battle/shared";
 import { Component, type ReactNode } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { isGeographicCourseMapUnit, type CourseReplayFrame, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { AppText, textStyle } from "../ui/section";
@@ -17,8 +17,9 @@ class MapBoundary extends Component<{ children: ReactNode }, { failed: boolean; 
 }
 
 /** Presentation-only scene. The field/replay host owns the weekly course. */
-export function GeographicCourse({ presentationActive = true, cardSessionKey, initialFlat, onFlatChange, onFollowChange, followAthlete, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, distanceTarget }: {
+export function GeographicCourse({ presentationActive = true, trackBootLoading = true, cardSessionKey, initialFlat, onFlatChange, onFollowChange, followAthlete, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, distanceTarget }: {
   presentationActive?: boolean;
+  trackBootLoading?: boolean;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; hiddenIds?: readonly string[]; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
@@ -31,7 +32,7 @@ const appearanceColors = useThemeColors();
 
 const c=useThemeColors();
   const [settled, setSettled] = useState(false);
-  useBootLoading(nativeCourseMapAvailable && !onSnapshot && Boolean(mobileEnv.mapboxAccessToken) && !settled && !error);
+  useBootLoading(trackBootLoading && nativeCourseMapAvailable && !onSnapshot && Boolean(mobileEnv.mapboxAccessToken) && !settled && !error);
   const prepared = () => { setSettled(true); onReady?.(); };
 
   if (!isGeographicCourseMapUnit(unit)) return null;
@@ -44,10 +45,11 @@ const c=useThemeColors();
       </View>
     ) : !course ?
       <View style={{ flex: 1, minHeight: 0, justifyContent: "center", alignItems: "center", padding: 16, gap: 12, backgroundColor: "#0b242c" }}>
-        <ActivityIndicator size="large" color={c.tennis} />
+        {!error && <ActivityIndicator size="large" color={c.tennis} />}
         <Text style={[textStyle("body"), { color: appearanceColors.white }]}>
-          Loading this competition’s course…
+          {error || "Loading this competition’s course…"}
         </Text>
+        {error && onRetry && <Pressable accessibilityRole="button" onPress={onRetry} hitSlop={8}><Text style={[textStyle("label"), { color: c.tennis }]}>Retry course</Text></Pressable>}
       </View> :
       <MapBoundary><CourseMap presentationActive={presentationActive} cardSessionKey={cardSessionKey} initialFlat={initialFlat} onFlatChange={onFlatChange} followAthlete={followAthlete} onFollowChange={onFollowChange} mapFollowing={mapFollowing} onFollowChipPress={onFollowChipPress} followAthleteName={followAthleteName} key={course.name + course.length} course={course} replay={replay} onReady={prepared} onSnapshot={onSnapshot} lanes={lanes} hiddenIds={hiddenIds} unit={unit} selectedId={selectedId} focusRequest={focusRequest} onSelect={onSelect} distanceTarget={distanceTarget} controlsBottom={controlsBottom} overlaysHidden={overlaysHidden} optionsTop={optionsTop} onReplay={onReplay} onChoose2D={onChoose2D} onOptionsChange={onOptionsChange} onMapChromeChange={onMapChromeChange} /></MapBoundary>}
 

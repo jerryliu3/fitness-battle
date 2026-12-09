@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { coursePositionLeaders } from "./course-scene";
 import { competitionReplayDimension, nextCompetitionReplaySpeed } from "./competition-replay";
-import { createCourseCamera, createRaceCourse } from "./race-course";
+import { COURSE_CHASE_PITCH, createCourseCamera, createRaceCourse } from "./race-course";
 import { syncReviewMetrics } from "./sync-review-metrics";
 import type { Activity } from "./compete/sports";
 
@@ -39,7 +39,7 @@ it("initializes a flat camera without a flight and distinguishes Fixed from nati
   expect(move).not.toHaveBeenCalled();
   controller.focus(course, 100);
   expect(move).toHaveBeenCalledOnce();
-  expect(move.mock.lastCall![0].pitch).toBe(60);
+  expect(move.mock.lastCall![0].pitch).toBe(COURSE_CHASE_PITCH);
 });
 const activity = (id: string, startedAt: string, distanceM = 5000): Activity => ({ id, startedAt, distanceM, movingSec: 1800, avgHr: 140, elevationGainM: 100, sport: "running", source: "strava", verified: true });
 it("compares earlier sync-batch sessions once and omits future, other-sport, and excluded history", () => {

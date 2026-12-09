@@ -178,6 +178,7 @@ const f=useFocusStyles();
   const [courseFlat, setCourseFlat] = useState(false);
   const [expanded, setExpanded] = useState(persistent);
   const [leadersHeight, setLeadersHeight] = useState(0);
+  const measureLeaders = useCallback((height: number) => { if (height > 0) setLeadersHeight(height); }, []);
   const [leadersCollapsed, setLeadersCollapsed] = useState(false);
   const [overlaysHidden, setOverlaysHidden] = useState(false);
   const hold = useRef<ReturnType<typeof createFieldOverlayHold> | null>(null);
@@ -264,7 +265,19 @@ const f=useFocusStyles();
       }),
     };
   }, [arenaBase, timeline.index, timeline.frame, timeline.count, state?.units]);
-  useEffect(() => { if (externalAthleteFocus && !hiddenIds.includes(externalAthleteFocus.id)) { setSelectedId(externalAthleteFocus.id); const lane = arena?.lanes.find(item => item.id === externalAthleteFocus.id); if (lane) setCenter(lane.values[2]); setCourseTarget(null); setFollowing(true); setFocusRequest(value => value + 1); } }, [externalAthleteFocus, hiddenIds]);
+  const appliedAthleteFocus = useRef<typeof externalAthleteFocus>(null);
+  useEffect(() => {
+    if (!externalAthleteFocus || hiddenIds.includes(externalAthleteFocus.id)) return;
+    if (appliedAthleteFocus.current?.id === externalAthleteFocus.id &&
+        appliedAthleteFocus.current.request === externalAthleteFocus.request) return;
+    const lane = arena?.lanes.find(item => item.id === externalAthleteFocus.id && !item.mystery);
+    if (!lane) return;
+    appliedAthleteFocus.current = externalAthleteFocus;
+    setSelectedId(lane.id);
+    setCenter(lane.values[2]);
+    setCourseTarget(null);
+    setFocusRequest(value => value + 1);
+  }, [externalAthleteFocus, hiddenIds, arena]);
   const defaultSpan = fieldDefaultSpan(arena?.unit ?? "km");
   const viewSpan = span ?? defaultSpan;
   useEffect(() => { if (!isFocused && !persistent) setExpanded(false); }, [isFocused, persistent]);
@@ -290,16 +303,21 @@ const f=useFocusStyles();
     [arena?.lanes],
   );
 
+  const visibleLanes = useMemo(() => fieldLanes.filter(lane => !hiddenIds.includes(lane.id)), [fieldLanes, hiddenIds]);
+  const earnedDistance = visibleLanes.reduce((maximum, lane) => Math.max(maximum, lane.value), 0);
+  const leadersTop = Math.max(insets.top, 0) + 62;
+  const leadersFootprint = leadersCollapsed ? 64 : leadersHeight;
+
   const courseReplay = useMemo(() => {
     if (!timeline.index || !timeline.frame) return undefined;
     const focusId = (expanded ? selectedId : null) ?? me?.id;
     if (!focusId) return undefined;
     return competitionCourseReplayFrame(timeline.index, timeline.frame.position, focusId, hiddenIds);
   }, [timeline.index, timeline.frame, expanded, selectedId, me?.id, hiddenIds]);
-  const chaseReplay = following ? courseReplay : undefined;
+
 
   const view = {
-    center: timeline.frame ? center ?? total : clampCourseCenter(center ?? total, viewSpan, arenaFieldHigh(fieldLanes), arena?.unit ?? "km", appearance.ground),
+    center: timeline.frame ? Math.min(earnedDistance, Math.max(0, center ?? total)) : clampCourseCenter(center ?? total, viewSpan, arenaFieldHigh(fieldLanes), arena?.unit ?? "km", appearance.ground),
     span: viewSpan,
   };
   const flight = useFieldFlight(view, next => { setCenter(next.center); setSpan(next.span); }, reduceMotion);
@@ -315,7 +333,6 @@ const f=useFocusStyles();
     void playCue("selection");
     setCourseTarget(null);
     setSelectedId(id);
-    setFollowing(true);
     setFocusRequest(value => value + 1);
     if (sceneDimension !== "4d" && sceneDimension !== "graph") flight.fly({ ...view, center: clampCourseCenter(lane.values[2], view.span, arenaFieldHigh(fieldLanes), arena.unit, appearance.ground) });
   };
@@ -384,7 +401,7 @@ const f=useFocusStyles();
       ) : null}
       {sceneDimension === "4d" ? <View style={{ height: sceneHeight }}>
         <View pointerEvents={expanded ? "auto" : "none"} style={{ flex: 1 }}>
-          <GeographicCourse presentationActive={isFocused} cardSessionKey={expanded} initialFlat={courseFlat} onFlatChange={setCourseFlat} followAthlete={following && !chaseReplay} onFollowChange={setFollowing} mapFollowing={following} followAthleteName={focusedLane?.name ?? me?.name ?? "your athlete"} onFollowChipPress={expanded && !queued ? () => { if (following) setFollowing(false); else { setCourseTarget(null); setFollowing(true); setFocusRequest(value => value + 1); } } : undefined} hiddenIds={hiddenIds} lanes={fieldLanes} unit={arena.unit} selectedId={expanded ? (selectedId ?? "") : ""} focusRequest={expanded ? focusRequest : 0} onSelect={id => { if (!hold.current?.suppressSelection()) selectAthlete(id); }} course={course} error={courseError} onRetry={retryCourse} distanceTarget={chaseReplay ? undefined : courseTarget} replay={chaseReplay} onReplay={timeline.toggle} onChoose2D={backgroundMode ? () => chooseView("2d") : undefined} onMapChromeChange={onOptionsChange ? handleMapChromeChange : undefined} optionsTop={expanded && !queued ? Math.max(insets.top, 0) + 6 : null} controlsBottom={expanded ? safeBottom + 136 + (backgroundMode ? 0 : 128) : 8} overlaysHidden={overlaysHidden} />
+          <GeographicCourse presentationActive={isFocused} cardSessionKey={expanded} initialFlat={courseFlat} onFlatChange={setCourseFlat} onFollowChange={setFollowing} mapFollowing={following} followAthleteName={focusedLane?.name ?? me?.name ?? "your athlete"} onFollowChipPress={expanded && !queued ? () => { if (following) setFollowing(false); else { setCourseTarget(null); setFollowing(true); setFocusRequest(value => value + 1); } } : undefined} hiddenIds={hiddenIds} lanes={fieldLanes} unit={arena.unit} selectedId={expanded ? (selectedId ?? "") : ""} focusRequest={expanded ? focusRequest : 0} onSelect={id => { if (!hold.current?.suppressSelection()) selectAthlete(id); }} course={course} error={courseError} onRetry={retryCourse} distanceTarget={courseTarget} replay={courseReplay} onReplay={timeline.toggle} onChoose2D={backgroundMode ? () => chooseView("2d") : undefined} onMapChromeChange={onOptionsChange ? handleMapChromeChange : undefined} optionsTop={expanded && !queued ? Math.max(insets.top, 0) + 6 : null} controlsBottom={expanded ? safeBottom + 136 + (backgroundMode ? 0 : 128) : 8} overlaysHidden={overlaysHidden} />
         </View>
         {!expanded ? <Pressable accessibilityRole="button" accessibilityLabel="Open 3D course in full screen" onPress={expandField} style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "flex-end", paddingBottom: 10 }}>
           <View pointerEvents="none" style={{ backgroundColor: "rgba(20, 20, 19, 0.75)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Tap to open full screen</Text></View>
@@ -504,15 +521,16 @@ const f=useFocusStyles();
             <SlidingFieldPanel
               label="live standings"
               collapsible
-              onHeightChange={setLeadersHeight}
+              onHeightChange={measureLeaders}
               collapsed={leadersCollapsed}
               onToggle={() => setLeadersCollapsed(false)}
               overlaysHidden={overlaysHidden}
               style={{
                 position: "absolute",
-                top: Math.max(insets.top, 0) + 62,
+                top: leadersTop,
                 left: 12,
                 width: LIVE_STANDINGS_PANEL_WIDTH,
+                minHeight: leadersCollapsed ? leadersFootprint : undefined,
                 alignSelf: "flex-start",
               }}
               surfaceStyle={{
@@ -609,7 +627,26 @@ const f=useFocusStyles();
               })}
             </SlidingFieldPanel>
 
-            {backgroundMode && <FieldOverlayView hidden={overlaysHidden || !leadersHeight} style={{ position: "absolute", left: 12, top: Math.max(insets.top, 0) + 62 + leadersHeight + 12 }}><CoursePositionRail markers={fieldLanes.filter(lane => !hiddenIds.includes(lane.id))} height={Math.max(44, Math.min(140, dimensions.height * .58 - Math.max(insets.top, 0) - 62 - leadersHeight - 68))} value={sceneDimension === "4d" ? courseTarget?.value ?? focusedLane?.values[2] ?? total : view.center} maximum={Math.max(0, ...fieldLanes.map(lane => lane.value))} unit={arena.unit} onChange={value => { if (courseReplay) return; if (sceneDimension === "4d") setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 })); else panTo(value); }} /></FieldOverlayView>}
+            {backgroundMode && <FieldOverlayView
+              hidden={overlaysHidden || leadersFootprint === 0}
+              style={{ position: "absolute", left: 12, top: leadersTop + leadersFootprint + 12 }}
+            >
+              <CoursePositionRail
+                markers={visibleLanes}
+                height={Math.max(44, Math.min(140, dimensions.height * .58 - leadersTop - leadersFootprint - 68))}
+                value={sceneDimension === "4d" ? courseTarget?.value ?? focusedLane?.values[2] ?? total : view.center}
+                maximum={earnedDistance}
+                unit={arena.unit}
+                onChange={value => {
+                  if (sceneDimension !== "4d") {
+                    panTo(value);
+                    return;
+                  }
+                  setFollowing(false);
+                  setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 }));
+                }}
+              />
+            </FieldOverlayView>}
           </> : null}
           {!backgroundMode && !queued && <FieldOverlayView hidden={overlaysHidden} style={{ position: "absolute", left: 12, right: 12, bottom: safeBottom + 8 }}><FieldTimeline timeline={timeline} floating /></FieldOverlayView>}
           <AthleteProfileSheet athlete={profileAthlete} onClose={() => setProfileAthlete(null)} />

@@ -1,4 +1,4 @@
-import { raceCourseRacerPosition, raceCourseTrail, raceEffortMetres, type RaceCourse } from "./race-course";
+import { COURSE_MAX_ZOOM, raceCourseRacerPosition, raceCourseTrail, raceEffortMetres, type RaceCourse } from "./race-course";
 import { formatActivityRecency, isActivityLive } from "./activity-age";
 import { ordinalPlace, type ArenaSceneLane } from "./arena-view";
 import { MEDAL_GOLD, getAppColors } from "./appearance";
@@ -15,9 +15,12 @@ export const RACE_LOCAL_RADIUS_METRES = 250;
  * show more distant scenery; this estimates the flat-ground viewport footprint
  * using Mapbox's default vertical field of view (2 * atan(1/3)). */
 export function courseInitialZoom(latitude: number, height: number, pitch: number) {
-  const radians = pitch * Math.PI / 180;
+  // At street pitch the horizon is in frame, so a full ground span is undefined.
+  // Use the 60° footprint as a reference and start three and a half zoom levels closer.
+  const radians = Math.min(pitch, 60) * Math.PI / 180;
+  const streetZoom = pitch > 60 ? 3.5 : 0;
   const perspective = 1 / (Math.cos(radians) * (1 - (Math.tan(radians) / 3) ** 2));
-  return Math.max(0, Math.min(20, Math.log2(78271.516964 * Math.cos(latitude * Math.PI / 180) * (height > 0 ? height : 600) * perspective / (2 * RACE_LOCAL_RADIUS_METRES))));
+  return Math.max(0, Math.min(pitch > 60 ? COURSE_MAX_ZOOM : 20, streetZoom + Math.log2(78271.516964 * Math.cos(latitude * Math.PI / 180) * (height > 0 ? height : 600) * perspective / (2 * RACE_LOCAL_RADIUS_METRES))));
 }
 
 /** Previews contain you and reachable rivals while preserving full-field rank and leader state. */
@@ -79,6 +82,16 @@ function startLineLateralOffsets(roster: readonly { id: string; metres: number; 
   return offsets;
 }
 
+function courseRibbons(course: RaceCourse, athletes: readonly { id: string; metres: number; lateralMetres: number; leader: boolean }[]) {
+  return { type: "FeatureCollection" as const, features: athletes.filter(a => a.metres > 0).map(a => {
+    const length = Math.min(24, a.metres);
+    const coordinates = Array.from({ length: 9 }, (_, i) =>
+      raceCourseRacerPosition(course, a.metres - length * (1 - i / 8), a.lateralMetres).coordinate);
+    return { type: "Feature" as const, id: a.id, properties: { color: leaderColor(a.leader) },
+      geometry: { type: "LineString" as const, coordinates } };
+  }) };
+}
+
 function buildCourseGeometry(course: RaceCourse, lanes: readonly ArenaSceneLane[], unit: string, spacing: number, anchorId: string) {
   const roster = lanes.filter(lane => !lane.ghost);
   const ids = roster.map(lane => lane.id).sort();
@@ -98,6 +111,7 @@ function buildCourseGeometry(course: RaceCourse, lanes: readonly ArenaSceneLane[
   })) };
   return {
     athletes,
+    ribbons: courseRibbons(course, []),
     trails,
     overviewCoordinates: courseOverviewCoordinates(course, athletes, trails),
   };
@@ -157,6 +171,7 @@ function buildSharedProfileLaneGeometry(
   };
   return {
     athletes,
+    ribbons: courseRibbons(course, athletes),
     trails,
     overviewCoordinates: courseOverviewCoordinates(course, athletes, trails),
   };
@@ -215,7 +230,7 @@ export function raceCourseScene(
   const calloutOrder = [...athletes].sort((a, b) => Number(Boolean(b.you)) - Number(Boolean(a.you)) || a.id.localeCompare(b.id));
   const slots = new Map(calloutOrder.map((athlete, index) => [athlete.id, index]));
   return {
-    selected, trails, overviewCoordinates,
+    selected, trails, ribbons: cached.geometry.ribbons, overviewCoordinates,
     callouts: athletes.map(athlete => ({ ...athlete, callout: courseCalloutLayout(slots.get(athlete.id) ?? 0) })),
     markers: { type: "FeatureCollection" as const, features: athletes.map(athlete => ({
       type: "Feature" as const, id: athlete.id,
@@ -250,6 +265,11 @@ export function courseAthleteSubdetailLive(
   now: Date = new Date(),
 ): boolean {
   return isActivityLive(lane.lastUpdated, now);
+}
+
+/** Course portraits are screen-sized markers. Give the focal racer more room. */
+export function coursePortraitRadius(perspective: boolean, focal: boolean) {
+  return perspective ? focal ? 36 : 28 : 20;
 }
 
 /** Stable screen-space tiers keep tied racers' cards from stacking on one another. */

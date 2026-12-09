@@ -125,7 +125,7 @@ function coursePreviewParams(
   const me = model?.lanes.find(lane => lane.you);
   const previewLanes: ArenaSceneLane[] = queued
     ? [
-        { id: me?.id ?? "you", name: me?.name ?? state.name, initials: "", you: true, value: 0 },
+        { id: me?.id ?? "you", name: me?.name ?? state.name, initials: "", avatarUrl: me?.avatarUrl ?? state.avatarUrl, you: true, value: 0 },
         ...Array.from({ length: model?.lanes.filter(l => l.mystery).length ?? 0 }, (_, i) => ({
           id: `mystery-${i}`,
           name: `Athlete #${i + 1}`,
@@ -150,7 +150,7 @@ function coursePreviewParams(
         model?.unit ?? "",
       );
   const unit = model?.unit ?? "";
-  const cacheKey = `race-card-local-v10:${JSON.stringify(previewLanes)}:${queued}:${accountKey}:${sport}:${course?.name}:${course?.length}:${me?.values[2]}:${state.units}`;
+  const cacheKey = `race-card-local-v13:${JSON.stringify(previewLanes)}:${queued}:${accountKey}:${sport}:${course?.name}:${course?.length}:${me?.values[2]}:${state.units}`;
   return { previewLanes, unit, cacheKey };
 }
 
@@ -223,7 +223,7 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, onSe
   return <View pointerEvents="none" style={{ width: "100%", aspectRatio: 1, borderRadius: 12, overflow: "hidden", backgroundColor: c.paper }}>
     {capturing && course ? <GeographicCourse key={cacheKey} course={course} lanes={lanes} unit={unit} selectedId={lanes.find(lane => lane.you)?.id ?? ""} focusRequest={0} onSelect={() => {}} onSnapshot={capture} optionsTop={0} /> : null}
     <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", backgroundColor: c.paper }}>
-      {uri ? <Image source={{ uri }} resizeMode="cover" accessibilityLabel="3D snapshot of your current race position" style={{ width: "100%", height: "100%" }} /> : capturing ? null : <AppText role="caption" secondary>{unit === "hrs" || unit === "steps" ? "Chart preview" : "Preview unavailable"}</AppText>}
+      {uri ? <Image source={{ uri }} resizeMode="cover" accessibilityLabel="3D snapshot of your current race position" style={{ width: "100%", height: "100%" }} /> : capturing ? null : <AppText role="caption" secondary>{unit === "hrs" || unit === "steps" ? "Chart preview" : canMapCapture ? "Loading course…" : "Preview unavailable"}</AppText>}
     </View>
   </View>;
 }

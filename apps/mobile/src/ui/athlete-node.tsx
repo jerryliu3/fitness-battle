@@ -1,11 +1,12 @@
 import { useMapHud } from "./map-hud";
 import { useThemeColors } from "../theme";
-import { Circle, Defs, ClipPath, Image as SvgImage, G, Path, Rect, Text as SvgText } from "react-native-svg";
+import { Circle, RadialGradient, Stop, Defs, ClipPath, Image as SvgImage, G, Path, Rect, Text as SvgText } from "react-native-svg";
 import { initialsFromName, type ArenaSceneLane } from "@fitness-battle/shared";
 import { chartTextProps } from "./section";
 
 export interface AthleteNodeProps {
   mapOverlay?: boolean;
+  spherical?: boolean;
   lane: Pick<ArenaSceneLane, "name" | "you" | "avatarUrl"> & {
     initials?: string;
     mystery?: boolean;
@@ -67,6 +68,7 @@ export function AthleteNode({
   nodeScale = 1,
   gold = false,
   mapOverlay = false,
+  spherical = false,
 }: AthleteNodeProps) {
   const c = useThemeColors();
   const hud = useMapHud();
@@ -163,6 +165,19 @@ export function AthleteNode({
             <SvgText {...chartTextProps()} x={0} y={4} textAnchor="middle" fill={c.ink}>
               {initials}
             </SvgText>
+          )}
+          {spherical && (
+            <>
+              <Defs>
+                <RadialGradient id={`${prefix}-crest-light`} cx="32%" cy="24%" rx="82%" ry="82%">
+                  <Stop offset="0%" stopColor="#fff" stopOpacity={l.avatarUrl ? 0.13 : 0.34} />
+                  <Stop offset="34%" stopColor="#fff" stopOpacity={0.04} />
+                  <Stop offset="58%" stopColor="#132220" stopOpacity={0.04} />
+                  <Stop offset="100%" stopColor="#132220" stopOpacity={l.avatarUrl ? 0.2 : 0.33} />
+                </RadialGradient>
+              </Defs>
+              <Circle r={r} fill={`url(#${prefix}-crest-light)`} />
+            </>
           )}
           <Circle
             cx={0}

@@ -9,7 +9,7 @@ import { AthletePennant } from "./athlete-pennant";
 import { useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { View, Text, Pressable, useWindowDimensions } from "react-native";
 import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, CircleLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
-import { courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, courseAthleteSubdetailLive, createCourseCamera, raceCourseRacerPosition, raceCourseStartCoordinate, raceEffortMetres, raceCourseScene, courseInitialZoom, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, courseAthleteSubdetailLive, createCourseCamera, raceCourseRacerPosition, raceCourseStartCoordinate, raceEffortMetres, raceCourseScene, courseInitialZoom, coursePortraitRadius, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { CourseOptions } from "./course-options";
 import { FieldFollowChip } from "./field-follow-chip";
@@ -37,7 +37,7 @@ const isValidPose = (p?: CourseCameraPose | null): p is CourseCameraPose =>
   Boolean(p && p.center && Array.isArray(p.center) && (Math.abs(p.center[0]) >= 1e-6 || Math.abs(p.center[1]) >= 1e-6) && !Number.isNaN(p.center[0]) && !Number.isNaN(p.center[1]) && typeof p.zoom === "number" && p.zoom > 1);
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, overlaysHidden = false, distanceTarget }: {
+export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, overlaysHidden = false, distanceTarget }: {
   presentationActive?: boolean;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
@@ -53,6 +53,8 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const dimensions = useWindowDimensions();
   const sceneActive = useSceneActive();
   const active = sceneActive && presentationActive;
+  const positionLock = mapFollowing !== undefined;
+  const followAthlete = mapFollowing ?? autoFollowAthlete;
   const initialized = useRef(false);
   const snapshotTaken = useRef(false);
   const snapshotPending = useRef(false);
@@ -70,10 +72,13 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const ref = useRef<ComponentRef<typeof Camera>>(null);
   const reduced = useReducedMotion();
   const [sharedLane, setSharedLane] = useState(true);
-  const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost).map(lane => lane.value));
+  const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost && !hiddenIds.includes(lane.id)).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
   const scene = useMemo(() => raceCourseScene(course, lanes, unit, selectedId, sharedLane), [course, lanes, unit, selectedId, sharedLane]);
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
+  const ribbons = useMemo(() => hiddenIds.length
+    ? { ...scene.ribbons, features: scene.ribbons.features.filter(feature => !hiddenIds.includes(feature.id)) }
+    : scene.ribbons, [scene.ribbons, hiddenIds]);
   const visibleMarkers = useMemo(() => {
     const features = scene.markers.features.filter((feature) => {
       if (hiddenIds.includes(String(feature.id))) return false;
@@ -94,17 +99,19 @@ const { colors: appearanceColors, mode } = useAppTheme();
   }
   const startMarkers = startLine.map(lane => {
     const selected = !lane.mystery && lane.id === selectedId;
-    return { lane, selected, width: athleteNodeDiameter(START_NODE_RADIUS, lane.mystery, selected) };
+    const radius = !initialFlat && lane.you && !lane.mystery ? 24 : START_NODE_RADIUS;
+    return { lane, selected, radius, width: athleteNodeDiameter(radius, lane.mystery, selected) };
   });
   const startHeight = Math.max(0, ...startMarkers.map(marker => marker.width)) + 2;
-  const initialPitch = initialFlat ? 0 : 60;
+  const initialPitch = initialFlat ? 0 : COURSE_CHASE_PITCH;
   const startZoom = Math.log2(MERCATOR_METRES_PER_POINT * Math.cos(course.coordinates[0][1] * Math.PI / 180) / startMetresPerPoint);
-  const startPose = queuedStart ? raceCourseRacerPosition(course, 0) : null;
+  const initialHeading = raceCourseRacerPosition(course, queuedStart ? 0 : scene.selected?.metres ?? 0).heading;
+  const cameraReady = useRef(false);
   const pose = useRef<CourseCameraPose>(restored.current ?? {
     center: fallbackCenter,
-    zoom: queuedStart ? Math.min(20, startZoom) : courseInitialZoom(fallbackCenter[1], dimensions.height, initialPitch),
+    zoom: queuedStart ? Math.min(COURSE_MAX_ZOOM, startZoom + (initialFlat ? 0 : 1.25)) : courseInitialZoom(fallbackCenter[1], dimensions.height, initialPitch),
     pitch: initialPitch,
-    bearing: initialFlat ? 0 : startPose?.heading ?? 0,
+    bearing: initialFlat ? 0 : initialHeading,
   });
   const queuedCameraDefaults = useRef({
     centerCoordinate: pose.current.center,
@@ -156,14 +163,20 @@ const { colors: appearanceColors, mode } = useAppTheme();
     },
     fit(bounds, duration) { ref.current?.setCamera({ bounds: { ...bounds, paddingTop: 48, paddingBottom: 48, paddingLeft: 48, paddingRight: 48 }, pitch: 0, heading: 0, animationDuration: duration, animationMode: "easeTo" }); },
     move(next, duration) { ref.current?.setCamera({ centerCoordinate: next.center, zoomLevel: next.zoom, pitch: next.pitch, heading: next.bearing, animationDuration: initialized.current ? duration : 0, animationMode: "easeTo" }); },
-  }, Boolean(reduced), (restored.current ? restored.current.pitch === 0 : initialFlat) ? "2d" : "3d"), []);
+  }, Boolean(reduced), (restored.current ? restored.current.pitch === 0 : initialFlat) ? "2d" : "3d", positionLock), [positionLock]);
   useEffect(() => { if (!active) controller.stopMotion(); return () => controller.stopMotion(); }, [controller, active]);
   useEffect(() => controller.setReducedMotion(Boolean(reduced)), [controller, reduced]);
-  useEffect(() => { if (!followAthlete && controller.following) controller.interrupt(false); }, [controller, followAthlete, reduced]);
+  const replayActive = Boolean(replay);
+  useEffect(() => {
+    if (replayActive) controller.stopMotion();
+  }, [controller, replayActive]);
+  useEffect(() => {
+    if (!followAthlete && controller.following && !(positionLock && replayActive)) controller.interrupt(false);
+  }, [controller, followAthlete, reduced, positionLock, replayActive]);
   const focus = () => { if (scene.selected) { controller.focus(course, scene.selected.metres, false, selectedOffset); } };
   const lastFocus = useRef<{ course: RaceCourse; id: string; request: number; following: boolean; session?: string | number | boolean; metres?: number } | null>(null);
   useEffect(() => {
-    if ((!active && initialized.current) || !ready || !scene.selected || replay) return;
+    if ((!active && initialized.current) || !ready || !scene.selected || replay || (positionLock && selectedId && scene.selected.id !== selectedId)) return;
     if (restored.current) {
       const savedMetres = rememberedProgress.get(cameraKey);
       const anchorMetres = followAthlete ? scene.selected.metres : (savedMetres ?? scene.selected.metres);
@@ -185,20 +198,31 @@ const { colors: appearanceColors, mode } = useAppTheme();
     if (previous && !explicit && previous.metres === scene.selected.metres) return;
     controller.focus(course, scene.selected.metres, !explicit, selectedOffset);
     initialized.current = true;
-  }, [active, ready, controller, course, selectedId, focusRequest, cardSessionKey, followAthlete, scene.selected?.metres, selectedOffset, replay]);
+  }, [active, ready, controller, course, selectedId, focusRequest, cardSessionKey, followAthlete, scene.selected?.metres, selectedOffset, replay, positionLock]);
   const replayTarget = useRef<CourseCameraPose | null>(null);
-  replayTarget.current = replay && scene.selected
-    ? courseReplayPose(course, scene.selected, scene.callouts.find(lane => lane.id === replay.nearestId), reduced ? 0 : replay.focus, replay.zoomBoost)
+  replayTarget.current = !positionLock && replay && scene.selected
+    ? courseReplayPose(course, scene.selected, scene.callouts.find(lane => lane.id === replay.nearestId), reduced ? 0 : replay.focus, replay.zoomBoost,
+        courseInitialZoom(scene.selected.coordinate[1], dimensions.height, COURSE_CHASE_PITCH))
     : null;
-  const replayActive = Boolean(replay);
+  const replayCenter = useRef<CourseCameraPose["center"] | undefined>(scene.selected?.coordinate);
+  replayCenter.current = selectedId && scene.selected?.id !== selectedId ? undefined : scene.selected?.coordinate;
   useEffect(() => {
-    if (!active || !ready || !replayActive) return;
+    if (!active || !ready || !replayActive || (positionLock && !mapFollowing)) return;
     // Keep one camera loop alive across rival changes and the final hold.
     // Native camera observations can lag, so interpolate our last commanded pose.
     let raf = 0, previous = Date.now();
     let current = pose.current;
     const tick = () => {
       if (overviewHold.current || mapUserGesture.current) { current = pose.current; previous = Date.now(); raf = requestAnimationFrame(tick); return; }
+      if (positionLock) {
+        const center = replayCenter.current;
+        if (center && (center[0] !== pose.current.center[0] || center[1] !== pose.current.center[1])) {
+          ref.current?.setCamera({ centerCoordinate: center, animationMode: "none", animationDuration: 0 });
+          pose.current = { ...pose.current, center };
+        }
+        raf = requestAnimationFrame(tick);
+        return;
+      }
       const target = replayTarget.current;
       if (!target) { raf = requestAnimationFrame(tick); return; }
       const now = Date.now();
@@ -208,7 +232,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
       current = {
         center: [angle(current.center[0], target.center[0]), current.center[1] + (target.center[1] - current.center[1]) * blend],
         zoom: current.zoom + ((replayZoom.current ?? target.zoom) - current.zoom) * blend,
-        pitch: flatRef.current ? 0 : target.pitch,
+        pitch: current.pitch + ((flatRef.current ? 0 : target.pitch) - current.pitch) * blend,
         bearing: angle(current.bearing, target.bearing),
       };
       ref.current?.setCamera({ centerCoordinate: current.center, zoomLevel: current.zoom, pitch: current.pitch, heading: current.bearing, padding: { paddingTop: 160, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 }, animationDuration: 0 });
@@ -217,7 +241,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [active, ready, course, replayActive, reduced]);
+  }, [active, ready, course, replayActive, reduced, positionLock, mapFollowing]);
   useEffect(() => {
     if (!active || !ready || !distanceTarget) return;
     const metres = raceEffortMetres(clampedTarget ?? 0, unit);
@@ -227,9 +251,22 @@ const { colors: appearanceColors, mode } = useAppTheme();
   }, [active, ready, course, unit, distanceTarget?.value, distanceTarget?.request, clampedTarget, controller, followAthlete, selectedOffset]);
   const optionsHandlers = useRef({ onReplay, onChoose2D, toggleDimension: () => {}, toggleSpacing: () => {}, overview: () => {} });
   optionsHandlers.current = { onReplay, onChoose2D,
-    toggleDimension: () => { overviewHold.current = false; controller.dimension(flat ? "3d" : "2d", !(followAthlete && controller.following && scene.selected)); setFlat(!flat); onFlatChange?.(!flat); if (followAthlete && controller.following) focus(); },
+    toggleDimension: () => {
+      overviewHold.current = false;
+      const nextFlat = !flat;
+      const refocus = !positionLock && followAthlete && controller.following && scene.selected;
+      controller.dimension(nextFlat ? "2d" : "3d", !refocus && !positionLock);
+      if (positionLock) {
+        const pitch = nextFlat ? 0 : COURSE_CHASE_PITCH;
+        pose.current = { ...pose.current, pitch };
+        ref.current?.setCamera({ pitch, animationMode: "none", animationDuration: 0 });
+      }
+      setFlat(nextFlat);
+      onFlatChange?.(nextFlat);
+      if (refocus) focus();
+    },
     toggleSpacing: () => setSharedLane(value => !value),
-    overview: () => { overviewHold.current = Boolean(replay); onFollowChange?.(false); controller.overview({ coordinates: scene.overviewCoordinates }); setFlat(true); onFlatChange?.(true); },
+    overview: () => { overviewHold.current = Boolean(replay) && !positionLock; onFollowChange?.(false); controller.overview({ coordinates: scene.overviewCoordinates }); setFlat(true); onFlatChange?.(true); },
   };
   const followChipPress = useRef(onFollowChipPress);
   followChipPress.current = onFollowChipPress;
@@ -273,7 +310,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
     pose.current.zoom = courseInitialZoom(pose.current.center[1], nativeEvent.layout.height, pose.current.pitch);
     if (ready) ref.current?.setCamera({ centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, animationDuration: 0 });
   }}>
-    <MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled scrollEnabled={!replay} rotateEnabled={!replay} pitchEnabled={!replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
+    <MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock ? !mapFollowing : !replay} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
       onTouchStart={beginMapUserGesture}
       onTouchEnd={endMapUserGesture}
       onTouchCancel={endMapUserGesture}
@@ -284,6 +321,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
         setReady(true);
         setError("");
         const p = pose.current;
+        cameraReady.current = true;
         if (isValidPose(p)) {
           ref.current?.setCamera({ centerCoordinate: p.center, zoomLevel: p.zoom, pitch: p.pitch, heading: p.bearing, animationDuration: 0 });
         }
@@ -292,8 +330,9 @@ const { colors: appearanceColors, mode } = useAppTheme();
       onMapIdle={() => { if (ready && onSnapshot && mapRef.current && !snapshotTaken.current && !snapshotPending.current) { snapshotPending.current = true; void mapRef.current.takeSnap(true).then(uri => { if (uri) { snapshotTaken.current = true; onSnapshot(uri); } }).catch(() => {}).finally(() => { snapshotPending.current = false; }); } if (ready && (initialized.current || replay) && !reported.current) { reported.current = true; onReady?.(); } }}
     >
       <StyleImport id="basemap" existing config={{ lightPreset: mode === "dark" ? "night" : "day" }} />
-      <Camera minZoomLevel={0} maxZoomLevel={20} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing }} />
+      <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing }} />
       <CameraGestureObserver onCameraChanged={({ nativeEvent }) => {
+        if (!cameraReady.current && !nativeEvent.properties?.isUserInteraction) return;
         const p = nativeEvent.properties;
         if (!p || !p.center || !Array.isArray(p.center)) return;
         if ((Math.abs(p.center[0]) < 1e-6 && Math.abs(p.center[1]) < 1e-6) || Number.isNaN(p.center[0]) || Number.isNaN(p.center[1])) return;
@@ -302,7 +341,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
         if (queuedStart) setQueuedZoom(p.zoom);
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;
-        if (!replay && p.isUserInteraction && controller.following && mapUserGesture.current) {
+        if (!positionLock && !replay && p.isUserInteraction && controller.following && mapUserGesture.current) {
           if (mapUserGestureTimer.current) clearTimeout(mapUserGestureTimer.current);
           mapUserGesture.current = false;
           mapUserGestureTimer.current = null;
@@ -311,6 +350,9 @@ const { colors: appearanceColors, mode } = useAppTheme();
         }
       }} />
       <ShapeSource id="completed" shape={visibleTrails}><LineLayer id="completed-line" slot="middle" style={{ lineColor: ["get", "color"], lineEmissiveStrength: 1, lineSortKey: ["get", "priority"], lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS, lineCap: "round", lineJoin: "round" }} /></ShapeSource>
+      {sharedLane && !flat && !queuedStart ? <ShapeSource id="crest-ribbons" shape={ribbons} lineMetrics>
+        <LineLayer id="crest-ribbon" slot="top" style={{ lineElevationReference: "ground", lineZOffset: ["interpolate", ["linear"], ["line-progress"], 0, 0, 1, 1.2], lineColor: ["get", "color"], lineTrimOffset: [0, 0.65], lineTrimFadeRange: [0, 0.65], lineOpacity: 0.76, lineWidth: 4, lineCap: "round", lineJoin: "round" }} />
+      </ShapeSource> : null}
       {!sharedLane && !queuedStart ? <ShapeSource id="athletes" shape={visibleMarkers} onPress={event => { const id = event.features[0]?.properties?.id; if (typeof id === "string") onSelect(id); }}>
         <CircleLayer id="athlete-dots" slot="top" style={{ circleSortKey: ["case", ["get", "selected"], 2, ["get", "you"], 1, 0], circleRadius: ["case", ["get", "selected"], RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS], circleColor: ["get", "color"], circleStrokeColor: "#ffffff", circleStrokeWidth: 1 }} />
       </ShapeSource> : null}
@@ -318,7 +360,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
         const lane = scene.callouts.find(lane => lane.id === pass.id);
         return lane ? <MarkerView key={`pass-${pass.id}`} coordinate={lane.coordinate} anchor={{x:.5,y:.5}} allowOverlap allowOverlapWithPuck><View pointerEvents="none" style={{width:100,height:100,alignItems:"center",justifyContent:"center"}}><View style={{width:32+64*(1-pass.strength),height:32+64*(1-pass.strength),borderRadius:60,borderWidth:4,borderColor:appearanceColors.actionPrimary,backgroundColor:appearanceColors.actionHighlight,opacity:pass.strength}}/></View></MarkerView> : null;
       }) : null}
-      {startMarkers.map(({ lane, selected, width }) => {
+      {startMarkers.map(({ lane, selected, radius, width }) => {
         const offset = (startX + width / 2) * startSpacing;
         startX += width;
         const coordinate = raceCourseStartCoordinate(course, offset);
@@ -327,7 +369,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
             <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}`} onTouchStart={event => event.stopPropagation()} onPress={() => onSelect(lane.id)} style={{ width, height: startHeight, transform: [{ scale: startScale }] }}>
               <Svg width={width} height={startHeight} pointerEvents="none">
                 <G transform={`translate(${width / 2} ${startHeight / 2})`}>
-                  <AthleteNode lane={lane} x={0} y={0} detail="" nodeRadius={START_NODE_RADIUS} selected={selected} prefix={`${prefix}-${lane.id}`} />
+                  <AthleteNode spherical={!flat} lane={lane} x={0} y={0} detail="" nodeRadius={radius} selected={selected} prefix={`${prefix}-${lane.id}`} />
                 </G>
               </Svg>
             </Pressable>
@@ -356,16 +398,18 @@ const { colors: appearanceColors, mode } = useAppTheme();
         const subdetailLive = courseAthleteSubdetailLive(lane, now);
         const selected = lane.id === selectedId && !isDismissed;
         const expanded = selected || (lane.id === replay?.nearestId && !isDismissed);
-        const pad = 32, boxWidth = 170 + pad * 2, boxHeight = lane.callout.height + pad * 2;
+        const nodeRadius = coursePortraitRadius(!flat, Boolean(lane.you || expanded));
+        const pad = Math.max(32, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, expanded) / 2));
+        const boxWidth = 170 + pad * 2, boxHeight = lane.callout.height + pad * 2;
         const nodeX = lane.callout.originX + pad, nodeY = lane.callout.originY + pad;
         const cardX = nodeX + (lane.callout.left ? -140 : 12), cardY = lane.callout.cardTop + pad;
         return <MarkerView key={lane.id} coordinate={lane.coordinate} anchor={{ x: nodeX / boxWidth, y: nodeY / boxHeight }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
           <View collapsable={false} pointerEvents="box-none" style={{ width: boxWidth, height: boxHeight }}>
             <Svg width={boxWidth} height={boxHeight} pointerEvents="none"><G transform={`translate(${nodeX} ${nodeY})`}>
-              <AthleteNode mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} subdetail={subdetail} subdetailLive={subdetailLive} expanded={expanded} selected={selected} gold={rank === 1} prefix={`${prefix}-${lane.id}`} />
+              <AthleteNode spherical={!flat} nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} subdetail={subdetail} subdetailLive={subdetailLive} expanded={expanded} selected={selected} gold={rank === 1} prefix={`${prefix}-${lane.id}`} />
             </G></Svg>
             {expanded ? <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} onTouchStart={event => event.stopPropagation()} onPress={() => onSelect(lane.id)} style={{ position: "absolute", left: cardX, top: cardY, width: 128, height: subdetail ? 44 : 30 }} /> : null}
-            <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={event => event.stopPropagation()} onPress={() => { setDismissed(ids => ids.filter(id => id !== lane.id)); onSelect(lane.id); }} style={{ position: "absolute", left: nodeX - 32, top: nodeY - 32, width: 64, height: 64, borderRadius: 32 }} />
+            <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={event => event.stopPropagation()} onPress={() => { setDismissed(ids => ids.filter(id => id !== lane.id)); onSelect(lane.id); }} style={{ position: "absolute", left: nodeX - pad, top: nodeY - pad, width: pad * 2, height: pad * 2, borderRadius: pad }} />
             {!onSnapshot && !replay && selected ? <Pressable accessibilityRole="button" accessibilityLabel={`Close ${lane.name} card`} onTouchStart={event => event.stopPropagation()} onPress={() => setDismissed(ids => ids.includes(lane.id) ? ids : [...ids, lane.id])} hitSlop={10} style={{ position: "absolute", left: cardX + 128 - 22, top: cardY + 4, width: 18, height: 18, alignItems: "center", justifyContent: "center" }}><AppText role="caption" secondary>×</AppText></Pressable> : null}
           </View>
         </MarkerView>;

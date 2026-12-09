@@ -65,7 +65,7 @@ it("delegates native camera frames, pauses following on gestures, and flies from
   expect(flight.centerCoordinate[0]).toBeGreaterThan(.005);
   expect(renderer.root.findAllByType("Map" as never)).toHaveLength(1);
   expect(renderer.root.findAllByType("ShapeSource" as never).find(node => node.props.id === "completed")!.props.shape.features).toHaveLength(1);
-  expect(renderer.root.findByType("Camera" as never).props.maxZoomLevel).toBe(20);
+  expect(renderer.root.findByType("Camera" as never).props.maxZoomLevel).toBe(22);
   const button = (label: string) => renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === label);
   expect(button("See overview")).toBeUndefined();
   await act(async () => button("Course options")!.props.onPress());
@@ -108,7 +108,7 @@ it.each(["km", "mi"])("seeks %s overview targets without changing map pose or at
   await act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({ nativeEvent: { properties: { center: [.005, 0], zoom: 15, pitch: 30, heading: 20, isUserInteraction: true } } }));
   await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
   const target = raceCoursePosition(course, raceEffortMetres(value, unit)!).coordinate;
-  expect(calls.setCamera.mock.lastCall![0]).toMatchObject({ centerCoordinate: target, zoomLevel: 15, pitch: 60, animationDuration: 0 });
+  expect(calls.setCamera.mock.lastCall![0]).toMatchObject({ centerCoordinate: target, zoomLevel: 15, pitch: 85, animationDuration: 0 });
   calls.setCamera.mockClear();
   const repeated = { ...props, distanceTarget: { value, request: 2 } };
   await act(async () => renderer.update(createElement(CourseMap, repeated)));
@@ -161,35 +161,25 @@ it("follows automatic progress along the route and settles on the racer", async 
   }
 });
 
-it("ignores programmatic camera interaction while re-enabling follow but unlocks on real map drag", async () => {
+it("keeps the geographic lock engaged through pinch and rotation", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const props = {
-    course: createRaceCourse("Street", [[0, 0], [.02, 0]]),
+    course: createRaceCourse("Street", [[.1, .1], [.12, .1]]),
     lanes: [{ id: "you", name: "You", initials: "Y", you: true, value: 0 }],
-    unit: "km",
-    selectedId: "you",
-    focusRequest: 0,
-    onSelect: vi.fn(),
-    onFollowChange: vi.fn(),
-    followAthlete: true,
-    initialFlat: true,
-    mapFollowing: true,
+    unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(),
+    onFollowChange: vi.fn(), followAthlete: true, mapFollowing: true,
   };
-  const map = () => renderer.root.findByType("Map" as never);
-  const observer = () => renderer.root.findByType("Observer" as never);
-  const cameraChanged = (patch: object) => observer().props.onCameraChanged({ nativeEvent: { properties: { center: [0, 0], zoom: 16, pitch: 0, heading: 0, isUserInteraction: true, ...patch } } });
   await act(async () => { renderer = create(createElement(CourseMap, props), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
-  await act(async () => map().props.onDidFinishLoadingMap());
-  props.onFollowChange.mockClear();
-  await act(async () => { map().props.onTouchStart(); cameraChanged({ center: [.005, 0], zoom: 15 }); });
-  expect(props.onFollowChange).toHaveBeenCalledWith(false);
-  props.onFollowChange.mockClear();
-  await act(async () => renderer.update(createElement(CourseMap, { ...props, followAthlete: false, mapFollowing: false })));
-  await act(async () => renderer.update(createElement(CourseMap, { ...props, followAthlete: true, focusRequest: 1, mapFollowing: true })));
-  await act(async () => cameraChanged({ center: [0, 0] }));
+  const map = renderer.root.findByType("Map" as never);
+  await act(async () => map.props.onDidFinishLoadingMap());
+  expect(map.props).toMatchObject({ scrollEnabled: false, zoomEnabled: true, rotateEnabled: true, pitchEnabled: true });
+  await act(async () => {
+    map.props.onTouchStart();
+    renderer.root.findByType("Observer" as never).props.onCameraChanged({
+      nativeEvent: { properties: { center: [.105, .1], zoom: 15, pitch: 35, heading: 50, isUserInteraction: true } },
+    });
+  });
   expect(props.onFollowChange).not.toHaveBeenCalled();
-  await act(async () => { map().props.onTouchStart(); cameraChanged({ center: [.004, 0], zoom: 15 }); });
-  expect(props.onFollowChange).toHaveBeenCalledWith(false);
 });
 
 it("does not issue corrective native camera writes when a gesture updates Fixed mode", async () => {
@@ -219,10 +209,11 @@ it("frames both racers during slow motion and pulses only visible passed athlete
   await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
   advance();
   const initialZoom = calls.setCamera.mock.lastCall![0].zoomLevel;
-  expect(initialZoom).toBeGreaterThan(18);
-  expect(initialZoom).toBeLessThan(19);
+  expect(initialZoom).toBeGreaterThan(21);
+  expect(calls.setCamera.mock.lastCall![0].pitch).toBe(85);
   advance(90);
   expect(calls.setCamera.mock.lastCall![0].zoomLevel).toBeGreaterThan(19);
+  expect(calls.setCamera.mock.lastCall![0].pitch).toBeCloseTo(85);
   expect(calls.setCamera.mock.lastCall![0].animationDuration).toBe(0);
   const markers = renderer.root.findAllByType("MarkerView" as never);
   expect(markers).toHaveLength(3);
@@ -236,7 +227,7 @@ it("frames both racers during slow motion and pulses only visible passed athlete
   advance();
   expect(calls.setCamera.mock.lastCall![0].zoomLevel).toBeLessThanOrEqual(before);
   advance(100);
-  expect(calls.setCamera.mock.lastCall![0].zoomLevel).toBeCloseTo(17, 1);
+  expect(calls.setCamera.mock.lastCall![0].zoomLevel).toBeCloseTo(initialZoom, 1);
   vi.restoreAllMocks();
   expect(renderer.root.findAllByType("MarkerView" as never)).toHaveLength(2);
 });
@@ -345,7 +336,7 @@ it("allows pinch zoom during replay without fighting the gesture or resetting it
   vi.useRealTimers();
 });
 
-it("anchors the queued row across the course and scales it from a 20 m start line", async () => {
+it("anchors the queued row across the course and scales it with the closer perspective default", async () => {
   const course = createRaceCourse("Queue", [[.1, .1], [.12, .1]]);
   const lanes = [
     { id: "you", name: "You", initials: "Y", you: true, value: 0 },
@@ -362,9 +353,10 @@ it("anchors the queued row across the course and scales it from a 20 m start lin
   expect(new Set(initial.map(point => point[1])).size).toBe(8);
   for (const [longitude] of initial) expect(longitude).toBeCloseTo(.1, 7);
   const edgeToEdgeMetres = Math.abs(initial.at(-1)![1] - initial[0][1]) * 111195;
-  expect(edgeToEdgeMetres).toBeGreaterThan(17);
-  expect(edgeToEdgeMetres).toBeLessThan(20);
+  expect(edgeToEdgeMetres).toBeGreaterThan(8);
+  expect(edgeToEdgeMetres).toBeLessThan(9);
   expect(marker().props.style.transform[0].scale).toBe(1);
+  await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
   const moveCamera = (level: number) => act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({
     nativeEvent: { properties: { center: [.1, .1], zoom: level, pitch: 60, heading: 180 } },
   }));
@@ -374,21 +366,21 @@ it("anchors the queued row across the course and scales it from a 20 m start lin
   expect(coordinates()).not.toEqual(firstClose);
   expect(defaults()).toBe(initialDefaults);
 
-  await moveCamera(20);
+  await moveCamera(22);
   const close = coordinates();
   const closeSpan = Math.abs(close.at(-1)![1] - close[0][1]) * 111195;
-  expect(closeSpan * 2 ** (20 - zoom)).toBeCloseTo(edgeToEdgeMetres, 4);
+  expect(closeSpan * 2 ** (22 - zoom)).toBeCloseTo(edgeToEdgeMetres, 4);
   for (const [longitude] of close) expect(longitude).toBeCloseTo(.1, 7);
   expect(marker().props.style.transform[0].scale).toBe(1);
 
-  await moveCamera(zoom - 0.01);
+  await moveCamera(zoom - 1.26);
   const firstScale = marker().props.style.transform[0].scale;
   expect(firstScale).toBeLessThan(1);
-  await moveCamera(zoom - 0.02);
+  await moveCamera(zoom - 1.27);
   expect(marker().props.style.transform[0].scale).toBeLessThan(firstScale);
 
-  await moveCamera(zoom - 2);
-  expect(coordinates()).toEqual(initial);
+  await moveCamera(zoom - 3.25);
+  expect(coordinates()).not.toEqual(initial);
   expect(marker().props.style.transform[0].scale).toBeLessThan(0.5);
 });
 
@@ -424,4 +416,61 @@ it("keeps the shared-lane athlete bubble visible when dismissing its card and re
   await act(async () => focusBubble.props.onPress());
   expect(onSelect).toHaveBeenCalledWith("alice");
   expect(renderer.root.findByType("AthleteNode" as never).props.expanded).toBe(true);
+});
+
+it("locks replay position to the selected athlete while leaving orientation and zoom to the map", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const course = createRaceCourse("Position lock", [[.1, .1], [.2, .1]]);
+  const lanes = [
+    { id: "jerry", name: "Jerry", initials: "J", value: 1, you: true },
+    { id: "priya", name: "Priya", initials: "P", value: 2 },
+    { id: "hannah", name: "Hannah", initials: "H", value: 3 },
+    { id: "noah", name: "Noah", initials: "N", value: 4 },
+  ];
+  const replay = { nearestId: "hannah", focus: 1, passEffects: [] } as never;
+  const publish = vi.fn();
+  const draw = (selectedId: string, following: boolean, distanceTarget?: { value: number; request: number }) => createElement(CourseMap, {
+    course, lanes, selectedId, followAthlete: following, mapFollowing: following,
+    replay, distanceTarget, focusRequest: 0, onSelect: vi.fn(), unit: "km", onMapChromeChange: publish,
+  });
+  const tick = () => {
+    const frames = [...scheduledFrames.values()];
+    scheduledFrames.clear();
+    frameTime += 16;
+    frames.forEach(frame => frame(frameTime));
+  };
+  await act(async () => { renderer = create(draw("priya", true), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
+  const map = renderer.root.findByType("Map" as never);
+  await act(async () => map.props.onDidFinishLoadingMap());
+  expect(map.props).toMatchObject({ scrollEnabled: false, pitchEnabled: true, rotateEnabled: true, zoomEnabled: true });
+  calls.setCamera.mockClear();
+
+  await act(async () => { renderer.update(draw("noah", true)); });
+  await act(async () => tick());
+  const camera = calls.setCamera.mock.lastCall![0];
+  expect(camera).toEqual({
+    centerCoordinate: raceCoursePosition(course, 4000).coordinate, animationMode: "none", animationDuration: 0,
+  });
+  const trail = () => renderer.root.findAllByType("ShapeSource" as never).find(node => node.props.id === "completed")!.props.shape.features[0];
+  expect(trail().id).toBe("noah");
+  const options = () => publish.mock.calls.filter(([slots]) => slots).at(-1)![0].options;
+  await act(async () => options().props.onToggleDimension());
+  expect(calls.setCamera).toHaveBeenLastCalledWith({ pitch: 0, animationMode: "none", animationDuration: 0 });
+  expect(trail().id).toBe("noah");
+  expect(map.props).toMatchObject({ scrollEnabled: false, pitchEnabled: false });
+
+  await act(async () => options().props.onToggleDimension());
+  calls.setCamera.mockClear();
+  await act(async () => { renderer.update(draw("priya", false)); });
+  await act(async () => tick());
+  expect(trail().id).toBe("priya");
+  expect(map.props).toMatchObject({ scrollEnabled: true, pitchEnabled: true, rotateEnabled: true });
+  expect(calls.setCamera).not.toHaveBeenCalled();
+
+  await act(async () => { renderer.update(draw("priya", false, { value: 1, request: 1 })); });
+  expect(calls.setCamera).toHaveBeenLastCalledWith(expect.objectContaining({
+    centerCoordinate: raceCoursePosition(course, 1000).coordinate,
+    animationDuration: 0,
+  }));
+  expect(trail().id).toBe("priya");
 });

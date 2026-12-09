@@ -86,7 +86,7 @@ it.each(["km", "mi"])("seeks %s overview targets after loading and allows repeat
   const instance = mock.instances[0];
   await act(async () => instance.emit("load"));
   const target = raceCoursePosition(course, raceEffortMetres(value, unit)!).coordinate;
-  expect(instance.easeTo.mock.lastCall[0]).toMatchObject({ center: target, zoom: 15, pitch: 60, duration: 0 });
+  expect(instance.easeTo.mock.lastCall[0]).toMatchObject({ center: target, zoom: 15, pitch: 85, duration: 0 });
   const trails = instance.getSource("completed").setData;
   trails.mockClear(); instance.easeTo.mockClear();
   await act(async () => instance.emit("movestart", { originalEvent: {} }));

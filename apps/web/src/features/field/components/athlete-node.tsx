@@ -5,6 +5,7 @@ import { typographyStyle } from "@/ui/section";
 
 export interface AthleteNodeProps {
   mapOverlay?: boolean;
+  spherical?: boolean;
   lane: Pick<ArenaSceneLane, "name" | "you" | "avatarUrl"> & {
     initials?: string;
     mystery?: boolean;
@@ -54,6 +55,7 @@ export function AthleteNode({
   nodeScale = 1,
   gold = false,
   mapOverlay = false,
+  spherical = false,
 }: AthleteNodeProps) {
   const isActive = expanded || selected;
   const r = nodeRadius;
@@ -139,6 +141,19 @@ export function AthleteNode({
             <text style={typographyStyle("caption")} x={0} y={4} textAnchor="middle" fill={appearanceColors.ink}>
               {initials}
             </text>
+          )}
+          {spherical && (
+            <>
+              <defs>
+                <radialGradient id={`${prefix}-crest-light`} cx="32%" cy="24%" r="82%">
+                  <stop offset="0%" stopColor="#fff" stopOpacity={l.avatarUrl ? 0.13 : 0.34} />
+                  <stop offset="34%" stopColor="#fff" stopOpacity={0.04} />
+                  <stop offset="58%" stopColor="#132220" stopOpacity={0.04} />
+                  <stop offset="100%" stopColor="#132220" stopOpacity={l.avatarUrl ? 0.2 : 0.33} />
+                </radialGradient>
+              </defs>
+              <circle r={r} fill={`url(#${prefix}-crest-light)`} />
+            </>
           )}
           <circle
             cx={0}
