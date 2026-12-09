@@ -44,6 +44,7 @@ export default function Welcome() {
   const [feature, setFeature] = useState<OnboardingFeatureId>("growth");
   const [previewScore, setPreviewScore] = useState<number | null>(null);
   const [previewPasses, setPreviewPasses] = useState(0);
+  const [overtakeVisit, setOvertakeVisit] = useState(0);
   const showScore = useCallback((score: number) => setPreviewScore(Math.round(score / 50) * 50), []);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [cardDraft, setCardDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
@@ -51,7 +52,6 @@ export default function Welcome() {
   const [emailExpanded, setEmailExpanded] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState(false), [cardHeld, setCardHeld] = useState(false);
-  const [onboardingCourseRevision, setOnboardingCourseRevision] = useState(0);
   const steps: readonly OnboardingStep[] = user && !preview ? ONBOARDING_STEPS.filter(s => s !== "account") : ONBOARDING_STEPS;
   const baseCard = useMemo(() => onboardingAthleteCard(cardDraft), [cardDraft]);
   const card = useMemo(() => ({ ...baseCard, score: previewScore, overtakes: previewPasses }), [baseCard, previewScore, previewPasses]);
@@ -66,9 +66,9 @@ export default function Welcome() {
     return () => clearTimeout(timer);
   }, [ready, loading, draft, preview, state?.onboardingCompleted]);
   useEffect(() => {
-    if (!ready || !draft.sport || !sportById(draft.sport).gps) return;
-    void prefetchOnboardingCourseFromApi().then(course => { if (course) setOnboardingCourseRevision(value => value + 1); });
-  }, [ready, draft.sport]);
+    if (!ready || (!preview && state?.onboardingCompleted)) return;
+    void prefetchOnboardingCourseFromApi();
+  }, [ready, preview, state?.onboardingCompleted]);
   useEffect(() => {
     if (waitingForProfile) return;
     let alive = true;
@@ -181,10 +181,18 @@ export default function Welcome() {
   const actions = (label: string, onPress: () => void, disabled = false) => <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
     {back}<View style={{ flex: 1 }}><FocusButton fit label={label} disabled={disabled} onPress={onPress} /></View>
   </View>;
+  const warmingBeforeSelection = step === "sport" && !user;
+  const replaySport = warmingBeforeSelection ? "running" : draft.sport;
+  const geographicReplay = replaySport && sportById(replaySport).gps;
   return <View style={{ flex: 1, backgroundColor: colors.paper, overflow: "hidden" }}>
-    {step === "overtake" && <View style={{ position: "absolute", inset: 0 }}>
-      <OnboardingOvertake key={`${onboardingCourseRevision}:${draft.sport}`} sport={draft.sport} name={draft.name} photo={draft.photo} onOvertakeCountChange={setPreviewPasses}
-        onBack={() => setStep("athlete")} onComplete={() => void next()} />
+    {(step === "overtake" || (geographicReplay && (warmingBeforeSelection || step === "athlete"))) && <View
+      pointerEvents={step === "overtake" ? "auto" : "none"}
+      accessibilityElementsHidden={step !== "overtake"}
+      importantForAccessibility={step === "overtake" ? "auto" : "no-hide-descendants"}
+      style={{ position: "absolute", inset: 0, opacity: step === "overtake" ? 1 : 0 }}
+    >
+      <OnboardingOvertake key={`${geographicReplay ? "gps" : replaySport}:${overtakeVisit}`} active={step === "overtake"} sport={replaySport} name={draft.name} photo={draft.photo} onOvertakeCountChange={setPreviewPasses}
+        onBack={() => { setOvertakeVisit(value => value + 1); setStep("athlete"); }} onComplete={() => void next()} />
     </View>}
     <SafeAreaView pointerEvents="box-none" style={{ flex: 1 }} edges={["top", "bottom"]}>
         <OnboardingProgress index={index} count={steps.length} />
