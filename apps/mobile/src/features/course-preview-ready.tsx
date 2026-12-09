@@ -23,7 +23,6 @@ export function CoursePreviewReadyProvider({
       const next = new Set(previous);
       if (ready) next.delete(id);
       else next.add(id);
-      onReadyRef.current(next.size === 0);
       return next;
     });
   }, []);

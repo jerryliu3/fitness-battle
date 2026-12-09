@@ -19,6 +19,7 @@ export function CourseCallout({
   selected,
   gold = false,
   profileNodes = false,
+  spherical = false,
   onSelect,
   onDismiss,
   layout,
@@ -33,6 +34,7 @@ export function CourseCallout({
   gold?: boolean;
   /** Shared lane uses profile circles; overlay lane keeps pennant cards over map dots. */
   profileNodes?: boolean;
+  spherical?: boolean;
   onSelect(id: string): void;
   onDismiss?: () => void;
   layout?: ReturnType<typeof courseCalloutLayout>;
@@ -104,6 +106,7 @@ export function CourseCallout({
         <g transform={`translate(${placement.originX} ${placement.originY})`}>
           {profileNodes ? (
             <AthleteNode
+              spherical={spherical}
               mapOverlay
               lane={lane}
               x={placement.left ? -140 : 12}

@@ -113,6 +113,9 @@ export function raceEffortMetres(value: number, unit: string): number | null {
 }
 /** Explicit overview command, in the host's display units. A request can repeat the same target after panning. */
 export interface CourseDistanceTarget { value: number; request: number }
+export const COURSE_CHASE_PITCH = 85;
+export const COURSE_MAX_ZOOM = 22;
+
 export type CourseDimension = "2d" | "3d";
 export interface CourseCameraPose { center: LngLat; zoom: number; pitch: number; bearing: number }
 /** Presentation frame shared by native and browser overtake maps. */
@@ -123,12 +126,15 @@ export interface CourseReplayFrame {
   passEffects: { id: string; strength: number }[];
 }
 /** Frame both racers; tighten the camera as the photo-finish timeline slows. */
-export function courseReplayPose(course: RaceCourse, you: { metres: number; lateralMetres: number }, rival: { metres: number; lateralMetres: number } | undefined, focus: number, zoomBoost = 0): CourseCameraPose {
+export function courseReplayPose(course: RaceCourse, you: { metres: number; lateralMetres: number }, rival: { metres: number; lateralMetres: number } | undefined, focus: number, zoomBoost = 0, streetZoom = 21.5): CourseCameraPose {
   const a = raceCourseRacerPosition(course, you.metres, you.lateralMetres).coordinate;
   const b = rival ? raceCourseRacerPosition(course, rival.metres, rival.lateralMetres).coordinate : a;
   const gap = distance(a, b, { units: "meters" });
   const center = gap > .01 ? destination(point(a), gap / 2, bearing(a, b), { units: "meters" }).geometry.coordinates as LngLat : a;
-  return { center, zoom: Math.min(20, 17 + (2.3 + zoomBoost) * Math.max(0, Math.min(1, focus)), 19.3 + zoomBoost * focus - Math.log2(Math.max(1, gap / 65))), pitch: 60, bearing: raceCoursePosition(course, you.metres).heading };
+  const close = Math.max(0, Math.min(1, focus));
+  const pairFit = Math.log2(Math.max(1, gap / 20));
+  const zoom = Math.max(0, Math.min(COURSE_MAX_ZOOM, streetZoom - pairFit + zoomBoost * close));
+  return { center, zoom, pitch: COURSE_CHASE_PITCH, bearing: raceCoursePosition(course, you.metres).heading };
 }
 /** Average the forward race tangent across nearby points, so bends are anticipated. */
 function courseForwardHeading(course: RaceCourse, metres: number) {
@@ -160,7 +166,7 @@ export function courseTravelFraction(linear: number): number {
 }
 
 /** One owner for both platforms. Native engines own every frame between camera commands. */
-export function createCourseCamera(driver: CourseCameraDriver, reducedMotion = false, initialDimension: CourseDimension = "3d") {
+export function createCourseCamera(driver: CourseCameraDriver, reducedMotion = false, initialDimension: CourseDimension = "3d", centerOnly = false) {
   let lastCourse: RaceCourse | null = null, lastMetres = 0, lastLateral = 0;
   let following = true;
   let dimension: CourseDimension = initialDimension;
@@ -181,13 +187,14 @@ export function createCourseCamera(driver: CourseCameraDriver, reducedMotion = f
       const lateral = fraction >= 1 ? toLateral : fromLateral + (toLateral - fromLateral) * courseTravelFraction(fraction);
       lastCourse = course; lastMetres = progress; lastLateral = lateral;
       const at = raceCourseRacerPosition(course, progress, lateral);
+      if (centerOnly) return { ...driver.read(), center: at.coordinate };
       const desiredHeading = courseForwardHeading(course, progress);
       const dt = Math.max(0, Math.min(64, elapsedMs - previousElapsed));
       previousElapsed = elapsedMs;
       const delta = shortestAngleDiff(smoothedHeading, desiredHeading);
       const adjustment = delta * (1 - Math.exp(-dt / 220));
       smoothedHeading += Math.max(-dt * .18, Math.min(dt * .18, adjustment));
-      return { ...current, center: at.coordinate, pitch: dimension === "3d" ? 60 : 0, bearing: dimension === "3d" ? smoothedHeading : 0 };
+      return { ...current, center: at.coordinate, pitch: dimension === "3d" ? COURSE_CHASE_PITCH : 0, bearing: dimension === "3d" ? smoothedHeading : 0 };
     }, duration);
     return true;
   };
@@ -202,7 +209,8 @@ export function createCourseCamera(driver: CourseCameraDriver, reducedMotion = f
       if (!automatic) following = true;
       const current = driver.read();
       const heading = courseForwardHeading(course, metres);
-      const target = { ...current, center: raceCourseRacerPosition(course, metres, lateralMetres).coordinate, pitch: dimension === "3d" ? 60 : 0, bearing: dimension === "3d" ? heading : 0 };
+      const center = raceCourseRacerPosition(course, metres, lateralMetres).coordinate;
+      const target = centerOnly ? { ...current, center } : { ...current, center, pitch: dimension === "3d" ? COURSE_CHASE_PITCH : 0, bearing: dimension === "3d" ? heading : 0 };
       if (lastCourse === course && traceRoute(course, lastMetres, metres, lastLateral, lateralMetres, current)) return;
       lastCourse = course; lastMetres = metres; lastLateral = lateralMetres;
       move(target, automatic);
@@ -218,7 +226,8 @@ export function createCourseCamera(driver: CourseCameraDriver, reducedMotion = f
       const heading = courseForwardHeading(course, metres);
       lastCourse = course; lastMetres = metres; lastLateral = lateralMetres;
       driver.stop();
-      driver.move({ ...current, center: raceCourseRacerPosition(course, metres, lateralMetres).coordinate, pitch: dimension === "3d" ? 60 : 0, bearing: dimension === "3d" ? heading : 0 }, reducedMotion ? 0 : 0);
+      const center = raceCourseRacerPosition(course, metres, lateralMetres).coordinate;
+      driver.move(centerOnly ? { ...current, center } : { ...current, center, pitch: dimension === "3d" ? COURSE_CHASE_PITCH : 0, bearing: dimension === "3d" ? heading : 0 }, 0);
     },
     seek(course: RaceCourse, metres: number) {
       following = false;
@@ -228,10 +237,10 @@ export function createCourseCamera(driver: CourseCameraDriver, reducedMotion = f
       // Direct manipulation follows the course heading without queuing flights.
       const position = raceCoursePosition(course, metres);
       const heading = courseForwardHeading(course, metres);
-      driver.move({ ...current, center: position.coordinate, pitch: dimension === "3d" ? 60 : 0, bearing: dimension === "3d" ? heading : 0 }, 0);
+      driver.move(centerOnly ? { ...current, center: position.coordinate } : { ...current, center: position.coordinate, pitch: dimension === "3d" ? COURSE_CHASE_PITCH : 0, bearing: dimension === "3d" ? heading : 0 }, 0);
     },
-    dimension(value: CourseDimension, moveCamera = true) { dimension = value; if (moveCamera) move({ ...driver.read(), pitch: value === "3d" ? 60 : 0, bearing: value === "2d" ? 0 : driver.read().bearing }); },
-    zoom(delta: number) { following = false; const current = driver.read(); move({ ...current, zoom: Math.max(0, Math.min(20, current.zoom + delta)) }); },
+    dimension(value: CourseDimension, moveCamera = true) { dimension = value; if (moveCamera) move({ ...driver.read(), pitch: value === "3d" ? COURSE_CHASE_PITCH : 0, bearing: value === "2d" ? 0 : driver.read().bearing }); },
+    zoom(delta: number) { following = false; const current = driver.read(); move({ ...current, zoom: Math.max(0, Math.min(COURSE_MAX_ZOOM, current.zoom + delta)) }); },
     overview(course: Pick<RaceCourse, "coordinates">) {
       following = false;
       dimension = "2d";

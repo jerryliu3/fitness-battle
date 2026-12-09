@@ -1,16 +1,35 @@
 vi.mock("react-native-reanimated", () => ({ default: { View: "AnimatedRow" }, LinearTransition: { duration: () => ({}) } }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
+import { ReplayTimeline } from "./replay-timeline";
+import { FieldOverlayView, SlidingFieldPanel } from "../ui/field-overlay-motion";
 import { CompetitionTimelineProvider, CompetitionTimelineControls } from "./competition-timeline-context";
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: null, offlineMode: true }) }));
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "" } }));
 vi.mock("../lib/api", () => ({ requestApi: vi.fn() }));
-vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: [], ready: true, setBlocked: vi.fn() }) }));
+const blocksState = vi.hoisted(() => ({ rows: [] as { id: string }[] }));
+vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: blocksState.rows, ready: true, setBlocked: vi.fn() }) }));
 vi.mock("./athlete-profile-sheet", () => ({ AthleteProfileSheet: "AthleteProfileSheet" }));
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { competePeriodWindow, competeNow, defaultFieldAppearance, freshState, reduceCompete, DEMO_RACE_COURSE } from "@fitness-battle/shared";
 const mocks = vi.hoisted(() => ({ fly: vi.fn(), path: "/arena", appState: null as null | ((status: string) => void) }));
+const roster = vi.hoisted(() => ({ withPeers: false }));
+vi.mock("@fitness-battle/shared", async importOriginal => {
+  const shared = await importOriginal<typeof import("@fitness-battle/shared")>();
+  return {
+    ...shared,
+    buildArenaModel: (...args: Parameters<typeof shared.buildArenaModel>) => {
+      const arena = shared.buildArenaModel(...args);
+      if (!roster.withPeers) return arena;
+      return { ...arena, lanes: [
+        ...arena.lanes,
+        { id: "priya", name: "Priya", you: false, ghost: false, values: [1, 1, 1] },
+        { id: "noah", name: "Noah", you: false, ghost: false, values: [2, 2, 2] },
+      ] };
+    },
+  };
+});
 vi.mock("expo-router", () => ({ usePathname: () => mocks.path }));
 vi.mock("react-native", () => ({useColorScheme: () => "light",
   Platform: { OS: "ios" }, Modal: "Modal", PanResponder: { create: () => ({ panHandlers: {} }) },
@@ -55,6 +74,8 @@ const button = (label: string) => renderer.root.findAllByType("Pressable" as nev
 const touch = (x = 10) => ({ nativeEvent: { pageX: x, pageY: 20, touches: [{}] } });
 beforeEach(async () => {
   forgetFieldViews();
+  blocksState.rows = [];
+  roster.withPeers = false;
   mocks.path = "/arena";
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-26T18:00:00Z")); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); mocks.fly.mockClear();
   await act(async () => { renderer = create(createElement(CompetitionField, { sport: "running", track: "verified" })); });
@@ -235,8 +256,33 @@ it("shares historical positions between the retained map and standings and bound
   expect(renderer.root.findByProps({ accessibilityLabel: "Course position" }).props.accessibilityValue.max).toBe(0);
   const rows = renderer.root.findAllByType("Pressable" as never).filter(node => /^.+, place \d+,/.test(node.props.accessibilityLabel ?? ""));
   expect(rows[0].props.accessibilityLabel).toContain("0.00");
-  await act(async () => timeline().props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
-  expect(map.props.lanes.some((lane: { value: number }) => lane.value > 0)).toBe(true);
+  const scrubber = () => renderer.root.findByType(ReplayTimeline);
+  await act(async () => scrubber().props.onSeek(scrubber().props.count / 2));
+  const historicalValues = map.props.lanes.map((lane: { value: number }) => lane.value);
+  const historicalStandings = rows[0].props.accessibilityLabel;
+  expect(historicalValues.some((value: number) => value > 0)).toBe(true);
+  const rail = () => renderer.root.findByProps({ accessibilityLabel: "Course position" });
+  const panel = renderer.root.findByType(SlidingFieldPanel);
+  await act(async () => panel.props.onHeightChange(180));
+  await act(async () => button("Collapse live standings").props.onPress());
+  expect(button("Expand live standings")).toBeDefined();
+  expect(renderer.root.findAllByType(FieldOverlayView).find(node =>
+    node.findAllByProps({ accessibilityLabel: "Course position" }).length > 0,
+  )?.props.hidden).toBe(false);
+  expect(rail().props.accessibilityValue.max).toBe(Math.max(...historicalValues));
+
+  const selectedTime = scrubber().props.cursor;
+  await act(async () => rail().props.onAccessibilityAction({ nativeEvent: { actionName: "decrement" } }));
+  expect(map.props.distanceTarget.value).toBeLessThan(rail().props.accessibilityValue.max);
+  expect(map.props.mapFollowing).toBe(false);
+  expect(scrubber().props.cursor).toBe(selectedTime);
+  expect(map.props.lanes.map((lane: { value: number }) => lane.value)).toEqual(historicalValues);
+  expect(rows[0].props.accessibilityLabel).toBe(historicalStandings);
+
+  await act(async () => button("Expand live standings").props.onPress());
+  expect(panel.props.collapsed).toBe(false);
+  await act(async () => scrubber().props.onSeek(scrubber().props.count));
+  expect(map.props.lanes.some((lane: { value: number }, index: number) => lane.value > historicalValues[index])).toBe(true);
 });
 
 it("keeps the new vertical chrome and clears map controls when switching to lanes", async () => {
@@ -257,4 +303,38 @@ it("keeps the new vertical chrome and clears map controls when switching to lane
   expect(slots().ground.type).toBe("FieldGroundSwitcher");
   expect(slots().follow).toBeNull();
   expect(field()).toBeDefined();
+});
+
+
+it("keeps a newer map selection after the standings request and hidden roster are refreshed", async () => {
+  const props = { sport: "running" as const, track: "verified" as const, persistent: true, onOptionsChange: vi.fn() };
+  const map = () => renderer.root.findByType("GeographicCourse" as never);
+  roster.withPeers = true;
+  await act(async () => { renderer.unmount(); renderer = create(createElement(CompetitionField, props)); });
+  const selection = { id: "priya", request: 1 };
+  await act(async () => renderer.update(createElement(CompetitionField, { ...props, externalAthleteFocus: selection })));
+  expect(map().props.selectedId).toBe("priya");
+
+  await act(async () => map().props.onFollowChipPress());
+  await act(async () => map().props.onSelect("noah"));
+  expect(map().props.selectedId).toBe("noah");
+  expect(map().props.mapFollowing).toBe(false);
+
+  blocksState.rows = [{ id: "unrelated-athlete" }];
+  await act(async () => renderer.update(createElement(CompetitionField, { ...props, externalAthleteFocus: { ...selection } })));
+  expect(map().props.selectedId).toBe("noah");
+  expect(map().props.mapFollowing).toBe(false);
+
+  const chooseView = (view: string) => {
+    const slots = props.onOptionsChange.mock.calls.filter(([value]) => value).at(-1)![0].props.slots;
+    slots.view.props.onChange(view);
+  };
+  await act(async () => chooseView("2d"));
+  await act(async () => chooseView("4d"));
+  expect(map().props.selectedId).toBe("noah");
+  expect(map().props.mapFollowing).toBe(false);
+
+  await act(async () => map().props.onFollowChipPress());
+  expect(map().props.selectedId).toBe("noah");
+  expect(map().props.mapFollowing).toBe(true);
 });

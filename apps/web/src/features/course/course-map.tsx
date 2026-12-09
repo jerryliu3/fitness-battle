@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, courseInitialZoom, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, courseInitialZoom, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { CourseCallout } from "./course-callout";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
 import { useAppearanceMode } from "@/theme/appearance-provider";
@@ -34,9 +34,10 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     if (!container.current) return;
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     reduced.current = preference.matches;
+    const initialPitch = initialFlat ? 0 : COURSE_CHASE_PITCH;
     let instance: mapboxgl.Map;
     try { instance = new mapboxgl.Map({ container: container.current, accessToken: webEnv.mapboxAccessToken,
-      preserveDrawingBuffer: Boolean(onSnapshot), interactive: !replay && !onSnapshot, style: "mapbox://styles/mapbox/standard", center: latest.current.scene.selected?.coordinate ?? course.coordinates[0], zoom: courseInitialZoom((latest.current.scene.selected?.coordinate ?? course.coordinates[0])[1], container.current.clientHeight, initialFlat ? 0 : 60), pitch: initialFlat ? 0 : 60, minZoom: 0, maxZoom: 20,
+      preserveDrawingBuffer: Boolean(onSnapshot), interactive: !replay && !onSnapshot, style: "mapbox://styles/mapbox/standard", center: latest.current.scene.selected?.coordinate ?? course.coordinates[0], zoom: courseInitialZoom((latest.current.scene.selected?.coordinate ?? course.coordinates[0])[1], container.current.clientHeight, initialPitch), pitch: initialPitch, minZoom: 0, maxZoom: COURSE_MAX_ZOOM,
       ...mapboxAttributionOptions, antialias: true }); }
     catch { setError("This browser could not start the 3D map."); return; }
     setReady(false);
@@ -56,6 +57,11 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     instance.on("idle", () => setError(""));
     instance.on("load", () => {
       const s = latest.current.scene;
+      instance.addSource("crest-ribbons", { type: "geojson", data: s.ribbons, lineMetrics: true });
+      instance.addLayer({ id: "crest-ribbon", source: "crest-ribbons", type: "line", slot: "top",
+        layout: { visibility: sharedLane && !flat ? "visible" : "none", "line-cap": "round", "line-join": "round", "line-elevation-reference": "ground",
+          "line-z-offset": ["interpolate", ["linear"], ["line-progress"], 0, 0, 1, 1.2] },
+        paint: { "line-color": ["get", "color"], "line-trim-offset": [0, 0.65], "line-trim-fade-range": [0, 0.65], "line-opacity": 0.76, "line-width": 4 } });
       instance.addSource("completed", { type: "geojson", data: s.trails });
       instance.addSource("athletes", { type: "geojson", data: s.markers });
       instance.addLayer({ id: "completed-line", type: "line", source: "completed", slot: "middle", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "priority"] }, paint: { "line-color": ["get", "color"], "line-emissive-strength": 1, "line-width": sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS } });
@@ -81,6 +87,11 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     (instance.getSource("completed") as mapboxgl.GeoJSONSource).setData(scene.trails);
   }, [ready, scene.trails]);
   useEffect(() => {
+    if (!ready) return;
+    (map.current?.getSource("crest-ribbons") as mapboxgl.GeoJSONSource | undefined)?.setData(scene.ribbons);
+    map.current?.setLayoutProperty("crest-ribbon", "visibility", sharedLane && !flat ? "visible" : "none");
+  }, [ready, scene.ribbons, flat, sharedLane]);
+  useEffect(() => {
     const instance = map.current;
     const athletes = instance?.getSource("athletes") as mapboxgl.GeoJSONSource | undefined;
     if (!ready || !athletes) return;
@@ -105,15 +116,16 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   }, [ready, course, selectedId, focusRequest, cardSessionKey, followAthlete, scene.selected?.metres, scene.selected?.lateralMetres, replay]);
   const replayTarget = useRef<CourseCameraPose | null>(null);
   replayTarget.current = replay && scene.selected
-    ? courseReplayPose(course, scene.selected, scene.callouts.find(lane => lane.id === replay.nearestId), reduced.current ? 0 : replay.focus, replay.zoomBoost)
+    ? courseReplayPose(course, scene.selected, scene.callouts.find(lane => lane.id === replay.nearestId), reduced.current ? 0 : replay.focus, replay.zoomBoost,
+      courseInitialZoom(scene.selected.coordinate[1], container.current?.clientHeight ?? 0, COURSE_CHASE_PITCH))
   : null;
+  const replayActive = Boolean(replay);
   useEffect(() => {
     const instance = map.current;
-    if (!ready || !replay || !instance) return;
-  const read = (): CourseCameraPose => ({ center: instance.getCenter().toArray() as CourseCameraPose["center"], zoom: instance.getZoom(), pitch: instance.getPitch(), bearing: instance.getBearing() });
+    if (!ready || !replayActive || !instance) return;
     let raf = 0;
     let previous = performance.now();
-    let current = read();
+    let current: CourseCameraPose = { center: instance.getCenter().toArray(), zoom: instance.getZoom(), pitch: instance.getPitch(), bearing: instance.getBearing() };
     const tick = () => {
       const target = replayTarget.current;
       if (!target) { raf = requestAnimationFrame(tick); return; }
@@ -124,16 +136,15 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       current = {
         center: [angle(current.center[0], target.center[0]), current.center[1] + (target.center[1] - current.center[1]) * blend],
         zoom: current.zoom + (target.zoom - current.zoom) * blend,
-        pitch: current.pitch + (target.pitch - current.pitch) * blend,
+        pitch: current.pitch + ((flat ? 0 : target.pitch) - current.pitch) * blend,
         bearing: angle(current.bearing, target.bearing),
       };
       instance.jumpTo({ center: current.center, zoom: current.zoom, pitch: current.pitch, bearing: current.bearing });
       raf = requestAnimationFrame(tick);
     };
-    current = read();
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [ready, course, replay, flat]);
+  }, [ready, course, replayActive, flat]);
   useEffect(() => {
     if (!ready || !distanceTarget) return;
     const metres = raceEffortMetres(clampedTarget ?? 0, unit);
@@ -152,7 +163,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       const rank = lane.rank ?? (1 + lanes.filter(peer => !peer.ghost && peer.value > lane.value).length);
       const subdetail = courseAthleteSubdetail(lanes, lane, unit);
       const selected = lane.id === selectedId && !dismissed.includes(lane.id);
-      return <CourseCallout key={lane.id} map={map.current!} lane={lane} coordinate={lane.coordinate} layout={lane.callout} passStrength={reduced.current ? 0 : replay?.passEffects.find(pass => pass.id === lane.id)?.strength ?? 0} detail={courseAthleteDetail(lanes, lane, unit)} subdetail={subdetail} selected={sharedLane || lane.mystery ? selected || Boolean(onSnapshot && lane.you) : selected} gold={rank === 1} profileNodes={sharedLane || Boolean(lane.mystery)} onDismiss={!onSnapshot && selected ? () => setDismissed(ids => [...ids, lane.id]) : undefined} onSelect={onSelect} />;
+      return <CourseCallout spherical={!flat} key={lane.id} map={map.current!} lane={lane} coordinate={lane.coordinate} layout={lane.callout} passStrength={reduced.current ? 0 : replay?.passEffects.find(pass => pass.id === lane.id)?.strength ?? 0} detail={courseAthleteDetail(lanes, lane, unit)} subdetail={subdetail} selected={sharedLane || lane.mystery ? selected || Boolean(onSnapshot && lane.you) : selected} gold={rank === 1} profileNodes={sharedLane || Boolean(lane.mystery)} onDismiss={!onSnapshot && selected ? () => setDismissed(ids => [...ids, lane.id]) : undefined} onSelect={onSelect} />;
     }) : null}
     {error ? <p role="alert" className="fb-copy" style={{ position: "absolute", left: 8, right: 8, bottom: controlsBottom + 100, padding: 12, background: "white" }}>{error}</p> : null}
     {!replay && <details className="geographic-map-controls">

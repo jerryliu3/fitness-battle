@@ -251,9 +251,11 @@ Competition maps share the geographic renderer within each platform across live
 fields, fullscreen exploration, competition replay, and week recaps. Camera,
 geometry, compact-roster policy and playback speeds are shared pure logic.
 Every replay uses the same viewer, including archived weeks and embedded recaps;
-points fields normalize to 2D. Fixed holds the view through timeline rewinds;
-gestures suspend following without corrective native camera writes. Fullscreen
-card dismissal resets at the explicit session boundary even when web retains its
+points fields normalize to 2D. Fixed holds the view through timeline rewinds.
+On the native geographic competition field, the arrow locks the map center to
+the selected athlete and disables drag panning while locked. Selecting an athlete
+keeps the arrow state. Zoom, rotation and pitch stay under the map controls.
+Fullscreen card dismissal resets at the explicit session boundary even when web retains its
 map instance. Replay's compact athlete rows can restore dismissed cards. Web
 competition and recorded-route maps share compact upper-left attribution.
 See the [stack review](reviews/map-ui-stack-review.md).
@@ -1003,6 +1005,11 @@ without turning the lens around. Automatic position updates use the same route
 motion; reduced motion skips animation. Zoom and interruption behavior remain
 consistent across native and web.
 
+The geographic perspective prototype starts at 85° with a closer local zoom.
+The existing view control returns to the flat map, while Race overview fits the
+whole field. Overtake playback starts at the same pitch and close zoom. The camera widens
+when needed to frame both racers.
+
 ### Native time and course dock — November 7
 
 The immersive standings sheet owns the time scrubber and circular Play/Pause
@@ -1012,8 +1019,10 @@ sits beneath Current Leaders on the map: Start below, earned Leader above.
 Both sliders are directly available; dragging either never drags the sheet.
 The layers button opens existing course settings at the map's upper right,
 below attribution and clear of the top safe area. One timeline provider drives
-the retained map and sheet standings. Course seeking changes the camera only
-and stays bounded by the leader at the selected time. Event snapshots stay live.
+the retained map and sheet standings. Collapsing Live standings exposes its
+reopen handle and keeps the course rail below it. Course seeking releases
+athlete follow and moves the camera within the distance earned at the selected
+time, including during replay. Event snapshots stay live.
 
 The immersive timeline always shows playback speed in a fixed 48px target, with tabular numerals. Its caption contains the date and time to minute precision, including at the live endpoint; omit local/simulated source labels. The course rail shares the leaders panel’s dark translucent surface and begins 12px below its measured bottom. The layers button has a visible dark translucent 44px target.
 

@@ -59,7 +59,7 @@ describe("race courses", () => {
     camera.interrupt(); move.mockClear(); camera.focus(course, 200, true); expect(move).not.toHaveBeenCalled();
     camera.focus(course, 200); expect(move).toHaveBeenCalledTimes(1);
     camera.dimension("2d"); expect(pose.pitch).toBe(0); expect(pose.bearing).toBe(0);
-    camera.zoom(50); expect(pose.zoom).toBe(20); expect(camera.following).toBe(false);
+    camera.zoom(50); expect(pose.zoom).toBe(22); expect(camera.following).toBe(false);
     camera.zoom(-50); expect(pose.zoom).toBe(0);
     expect(stop).toHaveBeenCalled();
   });
@@ -77,7 +77,7 @@ it("seeks along the course heading through return trips without resetting zoom o
   for (const fraction of [0, .25, 1, 1.25, 2, 20_000.25]) {
     camera.seek(course, course.length * fraction);
     expect(pose.center).toEqual(raceCoursePosition(course, course.length * fraction).coordinate);
-    expect(pose).toMatchObject({ zoom: 14, pitch: 60 });
+    expect(pose).toMatchObject({ zoom: 14, pitch: 85 });
     expect(Number.isFinite(pose.bearing)).toBe(true);
     expect(move.mock.lastCall![1]).toBe(0);
     expect(camera.following).toBe(false);
@@ -94,14 +94,17 @@ it("seeks along the course heading through return trips without resetting zoom o
   expect(stop).toHaveBeenCalled();
 });
 
-it("zooms into the pair at a pass, backs out for distant rivals and frames across the date line", () => {
+it("keeps the street-level replay angle, backs out for distant rivals and frames across the date line", () => {
   const you = {metres:100,lateralMetres:0}, peer = {metres:105,lateralMetres:28};
   const wide = courseReplayPose(course,you,peer,0), close = courseReplayPose(course,you,peer,1);
-  expect(close.zoom).toBeGreaterThan(wide.zoom + 2);
+  expect(wide.pitch).toBe(85);
+  expect(close.pitch).toBe(85);
+  expect(courseReplayPose(course, you, {...peer, metres:300}, 1).pitch).toBe(close.pitch);
+  expect(close.zoom).toBe(wide.zoom);
   expect(close.center).toEqual(wide.center);
   expect(courseReplayPose(course, you, peer, 1, .6).zoom).toBeGreaterThan(close.zoom);
   expect(courseReplayPose(course, you, peer, 0, .6)).toEqual(wide);
-  expect(courseReplayPose(course, you, peer, 1, 2).zoom).toBeLessThanOrEqual(20);
+  expect(courseReplayPose(course, you, peer, 1, 2).zoom).toBeLessThanOrEqual(22);
   expect(courseReplayPose(course,you,{...peer,metres:300},1).zoom).toBeLessThan(close.zoom);
   const dateLine = createRaceCourse("Date line", [[179.99,0],[-179.99,0]]);
   expect(Math.abs(courseReplayPose(dateLine,{metres:1050,lateralMetres:0},{metres:1200,lateralMetres:0},1).center[0])).toBeGreaterThan(179.9);
