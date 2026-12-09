@@ -74,4 +74,29 @@ describe("mobile API read cache", () => {
     await expect(requestApi("https://test.local", "alice", "/api/crews/join", { body: {} })).rejects.toThrow();
     expect(peekApiRead(scope, "/api/crews")).toEqual({ crews: [] });
   });
+
+  it("scopes invalidation to matching path prefixes without clearing unrelated caches", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+    await read();
+    await requestApi("https://test.local", "alice", "/api/special-events", { cacheMs: 60_000 });
+    const crewNotify = vi.fn();
+    const specialNotify = vi.fn();
+    const unsubCrew = subscribeApiReads(scope, crewNotify, "/api/crews");
+    const unsubSpecial = subscribeApiReads(scope, specialNotify, "/api/special-events");
+
+    await requestApi("https://test.local", "alice", "/api/issues", { body: { message: "hi" } });
+    expect(peekApiRead(scope, "/api/crews")).toEqual({ ok: true });
+    expect(peekApiRead(scope, "/api/special-events")).toEqual({ ok: true });
+    expect(crewNotify).not.toHaveBeenCalled();
+    expect(specialNotify).not.toHaveBeenCalled();
+
+    await requestApi("https://test.local", "alice", "/api/crews/join", { body: { code: "ABC" } });
+    expect(peekApiRead(scope, "/api/crews")).toBeUndefined();
+    expect(peekApiRead(scope, "/api/special-events")).toEqual({ ok: true });
+    expect(crewNotify).toHaveBeenCalledTimes(1);
+    expect(specialNotify).not.toHaveBeenCalled();
+
+    unsubCrew();
+    unsubSpecial();
+  });
 });

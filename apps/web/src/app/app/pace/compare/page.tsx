@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AppHeading } from "@/ui/section";
 import { compareRaceResults, compareRaceSplits, raceClock, raceTimeGap, RACE_DISTANCES } from "@fitness-battle/shared";
 import { loadRaceReport } from "@/lib/race-results";
-export const dynamic = "force-dynamic";
+export const revalidate = 86400;
 export default async function CompareResults({searchParams}: {searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   const params = await searchParams;
   const ids = [params.first,params.second].map(value => typeof value === "string" ? Number(value) : NaN);

@@ -3,7 +3,7 @@ import { loadRaceCoverage, loadReplayCoursePreviews } from "@/lib/race-results";
 import { AppHeading } from "@/ui/section";
 import { ReplayPlayer } from "./replay-player";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function ReplayPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const raw = await searchParams;

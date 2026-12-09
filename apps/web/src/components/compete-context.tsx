@@ -204,6 +204,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
   const unsavedRef = useRef(false);
   const unitsUnsavedRef = useRef(false);
   const revisionRef = useRef<string | null>(null);
+  const etagRef = useRef<string | null>(null);
   const conflictRef = useRef(false);
   const [saveConflict, setSaveConflict] = useState(false);
   const [draftBackupFailed, setDraftBackupFailed] = useState(false);
@@ -224,7 +225,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
   // Drop prior-account state before children render with the new userId.
   if (!loading && loadedFor !== userId) {
     lifecycle.current += 1;
-    revisionRef.current = null; conflictRef.current = false; setSaveConflict(false);
+    revisionRef.current = null; etagRef.current = null; conflictRef.current = false; setSaveConflict(false);
     lastRefreshRef.current = 0;
     lastPullSyncRef.current = 0;
     setDraftBackupFailed(false);
@@ -315,6 +316,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
           }
           if (typeof body?.updatedAt !== "string") throw new Error("missing_revision");
           revisionRef.current = body.updatedAt ?? revisionRef.current;
+          etagRef.current = null;
           writeStorageItem(`${storageKey(accountId)}:revision`, body.updatedAt);
           if (dirtyRef.current === generation) {
             const keepLocalDraft = pendingDocumentRef.current;
@@ -447,6 +449,8 @@ export function CompeteProvider({ children, passive = false }: { children: React
     void fetch("/api/compete")
       .then(async (response) => {
         if (!response.ok) throw new Error("load failed");
+        const nextEtag = response.headers.get("etag");
+        if (nextEtag) etagRef.current = nextEtag;
         return (await response.json()) as { state?: unknown; updatedAt?: string | null };
       })
       .then((body) => {
@@ -567,11 +571,23 @@ export function CompeteProvider({ children, passive = false }: { children: React
     const generation = dirtyRef.current;
     const task = (async () => {
       try {
-        const response = await fetch("/api/compete");
+        const response = await fetch(
+          "/api/compete",
+          etagRef.current ? { headers: { "If-None-Match": etagRef.current } } : undefined,
+        );
+        if (response.status === 304) {
+          const nextEtag = response.headers.get("etag");
+          if (nextEtag) etagRef.current = nextEtag;
+          setStandingsStale(false);
+          lastRefreshRef.current = Date.now();
+          return true;
+        }
         if (!response.ok) {
           setStandingsStale(true);
           return false;
         }
+        const nextEtag = response.headers.get("etag");
+        if (nextEtag) etagRef.current = nextEtag;
         const body = (await response.json()) as { state?: unknown; updatedAt?: string | null };
         if (
           syncReviewBlocked.current ||

@@ -3,7 +3,7 @@ import { RACE_CATEGORY_FILTERS, RACE_DISTANCES, raceClock, racePercentileBadge, 
 import { loadRaceResults } from "@/lib/race-results";
 import { AppHeading } from "@/ui/section";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function PaceSearch({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

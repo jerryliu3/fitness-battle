@@ -2,7 +2,7 @@ import Link from "next/link";
 import {AppHeading} from "@/ui/section";
 import {RACE_DISTANCES,RACE_CATEGORY_FILTERS,raceQuery,raceClock} from "@fitness-battle/shared";
 import {loadEditionHistory} from "@/lib/race-results";
-export const dynamic="force-dynamic";
+export const revalidate = 3600;
 export default async function EditionHistory({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   const raw=await searchParams,params=new URLSearchParams();
   for(const [key,value] of Object.entries(raw)) if(typeof value==="string") params.set(key,value);

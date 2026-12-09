@@ -65,3 +65,41 @@ it("does not report a committed save as failed when the history reread fails", a
  expect(response.status).toBe(200);
  expect(await response.json()).toMatchObject({ persisted: true, updatedAt: "new-version" });
 });
+
+it("returns 304 Not Modified when If-None-Match matches the current account metadata ETag", async () => {
+ const base = freshState();
+ const monday = (await import("@fitness-battle/shared")).dayKey((await import("@fitness-battle/shared")).weeklyPeriodBounds(new Date()).startsAt);
+ const effortAccounts = Object.fromEntries(
+   (await import("@fitness-battle/shared")).SPORT_IDS.map((sport) => [sport, { nextWeek: monday }]),
+ );
+ const clockStart = (await import("@fitness-battle/shared")).weeklyWaveWindowAt(new Date()).waveStart.toISOString();
+ const tableRow = (table: string) => {
+   if (table === "athlete_prefs") return { updated_at: "rev-1", effort_accounts: effortAccounts, clock_period_start: clockStart };
+   if (table === "wave_enrollments" || table === "fitness_connections") return [];
+   return null;
+ };
+ vi.mocked(createRequestClient).mockResolvedValue({
+   rpc: async () => ({ data: 1, error: null }),
+   from: (table: string) => {
+     const row = tableRow(table);
+     const chain: Record<string, unknown> = {
+       select: () => chain,
+       eq: () => chain,
+       maybeSingle: async () => ({ data: row, error: null }),
+       then: (resolve: (value: { data: unknown; error: null }) => void) => resolve({ data: row, error: null }),
+     };
+     return chain;
+   },
+ } as never);
+ vi.mocked(loadCompeteAccount).mockResolvedValue({ state: base, updatedAt: "rev-1" });
+ vi.mocked(settleAccountFields).mockResolvedValue(base);
+ const first = await GET(new Request("https://test.local/api/compete"));
+ expect(first.status).toBe(200);
+ const etag = first.headers.get("etag");
+ expect(etag).toBeTruthy();
+
+ vi.mocked(loadCompeteAccount).mockClear();
+ const second = await GET(new Request("https://test.local/api/compete", { headers: { "If-None-Match": etag! } }));
+ expect(second.status).toBe(304);
+ expect(loadCompeteAccount).not.toHaveBeenCalled();
+});

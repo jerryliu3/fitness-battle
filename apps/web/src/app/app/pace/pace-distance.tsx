@@ -4,7 +4,7 @@ import { loadRaceResults, loadRaceCoverage, loadReplayCoursePreviews } from "@/l
 import { AppHeading } from "@/ui/section";
 import { RaceExplorer } from "./race-explorer";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function PaceDistance({ params, searchParams }: {
   params: Promise<{ distance: string }>;

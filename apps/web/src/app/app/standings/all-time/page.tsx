@@ -1,7 +1,7 @@
 import PaceDistance from "../../pace/pace-distance";
 import { RACE_DISTANCES } from "@fitness-battle/shared";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function StandingsAllTimePage({
   searchParams,

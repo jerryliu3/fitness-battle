@@ -7,6 +7,20 @@ class ApiRequestError extends Error {
   }
 }
 
+function invalidationPrefixes(path: string): readonly string[] | undefined {
+  if (path.startsWith("/api/crews")) return ["/api/crews"];
+  if (path.startsWith("/api/special-events")) return ["/api/special-events", "/api/crews/derby"];
+  if (
+    path.startsWith("/api/issues") ||
+    path.startsWith("/api/notifications") ||
+    path.startsWith("/api/compete/social") ||
+    path.startsWith("/api/mobile/")
+  ) {
+    return [];
+  }
+  return undefined;
+}
+
 /** Bearer-authenticated transport shared by native account and crew flows. */
 export async function requestApi<T = Record<string, unknown>>(
   apiUrl: string,
@@ -51,6 +65,6 @@ export async function requestApi<T = Record<string, unknown>>(
     );
   if (!body)
     throw new Error("Received an incomplete response. Please try again.");
-  if (method !== "GET") invalidateApiReads(scope);
+  if (method !== "GET") invalidateApiReads(scope, invalidationPrefixes(path));
   return body as T;
 }

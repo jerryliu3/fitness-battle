@@ -3,7 +3,7 @@ import { AppHeading } from "@/ui/section";
 import { loadRaceCoverage } from "@/lib/race-results";
 import { RACE_CATEGORY_FILTERS, RACE_DISTANCES, raceEventGroups, raceQuery } from "@fitness-battle/shared";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function CoveragePage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

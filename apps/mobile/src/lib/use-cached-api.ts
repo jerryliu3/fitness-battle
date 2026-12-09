@@ -69,7 +69,7 @@ export function useCachedApi<T>(path: string | null) {
       if (!changedPath) void reload();
       else if (changedPath === path && currentKey.current === key)
         setResult({ key, data: peekApiRead<T>(scope, changedPath), error: "", busy: false });
-    }) : () => {};
+    }, path ?? undefined) : () => {};
     const unsubNetwork = token && path ? subscribeNetworkReconnect(() => {
       void reload({ silent: true });
     }) : () => {};
