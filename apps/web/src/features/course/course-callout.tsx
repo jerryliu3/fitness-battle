@@ -4,7 +4,7 @@ import { colors as appearanceColors } from "@/theme/app-colors";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import mapboxgl from "mapbox-gl";
-import { courseCalloutLayout, type ArenaSceneLane, type LngLat } from "@fitness-battle/shared";
+import { courseCalloutLayout, coursePortraitRadius, type ArenaSceneLane, type LngLat } from "@fitness-battle/shared";
 import { AthleteNode } from "../field/components/athlete-node";
 import { AthletePennant } from "../field/components/athlete-pennant";
 
@@ -41,6 +41,8 @@ export function CourseCallout({
 }) {
   const prefix = useId();
   const isExpanded = selected ?? true;
+  const nodeRadius = coursePortraitRadius(spherical, Boolean(lane.you || isExpanded));
+  const touchRadius = Math.max(26, Math.ceil((nodeRadius + 4) * (isExpanded ? 1.16 : 1)));
   const placement = layout ?? courseCalloutLayout(lane.you ? 0 : 1);
   const cardX = placement.originX + (placement.left ? -140 : 12);
   const [element] = useState(() => {
@@ -107,6 +109,7 @@ export function CourseCallout({
           {profileNodes ? (
             <AthleteNode
               spherical={spherical}
+              nodeRadius={nodeRadius}
               mapOverlay
               lane={lane}
               x={placement.left ? -140 : 12}
@@ -165,10 +168,10 @@ export function CourseCallout({
               }}
               style={{
                 position: "absolute",
-                left: placement.originX - 26,
-                top: placement.originY - 26,
-                width: 52,
-                height: 52,
+                left: placement.originX - touchRadius,
+                top: placement.originY - touchRadius,
+                width: touchRadius * 2,
+                height: touchRadius * 2,
                 borderRadius: "50%",
                 padding: 0,
                 border: 0,

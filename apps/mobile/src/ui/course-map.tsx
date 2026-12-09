@@ -9,7 +9,7 @@ import { AthletePennant } from "./athlete-pennant";
 import { useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { View, Text, Pressable, useWindowDimensions } from "react-native";
 import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, CircleLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, courseAthleteSubdetailLive, createCourseCamera, raceCourseRacerPosition, raceCourseStartCoordinate, raceEffortMetres, raceCourseScene, courseInitialZoom, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, courseAthleteSubdetailLive, createCourseCamera, raceCourseRacerPosition, raceCourseStartCoordinate, raceEffortMetres, raceCourseScene, courseInitialZoom, coursePortraitRadius, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { CourseOptions } from "./course-options";
 import { FieldFollowChip } from "./field-follow-chip";
@@ -99,7 +99,8 @@ const { colors: appearanceColors, mode } = useAppTheme();
   }
   const startMarkers = startLine.map(lane => {
     const selected = !lane.mystery && lane.id === selectedId;
-    return { lane, selected, width: athleteNodeDiameter(START_NODE_RADIUS, lane.mystery, selected) };
+    const radius = !initialFlat && lane.you && !lane.mystery ? 24 : START_NODE_RADIUS;
+    return { lane, selected, radius, width: athleteNodeDiameter(radius, lane.mystery, selected) };
   });
   const startHeight = Math.max(0, ...startMarkers.map(marker => marker.width)) + 2;
   const initialPitch = initialFlat ? 0 : COURSE_CHASE_PITCH;
@@ -108,7 +109,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const cameraReady = useRef(false);
   const pose = useRef<CourseCameraPose>(restored.current ?? {
     center: fallbackCenter,
-    zoom: queuedStart ? Math.min(COURSE_MAX_ZOOM, startZoom + (initialFlat ? 0 : .75)) : courseInitialZoom(fallbackCenter[1], dimensions.height, initialPitch),
+    zoom: queuedStart ? Math.min(COURSE_MAX_ZOOM, startZoom + (initialFlat ? 0 : 1.25)) : courseInitialZoom(fallbackCenter[1], dimensions.height, initialPitch),
     pitch: initialPitch,
     bearing: initialFlat ? 0 : initialHeading,
   });
@@ -359,7 +360,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
         const lane = scene.callouts.find(lane => lane.id === pass.id);
         return lane ? <MarkerView key={`pass-${pass.id}`} coordinate={lane.coordinate} anchor={{x:.5,y:.5}} allowOverlap allowOverlapWithPuck><View pointerEvents="none" style={{width:100,height:100,alignItems:"center",justifyContent:"center"}}><View style={{width:32+64*(1-pass.strength),height:32+64*(1-pass.strength),borderRadius:60,borderWidth:4,borderColor:appearanceColors.actionPrimary,backgroundColor:appearanceColors.actionHighlight,opacity:pass.strength}}/></View></MarkerView> : null;
       }) : null}
-      {startMarkers.map(({ lane, selected, width }) => {
+      {startMarkers.map(({ lane, selected, radius, width }) => {
         const offset = (startX + width / 2) * startSpacing;
         startX += width;
         const coordinate = raceCourseStartCoordinate(course, offset);
@@ -368,7 +369,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
             <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}`} onTouchStart={event => event.stopPropagation()} onPress={() => onSelect(lane.id)} style={{ width, height: startHeight, transform: [{ scale: startScale }] }}>
               <Svg width={width} height={startHeight} pointerEvents="none">
                 <G transform={`translate(${width / 2} ${startHeight / 2})`}>
-                  <AthleteNode spherical={!flat} lane={lane} x={0} y={0} detail="" nodeRadius={START_NODE_RADIUS} selected={selected} prefix={`${prefix}-${lane.id}`} />
+                  <AthleteNode spherical={!flat} lane={lane} x={0} y={0} detail="" nodeRadius={radius} selected={selected} prefix={`${prefix}-${lane.id}`} />
                 </G>
               </Svg>
             </Pressable>
@@ -397,16 +398,18 @@ const { colors: appearanceColors, mode } = useAppTheme();
         const subdetailLive = courseAthleteSubdetailLive(lane, now);
         const selected = lane.id === selectedId && !isDismissed;
         const expanded = selected || (lane.id === replay?.nearestId && !isDismissed);
-        const pad = 32, boxWidth = 170 + pad * 2, boxHeight = lane.callout.height + pad * 2;
+        const nodeRadius = coursePortraitRadius(!flat, Boolean(lane.you || expanded));
+        const pad = Math.max(32, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, expanded) / 2));
+        const boxWidth = 170 + pad * 2, boxHeight = lane.callout.height + pad * 2;
         const nodeX = lane.callout.originX + pad, nodeY = lane.callout.originY + pad;
         const cardX = nodeX + (lane.callout.left ? -140 : 12), cardY = lane.callout.cardTop + pad;
         return <MarkerView key={lane.id} coordinate={lane.coordinate} anchor={{ x: nodeX / boxWidth, y: nodeY / boxHeight }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
           <View collapsable={false} pointerEvents="box-none" style={{ width: boxWidth, height: boxHeight }}>
             <Svg width={boxWidth} height={boxHeight} pointerEvents="none"><G transform={`translate(${nodeX} ${nodeY})`}>
-              <AthleteNode spherical={!flat} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} subdetail={subdetail} subdetailLive={subdetailLive} expanded={expanded} selected={selected} gold={rank === 1} prefix={`${prefix}-${lane.id}`} />
+              <AthleteNode spherical={!flat} nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} subdetail={subdetail} subdetailLive={subdetailLive} expanded={expanded} selected={selected} gold={rank === 1} prefix={`${prefix}-${lane.id}`} />
             </G></Svg>
             {expanded ? <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} onTouchStart={event => event.stopPropagation()} onPress={() => onSelect(lane.id)} style={{ position: "absolute", left: cardX, top: cardY, width: 128, height: subdetail ? 44 : 30 }} /> : null}
-            <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={event => event.stopPropagation()} onPress={() => { setDismissed(ids => ids.filter(id => id !== lane.id)); onSelect(lane.id); }} style={{ position: "absolute", left: nodeX - 32, top: nodeY - 32, width: 64, height: 64, borderRadius: 32 }} />
+            <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={event => event.stopPropagation()} onPress={() => { setDismissed(ids => ids.filter(id => id !== lane.id)); onSelect(lane.id); }} style={{ position: "absolute", left: nodeX - pad, top: nodeY - pad, width: pad * 2, height: pad * 2, borderRadius: pad }} />
             {!onSnapshot && !replay && selected ? <Pressable accessibilityRole="button" accessibilityLabel={`Close ${lane.name} card`} onTouchStart={event => event.stopPropagation()} onPress={() => setDismissed(ids => ids.includes(lane.id) ? ids : [...ids, lane.id])} hitSlop={10} style={{ position: "absolute", left: cardX + 128 - 22, top: cardY + 4, width: 18, height: 18, alignItems: "center", justifyContent: "center" }}><AppText role="caption" secondary>×</AppText></Pressable> : null}
           </View>
         </MarkerView>;

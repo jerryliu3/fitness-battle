@@ -353,8 +353,8 @@ it("anchors the queued row across the course and scales it with the closer persp
   expect(new Set(initial.map(point => point[1])).size).toBe(8);
   for (const [longitude] of initial) expect(longitude).toBeCloseTo(.1, 7);
   const edgeToEdgeMetres = Math.abs(initial.at(-1)![1] - initial[0][1]) * 111195;
-  expect(edgeToEdgeMetres).toBeGreaterThan(10);
-  expect(edgeToEdgeMetres).toBeLessThan(12);
+  expect(edgeToEdgeMetres).toBeGreaterThan(8);
+  expect(edgeToEdgeMetres).toBeLessThan(9);
   expect(marker().props.style.transform[0].scale).toBe(1);
   await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
   const moveCamera = (level: number) => act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({
@@ -366,20 +366,20 @@ it("anchors the queued row across the course and scales it with the closer persp
   expect(coordinates()).not.toEqual(firstClose);
   expect(defaults()).toBe(initialDefaults);
 
-  await moveCamera(21);
+  await moveCamera(22);
   const close = coordinates();
   const closeSpan = Math.abs(close.at(-1)![1] - close[0][1]) * 111195;
-  expect(closeSpan * 2 ** (21 - zoom)).toBeCloseTo(edgeToEdgeMetres, 4);
+  expect(closeSpan * 2 ** (22 - zoom)).toBeCloseTo(edgeToEdgeMetres, 4);
   for (const [longitude] of close) expect(longitude).toBeCloseTo(.1, 7);
   expect(marker().props.style.transform[0].scale).toBe(1);
 
-  await moveCamera(zoom - 0.76);
+  await moveCamera(zoom - 1.26);
   const firstScale = marker().props.style.transform[0].scale;
   expect(firstScale).toBeLessThan(1);
-  await moveCamera(zoom - 0.77);
+  await moveCamera(zoom - 1.27);
   expect(marker().props.style.transform[0].scale).toBeLessThan(firstScale);
 
-  await moveCamera(zoom - 2.75);
+  await moveCamera(zoom - 3.25);
   expect(coordinates()).not.toEqual(initial);
   expect(marker().props.style.transform[0].scale).toBeLessThan(0.5);
 });

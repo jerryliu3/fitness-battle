@@ -125,7 +125,7 @@ it("keeps the initial ground span stable across viewport sizes and latitudes", (
   expect(courseInitialZoom(0, 1200, 0)).toBeCloseTo(zoom + 1);
   expect(courseInitialZoom(60, 600, 0)).toBeCloseTo(zoom - 1);
   expect(courseInitialZoom(0, 600, 60)).toBeCloseTo(zoom + Math.log2(3));
-  expect(courseInitialZoom(0, 600, 85)).toBeCloseTo(zoom + Math.log2(3) + 3);
+  expect(courseInitialZoom(0, 600, 85)).toBeCloseTo(zoom + Math.log2(3) + 3.5);
   expect(courseInitialZoom(0, 0, 60)).toBe(courseInitialZoom(0, 600, 60));
 });
 

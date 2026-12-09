@@ -150,7 +150,7 @@ function coursePreviewParams(
         model?.unit ?? "",
       );
   const unit = model?.unit ?? "";
-  const cacheKey = `race-card-local-v12:${JSON.stringify(previewLanes)}:${queued}:${accountKey}:${sport}:${course?.name}:${course?.length}:${me?.values[2]}:${state.units}`;
+  const cacheKey = `race-card-local-v13:${JSON.stringify(previewLanes)}:${queued}:${accountKey}:${sport}:${course?.name}:${course?.length}:${me?.values[2]}:${state.units}`;
   return { previewLanes, unit, cacheKey };
 }
 
