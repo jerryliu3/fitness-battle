@@ -14,6 +14,7 @@ import { AppText } from "../ui/section";
 import { AppIcon } from "../ui/app-icon";
 import { FocusButton, FocusSheet } from "../ui/focus";
 import { useReducedMotion } from "../ui/use-reduced-motion";
+import { useBootLoading, useBootOpened } from "../ui/boot-readiness";
 import { AnimatedEmber } from "../ui/mascot/animated-ember";
 import { StandardLineChart } from "../ui/standard-line-chart";
 import type { ChartDatum } from "../ui/chart-scrubber";
@@ -70,10 +71,13 @@ export function WeekRecap({ state, results, nonRaceWeek, debug = false, dispatch
   const { current, page, last, title, label } = weekRecapCopy(pages, index);
   const celebrated = useRef(false);
   const reduced = useReducedMotion();
+  const bootOpened = useBootOpened();
+  const inline = useRef(!bootOpened).current;
   const router = useRouter();
 
   const currentResult = page.kind === "results" ? page.result : undefined;
   const waitingForReplay = Boolean(loadReplay && currentResult && !(currentResult.id in replays));
+  useBootLoading(inline && waitingForReplay);
   useEffect(() => {
     if (!loadReplay || !currentResult || !waitingForReplay) return;
     let cancelled = false;
@@ -94,12 +98,11 @@ export function WeekRecap({ state, results, nonRaceWeek, debug = false, dispatch
     else setIndex(current + 1);
   };
 
-  return (
-    <Modal visible presentationStyle="fullScreen" animationType={reduced ? "none" : "fade"} onRequestClose={() => { if (current > 0) setIndex(current - 1); }}>
-      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-        <View style={s.canvas}>
-          <StatusBar style="light" />
-          <WeekRecapBackground />
+  const body = (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <View style={s.canvas}>
+        {bootOpened ? <StatusBar style="light" /> : null}
+        <WeekRecapBackground />
           <SafeAreaView style={s.safe} edges={["top", "bottom"]}>
             <View style={s.progress} accessible accessibilityRole="progressbar" accessibilityLabel="Week recap progress"
               accessibilityValue={{ min: 0, max: pages.length, now: current + 1, text: `Step ${current + 1} of ${pages.length}` }}>
@@ -182,6 +185,14 @@ export function WeekRecap({ state, results, nonRaceWeek, debug = false, dispatch
           </SafeAreaView>
         </View>
       </SafeAreaProvider>
+  );
+
+  if (inline) {
+    return <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 90 }}>{body}</View>;
+  }
+  return (
+    <Modal visible presentationStyle="fullScreen" animationType={reduced ? "none" : "fade"} onRequestClose={() => { if (current > 0) setIndex(current - 1); }}>
+      {body}
     </Modal>
   );
 }

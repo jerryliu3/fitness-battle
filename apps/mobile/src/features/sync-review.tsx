@@ -28,6 +28,7 @@ import { RouteStaticPreview } from "../ui/route-static-preview";
 import { SyncEnergyCore } from "../ui/sync-energy-core";
 import { ScreenFade } from "../ui/screen-fade";
 import { CompetitionMoment } from "./competition-moment";
+import { useBootOpened } from "../ui/boot-readiness";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
 function confirmCancelSync(onCancel: () => void) {
@@ -46,11 +47,19 @@ export function SyncReview({ receipt, state, moment, debug = false, remaining = 
   onComplete: (selected?: readonly string[], quiet?: boolean) => unknown; onAcknowledge?: () => void;
 }) {
   const reduced = useReducedMotion();
+  const bootOpened = useBootOpened();
+  const inline = useRef(!bootOpened).current;
   const close = () => {
     if (receipt) confirmCancelSync(() => onComplete([], true));
   };
+  const body = (
+    <SafeAreaProvider><ScreenFade identity={receipt ? `receipt:${receipt.account}:${receipt.day}` : `moment:${moment?.id}`}>{!receipt && moment ? <CompetitionMoment key={moment.id} moment={moment} debug={debug} remaining={remaining} active={bootOpened} onConfirm={onAcknowledge}/> : receipt ? <Review key={`${receipt.account}:${receipt.day}`} receipt={receipt} state={state} onComplete={onComplete}/> : null}</ScreenFade></SafeAreaProvider>
+  );
+  if (inline) {
+    return <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 95 }}>{body}</View>;
+  }
   return <Modal visible presentationStyle="fullScreen" animationType={reduced ? "none" : "fade"} onRequestClose={close}>
-    <SafeAreaProvider><ScreenFade identity={receipt ? `receipt:${receipt.account}:${receipt.day}` : `moment:${moment?.id}`}>{!receipt && moment ? <CompetitionMoment key={moment.id} moment={moment} debug={debug} remaining={remaining} onConfirm={onAcknowledge}/> : receipt ? <Review key={`${receipt.account}:${receipt.day}`} receipt={receipt} state={state} onComplete={onComplete}/> : null}</ScreenFade></SafeAreaProvider>
+    {body}
   </Modal>;
 }
 function Review({ receipt, state, onComplete }: { receipt: SyncReviewReceipt; state: CompeteState; onComplete: (selected?: readonly string[], quiet?: boolean) => unknown }) {

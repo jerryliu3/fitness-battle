@@ -20,6 +20,7 @@ import { useCompeteStore } from "../../src/lib/compete-store";
 import { usePullRefresh } from "../../src/lib/use-activity-sync";
 import { createThemedStyles, useThemedStyles } from "../../src/theme";
 import { FocusSheet, useFocusStyles } from "../../src/ui/focus";
+import { useBootLoading } from "../../src/ui/boot-readiness";
 import { AppText, SectionStack } from "../../src/ui/section";
 import { AppHeader } from "../../src/ui/app-header";
 import { EmberRefreshScroll } from "../../src/ui/ember-refresh-scroll";
@@ -32,6 +33,8 @@ export default function Home() {
   const { state, dispatch, accountKey } = useCompeteStore();
   const pullRefresh = usePullRefresh();
   const [removed, setRemoved] = useState<Activity | null>(null);
+  const [homeLaidOut, setHomeLaidOut] = useState(false);
+  useBootLoading(!state || !homeLaidOut);
   const [sheet, setSheet] = useState<{
     items: Activity[];
     title: string;
@@ -75,7 +78,7 @@ export default function Home() {
   return (
     <SafeAreaView style={f.safe} edges={[]}>
       <AppHeader />
-      <View style={s.homeStage}>
+      <View style={s.homeStage} onLayout={() => setHomeLaidOut(true)}>
         <EmberRefreshScroll
           screen="home"
           onRefresh={pullRefresh}

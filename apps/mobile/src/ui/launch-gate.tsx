@@ -25,23 +25,23 @@ export function LaunchGate({
 }) {
   const { user, loading } = useAuth();
   const colors = useThemeColors();
-  const account = user?.id ?? null;
+  const accountKey = user?.id ?? "guest";
   const [preparedAccount, setPreparedAccount] = useState<string | null>(null);
   const [openedAccount, setOpenedAccount] = useState<string | null>(null);
   const [launchFinished, setLaunchFinished] = useState(false);
   const prepare = useCallback((ready: boolean) => {
-    setPreparedAccount(ready ? account : null);
-    if (ready && launchFinished) setOpenedAccount(account);
-  }, [account, launchFinished]);
+    setPreparedAccount(ready ? accountKey : null);
+    if (ready && launchFinished) setOpenedAccount(accountKey);
+  }, [accountKey, launchFinished]);
   useEffect(() => {
-    if (!loading && !account) {
-      setPreparedAccount(null);
-      setOpenedAccount(null);
+    if (!loading && !user) {
+      setPreparedAccount((prev) => (prev === "guest" ? prev : null));
+      setOpenedAccount((prev) => (prev === "guest" ? prev : null));
     }
-  }, [account, loading]);
+  }, [user, loading]);
 
-  const ready = !loading && destinationReady && (!account || preparedAccount === account);
-  const opened = launchFinished && (!account || openedAccount === account);
+  const ready = !loading && destinationReady && preparedAccount === accountKey;
+  const opened = launchFinished && openedAccount === accountKey;
   const launch = useMemo(() => ({ opened, destinationReady, prepare }), [opened, destinationReady, prepare]);
   return <BootOpenedContext.Provider value={opened}>
     <LaunchReadyContext.Provider value={launch}>
@@ -49,7 +49,7 @@ export function LaunchGate({
         {children}
         {!splashReady ? <View style={StyleSheet.absoluteFill}>{fallback}</View> :
           !launchFinished ? <SplitRevealSplash ready={ready} onComplete={() => {
-            setOpenedAccount(account);
+            setOpenedAccount(accountKey);
             setLaunchFinished(true);
           }} /> :
           !opened && destinationReady ? (

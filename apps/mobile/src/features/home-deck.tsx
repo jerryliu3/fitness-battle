@@ -29,6 +29,7 @@ import {
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { playCue } from "../lib/haptics";
 import { createThemedStyles, useAppTheme, useThemedStyles } from "../theme";
+import { useBootLoading } from "../ui/boot-readiness";
 import { AppText, textStyle } from "../ui/section";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
@@ -416,6 +417,10 @@ export function HomeDeck({
   const [dismissedIds, setDismissedIds] = useState<HomeDeckCardId[]>(
     () => memoryDismissed.get(storageKey) ?? [],
   );
+  const [dismissedLoaded, setDismissedLoaded] = useState(
+    () => memoryDismissed.has(storageKey),
+  );
+  useBootLoading(!dismissedLoaded);
   const dismissalRevision = useRef(0);
   const swipingRef = useRef(false);
   const dismissalAnimation = useRef<Animated.CompositeAnimation | null>(null);
@@ -428,7 +433,12 @@ export function HomeDeck({
     let alive = true;
     const revision = dismissalRevision.current;
     const cached = memoryDismissed.get(storageKey);
-    if (cached) setDismissedIds(cached);
+    if (cached) {
+      setDismissedIds(cached);
+      setDismissedLoaded(true);
+    } else {
+      setDismissedLoaded(false);
+    }
     void AsyncStorage.getItem(storageKey)
       .catch(() => null)
       .then((raw) => {
@@ -438,6 +448,7 @@ export function HomeDeck({
           memoryDismissed.set(storageKey, parsed);
           setDismissedIds(parsed);
         }
+        setDismissedLoaded(true);
       });
     return () => {
       alive = false;

@@ -23,6 +23,7 @@ import { useAuth } from "../src/lib/auth";
 import { useCompeteStore } from "../src/lib/compete-store";
 import { useThemeColors } from "../src/theme";
 import { FocusButton, useFocusStyles } from "../src/ui/focus";
+import { useBootLoading } from "../src/ui/boot-readiness";
 import { AppText } from "../src/ui/section";
 
 
@@ -38,6 +39,7 @@ export default function Welcome() {
   const accountId = preview ? undefined : user?.id;
   const waitingForProfile = !preview && (loading || Boolean(user && !state));
   const [ready, setReady] = useState(false), [step, setStep] = useState<OnboardingStep>("sport");
+  useBootLoading(!preview && (loading || !ready));
   const [draft, setDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
   const [feature, setFeature] = useState<OnboardingFeatureId>("growth");
   const [previewScore, setPreviewScore] = useState<number | null>(null);

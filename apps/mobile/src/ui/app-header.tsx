@@ -7,7 +7,7 @@ import { EffortRail } from "../features/effort-rail";
 import { usePathname, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Platform, PlatformColor, Pressable, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppIcon } from "./app-icon";
 import { MEDAL_GOLD, weeklyActivityStreak, competeNow, buildDebugSpecialEventCeremony, DEBUG_EVENT_OPTIONS, DEBUG_SPECIAL_EVENT_PREVIEWS, type DebugEventId, type DebugSpecialEventPreviewId } from "@fitness-battle/shared";
 import { SpecialEventCeremony } from "../features/special-event-ceremony";
@@ -19,12 +19,23 @@ const streakGold = Platform.OS === "ios" && typeof PlatformColor === "function"
   ? PlatformColor(MEDAL_GOLD.iosColorName, { fallback: MEDAL_GOLD.srgb })
   : MEDAL_GOLD.srgb;
 
+function useSafeInsets() {
+  try {
+    return typeof useSafeAreaInsets === "function"
+      ? useSafeAreaInsets()
+      : { top: 0, bottom: 0, left: 0, right: 0 };
+  } catch {
+    return { top: 0, bottom: 0, left: 0, right: 0 };
+  }
+}
+
 export function AppHeader() {
 const c=useThemeColors();
 const s=useThemedStyles(sThemes);
+const insets = useSafeInsets();
 
   const { state, debugActive, triggerDebugEvent, resetDebugState } = useCompeteStore();
-  const imageSettled = useBootImage(state?.avatarUrl);
+  const imageSettled = useBootImage(state?.avatarUrl?.trim() || null);
   const [debugOpen, setDebugOpen] = useState(false);
   const [specialPreview, setSpecialPreview] = useState<DebugSpecialEventPreviewId | null>(null);
   const router = useRouter();
@@ -42,7 +53,7 @@ const s=useThemedStyles(sThemes);
   }
 
   return (
-    <SafeAreaView edges={["top"]} style={s.safe}>
+    <View style={[s.safe, { paddingTop: insets.top }]}>
       <View style={s.header}>
         <View style={s.identity} testID="athlete-header-group">
           <Pressable
@@ -111,7 +122,7 @@ const s=useThemedStyles(sThemes);
           onDone={() => setSpecialPreview(null)}
         />
       ) : null}
-    </SafeAreaView>
+    </View>
   );
 }
 
