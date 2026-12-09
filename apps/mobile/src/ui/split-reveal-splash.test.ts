@@ -78,13 +78,15 @@ describe("SplitRevealSplash", () => {
     expect(renderer.root.findByType("SvgXml" as never).props.xml).toBe(heldXml);
     expect(onComplete).not.toHaveBeenCalled();
 
-    // Once ready becomes true, spinner hides and the exit animation finishes.
+    // Once ready becomes true, spinner hides and the exit animation finishes even if ready toggles false mid-exit.
     await act(async () => {
       renderer.update(createElement(SplitRevealSplash, { ready: true, onComplete }));
     });
     expect(renderer.root.findAllByType("ActivityIndicator" as never)).toHaveLength(0);
 
     await act(async () => {
+      await vi.advanceTimersByTimeAsync(120);
+      renderer.update(createElement(SplitRevealSplash, { ready: false, onComplete }));
       await vi.advanceTimersByTimeAsync(SPLIT_REVEAL_END);
     });
     expect(onComplete).toHaveBeenCalledTimes(1);

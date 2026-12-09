@@ -20,7 +20,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
 
   useEffect(() => {
     if (reduced !== false) return;
-    if (timeRef.current >= SPLIT_REVEAL_HOLD && !ready) return;
+    if (timeRef.current === SPLIT_REVEAL_HOLD && !ready) return;
     setWaiting(false);
     let previous: number | undefined;
     let animation = 0;
@@ -48,7 +48,9 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
     const sync = (state: string | null) => {
       cancelAnimationFrame(animation);
       previous = undefined;
-      if (state === "active" || state === null) animation = requestAnimationFrame(tick);
+      if ((state === "active" || state === null) && !(timeRef.current === SPLIT_REVEAL_HOLD && !latest.current.ready)) {
+        animation = requestAnimationFrame(tick);
+      }
     };
     const subscription = AppState.addEventListener("change", sync);
     sync(AppState.currentState ?? null);
