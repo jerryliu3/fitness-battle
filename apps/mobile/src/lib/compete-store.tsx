@@ -201,7 +201,7 @@ export function CompeteProvider({ children, navigationReady = true }: { children
   authRef.current = auth;
   const owner = auth.user?.id ?? null;
   // Clear before child passive effects start their new session's prefetches.
-  useLayoutEffect(() => { clearApiReads(); }, [owner, auth.offlineMode]);
+  useLayoutEffect(() => { clearApiReads(); etagRef.current = null; }, [owner, auth.offlineMode]);
   const keys = accountStorageKeys(owner);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -233,6 +233,7 @@ export function CompeteProvider({ children, navigationReady = true }: { children
   const unsavedRef = useRef(false);
   const unitsUnsavedRef = useRef(false);
   const revisionRef = useRef<string | null>(null);
+  const etagRef = useRef<string | null>(null);
   const pendingActionsRef = useRef<Action[]>([]);
   const pendingDocumentRef = useRef(false);
   const conflictRef = useRef(false);
@@ -348,6 +349,8 @@ export function CompeteProvider({ children, navigationReady = true }: { children
           );
           reportNetworkSuccess();
           if (!response.ok) throw Object.assign(new Error("load_failed"), { status: response.status });
+          const nextEtag = response.headers?.get("etag");
+          if (nextEtag) etagRef.current = nextEtag;
           const body = await response.json();
           if (!alive || accountRef.current !== owner) return;
           const cachedRevision = await AsyncStorage.getItem(
@@ -571,14 +574,29 @@ export function CompeteProvider({ children, navigationReady = true }: { children
         const response = await fetchWithTimeout(
             `${mobileEnv.apiUrl}/api/compete`,
             {
-              headers: { Authorization: `Bearer ${account.token}` },
+              headers: {
+                Authorization: `Bearer ${account.token}`,
+                ...(etagRef.current ? { "If-None-Match": etagRef.current } : {}),
+              },
             },
           );
         reportNetworkSuccess();
+        if (response.status === 304) {
+          const nextEtag = response.headers?.get("etag");
+          if (nextEtag) etagRef.current = nextEtag;
+          markLoadReady(true);
+          setLoadStatus("ready");
+          lastRefresh.current = Date.now();
+          setStandingsStale(false);
+          setSaveError(null);
+          return true;
+        }
         if (!response.ok) {
           setStandingsStale(true);
           return false;
         }
+        const nextEtag = response.headers?.get("etag");
+        if (nextEtag) etagRef.current = nextEtag;
         const body = (await response.json()) as {
           state?: unknown;
           updatedAt?: string | null;
@@ -841,6 +859,7 @@ export function CompeteProvider({ children, navigationReady = true }: { children
             }
             if (typeof revision === "string") {
               revisionRef.current = revision;
+              etagRef.current = null;
               if (saveFailed || completedStepCount > 0) {
                 await AsyncStorage.setItem(`${scoped.state}:revision`, revision);
               }

@@ -3,7 +3,7 @@ import { RACE_CATEGORY_FILTERS, RACE_DISTANCES, raceClock, raceQuery } from "@fi
 import { loadRaceResults } from "@/lib/race-results";
 import { AppHeading } from "@/ui/section";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 const metrics = [
   ["Top 1% cutoff", "top1Ms"],

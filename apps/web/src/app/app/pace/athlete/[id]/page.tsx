@@ -3,7 +3,7 @@ import {notFound} from "next/navigation";
 import {AppHeading} from "@/ui/section";
 import {RACE_DISTANCES,raceClock,racePercentLabel,raceQuery} from "@fitness-battle/shared";
 import {loadAthleteHistory} from "@/lib/race-results";
-export const dynamic="force-dynamic";
+export const revalidate = 3600;
 export default async function AthleteHistory({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{page?:string}>}) {
   const id=Number((await params).id),query=await searchParams,page=raceQuery(new URLSearchParams({page:query.page ?? "1"})).page;
   if(!Number.isSafeInteger(id) || id<1) notFound();

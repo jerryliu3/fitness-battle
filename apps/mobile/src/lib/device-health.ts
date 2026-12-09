@@ -157,6 +157,42 @@ export function sampleFromWorkout(
   };
 }
 
+const lastHealthDigest = new Map<string, string>();
+
+function healthDigestKey(provider: "apple_health" | "google_health", userId?: string): string | null {
+  return userId ? `fb-health-digest-v1:${provider}:${userId}` : null;
+}
+
+function serializeHealthDigest(health?: DeviceHealthExtra): string {
+  return JSON.stringify({
+    dailyHealth: health?.dailyHealth ?? [],
+    sleepNights: health?.sleepNights ?? [],
+  });
+}
+
+async function readStoredHealthDigest(key: string): Promise<string | null> {
+  const mem = lastHealthDigest.get(key);
+  if (mem !== undefined) return mem;
+  try {
+    const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
+    const raw = await AsyncStorage.getItem(key);
+    if (raw) lastHealthDigest.set(key, raw);
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+async function writeStoredHealthDigest(key: string, digest: string): Promise<void> {
+  lastHealthDigest.set(key, digest);
+  try {
+    const { default: AsyncStorage } = await import("@react-native-async-storage/async-storage");
+    await AsyncStorage.setItem(key, digest);
+  } catch {
+    // Best-effort cache; in-memory entry still prevents duplicate uploads in session.
+  }
+}
+
 async function postIngest(
   provider: "apple_health" | "google_health",
   activities: ActivitySample[],
@@ -193,6 +229,20 @@ async function postIngest(
       message: "Sign in with a live account to upload workouts to the server.",
       count: 0,
     };
+  }
+  const digestKey = !deps.reviewHistory && !deps.historyLease ? healthDigestKey(provider, auth.userId) : null;
+  const digest = hasHealthExtra && digestKey ? serializeHealthDigest(health) : null;
+  if (deps.skipIfEmpty && digestKey && digest && activities.length === 0) {
+    const previous = await readStoredHealthDigest(digestKey);
+    if (previous === digest) {
+      return {
+        ok: true,
+        authorized: true,
+        message: "Tracker connected. No new workouts found.",
+        count: 0,
+        activities: [],
+      };
+    }
   }
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -231,6 +281,9 @@ async function postIngest(
   }
   const body = await response.json();
   if (body.persisted !== true && !(deps.reviewHistory && body.reviewHistory === true)) return { ok: false, authorized: true, message: "Workouts could not be saved. Please try again.", count: 0 };
+  if (body.persisted === true && digestKey && digest) {
+    await writeStoredHealthDigest(digestKey, digest);
+  }
   return {
     ok: true,
     authorized: true,

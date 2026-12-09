@@ -27,7 +27,7 @@ export function initWebPostHog(): void {
   }
   initialized = true;
   posthog.init(webEnv.posthogKey, {
-    api_host: "/ingest",
+    api_host: "https://us.i.posthog.com",
     ui_host: "https://us.posthog.com",
     capture_pageview: false,
     capture_pageleave: true,

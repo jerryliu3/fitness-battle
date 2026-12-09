@@ -324,3 +324,28 @@ it("skips POST /api/fitness/ingest when skipIfEmpty is enabled and nothing new w
   expect(result.count).toBe(0);
   expect(deps.fetchFn).not.toHaveBeenCalled();
 });
+
+it("deduplicates unchanged daily health uploads when skipIfEmpty is enabled", async () => {
+  const baseDeps = testDeps({
+    syncRange: { since: "2026-11-17T00:00:00.000Z", until: "2026-11-17T18:00:00.000Z" },
+    skipIfEmpty: true,
+  });
+  const mod = baseDeps.nativeModule as unknown as Record<string, unknown>;
+  mod.getDailyStepCountSamples = vi.fn((_: unknown, cb: (e: unknown, r: unknown[]) => void) =>
+    cb(null, [{ startDate: "2026-11-17T08:00:00.000Z", value: 4200 }]),
+  );
+  const first = await syncAppleHealth(baseDeps);
+  expect(first.ok).toBe(true);
+  expect(baseDeps.fetchFn).toHaveBeenCalledTimes(1);
+
+  const second = await syncAppleHealth(baseDeps);
+  expect(second.ok).toBe(true);
+  expect(baseDeps.fetchFn).toHaveBeenCalledTimes(1);
+
+  mod.getDailyStepCountSamples = vi.fn((_: unknown, cb: (e: unknown, r: unknown[]) => void) =>
+    cb(null, [{ startDate: "2026-11-17T08:00:00.000Z", value: 4500 }]),
+  );
+  const third = await syncAppleHealth(baseDeps);
+  expect(third.ok).toBe(true);
+  expect(baseDeps.fetchFn).toHaveBeenCalledTimes(2);
+});

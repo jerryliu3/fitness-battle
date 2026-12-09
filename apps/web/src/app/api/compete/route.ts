@@ -1,9 +1,15 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  dayKey,
   isCompeteState,
   migrateCompeteState,
   openEnrollmentRemoved,
   prepareCompeteStateForAccount,
+  SPORT_IDS,
+  weeklyPeriodBounds,
+  weeklyWaveWindowAt,
   withDerivedPendingReveals,
   type CompeteState,
 } from "@fitness-battle/shared";
@@ -51,12 +57,128 @@ function sameLiveDocument(left: CompeteState, right: CompeteState): boolean {
   );
 }
 
+function etagMatches(header: string | null, etag: string): boolean {
+  if (!header) return false;
+  return header
+    .split(",")
+    .map((part) => part.trim())
+    .some((part) => part === "*" || part === etag || part === `W/${etag}`);
+}
+
+async function computeCompeteEtag(
+  supabase: SupabaseClient,
+  userId: string,
+  now: Date,
+): Promise<string | null> {
+  if (typeof supabase.from !== "function") return null;
+  try {
+    const [
+      { data: prefs, error: prefsError },
+      revision,
+      { data: enrollments, error: enrollError },
+      { data: sleepRating, error: sleepError },
+      { data: profile, error: profileError },
+      { data: connections, error: connError },
+      { data: historyImport, error: historyError },
+    ] = await Promise.all([
+      supabase.from("athlete_prefs").select("updated_at, effort_accounts, clock_period_start").eq("user_id", userId).maybeSingle(),
+      supabase.rpc("competition_input_revision"),
+      supabase.from("wave_enrollments").select("sport, wave_start, week_end, field_id, auto_enroll_next, crew_id").eq("user_id", userId),
+      supabase.from("health_ratings").select("opted_in, lock_period, auto_enroll_next, elo").eq("user_id", userId).eq("metric", "sleep").maybeSingle(),
+      supabase.from("profiles").select("display_name, city, primary_sport, avatar_url, lifetime_overtakes, gender, country_code, timezone").eq("id", userId).maybeSingle(),
+      supabase.from("fitness_connections").select("provider, status, last_sync_at, updated_at").eq("user_id", userId),
+      supabase.from("fitness_history_imports").select("effort_boost").eq("user_id", userId).maybeSingle(),
+    ]);
+
+    if (
+      prefsError ||
+      revision.error ||
+      enrollError ||
+      sleepError ||
+      profileError ||
+      connError ||
+      historyError ||
+      !prefs
+    ) {
+      return null;
+    }
+
+    const effortAccounts = prefs.effort_accounts as Record<string, { nextWeek?: string } | undefined> | null;
+    const currentWeek = dayKey(weeklyPeriodBounds(now).startsAt);
+    if (
+      !effortAccounts ||
+      SPORT_IDS.some((sport) => !effortAccounts[sport]?.nextWeek || effortAccounts[sport]!.nextWeek! < currentWeek)
+    ) {
+      return null; // Effort account initialization or weekly settlement required.
+    }
+    if ((enrollments ?? []).length === 0 && prefs.clock_period_start !== weeklyWaveWindowAt(now).waveStart.toISOString()) {
+      return null; // Clock rollover required.
+    }
+
+    const nowMs = now.getTime();
+    const activeFieldIds: string[] = [];
+    for (const row of enrollments ?? []) {
+      const endMs = Date.parse(String(row.week_end));
+      if (!Number.isFinite(endMs) || endMs <= nowMs) {
+        return null; // Closing wave requires full settlement check.
+      }
+      if (row.field_id && Date.parse(String(row.wave_start)) <= nowMs) {
+        activeFieldIds.push(String(row.field_id));
+      }
+    }
+
+    if (sleepRating?.opted_in && sleepRating.lock_period) {
+      const { weekEndAfter } = await import("@fitness-battle/shared");
+      if (weekEndAfter(new Date(String(sleepRating.lock_period))).getTime() <= nowMs) {
+        return null; // Closing sleep wave requires settlement.
+      }
+    }
+
+    const rosters = await Promise.all(
+      activeFieldIds.sort().map(async (fieldId) => {
+        const { data, error } = await supabase.rpc("week_field_roster", { p_field_id: fieldId });
+        if (error) throw error;
+        return [fieldId, data ?? []] as const;
+      }),
+    );
+
+    const fingerprint = createHash("sha256")
+      .update(
+        JSON.stringify({
+          updatedAt: prefs.updated_at,
+          receipts: Number(revision.data),
+          enrollments: enrollments ?? [],
+          sleepRating: sleepRating ?? null,
+          profile: profile ?? null,
+          connections: (connections ?? []).sort((a, b) => String(a.provider).localeCompare(String(b.provider))),
+          effortBoost: historyImport?.effort_boost ?? null,
+          rosters,
+        }),
+      )
+      .digest("base64url");
+    return `"${fingerprint}"`;
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(request: Request): Promise<Response> {
   const userId = await resolveRequestUserId(request);
   if (!userId) {
     return NextResponse.json({ error: "authentication_required" }, { status: 401 });
   }
   const supabase = await createRequestClient(request);
+  const now = new Date();
+  const ifNoneMatch = request.headers.get("if-none-match");
+  if (ifNoneMatch) {
+    const currentEtag = await computeCompeteEtag(supabase, userId, now);
+    if (currentEtag && etagMatches(ifNoneMatch, currentEtag)) {
+      return new NextResponse(null, {
+        status: 304,
+        headers: { ETag: currentEtag, "Cache-Control": "private, no-cache" },
+      });
+    }
+  }
 
   let loaded: { state: CompeteState; updatedAt: string } | null;
   let receipts: number;
@@ -72,7 +194,6 @@ export async function GET(request: Request): Promise<Response> {
     return NextResponse.json({ state: null, updatedAt: null });
   }
 
-  const now = new Date();
   const hydrated = withDerivedPendingReveals(loaded.state);
   let state;
   try {
@@ -95,18 +216,26 @@ export async function GET(request: Request): Promise<Response> {
         { db: competitionAuthorityDatabase(), receipts, computedAt: now, recordOvertakes: false },
       );
       state = await committedScoreHistory(supabase, userId, state);
-      return NextResponse.json({ state: competeAccountJsonState(state), updatedAt, settled: true });
+      const etag = await computeCompeteEtag(supabase, userId, now);
+      return NextResponse.json(
+        { state: competeAccountJsonState(state), updatedAt, settled: true },
+        { headers: { ...(etag ? { ETag: etag } : {}), "Cache-Control": "private, no-cache" } },
+      );
     } catch (error) {
       console.error("GET /api/compete commit failed:", error instanceof Error ? error.message : "unknown");
       return NextResponse.json({ error: "account_not_saved" }, { status: 503 });
     }
   }
 
-  return NextResponse.json({
-    state: competeAccountJsonState(state),
-    updatedAt: loaded.updatedAt,
-    settled: false,
-  });
+  const etag = await computeCompeteEtag(supabase, userId, now);
+  return NextResponse.json(
+    {
+      state: competeAccountJsonState(state),
+      updatedAt: loaded.updatedAt,
+      settled: false,
+    },
+    { headers: { ...(etag ? { ETag: etag } : {}), "Cache-Control": "private, no-cache" } },
+  );
 }
 
 export async function PUT(request: Request): Promise<Response> {
