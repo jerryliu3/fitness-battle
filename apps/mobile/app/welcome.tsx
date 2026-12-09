@@ -181,14 +181,17 @@ export default function Welcome() {
   const actions = (label: string, onPress: () => void, disabled = false) => <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
     {back}<View style={{ flex: 1 }}><FocusButton fit label={label} disabled={disabled} onPress={onPress} /></View>
   </View>;
+  const warmingBeforeSelection = step === "sport" && !user;
+  const replaySport = warmingBeforeSelection ? "running" : draft.sport;
+  const geographicReplay = replaySport && sportById(replaySport).gps;
   return <View style={{ flex: 1, backgroundColor: colors.paper, overflow: "hidden" }}>
-    {(step === "overtake" || (step === "athlete" && draft.sport && sportById(draft.sport).gps)) && <View
+    {(step === "overtake" || (geographicReplay && (warmingBeforeSelection || step === "athlete"))) && <View
       pointerEvents={step === "overtake" ? "auto" : "none"}
       accessibilityElementsHidden={step !== "overtake"}
       importantForAccessibility={step === "overtake" ? "auto" : "no-hide-descendants"}
       style={{ position: "absolute", inset: 0, opacity: step === "overtake" ? 1 : 0 }}
     >
-      <OnboardingOvertake key={`${draft.sport}:${overtakeVisit}`} active={step === "overtake"} sport={draft.sport} name={draft.name} photo={draft.photo} onOvertakeCountChange={setPreviewPasses}
+      <OnboardingOvertake key={`${geographicReplay ? "gps" : replaySport}:${overtakeVisit}`} active={step === "overtake"} sport={replaySport} name={draft.name} photo={draft.photo} onOvertakeCountChange={setPreviewPasses}
         onBack={() => { setOvertakeVisit(value => value + 1); setStep("athlete"); }} onComplete={() => void next()} />
     </View>}
     <SafeAreaView pointerEvents="box-none" style={{ flex: 1 }} edges={["top", "bottom"]}>

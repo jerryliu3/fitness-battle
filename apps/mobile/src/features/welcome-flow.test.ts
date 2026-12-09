@@ -83,3 +83,16 @@ it("retains edits when the signed-out account store finishes loading", async () 
   expect(field().props.value).toBe("Taylor");
   await act(async () => r.unmount());
 });
+
+
+it("warms one GPS replay before sport selection and retains it when Cycling is selected", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let r!: ReactTestRenderer;
+  await act(async () => { r = create(createElement(Welcome)); });
+  const warmReplay = r.root.findByType("OnboardingOvertake" as never);
+  expect(warmReplay.props).toMatchObject({ active: false, sport: "running" });
+  await act(async () => r.root.findAllByType("Pressable" as never).find(n => n.props.accessibilityLabel === "Cycling")!.props.onPress());
+  expect(r.root.findByType("OnboardingOvertake" as never)).toBe(warmReplay);
+  expect(warmReplay.props).toMatchObject({ active: false, sport: "cycling" });
+  await act(async () => r.unmount());
+});
