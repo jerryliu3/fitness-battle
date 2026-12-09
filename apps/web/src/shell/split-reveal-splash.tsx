@@ -1,8 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { advanceSplitReveal, splitRevealSvg, SPLIT_REVEAL_END, SPLIT_REVEAL_HOLD } from "@fitness-battle/shared/boot";
+import { useAppearanceMode } from "@/theme/appearance-provider";
 
 export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onComplete: () => void }) {
+  const mode = useAppearanceMode();
   const reduced = useReducedMotion();
   const root = useRef<HTMLDivElement>(null);
   const id = "split" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -50,6 +52,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
   }, [reduced]);
 
   const { width, height } = size;
-  return <div ref={root} role="status" aria-label="Loading Overtaek" style={{ position: "absolute", inset: 0, background: width && height ? undefined : "#fff" }}
-    dangerouslySetInnerHTML={width && height ? { __html: splitRevealSvg(width, height, frame.time, frame.pulse, id) } : undefined} />;
+  const placeholderBg = mode === "dark" ? "#0b0c10" : "#fff";
+  return <div ref={root} role="status" aria-label="Loading Overtaek" style={{ position: "absolute", inset: 0, background: width && height ? undefined : placeholderBg }}
+    dangerouslySetInnerHTML={width && height ? { __html: splitRevealSvg(width, height, frame.time, frame.pulse, id, mode) } : undefined} />;
 }

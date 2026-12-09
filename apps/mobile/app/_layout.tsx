@@ -236,6 +236,7 @@ const SHELL_COLORS=useThemeColors();
           <MobilePostHogProvider>
             <AuthProvider>
               <LaunchGate splashReady={fontsLoaded} fallback={fontFallback} destinationReady={destinationReady}>
+                <StatusBar style={mode === "dark" ? "light" : "dark"} />
                 <MobileScreenTracker />
                 <AthleteBlocksProvider>
                   <ToastProvider>
@@ -248,7 +249,6 @@ const SHELL_COLORS=useThemeColors();
                             <BackgroundHealthSync />
                             <NavigationWarmup />
                             <OnboardingNavigation />
-                            <StatusBar style={mode === "dark" ? "light" : "dark"} />
                             <OfflineNotice />
                             <Stack
                               screenOptions={{
