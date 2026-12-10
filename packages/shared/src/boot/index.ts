@@ -19,4 +19,13 @@ export type { CompeteLoadStatus } from "./load-status";
 export { isCompeteDataReady, shouldShowBootSplash } from "./gate";
 
 export { DEFAULT_BOOT_SPLASH_VARIANT, LOGO_RACE_DURATION_MS, logoRaceWords, stackedLayout, staggeredLogoFrame, type BootSplashVariant, type LogoRaceWord } from "./logo-race";
-export { advanceSplitReveal, splitRevealSvg, SPLIT_REVEAL_END, SPLIT_REVEAL_HOLD } from "./split-reveal";
+export {
+  advanceSplitReveal,
+  splitRevealSvg,
+  SPLIT_REVEAL_ARROW,
+  SPLIT_REVEAL_CUT_RING,
+  SPLIT_REVEAL_END,
+  SPLIT_REVEAL_EXIT,
+  SPLIT_REVEAL_GOLD,
+  SPLIT_REVEAL_HOLD,
+} from "./split-reveal";
