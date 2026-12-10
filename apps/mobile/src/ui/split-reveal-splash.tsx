@@ -26,7 +26,7 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 const RING_BOX = 160;
 const RING_HALF = RING_BOX / 2;
-const CLIP_W = 240;
+const CLIP_W = 400;
 const CLIP_H = 200;
 const CLIP_HALF_W = CLIP_W / 2;
 const CLIP_HALF_H = CLIP_H / 2;

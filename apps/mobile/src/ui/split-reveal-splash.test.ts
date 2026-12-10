@@ -134,6 +134,20 @@ describe("SplitRevealSplash", () => {
     expect(paths).toContain(SPLIT_REVEAL_CUT_RING);
     expect(paths).toContain(SPLIT_REVEAL_ARROW);
 
+    // At t = 0, the uncut clip box must span past the full outer ring radius (43 + 15/2 = 50.5).
+    const circle = renderer.root.findByType("Circle" as never);
+    const clipBoxes = renderer.root.findAllByType("AnimatedView" as never).filter((node) => {
+      const style = Array.isArray(node.props.style) ? node.props.style : [node.props.style];
+      return style.some((entry: { overflow?: string } | undefined) => entry?.overflow === "hidden");
+    });
+    expect(clipBoxes).toHaveLength(2);
+    const uncutStyle = (Array.isArray(clipBoxes[0]!.props.style) ? clipBoxes[0]!.props.style : [clipBoxes[0]!.props.style])
+      .reduce((acc: Record<string, unknown>, item: Record<string, unknown>) => ({ ...acc, ...item }), {});
+    const clipHalfW = Number(uncutStyle.width) / 2;
+    const translateX = (uncutStyle.transform as Array<{ translateX?: number }>).find((t) => typeof t.translateX === "number")!.translateX!;
+    const ringOuterRadius = Number(circle.props.r) + Number(circle.props.strokeWidth) / 2;
+    expect(translateX + clipHalfW).toBeGreaterThan(ringOuterRadius);
+
     // Advances to SPLIT_REVEAL_HOLD and holds there with a spinner as long as needed.
     await advance(SPLIT_REVEAL_HOLD);
     expect(onComplete).not.toHaveBeenCalled();
