@@ -23,7 +23,7 @@ vi.mock("../appearance", () => ({
 vi.mock("react-native", () => ({
   View: "View",
   ActivityIndicator: "ActivityIndicator",
-  StyleSheet: { absoluteFill: {} },
+  StyleSheet: { absoluteFill: {}, create: <T,>(styles: T) => styles },
   AppState: {
     get currentState() {
       return mocks.active ? "active" : "background";
@@ -190,5 +190,27 @@ describe("SplitRevealSplash", () => {
     await advance(SPLIT_REVEAL_HOLD);
     expect(renderer.root.findByType("Circle" as never).props.stroke).toBe("#f4f6f9");
     expect(renderer.root.findByType("ActivityIndicator" as never).props.color).toBe("#f4f6f9");
+  });
+
+  it("snaps immediately to hold and completes when Reduce Motion resolves true mid-flight", async () => {
+    mocks.reduced = true;
+    const onComplete = vi.fn();
+    await act(async () => {
+      renderer = create(createElement(SplitRevealSplash, { ready: false, onComplete }));
+    });
+    await act(async () => {
+      renderer.root.findAllByType("View" as never)[0].props.onLayout({
+        nativeEvent: { layout: { width: 390, height: 844 } },
+      });
+    });
+
+    // Holds with spinner immediately without waiting for SPLIT_REVEAL_HOLD.
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(renderer.root.findAllByType("ActivityIndicator" as never)).toHaveLength(1);
+
+    await act(async () => {
+      renderer.update(createElement(SplitRevealSplash, { ready: true, onComplete }));
+    });
+    expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });
