@@ -285,14 +285,15 @@ it("shares historical positions between the retained map and standings and bound
   expect(map.props.lanes.some((lane: { value: number }, index: number) => lane.value > historicalValues[index])).toBe(true);
 });
 
-it("keeps the new vertical chrome and clears map controls when switching to lanes", async () => {
+it("keeps the new vertical chrome and clears map controls when switching to lanes without redundant 3D toggles", async () => {
   const onOptionsChange = vi.fn();
   await act(async () => renderer.update(createElement(CompetitionField, {
-    sport: "running", track: "verified", persistent: true, onOptionsChange,
+    sport: "running", track: "verified", persistent: true, backgroundMode: true, onOptionsChange,
   })));
   const slots = () => onOptionsChange.mock.calls.filter(([value]) => value).at(-1)![0].props.slots;
   await act(async () => slots().view.props.onChange("4d"));
   const map = renderer.root.findByType("GeographicCourse" as never);
+  expect(map.props.onChoose2D).toBeUndefined();
   await act(async () => map.props.onMapChromeChange({
     options: createElement("MapOptions"), follow: createElement("FollowChip"),
   }));
@@ -300,6 +301,7 @@ it("keeps the new vertical chrome and clears map controls when switching to lane
   expect(slots().options.type).toBe("MapOptions");
   expect(slots().follow.type).toBe("FollowChip");
   await act(async () => slots().view.props.onChange("2d"));
+  expect(slots().options).toBeNull();
   expect(slots().ground.type).toBe("FieldGroundSwitcher");
   expect(slots().follow).toBeNull();
   expect(field()).toBeDefined();

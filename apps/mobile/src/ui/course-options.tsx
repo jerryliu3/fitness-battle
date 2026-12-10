@@ -128,10 +128,9 @@ export function GraphOptions({
   );
 }
 
-export function CourseOptions({ flat, sharedLane, onToggleDimension, onToggleSpacing, onOverview, onChoose2D, onChoose3D }: {
+export function CourseOptions({ flat, sharedLane, onToggleDimension, onToggleSpacing, onOverview, onChoose2D }: {
   onReplay?: () => void;
   onChoose2D?: () => void;
-  onChoose3D?: () => void;
   flat: boolean;
   sharedLane: boolean;
   onToggleDimension(): void;
@@ -139,25 +138,19 @@ export function CourseOptions({ flat, sharedLane, onToggleDimension, onToggleSpa
   onOverview(): void;
 }) {
   const c = useThemeColors();
-  const is2D = Boolean(onChoose3D);
   return (
     <LayersMenu
       label="Course options"
       closeLabel="Close course options"
-      estimatedHeight={is2D ? 108 : 164 + (onChoose2D ? 44 : 0)}
+      estimatedHeight={164 + (onChoose2D ? 44 : 0)}
     >
       {({ close, runAfterDismiss }) => {
-        const options = is2D
-          ? [
-              { label: "3D view", value: false, action: () => { runAfterDismiss(onChoose3D!); close(); } },
-              { label: "See overview", action: onOverview },
-            ]
-          : [
-              ...(onChoose2D ? [{ label: "3D view", value: true, action: () => { runAfterDismiss(onChoose2D); close(); } }] : []),
-              { label: "Perspective view", value: !flat, action: onToggleDimension },
-              { label: "Shared lane", value: sharedLane, action: onToggleSpacing },
-              { label: "See overview", action: onOverview },
-            ];
+        const options = [
+          ...(onChoose2D ? [{ label: "3D view", value: true, action: () => { runAfterDismiss(onChoose2D); close(); } }] : []),
+          { label: "Perspective view", value: !flat, action: onToggleDimension },
+          { label: "Shared lane", value: sharedLane, action: onToggleSpacing },
+          { label: "See overview", action: onOverview },
+        ];
         return options.map((option) =>
           "value" in option ? (
             <SettingsToggleRow
