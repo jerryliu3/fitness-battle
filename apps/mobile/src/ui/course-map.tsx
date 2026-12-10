@@ -99,8 +99,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
   }
   const startMarkers = startLine.map(lane => {
     const selected = !lane.mystery && lane.id === selectedId;
-    const radius = !initialFlat && lane.you && !lane.mystery ? 24 : START_NODE_RADIUS;
-    return { lane, selected, radius, width: athleteNodeDiameter(radius, lane.mystery, selected) };
+    return { lane, selected, width: athleteNodeDiameter(START_NODE_RADIUS, lane.mystery, selected) };
   });
   const startHeight = Math.max(0, ...startMarkers.map(marker => marker.width)) + 2;
   const initialPitch = initialFlat ? 0 : COURSE_CHASE_PITCH;
@@ -109,7 +108,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const cameraReady = useRef(false);
   const pose = useRef<CourseCameraPose>(restored.current ?? {
     center: fallbackCenter,
-    zoom: queuedStart ? Math.min(COURSE_MAX_ZOOM, startZoom + (initialFlat ? 0 : 1.25)) : courseInitialZoom(fallbackCenter[1], dimensions.height, initialPitch),
+    zoom: queuedStart ? Math.min(COURSE_MAX_ZOOM, startZoom + (initialFlat ? 0 : .75)) : courseInitialZoom(fallbackCenter[1], dimensions.height, initialPitch),
     pitch: initialPitch,
     bearing: initialFlat ? 0 : initialHeading,
   });
@@ -119,8 +118,8 @@ const { colors: appearanceColors, mode } = useAppTheme();
     pitch: pose.current.pitch,
     heading: pose.current.bearing,
   });
-  const [queuedZoom, setQueuedZoom] = useState(() => pose.current.zoom);
-  const zoomFromFullSize = queuedZoom - startZoom;
+  const [cameraZoom, setCameraZoom] = useState(() => pose.current.zoom);
+  const zoomFromFullSize = cameraZoom - startZoom;
   // Keep the full-size portraits shoulder to shoulder when zooming in further.
   // Below that zoom the lineup keeps its 20 m footprint while the portraits shrink.
   const startSpacing = startMetresPerPoint * 2 ** -Math.max(0, zoomFromFullSize);
@@ -308,6 +307,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
   return <View style={{ flex: 1, minHeight: 0 }} onLayout={({ nativeEvent }) => {
     if (queuedStart || initialized.current || restored.current || replay || mapUserGesture.current) return;
     pose.current.zoom = courseInitialZoom(pose.current.center[1], nativeEvent.layout.height, pose.current.pitch);
+    setCameraZoom(pose.current.zoom);
     if (ready) ref.current?.setCamera({ centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, animationDuration: 0 });
   }}>
     <MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock ? !mapFollowing : !replay} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
@@ -341,7 +341,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
         if ((Math.abs(p.center[0]) < 1e-6 && Math.abs(p.center[1]) < 1e-6) || Number.isNaN(p.center[0]) || Number.isNaN(p.center[1])) return;
         if (!Number.isFinite(p.zoom) || p.zoom < 0) return;
         pose.current = { center: [p.center[0], p.center[1]], zoom: p.zoom, pitch: p.pitch, bearing: p.heading };
-        if (queuedStart) setQueuedZoom(p.zoom);
+        setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;
         if (!positionLock && !replay && p.isUserInteraction && controller.following && mapUserGesture.current) {
@@ -363,7 +363,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
         const lane = scene.callouts.find(lane => lane.id === pass.id);
         return lane ? <MarkerView key={`pass-${pass.id}`} coordinate={lane.coordinate} anchor={{x:.5,y:.5}} allowOverlap allowOverlapWithPuck><View pointerEvents="none" style={{width:100,height:100,alignItems:"center",justifyContent:"center"}}><View style={{width:32+64*(1-pass.strength),height:32+64*(1-pass.strength),borderRadius:60,borderWidth:4,borderColor:appearanceColors.actionPrimary,backgroundColor:appearanceColors.actionHighlight,opacity:pass.strength}}/></View></MarkerView> : null;
       }) : null}
-      {startMarkers.map(({ lane, selected, radius, width }) => {
+      {startMarkers.map(({ lane, selected, width }) => {
         const offset = (startX + width / 2) * startSpacing;
         startX += width;
         const coordinate = raceCourseStartCoordinate(course, offset);
@@ -372,7 +372,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
             <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}`} onTouchStart={event => event.stopPropagation()} onPress={() => onSelect(lane.id)} style={{ width, height: startHeight, transform: [{ scale: startScale }] }}>
               <Svg width={width} height={startHeight} pointerEvents="none">
                 <G transform={`translate(${width / 2} ${startHeight / 2})`}>
-                  <AthleteNode spherical={!flat} lane={lane} x={0} y={0} detail="" nodeRadius={radius} selected={selected} prefix={`${prefix}-${lane.id}`} />
+                  <AthleteNode spherical={!flat} lane={lane} x={0} y={0} detail="" nodeRadius={START_NODE_RADIUS} selected={selected} prefix={`${prefix}-${lane.id}`} />
                 </G>
               </Svg>
             </Pressable>
@@ -401,7 +401,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
         const subdetailLive = courseAthleteSubdetailLive(lane, now);
         const selected = lane.id === selectedId && !isDismissed;
         const expanded = selected || (lane.id === replay?.nearestId && !isDismissed);
-        const nodeRadius = coursePortraitRadius(!flat, Boolean(lane.you || expanded));
+        const nodeRadius = coursePortraitRadius(cameraZoom, Boolean(lane.you || expanded));
         const pad = Math.max(32, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, expanded) / 2));
         const boxWidth = 170 + pad * 2, boxHeight = lane.callout.height + pad * 2;
         const nodeX = lane.callout.originX + pad, nodeY = lane.callout.originY + pad;

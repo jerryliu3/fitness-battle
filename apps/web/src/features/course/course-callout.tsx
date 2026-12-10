@@ -20,6 +20,7 @@ export function CourseCallout({
   gold = false,
   profileNodes = false,
   spherical = false,
+  zoom,
   onSelect,
   onDismiss,
   layout,
@@ -35,13 +36,14 @@ export function CourseCallout({
   /** Shared lane uses profile circles; overlay lane keeps pennant cards over map dots. */
   profileNodes?: boolean;
   spherical?: boolean;
+  zoom?: number;
   onSelect(id: string): void;
   onDismiss?: () => void;
   layout?: ReturnType<typeof courseCalloutLayout>;
 }) {
   const prefix = useId();
   const isExpanded = selected ?? true;
-  const nodeRadius = coursePortraitRadius(spherical, Boolean(lane.you || isExpanded));
+  const nodeRadius = coursePortraitRadius(zoom, Boolean(lane.you || isExpanded));
   const touchRadius = Math.max(26, Math.ceil((nodeRadius + 4) * (isExpanded ? 1.16 : 1)));
   const placement = layout ?? courseCalloutLayout(lane.you ? 0 : 1);
   const cardX = placement.originX + (placement.left ? -140 : 12);

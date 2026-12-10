@@ -16,9 +16,9 @@ export const RACE_LOCAL_RADIUS_METRES = 250;
  * using Mapbox's default vertical field of view (2 * atan(1/3)). */
 export function courseInitialZoom(latitude: number, height: number, pitch: number) {
   // At street pitch the horizon is in frame, so a full ground span is undefined.
-  // Use the 60° footprint as a reference and start three and a half zoom levels closer.
+  // Use the 60° footprint as a reference and start three zoom levels closer.
   const radians = Math.min(pitch, 60) * Math.PI / 180;
-  const streetZoom = pitch > 60 ? 3.5 : 0;
+  const streetZoom = pitch > 60 ? 3 : 0;
   const perspective = 1 / (Math.cos(radians) * (1 - (Math.tan(radians) / 3) ** 2));
   return Math.max(0, Math.min(pitch > 60 ? COURSE_MAX_ZOOM : 20, streetZoom + Math.log2(78271.516964 * Math.cos(latitude * Math.PI / 180) * (height > 0 ? height : 600) * perspective / (2 * RACE_LOCAL_RADIUS_METRES))));
 }
@@ -267,9 +267,21 @@ export function courseAthleteSubdetailLive(
   return isActivityLive(lane.lastUpdated, now);
 }
 
-/** Course portraits are screen-sized markers. Give the focal racer more room. */
-export function coursePortraitRadius(perspective: boolean, focal: boolean) {
-  return perspective ? focal ? 36 : 28 : 20;
+export const COURSE_PORTRAIT_MIN_RADIUS = 10;
+export const COURSE_PORTRAIT_MAX_RADIUS = 20;
+export const COURSE_PORTRAIT_MIN_ZOOM = 11;
+export const COURSE_PORTRAIT_FULL_ZOOM = 17;
+
+/** Scale course portraits smoothly between overview and local zoom while respecting min/max caps. */
+export function coursePortraitRadius(zoom = COURSE_PORTRAIT_FULL_ZOOM, focal = false) {
+  const maxRadius = focal ? COURSE_PORTRAIT_MAX_RADIUS : 18;
+  const minRadius = focal ? COURSE_PORTRAIT_MIN_RADIUS : 9;
+  if (!Number.isFinite(zoom)) return maxRadius;
+  const t = Math.max(
+    0,
+    Math.min(1, (zoom - COURSE_PORTRAIT_MIN_ZOOM) / (COURSE_PORTRAIT_FULL_ZOOM - COURSE_PORTRAIT_MIN_ZOOM)),
+  );
+  return minRadius + (maxRadius - minRadius) * t;
 }
 
 /** Stable screen-space tiers keep tied racers' cards from stacking on one another. */
