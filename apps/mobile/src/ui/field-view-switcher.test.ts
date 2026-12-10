@@ -3,11 +3,15 @@ import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({useColorScheme: () => "light", View: "View", Text: "Text", Pressable: "Pressable", Switch: "Switch", StyleSheet: { absoluteFill: {} }, Platform: { OS: "ios" } }));
+const menuHookCalls = vi.hoisted(() => [] as Array<{ minWidth?: number }>);
 vi.mock("./anchored-menu", () => ({
   AnchoredMenuItem: ({ accessibilityLabel, selected, onPress }: { accessibilityLabel: string; selected: boolean; onPress: () => void }) =>
     createElement("Pressable", { accessibilityLabel, accessibilityState: { selected }, onPress }),
   AnchoredMenu: ({ children }: { children: unknown }) => children,
-  useAnchoredMenu: () => ({ open: true, close: vi.fn(), toggle: vi.fn(), anchorRef: { current: null }, menuLayout: null }),
+  useAnchoredMenu: (options: { minWidth?: number }) => {
+    menuHookCalls.push(options);
+    return { open: true, close: vi.fn(), toggle: vi.fn(), anchorRef: { current: null }, menuLayout: null };
+  },
 }));
 const native = vi.hoisted(() => ({ enabled: false }));
 vi.mock("./system-choice", () => ({
@@ -22,6 +26,7 @@ it("offers 2D, geographic 3D, and Timeline in a field view menu", async () => {
   const onChange = vi.fn(); let renderer!: ReactTestRenderer;
   try {
     await act(async () => { renderer = create(createElement(FieldViewSwitcher, { value: "4d", event: "running", onChange })); });
+    expect(menuHookCalls.at(-1)?.minWidth).toBe(148);
     const buttons = renderer.root.findAllByType("Pressable" as never);
     const trigger = buttons.find((b: { props: { accessibilityLabel?: string } }) => b.props.accessibilityLabel === "Field view: 3D");
     expect(trigger).toBeDefined();
