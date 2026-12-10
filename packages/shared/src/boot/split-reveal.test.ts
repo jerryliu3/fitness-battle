@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { advanceSplitReveal, splitRevealSvg, SPLIT_REVEAL_END, SPLIT_REVEAL_HOLD } from "./split-reveal";
+import {
+  advanceSplitReveal,
+  splitRevealSvg,
+  SPLIT_REVEAL_ARROW,
+  SPLIT_REVEAL_CUT_RING,
+  SPLIT_REVEAL_END,
+  SPLIT_REVEAL_HOLD,
+} from "./split-reveal";
 
 describe("split reveal", () => {
   it("stops at the fully grown route until the destination is ready", () => {
@@ -25,6 +32,12 @@ describe("split reveal", () => {
     expect(held).toContain('gradientUnits="userSpaceOnUse"');
     expect(splitRevealSvg(270, 440, SPLIT_REVEAL_END - 150, 0, "test")).toContain("V440 M");
     expect(splitRevealSvg(270, 440, SPLIT_REVEAL_END, 0, "test")).not.toContain("<rect");
+  });
+
+  it("uses crisp vector arcs and straight arrow edges instead of raster pixel steps", () => {
+    expect(SPLIT_REVEAL_CUT_RING).toContain("A81.45 81.45");
+    expect(SPLIT_REVEAL_CUT_RING).toContain("A57.26 57.26");
+    expect(SPLIT_REVEAL_ARROW).toBe("M137 30.5L179 8L159.5 53L167 22Z");
   });
 
   it("renders dark mode background and ring colors when requested", () => {

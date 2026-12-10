@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { createElement, useRef } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 const mocks = vi.hoisted(() => ({
+  active: true,
   reduced: false,
-  now: 0,
   mode: "light" as "light" | "dark",
+  listeners: new Map<string, (value?: boolean) => void>(),
+  timers: new Set<ReturnType<typeof setTimeout>>(),
 }));
 
 vi.mock("../appearance", () => ({
@@ -18,52 +20,105 @@ vi.mock("../appearance", () => ({
   }),
 }));
 
-vi.mock("./use-reduced-motion", () => ({
-  useReducedMotionPreference: () => mocks.reduced,
-}));
-
-vi.mock("react-native-svg", () => ({
-  SvgXml: "SvgXml",
-}));
-
 vi.mock("react-native", () => ({
   View: "View",
   ActivityIndicator: "ActivityIndicator",
-  StyleSheet: { absoluteFill: {} },
+  StyleSheet: { absoluteFill: {}, create: <T,>(styles: T) => styles },
   AppState: {
-    currentState: "active",
-    addEventListener: () => ({ remove() {} }),
+    get currentState() {
+      return mocks.active ? "active" : "background";
+    },
+    addEventListener: (name: string, fn: () => void) => {
+      mocks.listeners.set(name, fn);
+      return { remove: () => mocks.listeners.delete(name) };
+    },
+  },
+  AccessibilityInfo: {
+    isReduceMotionEnabled: () => Promise.resolve(mocks.reduced),
+    addEventListener: (name: string, fn: () => void) => {
+      mocks.listeners.set(name, fn);
+      return { remove: () => mocks.listeners.delete(name) };
+    },
   },
 }));
 
-import { SPLIT_REVEAL_END, SPLIT_REVEAL_HOLD } from "@fitness-battle/shared/boot";
+vi.mock("react-native-reanimated", () => ({
+  default: {
+    View: "AnimatedView",
+    createAnimatedComponent: (component: unknown) => component,
+  },
+  Easing: { linear: "linear" },
+  ReduceMotion: { Never: "never" },
+  useSharedValue: (value: number) => {
+    const ref = useRef({ value });
+    return ref.current;
+  },
+  useAnimatedStyle: (read: () => Record<string, unknown>) => read(),
+  useAnimatedProps: (read: () => Record<string, unknown>) => read(),
+  withTiming: (
+    toValue: number,
+    config?: { duration?: number },
+    callback?: (finished: boolean) => void,
+  ) => {
+    const duration = config?.duration ?? 0;
+    const timer = setTimeout(() => {
+      mocks.timers.delete(timer);
+      callback?.(true);
+    }, duration);
+    mocks.timers.add(timer);
+    return toValue;
+  },
+  cancelAnimation: () => {
+    for (const timer of mocks.timers) clearTimeout(timer);
+    mocks.timers.clear();
+  },
+}));
+
+vi.mock("react-native-worklets", () => ({
+  scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) => fn(...args),
+}));
+
+vi.mock("react-native-svg", () => ({
+  default: "Svg",
+  Circle: "Circle",
+  Path: "Path",
+}));
+
+import {
+  SPLIT_REVEAL_ARROW,
+  SPLIT_REVEAL_CUT_RING,
+  SPLIT_REVEAL_END,
+  SPLIT_REVEAL_HOLD,
+} from "@fitness-battle/shared/boot";
 import { SplitRevealSplash } from "./split-reveal-splash";
 
 let renderer: ReactTestRenderer;
 
 beforeEach(() => {
+  mocks.active = true;
   mocks.reduced = false;
   mocks.mode = "light";
-  mocks.now = 0;
+  mocks.listeners.clear();
+  mocks.timers.clear();
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("requestAnimationFrame", (fn: (t: number) => void) =>
-    setTimeout(() => {
-      mocks.now += 40;
-      fn(mocks.now);
-    }, 40),
-  );
-  vi.stubGlobal("cancelAnimationFrame", clearTimeout);
 });
 
 afterEach(async () => {
   if (renderer) await act(async () => renderer.unmount());
+  expect(mocks.listeners.size).toBe(0);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
 describe("SplitRevealSplash", () => {
-  it("holds at SPLIT_REVEAL_HOLD with a spinner until ready, then zooms and reveals", async () => {
+  it("runs immediately on UI thread, holds at SPLIT_REVEAL_HOLD with a spinner until ready, then zooms and reveals", async () => {
     const onComplete = vi.fn();
     await act(async () => {
       renderer = create(createElement(SplitRevealSplash, { ready: false, onComplete }));
@@ -74,21 +129,19 @@ describe("SplitRevealSplash", () => {
       });
     });
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(SPLIT_REVEAL_HOLD + 200);
-    });
+    // Vector geometry is rendered natively at infinite resolution (no SvgXml).
+    const paths = renderer.root.findAllByType("Path" as never).map((node) => node.props.d);
+    expect(paths).toContain(SPLIT_REVEAL_CUT_RING);
+    expect(paths).toContain(SPLIT_REVEAL_ARROW);
 
+    // Advances to SPLIT_REVEAL_HOLD and holds there with a spinner as long as needed.
+    await advance(SPLIT_REVEAL_HOLD);
     expect(onComplete).not.toHaveBeenCalled();
     expect(renderer.root.findAllByType("ActivityIndicator" as never)).toHaveLength(1);
-    const heldXml = renderer.root.findByType("SvgXml" as never).props.xml as string;
-    expect(heldXml).toContain("split");
 
-    // Verify no extra JS-thread SVG re-renders occur while paused waiting.
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1000);
-    });
-    expect(renderer.root.findByType("SvgXml" as never).props.xml).toBe(heldXml);
+    await advance(5_000);
     expect(onComplete).not.toHaveBeenCalled();
+    expect(renderer.root.findAllByType("ActivityIndicator" as never)).toHaveLength(1);
 
     // Once ready becomes true, spinner hides and the exit animation finishes even if ready toggles false mid-exit.
     await act(async () => {
@@ -96,11 +149,31 @@ describe("SplitRevealSplash", () => {
     });
     expect(renderer.root.findAllByType("ActivityIndicator" as never)).toHaveLength(0);
 
+    await advance(150);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(120);
       renderer.update(createElement(SplitRevealSplash, { ready: false, onComplete }));
-      await vi.advanceTimersByTimeAsync(SPLIT_REVEAL_END);
     });
+    await advance(SPLIT_REVEAL_END - SPLIT_REVEAL_HOLD);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses when backgrounded and resumes cleanly on foreground", async () => {
+    const onComplete = vi.fn();
+    await act(async () => {
+      renderer = create(createElement(SplitRevealSplash, { ready: true, onComplete }));
+    });
+    mocks.active = false;
+    await act(async () => {
+      mocks.listeners.get("change")?.();
+    });
+    await advance(SPLIT_REVEAL_END * 2);
+    expect(onComplete).not.toHaveBeenCalled();
+
+    mocks.active = true;
+    await act(async () => {
+      mocks.listeners.get("change")?.();
+    });
+    await advance(SPLIT_REVEAL_END + 100);
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
@@ -114,11 +187,30 @@ describe("SplitRevealSplash", () => {
         nativeEvent: { layout: { width: 390, height: 844 } },
       });
     });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(SPLIT_REVEAL_HOLD + 200);
-    });
-    const xml = renderer.root.findByType("SvgXml" as never).props.xml as string;
-    expect(xml).toContain('fill="#0b0c10"');
+    await advance(SPLIT_REVEAL_HOLD);
+    expect(renderer.root.findByType("Circle" as never).props.stroke).toBe("#f4f6f9");
     expect(renderer.root.findByType("ActivityIndicator" as never).props.color).toBe("#f4f6f9");
+  });
+
+  it("snaps immediately to hold and completes when Reduce Motion resolves true mid-flight", async () => {
+    mocks.reduced = true;
+    const onComplete = vi.fn();
+    await act(async () => {
+      renderer = create(createElement(SplitRevealSplash, { ready: false, onComplete }));
+    });
+    await act(async () => {
+      renderer.root.findAllByType("View" as never)[0].props.onLayout({
+        nativeEvent: { layout: { width: 390, height: 844 } },
+      });
+    });
+
+    // Holds with spinner immediately without waiting for SPLIT_REVEAL_HOLD.
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(renderer.root.findAllByType("ActivityIndicator" as never)).toHaveLength(1);
+
+    await act(async () => {
+      renderer.update(createElement(SplitRevealSplash, { ready: true, onComplete }));
+    });
+    expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });
