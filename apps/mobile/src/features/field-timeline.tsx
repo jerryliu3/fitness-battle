@@ -46,8 +46,14 @@ export function FieldTimeline({ timeline: t, compact = false, floating = false }
       <ReplaySpeedControl speed={t.speed} onSelect={t.setSpeed} floating={floating} fixedWidth />
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingLeft: 62, paddingRight: 66 }}>
-      <Text style={{ ...textStyle("caption"), color: floating ? foreground : c.muted, flex: 1 }}>{t.error || (!t.ready ? "Loading timeline…" : t.label)}</Text>
-      {t.ready && <View style={{ width: 0, alignItems: "center", overflow: "visible" }}><Text style={{ ...textStyle("caption"), color: floating ? foreground : c.muted, width: 44, textAlign: "center" }}>Now</Text></View>}
+      <Text numberOfLines={1} style={{ ...textStyle("caption"), color: floating ? foreground : c.muted, flexShrink: 1 }}>
+        {t.error || (!t.ready ? "Loading timeline…" : t.startLabel)}
+      </Text>
+      {t.ready && (
+        <Text numberOfLines={1} style={{ ...textStyle("caption"), color: floating ? foreground : c.muted, flexShrink: 0, textAlign: "right" }}>
+          {!t.frame || t.cursor >= t.count ? "Now" : t.label}
+        </Text>
+      )}
       {t.error && action("Retry", t.retry)}
     </View>
   </View>;

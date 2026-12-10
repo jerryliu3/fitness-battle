@@ -151,14 +151,12 @@ export function PointsTimeline({
           paddingRight: 66,
         }}
       >
-        <AppText role="caption" secondary style={{ flex: 1 }}>
-          {model.cursorTimeLabel}
+        <AppText role="caption" secondary numberOfLines={1} style={{ flexShrink: 1 }}>
+          {model.startTimeLabel}
         </AppText>
-        <View style={{ width: 0, alignItems: "center", overflow: "visible" }}>
-          <AppText role="caption" secondary style={{ width: 44, textAlign: "center" }}>
-            Now
-          </AppText>
-        </View>
+        <AppText role="caption" secondary numberOfLines={1} style={{ flexShrink: 0, textAlign: "right" }}>
+          {model.isScrubbing ? model.cursorTimeLabel : "Now"}
+        </AppText>
       </View>
     </View>
   );
