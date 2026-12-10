@@ -253,8 +253,10 @@ geometry, compact-roster policy and playback speeds are shared pure logic.
 Every replay uses the same viewer, including archived weeks and embedded recaps;
 points fields normalize to 2D. Fixed holds the view through timeline rewinds.
 On the native geographic competition field, the arrow locks the map center to
-the selected athlete and disables drag panning while locked. Selecting an athlete
-keeps the arrow state. Zoom, rotation and pitch stay under the map controls.
+the selected athlete. Single-finger drag panning stays enabled and auto-unlocks
+follow mode, while pinch, zoom, rotation, and tilt keep the lock engaged.
+Selecting an athlete keeps the arrow state. Zoom, rotation and pitch stay under
+the map controls.
 Fullscreen card dismissal resets at the explicit session boundary even when web retains its
 map instance. Replay's compact athlete rows can restore dismissed cards. Web
 competition and recorded-route maps share compact upper-left attribution.
