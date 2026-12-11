@@ -87,7 +87,7 @@ const f=useFocusStyles();
   const [registrationBackground, setRegistrationBackground] = useState<{ account: string; state: CompeteState } | null>(null);
   const [register, setRegister] = useState(false);
   const [selection,setSelection]=useState<{account:string;sport:SportId|"sleep"}|null>(null);
-  useEffect(()=>{if(requestedEvent&&SPORTS.some(s=>s.id===requestedEvent))setSelection({account:accountKey,sport:requestedEvent as SportId});},[requestedEvent,accountKey]);
+  useEffect(()=>{if(requestedEvent&&(requestedEvent==="sleep"||SPORTS.some(s=>s.id===requestedEvent)))setSelection({account:accountKey,sport:requestedEvent as SportId|"sleep"});},[requestedEvent,accountKey]);
   const [individualDetails, setIndividualDetails] = useState(false);
   const [sport, setSport] = useState<SportId | "sleep" | null>(null);
   const specialEvents = useSpecialEvents(!persistent && focused && !experience.immersive);

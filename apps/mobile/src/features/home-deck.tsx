@@ -33,7 +33,7 @@ import { useBootLoading } from "../ui/boot-readiness";
 import { AppText, textStyle } from "../ui/section";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
-const CARD_HEIGHT = 188;
+const CARD_HEIGHT = 152;
 const memoryDismissed = new Map<string, HomeDeckCardId[]>();
 
 function CompactRouteStrip({
@@ -342,7 +342,7 @@ function DeckCardContent({
           accessibilityRole={onDismiss ? "button" : "none"}
           accessibilityLabel={onDismiss ? `Dismiss ${card.title} card` : undefined}
           accessible={Boolean(onDismiss)}
-          hitSlop={8}
+          hitSlop={10}
           disabled={!onDismiss}
           onPress={onDismiss}
           style={[s.dismissBtn, { backgroundColor: pal.accentCircleBg }]}
@@ -382,6 +382,7 @@ function DeckCardContent({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={card.ctaLabel}
+          hitSlop={{ top: 6, bottom: 6 }}
           onPress={onAction}
           style={[s.ctaBtn, { backgroundColor: pal.ctaBg }]}
         >
@@ -399,11 +400,13 @@ export function HomeDeck({
   state,
   onOpenTodaySession,
   onOpenActivities,
+  onVisibleCardsChange,
 }: {
   accountKey: string;
   state: CompeteState;
   onOpenTodaySession: () => void;
   onOpenActivities: (activities: Activity[], title?: string) => void;
+  onVisibleCardsChange?: (cards: HomeDeckCard[]) => void;
 }) {
   const router = useRouter();
   const { mode } = useAppTheme();
@@ -464,6 +467,14 @@ export function HomeDeck({
     () => visibleHomeDeckCards(allCards, dismissedIds),
     [allCards, dismissedIds],
   );
+
+  const lastReportedDeckKey = useRef<string | null>(null);
+  const visibleDeckKey = visibleCards.map((card) => card.id).join("|");
+  useEffect(() => {
+    if (lastReportedDeckKey.current === visibleDeckKey) return;
+    lastReportedDeckKey.current = visibleDeckKey;
+    onVisibleCardsChange?.(visibleCards);
+  }, [onVisibleCardsChange, visibleCards, visibleDeckKey]);
 
   const activeCard = visibleCards[0] ?? null;
   const nextCard = visibleCards[1] ?? null;
@@ -633,7 +644,7 @@ export function HomeDeck({
 
   const depth1TranslateY = dragX.interpolate({
     inputRange: [-180, 0, 180],
-    outputRange: [0, 7, 0],
+    outputRange: [0, 5, 0],
     extrapolate: "clamp",
   });
   const depth1Opacity = dragX.interpolate({
@@ -643,7 +654,7 @@ export function HomeDeck({
   });
   const depth2TranslateY = dragX.interpolate({
     inputRange: [-180, 0, 180],
-    outputRange: [7, 14, 7],
+    outputRange: [5, 10, 5],
     extrapolate: "clamp",
   });
   const depth2Opacity = dragX.interpolate({
@@ -754,6 +765,16 @@ export function HomeDeck({
               );
             })()}
           </View>
+          {visibleCards.length > 1 && (
+            <View accessible={false} importantForAccessibility="no-hide-descendants" style={s.stackDots}>
+              {visibleCards.map((card, index) => (
+                <View
+                  key={card.id}
+                  style={[s.stackDot, index === 0 ? s.stackDotActive : s.stackDotInactive]}
+                />
+              ))}
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -780,26 +801,41 @@ const sThemes = createThemedStyles((c) => ({
   deckWrapper: {
     gap: 10,
   },
+  stackDots: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
+  },
+  stackDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+  },
+  stackDotActive: {
+    backgroundColor: c.actionPrimary,
+  },
+  stackDotInactive: {
+    backgroundColor: c.brandSilver,
+    opacity: 0.55,
+  },
   stackStage: {
     position: "relative",
-    height: CARD_HEIGHT + 14,
+    minHeight: CARD_HEIGHT + 10,
   },
   deckCard: {
-    height: CARD_HEIGHT,
-    borderRadius: 22,
+    minHeight: CARD_HEIGHT,
+    borderRadius: 18,
     borderWidth: 1,
-    padding: 16,
+    padding: 15,
     shadowColor: c.shadow,
     shadowOpacity: 0.08,
-    shadowRadius: 10,
+    shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
   cardTop: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 0,
+    position: "relative",
     zIndex: 3,
   },
   cardDepth1: {
@@ -807,6 +843,7 @@ const sThemes = createThemedStyles((c) => ({
     left: 0,
     right: 0,
     top: 0,
+    bottom: 0,
     zIndex: 2,
   },
   cardDepth2: {
@@ -814,11 +851,13 @@ const sThemes = createThemedStyles((c) => ({
     left: 0,
     right: 0,
     top: 0,
+    bottom: 0,
     zIndex: 1,
   },
   cardInner: {
     flex: 1,
     justifyContent: "space-between",
+    gap: 8,
   },
   cardTopRow: {
     flexDirection: "row",

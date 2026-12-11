@@ -811,7 +811,8 @@
 }
 .phone-shell .focus-home-stage {
   display: grid;
-  gap: 22px;
+  gap: 24px;
+  padding-bottom: 112px;
 }
 .phone-shell .focus-home-overlay {
   display: grid;
@@ -821,18 +822,32 @@
   display: grid;
   gap: 8px;
 }
+.club-latest .ui-section-header {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.club-latest .ui-section-heading {
+  min-width: 0;
+}
+.club-latest-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  white-space: nowrap;
+}
 .club-activity-map {
-  width: 64px;
-  height: 64px;
+  width: 46px;
+  height: 46px;
   flex: none;
 }
-.club-activity-map .route-ui { border-radius: 12px; }
+.club-activity-map .route-ui { border-radius: 10px; }
 .club-activity-row {
   width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 78px;
+  min-height: 68px;
   padding: 12px 0;
   border: 0;
   border-bottom: 1px solid var(--line);
@@ -841,6 +856,51 @@
   font: inherit;
   color: var(--ink);
   cursor: pointer;
+}
+.club-activity-row:last-child {
+  border-bottom: 0;
+}
+.club-activity-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.home-secondary-event-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+  color: var(--ink);
+}
+.home-secondary-event-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--app-soft);
+  color: light-dark(var(--ink), var(--app-action-primary));
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.home-secondary-event-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.home-secondary-event-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--muted);
 }
 .club-activity-sport {
   display: grid;
@@ -871,7 +931,7 @@
   display: grid;
   gap: 5px;
 }
-.club-activity-row > span:last-child {
+.club-activity-row > span:last-child:not(.club-activity-trailing) {
   display: grid;
   gap: 5px;
   text-align: right;
@@ -1118,12 +1178,12 @@
 }
 @media (min-width: 900px) {
   .phone-shell .focus-home-stage {
-    max-width: 1032px;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    max-width: 680px;
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
   }
   .phone-shell .focus-home-overlay {
-    display: contents;
+    display: grid;
   }
   .club-welcome {
     grid-column: 1/-1;
@@ -1132,17 +1192,8 @@
     grid-column: 1;
     height: 100%;
   }
-  .club-rival-card {
-    grid-column: 2;
-    grid-row: 2;
-    min-height: 290px;
-  }
   .club-latest {
     grid-column: 1;
-  }
-  .focus-home-stage .effort-rail {
-    grid-column: 2;
-    align-self: center;
   }
   .club-home-journey,
   .focus-home-stage > .club-week-recap {
@@ -1193,11 +1244,10 @@
 .focus-sheet input, .focus-sheet select { border-radius:12px; min-height:48px; }
 
 /* Explicit grid tracks prevent intrinsic chart widths from expanding a phone. */
-.phone-shell .focus-home-stage { grid-template-columns:minmax(0,1fr); }
+.phone-shell .focus-home-stage { grid-template-columns:minmax(0,1fr); max-width: 680px; width: 100%; margin-inline: auto; }
 .focus-home-stage>* { min-width:0; }
 .club-welcome>div:first-child { min-width:0; flex:1; }
-@media(min-width:900px) { .phone-shell .focus-home-stage { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
-.phone-shell .focus-home-overlay { grid-template-columns:minmax(0,1fr); }
+.phone-shell .focus-home-overlay { grid-template-columns:minmax(0,1fr); display: grid; }
 .focus-home-overlay>* { min-width:0; }
 .phone-shell .focus-activity-svg { width:100%; height:auto; }
 .club-sheet-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; }

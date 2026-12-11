@@ -4,6 +4,7 @@ import {
   buildHomeDeck,
   buildHomeRouteWeek,
   homeDeckDismissStorageKey,
+  homeSecondaryEvent,
   parseDismissedCardIds,
   serializeDismissedCardIds,
   shouldSwipeDismiss,
@@ -208,5 +209,41 @@ describe("home-deck shared model", () => {
         expect(youPos).toBeLessThan(rivalPos);
       }
     }
+  });
+
+  it("derives a non-duplicating secondary event entry for Home without rank or deficit", () => {
+    const now = new Date("2026-10-22T14:00:00.000Z");
+    const empty = freshState(now);
+    const emptyCards = buildHomeDeck(empty, { now });
+    expect(homeSecondaryEvent(empty, emptyCards, now)).toBeNull();
+
+    // Only running opted-in while compete card is still visible -> omit duplicate
+    const oneSport = reduceCompete(empty, { type: "opt-in", sport: "running", now: now.toISOString() });
+    expect(homeSecondaryEvent(oneSport, null, now)).toBeNull();
+    const oneCards = buildHomeDeck(oneSport, { now });
+    expect(homeSecondaryEvent(oneSport, oneCards, now)).toBeNull();
+
+    // Dismissing compete card surfaces the opted-in running event cleanly (queued wave start)
+    const dismissed = visibleHomeDeckCards(oneCards, ["compete"]);
+    const afterDismiss = homeSecondaryEvent(oneSport, dismissed, now);
+    expect(afterDismiss?.eventId).toBe("running");
+    expect(afterDismiss?.title).toBe("Running");
+    expect(afterDismiss?.detail).toContain("Starts");
+    expect(afterDismiss?.href).toBe("/arena?event=running");
+
+    // Active (non-queued) enrollment shows days remaining · Weekly competition
+    const activeAfterWave = new Date(Date.parse(oneSport.enrollments[0]!.waveStart!) + 3_600_000);
+    const activeCards = buildHomeDeck(oneSport, { now: activeAfterWave });
+    const activeDismissed = visibleHomeDeckCards(activeCards, ["compete"]);
+    const activeSecondary = homeSecondaryEvent(oneSport, activeDismissed, activeAfterWave);
+    expect(activeSecondary?.eventId).toBe("running");
+    expect(activeSecondary?.detail).toContain("Weekly competition");
+
+    // Multiple opted-in sports surfaces the one not shown on the stack card
+    const twoSports = reduceCompete(oneSport, { type: "opt-in", sport: "walking", now: now.toISOString() });
+    const twoCards = buildHomeDeck(twoSports, { now });
+    const secondary = homeSecondaryEvent(twoSports, twoCards, now);
+    expect(secondary?.eventId).toBe("walking");
+    expect(secondary?.title).toBe("Steps");
   });
 });

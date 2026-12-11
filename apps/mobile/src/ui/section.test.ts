@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({useColorScheme: () => "light",  Text: "Text", View: "View", Pressable: "Pressable", StyleSheet: { create: (x: unknown) => x }, useWindowDimensions: () => ({ fontScale: 2 }) }));
+import { SHELL_TYPOGRAPHY } from "@fitness-battle/shared";
 import { AppText, SectionHeader, SectionStack, TextAction } from "./section";
 it("keeps long scalable headings and named actions unconstrained at large font sizes", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -38,7 +39,8 @@ it("preserves the recipe and keeps numeric emphasis separate from heading semant
   await act(async () => { renderer = create(createElement(AppText, { role: "heading", style: { fontSize: 99, fontFamily: "Other", letterSpacing: 3, color: "red" } }, "1,140")); });
   const text = renderer!.root.findByType("Text" as never);
   const style = Object.assign({}, ...text.props.style);
-  expect(style).toMatchObject({ fontSize: 20, lineHeight: 26, fontFamily: "Urbanist_700Bold", letterSpacing: -0.3, textTransform: "none", color: "red" });
+  const heading = SHELL_TYPOGRAPHY.heading;
+  expect(style).toMatchObject({ fontSize: heading.size, lineHeight: heading.lineHeight, fontFamily: "Urbanist_600SemiBold", letterSpacing: heading.tracking * heading.size, textTransform: "none", color: "red" });
   expect(text.props.accessibilityRole).toBeUndefined();
   expect(text.props.allowFontScaling).not.toBe(false);
 });

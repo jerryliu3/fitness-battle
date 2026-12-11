@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SHELL_COLORS } from "./shell";
-import { APP_COLORS, MEDAL_GOLD, appColorVariables, getAppColors, resolveColorMode, withColorOpacity } from "./appearance";
+import { APP_COLORS, BRAND_SILVER, MEDAL_GOLD, appColorVariables, getAppColors, resolveColorMode, withColorOpacity } from "./appearance";
 
 describe("appearance foundation", () => {
   it("derives the compatibility palette from the canonical light appearance", () => {
@@ -48,6 +48,10 @@ describe("appearance foundation", () => {
   it("keeps action foregrounds invariant and publishes matching namespaced variables", () => {
     expect(APP_COLORS.dark.textOnAction).toBe(APP_COLORS.light.textOnAction);
     expect(APP_COLORS.dark.actionPrimary).toBe(APP_COLORS.light.actionPrimary);
+    expect(APP_COLORS.dark.brandSilver).toBe(BRAND_SILVER);
+    expect(APP_COLORS.light.brandSilver).toBe(BRAND_SILVER);
+    expect(APP_COLORS.dark.participantComparison).toBe(BRAND_SILVER);
+    expect(APP_COLORS.light.participantPrimary).toBe(MEDAL_GOLD.srgb);
     expect(APP_COLORS.dark.textPrimary).not.toBe(APP_COLORS.light.textPrimary);
     expect(Object.keys(appColorVariables("dark"))).toEqual(Object.keys(appColorVariables("light")));
     expect(appColorVariables("dark")["--ink"]).toBe("var(--app-text-primary)");
@@ -78,6 +82,13 @@ it("keeps shared control foregrounds readable in both appearances", () => {
     for (const fg of [APP_COLORS.light.textPrimary, APP_COLORS.light.mapHudMuted]) {
       const [a, b] = [luminance(fg), luminance(surface)].sort((a, b) => b - a);
       expect((a! + 0.05) / (b! + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  // Canonical brandSilver meets ≥3:1 WCAG non-text contrast on light and dark neutral surfaces.
+  for (const c of Object.values(APP_COLORS)) {
+    for (const surface of [c.surfaceCanvas, c.surfaceCard]) {
+      const [a, b] = [luminance(c.brandSilver), luminance(surface)].sort((x, y) => y - x);
+      expect((a! + 0.05) / (b! + 0.05)).toBeGreaterThanOrEqual(3);
     }
   }
 });

@@ -61,7 +61,8 @@ it("opens honest reading details with accessible expanded state and 7-day corrid
   expect(tiles()[0].props.style[1].width).toBe("100%");
   const initialJson = JSON.stringify(view.toJSON());
   expect(initialJson).not.toContain("7 day range");
-  expect(initialJson).toContain('"0"');
+  expect(view.root.findByProps({ accessibilityLabel: "Today’s health" })).toBeTruthy();
+  expect(view.root.findAllByType("Text" as never).some((node) => node.children.join("") === "Today’s health")).toBe(false);
   expect(initialJson).toContain('"8,420"');
   await act(async () => {
     tiles()[2].props.onPress();

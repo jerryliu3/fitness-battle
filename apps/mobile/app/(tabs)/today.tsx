@@ -5,7 +5,9 @@ import {
   countsOnTrack,
   dayKey,
   primaryFreezePeriodStart,
+  SHELL_SPACING,
   type Activity,
+  type HomeDeckCard,
 } from "@fitness-battle/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -14,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LatestActivity } from "../../src/features/club-latest-activity";
 import { DailyHealth } from "../../src/features/daily-health";
 import { HomeDeck } from "../../src/features/home-deck";
+import { HomeSecondaryEvent } from "../../src/features/home-secondary-event";
 import { SessionStage } from "../../src/features/session-stage";
 import { WeekChart } from "../../src/features/week-chart";
 import { useCompeteStore } from "../../src/lib/compete-store";
@@ -33,6 +36,7 @@ export default function Home() {
   const { state, dispatch, accountKey } = useCompeteStore();
   const pullRefresh = usePullRefresh();
   const [removed, setRemoved] = useState<Activity | null>(null);
+  const [visibleDeckCards, setVisibleDeckCards] = useState<readonly HomeDeckCard[] | null>(null);
   const [homeLaidOut, setHomeLaidOut] = useState(false);
   useBootLoading(!state || !homeLaidOut);
   const [sheet, setSheet] = useState<{
@@ -119,9 +123,12 @@ export default function Home() {
           <SectionStack divided={false}>
             <WeekChart state={state} />
 
+            <DailyHealth state={state} />
+
             <HomeDeck
               accountKey={accountKey}
               state={state}
+              onVisibleCardsChange={setVisibleDeckCards}
               onOpenTodaySession={() =>
                 setSheet({
                   items: todayActivities,
@@ -134,7 +141,7 @@ export default function Home() {
               }
             />
 
-            <DailyHealth state={state} />
+            <HomeSecondaryEvent state={state} visibleCards={visibleDeckCards} />
 
             <LatestActivity
               state={state}
@@ -191,8 +198,8 @@ const sThemes = createThemedStyles((c) => ({
     position: "relative",
   },
   homeOverlayContent: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
+    paddingHorizontal: SHELL_SPACING.page,
+    paddingTop: 12,
     paddingBottom: 140,
     gap: 24,
     maxWidth: 880,

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform, PlatformColor, Pressable, Text, View } from "react-native";
 import { useSafeInsets } from "./safe-insets";
 import { AppIcon } from "./app-icon";
-import { canAccessDebugMenu, MEDAL_GOLD, weeklyActivityStreak, competeNow, buildDebugSpecialEventCeremony, DEBUG_EVENT_OPTIONS, DEBUG_SPECIAL_EVENT_PREVIEWS, type DebugEventId, type DebugSpecialEventPreviewId } from "@fitness-battle/shared";
+import { SHELL_SPACING, canAccessDebugMenu, MEDAL_GOLD, weeklyActivityStreak, competeNow, buildDebugSpecialEventCeremony, DEBUG_EVENT_OPTIONS, DEBUG_SPECIAL_EVENT_PREVIEWS, type DebugEventId, type DebugSpecialEventPreviewId } from "@fitness-battle/shared";
 import { SpecialEventCeremony } from "../features/special-event-ceremony";
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
@@ -60,9 +60,9 @@ const insets = useSafeInsets();
             <UserAvatar
               src={state?.avatarUrl}
               name={state?.name ?? "Athlete"}
-              size={44}
+              size={36}
               highlight="gold"
-              fallback={<AppIcon name="person" size={22} color={c.muted} />}
+              fallback={<AppIcon name="person" size={18} color={c.muted} />}
               onLoadEnd={imageSettled}
             />
           </Pressable>
@@ -70,8 +70,8 @@ const insets = useSafeInsets();
             <EffortRail compact />
           </View>
           {streak && <View accessibilityLabel={`${streak.count} week activity streak${streak.active ? "" : ", inactive this week"}`} style={s.streak}>
-            <View style={{ opacity: streak.active ? 1 : .4 }}><AppIcon name={streak.active ? "flameFilled" : "flame"} size={22} color={c.podiumGold} /></View>
-            <Text style={s.debugBtnText}>{streak.count}</Text>
+            <View style={{ opacity: streak.active ? 1 : .4 }}><AppIcon name={streak.active ? "flameFilled" : "flame"} size={20} color={c.podiumGold} /></View>
+            <Text style={s.streakText}>{streak.count}</Text>
           </View>}
         </View>
         {showDebugMenu && <Pressable
@@ -122,16 +122,18 @@ const insets = useSafeInsets();
 const sThemes = createThemedStyles(themeColors=>{const c=themeColors;return {
   safe: { backgroundColor: c.paper, zIndex: 30 },
   header: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    paddingHorizontal: SHELL_SPACING.page,
+    paddingTop: 10,
+    paddingBottom: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
   },
   identity: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
-  effort: { flex: 1, minWidth: 0, maxWidth: 190 },
-  streak: { flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0, marginLeft: "auto" },
+  effort: { flex: 1, minWidth: 0, maxWidth: 210 },
+  streak: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0, marginLeft: "auto" },
+  streakText: { ...textStyle("label"), color: c.ink, fontVariant: ["tabular-nums"] },
   debugBtn: { flexShrink: 0, minHeight: 44, justifyContent: "center", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: c.line, backgroundColor: c.card },
   debugBtnActive: { borderColor: c.tennis, backgroundColor: themeColors.actionSoft },
   debugBtnText: { ...textStyle("caption"), color: c.ink },

@@ -3,7 +3,8 @@ import { competeVolumeFromTotals } from "./compete-field-view";
 import { competeNow, formatVolume, weeklyBoard } from "./compete/engine";
 import { countsForTraining } from "./compete/journal";
 import { countsOnTrack } from "./compete/ledger";
-import { competitionTrack, sportById, type Activity, type CompeteState } from "./compete/sports";
+import { competitionQueue } from "./compete/participation";
+import { competitionTrack, sportById, type Activity, type CompeteState, type SportId } from "./compete/sports";
 import { suggestionForState } from "./compete/suggestion";
 import { buildHealth7DayCorridorModel, homeHealthMetrics } from "./home-health";
 import { APP_TIMEZONE, accountTimeZone, dayKey, getZonedWeekday, shiftAppDay, weeklyPeriodBounds } from "./period";
@@ -527,4 +528,57 @@ export function shouldSwipeDismiss(
   if (Math.abs(dx) < thresholdPx) return null;
   if (Math.abs(dx) <= Math.abs(dy) * 1.25) return null;
   return dx < 0 ? "left" : "right";
+}
+
+export interface HomeSecondaryEvent {
+  eventId: SportId | "sleep";
+  title: string;
+  detail: string;
+  href: string;
+  ctaLabel: string;
+}
+
+/**
+ * Secondary non-punitive competition entry for Home:
+ * Returns an active opted-in event not already surfaced in the visible HomeDeck stack,
+ * or null when no eligible event exists. Never exposes rank or deficit on Home.
+ */
+export function homeSecondaryEvent(
+  state: CompeteState,
+  visibleCards: readonly HomeDeckCard[] | null,
+  now: Date = competeNow(state),
+): HomeSecondaryEvent | null {
+  if (!visibleCards) return null;
+  const deckCompeteVisible = visibleCards.some((card) => card.id === "compete");
+  const deckSport = deckCompeteVisible
+    ? (state.ratings.find((r) => r.sport === state.primary && r.optedIn)?.sport ??
+      state.ratings.find((r) => r.optedIn)?.sport ??
+      null)
+    : null;
+
+  const optedInEvents: (SportId | "sleep")[] = [
+    ...state.ratings.filter((r) => r.optedIn).map((r) => r.sport),
+    ...(state.healthRatings.some((r) => r.optedIn) ? (["sleep"] as const) : []),
+  ];
+
+  const candidate = optedInEvents.find((eventId) => eventId !== deckSport);
+  if (!candidate) return null;
+
+  const queue = competitionQueue(state, candidate, now);
+  const parsedEnd = queue?.end ? Date.parse(queue.end) : NaN;
+  const endsAtMs = Number.isFinite(parsedEnd) ? parsedEnd : weeklyPeriodBounds(now).endsAt.getTime();
+  const daysLeft = Math.max(1, Math.ceil((endsAtMs - now.getTime()) / 86_400_000));
+  const title = candidate === "sleep" ? "Recovery" : sportById(candidate).name;
+  const detail =
+    queue?.queued || queue?.awaitingField
+      ? `Starts ${queue.startsLabel}`
+      : `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left · Weekly competition`;
+
+  return {
+    eventId: candidate,
+    title,
+    detail,
+    href: `/arena?event=${candidate}`,
+    ctaLabel: "View race",
+  };
 }
