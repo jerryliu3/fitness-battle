@@ -8,7 +8,7 @@ import {
   type ArenaSceneLane,
 } from "../arena-view";
 import { buildArenaModel, competePeriodWindow } from "../phone-views";
-import { applyDebugEvent, DEBUG_EVENT_OPTIONS } from "./debug-events";
+import { applyDebugEvent, canAccessDebugMenu, DEBUG_EVENT_OPTIONS } from "./debug-events";
 import { competeNow, freshState } from "./engine";
 import { competitionTrack, type CompeteState } from "./sports";
 import { roundReveal } from "./round-reveal";
@@ -104,4 +104,35 @@ it("still passes several rivals when the live week has only just started", () =>
   const { lanes, periodStart, unit } = sceneLanesFromState(result.state);
   const previous = readArenaBaseline(result.baselines[arenaBaselineStorageKey("guest", result.state.primary, competitionTrack(result.state.primary))], periodStart, unit);
   expect(reconcileArenaOvertake(lanes, previous)?.overtakenIds.length).toBeGreaterThanOrEqual(2);
+});
+
+describe("canAccessDebugMenu", () => {
+  it("allows everyone in dev builds", () => {
+    expect(canAccessDebugMenu(true, null)).toBe(true);
+    expect(canAccessDebugMenu(true, { email: "athlete@gmail.com", mode: "supabase" })).toBe(true);
+  });
+
+  it("allows alice@example.com, seeded demo accounts, and demo mode in production", () => {
+    for (const email of [
+      "alice@example.com",
+      "ALICE@EXAMPLE.COM",
+      " bob@example.com ",
+      "carla@example.com",
+      "dana@example.com",
+      "elena@example.com",
+      "marcus@example.com",
+      "priya@example.com",
+      "test@test.com",
+    ]) {
+      expect(canAccessDebugMenu(false, { email, mode: "supabase" })).toBe(true);
+    }
+    expect(canAccessDebugMenu(false, { email: "reviewer@local.test", mode: "demo" })).toBe(true);
+  });
+
+  it("blocks signed-out and non-demo production accounts", () => {
+    expect(canAccessDebugMenu(false, null)).toBe(false);
+    expect(canAccessDebugMenu(false, undefined)).toBe(false);
+    expect(canAccessDebugMenu(false, { email: "athlete@gmail.com", mode: "supabase" })).toBe(false);
+    expect(canAccessDebugMenu(false, { email: "other@example.com", mode: "supabase" })).toBe(false);
+  });
 });

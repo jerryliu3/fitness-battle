@@ -7,6 +7,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({
   state: null as CompeteState | null,
+  user: null as { email?: string | null; mode?: string | null } | null,
   params: {} as Record<string, string | undefined>,
   navigate: vi.fn(),
   push: vi.fn(),
@@ -35,6 +36,9 @@ vi.mock("expo-router", async () => ({
     setParams: mock.setParams,
   }),
 }));
+vi.mock("../lib/auth", () => ({
+  useAuth: () => ({ user: mock.user }),
+}));
 vi.mock("../lib/compete-store", () => ({
   useCompeteStore: () => ({ state: mock.state }),
 }));
@@ -54,6 +58,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   mock.params = {};
   mock.state = null;
+  mock.user = null;
   vi.clearAllMocks();
 });
 describe("mobile navigation parity", () => {
@@ -149,10 +154,23 @@ it("keeps last week's streak outlined on Monday with only daily steps", async ()
   expect(streak.findByType("AppIcon" as never).props.name).toBe("flame");
 });
 
-it("hides native debug controls in release builds", async () => {
+it("hides native debug controls in release builds for non-demo users", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("__DEV__", false);
-  await act(async () => { renderer = create(createElement(AppHeader)); });
-  expect(renderer.root.findAllByProps({ accessibilityLabel: "Debug event triggers" })).toHaveLength(0);
-  expect(renderer.root.findAllByProps({ accessibilityLabel: "Trigger UI events" })).toHaveLength(0);
+  mock.user = { email: "athlete@gmail.com", mode: "supabase" };
+  try {
+    await act(async () => { renderer = create(createElement(AppHeader)); });
+    expect(renderer.root.findAllByProps({ accessibilityLabel: "Debug event triggers" })).toHaveLength(0);
+    expect(renderer.root.findAllByProps({ accessibilityLabel: "Trigger UI events" })).toHaveLength(0);
+  } finally { vi.stubGlobal("__DEV__", true); }
+});
+
+it("shows native debug controls in release builds for alice@example.com and demo accounts", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("__DEV__", false);
+  mock.user = { email: "alice@example.com", mode: "supabase" };
+  try {
+    await act(async () => { renderer = create(createElement(AppHeader)); });
+    expect(renderer.root.findAllByProps({ accessibilityLabel: "Debug event triggers" })).toHaveLength(1);
+  } finally { vi.stubGlobal("__DEV__", true); }
 });

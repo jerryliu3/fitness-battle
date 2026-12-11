@@ -1,4 +1,5 @@
 import { arenaBaselineStorageKey, serializeArenaBaseline } from "../arena-view";
+import { DEMO_ACCOUNTS } from "../demo-data";
 import { DEFAULT_SAMPLE_ROUTE, SAMPLE_ROUTES } from "../sampleRoute";
 import { APP_TIMEZONE } from "../period";
 import { waveWindowAt } from "../matching/waves";
@@ -252,4 +253,23 @@ export function applyDebugEvent(
     : { ...base, activities: [...base.activities, makeDebugActivity(sport, 6 * stepUnit, base.units, new Date(now.getTime() - 3600_000), `debug-week-${stepIndex}-${now.getTime()}`)] };
   const settled = reduceCompete(seeded, { type: "debug-close-week", accountId: accountKey, now: now.toISOString() });
   return { event, state: settled, baselines, targetRoute: "/arena?results=latest" };
+}
+
+export const PROD_DEBUG_DEMO_EMAILS: ReadonlySet<string> = new Set([
+  ...DEMO_ACCOUNTS.map((account) => account.email.toLowerCase()),
+  "elena@example.com",
+  "marcus@example.com",
+  "priya@example.com",
+]);
+
+/** Allow the debug UI and triggers in dev builds or for seeded demo accounts. */
+export function canAccessDebugMenu(
+  isDev: boolean,
+  user?: { email?: string | null; mode?: string | null } | null,
+): boolean {
+  if (isDev) return true;
+  if (!user) return false;
+  if (user.mode === "demo") return true;
+  const email = user.email?.trim().toLowerCase();
+  return Boolean(email && PROD_DEBUG_DEMO_EMAILS.has(email));
 }

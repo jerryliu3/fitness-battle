@@ -800,11 +800,26 @@ it("defers presenting SyncReview / overtake replay until BootOpenedContext is tr
   expect(review.props.moment?.id).toBe(moment.id);
 });
 
-it("rejects debug events in release builds", async () => {
+it("rejects debug events in release builds for non-demo users", async () => {
   vi.stubGlobal("__DEV__", false);
   try {
     await mount();
     expect(api.triggerDebugEvent?.("overtake")).toBeNull();
     expect(api.debugActive).toBe(false);
+  } finally { vi.stubGlobal("__DEV__", true); }
+});
+
+it("allows debug events in release builds for alice@example.com without saving", async () => {
+  vi.stubGlobal("__DEV__", false);
+  login("alice");
+  try {
+    await mount();
+    await act(async () => { expect(api.triggerDebugEvent?.("overtake")?.event).toBe("overtake"); });
+    expect(api.debugActive).toBe(true);
+    await act(async () => { api.dispatch({ type: "set-city", city: "Debug Only" }); });
+    await act(async () => { vi.advanceTimersByTime(1000); await flush(); });
+    expect(accountSaveCalls()).toHaveLength(0);
+    expect(mock.values.get(accountStorageKeys("alice").state)).not.toContain("Debug Only");
+    expect(mock.values.has(accountStorageKeys("alice").dirty)).toBe(false);
   } finally { vi.stubGlobal("__DEV__", true); }
 });

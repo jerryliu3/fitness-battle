@@ -9,8 +9,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform, PlatformColor, Pressable, Text, View } from "react-native";
 import { useSafeInsets } from "./safe-insets";
 import { AppIcon } from "./app-icon";
-import { MEDAL_GOLD, weeklyActivityStreak, competeNow, buildDebugSpecialEventCeremony, DEBUG_EVENT_OPTIONS, DEBUG_SPECIAL_EVENT_PREVIEWS, type DebugEventId, type DebugSpecialEventPreviewId } from "@fitness-battle/shared";
+import { canAccessDebugMenu, MEDAL_GOLD, weeklyActivityStreak, competeNow, buildDebugSpecialEventCeremony, DEBUG_EVENT_OPTIONS, DEBUG_SPECIAL_EVENT_PREVIEWS, type DebugEventId, type DebugSpecialEventPreviewId } from "@fitness-battle/shared";
 import { SpecialEventCeremony } from "../features/special-event-ceremony";
+import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
 import { isAthleteSettingsPath } from "../lib/navigation";
 
@@ -24,7 +25,9 @@ const c=useThemeColors();
 const s=useThemedStyles(sThemes);
 const insets = useSafeInsets();
 
+  const { user } = useAuth();
   const { state, debugActive, triggerDebugEvent, resetDebugState } = useCompeteStore();
+  const showDebugMenu = canAccessDebugMenu(__DEV__, user);
   const imageSettled = useBootImage(state?.avatarUrl?.trim() || null);
   const [debugOpen, setDebugOpen] = useState(false);
   const [specialPreview, setSpecialPreview] = useState<DebugSpecialEventPreviewId | null>(null);
@@ -71,7 +74,7 @@ const insets = useSafeInsets();
             <Text style={s.debugBtnText}>{streak.count}</Text>
           </View>}
         </View>
-        {__DEV__ && <Pressable
+        {showDebugMenu && <Pressable
           accessibilityRole="button"
           accessibilityLabel="Debug event triggers"
           accessibilityState={{ expanded: debugOpen }}
@@ -81,7 +84,7 @@ const insets = useSafeInsets();
           <Text style={s.debugBtnText}>Debug {debugOpen ? "▴" : "▾"}</Text>
         </Pressable>}
       </View>
-      {__DEV__ && debugOpen ? (
+      {showDebugMenu && debugOpen ? (
         <View style={s.debugMenu} accessibilityLabel="Trigger UI events">
           <Text style={s.debugKicker}>TEST UI EVENTS</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Preview onboarding" onPress={() => { setDebugOpen(false); router.push("/onboarding?preview=1"); }} style={s.debugItem}><Text style={s.debugItemTitle}>Onboarding · full setup</Text><Text style={s.debugItemDetail}>Replay every step without saving preferences</Text></Pressable>
@@ -104,7 +107,7 @@ const insets = useSafeInsets();
           ) : null}
         </View>
       ) : null}
-      {__DEV__ && specialPreview ? (
+      {showDebugMenu && specialPreview ? (
         <SpecialEventCeremony
           ceremony={buildDebugSpecialEventCeremony(specialPreview, state?.primary ?? "running")}
           sport={state?.primary ?? "running"}

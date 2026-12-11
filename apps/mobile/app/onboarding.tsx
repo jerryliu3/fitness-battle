@@ -6,7 +6,7 @@ import { Modal, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import {
-  ONBOARDING_SETUP_TITLES as titles, detectDeviceTimeZone, guestIntroForAccount, SPORTS,
+  ONBOARDING_SETUP_TITLES as titles, canAccessDebugMenu, detectDeviceTimeZone, guestIntroForAccount, SPORTS,
   type ProfileGender, type SportId, type UnitSystem,
 } from "@fitness-battle/shared";
 import { HistoryImportPreview } from "../src/features/fitness-history-import";
@@ -171,7 +171,7 @@ export default function Onboarding() {
           {step === 1 && <>
             <AppText secondary>Sync your tracker to bring up to 90 days of workouts and your all-time personal records. You can also connect later.</AppText>
             <TrackerConnections preview={preview} />
-            {preview && __DEV__ && <HistoryImportPreview />}
+            {preview && canAccessDebugMenu(__DEV__, user) && <HistoryImportPreview />}
           </>}
           {step === 2 && <>
             <AppText secondary>Your chosen event registers for the next wave. You can register for more events in the app.</AppText>

@@ -4,6 +4,7 @@ import { createThemedStyles, useThemedStyles, legacyColors, useThemeColors } fro
 import { AppText, SectionHeader, textStyle } from "../src/ui/section";
 import { ScreenHeader } from "../src/ui/screen-header";
 import {
+  canAccessDebugMenu,
   isSupabaseConfigured,
   NOTIFICATION_CATEGORIES,
   type NotificationPreferences,
@@ -76,8 +77,7 @@ const styles=useThemedStyles(stylesThemes);
 
   const params = useLocalSearchParams<{ returnTo?: string }>();
   const { user } = useAuth();
-  const showTestButton =
-    __DEV__ || user?.email?.trim().toLowerCase() === "alice@example.com";
+  const showTestButton = canAccessDebugMenu(__DEV__, user);
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);

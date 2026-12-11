@@ -268,12 +268,26 @@ it("defers presenting SyncReview / overtake replay until ApplicationBootGate unm
   expect(review.props.receipt.activities).toHaveLength(2);
 });
 
-it("rejects debug event actions outside development", async () => {
+it("rejects debug event actions outside development for non-demo accounts", async () => {
   vi.stubEnv("NODE_ENV", "production");
+  auth.user.email = "test@example.com";
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ state: freshState(), updatedAt: "revision-1" })));
   await act(async () => { renderer = create(createElement(CompeteProvider, null, createElement(Probe))); await flush(); });
   expect(api.triggerDebugEvent?.("overtake")).toBeNull();
   expect(api.debugActive).toBe(false);
+});
+
+it("allows debug event actions in production for alice@example.com and seeded demo accounts without saving", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  auth.user.email = "alice@example.com";
+  fetcher = vi.fn(async () => Response.json({ state: freshState(), updatedAt: "revision-1" }));
+  vi.stubGlobal("fetch", fetcher);
+  await act(async () => { renderer = create(createElement(CompeteProvider, null, createElement(Probe))); await flush(); });
+  await act(async () => { expect(api.triggerDebugEvent?.("overtake")?.event).toBe("overtake"); });
+  expect(api.debugActive).toBe(true);
+  await act(async () => { await api.dispatch({ type: "set-city", city: "Debug Only" }); });
+  await act(async () => { vi.advanceTimersByTime(1000); await flush(); });
+  expect(accountSaveCalls()).toHaveLength(0);
 });
 
 it("reuses cached compete state in passive mode without fetching /api/compete", async () => {

@@ -12,6 +12,7 @@ import {
   weeklyActivityStreak, competeNow, effectiveRankSymbol,
   APP_ICON_PATHS,
   SHELL_TABS,
+  canAccessDebugMenu,
   isShellTabId,
   shellTabFromPath,
   stripWebProductPrefix,
@@ -203,7 +204,7 @@ export function PhoneShell({
             <div className="club-header-effort"><EffortRail compact /></div>
             {streak && <span className={`club-week-streak${streak.active ? " is-active" : ""}`} aria-label={`${streak.count} week activity streak${streak.active ? "" : ", inactive this week"}`}><svg width="18" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d={APP_ICON_PATHS[streak.active ? "flameFilled" : "flame"]} fill="currentColor" /></svg><b>{streak.count}</b></span>}
           </div>
-          {process.env.NODE_ENV === "development" && <DebugEventMenu activeTab={active} onNavigate={navigateDebugTarget} />}
+          {canAccessDebugMenu(process.env.NODE_ENV === "development", user) && <DebugEventMenu activeTab={active} onNavigate={navigateDebugTarget} />}
         </header>}
         {!dataReady ? (
           accountLoadingBody
