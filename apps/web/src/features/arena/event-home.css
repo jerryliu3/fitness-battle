@@ -206,3 +206,26 @@
   color: var(--app-text-on-action);
 }
 .compete-format-action[data-entered="true"] { background: var(--card); color: var(--ink); }
+
+.sporting-world-section{gap:12px}
+.sporting-world-all-events{border:0;background:transparent;padding:4px 0;cursor:pointer;color:var(--muted)}
+.sporting-world-stage{position:relative;height:288px;border-radius:20px;overflow:hidden;background:var(--paper)}
+.sporting-world-canvas,.sporting-world-loading{position:absolute;inset:0;width:100%;height:100%}
+.sporting-world-canvas .mapboxgl-ctrl-bottom-right,.sporting-world-canvas .mapboxgl-ctrl-bottom-left{top:8px;bottom:auto;right:8px;left:auto;margin:0}
+.sporting-world-canvas .mapboxgl-ctrl-logo{display:none!important}
+.sporting-world-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:100%;padding:16px;border-radius:20px;border:1px solid var(--line);background:var(--card)}
+.sporting-world-orb{width:120px;height:120px;border-radius:50%;border:1.5px solid var(--app-podium-gold);background:var(--soft);display:grid;place-content:center;text-align:center;gap:2px;padding:10px}
+.sporting-world-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.sporting-world-chip{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}
+.sporting-world-chip[data-selected="true"]{border-color:var(--app-podium-gold);background:var(--action-soft)}
+.sporting-world-band{position:absolute;left:8px;bottom:8px;z-index:2;pointer-events:none;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--paper) 82%,transparent)}
+.sporting-world-zoom{position:absolute;right:6px;bottom:8px;z-index:2;display:grid;gap:8px}
+.sporting-world-zoom-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.sporting-world-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--card)}
+.sporting-world-card-copy{display:grid;gap:2px;min-width:0}
+.sporting-world-cta{flex:none;min-height:40px;padding:0 18px;border:0;border-radius:999px;background:var(--app-action-primary);color:var(--app-text-on-action);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.sporting-world-cta .ui-text{color:var(--app-text-on-action)}
+.sporting-world-marker{border:0;background:transparent;padding:0;cursor:pointer;display:grid;justify-items:center;gap:4px}
+.sporting-world-marker-pill{padding:4px 10px;border-radius:999px;background:#1b222a;border:1px solid rgba(255,255,255,0.18);color:#fff;font:var(--type-caption);white-space:nowrap}
+.sporting-world-marker-dot{display:block;width:10px;height:10px;border-radius:50%;background:var(--brand-silver, #868f9a);border:1.5px solid #142b3b}
+.sporting-world-marker[data-selected="true"] .sporting-world-marker-dot{width:12px;height:12px;background:var(--app-podium-gold);box-shadow:0 0 0 6px rgba(255,184,0,0.28)}

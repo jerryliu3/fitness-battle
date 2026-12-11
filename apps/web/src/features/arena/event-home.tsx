@@ -91,7 +91,7 @@ function RegisteredEventCard({ state, sport, active, onEnter }: { state: Compete
 }
 
 export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(event: CompeteEvent): void; state: CompeteState; now: Date; teamSports: ReadonlySet<CompeteEvent> }) {
-  return <section className="compete-home-section" aria-label="Event registration">
+  return <section id="compete-event-registration" className="compete-home-section" aria-label="Event registration">
     <AppHeading>Event registration</AppHeading>
     {COMPETE_CATEGORIES.map(category => <div key={category.id} className="compete-category">
       <div className="compete-section-heading"><div><CompeteIcon name={category.id} size={22} /><AppHeading role="label" level={3}>{category.title}</AppHeading></div></div>

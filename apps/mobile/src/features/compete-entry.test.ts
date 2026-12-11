@@ -27,6 +27,7 @@ vi.mock("./points-timeline", () => ({ PointsTimeline: "PointsTimeline" }));
 vi.mock("./competition-field", () => ({ CompetitionField: () => null }));
 vi.mock("./deferred-course-map", () => ({ forgetCourseCameras() {} }));
 vi.mock("./event-home", () => ({ EventHome: "EventHome", CoursePreview: "CoursePreview" }));
+vi.mock("./sporting-world", () => ({ SportingWorld: "SportingWorld" }));
 vi.mock("./event-registration", () => ({ EventRegistration: "EventRegistration" }));
 vi.mock("./compete-home-sections", () => ({ CompeteIcon: "CompeteIcon", CrewEvents: "CrewEvents", ExploreEvents: "ExploreEvents", CompeteResults: "CompeteResults" }));
 vi.mock("./round-takeover", () => ({ RoundTakeover: () => null }));
