@@ -38,7 +38,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     const initialPitch = initialFlat ? 0 : COURSE_CHASE_PITCH;
     let instance: mapboxgl.Map;
     try { instance = new mapboxgl.Map({ container: container.current, accessToken: webEnv.mapboxAccessToken,
-      preserveDrawingBuffer: Boolean(onSnapshot), interactive: !replay && !onSnapshot, style: "mapbox://styles/mapbox/standard", center: latest.current.scene.selected?.coordinate ?? course.coordinates[0], zoom: courseInitialZoom((latest.current.scene.selected?.coordinate ?? course.coordinates[0])[1], container.current.clientHeight, initialPitch), pitch: initialPitch, minZoom: 0, maxZoom: COURSE_MAX_ZOOM,
+      preserveDrawingBuffer: Boolean(onSnapshot), interactive: !replay && !onSnapshot, style: "mapbox://styles/mapbox/standard", center: latest.current.scene.selected?.coordinate ?? course.coordinates[0], zoom: courseInitialZoom((latest.current.scene.selected?.coordinate ?? course.coordinates[0])[1], container.current.clientHeight, initialPitch) - (onSnapshot ? 0.8 : 0), pitch: initialPitch, minZoom: 0, maxZoom: COURSE_MAX_ZOOM,
       ...mapboxAttributionOptions, antialias: true }); }
     catch { setError("This browser could not start the 3D map."); return; }
     setReady(false);
@@ -73,7 +73,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       const height = container.current?.clientHeight ?? 0;
       if (!sized && height > 0) {
         sized = true;
-        instance.jumpTo({ zoom: courseInitialZoom(instance.getCenter().lat, height, instance.getPitch()) });
+        instance.jumpTo({ zoom: courseInitialZoom(instance.getCenter().lat, height, instance.getPitch()) - (onSnapshot ? 0.8 : 0) });
       }
     }); observer.observe(container.current);
     return () => { observer.disconnect(); preference.removeEventListener("change", preferenceChanged); camera.current?.interrupt(false); instance.remove(); map.current = null; camera.current = null; };

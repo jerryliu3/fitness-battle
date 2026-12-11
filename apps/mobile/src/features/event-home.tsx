@@ -11,13 +11,14 @@ import { useCompetitionCourse } from "./use-competition-course";
 import { GeographicCourse } from "./geographic-course";
 import { useCompeteStore } from "../lib/compete-store";
 import { type GestureResponderEvent, Image, Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { competeEventCarouselPageIndex, formatActivityAge, competitionCourseWindow, coursePreviewLanes, initialsFromName, isGeographicCourseMapUnit, type ArenaSceneLane, buildArenaModel, competitionQueue, competitionTrack, competeNow, isGeographicCompete, isMetricCompete, ordinalPlace, SPORTS, type CompeteState, type SportId } from "@fitness-battle/shared";
+import { buildArenaModel, competeEventCarouselPageIndex, formatActivityAge, competitionCourseWindow, coursePreviewLanes, initialsFromName, isGeographicCourseMapUnit, type ArenaSceneLane, competitionQueue, competitionTrack, competeNow, isGeographicCompete, isMetricCompete, SPORTS, type CompeteState, type SportId } from "@fitness-battle/shared";
 import { AppText, textStyle } from "../ui/section";
-import { useThemeColors } from "../theme";
+import { useAppTheme, useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
 import { useEventActivity } from "./use-event-activity";
 import { CompeteIcon, CompeteSportBadge, EventArt } from "./compete-home-sections";
 import { CompeteTimeSeriesChart } from "../ui/compete-time-series-chart";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 const TAP_SLOP = 10;
 const PREVIEW_SETTLE_TIMEOUT_MS = 6000;
@@ -63,16 +64,13 @@ function EventCarousel({ count, cardWidth, onPageChange, children }: { count: nu
 
 function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { state: CompeteState; sport: SportId; active: boolean; cardWidth: number; onEnter(): void }) {
   const c = useThemeColors();
+  const scrimId = useId();
 
   const now = competeNow(state);
   const queue = competitionQueue(state, sport, now);
+  const sportName = SPORTS.find(item => item.id === sport)?.name ?? sport;
 
   const queued = queue?.queued || queue?.awaitingField;
-  const model = buildArenaModel(state, undefined, competitionTrack(sport), sport);
-  const lanes = model?.lanes.filter(lane => !lane.ghost) ?? [];
-  const me = lanes.find(lane => lane.you);
-  const total = me?.values[2] ?? 0;
-  const place = 1 + lanes.filter(lane => lane.values[2] > total).length;
 
   const { rows, loading, error } = useEventActivity(state, sport, active && !queued);
   const update = formatActivityAge(rows[0]?.at, competeNow(state));
@@ -81,36 +79,86 @@ function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { sta
   if (liveUpdateText) cachedUpdate.current = liveUpdateText;
   const updateText = liveUpdateText ?? cachedUpdate.current;
   const showLiveIndicator = !queued && Boolean(cachedUpdate.current);
-  return <View style={{ width: cardWidth, padding: 12, gap: 12, borderRadius: 20, backgroundColor: c.card, borderWidth: 1, borderColor: c.line }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-      <CompeteSportBadge name={sport} />
-      <View style={{ flex: 1 }}>
-        <AppText role="label">{SPORTS.find(item => item.id === sport)?.name}</AppText>
-        {updateText ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            {showLiveIndicator ? <LiveIndicator /> : null}
-            <AppText role="support" secondary style={{ flexShrink: 1 }}>{queue?.queued ? <WaveCountdown start={queue.start} now={now} inline /> : updateText}</AppText>
-          </View>
-        ) : null}
-      </View>
-      {!queued && (
-        <View style={{
-          paddingHorizontal: 8,
-          paddingVertical: 3,
-          borderRadius: 99,
-          backgroundColor: c.soft,
-          borderWidth: 1,
-          borderColor: c.line,
-        }}>
-          <AppText role="caption" >{`${ordinalPlace(place)} place`}</AppText>
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Enter ${sportName} field`}
+      onPress={onEnter}
+      style={({ pressed }) => ({
+        width: cardWidth,
+        borderRadius: 20,
+        backgroundColor: c.card,
+        borderWidth: 1,
+        borderColor: c.line,
+        overflow: "hidden",
+        opacity: pressed ? 0.92 : 1,
+      })}
+    >
+      <CoursePreview state={state} sport={sport} queued={Boolean(queued)} immersiveCover />
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          paddingTop: 42,
+          paddingHorizontal: 14,
+          paddingBottom: 14,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+        }}
+      >
+        <Svg
+          accessible={false}
+          width="100%"
+          height="100%"
+          preserveAspectRatio="none"
+          style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
+        >
+          <Defs>
+            <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
+              <Stop offset="0%" stopColor="#0e1217" stopOpacity={0} />
+              <Stop offset="48%" stopColor="#0e1217" stopOpacity={0.74} />
+              <Stop offset="100%" stopColor="#0e1217" stopOpacity={0.92} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
+        </Svg>
+        <CompeteSportBadge name={sport} size={22} />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <AppText role="label" style={{ color: c.white }} numberOfLines={1}>
+            {sportName}
+          </AppText>
+          {updateText ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {showLiveIndicator ? <LiveIndicator /> : null}
+              <AppText role="support" style={{ color: "rgba(255, 255, 255, 0.78)", flexShrink: 1 }} numberOfLines={1}>
+                {queue?.queued ? <WaveCountdown start={queue.start} now={now} inline /> : updateText}
+              </AppText>
+            </View>
+          ) : null}
         </View>
-      )}
-    </View>
-    <Pressable accessibilityRole="button" accessibilityLabel="Open race fullscreen" onPress={onEnter}><CoursePreview state={state} sport={sport} queued={Boolean(queued)} /></Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Enter ${SPORTS.find(item => item.id === sport)?.name} field`} onPress={onEnter} hitSlop={{ top: 6, bottom: 6 }} style={({ pressed }) => ({ minHeight: 32, marginTop: -8, marginBottom: -8, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, opacity: pressed ? 0.6 : 1 })}>
-      <AppText role="label">See race</AppText><AppIcon name="chevron" size={20} />
+        <View
+          accessible={false}
+          style={{
+            width: 34,
+            height: 34,
+            borderRadius: 17,
+            backgroundColor: "rgba(255, 255, 255, 0.16)",
+            borderWidth: 1,
+            borderColor: "rgba(255, 255, 255, 0.24)",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <AppIcon name="chevron" size={18} color={c.white} />
+        </View>
+      </View>
     </Pressable>
-  </View>;
+  );
 }
 
 function coursePreviewParams(
@@ -154,9 +202,10 @@ function coursePreviewParams(
   return { previewLanes, unit, cacheKey };
 }
 
-export function CoursePreview({ state, sport, queued }: { state: CompeteState; sport: SportId; queued: boolean }) {
+export function CoursePreview({ state, sport, queued, immersiveCover = false }: { state: CompeteState; sport: SportId; queued: boolean; immersiveCover?: boolean }) {
   const { blocks } = useAthleteBlocks();
   const c = useThemeColors();
+  const { mode } = useAppTheme();
   const period = competitionCourseWindow(state, competeNow(state), sport);
   const { debugActive, accountKey } = useCompeteStore();
   const { course, error: courseError } = useCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
@@ -167,11 +216,12 @@ export function CoursePreview({ state, sport, queued }: { state: CompeteState; s
         style={{
           width: "100%",
           aspectRatio: 1,
-          borderRadius: 12,
+          borderRadius: immersiveCover ? 0 : 12,
           overflow: "hidden",
           backgroundColor: c.paper,
-          borderWidth: 1,
+          borderWidth: immersiveCover ? 0 : 1,
           borderColor: c.line,
+          paddingBottom: immersiveCover ? 68 : 0,
           justifyContent: "space-between",
         }}
       >
@@ -182,13 +232,14 @@ export function CoursePreview({ state, sport, queued }: { state: CompeteState; s
 
   const blockedIds = blocks.map(block => block.id);
   const { previewLanes, unit, cacheKey } = coursePreviewParams(state, sport, queued, blockedIds, accountKey, course);
-  return <View style={{ position: "relative", borderRadius: 12, overflow: "hidden" }}><SnapshotPreview key={`${accountKey}:${sport}:${state.units}`} cacheKey={cacheKey} course={course} courseError={courseError} lanes={previewLanes} unit={unit} />
-    {course ? <View style={{ position: "absolute", top: 4, right: 6, maxWidth: "95%", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, backgroundColor: c.card, borderRadius: 4, paddingHorizontal: 4 }}>
+  const snapKey = `${cacheKey}:${mode}`;
+  return <View style={{ position: "relative", borderRadius: immersiveCover ? 0 : 12, overflow: "hidden" }}><SnapshotPreview key={`${accountKey}:${sport}:${state.units}:${mode}`} cacheKey={snapKey} course={course} courseError={courseError} lanes={previewLanes} unit={unit} immersiveCover={immersiveCover} />
+    {course ? <View style={{ position: "absolute", top: immersiveCover ? 8 : 4, right: immersiveCover ? 8 : 6, maxWidth: "95%", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, backgroundColor: c.card, borderRadius: 4, paddingHorizontal: 4 }}>
       {[{ label: "© Mapbox", url: "https://www.mapbox.com/about/maps" }, { label: "© OpenStreetMap", url: "https://www.openstreetmap.org/copyright" }, { label: "ⓘ", url: "https://apps.mapbox.com/feedback/" }].map(link => <Pressable key={link.label} accessibilityRole="link" accessibilityLabel={link.label === "ⓘ" ? "Improve this map" : link.label} hitSlop={8} onPress={event => { event.stopPropagation(); void Linking.openURL(link.url); }}><Text style={{ ...textStyle("nav"), color: c.muted }}>{link.label}</Text></Pressable>)}
     </View> : null}
   </View>;
 }
-function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, onSettled }: { cacheKey: string; course: ReturnType<typeof useCompetitionCourse>["course"]; courseError?: string; lanes: ArenaSceneLane[]; unit: string; onSettled?: (ready: boolean) => void }) {
+function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, immersiveCover = false, onSettled }: { cacheKey: string; course: ReturnType<typeof useCompetitionCourse>["course"]; courseError?: string; lanes: ArenaSceneLane[]; unit: string; immersiveCover?: boolean; onSettled?: (ready: boolean) => void }) {
   const c = useThemeColors();
   const { offlineMode } = useAuth();
   const [shown, setShown] = useState<{ key: string; uri: string } | null>(() => {
@@ -220,7 +271,7 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, onSe
     setShown({ key: cacheKey, uri: value });
   };
   // The live map only renders hidden beneath the frozen image while a new snapshot is captured.
-  return <View pointerEvents="none" style={{ width: "100%", aspectRatio: 1, borderRadius: 12, overflow: "hidden", backgroundColor: c.paper }}>
+  return <View pointerEvents="none" style={{ width: "100%", aspectRatio: 1, borderRadius: immersiveCover ? 0 : 12, overflow: "hidden", backgroundColor: c.paper }}>
     {capturing && course ? <GeographicCourse key={cacheKey} course={course} lanes={lanes} unit={unit} selectedId={lanes.find(lane => lane.you)?.id ?? ""} focusRequest={0} onSelect={() => {}} onSnapshot={capture} optionsTop={0} /> : null}
     <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", backgroundColor: c.paper }}>
       {uri ? <Image source={{ uri }} resizeMode="cover" accessibilityLabel="3D snapshot of your current race position" style={{ width: "100%", height: "100%" }} /> : capturing ? null : <AppText role="caption" secondary>{unit === "hrs" || unit === "steps" ? "Chart preview" : canMapCapture ? "Loading course…" : "Preview unavailable"}</AppText>}
@@ -236,14 +287,16 @@ function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds
   blockedIds: readonly string[];
   onStatus: (sport: SportId, ready: boolean) => void;
 }) {
+  const { mode } = useAppTheme();
   const now = competeNow(state);
   const queue = competitionQueue(state, sport, now);
   const queued = Boolean(queue?.queued || queue?.awaitingField);
   const period = competitionCourseWindow(state, now, sport);
   const { course, error } = useCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
   const { previewLanes, unit, cacheKey } = coursePreviewParams(state, sport, queued, blockedIds, accountKey, course);
+  const snapKey = `${cacheKey}:${mode}`;
   const instanceId = useId();
-  const alreadyCached = Boolean(snapshotCache.get(cacheKey));
+  const alreadyCached = Boolean(snapshotCache.get(snapKey));
   const handleSettled = (ready: boolean) => onStatus(sport, ready);
   useEffect(() => {
     if (alreadyCached) onStatus(sport, true);
@@ -254,8 +307,8 @@ function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds
   }
   return (
     <SnapshotPreview
-      key={`${accountKey}:${sport}:${state.units}`}
-      cacheKey={cacheKey}
+      key={`${accountKey}:${sport}:${state.units}:${mode}`}
+      cacheKey={snapKey}
       course={course}
       courseError={error}
       lanes={previewLanes}

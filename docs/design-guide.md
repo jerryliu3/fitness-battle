@@ -1254,6 +1254,24 @@ observed segments, dashed `BRAND_SILVER` reference curve, light-mode under-strok
 halo, endpoint dot) -> quiet 2x2 horizontal `Sleep / Steps / Resting HR / HRV`
 cards (`48x48` side gauge, tap to expand 7-day corridor) -> stacked `HomeDeck`
 (`minHeight: 152`, `5px/10px` depth layers, pagination dots when multiple
-cards exist) -> optional `"Your events"` neutral secondary row
+cards exist) -> `"Your events"` neutral secondary row
 (`homeSecondaryEvent`, omitted when empty/already surfaced, no rank or deficit)
 -> `"Latest activity"` (`46px` thumbnails radius `10`, duration + chevron).
+
+### Compete gallery & registration craft — PR 2
+
+Compete (`Your events`) uses the **Immersive cover** card layout across Mobile
+and Web: full-bleed `CoursePreview` (`-0.8` snapshot zoom offset for wider route
+framing, Mapbox attribution tucked top-right, metric charts padded above the
+bottom rail) with a bottom dark gradient scrim carrying the `MedalGold` sport
+badge, sport title, live status/countdown subtitle, and circular chevron
+action. Special event crew banners render on an obsidian-gold credential
+surface (`#1b222a` -> `#2e2511`) with high-contrast white type in both
+appearances.
+
+Standard registration adopts the **Athletic credential** treatment: deep
+forest-slate header (`#182d29`) with curved gold/silver track artwork,
+`MedalGold` sport icon badge, gold `"You"` ring + translucent `"?"` field
+bubbles, rule flip cards with `3px` left event-color accent stripes and
+tinted icon wells, an `"Individual"` / `"Crew"` pill under the ticket title,
+and paper-matched perforation notches straddling the ticket stub divider.

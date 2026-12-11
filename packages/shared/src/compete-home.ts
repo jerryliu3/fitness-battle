@@ -47,6 +47,18 @@ export const COMPETE_ART = {
 
 export const COMPETE_ART_COLORS = { running: "#9ab596", cycling: "#9ab596", walking: "#9ab596", strength: "#9dbed0", sleep: "#afa1c4" } as const;
 
+export const CREDENTIAL_ART = {
+  viewBox: "0 0 360 220",
+  gradientStart: "#1c322d",
+  gradientEnd: "#142327",
+  contours: [
+    { d: "M120 220C196 196 244 108 360 88", strokeOpacity: 0.16, strokeWidth: 1.5, gold: false, roundCap: false },
+    { d: "M168 220C228 190 272 132 360 116", strokeOpacity: 0.78, strokeWidth: 2.2, gold: true, roundCap: false },
+    { d: "M214 220C258 188 296 156 360 146", strokeOpacity: 0.22, strokeWidth: 1.25, gold: false, roundCap: false },
+    { d: "M262 178l6 12M276 172l6 12M290 166l6 12", strokeOpacity: 0.26, strokeWidth: 1.25, gold: false, roundCap: true },
+  ],
+} as const;
+
 export function competeHomeRank(state: CompeteState) {
   const rating = state.ratings.find(r => r.sport === state.primary);
   const score = competitionTrack(state.primary) === "verified" ? rating?.verifiedElo : rating?.openElo;
