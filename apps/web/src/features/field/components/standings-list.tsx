@@ -1,7 +1,13 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { arenaValueDecimals, effortRankBadge, rankSymbolForScore, standingsBar } from "@fitness-battle/shared";
+import {
+  PARTICIPANT_SELECTED_GOLD,
+  PARTICIPANT_UNSELECTED_SILVER,
+  formatImmersiveScore,
+  rankSymbolForScore,
+  standingsBar,
+} from "@fitness-battle/shared";
 import { PolishedRacer } from "@/features/brand/polished-racer";
 import { RankAvatar } from "@/ui/rank-symbol";
 
@@ -18,6 +24,7 @@ export function StandingsList<T extends StandingsRowItem>({
   ranked,
   unit,
   scores = {},
+  selectedId,
   onSelectAthlete,
   onOpenProfile,
   footer,
@@ -25,6 +32,7 @@ export function StandingsList<T extends StandingsRowItem>({
   ranked: readonly T[];
   unit: string;
   scores?: Readonly<Record<string, number | undefined>>;
+  selectedId?: string | null;
   onSelectAthlete?: (lane: T) => void;
   onOpenProfile?: (lane: T, rank: number) => void;
   footer?: ReactNode;
@@ -38,13 +46,14 @@ export function StandingsList<T extends StandingsRowItem>({
         const rank = placeOf(lane.value);
         const bar = standingsBar(lane.value, leaderValue, rank);
         const elo = scores[lane.id];
+        const isSelected = Boolean(selectedId && lane.id === selectedId);
         return (
           <div
             key={lane.id}
             role="listitem"
             className={
-              lane.you
-                ? "focus-standing-bar-row is-you"
+              isSelected
+                ? "focus-standing-bar-row is-selected"
                 : "focus-standing-bar-row"
             }
             onClick={onSelectAthlete ? () => onSelectAthlete(lane) : undefined}
@@ -88,12 +97,12 @@ export function StandingsList<T extends StandingsRowItem>({
                 rank={rankSymbolForScore(elo)}
                 src={lane.avatarUrl}
                 name={lane.name}
-                size={52}
+                size={36}
                 fallback={
                   <svg
                     className="focus-standing-avatar"
-                    width="26"
-                    height="36"
+                    width="24"
+                    height="32"
                     viewBox="-40 -50 80 100"
                     aria-hidden="true"
                   >
@@ -101,7 +110,7 @@ export function StandingsList<T extends StandingsRowItem>({
                       x={0}
                       y={0}
                       you={Boolean(lane.you)}
-                      gold={rank === 1}
+                      gold={isSelected}
                       showWake={false}
                     />
                   </svg>
@@ -110,27 +119,26 @@ export function StandingsList<T extends StandingsRowItem>({
             </button>
             <div className="focus-standing-bar-content">
               <div className="focus-standing-bar-top">
-                <strong className="focus-standing-name">
-                  {lane.name}
-                  {elo != null ? ` ${effortRankBadge(elo).symbol}` : ""}
-                </strong>
+                <div className="focus-standing-identity">
+                  <div className="focus-standing-name-row">
+                    <strong className="focus-standing-name">
+                      {lane.name}
+                    </strong>
+                    {lane.you ? <span className="focus-standing-you-tag">You</span> : null}
+                  </div>
+                  <small className="focus-standing-elo">{elo ?? "—"} Effort Score</small>
+                </div>
                 <div className="focus-standing-metrics">
-                  <strong>
-                    {lane.value.toFixed(arenaValueDecimals(unit))} {unit}
-                  </strong>
-                  <small>{elo ?? "—"} effort score</small>
+                  <strong>{formatImmersiveScore(lane.value, unit)}</strong>
                 </div>
               </div>
               <div className="focus-standing-bar-track" aria-hidden="true">
                 <div
-                  className={
-                    rank === 1
-                      ? "focus-standing-bar-fill is-leader"
-                      : lane.you
-                        ? "focus-standing-bar-fill is-you"
-                        : "focus-standing-bar-fill"
-                  }
-                  style={{ width: `${bar.percent}%`, background: bar.color }}
+                  className={isSelected ? "focus-standing-bar-fill is-selected" : "focus-standing-bar-fill"}
+                  style={{
+                    width: `${bar.percent}%`,
+                    background: isSelected ? PARTICIPANT_SELECTED_GOLD : PARTICIPANT_UNSELECTED_SILVER,
+                  }}
                 />
               </div>
             </div>

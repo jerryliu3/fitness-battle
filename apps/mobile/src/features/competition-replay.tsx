@@ -1,5 +1,5 @@
 import { StatusBar } from "expo-status-bar";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { WEEK_RECAP_COLORS, type CompeteState, type CompetitionReplaySelection } from "@fitness-battle/shared";
@@ -116,6 +116,11 @@ function RoundReplayBody({
   const insets = useSafeAreaInsets();
   const [courseOptions, setCourseOptions] = useState<ReactNode>(null);
   const [athleteFocus, setAthleteFocus] = useState<{ id: string; request: number } | null>(null);
+  const [selectedAthleteId, setSelectedAthleteId] = useState<string | null>(null);
+  const standingsExternalFocus = useMemo(
+    () => (selectedAthleteId ? { id: selectedAthleteId, request: 0 } : athleteFocus),
+    [selectedAthleteId, athleteFocus],
+  );
   const periodOverride = {
     startsAt: new Date(selection.periodStart),
     endsAt: new Date(selection.periodEnd),
@@ -132,6 +137,7 @@ function RoundReplayBody({
           persistent
           backgroundMode
           externalAthleteFocus={athleteFocus}
+          onSelectChange={setSelectedAthleteId}
           onOptionsChange={setCourseOptions}
           presentationActive
           onExit={onClose}
@@ -155,7 +161,9 @@ function RoundReplayBody({
                 periodOverride={periodOverride}
                 focusedOverride
                 standingsOnly
+                externalAthleteFocus={standingsExternalFocus}
                 onFocusAthlete={(id) => {
+                  setSelectedAthleteId(id);
                   setAthleteFocus((previous) => ({ id, request: (previous?.request ?? 0) + 1 }));
                 }}
               />

@@ -9,7 +9,34 @@ import { AthletePennant } from "./athlete-pennant";
 import { useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { View, Text, Pressable, useWindowDimensions } from "react-native";
 import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, CircleLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, courseAthleteSubdetailLive, createCourseCamera, raceCourseRacerPosition, raceCourseStartCoordinate, raceEffortMetres, raceCourseScene, courseInitialZoom, coursePortraitRadius, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import {
+  COURSE_CHASE_PITCH,
+  COURSE_MARKER_GROUND_CLEARANCE,
+  COURSE_MARKER_SELECTED_SCALE,
+  COURSE_MAX_ZOOM,
+  courseMarkerCenterOffsetY,
+  courseReplayPose,
+  courseTravelFraction,
+  type CourseReplayFrame,
+  courseAthleteDetail,
+  courseAthleteSubdetail,
+  courseAthleteSubdetailLive,
+  createCourseCamera,
+  raceCourseRacerPosition,
+  raceCourseStartCoordinate,
+  raceEffortMetres,
+  raceCourseScene,
+  courseInitialZoom,
+  coursePortraitRadius,
+  RACE_OVERLAY_WIDTH_PIXELS,
+  RACE_SEPARATE_WIDTH_PIXELS,
+  RACE_SELECTED_RADIUS_PIXELS,
+  RACE_ATHLETE_RADIUS_PIXELS,
+  type CourseDistanceTarget,
+  type RaceCourse,
+  type ArenaSceneLane,
+  type CourseCameraPose,
+} from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { CourseOptions } from "./course-options";
 import { FieldFollowChip } from "./field-follow-chip";
@@ -394,7 +421,9 @@ const { colors: appearanceColors, mode } = useAppTheme();
         </MarkerView>;
       })}
       {!queuedStart ? scene.callouts.filter(lane => !hiddenIds.includes(lane.id)
-        && (!overlaysHidden || (replay && (lane.id === selectedId || lane.id === replay.nearestId)))).map(lane => {
+        && (!overlaysHidden || (replay && (lane.id === selectedId || lane.id === replay.nearestId))))
+        .sort((a, b) => (a.id === selectedId ? 1 : b.id === selectedId ? -1 : 0))
+        .map(lane => {
         const detail = courseAthleteDetail(lanes, lane, unit);
         const isDismissed = dismissed.includes(lane.id);
         if (!sharedLane && !lane.mystery) {
@@ -409,25 +438,27 @@ const { colors: appearanceColors, mode } = useAppTheme();
             </View>
           </MarkerView>;
         }
-        const rank = lane.rank ?? (1 + lanes.filter(peer => !peer.ghost && peer.value > lane.value).length);
         const now = new Date();
         const subdetail = courseAthleteSubdetail(lanes, lane, unit, now);
         const subdetailLive = courseAthleteSubdetailLive(lane, now);
-        const selected = lane.id === selectedId && !isDismissed;
+        const selected = lane.id === selectedId;
         const expanded = selected || (lane.id === replay?.nearestId && !isDismissed);
-        const nodeRadius = coursePortraitRadius(cameraZoom, Boolean(lane.you || expanded));
-        const pad = Math.max(32, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, expanded) / 2));
-        const boxWidth = 170 + pad * 2, boxHeight = lane.callout.height + pad * 2;
-        const nodeX = lane.callout.originX + pad, nodeY = lane.callout.originY + pad;
-        const cardX = nodeX + (lane.callout.left ? -140 : 12), cardY = lane.callout.cardTop + pad;
+        const nodeRadius = coursePortraitRadius(cameraZoom, selected);
+        const pad = Math.max(28, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, selected) / 2) + 4);
+        const displayScale = lane.mystery ? 0.8 : selected ? COURSE_MARKER_SELECTED_SCALE : 1;
+        const topHeadroom = Math.max(pad, Math.ceil(COURSE_MARKER_GROUND_CLEARANCE + nodeRadius * displayScale * 2 + 12));
+        const bottomFootprint = 14;
+        const boxWidth = pad * 2;
+        const boxHeight = topHeadroom + bottomFootprint;
+        const nodeX = pad;
+        const nodeY = topHeadroom;
+        const avatarCenterY = nodeY + courseMarkerCenterOffsetY(nodeRadius, displayScale);
         return <MarkerView key={lane.id} coordinate={lane.coordinate} anchor={{ x: nodeX / boxWidth, y: nodeY / boxHeight }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
           <View collapsable={false} pointerEvents="box-none" style={{ width: boxWidth, height: boxHeight }}>
             <Svg width={boxWidth} height={boxHeight} pointerEvents="none"><G transform={`translate(${nodeX} ${nodeY})`}>
-              <AthleteNode spherical={!flat} nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} subdetail={subdetail} subdetailLive={subdetailLive} expanded={expanded} selected={selected} gold={rank === 1} prefix={`${prefix}-${lane.id}`} />
+              <AthleteNode spherical={!flat} anchorMode="shadow" hideCard nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} subdetail={subdetail} subdetailLive={subdetailLive} expanded={expanded} selected={selected} gold={selected} prefix={`${prefix}-${lane.id}`} />
             </G></Svg>
-            {expanded ? <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} onTouchStart={event => event.stopPropagation()} onPress={() => onSelect(lane.id)} style={{ position: "absolute", left: cardX, top: cardY, width: 128, height: subdetail ? 44 : 30 }} /> : null}
-            <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={event => event.stopPropagation()} onPress={() => { setDismissed(ids => ids.filter(id => id !== lane.id)); onSelect(lane.id); }} style={{ position: "absolute", left: nodeX - pad, top: nodeY - pad, width: pad * 2, height: pad * 2, borderRadius: pad }} />
-            {!onSnapshot && !replay && selected ? <Pressable accessibilityRole="button" accessibilityLabel={`Close ${lane.name} card`} onTouchStart={event => event.stopPropagation()} onPress={() => setDismissed(ids => ids.includes(lane.id) ? ids : [...ids, lane.id])} hitSlop={10} style={{ position: "absolute", left: cardX + 128 - 22, top: cardY + 4, width: 18, height: 18, alignItems: "center", justifyContent: "center" }}><AppText role="caption" secondary>×</AppText></Pressable> : null}
+            <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={event => event.stopPropagation()} onPress={() => { setDismissed(ids => ids.filter(id => id !== lane.id)); onSelect(lane.id); }} style={{ position: "absolute", left: nodeX - pad, top: Math.max(0, avatarCenterY - pad), width: pad * 2, height: pad * 2, borderRadius: pad }} />
           </View>
         </MarkerView>;
       }) : null}

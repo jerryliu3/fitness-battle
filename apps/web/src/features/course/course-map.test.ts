@@ -106,7 +106,7 @@ it.each(["km", "mi"])("seeks %s overview targets after loading and allows repeat
   expect(mock.instances).toHaveLength(1);
 });
 
-it("restores dismissed cards on repeat selection and across preserved fullscreen sessions", async () => {
+it("renders shadow-only no-card markers on shared lanes and switches selection without recreating the map", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("window", { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -114,12 +114,13 @@ it("restores dismissed cards on repeat selection and across preserved fullscreen
   await act(async () => { renderer = create(createElement(CourseMap, props), { createNodeMock: element => element.type === "div" ? {} : null }); });
   await act(async () => mock.instances[0].emit("load"));
   const peer = () => renderer.root.findAllByType("CourseCallout" as never).find(node => node.props.lane.id === "peer");
-  await act(async () => peer()!.props.onDismiss());
-  expect(peer()!.props.selected).toBe(false);
-  await act(async () => renderer.update(createElement(CourseMap, { ...props, focusRequest: 2 })));
+  expect(peer()!.props.anchorMode).toBe("shadow");
+  expect(peer()!.props.hideCard).toBe(true);
   expect(peer()!.props.selected).toBe(true);
-  await act(async () => peer()!.props.onDismiss());
-  await act(async () => renderer.update(createElement(CourseMap, { ...props, focusRequest: 2, cardSessionKey: false })));
+  expect(peer()!.props.onDismiss).toBeUndefined();
+  await act(async () => renderer.update(createElement(CourseMap, { ...props, selectedId: "you", focusRequest: 2 })));
+  expect(peer()!.props.selected).toBe(false);
+  await act(async () => renderer.update(createElement(CourseMap, { ...props, selectedId: "peer", focusRequest: 3, cardSessionKey: false })));
   expect(peer()!.props.selected).toBe(true);
   expect(mock.instances).toHaveLength(1);
 });

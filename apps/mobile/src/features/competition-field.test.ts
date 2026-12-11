@@ -1,7 +1,6 @@
 vi.mock("react-native-reanimated", () => ({ default: { View: "AnimatedRow" }, LinearTransition: { duration: () => ({}) } }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 import { ReplayTimeline } from "./replay-timeline";
-import { FieldOverlayView, SlidingFieldPanel } from "../ui/field-overlay-motion";
 import { CompetitionTimelineProvider, CompetitionTimelineControls } from "./competition-timeline-context";
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: null, offlineMode: true }) }));
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "" } }));
@@ -84,11 +83,11 @@ beforeEach(async () => {
   await act(async () => field().props.onExpand());
 });
 afterEach(async () => { await act(async () => renderer.unmount()); vi.useRealTimers(); vi.unstubAllGlobals(); });
-it("restores exit and current leaders in the immersive field while standings use the sheet", async () => {
+it("omits redundant floating live standings panel in immersive field while standings use the sheet", async () => {
   const onDetails = vi.fn();
   await act(async () => renderer.update(createElement(CompetitionField, { sport: "running", track: "verified", persistent: true, backgroundMode: true, onDetails })));
   expect(renderer.root.findAllByType("IconButton" as never).filter(node => node.props.label === "Back to events")).toHaveLength(1);
-  expect(renderer.root.findAll(node => node.props.label === "live standings").length).toBeGreaterThan(0);
+  expect(renderer.root.findAll(node => node.props.label === "live standings")).toHaveLength(0);
   expect(renderer.root.findAll(node => node.props.label === "athlete panel")).toHaveLength(0);
   expect(renderer.root.findAllByType("Pressable" as never).some(node => node.props.accessibilityLabel === "Expand standings")).toBe(false);
   expect(field().props.fullscreen).toBe(true);
@@ -114,7 +113,6 @@ it("cancels a pending hold for small drags and app backgrounding", async () => {
   expect(field().props.overlaysHidden).toBe(false);
 });
 it("isolates timeline touches from scene holds", async () => {
-  expect(button("Collapse live standings")).toBeDefined();
   expect(button("Zoom in")).toBeUndefined();
   const replay = renderer.root.findAllByType("View" as never).find(node => node.props.onTouchStart && !node.props.onTouchEnd)!;
   const stopPropagation = vi.fn();
@@ -122,7 +120,7 @@ it("isolates timeline touches from scene holds", async () => {
   expect(stopPropagation).toHaveBeenCalledTimes(1);
 });
 
-it("keeps 4D inside the fullscreen host with the same panels, selection and timeline", async () => {
+it("keeps 4D inside the fullscreen host without redundant floating standings panel", async () => {
   const switchTo = async (mode: string) => act(async () => {
     const switcher = renderer.root.findAllByType("FieldViewSwitcher" as never)[0];
     switcher.props.onChange(mode.toLowerCase());
@@ -132,12 +130,11 @@ it("keeps 4D inside the fullscreen host with the same panels, selection and time
   const course = DEMO_RACE_COURSE;
   expect(map().props.course).toBe(course);
   expect(map().props.onCourseChange).toBeUndefined();
-  const selected = map().props.selectedId;
   expect(renderer.root.findAllByType("LaneTrack" as never)).toHaveLength(0);
   await act(async () => map().props.onSelect(map().props.lanes.find((lane: { you?: boolean }) => lane.you).id));
   expect(map().props.distanceTarget).toBeNull();
   expect(renderer.root.findAllByType("Modal" as never)).toHaveLength(1);
-  expect(button("Collapse live standings")).toBeDefined();
+  expect(renderer.root.findAll(node => node.props.label === "live standings")).toHaveLength(0);
   const peer = map().props.lanes.find((lane: { you: boolean }) => !lane.you);
   if (peer) {
     await act(async () => map().props.onSelect(peer.id));
@@ -164,10 +161,10 @@ it("keeps the inline race overview in 2D below the lanes", async () => {
   await act(async () => overview().props.onNavigate(5));
   expect(field().props.view.center).toBe(5);
 });
-it("focuses an athlete from current leaders without opening their profile", async () => {
-  const entry = renderer.root.findAllByType("Pressable" as never).find(node => String(node.props.accessibilityLabel).startsWith("Focus "))!;
-  expect(entry).toBeDefined();
-  await act(async () => entry.props.onPress());
+it("focuses an athlete when selected on the scene without opening their profile", async () => {
+  const lane = field().props.lanes[0];
+  expect(lane).toBeDefined();
+  await act(async () => field().props.onSelect(lane));
   const sheet = renderer.root.findByType("AthleteProfileSheet" as never);
   expect(sheet.props.athlete).toBeNull();
   expect(field().props.lanes.length).toBeGreaterThan(0);
@@ -262,13 +259,6 @@ it("shares historical positions between the retained map and standings and bound
   const historicalStandings = rows[0].props.accessibilityLabel;
   expect(historicalValues.some((value: number) => value > 0)).toBe(true);
   const rail = () => renderer.root.findByProps({ accessibilityLabel: "Course position" });
-  const panel = renderer.root.findByType(SlidingFieldPanel);
-  await act(async () => panel.props.onHeightChange(180));
-  await act(async () => button("Collapse live standings").props.onPress());
-  expect(button("Expand live standings")).toBeDefined();
-  expect(renderer.root.findAllByType(FieldOverlayView).find(node =>
-    node.findAllByProps({ accessibilityLabel: "Course position" }).length > 0,
-  )?.props.hidden).toBe(false);
   expect(rail().props.accessibilityValue.max).toBe(Math.max(...historicalValues));
 
   const selectedTime = scrubber().props.cursor;
@@ -279,8 +269,6 @@ it("shares historical positions between the retained map and standings and bound
   expect(map.props.lanes.map((lane: { value: number }) => lane.value)).toEqual(historicalValues);
   expect(rows[0].props.accessibilityLabel).toBe(historicalStandings);
 
-  await act(async () => button("Expand live standings").props.onPress());
-  expect(panel.props.collapsed).toBe(false);
   await act(async () => scrubber().props.onSeek(scrubber().props.count));
   expect(map.props.lanes.some((lane: { value: number }, index: number) => lane.value > historicalValues[index])).toBe(true);
 });

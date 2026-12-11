@@ -19,7 +19,7 @@ it("holds launch until prepared and keeps timeout failure stable against late ca
   try {
     const lateReady = renderer.root.findByType("CourseMap" as never).props.onReady;
     expect(useBootLoading).toHaveBeenLastCalledWith(true);
-    await act(async () => { vi.advanceTimersByTime(12000); });
+    await act(async () => { vi.advanceTimersByTime(15000); });
     expect(useBootLoading).toHaveBeenLastCalledWith(false);
     expect(renderer.root.findAllByType("CourseMap" as never)).toHaveLength(0);
     await act(async () => lateReady());

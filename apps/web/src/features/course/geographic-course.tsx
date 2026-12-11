@@ -24,13 +24,13 @@ export function GeographicCourse({ cardSessionKey, initialFlat, onFlatChange, on
   useBootLoading(!onSnapshot && Boolean(webEnv.mapboxAccessToken) && !settled && !expired && !error);
   useEffect(() => {
     if (!webEnv.mapboxAccessToken || error) return;
-    const timer = setTimeout(() => { preparation.current.expired = true; setExpired(true); }, 12000);
+    const timer = setTimeout(() => { preparation.current.expired = true; setExpired(true); }, 15000);
     return () => clearTimeout(timer);
   }, [attempt, error]);
   const prepared = () => { if (preparation.current.expired || preparation.current.attempt !== attempt) return; setSettled(true); onReady?.(); };
 
   if (!isGeographicCourseMapUnit(unit)) return null;
-  if (expired && !settled) return <div role="status">The field could not finish loading. <button type="button" onClick={() => { preparation.current = { expired: false, attempt: attempt + 1 }; setExpired(false); setAttempt(value => value + 1); onRetry?.(); }}>Retry field</button></div>;
+  if (expired && !settled) return <div className="fb-copy" role="status" style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, padding: 24, height: "100%" }}>The field could not finish loading. <button type="button" className="fb-btn-line" onClick={() => { preparation.current = { expired: false, attempt: attempt + 1 }; setExpired(false); setAttempt(value => value + 1); onRetry?.(); }}>Retry field</button></div>;
   return <div className="geographic-field-scene" style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, position: "relative" }}>
     {!webEnv.mapboxAccessToken ? <p className="fb-copy">Mapbox access is not configured.</p> : !course ?
       <div className="fb-copy" role="status" style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, padding: 24 }}>{error || "Loading this competition’s course…"}{error && onRetry ? <button type="button" className="fb-btn-line" onClick={onRetry}>Retry</button> : null}</div> :
