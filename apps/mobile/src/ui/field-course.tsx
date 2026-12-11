@@ -4,12 +4,12 @@ import { AppText } from "./section";
 
 import { createElement, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { PanResponder, Pressable, Text, View } from "react-native";
-import { Circle, ClipPath, Defs, Ellipse, G, Line, LinearGradient, Mask, Path, Pattern, Rect, Stop, Text as SvgText } from "react-native-svg";
+import { Circle, ClipPath, Defs, Ellipse, G, Line, LinearGradient, Mask, Path, Pattern, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { defaultFieldAppearance, fieldAppearanceKey, fieldGrounds, readFieldAppearance, fieldOverview, overviewTarget, type FieldAppearance, type FieldNode, type ArenaSceneLane, type ArenaViewWindow } from "@fitness-battle/shared";
 import { FocusSheet } from "./focus";
 
-const elements = { circle: Circle, clipPath: ClipPath, defs: Defs, ellipse: Ellipse, g: G, line: Line, linearGradient: LinearGradient, mask: Mask, path: Path, pattern: Pattern, rect: Rect, stop: Stop, text: SvgText };
+const elements = { circle: Circle, clipPath: ClipPath, defs: Defs, ellipse: Ellipse, g: G, line: Line, linearGradient: LinearGradient, mask: Mask, path: Path, pattern: Pattern, radialGradient: RadialGradient, rect: Rect, stop: Stop, text: SvgText };
 export function drawFieldNode(node: FieldNode, key: number): React.ReactNode {
   const Element = elements[node.tag] as ComponentType<Record<string, unknown>>;
   return createElement(Element, { ...node.attrs, key }, node.text ?? node.children?.map(drawFieldNode));

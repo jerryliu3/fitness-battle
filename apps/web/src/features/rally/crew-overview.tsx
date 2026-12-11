@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
-import { APP_ICON_PATHS, CREW_INVITE_WEEKLY_PLACEHOLDER, crewMemberRelayColor, crewOverview, crewReplayEvents, readCrewReplay, resolveCrewWeekMetric, weeklyPeriodBounds, type CrewActivityPage, type CrewOverviewInput } from "@fitness-battle/shared";
+import { APP_ICON_PATHS, CREW_INVITE_WEEKLY_PLACEHOLDER, crewOverview, crewReplayEvents, PARTICIPANT_SELECTED_GOLD, PARTICIPANT_UNSELECTED_SILVER, readCrewReplay, resolveCrewWeekMetric, weeklyPeriodBounds, type CrewActivityPage, type CrewOverviewInput } from "@fitness-battle/shared";
 import { AppHeading, AppParagraph, AppText } from "@/ui/section";
 import { UserAvatar } from "@/ui/user-avatar";
+import { ClubhouseCover } from "./clubhouse-cover";
 import { CrewRelay } from "./crew-relay";
 import { useCrewContractModal } from "./crew-passport";
 import { CrewBadgeCard } from "./crew-badge-card";
@@ -20,6 +21,7 @@ type Props = CrewOverviewInput & {
 };
 export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, invitePreview = false, ...input }: Props) {
   const { user, offlineMode } = useAuth();
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [replayEntries, setReplayEntries] = useState<CrewOverviewInput["entries"]>();
   const [replayError, setReplayError] = useState("");
   const contractUi = useCrewContractModal(crewId, input);
@@ -75,6 +77,14 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
     return () => cancelAnimationFrame(animation);
   }, [playing, reduced, events.length]);
   return <><div className="crew-overview">
+    {!invitePreview ? (
+      <div className="crew-hero-wrap">
+        <ClubhouseCover />
+        <AppText role="caption" secondary>
+          {input.members.length} {input.members.length === 1 ? "member" : "members"}
+        </AppText>
+      </div>
+    ) : null}
     <section
       className={invitePreview ? "crew-week-placeholder" : "crew-week-hero"}
       aria-label={invitePreview ? "Weekly field preview" : "Shared weekly progress"}
@@ -88,21 +98,37 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         </>
       ) : contract ? <>
         <div className="crew-week-hero-head">
-          <div className="crew-week-hero-title">
-            <AppText role="label">Weekly contract</AppText>
-            <button type="button" className="crew-week-edit-btn" aria-label="Change weekly contract" onClick={contractUi.openSummary}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d={APP_ICON_PATHS.edit} /></svg></button>
-          </div>
-          <AppText role="caption" secondary>{contract.contributors}/{contract.roster_size} active{view.complete ? " · Reached" : ""}</AppText>
+          <AppHeading level={2} role="heading">Weekly contract</AppHeading>
+          <button type="button" className="crew-week-edit-btn" aria-label="Change weekly contract" onClick={contractUi.openSummary}>
+            <AppText role="label" secondary>Edit</AppText>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d={APP_ICON_PATHS.chevron} /></svg>
+          </button>
         </div>
-        <AppHeading level={2} role="heading">{contract.title}</AppHeading>
+        <AppText role="caption" secondary>{contract.title} · {contract.contributors}/{contract.roster_size} active{view.complete ? " · Reached" : ""}</AppText>
         <div className="crew-week-value">
-          <AppText role="hero">{view.reading}</AppText><AppText role="body">{view.targetReading != null ? `/ ${view.targetReading} ` : ""}{view.unit}</AppText></div>
+          <div className="crew-week-value-primary">
+            <AppText role="hero">{view.reading}</AppText>
+            <AppText role="body" secondary>{view.targetReading != null ? `/ ${view.targetReading} ` : ""}{view.unit}</AppText>
+          </div>
+          {view.remainingText ? <AppText role="caption" secondary>{view.remainingText}</AppText> : null}
+        </div>
 
-        <CrewRelay {...overviewInput} entries={view.entries} model={view.relay.model} compact onSelectMember={onSelectMember} />
+        <CrewRelay
+          {...overviewInput}
+          entries={view.entries}
+          model={view.relay.model}
+          compact
+          collectiveGold
+          selectedMemberId={selectedMemberId}
+          onSelectMember={(id) => {
+            setSelectedMemberId(id);
+            onSelectMember(id);
+          }}
+        />
         <div className="crew-replay">
-          <button type="button" className="crew-play" disabled={!events.length} aria-label={playing ? "Pause replay" : "Replay this week"} aria-pressed={playing} onClick={() => { if (!playing && frame === 1) setFrame(0); setPlaying(!playing); }}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d={APP_ICON_PATHS[playing ? "pause" : "play"]} /></svg></button>
+          <button type="button" className="crew-play" disabled={!events.length} aria-label={playing ? "Pause replay" : "Replay this week"} aria-pressed={playing} onClick={() => { if (!playing && frame === 1) setFrame(0); setPlaying(!playing); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d={APP_ICON_PATHS[playing ? "pause" : "play"]} /></svg></button>
           <input aria-label="Weekly replay timeline" type="range" disabled={!events.length} min={0} max={1} step={0.001} value={frame} onChange={e => { setPlaying(false); setFrame(Number(e.target.value)); }} />
-          <AppText role="caption">{view.replayLabel}</AppText>
+          <AppText role="caption" secondary>{view.replayLabel}</AppText>
         </div>
         {replayError && <AppText role="caption" secondary>{replayError}</AppText>}
       </> : <div className="crew-week-hero-empty">
@@ -113,12 +139,34 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
       </div>}
     </section>
     <section className="crew-lineup">
-      <div className="crew-lineup-header"><AppHeading level={2} role="heading">Crew mates</AppHeading>{input.members.length > 4 && <button type="button" className="fb-btn-ghost" onClick={onViewMembers}>View all</button>}</div>
-      <div className="crew-lineup-grid">{full.lineup.map(m => <button type="button" key={m.user_id} onClick={() => onSelectMember(m.user_id)}>
-        <span style={{ borderColor: crewMemberRelayColor(m.user_id, input.members.map(member => member.user_id), view.relay.model) }}><UserAvatar src={m.avatar_url} name={m.display_name} size={42} /></span>
-        <AppText role="label">{m.display_name.split(" ")[0]}</AppText>
-        <AppText role="caption" secondary>{view.volume(view.relay.model.segments.find(s => s.id === m.user_id)?.value ?? 0)}</AppText>
-      </button>)}</div>
+      <div className="crew-lineup-header">
+        <AppHeading level={2} role="heading">Crew mates</AppHeading>
+        <button type="button" className="crew-week-edit-btn" onClick={onViewMembers}>
+          <AppText role="label" secondary>View all</AppText>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d={APP_ICON_PATHS.chevron} /></svg>
+        </button>
+      </div>
+      <div className="crew-lineup-grid">{full.lineup.map(m => {
+        const isSelected = selectedMemberId === m.user_id;
+        const isSelf = m.user_id === user?.id;
+        return (
+          <button
+            type="button"
+            key={m.user_id}
+            aria-pressed={isSelected}
+            onClick={() => {
+              setSelectedMemberId(m.user_id);
+              onSelectMember(m.user_id);
+            }}
+          >
+            <span style={{ borderColor: isSelected ? PARTICIPANT_SELECTED_GOLD : PARTICIPANT_UNSELECTED_SILVER }}>
+              <UserAvatar src={m.avatar_url} name={m.display_name} size={40} />
+            </span>
+            <AppText role="label">{m.display_name.split(" ")[0]}{isSelf ? " · You" : ""}</AppText>
+            <AppText role="caption" secondary>{view.volume(view.relay.model.segments.find(s => s.id === m.user_id)?.value ?? 0)}</AppText>
+          </button>
+        );
+      })}</div>
     </section>
     <CrewBadgeCard crewName={crewName} badges={passport.data?.badges} units={input.units} />
 

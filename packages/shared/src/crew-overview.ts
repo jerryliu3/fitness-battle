@@ -65,6 +65,35 @@ export function crewReplayEvents(input: CrewOverviewInput, entries: CrewOverview
 }
 
 /** Fractional event cursors are display-only, matching competition replay. */
+export function crewContractRemainingText(view: {
+  relay: {
+    target: number | null;
+    metric: CrewContractMetric;
+    model: { total: number };
+  };
+  sport: string;
+  units?: UnitSystem;
+}): string | null {
+  const { target, metric, model } = view.relay;
+  if (typeof target !== "number" || !Number.isFinite(target) || target <= 0) return null;
+  const total = Number.isFinite(model.total) ? model.total : 0;
+  if (total >= target) return "Goal reached";
+  const remaining = Math.max(0, target - total);
+  if (metric === "moving_sec") {
+    const hours = Math.max(0.1, Number((remaining / 3600).toFixed(1)));
+    return `${hours} ${hours === 1 ? "hour" : "hours"} to go`;
+  }
+  if (metric === "sessions") {
+    const count = Math.max(1, Math.ceil(remaining));
+    return `${count} ${count === 1 ? "session" : "sessions"} to go`;
+  }
+  if (metric === "contributors") {
+    const count = Math.max(1, Math.ceil(remaining));
+    return `${count} ${count === 1 ? "member" : "members"} to go`;
+  }
+  return `${formatCrewRelayVolume(false, view.sport as SportId, remaining, view.units, metric)} to go`;
+}
+
 export function crewOverview(input: CrewOverviewInput, progress = 1, events: CrewOverviewInput["entries"] = []) {
   const cursor = Math.max(0, Math.min(1, progress)) * events.length;
   const step = Math.floor(cursor), fraction = cursor - step;
@@ -96,10 +125,12 @@ export function crewOverview(input: CrewOverviewInput, progress = 1, events: Cre
   const reading = crewMetricReading(relay.metric, relay.model.total, input.units);
   const targetReading = relay.target == null ? null : crewMetricReading(relay.metric, relay.target, input.units);
   const unit = crewMetricUnit(relay.metric, input.units);
+  const remainingText = crewContractRemainingText({ relay, sport: input.sport, units: input.units });
   return { relay, entries, volume, contributors, complete, fullCrew, lineup, replayLabel,
     reading,
     targetReading,
     unit,
+    remainingText,
   };
 }
 

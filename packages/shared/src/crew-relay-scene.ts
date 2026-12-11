@@ -6,9 +6,22 @@ const path = (
   fill: string,
   extra: FieldNode["attrs"] = {},
 ): FieldNode => ({ tag: "path", attrs: { d, fill, ...extra } });
-export function crewRelayScene(model: Relay, width: number, prefix: string, compact = false) {
+export type CrewRelaySceneOptions = {
+  collectiveGold?: boolean;
+  dark?: boolean;
+};
+
+export function crewRelayScene(
+  model: Relay,
+  width: number,
+  prefix: string,
+  compact = false,
+  options?: CrewRelaySceneOptions,
+) {
   const length = Math.max(180, width - 52),
     left = 16;
+  const dark = Boolean(options?.dark);
+  const collectiveGold = Boolean(options?.collectiveGold);
   const point = (fraction: number, back = false, bottom = false) => ({
     x: left + fraction * length + (back ? 24 : 0),
     y:
@@ -27,10 +40,10 @@ export function crewRelayScene(model: Relay, width: number, prefix: string, comp
   const face = (a: number, b: number) =>
     `M${p(a)} L${p(b)} L${p(b, false, true)} L${p(a, false, true)}Z`;
   const ground: FieldNode[] = [
-    path(top(0, 1), "#e4ece8"),
-    path(face(0, 1), "#c7d5cf"),
-    path(`M${p(1)} L${p(1, true)} L${p(1, true, true)} L${p(1, false, true)}Z`, "#a8bdb4"),
-    path(`M${p(0)} L${p(1)}`, "none", { stroke: "#d3dfd9", strokeWidth: 2 }),
+    path(top(0, 1), dark ? "#2a313c" : "#e4ece8"),
+    path(face(0, 1), dark ? "#1f252e" : "#c7d5cf"),
+    path(`M${p(1)} L${p(1, true)} L${p(1, true, true)} L${p(1, false, true)}Z`, dark ? "#161a21" : "#a8bdb4"),
+    path(`M${p(0)} L${p(1)}`, "none", { stroke: dark ? "#38414f" : "#d3dfd9", strokeWidth: 2 }),
   ];
   const seamOverlap = 0.5 / length;
   const segments = model.segments
@@ -39,6 +52,9 @@ export function crewRelayScene(model: Relay, width: number, prefix: string, comp
       // Slightly overlap non-leading segments so consecutive polygons never expose an anti-aliased seam.
       const start = i > 0 ? Math.max(0, s.start - seamOverlap) : s.start;
       const end = s.start + s.fraction;
+      const fillTopStart = collectiveGold ? "#f5d366" : s.color;
+      const fillTopEnd = collectiveGold ? "#e3b63c" : s.color;
+      const fillFace = collectiveGold ? "#d4a62a" : s.color;
       return {
         id: s.id,
         nodes: [
@@ -56,16 +72,16 @@ export function crewRelayScene(model: Relay, width: number, prefix: string, comp
                   y2: "1",
                 },
                 children: [
-                  { tag: "stop", attrs: { offset: 0, stopColor: s.color } },
+                  { tag: "stop", attrs: { offset: 0, stopColor: fillTopStart } },
                   {
                     tag: "stop",
-                    attrs: { offset: 1, stopColor: s.color, stopOpacity: 0.7 },
+                    attrs: { offset: 1, stopColor: fillTopEnd, stopOpacity: collectiveGold ? 0.92 : 0.7 },
                   },
                 ],
               },
             ],
           },
-          path(face(start, end), s.color),
+          path(face(start, end), fillFace),
           path(top(start, end), `url(#${prefix}-${i})`),
         ] as FieldNode[],
       };
@@ -122,7 +138,11 @@ export function crewRelayScene(model: Relay, width: number, prefix: string, comp
       path(
         `M${person.x} ${compact ? 38 : 94} Q${person.x} ${compact ? 82 : 116} ${person.anchorX} ${person.anchorY}`,
         "none",
-        { stroke: person.color, strokeWidth: 1.5, strokeDasharray: "3 4" },
+        {
+          stroke: collectiveGold ? (dark ? "#64748b" : "#94a3b8") : person.color,
+          strokeWidth: 1.5,
+          strokeDasharray: "3 4",
+        },
       ),
     );
   return {

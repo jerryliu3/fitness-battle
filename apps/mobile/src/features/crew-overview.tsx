@@ -2,12 +2,24 @@ import { pageCarouselStyles } from "../ui/carousel-styles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { CREW_INVITE_WEEKLY_PLACEHOLDER, crewMemberRelayColor, crewOverview, crewReplayEvents, readCrewReplay, resolveCrewWeekMetric, weeklyPeriodBounds, type CrewActivityPage, type CrewOverviewInput } from "@fitness-battle/shared";
+import {
+  CREW_INVITE_WEEKLY_PLACEHOLDER,
+  crewOverview,
+  crewReplayEvents,
+  PARTICIPANT_SELECTED_GOLD,
+  PARTICIPANT_UNSELECTED_SILVER,
+  readCrewReplay,
+  resolveCrewWeekMetric,
+  weeklyPeriodBounds,
+  type CrewActivityPage,
+  type CrewOverviewInput,
+} from "@fitness-battle/shared";
 import { useThemeColors } from "../theme";
 import { FocusButton, useFocusStyles } from "../ui/focus";
 import { AppText } from "../ui/section";
 import { AppIcon } from "../ui/app-icon";
 import { UserAvatar } from "../ui/user-avatar";
+import { ClubhouseCover } from "../ui/clubhouse-cover";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { CrewRelay } from "./crew-relay";
 import { useCrewContractModal } from "./crew-passport";
@@ -29,7 +41,8 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   const c = useThemeColors();
   const f = useFocusStyles();
   const reduced = useReducedMotion();
-  const { accessToken, offlineMode } = useAuth();
+  const { user, accessToken, offlineMode } = useAuth();
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [replayEntries, setReplayEntries] = useState<CrewOverviewInput["entries"]>();
   const [replayError, setReplayError] = useState("");
   const contractUi = useCrewContractModal(crewId, input);
@@ -90,7 +103,15 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   const cardWidth = Math.max(64, (lineupWidth - 24) / 4);
   const selectFrame = (value: number) => { if (!events.length) return; setPlaying(false); setFrame(Math.max(0, Math.min(1, value))); };
   const scrubTrack = (locationX: number) => selectFrame(locationX / Math.max(1, trackWidth));
-  return <><View style={{ gap: 28 }}>
+  return <><View style={{ gap: 22 }}>
+  {!invitePreview ? (
+    <View style={{ gap: 8 }}>
+      <ClubhouseCover />
+      <AppText role="caption" secondary>
+        {input.members.length} {input.members.length === 1 ? "member" : "members"}
+      </AppText>
+    </View>
+  ) : null}
   {invitePreview ? (
     <View style={[f.card, { gap: 8, paddingVertical: 16, paddingHorizontal: 18 }]}>
       <AppText role="label">Weekly field</AppText>
@@ -99,46 +120,62 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
       </AppText>
     </View>
   ) : (
-    <View style={[f.card, { backgroundColor: c.actionSoft, borderColor: c.tennis, gap: 12, overflow: "hidden", padding: 20 }]}>
+    <View style={{ gap: 10, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: c.line }}>
       {contract ? <>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <AppText role="label">Weekly contract</AppText>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Change weekly contract"
-              hitSlop={8}
-              onPress={contractUi.openSummary}
-              style={{ minWidth: 32, minHeight: 32, alignItems: "center", justifyContent: "center" }}
-            >
-              <AppIcon name="edit" size={16} color={c.ink} />
-            </Pressable>
-          </View>
-          <AppText role="caption" secondary>{contract.contributors}/{contract.roster_size} active{view.complete ? " · Reached" : ""}</AppText>
+          <AppText role="heading">Weekly contract</AppText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Change weekly contract"
+            hitSlop={8}
+            onPress={contractUi.openSummary}
+            style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 10 }}
+          >
+            <AppText role="label" secondary>Edit</AppText>
+            <AppIcon name="chevron" size={14} color={c.muted} />
+          </Pressable>
         </View>
-        <AppText role="heading">{contract.title}</AppText>
-        <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
-          <AppText role="hero">{view.reading}</AppText><AppText role="body">{view.targetReading != null ? `/ ${view.targetReading} ` : ""}{view.unit}</AppText>
+        <AppText role="caption" secondary>
+          {contract.title} · {contract.contributors}/{contract.roster_size} active{view.complete ? " · Reached" : ""}
+        </AppText>
+        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginTop: 2 }}>
+          <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
+            <AppText role="hero">{view.reading}</AppText>
+            <AppText role="body" secondary>{view.targetReading != null ? `/ ${view.targetReading} ` : ""}{view.unit}</AppText>
+          </View>
+          {view.remainingText ? <AppText role="caption" secondary>{view.remainingText}</AppText> : null}
         </View>
 
         <View>
-          <CrewRelay {...overviewInput} entries={view.entries} model={view.relay.model} compact hiddenIds={hiddenIds} onSelectMember={onSelectMember} />
+          <CrewRelay
+            {...overviewInput}
+            entries={view.entries}
+            model={view.relay.model}
+            compact
+            collectiveGold
+            selectedMemberId={selectedMemberId}
+            hiddenIds={hiddenIds}
+            onSelectMember={(id) => {
+              setSelectedMemberId(id);
+              onSelectMember(id);
+            }}
+          />
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, borderTopWidth: 1, borderColor: c.line, paddingTop: 10 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause replay" : "Replay this week"} accessibilityState={{ selected: playing }} onPress={() => { if (!events.length) return; if (!playing && frame === 1) setFrame(0); setPlaying(!playing); }} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surfaceInverse, alignItems: "center", justifyContent: "center" }}>
-            <AppIcon name={playing ? "pause" : "play"} size={20} color={c.textOnInverse} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause replay" : "Replay this week"} accessibilityState={{ selected: playing }} onPress={() => { if (!events.length) return; if (!playing && frame === 1) setFrame(0); setPlaying(!playing); }} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.soft, alignItems: "center", justifyContent: "center" }}>
+            <AppIcon name={playing ? "pause" : "play"} size={18} color={c.ink} />
           </Pressable>
-          <View accessible accessibilityRole="adjustable" accessibilityLabel="Weekly replay timeline" accessibilityValue={{ min: 0, max: 100, now: Math.round(frame * 100), text: view.replayLabel }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={e => selectFrame(frame + (e.nativeEvent.actionName === "increment" ? 0.05 : -0.05))} onLayout={e => setTrackWidth(e.nativeEvent.layout.width)} onStartShouldSetResponder={() => true} onResponderGrant={e => scrubTrack(e.nativeEvent.locationX)} onResponderMove={e => scrubTrack(e.nativeEvent.locationX)} style={{ flex: 1, height: 44, justifyContent: "center" }}>
-            <View pointerEvents="none" style={{ height: 5, borderRadius: 4, backgroundColor: c.line }}>
-              <View style={{ height: 5, width: `${frame * 100}%`, borderRadius: 4, backgroundColor: c.ink }} />
+          <View accessible accessibilityRole="adjustable" accessibilityLabel="Weekly replay timeline" accessibilityState={{ disabled: !events.length }} accessibilityValue={{ min: 0, max: 100, now: Math.round(frame * 100), text: view.replayLabel }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={e => selectFrame(frame + (e.nativeEvent.actionName === "increment" ? 0.05 : -0.05))} onLayout={e => setTrackWidth(e.nativeEvent.layout.width)} onStartShouldSetResponder={() => events.length > 0} onResponderTerminationRequest={() => false} onResponderGrant={e => scrubTrack(e.nativeEvent.locationX)} onResponderMove={e => scrubTrack(e.nativeEvent.locationX)} style={{ flex: 1, height: 44, justifyContent: "center" }}>
+            <View pointerEvents="none" style={{ height: 4, borderRadius: 4, backgroundColor: c.line }}>
+              <View style={{ height: 4, width: `${frame * 100}%`, borderRadius: 4, backgroundColor: PARTICIPANT_SELECTED_GOLD }} />
             </View>
             <View pointerEvents="none" style={{ position: "absolute", left: `${frame * 100}%`, marginLeft: -6, width: 12, height: 12, borderRadius: 6, backgroundColor: c.ink }} />
           </View>
-          <AppText role="caption">{view.replayLabel}</AppText>
+          <AppText role="caption" secondary>{view.replayLabel}</AppText>
         </View>
         {replayError && <AppText role="caption" secondary>{replayError}</AppText>}
       </> : <>
-        <AppText role="label">Weekly contract</AppText>
+        <AppText role="heading">Weekly contract</AppText>
         <AppText role="heading">{!passport.available ? "Contracts unavailable" : !passport.data ? (passport.error ? "Could not load contract" : "Loading weekly contract…") : "Set this week’s contract"}</AppText>
         <AppText role="caption" secondary>{!passport.available ? passport.unavailable : passport.data ? "Set one shared distance, time, or check-in goal for your crew this week." : (passport.error || "Checking your crew’s weekly objective.")}</AppText>
         {passport.error && !passport.data ? <FocusButton secondary label="Refresh" onPress={() => void passport.reload()} /> : <FocusButton label="Set weekly contract" disabled={!passport.available || !passport.data} onPress={contractUi.openEditor} />}
@@ -148,14 +185,47 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
     <View style={{ gap: 12 }} onLayout={e => setLineupWidth(e.nativeEvent.layout.width)}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <AppText role="heading" accessibilityRole="header">Crew mates</AppText>
-        {input.members.length > 4 && <Pressable accessibilityRole="button" onPress={onViewMembers} style={{ minHeight: 44, justifyContent: "center" }}><AppText role="label">View all</AppText></Pressable>}
+        <Pressable accessibilityRole="button" onPress={onViewMembers} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <AppText role="label" secondary>View all</AppText>
+          <AppIcon name="chevron" size={14} color={c.muted} />
+        </Pressable>
       </View>
-      <ScrollView horizontal scrollEnabled={input.members.length > 4} showsHorizontalScrollIndicator={false} snapToInterval={cardWidth + 8} decelerationRate="fast" style={pageCarouselStyles.viewport} contentContainerStyle={[pageCarouselStyles.content, { gap: 8 }]}>
-        {full.lineup.map(m => hiddenIds.includes(m.user_id) ? <View key={m.user_id} style={{ width: cardWidth }} /> : <Pressable key={m.user_id} accessibilityRole="button" accessibilityLabel={`Compare ${m.display_name}'s contribution`} onPress={() => onSelectMember(m.user_id)} style={{ width: cardWidth, alignItems: "center", gap: 8, paddingVertical: 14, paddingHorizontal: 4, borderWidth: 1, borderColor: c.line, borderRadius: 16, backgroundColor: c.card }}>
-          <View style={{ borderWidth: 2, borderColor: crewMemberRelayColor(m.user_id, input.members.map(member => member.user_id), view.relay.model), borderRadius: 30, padding: 3 }}><UserAvatar src={m.avatar_url} name={m.display_name} size={40} /></View>
-          <AppText role="label" numberOfLines={1}>{m.display_name.split(" ")[0]}</AppText>
-          <AppText role="caption" secondary numberOfLines={1}>{view.volume(view.relay.model.segments.find(s => s.id === m.user_id)?.value ?? 0)}</AppText>
-        </Pressable>)}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={cardWidth + 12} decelerationRate="fast" style={pageCarouselStyles.viewport} contentContainerStyle={[pageCarouselStyles.content, { gap: 12 }]}>
+        {full.lineup.map(m => {
+          const isSelected = selectedMemberId === m.user_id;
+          const isSelf = m.user_id === user?.id;
+          if (hiddenIds.includes(m.user_id)) return null;
+          return (
+              <Pressable
+                key={m.user_id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={`Compare ${m.display_name}'s contribution`}
+                onPress={() => {
+                  setSelectedMemberId(m.user_id);
+                  onSelectMember(m.user_id);
+                }}
+                style={{ minWidth: Math.max(64, cardWidth - 4), minHeight: 44, alignItems: "center", gap: 6, paddingVertical: 4, paddingHorizontal: 4 }}
+              >
+                <View
+                  style={{
+                    borderWidth: 2,
+                    borderColor: isSelected ? PARTICIPANT_SELECTED_GOLD : PARTICIPANT_UNSELECTED_SILVER,
+                    borderRadius: 26,
+                    padding: 2,
+                  }}
+                >
+                  <UserAvatar src={m.avatar_url} name={m.display_name} size={40} />
+                </View>
+                <AppText role="label" numberOfLines={1}>
+                  {m.display_name.split(" ")[0]}{isSelf ? " · You" : ""}
+                </AppText>
+                <AppText role="caption" secondary numberOfLines={1}>
+                  {view.volume(view.relay.model.segments.find(s => s.id === m.user_id)?.value ?? 0)}
+                </AppText>
+              </Pressable>
+            );
+        })}
       </ScrollView>
     </View>
     <CrewBadgeCard crewName={crewName} badges={passport.data?.badges} units={input.units} />
