@@ -14,6 +14,7 @@ import { useAuth } from "@/components/auth-context";
 import {
   applyDebugEvent,
   applyRemoteSnapshot,
+  canAccessDebugMenu,
   FIELD_REFRESH_MS,
   PULL_SYNC_COOLDOWN_MS,
   hasSyncUpdates,
@@ -193,6 +194,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
   const [fieldNotice, setFieldNotice] = useState<FieldNotice | null>(null);
   const [standingsStale, setStandingsStale] = useState(false);
   const userIdRef = useRef(userId);
+  const userRef = useRef(user);
   const offlineRef = useRef(offlineMode);
   const statusRef = useRef<LoadStatus>("loading");
   const stateRef = useRef<CompeteState | null>(null);
@@ -220,6 +222,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
   const debugStepRef = useRef(0);
   const preDebugRef = useRef<{ state: CompeteState | null; status: LoadStatus } | null>(null);
   userIdRef.current = userId;
+  userRef.current = user;
   offlineRef.current = offlineMode;
 
   // Drop prior-account state before children render with the new userId.
@@ -590,6 +593,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
         if (nextEtag) etagRef.current = nextEtag;
         const body = (await response.json()) as { state?: unknown; updatedAt?: string | null };
         if (
+          debugActiveRef.current ||
           syncReviewBlocked.current ||
           userIdRef.current !== accountId || statusRef.current !== "ready") return false;
         if (!isCompeteState(body.state)) return false;
@@ -699,7 +703,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
   );
 
   const triggerDebugEvent = useCallback((event: DebugEventId): DebugEventResult | null => {
-    if (process.env.NODE_ENV !== "development") return null;
+    if (!canAccessDebugMenu(process.env.NODE_ENV === "development", userRef.current)) return null;
     const accountKey = userIdRef.current ?? "guest";
     const current = stateRef.current ?? rollClock(freshState());
     if (!preDebugRef.current) preDebugRef.current = { state: stateRef.current, status: statusRef.current };

@@ -6,6 +6,7 @@ import { useCompetitionExperience } from "./use-competition-experience";
 import { useSyncReviewGate } from "./use-sync-review";
 import {
   applyDebugEvent,
+  canAccessDebugMenu,
   isSupabaseConfigured,
   applyRemoteSnapshot,
   isCompeteAccountIntentAction,
@@ -1188,7 +1189,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
   const lastPreviewEvent=useRef<DebugEventId|null>(null);
   const triggerDebugEvent = useCallback(
     (event: DebugEventId): DebugEventResult | null => {
-      if (!__DEV__) return null;
+      if (!canAccessDebugMenu(__DEV__, authRef.current.user)) return null;
       lastPreviewEvent.current=event;
       const accountKey = accountRef.current ?? "guest";
       const current = stateRef.current ?? rollClock(freshState());

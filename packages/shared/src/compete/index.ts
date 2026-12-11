@@ -345,7 +345,9 @@ export { personalRecordChart } from "./progress";
 export { validateCrewSessionDraft, demoCrewSessionMutation, type CrewSessionMutation } from "./crew-sessions";
 export {
   DEBUG_EVENT_OPTIONS,
+  PROD_DEBUG_DEMO_EMAILS,
   applyDebugEvent,
+  canAccessDebugMenu,
   type DebugEventId,
   type DebugEventOption,
   type DebugEventResult,

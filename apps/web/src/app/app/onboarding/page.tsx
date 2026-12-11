@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ONBOARDING_SETUP_TITLES as titles, detectDeviceTimeZone, guestIntroForAccount, GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY,
+  ONBOARDING_SETUP_TITLES as titles, canAccessDebugMenu, detectDeviceTimeZone, guestIntroForAccount, GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY,
   SPORTS, type ProfileGender, type SportId, type UnitSystem,
 } from "@fitness-battle/shared";
 import { HistoryImportPreview } from "@/features/you/fitness-history-import";
@@ -140,7 +140,7 @@ function Setup({ preview }: { preview: boolean }) {
     {step === 1 && <>
       <AppParagraph>Sync your tracker to bring up to 90 days of workouts and your all-time personal records. You can also connect later.</AppParagraph>
       {!preview && <TrackerConnections />}
-      {preview && process.env.NODE_ENV === "development" && <HistoryImportPreview />}
+      {preview && canAccessDebugMenu(process.env.NODE_ENV === "development", user) && <HistoryImportPreview />}
     </>}
     {step === 2 && <>
       <AppParagraph>Your chosen event registers for the next wave. You can register for more events in the app.</AppParagraph>
