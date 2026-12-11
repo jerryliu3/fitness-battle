@@ -94,6 +94,7 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     speeds: COMPETITION_REPLAY_SPEEDS,
     setSpeed: (value: number) => setSpeed(value),
     ready: Boolean(index) && !error, retry: () => setAttempt(value => value + 1),
+    startLabel: index && state ? competitionReplayDateForState(state, index, 0, false) : "",
     latestLabel: index && state ? competitionReplayDateForState(state, index, count, true) : "",
     label: index && state ? competitionReplayDateForState(state, index, bounded, position === null) : "Loading timeline…",
     preview: index?.replay.scope === "local", simulated: index?.replay.athletes.some(athlete => athlete.synthetic),

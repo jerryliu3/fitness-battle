@@ -26,5 +26,13 @@ it("uses the full scrubber range immediately after the wave starts", async () =>
     expect(onChange.mock.lastCall![0]).toBeLessThan(.001);
     slider.props.onSeek(1000);
     expect(onChange).toHaveBeenLastCalledWith(null);
+
+    const labels = () => tree.root.findAllByType("AppText" as never).map(node => node.props.children);
+    expect(labels()[0]).toContain("Oct 19");
+    expect(labels()[1]).toBe("Now");
+
+    await act(async () => { tree.update(createElement(PointsTimeline, { state, event: "strength", fraction: 0.00001, onChange })); });
+    expect(labels()[0]).toContain("Oct 19");
+    expect(labels()[1]).not.toBe("Now");
   } finally { await act(async () => tree.unmount()); vi.unstubAllGlobals(); }
 });

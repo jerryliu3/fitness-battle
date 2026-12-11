@@ -131,6 +131,7 @@ export interface CompeteTimeSeriesModel {
   isScrubbing: boolean;
   historyAvailable: boolean;
   timeLabel: string;
+  startTimeLabel: string;
   cursorTimeLabel: string;
   latestTimeLabel: string;
   athletes: CompeteTimeSeriesAthlete[];
@@ -557,6 +558,7 @@ export function evaluateCompeteTimeSeriesModel(
     isScrubbing,
     historyAvailable,
     timeLabel,
+    startTimeLabel: formatAppDateTime(new Date(startMs), { timeZone: displayTz }),
     cursorTimeLabel: formatAppDateTime(cursorDate, { timeZone: displayTz }),
     latestTimeLabel: formatAppDateTime(new Date(startMs + nowFraction * spanMs), { timeZone: displayTz }),
     athletes,
@@ -941,7 +943,7 @@ export function buildCompetitionMomentTimeSeriesModel(
   return { ...model, historyAvailable: false, overtakes: [], overtakeCount: 0,
     dayTicks: model.dayTicks.filter(day => day.index === 0 || day.index === 6)
       .map(day => ({ ...day, label: day.index === 0 ? "Before" : "After" })),
-    timeLabel: "Field movement replay", cursorTimeLabel: "", latestTimeLabel: "",
+    timeLabel: "Field movement replay", startTimeLabel: "", cursorTimeLabel: "", latestTimeLabel: "",
   };
 }
 
