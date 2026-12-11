@@ -80,7 +80,7 @@ export function FieldViewSwitcher({
             position: "absolute",
             top: "calc(100% + 8px)",
             right: 0,
-            minWidth: 200,
+            minWidth: onStandings ? 156 : 148,
             borderRadius: 14,
             border: `1px solid ${c.line}`,
             background: c.card,

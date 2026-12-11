@@ -26,6 +26,7 @@ it("opens a popover with 2D, 3D, and Timeline for geographic fields", async () =
       renderer = create(createElement(FieldViewSwitcher, { value: "4d", event: "running", onChange }));
     });
     await openMenu(renderer, "3D");
+    expect(renderer.root.findByProps({ role: "menu" }).props.style.minWidth).toBe(148);
     expect(menuLabels(renderer)).toEqual(["3D", "2D", "Timeline"]);
     const twoD = renderer.root.find(
       (node) => node.type === "button" && node.props.role === "menuitemradio" && node.props.children[1].props.children === "2D",

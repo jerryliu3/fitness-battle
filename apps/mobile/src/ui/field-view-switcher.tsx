@@ -16,6 +16,8 @@ const VIEW_ICONS: Record<FieldView, AppIconName> = {
   graph: "progress",
 };
 
+const FIELD_VIEW_MENU_WIDTH = 148;
+
 export function FieldViewSwitcher({
   value,
   event,
@@ -30,7 +32,7 @@ export function FieldViewSwitcher({
   const options = competeFieldSwitcherOptions(event);
   const active = options.find((option) => option.value === value) ?? options[0]!;
   const { open, close, toggle, anchorRef, menuLayout } = useAnchoredMenu({
-    minWidth: 200,
+    minWidth: FIELD_VIEW_MENU_WIDTH,
     estimatedHeight: options.length * 48 + 16,
   });
 
@@ -84,7 +86,7 @@ export function FieldViewSwitcher({
         open={open}
         onClose={close}
         menuLayout={menuLayout}
-        style={{ width: menuLayout?.width ?? 200 }}
+        style={{ width: menuLayout?.width ?? FIELD_VIEW_MENU_WIDTH }}
         accessibilityLabel="Close field view switcher"
       >
         {options.map(option => (

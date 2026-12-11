@@ -14,7 +14,7 @@ export function LayersMenu({
   label,
   closeLabel,
   estimatedHeight,
-  minWidth = 220,
+  minWidth = 188,
   buttonBackgroundColor,
   buttonBorderColor,
   iconColor,
@@ -97,7 +97,7 @@ export function GraphOptions({
       label="Graph options"
       closeLabel="Close graph options"
       estimatedHeight={onToggleEventView ? 104 : 56}
-      minWidth={200}
+      minWidth={172}
       buttonBackgroundColor={c.card}
       buttonBorderColor={c.line}
       iconColor={c.ink}
