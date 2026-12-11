@@ -1,3 +1,4 @@
+import { formatArenaSteps } from "./compete-field-view";
 import { COURSE_MAX_ZOOM, raceCourseRacerPosition, raceCourseTrail, raceEffortMetres, type RaceCourse } from "./race-course";
 import { formatActivityRecency, isActivityLive } from "./activity-age";
 import { ordinalPlace, type ArenaSceneLane } from "./arena-view";
@@ -112,6 +113,7 @@ function buildSharedProfileLaneGeometry(
   lanes: readonly ArenaSceneLane[],
   unit: string,
   selectedId: string,
+  stableTrail: boolean,
 ) {
   const roster = lanes.filter((lane) => !lane.ghost);
   const leaderValue = Math.max(...roster.map((lane) => lane.value));
@@ -138,6 +140,10 @@ function buildSharedProfileLaneGeometry(
     undefined,
   );
   const trailTarget = explicitSelected ?? leader;
+  // After the first traversal the entire course is earned. Keep one forward
+  // line as racers continue on the return leg instead of reversing its vertices.
+  const completedLine = stableTrail && trailTarget && trailTarget.metres >= course.length && !trailTarget.lateralMetres
+    ? course.coordinates : undefined;
   const trails = {
     type: "FeatureCollection" as const,
     features:
@@ -152,7 +158,7 @@ function buildSharedProfileLaneGeometry(
               },
               geometry: {
                 type: "LineString" as const,
-                coordinates: raceCourseTrail(course, trailTarget.metres, trailTarget.lateralMetres),
+                coordinates: completedLine ?? raceCourseTrail(course, trailTarget.metres, trailTarget.lateralMetres),
               },
             },
           ]
@@ -172,6 +178,7 @@ const geometryCache = new WeakMap<
     lanes: readonly ArenaSceneLane[];
     unit: string;
     sharedProfileLane: boolean;
+    stableTrail: boolean;
     anchor: string;
     selectedId?: string;
     geometry: ReturnType<typeof buildCourseGeometry>;
@@ -183,6 +190,7 @@ export function raceCourseScene(
   unit: string,
   selectedId: string,
   sharedProfileLane = true,
+  stableTrail = false,
 ) {
   const anchor = lanes.find((lane) => lane.you && !lane.ghost)?.id ?? "";
   let cached = geometryCache.get(course);
@@ -191,11 +199,12 @@ export function raceCourseScene(
     cached.lanes !== lanes ||
     cached.unit !== unit ||
     cached.sharedProfileLane !== sharedProfileLane ||
+    cached.stableTrail !== stableTrail ||
     cached.anchor !== anchor ||
     (sharedProfileLane && cached.selectedId !== selectedId)
   ) {
     const geometry = sharedProfileLane
-      ? buildSharedProfileLaneGeometry(course, lanes, unit, selectedId)
+      ? buildSharedProfileLaneGeometry(course, lanes, unit, selectedId, stableTrail)
       : buildCourseGeometry(
           course,
           lanes,
@@ -207,6 +216,7 @@ export function raceCourseScene(
       lanes,
       unit,
       sharedProfileLane,
+      stableTrail,
       anchor,
       selectedId: sharedProfileLane ? selectedId : undefined,
       geometry,
@@ -232,7 +242,7 @@ export function raceCourseScene(
 export function courseAthleteDetail(lanes: readonly ArenaSceneLane[], lane: ArenaSceneLane, unit: string) {
   if (lanes.some(peer => peer.mystery)) return "";
   const rank = lane.rank ?? (1 + lanes.filter(peer => !peer.ghost && peer.value > lane.value).length);
-  return `${ordinalPlace(rank)} · ${lane.value.toFixed(1)} ${unit}`;
+  return `${ordinalPlace(rank)} · ${unit === "steps" ? formatArenaSteps(lane.value) : lane.value.toFixed(1)} ${unit}`;
 }
 
 export function courseAthleteSubdetail(
@@ -245,7 +255,7 @@ export function courseAthleteSubdetail(
   const volume = lane.lastActivityVolume;
   const recency = formatActivityRecency(lane.lastUpdated, now, true);
   if (volume === undefined || !recency) return undefined;
-  return `+${volume.toFixed(1)} ${unit} • ${recency}`;
+  return `+${unit === "steps" ? formatArenaSteps(volume) : volume.toFixed(1)} ${unit} • ${recency}`;
 }
 
 export function courseAthleteSubdetailLive(

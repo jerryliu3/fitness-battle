@@ -94,6 +94,10 @@ vi.mock("../ui/integration-icon", () => ({ IntegrationIcon: "IntegrationIcon" })
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("../ui/choice-picker", () => ({ ChoicePicker: "ChoicePicker" }));
 vi.mock("../ui/settings-row", () => ({ SettingsRow: "SettingsRow" }));
+vi.mock("../ui/sign-in-track-hero", () => ({
+  SignInTrackBackdrop: "SignInTrackBackdrop",
+  SignInTrackHero: "SignInTrackHero",
+}));
 vi.mock("../ui/focus", () => ((()=>{const mock={
   FocusButton: "Button",
   FocusSegments: "Segments",
@@ -269,8 +273,10 @@ describe("athlete profile navigation and layout", () => {
       renderer = create(createElement(AthleteScreen));
     });
     const rendered = JSON.stringify(renderer.toJSON());
+    expect(rendered).toContain("SignInTrackBackdrop");
+    expect(rendered).toContain("SignInTrackHero");
     expect(rendered).toContain("Sign in to Overtaek");
-    expect(rendered).toContain("and join events.");
+    expect(rendered).toContain("sync with friends and motivate each other.");
     expect(rendered).not.toContain("keep your battles on this device");
     expect(rendered).not.toContain("Create account");
     expect(rendered).not.toContain("Display name");

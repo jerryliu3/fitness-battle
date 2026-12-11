@@ -250,13 +250,13 @@ it("shares historical positions between the retained map and standings and bound
   })); });
   const timeline = () => renderer.root.findAllByProps({ accessibilityLabel: "Competition timeline" })[0];
   expect(timeline().props.accessibilityValue.max).toBeGreaterThan(0);
-  await act(async () => timeline().props.onAccessibilityAction({ nativeEvent: { actionName: "decrement" } }));
+  const scrubber = () => renderer.root.findByType(ReplayTimeline);
+  await act(async () => scrubber().props.onSeek(0));
   const map = renderer.root.findByType("GeographicCourse" as never);
   expect(map.props.lanes.every((lane: { value: number }) => lane.value === 0)).toBe(true);
   expect(renderer.root.findByProps({ accessibilityLabel: "Course position" }).props.accessibilityValue.max).toBe(0);
   const rows = renderer.root.findAllByType("Pressable" as never).filter(node => /^.+, place \d+,/.test(node.props.accessibilityLabel ?? ""));
   expect(rows[0].props.accessibilityLabel).toContain("0.00");
-  const scrubber = () => renderer.root.findByType(ReplayTimeline);
   await act(async () => scrubber().props.onSeek(scrubber().props.count / 2));
   const historicalValues = map.props.lanes.map((lane: { value: number }) => lane.value);
   const historicalStandings = rows[0].props.accessibilityLabel;
@@ -320,13 +320,14 @@ it("keeps a newer map selection after the standings request and hidden roster ar
   await act(async () => map().props.onFollowChipPress());
   await act(async () => map().props.onSelect("noah"));
   expect(map().props.selectedId).toBe("noah");
-  expect(map().props.mapFollowing).toBe(false);
+  expect(map().props.mapFollowing).toBe(true);
 
   blocksState.rows = [{ id: "unrelated-athlete" }];
   await act(async () => renderer.update(createElement(CompetitionField, { ...props, externalAthleteFocus: { ...selection } })));
   expect(map().props.selectedId).toBe("noah");
-  expect(map().props.mapFollowing).toBe(false);
+  expect(map().props.mapFollowing).toBe(true);
 
+  await act(async () => map().props.onFollowChipPress());
   const chooseView = (view: string) => {
     const slots = props.onOptionsChange.mock.calls.filter(([value]) => value).at(-1)![0].props.slots;
     slots.view.props.onChange(view);
@@ -339,4 +340,18 @@ it("keeps a newer map selection after the standings request and hidden roster ar
   await act(async () => map().props.onFollowChipPress());
   expect(map().props.selectedId).toBe("noah");
   expect(map().props.mapFollowing).toBe(true);
+});
+
+it("shades only the selected standings athlete", async () => {
+  roster.withPeers = true;
+  const draw = (standingsSelectedId: string) => createElement(CompetitionField, {
+    sport: "running", track: "verified", standingsOnly: true, standingsSelectedId,
+  });
+  await act(async () => { renderer.unmount(); renderer = create(draw("priya")); });
+  const rows = () => renderer.root.findAllByType("Pressable" as never).filter(node =>
+    node.props.accessibilityLabel?.includes(", place "));
+  expect(rows().filter(node => node.props.accessibilityState?.selected).map(node => node.props.accessibilityLabel)).toEqual([expect.stringMatching(/^Priya,/)]);
+
+  await act(async () => renderer.update(draw("noah")));
+  expect(rows().filter(node => node.props.accessibilityState?.selected).map(node => node.props.accessibilityLabel)).toEqual([expect.stringMatching(/^Noah,/)]);
 });

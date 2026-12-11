@@ -15,7 +15,7 @@ import {
   type SportId,
 } from "./sports";
 
-export type DebugEventId = "deregister-sport" | "sync-activity" | "sync-combo" | "overtake" | "overtake-combo" | "overtaken" | "week-closing";
+export type DebugEventId = "deregister-sport" | "sync-activity" | "sync-combo" | "overtake" | "overtake-combo" | "overtaken" | "week-closing" | "running-replay" | "cycling-replay";
 
 export interface DebugEventOption {
   id: DebugEventId;
@@ -31,6 +31,8 @@ export const DEBUG_EVENT_OPTIONS: readonly DebugEventOption[] = [
   { id: "overtake-combo", label: "Overtake several rivals", detail: "Watch each pass build the full-screen combo" },
   { id: "overtaken", label: "Get overtaken", detail: "Watch a rival pass you in your Arena lane" },
   { id: "week-closing", label: "Week closing", detail: "Settle the week & open the round recap" },
+  { id: "running-replay", label: "Running replay", detail: "Open a running field with several workouts per athlete" },
+  { id: "cycling-replay", label: "Cycling replay", detail: "Open a cycling field with several workouts per athlete" },
 ];
 
 export interface DebugEventResult {
@@ -49,15 +51,15 @@ const PREVIEW_FIELD = [
 ] as const;
 
 /** Local overtake previews need stored totals. Matching still leaves empty seats empty. */
-function withPreviewField(state: CompeteState, sport: SportId): CompeteState {
+function withPreviewField(state: CompeteState, sport: SportId, workoutReplay = false): CompeteState {
   const enrollment = state.enrollments.find(item => item.sport === sport);
   if (!enrollment) return state;
   const gps = sportById(sport).gps;
   const unit = state.units === "metric" ? 1000 : 1609.344;
   const members = PREVIEW_FIELD.map((peer, index) => {
-    const display = (index + 1) * (gps ? 3 : 30);
+    const display = (index + 1) * (workoutReplay ? (sport === "cycling" ? 13 : 4) : gps ? 3 : 30);
     const distanceM = gps ? Math.round(display * unit) : 0;
-    const movingSec = gps ? Math.round(distanceM * 0.3) : display * 60;
+    const movingSec = gps ? Math.round(distanceM * (workoutReplay && sport === "cycling" ? .16 : .3)) : display * 60;
     const effort = gps ? distanceM : display;
     return { id: peer.id, name: peer.name, elo: 1000 + index * 40, distanceM, movingSec, effort, verifiedDistanceM: distanceM, verifiedMovingSec: movingSec, verifiedEffort: effort };
   });
@@ -102,11 +104,14 @@ export function applyDebugEvent(
   accountKey = "guest",
   stepIndex = 1,
 ): DebugEventResult {
-  const now = competeNow(inputState);
-  const sport: SportId =
+  const replaySport = event === "running-replay" ? "running" : event === "cycling-replay" ? "cycling" : null;
+  const current = competeNow(inputState);
+  const wave = waveWindowAt(current);
+  const now = replaySport ? new Date(wave.waveStart.getTime() + (wave.weekEnd.getTime() - wave.waveStart.getTime()) * .6) : current;
+  const sport: SportId = replaySport ?? (
     inputState.ratings.find((r) => r.sport === inputState.primary && r.optedIn)?.sport ??
     inputState.ratings.find((r) => r.optedIn)?.sport ??
-    inputState.primary;
+    inputState.primary);
 
   if (event === "deregister-sport") {
     return { event, state: {
@@ -137,6 +142,16 @@ export function applyDebugEvent(
   const stepUnit = gps ? 1 : 10;
   const jitter = ((stepIndex % 7) + 1) * 0.031 * stepUnit;
   const baselines: Record<string, string> = {};
+
+  if (replaySport) {
+    const start = period.startsAt.getTime();
+    const span = now.getTime() - start;
+    const volumes = replaySport === "cycling" ? [18, 26, 22] : [3.5, 5.2, 4.4];
+    const activities = volumes.map((volume, i) => makeDebugActivity(
+      replaySport, volume, base.units, new Date(start + span * (i + 1) / 4), `debug-replay-${replaySport}-${i}`,
+    ));
+    return { event, state: withPreviewField({ ...base, activities }, replaySport, true), baselines, targetRoute: "/arena" };
+  }
 
   if (event === "overtake-combo" || event === "sync-combo") {
     const single = applyDebugEvent(base, "overtake", accountKey, stepIndex);

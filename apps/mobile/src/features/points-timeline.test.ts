@@ -36,3 +36,42 @@ it("uses the full scrubber range immediately after the wave starts", async () =>
     expect(labels()[1]).not.toBe("Now");
   } finally { await act(async () => tree.unmount()); vi.unstubAllGlobals(); }
 });
+
+it("keeps Steps playback moving forward even if the wall clock moves backward", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const frames = new Map<number, FrameRequestCallback>();
+  let frameId = 0;
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => {
+    frames.set(++frameId, frame);
+    return frameId;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  const wallClock = vi.spyOn(Date, "now").mockReturnValue(10_000);
+  const state = reduceCompete(freshState(new Date("2026-10-19T09:00:00Z")), {
+    type: "opt-in", sport: "walking", now: "2026-10-19T09:00:00Z",
+  });
+  state.demoNow = new Date(Date.parse(state.enrollments[0]!.waveStart) + 2 * 86_400_000).toISOString();
+  const onChange = vi.fn();
+  let tree!: ReturnType<typeof create>;
+  try {
+    await act(async () => { tree = create(createElement(PointsTimeline, { state, event: "walking", fraction: 0, onChange })); });
+    const play = tree.root.findByProps({ label: "Play replay" });
+    await act(async () => play.props.onPress());
+    for (const timestamp of [100, 116, 132, 148]) {
+      wallClock.mockReturnValue(10_000 - timestamp);
+      await act(async () => {
+        const pending = [...frames.values()];
+        frames.clear();
+        pending.forEach(frame => frame(timestamp));
+      });
+    }
+    const values = onChange.mock.calls.map(([value]) => value as number);
+    expect(values).toHaveLength(4);
+    expect(values[0]).toBe(0);
+    expect(values.slice(1).every((value, index) => value > values[index]!)).toBe(true);
+  } finally {
+    if (tree) await act(async () => tree.unmount());
+    wallClock.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});

@@ -39,7 +39,7 @@ const insets = useSafeInsets();
     setDebugOpen(false);
     const result = triggerDebugEvent?.(eventId);
     if (!result) return;
-    if (eventId === "week-closing" || eventId === "deregister-sport") router.push(result.targetRoute);
+    if (eventId === "week-closing" || eventId === "deregister-sport" || eventId.endsWith("-replay")) router.push(result.targetRoute);
   }
 
   return (

@@ -172,22 +172,29 @@ it("keeps geographic lock during two-finger pinch/rotate but enables and auto-un
   await act(async () => { renderer = create(createElement(CourseMap, props), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
   const map = renderer.root.findByType("Map" as never);
   await act(async () => map.props.onDidFinishLoadingMap());
-  expect(map.props).toMatchObject({ scrollEnabled: true, zoomEnabled: true, rotateEnabled: true, pitchEnabled: true });
+  expect(map.props).toMatchObject({ scrollEnabled: true, zoomEnabled: true, rotateEnabled: true, pitchEnabled: true, gestureSettings: { pinchPanEnabled: false, centerGestures: true } });
   await act(async () => {
-    map.props.onTouchStart({ nativeEvent: { touches: [{}, {}] } });
+    map.props.onTouchStart({ nativeEvent: { touches: [{ pageX: 30, pageY: 25 }] } });
+    map.props.onTouchMove({ nativeEvent: { touches: [{ pageX: 36, pageY: 25 }] } });
+    map.props.onTouchStart({ nativeEvent: { touches: [{ pageX: 36, pageY: 25 }, { pageX: 55, pageY: 25 }] } });
     renderer.root.findByType("Observer" as never).props.onCameraChanged({
       nativeEvent: { properties: { center: [.105, .1], zoom: 15, pitch: 35, heading: 50, isUserInteraction: true } },
     });
   });
   expect(props.onFollowChange).not.toHaveBeenCalled();
+  expect(calls.setCamera).toHaveBeenLastCalledWith(expect.objectContaining({ centerCoordinate: [.1, .1] }));
 
   await act(async () => map.props.onTouchCancel({ nativeEvent: { touches: [{}, {}] } }));
 
   calls.setCamera.mockClear();
   await act(async () => {
-    map.props.onTouchStart({ nativeEvent: { touches: [{}] } });
+    map.props.onTouchStart({ nativeEvent: { touches: [{ pageX: 30, pageY: 25 }] } });
+    map.props.onTouchMove({ nativeEvent: { touches: [{ pageX: 44, pageY: 25 }] } });
     renderer.root.findByType("Observer" as never).props.onCameraChanged({
-      nativeEvent: { properties: { center: [.108, .1], zoom: 15, pitch: 35, heading: 50, isUserInteraction: true } },
+      nativeEvent: {
+        properties: { center: [.108, .1], zoom: 15, pitch: 35, heading: 50, isUserInteraction: true },
+        gestures: { isGestureActive: true },
+      },
     });
   });
   expect(props.onFollowChange).toHaveBeenCalledWith(false);
@@ -463,7 +470,7 @@ it("keeps the shared-lane athlete bubble visible when dismissing its card and re
 
 it("locks replay position to the selected athlete while leaving orientation and zoom to the map", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const course = createRaceCourse("Position lock", [[.1, .1], [.2, .1]]);
+  const course = createRaceCourse("Position lock", [[.1, .1], [.127, .1], [.127, .2]]);
   const lanes = [
     { id: "jerry", name: "Jerry", initials: "J", value: 1, you: true },
     { id: "priya", name: "Priya", initials: "P", value: 2 },
@@ -472,14 +479,14 @@ it("locks replay position to the selected athlete while leaving orientation and 
   ];
   const replay = { nearestId: "hannah", focus: 1, passEffects: [] } as never;
   const publish = vi.fn();
-  const draw = (selectedId: string, following: boolean, distanceTarget?: { value: number; request: number }) => createElement(CourseMap, {
-    course, lanes, selectedId, followAthlete: following, mapFollowing: following,
+  const draw = (selectedId: string, following: boolean, distanceTarget?: { value: number; request: number }, scrubbing = false, progress = lanes) => createElement(CourseMap, {
+    course, lanes: progress, scrubbing, selectedId, followAthlete: following, mapFollowing: following,
     replay, distanceTarget, focusRequest: 0, onSelect: vi.fn(), unit: "km", onMapChromeChange: publish,
   });
-  const tick = () => {
+  const tick = (elapsed = 16) => {
     const frames = [...scheduledFrames.values()];
     scheduledFrames.clear();
-    frameTime += 16;
+    frameTime += elapsed;
     frames.forEach(frame => frame(frameTime));
   };
   await act(async () => { renderer = create(draw("priya", true), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
@@ -490,14 +497,29 @@ it("locks replay position to the selected athlete while leaving orientation and 
   calls.setCamera.mockClear();
 
   await act(async () => { renderer.update(draw("noah", true)); });
-  await act(async () => tick());
+  await act(async () => { tick(); tick(375); });
+  expect(calls.setCamera).toHaveBeenLastCalledWith({
+    centerCoordinate: raceCoursePosition(course, 3000).coordinate, animationMode: "none", animationDuration: 0,
+      padding: { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 },
+  });
+  await act(async () => tick(375));
   const camera = calls.setCamera.mock.lastCall![0];
   expect(camera).toEqual({
     centerCoordinate: raceCoursePosition(course, 4000).coordinate, animationMode: "none", animationDuration: 0,
+      padding: { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 },
   });
   const trail = () => renderer.root.findAllByType("ShapeSource" as never).find(node => node.props.id === "completed")!.props.shape.features[0];
   expect(trail().id).toBe("noah");
   expect(trail().geometry.coordinates.at(-1)).toEqual(raceCoursePosition(course, 4000).coordinate);
+  for (const value of [3.2, 3.6]) {
+    const progress = lanes.map(lane => lane.id === "noah" ? { ...lane, value } : lane);
+    await act(async () => renderer.update(draw("noah", true, undefined, true, progress)));
+    expect(calls.setCamera).toHaveBeenLastCalledWith({
+      centerCoordinate: raceCoursePosition(course, value * 1000).coordinate, animationMode: "none", animationDuration: 0,
+      padding: { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 },
+    });
+  }
+  await act(async () => renderer.update(draw("noah", true)));
   const options = () => publish.mock.calls.filter(([slots]) => slots).at(-1)![0].options;
   await act(async () => options().props.onToggleDimension());
   expect(calls.setCamera).toHaveBeenLastCalledWith({ pitch: 0, animationMode: "none", animationDuration: 0 });
@@ -518,4 +540,52 @@ it("locks replay position to the selected athlete while leaving orientation and 
     animationDuration: 0,
   }));
   expect(trail().id).toBe("priya");
+});
+
+
+it("keeps the selected Steps portrait at the same geographic coordinate as the replay camera", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const course = createRaceCourse("Steps replay", [[.1, .1], [.12, .1]]);
+  const draw = (value: number, locked: boolean, scrubbing = true) => createElement(CourseMap, {
+    course, lanes: [{ id: "you", name: "You", initials: "Y", value, you: true }, { id: "peer", name: "Peer", initials: "P", value: 500 }],
+    unit: "steps", selectedId: "you", focusRequest: 0, onSelect: vi.fn(),
+    mapFollowing: locked, scrubbing, replayPlaying: !scrubbing, replay: { nearestId: "peer", focus: 1, passEffects: [] },
+  });
+  await act(async () => { renderer = create(draw(300, true), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
+  await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
+  const selected = () => renderer.root.findAllByType("AthleteNode" as never).filter(node => node.props.expanded);
+  const nativeMarkers = () => renderer.root.findAllByType("MarkerView" as never);
+  expect(selected().map(node => node.props.lane.id)).toEqual(["you"]);
+  expect(nativeMarkers()).toHaveLength(2);
+  const source = () => renderer.root.findAllByType("ShapeSource" as never).find(node => node.props.id === "completed")!;
+  const initialTrail = source().props.shape;
+  await act(async () => renderer.update(draw(450, true)));
+  expect(source().props.shape).toBe(initialTrail);
+  expect(renderer.root.findByType("Line" as never).props.style.lineTrimOffset).toEqual([450 / course.length, 1]);
+  expect(calls.setCamera.mock.lastCall![0].centerCoordinate).toEqual(raceCoursePosition(course, 450).coordinate);
+  expect(nativeMarkers()).toHaveLength(2);
+  expect(nativeMarkers().map(marker => marker.props.coordinate)).toContainEqual(raceCoursePosition(course, 450).coordinate);
+  await act(async () => renderer.update(draw(450, true, false)));
+  const map = renderer.root.findByType("Map" as never);
+  await act(async () => {
+    const frames = [...scheduledFrames.values()];
+    scheduledFrames.clear();
+    frames.forEach(frame => frame(16));
+  });
+  expect(calls.setCamera.mock.lastCall![0]).toMatchObject({ animationMode: "linearTo", animationDuration: 48 });
+  await act(async () => map.props.onTouchStart({ nativeEvent: { touches: [{}, {}] } }));
+  await act(async () => renderer.update(draw(500, true, false)));
+  await act(async () => {
+    const frames = [...scheduledFrames.values()];
+    scheduledFrames.clear();
+    frames.forEach(frame => frame(16));
+  });
+  expect(calls.setCamera.mock.lastCall![0]).toEqual(expect.objectContaining({
+    centerCoordinate: raceCoursePosition(course, 500).coordinate,
+  }));
+  expect(calls.setCamera.mock.lastCall![0]).not.toHaveProperty("zoomLevel");
+  await act(async () => renderer.update(draw(500, false)));
+
+  expect(nativeMarkers()).toHaveLength(2);
+  expect(selected().map(node => node.props.lane.id)).toEqual(["you"]);
 });

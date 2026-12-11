@@ -2,18 +2,30 @@ import { useMapHud } from "../ui/map-hud";
 import { useMemo, useRef } from "react";
 import { PanResponder, StyleSheet, View } from "react-native";
 import { useThemeColors } from "../theme";
-export function ReplayTimeline({ cursor, count, caption, onSeek, label = "Competition replay timeline", timeBased = false, floating = false }: { cursor: number; count: number; caption: string; onSeek: (cursor: number) => void; label?: string; timeBased?: boolean; floating?: boolean }) {
+export function ReplayTimeline({ cursor, count, caption, onSeek, label = "Competition replay timeline", timeBased = false, floating = false }: { cursor: number; count: number; caption: string; onSeek: (cursor: number, dragging?: boolean) => void; label?: string; timeBased?: boolean; floating?: boolean }) {
   const hud = useMapHud();
   const c = useThemeColors();
   const width = useRef(1), left = useRef(0);
   const latest = useRef({ count, onSeek }); latest.current = { count, onSeek };
-  const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => latest.current.count > 0,
-    onMoveShouldSetPanResponder: () => latest.current.count > 0,
-    onPanResponderGrant: event => { left.current = event.nativeEvent.pageX - event.nativeEvent.locationX; latest.current.onSeek(Math.max(0, Math.min(1, event.nativeEvent.locationX / width.current)) * latest.current.count); },
-    onPanResponderMove: event => latest.current.onSeek(Math.max(0, Math.min(1, (event.nativeEvent.pageX - left.current) / width.current)) * latest.current.count),
-    onPanResponderTerminationRequest: () => false,
-  }), []);
+  const pan = useMemo(() => {
+    let lastCursor = 0;
+    const seek = (x: number, dragging: boolean) => {
+      lastCursor = Math.max(0, Math.min(1, x / width.current)) * latest.current.count;
+      latest.current.onSeek(lastCursor, dragging);
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => latest.current.count > 0,
+      onMoveShouldSetPanResponder: () => latest.current.count > 0,
+      onPanResponderGrant: event => {
+        left.current = event.nativeEvent.pageX - event.nativeEvent.locationX;
+        seek(event.nativeEvent.locationX, true);
+      },
+      onPanResponderMove: event => seek(event.nativeEvent.pageX - left.current, true),
+      onPanResponderRelease: () => latest.current.onSeek(lastCursor, false),
+      onPanResponderTerminate: () => latest.current.onSeek(lastCursor, false),
+      onPanResponderTerminationRequest: () => false,
+    });
+  }, []);
   return <View style={s.timeline} {...pan.panHandlers} onLayout={event => { width.current = Math.max(1, event.nativeEvent.layout.width); }}
     accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityState={{ disabled: !count }}
     accessibilityValue={{ min: 0, max: count, now: Math.ceil(cursor), text: timeBased ? caption : `${Math.ceil(cursor)} of ${count} events. ${caption}` }}

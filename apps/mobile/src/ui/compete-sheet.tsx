@@ -99,7 +99,7 @@ export function CompeteSheet({ children, expandRequest, active, overview, scroll
   );
   const overviewPan = createSheetPan(8);
   const position = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
-  const viewport = useAnimatedStyle(() => ({ height: Math.max(80, maximum - offset.value - headingHeight - 44) }));
+  const viewport = useAnimatedStyle(() => ({ height: Math.max(0, maximum - offset.value - headingHeight) }));
   return <Animated.View pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active} style={[{ position: "absolute", left: 0, right: 0, bottom: bottomInset, height: maximum, zIndex: flipping ? 100 : 30, backgroundColor: c.card, borderTopWidth: 1, borderColor: c.line, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: flipping ? "visible" : "hidden" }, position]}>
     {/* A local root also supports callers rendered inside Android modals. */}
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -108,7 +108,7 @@ export function CompeteSheet({ children, expandRequest, active, overview, scroll
         snap(Math.max(0, Math.min(2, target.value + step)), duration);
       }, event.nativeEvent.actionName === "increment" ? 1 : -1)} style={{ height: 44, alignItems: "center", justifyContent: "center" }}><View style={{ width: 40, height: 4, borderRadius: 4, backgroundColor: c.muted }} /></View></GestureDetector>}
       {overview && <GestureDetector gesture={overviewPan}><View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>{overview}</View></GestureDetector>}
-      <Animated.ScrollView removeClippedSubviews={false} style={[{ overflow: flipping ? "visible" : "hidden", zIndex: flipping ? 1 : 0 }, viewport]} nestedScrollEnabled scrollEnabled={scrollable && !flipping && index > 0} contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: scrollPaddingBottom, minHeight: bodyHeight }}><FlipLayer.Provider value={setFlipping}>{children}</FlipLayer.Provider></Animated.ScrollView>
+      <Animated.ScrollView removeClippedSubviews={false} style={[{ overflow: flipping ? "visible" : "hidden", zIndex: flipping ? 1 : 0, flexGrow: 0, flexShrink: 0 }, viewport]} nestedScrollEnabled scrollEnabled={active && scrollable && !flipping} contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: scrollPaddingBottom, minHeight: bodyHeight }}><FlipLayer.Provider value={setFlipping}>{children}</FlipLayer.Provider></Animated.ScrollView>
     </GestureHandlerRootView>
   </Animated.View>;
 }

@@ -10,7 +10,7 @@ import type { CourseReplayFrame } from "./race-course";
 import { competeVolumeFromTotals } from "./compete-field-view";
 import { competeArenaUnit, type ArenaDistanceUnit } from "./phone-views";
 import { maxStepsOnDay } from "./compete/journal";
-import { dayKey, shiftAppDay } from "./period";
+import { dayKey, endOfZonedDay, shiftAppDay } from "./period";
 
 export interface CompetitionReplaySelection {
   sport: SportId;
@@ -88,9 +88,9 @@ function localWalkingStepEvents(
 }
 
 /** Offline preview only. Never infer real opponents' workout histories from totals. */
-export function localCompetitionReplay(state: CompeteState, selection: CompetitionReplaySelection): CompetitionReplay {
+export function localCompetitionReplay(state: CompeteState, selection: CompetitionReplaySelection, debug = false): CompetitionReplay {
   const through = new Date(Math.min(competeNow(state).getTime(), Date.parse(selection.periodEnd))).toISOString();
-  const events =
+  const events: CompetitionReplayEvent[] =
     selection.sport === "walking" && selection.track === "open"
       ? localWalkingStepEvents(state, selection, through)
       : state.activities
@@ -121,10 +121,30 @@ export function localCompetitionReplay(state: CompeteState, selection: Competiti
           .filter(member => member.id !== "you" && !syntheticSet.has(member.id) && peerSet.has(member.id))
           .map(member => ({ id: member.id, name: member.name, avatarUrl: member.avatarUrl ?? null, you: false }))
       : [];
+  if (debug && events.some(event => event.id.startsWith("debug-replay-"))) {
+    const start = Date.parse(selection.periodStart);
+    const span = Date.parse(through) - start;
+    for (const [peerIndex, peer] of seatedPeers.entries()) {
+      const member = fieldBoard?.members.find(row => row.id === peer.id);
+      if (!member || !peer.id.startsWith("preview-")) continue;
+      const totalDistance = member.distanceM ?? 0;
+      const totalDuration = member.movingSec ?? 0;
+      const totalEffort = member.effort ?? 0;
+      for (let i = 0; i < 3; i++) {
+        const portion = (total: number) => Math.round(total * (i + 1) / 3) - Math.round(total * i / 3);
+        events.push({
+          id: `debug-replay-${peer.id}-${i}`, athleteId: peer.id,
+          at: new Date(start + span * (.12 + i * .29 + peerIndex * .035)).toISOString(),
+          distanceM: portion(totalDistance), movingSec: portion(totalDuration),
+          effort: portion(totalEffort), simulated: true,
+        });
+      }
+    }
+  }
   return { ...selection, through, athletes: [{ id: "you", name: state.name, avatarUrl: state.avatarUrl, you: true }, ...seatedPeers], events, scope: "local" };
 }
 
-interface AthleteSeries { steps: number[]; values: number[]; efforts: number[] }
+interface AthleteSeries { steps: number[]; values: number[]; efforts: number[]; dailyWindows: { start: number; end: number; steps: number }[] }
 export interface CompetitionReplayIndex {
   replay: CompetitionReplay;
   unit: ArenaDistanceUnit;
@@ -140,13 +160,20 @@ export function indexCompetitionReplay(input: CompetitionReplay, units: UnitSyst
     seen.add(key);
     return e.distanceM > 0 || e.movingSec > 0 || e.effort > 0;
   }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.athleteId.localeCompare(b.athleteId) || a.id.localeCompare(b.id));
-  const series = new Map<string, AthleteSeries>(input.athletes.map(a => [a.id, { steps: [0], values: [0], efforts: [0] }]));
+  const series = new Map<string, AthleteSeries>(input.athletes.map(a => [a.id, { steps: [0], values: [0], efforts: [0], dailyWindows: [] }]));
   events.forEach((event, i) => {
     const s = series.get(event.athleteId)!;
     const delta = competeVolumeFromTotals(input.sport, event, units);
     s.steps.push(i + 1);
     s.values.push(s.values[s.values.length - 1]! + delta);
     s.efforts.push(s.efforts[s.efforts.length - 1]! + event.effort);
+    if (input.sport === "walking") {
+      s.dailyWindows.push({
+        start: Date.parse(event.at),
+        end: Math.min(endOfZonedDay(new Date(event.at)).getTime(), Date.parse(input.through)),
+        steps: delta,
+      });
+    }
   });
   return {
     replay: { ...input, events },
@@ -161,12 +188,19 @@ function atStep(series: AthleteSeries, step: number) {
   const i = Math.max(0, low - 1);
   return { value: series.values[i]!, effort: series.efforts[i]! };
 }
-export function competitionReplayFrame(index: CompetitionReplayIndex, cursor: number) {
+export function competitionReplayFrame(index: CompetitionReplayIndex, cursor: number, timeMs?: number) {
   const position = Math.max(0, Math.min(index.replay.events.length, Number.isFinite(cursor) ? cursor : 0));
   const step = Math.floor(position), fraction = position - step;
   const afterStep = Math.min(step + 1, index.replay.events.length);
   const rows = index.replay.athletes.map(athlete => {
     const s = index.series.get(athlete.id)!;
+    if (index.replay.sport === "walking" && timeMs !== undefined) {
+      const value = s.dailyWindows.reduce((sum, day) => {
+        const progress = timeMs >= day.end ? 1 : timeMs <= day.start ? 0 : (timeMs - day.start) / (day.end - day.start);
+        return sum + day.steps * progress;
+      }, 0);
+      return { ...athlete, value, effort: value };
+    }
     const before = atStep(s, step);
     const after = atStep(s, afterStep);
     return { ...athlete, value: before.value + (after.value - before.value) * fraction, effort: before.effort + (after.effort - before.effort) * fraction };
@@ -242,7 +276,7 @@ export function formatCompetitionFeedTimestamp(at: string, referenceMs: number, 
   if (totalMinutes < 60) return `${Math.max(totalMinutes, 0)}m ago`;
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  return minutes ? `${hours}h ${minutes}m ago` : `${hours}h ago`;
+  return minutes && hours < 10 ? `${hours}h ${minutes}m ago` : `${hours}h ago`;
 }
 
 export function competitionReplayCursorFromTimeMs(index: CompetitionReplayIndex, targetTimeMs: number): number {

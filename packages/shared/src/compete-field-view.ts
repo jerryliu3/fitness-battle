@@ -64,6 +64,12 @@ export function formatArenaVolume(
   })} ${unit}`;
 }
 
+/** Short step labels for the competition field and standings. */
+export function formatArenaSteps(value: number): string {
+  const steps = Math.round(value);
+  return Math.abs(steps) < 1_000 ? String(steps) : `${Math.round(steps / 100) / 10}K`;
+}
+
 export function formatArenaValue(value: number, unit: string): string {
   return `${value.toLocaleString("en-US", {
     maximumFractionDigits: arenaValueDecimals(unit),

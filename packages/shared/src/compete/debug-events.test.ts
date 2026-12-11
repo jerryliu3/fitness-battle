@@ -1,3 +1,4 @@
+import { localCompetitionReplay } from "../competition-replay";
 import { describe, expect, it } from "vitest";
 import {
   arenaBaselineStorageKey,
@@ -41,7 +42,7 @@ describe("applyDebugEvent", () => {
     expect(input.ratings.find(r => r.sport === input.primary)?.optedIn).toBe(true);
   });
   it("exposes all four primary UI event mechanisms", () => {
-    expect(DEBUG_EVENT_OPTIONS.map((o) => o.id)).toEqual(["deregister-sport", "sync-activity", "sync-combo", "overtake", "overtake-combo", "overtaken", "week-closing"]);
+    expect(DEBUG_EVENT_OPTIONS.map((o) => o.id)).toEqual(["deregister-sport", "sync-activity", "sync-combo", "overtake", "overtake-combo", "overtaken", "week-closing", "running-replay", "cycling-replay"]);
   });
 
   it("simulates a new synced activity with forward Arena movement and Today reveal", () => {
@@ -104,4 +105,19 @@ it("still passes several rivals when the live week has only just started", () =>
   const { lanes, periodStart, unit } = sceneLanesFromState(result.state);
   const previous = readArenaBaseline(result.baselines[arenaBaselineStorageKey("guest", result.state.primary, competitionTrack(result.state.primary))], periodStart, unit);
   expect(reconcileArenaOvertake(lanes, previous)?.overtakenIds.length).toBeGreaterThanOrEqual(2);
+});
+
+it.each(["running", "cycling"] as const)("gives the isolated %s replay fixture timed workouts for everyone", sport => {
+  const { state } = applyDebugEvent(pinnedState("2026-10-21T15:00:00Z"), `${sport}-replay`);
+  const now = competeNow(state);
+  const period = competePeriodWindow(state, now, sport);
+  const selection = { sport, track: "verified" as const, periodStart: period.startsAt.toISOString(), periodEnd: period.endsAt.toISOString() };
+  const replay = localCompetitionReplay(state, selection, true);
+  expect(replay.athletes).toHaveLength(5);
+  for (const athlete of replay.athletes) {
+    const sessions = replay.events.filter(event => event.athleteId === athlete.id);
+    expect(sessions).toHaveLength(3);
+    expect(sessions.every(event => event.distanceM > 0 && event.at >= selection.periodStart && event.at < replay.through)).toBe(true);
+  }
+  expect(localCompetitionReplay(state, selection).events.every(event => event.athleteId === "you")).toBe(true);
 });

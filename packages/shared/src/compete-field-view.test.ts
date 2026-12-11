@@ -8,6 +8,7 @@ import {
   normalizeCompeteFieldView,
   fieldZoomLimits,
   arenaValueDecimals,
+  formatArenaSteps,
   arenaLaneValues,
   competeVolumeFromTotals,
   formatArenaValue,
@@ -82,4 +83,10 @@ describe("competeFieldView", () => {
     expect(formatArenaValue(12_500, "steps")).toBe("12,500 steps");
     expect(formatArenaValue(2.5, "hrs")).toBe("2.5 hrs");
   });
+});
+it("formats whole steps and rounds thousands to the nearest hundred", () => {
+  expect(formatArenaSteps(85.2)).toBe("85");
+  expect(formatArenaSteps(8_249)).toBe("8.2K");
+  expect(formatArenaSteps(8_250)).toBe("8.3K");
+  expect(formatArenaSteps(10_000)).toBe("10K");
 });

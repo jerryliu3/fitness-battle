@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
-  buildCompeteTimeSeriesModel,
-  buildSleepTimeSeriesModel,
+  evaluateCompeteTimeSeriesModel,
+  prepareCompeteTimeSeriesBase,
+  prepareSleepTimeSeriesBase,
   competeNow,
   competitionTrack,
   nextCompetitionReplaySpeed,
@@ -30,13 +31,15 @@ export function PointsTimeline({
 }) {
   const c = useThemeColors();
   const reduced = useReducedMotion();
-  const now = competeNow(state);
+  const now = useMemo(() => competeNow(state), [state]);
   const { blocks } = useAthleteBlocks();
-  const hiddenIds = blocks.map((block) => block.id);
-  const model =
-    event === "sleep"
-      ? buildSleepTimeSeriesModel(state, now, { scrubFraction: fraction, hiddenIds })
-      : buildCompeteTimeSeriesModel(state, event, competitionTrack(event), now, { scrubFraction: fraction, hiddenIds });
+  const base = useMemo(() => {
+    const hiddenIds = blocks.map((block) => block.id);
+    return event === "sleep"
+      ? prepareSleepTimeSeriesBase(state, now, { hiddenIds })
+      : prepareCompeteTimeSeriesBase(state, event, competitionTrack(event), now, { hiddenIds });
+  }, [state, event, now, blocks]);
+  const model = evaluateCompeteTimeSeriesModel(base, { scrubFraction: fraction });
 
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -49,32 +52,36 @@ export function PointsTimeline({
 
   const fractionRef = useRef(fraction);
   fractionRef.current = fraction;
+  const replayAvailable = model.historyAvailable && model.nowFraction > 0;
   const nowFractionRef = useRef(model.nowFraction);
   nowFractionRef.current = model.nowFraction;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
   useEffect(() => {
-    if (!playing || model.nowFraction <= 0) return;
+    if (!playing || !replayAvailable) return;
     let raf = 0;
-    const start = Date.now();
+    let start: number | undefined;
     const startFraction = fractionRef.current ?? 0;
     const spanMinutes = Math.max(1, (model.spanMs || (7 * 24 * 60 * 60 * 1000)) / 60_000);
     const fractionPerMs = (REPLAY_MINUTES_PER_REAL_SECOND_1X * speed) / (spanMinutes * 1000);
-    const tick = () => {
-      const elapsed = Date.now() - start;
+    const tick = (now: number) => {
+      start ??= now;
+      const elapsed = now - start;
       const progress = startFraction + elapsed * fractionPerMs;
       if (progress >= nowFractionRef.current) {
         onChangeRef.current(null);
         setPlaying(false);
         return;
       }
-      onChangeRef.current(reduced ? Math.round(progress * 100) / 100 : progress);
+      const next = reduced && event !== "walking" ? Math.min(Math.round(progress * 100) / 100, nowFractionRef.current) : progress;
+      fractionRef.current = next;
+      onChangeRef.current(next);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, speed, reduced, model.nowFraction, model.spanMs]);
+  }, [playing, speed, reduced, event, replayAvailable, model.spanMs]);
 
   const toggle = () => {
     if (!count) return;

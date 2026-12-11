@@ -1,6 +1,6 @@
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { Pressable, Text, View } from "react-native";
-import { arenaValueDecimals, standingsBar, rankSymbolForScore } from "@fitness-battle/shared";
+import { arenaValueDecimals, formatArenaSteps, standingsBar, rankSymbolForScore } from "@fitness-battle/shared";
 import { useThemeColors } from "../theme";
 import { useFocusStyles } from "../ui/focus";
 import { RankAvatar } from "../ui/rank-symbol";
@@ -21,6 +21,7 @@ export function StandingsList<T extends StandingsRowItem>({
   hiddenIds = [],
   unit,
   scores = [],
+  selectedId,
   onSelectAthlete,
   onOpenProfile,
 }: {
@@ -28,6 +29,7 @@ export function StandingsList<T extends StandingsRowItem>({
   hiddenIds?: readonly string[];
   unit: string;
   scores?: readonly { id: string; elo?: number | null }[];
+  selectedId?: string | null;
   onSelectAthlete?: (lane: T) => void;
   onOpenProfile?: (lane: T, rank: number) => void;
 }) {
@@ -51,6 +53,7 @@ export function StandingsList<T extends StandingsRowItem>({
             />
           );
         }
+        const selected = lane.id === selectedId;
         const rank = place(lane.value);
         const bar = standingsBar(lane.value, leaderValue, rank);
         const elo = scores.find((row) => row.id === lane.id)?.elo;
@@ -61,6 +64,7 @@ export function StandingsList<T extends StandingsRowItem>({
           >
             <Pressable
               accessibilityRole="button"
+              accessibilityState={{ selected }}
               accessibilityLabel={`${lane.name}, place ${rank}, ${lane.value.toFixed(decimals)} ${unit}`}
               onPress={() => onSelectAthlete?.(lane)}
               style={[
@@ -69,7 +73,7 @@ export function StandingsList<T extends StandingsRowItem>({
                   paddingVertical: 10,
                   paddingHorizontal: 10,
                   borderRadius: 12,
-                  backgroundColor: lane.you ? c.soft : "transparent",
+                  backgroundColor: selected ? c.soft : "transparent",
                 },
               ]}
             >
@@ -103,7 +107,7 @@ export function StandingsList<T extends StandingsRowItem>({
                   </View>
                   <View style={{ alignItems: "flex-end" }}>
                     <Text style={{ ...textStyle("heading"), color: c.ink }}>
-                      {lane.value.toFixed(decimals)} {unit}
+                      {unit === "steps" ? formatArenaSteps(lane.value) : lane.value.toFixed(decimals)} {unit}
                     </Text>
                   </View>
                 </View>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { freshState } from "./compete/engine";
 import { findSynthetic, pickSynthetics, syntheticVolumeInWindow } from "./matching";
-import { addSimulatedReplay, competitionCourseReplayFrame, competitionReplayCursorFromTimeMs, competitionReplayDate, competitionReplayFrame, competitionReplayTimeMs, indexCompetitionReplay, localCompetitionReplay, type CompetitionReplay, type CompetitionReplayEvent } from "./competition-replay";
+import { addSimulatedReplay, competitionCourseReplayFrame, competitionReplayCursorFromTimeMs, competitionReplayDate, competitionReplayFrame, formatCompetitionFeedTimestamp, competitionReplayTimeMs, indexCompetitionReplay, localCompetitionReplay, type CompetitionReplay, type CompetitionReplayEvent } from "./competition-replay";
 const selection = { sport: "running" as const, track: "verified" as const, periodStart: "2026-10-19T04:00:00Z", periodEnd: "2026-10-26T04:00:00Z" };
 const event = (id: string, athleteId: string, distanceM: number, at = "2026-10-20T12:00:00Z"): CompetitionReplayEvent => ({ id, athleteId, distanceM, movingSec: distanceM / 3, effort: distanceM / 1000, at });
 const ledger = (events: CompetitionReplayEvent[]): CompetitionReplay => ({ ...selection, through: "2026-10-25T14:00:00Z", athletes: [{ id: "you", name: "You", you: true }, { id: "peer", name: "Peer", you: false }], events, scope: "field" });
@@ -153,4 +153,29 @@ it("replays daily walking steps once per day using the highest provider reading"
   expect(index.unit).toBe("steps");
   expect(replay.events).toHaveLength(2);
   expect(competitionReplayFrame(index, 2).rows.find(row => row.you)?.value).toBe(8000);
+});
+
+it("spreads Steps over each athlete’s recorded day while keeping ledger totals", () => {
+  const periodStart = "2026-11-16T05:00:00Z";
+  const noon = "2026-11-16T17:00:00Z";
+  const through = "2026-11-17T17:00:00Z";
+  const index = indexCompetitionReplay({
+    sport: "walking", track: "open", scope: "field", periodStart, periodEnd: "2026-11-23T05:00:00Z", through,
+    athletes: [{ id: "you", name: "You", you: true }, { id: "peer", name: "Peer", you: false }],
+    events: [
+      { id: "1", athleteId: "you", at: periodStart, distanceM: 0, movingSec: 0, effort: 5000 },
+      { id: "2", athleteId: "peer", at: periodStart, distanceM: 0, movingSec: 0, effort: 8000 },
+      { id: "3", athleteId: "you", at: "2026-11-17T05:00:00Z", distanceM: 0, movingSec: 0, effort: 6000 },
+    ],
+  }, "metric");
+  const values = (at: string) => Object.fromEntries(competitionReplayFrame(index, 2, Date.parse(at)).rows.map(row => [row.id, row.value]));
+  expect(values(noon)).toEqual({ you: 2500, peer: 4000 });
+  expect(values("2026-11-17T11:00:00Z")).toEqual({ you: 8000, peer: 8000 });
+  expect(values(through)).toEqual({ you: 11000, peer: 8000 });
+});
+
+it("keeps minutes for recent hours and shortens two-digit hours in the feed", () => {
+  const now = Date.parse("2026-11-16T20:30:00Z");
+  expect(formatCompetitionFeedTimestamp("2026-11-16T11:15:00Z", now)).toBe("9h 15m ago");
+  expect(formatCompetitionFeedTimestamp("2026-11-16T10:15:00Z", now)).toBe("10h ago");
 });

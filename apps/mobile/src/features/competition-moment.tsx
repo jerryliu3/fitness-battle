@@ -429,6 +429,7 @@ export function CompetitionMoment({
             active
             standings={
               <StandingsList
+                selectedId={frame.ranked.find(lane => lane.you)?.id}
                 ranked={frame.ranked}
                 hiddenIds={hiddenIds}
                 unit={moment.unit}
