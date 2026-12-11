@@ -6,6 +6,7 @@ import { FieldArenaChromeStack } from "./field-arena-chrome-stack";
 import { StandingsList } from "./standings-list";
 import { CoursePositionRail } from "./course-position-rail";
 import { CompeteTimeSeriesChart } from "./compete-time-series-chart";
+import { StadiumRecoveryVenue } from "./stadium-recovery-venue";
 import { GeographicCourse } from "@/features/course/geographic-course";
 import { useCompetitionCourse } from "@/features/course/use-competition-course";
 import { PolishedRacer } from "@/features/brand/polished-racer";
@@ -16,6 +17,10 @@ import { usePathname } from "next/navigation";
 import {
   SPORTS,
   buildImmersiveHeaderSummary,
+  buildSleepTimeSeriesModel,
+  buildSleepVenueRanked,
+  buildSleepView,
+  competeNow,
   resolveImmersiveFocusId,
   fieldFlightDuration, fieldFlightEase,
   arenaFieldHigh,
@@ -38,6 +43,7 @@ import {
   isGeographicCompete,
   normalizeCompeteFieldView,
   type CompeteArenaEvent,
+  type VenueAthleteInput,
 } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
@@ -149,7 +155,12 @@ export function FieldStage({
     : null;
 
   const [viewDimension, setViewDimension] = useState<"2d" | "3d" | "4d" | "graph">(() => defaultCompeteFieldView(presentationEvent));
-  useEffect(() => { setViewDimension(defaultCompeteFieldView(presentationEvent)); }, [presentationEvent, model.sport, accountKey]);
+  const [metricSurface, setMetricSurface] = useState<"venue" | "graph">("venue");
+  useEffect(() => {
+    setViewDimension(defaultCompeteFieldView(presentationEvent));
+    setMetricSurface("venue");
+  }, [presentationEvent, model.sport, accountKey]);
+  const showingVenue = backgroundMode && !geographic && viewDimension === "graph" && metricSurface === "venue";
   const { course, error: courseError, retry: retryCourse } = useCompetitionCourse(model.sport, model.periodStart, model.periodEnd, debugActive, !standingsOnly && viewDimension === "4d" && (persistent || tabActive));
   const [courseFlat, setCourseFlat] = useState(false);
   const [courseTarget, setCourseTarget] = useState<CourseDistanceTarget | null>(null);
@@ -158,7 +169,9 @@ export function FieldStage({
     void playCue("selection");
     cancelCenterTween();
     setStandingsOpen(false);
-    setViewDimension(normalizeCompeteFieldView(presentationEvent, value));
+    const next = normalizeCompeteFieldView(presentationEvent, value);
+    if (next === "graph" && backgroundMode && !geographic) setMetricSurface("graph");
+    setViewDimension(next);
   };
   const [standingsOpen, setStandingsOpen] = useState(standingsOnly);
   const [lanesImmersive, setLanesImmersive] = useState(persistent);
@@ -197,17 +210,44 @@ export function FieldStage({
       setFocusRequest(value => value + 1);
     }
   }, [externalAthleteFocus?.id, externalAthleteFocus?.request]);
+  const sleepRating = replayState?.healthRatings.find((item) => item.metric === "sleep");
+  const sleepNow = useMemo(() => (replayState ? competeNow(replayState) : new Date()), [replayState]);
+  const sleepView = useMemo(
+    () =>
+      chartSleepMode && replayState && sleepRating
+        ? buildSleepView({
+            name: replayState.name,
+            nights: replayState.sleepNights,
+            rating: sleepRating,
+            results: replayState.healthResults,
+            now: sleepNow,
+          })
+        : null,
+    [chartSleepMode, replayState, sleepRating, sleepNow],
+  );
+  const sleepFrame = useMemo(
+    () =>
+      chartSleepMode && replayState && timelineFraction != null
+        ? buildSleepTimeSeriesModel(replayState, undefined, { scrubFraction: timelineFraction })
+        : null,
+    [chartSleepMode, replayState, timelineFraction],
+  );
+  const sleepRanked = useMemo(
+    () => buildSleepVenueRanked(sleepView, sleepFrame, timelineFraction, initialsFromName),
+    [sleepView, sleepFrame, timelineFraction],
+  );
   const toggleSelect = (id: string) => {
     const runner =
       runners.find((item) => item.id === id) ??
       (ghost?.id === id ? ghost : null);
-    if (!runner || runner.mystery) return;
+    const inSleep = chartSleepMode && sleepRanked.some((item) => item.id === id);
+    if ((!runner && !inSleep) || runner?.mystery) return;
     setCourseTarget(null);
     setStandingsOpen(false);
     setSelected(id);
     onSelectChange?.(id);
     setFocusRequest(value => value + 1);
-    if (viewDimension !== "4d" && viewDimension !== "graph") tweenCenterTo(valueAt(runner, time));
+    if (runner && viewDimension !== "4d" && viewDimension !== "graph") tweenCenterTo(valueAt(runner, time));
   };
 
   const fieldLanes: ArenaSceneLane[] = useMemo(
@@ -372,8 +412,13 @@ export function FieldStage({
     myRankIndex >= 0 && myRankIndex < ranked.length - 1
       ? ranked[myRankIndex + 1]
       : null;
-  const activeSelectedId = resolveImmersiveFocusId(ranked, selected ?? externalAthleteFocus?.id);
+  const activeSelectedId = chartSleepMode
+    ? resolveImmersiveFocusId(sleepRanked, selected ?? externalAthleteFocus?.id)
+    : resolveImmersiveFocusId(ranked, selected ?? externalAthleteFocus?.id);
   const standingsSelectedId = standingsOnly ? activeSelectedId : (backgroundMode ? activeSelectedId : tappedId || null);
+  const focusedSleep = chartSleepMode
+    ? sleepRanked.find((lane) => lane.id === activeSelectedId) ?? sleepRanked[0]
+    : null;
   const focusedLane =
     ranked.find((lane) => lane.id === (backgroundMode ? activeSelectedId : (trackSelected || you?.id))) ??
     ranked.find((lane) => lane.you) ??
@@ -384,15 +429,39 @@ export function FieldStage({
       ? "Recovery"
       : SPORTS.find((item) => item.id === presentationEvent)?.name ??
         `${model.sport.charAt(0).toUpperCase()}${model.sport.slice(1)}`);
+  const venueAthletes = useMemo<VenueAthleteInput[]>(() => {
+    if (chartSleepMode) {
+      return sleepRanked.map((row) => ({
+        id: row.id,
+        name: row.name,
+        initials: row.initials,
+        you: row.you,
+        value: row.nullableValue,
+      }));
+    }
+    return fieldLanes.map((lane) => ({
+      id: lane.id,
+      name: lane.name,
+      initials: lane.initials ?? initialsFromName(lane.name),
+      avatarUrl: lane.avatarUrl,
+      you: lane.you,
+      mystery: lane.mystery,
+      value: lane.mystery ? null : lane.value,
+    }));
+  }, [chartSleepMode, sleepRanked, fieldLanes]);
   const headerSummary = buildImmersiveHeaderSummary({
     eventTitle: resolvedTitle,
-    isReplay: Boolean(timeline.frame),
+    isReplay: Boolean(timeline.frame || timelineFraction != null),
     isQueued: Boolean(queueOverlay),
-    selectedLane: focusedLane
-      ? { id: focusedLane.id, name: focusedLane.name, you: focusedLane.you, value: focusedLane.value }
-      : null,
-    ranked,
-    unit,
+    selectedLane: chartSleepMode
+      ? focusedSleep
+        ? { id: focusedSleep.id, name: focusedSleep.name, you: focusedSleep.you, value: focusedSleep.nullableValue ?? Number.NaN }
+        : null
+      : focusedLane
+        ? { id: focusedLane.id, name: focusedLane.name, you: focusedLane.you, value: focusedLane.value }
+        : null,
+    ranked: chartSleepMode ? sleepRanked : ranked,
+    unit: chartSleepMode ? "pts" : unit,
   });
   const focusedRank = focusedLane ? placeOf(focusedLane.value) : 1;
   const focusedElo = focusedLane ? scoreMap[focusedLane.id] : undefined;
@@ -406,12 +475,34 @@ export function FieldStage({
     onOptionsChange(
       <FieldArenaChromeStack
         slots={{
-          view: <FieldViewSwitcher value={viewDimension} event={presentationEvent} onChange={value => chooseViewRef.current(value)} />,
+          view: backgroundMode && !geographic ? (
+            <button
+              type="button"
+              className="map-hud-control"
+              aria-label={showingVenue ? "Show time series chart" : "Show 3D venue"}
+              onClick={() => {
+                void playCue("selection");
+                if (viewDimension !== "graph") setViewDimension("graph");
+                setMetricSurface((prev) => (prev === "venue" ? "graph" : "venue"));
+              }}
+              style={{
+                minHeight: 38,
+                padding: "0 14px",
+                borderRadius: 999,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {showingVenue ? "Timeline" : chartSleepMode ? "Recovery Hall" : "Stadium"}
+            </button>
+          ) : (
+            <FieldViewSwitcher value={viewDimension} event={presentationEvent} onChange={value => chooseViewRef.current(value)} />
+          ),
         }}
       />,
     );
     return () => onOptionsChange(null);
-  }, [onOptionsChange, viewDimension, presentationEvent]);
+  }, [onOptionsChange, viewDimension, presentationEvent, backgroundMode, geographic, showingVenue, chartSleepMode]);
 
   if (!you) return <p className="fb-copy">Join a field to see your lanes.</p>;
 
@@ -658,7 +749,19 @@ export function FieldStage({
           onClose={() => { if (backgroundMode) onExit?.(); else setLanesImmersive(false); }}
           hud={presentationVisible ? broadcastHud : undefined}
         >
-          {viewDimension === "graph" && (persistent || tabActive) ? (
+          {showingVenue && (persistent || tabActive) ? (
+            <div style={{ position: "relative", height: persistent || lanesImmersive ? "100%" : 460 }}>
+              <StadiumRecoveryVenue
+                kind={chartSleepMode ? "recovery" : "stadium"}
+                athletes={venueAthletes}
+                unit={chartSleepMode ? "pts" : unit}
+                roundSeed={`${presentationEvent}:${model.periodStart}`}
+                selectedId={activeSelectedId}
+                onSelectAthlete={toggleSelect}
+                controlsBottom={lanesImmersive && backgroundMode ? 140 : 16}
+              />
+            </div>
+          ) : viewDimension === "graph" && (persistent || tabActive) ? (
             <CompeteTimeSeriesChart
               state={replayState}
               sport={chartSleepMode ? undefined : model.sport}

@@ -33,7 +33,7 @@ export function courseMarkerCenterOffsetY(radius: number, scale = 1): number {
 
 /** Format race primary values with tabular locale separators for integer metrics (e.g. steps) and fixed decimals otherwise. */
 export function formatImmersiveScore(value: number, unit: string): string {
-  if (!Number.isFinite(value)) return `— ${unit}`.trim();
+  if (!Number.isFinite(value)) return "—";
   const decimals = arenaValueDecimals(unit);
   const formatted = decimals === 0
     ? Math.round(value).toLocaleString("en-US")
