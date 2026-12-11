@@ -1,12 +1,15 @@
 "use client";
 import { colors as appearanceColors } from "@/theme/app-colors";
 
+import { useAppearanceMode } from "@/theme/appearance-provider";
 import { UserAvatar } from "@/ui/user-avatar";
 import { typographyStyle, AppText, AppParagraph } from "@/ui/section";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   buildCrewRelayViewState,
   crewWeekRelay,
+  PARTICIPANT_SELECTED_GOLD,
+  PARTICIPANT_UNSELECTED_SILVER,
   type CrewWeekRelayInput,
   type CrewRelayModel,
   type SportId,
@@ -14,34 +17,47 @@ import {
 } from "@fitness-battle/shared";
 import { drawFieldNode as drawFieldNodeDom } from "@/features/field/components/field-course";
 
-type Props = CrewWeekRelayInput & { model?: CrewRelayModel; units?: UnitSystem; userId?: string; compact?: boolean; onSelectMember?: (id: string) => void };
+type Props = CrewWeekRelayInput & {
+  model?: CrewRelayModel;
+  units?: UnitSystem;
+  userId?: string;
+  compact?: boolean;
+  collectiveGold?: boolean;
+  selectedMemberId?: string | null;
+  onSelectMember?: (id: string) => void;
+};
 
 export function CrewRelay(props: Props) {
-  const { members, sport, units, userId } = props;
+  const { members, sport, units, userId, compact, collectiveGold = compact, selectedMemberId } = props;
+  const dark = useAppearanceMode() === "dark";
   const [selected, setSelected] = useState("");
   const [width, setWidth] = useState(320);
   const host = useRef<HTMLDivElement>(null);
   const prefix = useId();
   const relay = crewWeekRelay(props);
   if (props.model) relay.model = props.model;
+  const activeSelected = selectedMemberId !== undefined ? (selectedMemberId ?? "") : selected;
   const view = buildCrewRelayViewState(relay, {
-    selected,
+    selected: activeSelected,
     userId,
     containerWidth: width,
     scenePrefix: prefix,
     sport: sport as SportId,
     units,
-    compact: props.compact,
+    compact,
+    collectiveGold: Boolean(collectiveGold),
+    dark,
   });
 
   useEffect(() => {
     if (
+      selectedMemberId === undefined &&
       selected &&
       !view.model.segments.some((segment) => segment.id === selected)
     ) {
       setSelected("");
     }
-  }, [view.segmentKey, selected, view.model.segments]);
+  }, [view.segmentKey, selectedMemberId, selected, view.model.segments]);
 
   useLayoutEffect(() => {
     const el = host.current;
@@ -112,20 +128,25 @@ export function CrewRelay(props: Props) {
           {view.scene.people.map((p) => {
             const m = view.model.segments.find((segment) => segment.id === p.id)!;
             const person = members.find((member) => member.user_id === p.id);
+            const isSelected = collectiveGold ? activeSelected === p.id : view.member?.id === p.id;
             return (
               <button
                 type="button"
                 className={`club-crew-marker${props.compact ? " is-compact" : ""}`}
                 key={p.id}
                 style={{ left: p.x - (props.compact ? 22 : 28), top: p.y }}
-                aria-pressed={props.compact ? undefined : view.member?.id === p.id}
+                aria-pressed={isSelected}
                 aria-label={`${m.name}, ${volume(m.value)}`}
-                onClick={() => { setSelected(p.id); props.onSelectMember?.(p.id); }}
+                onClick={() => { if (selectedMemberId === undefined) setSelected(p.id); props.onSelectMember?.(p.id); }}
               >
                 <span
                   className="crew-member-photo"
                   style={{
-                    border: `${props.compact ? 2 : 3}px solid ${!props.compact && view.member?.id === p.id ? appearanceColors.ink : p.color}`,
+                    border: `${props.compact ? 2 : 3}px solid ${
+                      collectiveGold
+                        ? (isSelected ? PARTICIPANT_SELECTED_GOLD : PARTICIPANT_UNSELECTED_SILVER)
+                        : isSelected ? appearanceColors.ink : p.color
+                    }`,
                   }}
                 >
                   <UserAvatar src={person?.avatar_url} name={m.name} size={props.compact ? 30 : 34} />

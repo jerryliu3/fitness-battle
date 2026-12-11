@@ -1,5 +1,5 @@
 import { useFocusStyles } from "../ui/focus";
-import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
+import { createThemedStyles, useAppTheme, useThemedStyles, useThemeColors } from "../theme";
 import { UserAvatar } from "../ui/user-avatar";
 import { chartTextProps, AppText } from "../ui/section";
 import { useEffect, useId, useState } from "react";
@@ -8,6 +8,8 @@ import Svg, { G, Text as SvgText } from "react-native-svg";
 import {
   buildCrewRelayViewState,
   crewWeekRelay,
+  PARTICIPANT_SELECTED_GOLD,
+  PARTICIPANT_UNSELECTED_SILVER,
   type CrewWeekRelayInput,
   type CrewRelayModel,
   type SportId,
@@ -23,41 +25,46 @@ type Props = CrewWeekRelayInput & {
   userId?: string;
   /** Parent already presents the target and member details. */
   compact?: boolean;
-  /** Hide the target row when the parent already shows it. */
-  hideTargetSummary?: boolean;
+  collectiveGold?: boolean;
+  selectedMemberId?: string | null;
   hiddenIds?: readonly string[];
   onSelectMember?: (id: string) => void;
 };
 
 export function CrewRelay(props: Props) {
 const c=useThemeColors();
+const { mode } = useAppTheme();
 const f=useFocusStyles();
 const s=useThemedStyles(sThemes);
 
-  const { members, sport, units, userId, compact, hideTargetSummary, onSelectMember, hiddenIds = [] } = props;
+  const { members, sport, units, userId, compact, collectiveGold = compact, selectedMemberId, onSelectMember, hiddenIds = [] } = props;
   const [selected, setSelected] = useState("");
   const [width, setWidth] = useState(320);
   const prefix = useId();
   const relay = crewWeekRelay(props);
   if (props.model) relay.model = props.model;
+  const activeSelected = selectedMemberId !== undefined ? (selectedMemberId ?? "") : selected;
   const view = buildCrewRelayViewState(relay, {
-    selected,
+    selected: activeSelected,
     userId,
     containerWidth: width,
     scenePrefix: prefix,
     sport: sport as SportId,
     units,
     compact: props.compact,
+    collectiveGold: Boolean(collectiveGold),
+    dark: mode === "dark",
   });
 
   useEffect(() => {
     if (
+      selectedMemberId === undefined &&
       selected &&
       !view.model.segments.some((segment) => segment.id === selected)
     ) {
       setSelected("");
     }
-  }, [view.segmentKey, selected, view.model.segments]);
+  }, [view.segmentKey, selectedMemberId, selected, view.model.segments]);
 
   const volume = view.volume;
 
@@ -67,7 +74,7 @@ const s=useThemedStyles(sThemes);
       style={{ gap: 12, marginTop: 12 }}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
     >
-      {!compact && !hideTargetSummary && (
+      {!compact && (
         <View style={f.row}>
           <AppText role="caption" secondary style={f.grow}>
             {view.label}
@@ -126,14 +133,15 @@ const s=useThemedStyles(sThemes);
               (segment) => segment.id === p.id,
             )!;
             const person = members.find((member) => member.user_id === p.id);
+            const isSelected = collectiveGold ? activeSelected === p.id : view.member?.id === p.id;
             return (
               <Pressable
                 key={p.id}
                 accessibilityRole="button"
-                accessibilityState={compact ? undefined : { selected: view.member?.id === p.id }}
+                accessibilityState={{ selected: isSelected }}
                 accessibilityLabel={`${m.name}, ${volume(m.value)}`}
                 onPress={() => {
-                  setSelected(p.id);
+                  if (selectedMemberId === undefined) setSelected(p.id);
                   onSelectMember?.(p.id);
                 }}
                 style={[s.marker, compact && { width: 44, minHeight: 44 }, { left: p.x - (compact ? 22 : 28), top: p.y }]}
@@ -143,8 +151,9 @@ const s=useThemedStyles(sThemes);
                     s.photo,
                     compact && { width: 34, height: 34, borderRadius: 17, borderWidth: 2 },
                     {
-                      borderColor:
-                        !compact && view.member?.id === p.id ? c.ink : p.color,
+                      borderColor: collectiveGold
+                        ? (isSelected ? PARTICIPANT_SELECTED_GOLD : PARTICIPANT_UNSELECTED_SILVER)
+                        : isSelected ? c.ink : p.color,
                     },
                   ]}
                 >

@@ -18,7 +18,11 @@ describe("dimensional crew ribbon",()=>{
  });
 });
 
-it("uses the configured cooperative journey as its finish even without prior-week history",()=>{
- const html=renderToStaticMarkup(createElement(CrewRelay,{...props,format:"cooperative",previousDistanceM:null,targetDistanceM:100000}));
- expect(html).toContain("Shared distance target");expect(html).toContain("24.0 km to the target");expect(html).not.toContain("comparison unavailable");expect(html).toContain("FINISH · 100.0 km");
+it("uses the configured cooperative journey as its finish even without prior-week history", () => {
+  const html = renderToStaticMarkup(createElement(CrewRelay, { ...props, format: "cooperative", previousDistanceM: null, targetDistanceM: 100000 }));
+  expect(html).toContain("Shared distance target"); expect(html).toContain("24.0 km to the target"); expect(html).not.toContain("comparison unavailable"); expect(html).toContain("FINISH · 100.0 km");
+});
+it("reflects controlled selectedMemberId state in compact collectiveGold mode", () => {
+  const html = renderToStaticMarkup(createElement(CrewRelay, { ...props, compact: true, collectiveGold: true, selectedMemberId: "c" }));
+  expect(html).toContain('aria-pressed="true" aria-label="Leo');
 });

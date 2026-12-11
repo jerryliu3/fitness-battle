@@ -40,6 +40,12 @@ it("drives the 3D relay reading, unit, and finish position from the active contr
   expect(sessionsView.targetReading).toBe("2");
   expect(sessionsView.unit).toBe("sessions");
   expect(sessionsView.complete).toBe(true);
+  expect(sessionsView.remainingText).toBe("Goal reached");
+  expect(timeView.remainingText).toBe("0.8 hours to go");
+  const noTargetView = crewOverview({ ...input, format: "volume", targetDistanceM: 0, contract: null });
+  expect(noTargetView.remainingText).toBeNull();
+  const nearTimeView = crewOverview({ ...input, contract: { metric: "moving_sec", target: 1000 } });
+  expect(nearTimeView.remainingText).toBe("0.1 hours to go");
 });
 
 it("includes all sports in readCrewReplay when sport is null and filters when specified", async () => {

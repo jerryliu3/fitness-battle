@@ -58,6 +58,8 @@ export function buildCrewRelayViewState(
     sport: SportId;
     units?: UnitSystem;
     compact?: boolean;
+    collectiveGold?: boolean;
+    dark?: boolean;
   },
 ) {
   const { model, sessions, metric, kind, target, label, inactiveCount, rosterSize } =
@@ -78,7 +80,10 @@ export function buildCrewRelayViewState(
     ),
     segmentKey: crewRelaySegmentKey(model),
     width,
-    scene: crewRelayScene(model, width, options.scenePrefix, options.compact),
+    scene: crewRelayScene(model, width, options.scenePrefix, options.compact, {
+      collectiveGold: options.collectiveGold,
+      dark: options.dark,
+    }),
     member: crewRelaySelectedMember(
       model,
       options.selected,

@@ -434,7 +434,7 @@ export function CrewPanel() {
         <>
           <header className="crew-header">
             <div className="crew-header-main">
-              <AppHeading level={1} role="heading" className="crew-header-name"><select aria-label="Switch crew" value={crew.id} onChange={e => {
+              <AppHeading level={1} role="display" className="crew-header-name"><select aria-label="Switch crew" value={crew.id} onChange={e => {
                 if (e.target.value === "new") requireCrewAccount(() => setPanel("add"));
                 else setSelected(e.target.value);
               }}>{crews.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="new">New crew +</option></select><svg aria-hidden="true" className="crew-header-chevron" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d={APP_ICON_PATHS.chevron} /></svg></AppHeading>

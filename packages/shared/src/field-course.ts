@@ -4,7 +4,7 @@ import { fieldGrounds, type FieldAppearance } from "./field-appearance";
 
 /** Small SVG scene contract, painted by DOM SVG and react-native-svg adapters. */
 export interface FieldNode {
-  tag: "g" | "defs" | "clipPath" | "mask" | "path" | "rect" | "circle" | "ellipse" | "line" | "text" | "linearGradient" | "stop" | "pattern";
+  tag: "g" | "defs" | "clipPath" | "mask" | "path" | "rect" | "circle" | "ellipse" | "line" | "text" | "linearGradient" | "radialGradient" | "stop" | "pattern";
   attrs: Record<string, string | number>;
   children?: FieldNode[];
   text?: string;

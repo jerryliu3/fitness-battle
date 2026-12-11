@@ -1326,3 +1326,27 @@ controls (`clampVenueCamera`, `projectVenuePoint`) across both mobile and web:
 - **Timeline parity**: Users can toggle between the 3D venue (`Stadium` /
   `Recovery Hall`) and the `CompeteTimeSeriesChart` (`Timeline`) while scrubbing
   historical replay via `PointsTimeline`.
+
+### Crew Club Home redesign — PR 6
+
+The Crew landing experience adopts the **A · Club home** baseline across both
+mobile (`CrewHub` / `CrewOverview`) and web (`CrewPanel` / `CrewOverview`):
+
+- **Clubhouse hero banner**: Full-width rounded `18px` architectural Clubhouse
+  pavilion illustration (`ClubhouseCover`, themed in both light and dark modes
+  via `clubhousePalette`) with a single compact `"Clubhouse"` badge in the
+  top-left corner and the honest roster count immediately beneath the cover.
+- **Open Weekly contract section**: Replaces the enclosed yellow/olive contract
+  box with an unboxed layout separated from the roster by a subtle bottom
+  hairline, featuring the `"Weekly contract"` heading alongside a 44pt `"Edit ›"`
+  action, active contributor summary, large baseline readout (`reading /
+  targetReading unit`), right-aligned real remaining delta
+  (`crewContractRemainingText`), angled physical `CrewRelay` track rendered with
+  collective gold progress against neutral unfilled track material, and a
+  single-row 44pt replay scrubber.
+- **Open Crew mates roster & preserved Passport**: Removes enclosing bordered
+  boxes around roster tiles in favor of horizontal open avatars with silver rings
+  by default (`PARTICIPANT_UNSELECTED_SILVER`) and gold highlight on selection
+  (`PARTICIPANT_SELECTED_GOLD`), while preserving `CrewBadgeCard` (`Crew
+  Passport`), `CrewDerbyCard`, invites, and crew settings contracts.
+

@@ -1,21 +1,42 @@
 .crew-overview {
   display:grid;
-  gap:28px;
+  gap:22px;
   min-width:0
+}
+.crew-hero-wrap {
+  display:grid;
+  gap:8px;
+}
+.crew-clubhouse-cover {
+  position:relative;
+  height:184px;
+  border-radius:18px;
+  overflow:hidden;
+}
+.crew-clubhouse-pill {
+  position:absolute;
+  top:12px;
+  left:12px;
+  display:inline-flex;
+  align-items:center;
+  padding:5px 11px;
+  border-radius:999px;
+  border:1px solid transparent;
+  backdrop-filter:blur(8px);
 }
 .crew-header {
   display:grid;
   grid-template-columns:minmax(0,1fr) auto;
-  align-items:start;
+  align-items:center;
   gap:12px;
-  margin:8px 0 24px
+  margin:8px 0 18px
 }
 .crew-header-main {
   min-width:0;
   flex:1
 }
 .crew-header select {
-  font:var(--type-heading);
+  font:var(--type-display);
   color:var(--ink);
   background:transparent;
   border:0;
@@ -42,13 +63,11 @@
   color:var(--ink)
 }
 .crew-week-hero {
-  border-radius:24px;
-  padding:24px 20px;
-  background:color-mix(in srgb,var(--action-primary) 32%,var(--card));
-  border:1px solid color-mix(in srgb,var(--action-primary) 50%,var(--line));
+  padding:4px 0 18px;
+  border-bottom:1px solid var(--hairline, var(--line));
   overflow:hidden;
   display:grid;
-  gap:12px
+  gap:10px
 }
 .crew-week-placeholder {
   border-radius:20px;
@@ -59,16 +78,24 @@
   gap:6px
 }
 .crew-week-hero-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.crew-week-hero-title { display:inline-flex; align-items:center; gap:6px; }
-.crew-week-edit-btn { display:inline-flex; align-items:center; justify-content:center; min-width:32px; min-height:32px; padding:0; border:0; background:transparent; color:var(--ink); cursor:pointer; border-radius:8px; }
-.crew-week-edit-btn:hover { background:color-mix(in srgb,var(--ink) 8%,transparent); }
+.crew-week-hero-head h2 { margin:0; }
+.crew-week-edit-btn { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-height:44px; padding:0 4px 0 10px; border:0; background:transparent; color:var(--muted); cursor:pointer; border-radius:8px; }
+.crew-week-edit-btn:hover { color:var(--ink); }
 .crew-week-hero-empty { display:grid; gap:10px; justify-items:start; }
 .crew-week-value {
   display:flex;
   align-items:baseline;
-  gap:8px;
+  justify-content:space-between;
+  gap:12px;
   flex-wrap:wrap;
-  margin:12px 0
+  margin:2px 0 0;
+  font-variant-numeric:tabular-nums
+}
+.crew-week-value-primary {
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+  flex-wrap:wrap
 }
 .crew-week-hero .crew-dimensional-relay {
   margin:0
@@ -80,17 +107,19 @@
   display:flex;
   align-items:center;
   gap:12px;
-  border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent);
-  padding-top:12px
+  padding-top:2px
 }
 .crew-replay input {
   flex:1;
   min-width:0;
   min-height:44px;
-  accent-color:var(--ink)
+  accent-color:#f1c75b
 }
 .crew-replay>span {
-  width:34px
+  min-width:48px;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+  text-align:right
 }
 .crew-play {
   display:grid;
@@ -101,17 +130,18 @@
   height:44px;
   border:0;
   border-radius:50%;
-  background:var(--app-surface-inverse);
-  color:var(--app-text-on-inverse)
+  background:var(--surface-soft, var(--soft));
+  color:var(--ink);
+  cursor:pointer
 }
 .crew-lineup-grid {
   display:grid;
   grid-auto-flow:column;
-  grid-auto-columns:calc((100% - 24px)/4);
+  grid-auto-columns:minmax(72px, 1fr);
   overflow-x:auto;
   scroll-snap-type:x proximity;
   scrollbar-width:none;
-  gap:8px;
+  gap:12px;
   margin-top:12px
 }
 .crew-lineup-grid button {
@@ -119,81 +149,27 @@
   flex-direction:column;
   scroll-snap-align:start;
   align-items:center;
-  gap:8px;
+  gap:6px;
   min-width:0;
-  padding:12px 4px;
-  border:1px solid var(--line);
-  border-radius:16px;
-  background:var(--card);
-  color:var(--ink)
+  min-height:44px;
+  padding:4px 4px;
+  border:0;
+  border-radius:12px;
+  background:transparent;
+  color:var(--ink);
+  cursor:pointer
 }
 .crew-lineup-grid button>span:first-child {
-  padding:3px;
+  padding:2px;
   border:2px solid;
   border-radius:50%;
   display:flex
 }
 .crew-lineup-grid button>span:not(:first-child) {
   max-width:100%;
+  white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis
-}
-.crew-contract {
-  position:relative;
-  text-align:left;
-  display:grid;
-  gap:10px;
-  padding:20px 24px;
-  background:var(--app-action-soft);
-  color:var(--ink);
-  border:1px solid var(--action-primary);
-  border-radius:18px;
-  overflow:hidden
-}
-.crew-contract>span:first-child {
-  display:flex;
-  justify-content:space-between
-}
-.crew-bento {
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:12px
-}
-.crew-action-card {
-  display:flex;
-  flex-direction:column;
-  align-items:stretch;
-  justify-content:space-between;
-  gap:14px;
-  min-height:190px;
-  padding:18px;
-  text-align:left;
-  border:1px solid var(--line);
-  border-radius:20px;
-  background:var(--card);
-  color:var(--ink);
-  min-width:0
-}
-.crew-action-card>span {
-  font:var(--type-label);
-  display:flex;
-  justify-content:space-between;
-  gap:4px
-}
-.crew-action-card strong {
-  font:var(--type-heading)
-}
-.crew-action-card small {
-  font:var(--type-caption);
-  color:var(--muted)
-}
-.crew-passport {
-  background:var(--app-surface-inverse);
-  color:var(--app-text-on-inverse)
-}
-.crew-passport small {
-  color:inherit;
-  opacity:.75
 }
 .crew-lineup-header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .crew-lineup-grid::-webkit-scrollbar { display:none; }
@@ -201,11 +177,6 @@
 .crew-overview button:focus-visible,.crew-header button:focus-visible,.crew-header select:focus-visible {
   outline:2px solid var(--app-focus-ring);
   outline-offset:3px
-}
-@media(min-width:700px) {
-  .crew-week-hero {
-    padding:28px
-  }
 }
 .crew-play:disabled {
   opacity:.4
@@ -226,41 +197,6 @@
 .fb-stepper-presets { display: flex; flex-wrap: wrap; gap: 8px; }
 .fb-stepper-chip { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-soft); color: var(--ink); font: inherit; cursor: pointer; }
 .fb-stepper-chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
-.crew-stamps {
-  display:flex;
-  gap:6px;
-  color:var(--action-primary)
-}
-.crew-stamps span {
-  border:1px solid currentColor;
-  border-radius:50%;
-  width:32px;
-  height:32px;
-  display:grid;
-  place-items:center
-}
-.crew-detail-stamps {
-  display:grid;
-  gap:12px
-}
-.crew-detail-stamps>div {
-  display:flex;
-  align-items:center;
-  gap:12px;
-  padding:18px;
-  border:1px solid var(--line);
-  border-radius:18px
-}
-.crew-detail-stamps>div>div {
-  flex:1
-}
-.crew-detail-stamps .is-earned {
-  background:var(--app-action-soft)
-}
-.crew-detail-stamps>div>span:first-child {
-  font-size:var(--type-metric-size);
-  color:var(--app-focus-ring)
-}
 .crew-derby-card { display: grid; gap: 16px; width: 100%; padding: 20px; border: 0; border-radius: 20px; text-align: left; background: var(--app-surface-inverse); color: var(--app-text-on-inverse); }
 .crew-derby-pair { display: flex; align-items: center; gap: 12px; }
 .crew-derby-pair > span:not(:nth-child(2)) { display: grid; gap: 8px; flex: 1; min-width: 0; }
