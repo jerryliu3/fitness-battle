@@ -1306,3 +1306,23 @@ in `packages/shared/src/participant-color.ts`:
   removed; a slim vertical `CoursePositionRail` (`Leader` -> `Start`, silver
   ticks, wider gold selected tick) sits on the left edge, and standings live in
   the adjustable bottom sheet with compact two-line rows and hairline dividers.
+
+### Strength Stadium & Battery-Only Recovery Venue — PR 5
+
+Non-GPS competitions use a shared 3D projected spatial venue in
+`packages/shared/src/stadium-venue.ts` backed by deterministic, rank-independent
+station coordinates (`assignVenueStations`) and interactive orbit/pan/zoom camera
+controls (`clampVenueCamera`, `projectVenuePoint`) across both mobile and web:
+
+- **Strength Stadium**: Outdoor athletics complex with terracotta four-lane oval
+  track, green grass infield, and rear grandstand canopy. All athlete stations sit
+  on the infield using exact fractional Olympic plate stacks (`floor(S / U)` full
+  plates plus `partialFraction` top plate, central bore, and zero plates at zero)
+  above shared scales.
+- **Battery-Only Recovery Hall**: Indoor cutaway hall with warm floor planks and
+  clerestory windows hosting vertical open-top translucent battery cylinders with a
+  centered lightning emblem, gold fill for the selected athlete, silver fill for
+  others, and explicit `"—"` state when recovery logs are missing or private.
+- **Timeline parity**: Users can toggle between the 3D venue (`Stadium` /
+  `Recovery Hall`) and the `CompeteTimeSeriesChart` (`Timeline`) while scrubbing
+  historical replay via `PointsTimeline`.
