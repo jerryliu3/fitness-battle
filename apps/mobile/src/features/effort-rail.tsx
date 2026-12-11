@@ -68,7 +68,7 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
   const progressLabel = `${sportById(model.sport).name} ${competitionTrackLabel(model.sport)} Effort Score ${model.score}. ${remaining} to next point. Open Progress`;
   const trackEl = (
     <View accessible accessibilityRole="progressbar" accessibilityLabel="Progress to next rank" accessibilityValue={{min:0,max:100,now:Math.round(model.fraction*100)}} style={compact ? s.trackCompact : s.track}>
-      <Animated.View style={[s.fill,{width:fill.interpolate({inputRange:[0,1],outputRange:["0%","100%"]})}]}><MedalGoldFill radius={8} /></Animated.View>
+      <Animated.View style={[compact ? s.fillCompact : s.fill,{width:fill.interpolate({inputRange:[0,1],outputRange:["0%","100%"]})}]}><MedalGoldFill radius={compact ? 999 : 8} /></Animated.View>
     </View>
   );
   const gainEl = gain>0?<Animated.View accessibilityLiveRegion="polite" style={[s.gain,{opacity:reduced?1:burst.interpolate({inputRange:[0,.2,.8,1],outputRange:[0,1,1,0]}),transform:[{translateY:reduced?0:burst.interpolate({inputRange:[0,1],outputRange:[4,-18]})}]}]}><MedalGoldFill radius={8} /><Text style={s.gainText}>+{gain}{reduced?"":"  ✦ ✧ ✦"}</Text></Animated.View>:null;
@@ -87,8 +87,8 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
             <Text style={[s.caption, { flexShrink: 1 }]} numberOfLines={1}>Effort Score</Text>
           </Pressable>
         </View>
-        <View style={s.row}>
-          <Pressable style={s.compactTrackTap} accessibilityRole="button" accessibilityLabel={progressLabel} onPress={openProgress}>
+        <View style={s.compactTrackRow}>
+          <Pressable style={s.compactTrackTap} hitSlop={{ top: 14, bottom: 14 }} accessibilityRole="button" accessibilityLabel={progressLabel} onPress={openProgress}>
             {trackEl}
           </Pressable>
           {boost && (
@@ -97,7 +97,7 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
                 accessibilityRole="button"
                 accessibilityLabel={`${boost.label} Effort Boost`}
                 accessibilityState={{ expanded: boostMenu.open }}
-                hitSlop={6}
+                hitSlop={10}
                 onPress={boostMenu.toggle}
                 style={({ pressed }) => [s.multiplierBtn, pressed && { opacity: 0.78 }]}
               >
@@ -130,4 +130,4 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
     {gainEl}
   </Pressable>;
 }
-const sThemes = createThemedStyles(themeColors=>{const c=themeColors;return {rail:{marginHorizontal:0,marginBottom:0,padding:10,gap:5,borderWidth:1,borderColor:c.line,borderRadius:12,backgroundColor:c.card,minHeight:64},railCompact:{borderWidth:0,backgroundColor:"transparent",padding:0,gap:4,minHeight:0,justifyContent:"center",flex:1,width:"100%"},row:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:6},compactScoreTap:{flexDirection:"row",alignItems:"baseline",gap:4,flexShrink:1,flex:1,minWidth:0},compactTrackTap:{flex:1,minWidth:0},caption:{ ...textStyle("caption"), color: c.muted },score:{ ...textStyle("label"), color: c.ink, fontVariant: ["tabular-nums"] },track:{height:24,borderRadius:8,backgroundColor:c.soft,overflow:"hidden"},trackCompact:{height:20,borderRadius:8,backgroundColor:c.soft,overflow:"hidden",width:"100%",alignSelf:"stretch"},fill:{height:"100%",borderRadius:8,minHeight:20},gain:{position:"absolute",right:8,top:0,borderRadius:8,paddingHorizontal:8,paddingVertical:4},multiplierBtn:{borderRadius:6,backgroundColor:c.tennis,paddingHorizontal:6,paddingVertical:2},multiplier:{...textStyle("label"),color:c.textOnAction,fontVariant:["tabular-nums"]},boostPopup:{paddingHorizontal:12,paddingVertical:10},boostPopupBody:{...textStyle("caption"),color:c.muted},gainText:{...textStyle("label"),color:c.textOnAction}};});
+const sThemes = createThemedStyles(themeColors=>{const c=themeColors;return {rail:{marginHorizontal:0,marginBottom:0,padding:10,gap:5,borderWidth:1,borderColor:c.line,borderRadius:12,backgroundColor:c.card,minHeight:64},railCompact:{borderWidth:0,backgroundColor:"transparent",padding:0,gap:4,minHeight:0,justifyContent:"center",flex:1,width:"100%"},row:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:6},compactTrackRow:{flexDirection:"row",alignItems:"center",gap:8},compactScoreTap:{flexDirection:"row",alignItems:"baseline",gap:5,flexShrink:1,flex:1,minWidth:0},compactTrackTap:{flex:1,minWidth:0,maxWidth:112},caption:{ ...textStyle("caption"), color: c.muted },score:{ ...textStyle("label"), color: c.ink, fontVariant: ["tabular-nums"] },track:{height:24,borderRadius:8,backgroundColor:c.soft,overflow:"hidden"},trackCompact:{height:8,borderRadius:999,backgroundColor:c.soft,overflow:"hidden",width:"100%",alignSelf:"stretch"},fill:{height:"100%",borderRadius:8,minHeight:20},fillCompact:{height:"100%",borderRadius:999,minHeight:8},gain:{position:"absolute",right:8,top:0,borderRadius:8,paddingHorizontal:8,paddingVertical:4},multiplierBtn:{borderRadius:6,backgroundColor:c.tennis,paddingHorizontal:7,paddingVertical:3},multiplier:{...textStyle("nav"),color:c.textOnAction,fontVariant:["tabular-nums"]},boostPopup:{paddingHorizontal:12,paddingVertical:10},boostPopupBody:{...textStyle("caption"),color:c.muted},gainText:{...textStyle("label"),color:c.textOnAction}};});

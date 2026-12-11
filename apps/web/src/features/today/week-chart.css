@@ -1,4 +1,4 @@
-.home-portfolio{padding:12px 0 20px;border-bottom:1px solid var(--line);display:grid;gap:12px;color:var(--ink)}
+.home-portfolio{padding:4px 0 0;display:grid;gap:8px;color:var(--ink)}
 .home-portfolio-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.home-portfolio-header h2{margin:0}
+.home-portfolio-header h1,.home-portfolio-header h2{margin:0}
 .home-portfolio-footer{display:flex;justify-content:flex-end}

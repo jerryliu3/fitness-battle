@@ -28,6 +28,16 @@ export function dottedCircleDasharray(radius: number, count = 8): string {
   return `${dash} ${gap}`;
 }
 
+/** Closed SVG area path connecting a polyline down to a chart baseline y-coordinate. */
+export function polylineAreaPath(line: string, bottom: number): string | null {
+  const coords = line.trim().split(/\s+/);
+  if (coords.length < 2) return null;
+  const firstX = coords[0]!.split(",")[0];
+  const lastX = coords[coords.length - 1]!.split(",")[0];
+  if (!firstX || !lastX) return null;
+  return `M ${coords.join(" L ")} L ${lastX},${bottom} L ${firstX},${bottom} Z`;
+}
+
 /** Coordinates centered just above the final vertex of a trendline polyline. */
 export function trendLabelPosition(
   polyline: string,

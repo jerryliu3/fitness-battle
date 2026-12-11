@@ -3,8 +3,7 @@ import { healthColors as colors } from "@/theme/app-colors";
 
 
 import { Fragment, useState, type CSSProperties } from "react";
-import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, healthSignal, healthSignalBounds, homeHealthMetrics, type CompeteState } from "@fitness-battle/shared";
-import { AppHeading } from "@/ui/section";
+import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, healthSignal, homeHealthMetrics, homeHealthUnitText, type CompeteState } from "@fitness-battle/shared";
 import "./daily-health.css";
 
 const palette = Object.fromEntries(
@@ -18,15 +17,10 @@ export function DailyHealth({ state }: { state: CompeteState }) {
 
   return (
     <section className="home-health" style={palette} aria-label="Today's health">
-      <div className="home-health-title">
-        <AppHeading level={2} role="heading" style={{ color: colors.text }}>
-          Today’s health
-        </AppHeading>
-      </div>
       <div className="home-health-grid">
         {metrics.map((metric, index) => {
           const signal = healthSignal(metric.history);
-          const bounds = healthSignalBounds(metric);
+          const unitText = homeHealthUnitText(metric);
           const isRowEnd = index % 2 === 1 || index === metrics.length - 1;
           const rowStart = index - (index % 2);
           const isSelectedInRow =
@@ -37,15 +31,19 @@ export function DailyHealth({ state }: { state: CompeteState }) {
               <button
                 type="button"
                 className="home-health-tile"
-                aria-label={`${metric.name}, ${metric.value}${metric.unit ? ` ${metric.unit}` : ""}, ${metric.context}`}
+                aria-label={`${metric.name}, ${metric.value}${unitText ? ` ${unitText}` : ""}, ${metric.context}`}
                 aria-expanded={expanded === metric.id}
                 aria-controls={expanded === metric.id ? "home-health-detail" : undefined}
                 onClick={() => setExpanded(expanded === metric.id ? null : metric.id)}
               >
-                <span className="home-health-name">{metric.name}</span>
+                <span className="home-health-reading">
+                  <span className="home-health-name">{metric.name}</span>
+                  <strong>{metric.value}</strong>
+                  {unitText && <span className="home-health-unit">{unitText}</span>}
+                </span>
                 <div className="home-health-signal">
                   <svg viewBox="0 0 144 144" aria-hidden="true">
-                    <path d={signal.track} fill="none" stroke={colors.border} strokeWidth="7" strokeLinecap="round" />
+                    <path d={signal.track} fill="none" stroke={colors.border} strokeWidth="11" strokeLinecap="round" />
                     {signal.ticks.map((tick, i) => (
                       <line
                         key={i}
@@ -54,22 +52,13 @@ export function DailyHealth({ state }: { state: CompeteState }) {
                         x2={tick.inner.x}
                         y2={tick.inner.y}
                         stroke={colors.comparison}
+                        strokeWidth="2.5"
                       />
                     ))}
                     {signal.fill && (
-                      <path d={signal.fill} fill="none" stroke={colors.accent} strokeWidth="7" strokeLinecap="round" />
-                    )}
-                    {bounds && (
-                      <>
-                        <text x="34" y="135" textAnchor="middle" className="home-health-range-end">{bounds.min}</text>
-                        <text x="110" y="135" textAnchor="middle" className="home-health-range-end">{bounds.max}</text>
-                      </>
+                      <path d={signal.fill} fill="none" stroke={colors.accent} strokeWidth="11" strokeLinecap="round" />
                     )}
                   </svg>
-                  <span className="home-health-reading">
-                    <strong>{metric.value}</strong>
-                    {metric.unit && <span>{metric.unit}</span>}
-                  </span>
                 </div>
               </button>
 

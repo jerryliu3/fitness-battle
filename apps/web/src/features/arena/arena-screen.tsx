@@ -75,7 +75,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   const [registrationBackground, setRegistrationBackground] = useState<{ account: string; state: CompeteState } | null>(null);
   const [register, setRegister] = useState(false);
   const [selection, setSelection] = useState<{account:string; sport:SportId|"sleep"}|null>(null);
-  useEffect(()=>{if(tabActive&&requestedEvent&&SPORTS.some(s=>s.id===requestedEvent))setSelection({account:user?.id??"guest",sport:requestedEvent as SportId});},[requestedEvent,user?.id,tabActive]);
+  useEffect(()=>{if(tabActive&&requestedEvent&&(requestedEvent==="sleep"||SPORTS.some(s=>s.id===requestedEvent)))setSelection({account:user?.id??"guest",sport:requestedEvent as SportId|"sleep"});},[requestedEvent,user?.id,tabActive]);
   const [pointsFraction, setPointsFraction] = useState<number | null>(null);
   useEffect(() => { setPointsFraction(null); setAthleteFocus(null); }, [selection?.sport, user?.id]);
   const [individualDetails, setIndividualDetails] = useState(false);

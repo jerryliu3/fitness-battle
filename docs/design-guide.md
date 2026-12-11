@@ -1237,3 +1237,23 @@ Settings → Data Sync opens the same sheet. Successful import immediately disab
 the settings action with History imported. Keep failures retryable and preserve
 the existing activity review flow. Garmin push connections do not promise a
 historical pull.
+
+### Design foundation & Home calibration
+
+`packages/shared/src/shell.ts` calibrates the typographic hierarchy (`display`
+30/36, `heading` 22/28, `body` 15/22, `label` 13/18, `caption` 13/18, `hero`
+44/48, `metric` 28/34, `row` 17/22, `value` 24/28, `support` 13/18, `nav` 11/15),
+`SHELL_SPACING` (`page: 18`, `section: 24`), `SHELL_RADIUS` (`small: 6`,
+`thumbnail: 10`, `control: 12`, `card: 16`, `featureCard: 24`, `sheet: 28`,
+`pill: 999`), and `SHELL_ELEVATION`.
+
+Home flows vertically as: persistent identity header (`36px` avatar, `18px`
+gutter, compact Effort progress bar, flame streak) -> `Training volume` open
+chart (`1W | 1M` inline toggle, `16% -> 0%` gold area gradient bounded to
+observed segments, dashed `BRAND_SILVER` reference curve, light-mode under-stroke
+halo, endpoint dot) -> quiet 2x2 horizontal `Sleep / Steps / Resting HR / HRV`
+cards (`48x48` side gauge, tap to expand 7-day corridor) -> stacked `HomeDeck`
+(`minHeight: 152`, `5px/10px` depth layers, pagination dots when multiple
+cards exist) -> optional `"Your events"` neutral secondary row
+(`homeSecondaryEvent`, omitted when empty/already surfaced, no rank or deficit)
+-> `"Latest activity"` (`46px` thumbnails radius `10`, duration + chevron).
