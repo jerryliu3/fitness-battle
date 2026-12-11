@@ -18,10 +18,10 @@ class MapBoundary extends Component<{ children: ReactNode; onError?: () => void 
 }
 
 /** Presentation-only scene. The field/replay host owns the weekly course. */
-export function GeographicCourse({ presentationActive = true, trackBootLoading = true, cardSessionKey, initialFlat, onFlatChange, onFollowChange, followAthlete, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying, scrubbing, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, distanceTarget }: {
+export function GeographicCourse({ presentationActive = true, trackBootLoading = true, cardSessionKey, initialFlat, onFlatChange, onFollowChange, followAthlete, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, scrubbing, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, distanceTarget }: {
   presentationActive?: boolean;
   trackBootLoading?: boolean;
-  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; replayPlaying?: boolean; scrubbing?: boolean; hiddenIds?: readonly string[]; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void;
+  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; scrubbing?: boolean; hiddenIds?: readonly string[]; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   mapFollowing?: boolean; onFollowChipPress?: () => void; followAthleteName?: string;
@@ -52,7 +52,7 @@ const c=useThemeColors();
         </Text>
         {error && onRetry && <Pressable accessibilityRole="button" onPress={onRetry} hitSlop={8}><Text style={[textStyle("label"), { color: c.tennis }]}>Retry course</Text></Pressable>}
       </View> :
-      <MapBoundary onError={prepared}><CourseMap presentationActive={presentationActive} cardSessionKey={cardSessionKey} initialFlat={initialFlat} onFlatChange={onFlatChange} followAthlete={followAthlete} onFollowChange={onFollowChange} mapFollowing={mapFollowing} onFollowChipPress={onFollowChipPress} followAthleteName={followAthleteName} key={course.name + course.length} course={course} replay={replay} replayPlaying={replayPlaying} scrubbing={scrubbing} onReady={prepared} onSnapshot={onSnapshot} lanes={lanes} hiddenIds={hiddenIds} unit={unit} selectedId={selectedId} focusRequest={focusRequest} onSelect={onSelect} distanceTarget={distanceTarget} controlsBottom={controlsBottom} overlaysHidden={overlaysHidden} optionsTop={optionsTop} onReplay={onReplay} onChoose2D={onChoose2D} onOptionsChange={onOptionsChange} onMapChromeChange={onMapChromeChange} /></MapBoundary>}
+      <MapBoundary onError={prepared}><CourseMap presentationActive={presentationActive} cardSessionKey={cardSessionKey} initialFlat={initialFlat} onFlatChange={onFlatChange} followAthlete={followAthlete} onFollowChange={onFollowChange} mapFollowing={mapFollowing} onFollowChipPress={onFollowChipPress} followAthleteName={followAthleteName} key={course.name + course.length} course={course} replay={replay} scrubbing={scrubbing} onReady={prepared} onSnapshot={onSnapshot} lanes={lanes} hiddenIds={hiddenIds} unit={unit} selectedId={selectedId} focusRequest={focusRequest} onSelect={onSelect} distanceTarget={distanceTarget} controlsBottom={controlsBottom} overlaysHidden={overlaysHidden} optionsTop={optionsTop} onReplay={onReplay} onChoose2D={onChoose2D} onOptionsChange={onOptionsChange} onMapChromeChange={onMapChromeChange} /></MapBoundary>}
 
   </View>;
 }

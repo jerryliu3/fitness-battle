@@ -8,6 +8,7 @@ import { AthleteNode, athleteNodeDiameter } from "./athlete-node";
 import { AthletePennant } from "./athlete-pennant";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, CircleLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
 import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, courseAthleteSubdetailLive, createCourseCamera, raceCourseRacerPosition, raceCourseStartCoordinate, raceEffortMetres, raceCourseScene, courseInitialZoom, coursePortraitRadius, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
@@ -20,7 +21,6 @@ import { AppText, textStyle } from "./section";
 import { useReducedMotion } from "./use-reduced-motion";
 import { useSceneActive } from "./use-scene-active";
 
-const REPLAY_CAMERA_INTERVAL_MS = 48;
 const CENTERED_PADDING = { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 };
 const START_NODE_RADIUS = 14;
 const START_FIELD_METRES = 20;
@@ -39,12 +39,12 @@ const isValidPose = (p?: CourseCameraPose | null): p is CourseCameraPose =>
   Boolean(p && p.center && Array.isArray(p.center) && (Math.abs(p.center[0]) >= 1e-6 || Math.abs(p.center[1]) >= 1e-6) && !Number.isNaN(p.center[0]) && !Number.isNaN(p.center[1]) && typeof p.zoom === "number" && p.zoom > 1);
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, overlaysHidden = false, distanceTarget }: {
+export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, overlaysHidden = false, distanceTarget }: {
   presentationActive?: boolean;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   mapFollowing?: boolean; onFollowChipPress?: () => void; followAthleteName?: string;
-  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; replayPlaying?: boolean; scrubbing?: boolean; distanceTarget?: CourseDistanceTarget | null;
+  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; scrubbing?: boolean; distanceTarget?: CourseDistanceTarget | null;
   hiddenIds?: readonly string[]; course: RaceCourse; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; optionsTop?: number | null; onReplay?: () => void; onChoose2D?: () => void;   onOptionsChange?: (options: ReactNode | null) => void;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
   overlaysHidden?: boolean;
@@ -77,13 +77,10 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost && !hiddenIds.includes(lane.id)).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
   const scene = useMemo(() => raceCourseScene(course, lanes, unit, selectedId, sharedLane, Boolean(replay)), [course, lanes, unit, selectedId, sharedLane, Boolean(replay)]);
-  const stepTrail = replay && unit === "steps" && sharedLane && scene.selected && !scene.selected.lateralMetres && !hiddenIds.includes(scene.selected.id)
-    ? scene.selected : undefined;
-  const replayLine = useMemo(() => ({
-    type: "FeatureCollection" as const,
-    features: [{ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: course.coordinates } }],
+  const replayRoute = useMemo(() => ({
+    type: "Feature" as const, properties: {},
+    geometry: { type: "LineString" as const, coordinates: course.coordinates },
   }), [course]);
-  const trailOffset = stepTrail && stepTrail.metres < course.length ? [stepTrail.metres / course.length, 1] : undefined;
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
   const visibleMarkers = useMemo(() => {
     const features = scene.markers.features.filter((feature) => {
@@ -140,16 +137,17 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const mapUserGesture = useRef(false);
   const mapTouching = useRef(false);
   const mapGestureTouches = useRef(0);
-  const panStart = useRef<{ pageX: number; pageY: number; pose: CourseCameraPose } | null>(null);
+  const panStart = useRef<{ pageX: number; pageY: number } | null>(null);
   const oneFingerDrag = useRef(false);
   const releasedByPan = useRef(false);
+  const releasePan = useRef(() => {});
   const mapUserGestureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const beginMapUserGesture = (event?: { nativeEvent?: { touches?: readonly { pageX: number; pageY: number }[] } }) => {
     if (mapUserGestureTimer.current) clearTimeout(mapUserGestureTimer.current);
     const count = event?.nativeEvent?.touches?.length ?? 1;
     if (!mapTouching.current) {
       const touch = event?.nativeEvent?.touches?.[0];
-      panStart.current = touch ? { pageX: touch.pageX, pageY: touch.pageY, pose: pose.current } : null;
+      panStart.current = touch ? { pageX: touch.pageX, pageY: touch.pageY } : null;
       oneFingerDrag.current = false;
       releasedByPan.current = false;
     }
@@ -163,14 +161,17 @@ const { colors: appearanceColors, mode } = useAppTheme();
     mapGestureTouches.current = Math.max(mapGestureTouches.current, touches.length);
     const start = panStart.current;
     const touch = touches[0]!;
-    if (mapGestureTouches.current === 1 && start && Math.hypot(touch.pageX - start.pageX, touch.pageY - start.pageY) >= 4) {
+    if (mapGestureTouches.current === 1 && start && Math.hypot(touch.pageX - start.pageX, touch.pageY - start.pageY) >= 10) {
       oneFingerDrag.current = true;
+      releasePan.current();
     }
   };
   const endMapUserGesture = (event?: { nativeEvent?: { touches?: readonly unknown[] } }, cancelled = false) => {
     const remaining = cancelled ? 0 : (event?.nativeEvent?.touches?.length ?? 0);
     if (remaining > 0) return;
     mapTouching.current = false;
+    mapGestureTouches.current = 0;
+    oneFingerDrag.current = false;
     if (mapUserGestureTimer.current) clearTimeout(mapUserGestureTimer.current);
     mapUserGestureTimer.current = setTimeout(() => {
       mapUserGesture.current = false;
@@ -198,6 +199,25 @@ const { colors: appearanceColors, mode } = useAppTheme();
   }, Boolean(reduced), (restored.current ? restored.current.pitch === 0 : initialFlat) ? "2d" : "3d", positionLock), [positionLock]);
   useEffect(() => { if (!active) controller.stopMotion(); return () => controller.stopMotion(); }, [controller, active]);
   useEffect(() => controller.setReducedMotion(Boolean(reduced)), [controller, reduced]);
+  releasePan.current = () => {
+    if (!positionLock || !followAthlete || releasedByPan.current) return;
+    releasedByPan.current = true;
+    controller.interrupt();
+    onFollowChange?.(false);
+  };
+  useLayoutEffect(() => {
+    if (!followAthlete) return;
+    releasedByPan.current = false;
+    mapTouching.current = false;
+    mapGestureTouches.current = 0;
+    oneFingerDrag.current = false;
+  }, [followAthlete]);
+  const mapPanGesture = useMemo(() => Gesture.Simultaneous(
+    Gesture.Native().enabled(positionLock),
+    Gesture.Pan().minDistance(10).maxPointers(1).cancelsTouchesInView(false).runOnJS(true)
+      .enabled(Platform.OS === "ios" && positionLock && followAthlete)
+      .onStart(() => releasePan.current()),
+  ), [positionLock, followAthlete]);
   const replayActive = Boolean(replay);
   useEffect(() => {
     if (replayActive) controller.stopMotion();
@@ -241,7 +261,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
     athlete: selectedId && scene.selected?.id !== selectedId ? undefined : scene.selected,
     request: focusRequest,
   };
-  const commandedCenter = useRef<CourseCameraPose["center"] | undefined>(undefined);
+  const updateReplayFollow = useRef<(() => void) | null>(null);
   const scrubCenter = replayFocus.current.athlete?.coordinate;
   const scrubLongitude = scrubCenter?.[0];
   const scrubLatitude = scrubCenter?.[1];
@@ -253,13 +273,12 @@ const { colors: appearanceColors, mode } = useAppTheme();
     ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING, animationMode: "none", animationDuration: 0 });
     pose.current = { ...pose.current, center };
   }, [scrubbing, active, ready, positionLock, mapFollowing, scrubLongitude, scrubLatitude, controller]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active || !ready || !replayActive || (positionLock && (!mapFollowing || scrubbing))) return;
     // Keep one camera loop alive across rival changes and the final hold.
     // Native camera observations can lag, so interpolate our last commanded pose.
     let raf = 0, previous = Date.now();
-    commandedCenter.current = undefined;
-    let lastTrackCommand = -Infinity;
+    let commandedCenter: CourseCameraPose["center"] | undefined;
     let current = pose.current;
     let selection = replayFocus.current;
     let routePosition: { metres: number; lateralMetres: number } | undefined;
@@ -271,18 +290,20 @@ const { colors: appearanceColors, mode } = useAppTheme();
       glide = { started: previous, from: undefined, center: current.center };
     }
     const tick = () => {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
       const candidatePan = mapGestureTouches.current === 1 && oneFingerDrag.current;
       // iOS gestures own perspective around the map center. XY can keep
       // following the replay while those gestures are in progress.
       const gestureOwnsCenter = positionLock && Platform.OS === "ios" ? candidatePan : mapUserGesture.current || candidatePan;
-      if (overviewHold.current || gestureOwnsCenter) {
-        commandedCenter.current = undefined;
+      if (overviewHold.current || gestureOwnsCenter || (positionLock && releasedByPan.current)) {
+        commandedCenter = undefined;
         current = pose.current;
         previous = Date.now();
         if (glide) {
           glide = { started: previous, from: routePosition, center: current.center };
         }
-        raf = requestAnimationFrame(tick);
+        if (!positionLock || glide) raf = requestAnimationFrame(tick);
         return;
       }
       if (positionLock) {
@@ -311,13 +332,9 @@ const { colors: appearanceColors, mode } = useAppTheme();
             glide = undefined;
             routePosition = athlete;
           }
-          const animate = replayPlaying && !reduced && !glide && !mapUserGesture.current;
-          const due = !animate || now - lastTrackCommand >= REPLAY_CAMERA_INTERVAL_MS;
-          if (due && (center[0] !== commandedCenter.current?.[0] || center[1] !== commandedCenter.current?.[1])) {
-            lastTrackCommand = now;
-            commandedCenter.current = center;
-            ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING,
-              animationMode: animate ? "linearTo" : "none", animationDuration: animate ? REPLAY_CAMERA_INTERVAL_MS : 0 });
+          if (center[0] !== commandedCenter?.[0] || center[1] !== commandedCenter?.[1]) {
+            commandedCenter = center;
+            ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING, animationMode: "none", animationDuration: 0 });
             pose.current = { ...pose.current, center };
           }
         } else {
@@ -325,7 +342,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
           glide = undefined;
           routePosition = undefined;
         }
-        raf = requestAnimationFrame(tick);
+        if (glide) raf = requestAnimationFrame(tick);
         return;
       }
       const target = replayTarget.current;
@@ -344,9 +361,19 @@ const { colors: appearanceColors, mode } = useAppTheme();
       pose.current = current;
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [active, ready, course, replayActive, reduced, positionLock, mapFollowing, scrubbing, replayPlaying]);
+    if (positionLock) updateReplayFollow.current = tick;
+    else raf = requestAnimationFrame(tick);
+    return () => {
+      updateReplayFollow.current = null;
+      cancelAnimationFrame(raf);
+    };
+  }, [active, ready, course, replayActive, reduced, positionLock, mapFollowing, scrubbing]);
+  // Commit the followed center alongside the marker coordinates. Only a
+  // selection glide (or the cinematic camera) needs a separate animation loop.
+  useLayoutEffect(() => {
+    updateReplayFollow.current?.();
+  }, [scrubLongitude, scrubLatitude, selectedId, focusRequest, active, ready, course, replayActive, reduced, mapFollowing, scrubbing]);
+
   useEffect(() => {
     if (!active || !ready || !distanceTarget) return;
     const metres = raceEffortMetres(clampedTarget ?? 0, unit);
@@ -460,7 +487,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
     setCameraZoom(pose.current.zoom);
     if (ready) ref.current?.setCamera({ centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, animationDuration: 0 });
   }}>
-    <MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock || !replay} gestureSettings={positionLock ? { pinchPanEnabled: !mapFollowing, ...(Platform.OS === "ios" ? { centerGestures: Boolean(mapFollowing) } : {}) } : undefined} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
+    <GestureDetector gesture={mapPanGesture}><View collapsable={false} style={{ flex: 1 }}><MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock || !replay} gestureSettings={positionLock ? { pinchPanEnabled: !mapFollowing, ...(Platform.OS === "ios" ? { centerGestures: Boolean(mapFollowing) } : {}) } : undefined} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
       onTouchStart={beginMapUserGesture}
       onTouchMove={updateMapUserGesture}
       onTouchEnd={endMapUserGesture}
@@ -496,16 +523,6 @@ const { colors: appearanceColors, mode } = useAppTheme();
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;
         const candidatePan = mapGestureTouches.current === 1 && oneFingerDrag.current;
-        const start = panStart.current?.pose;
-        if (positionLock && followAthlete && !releasedByPan.current && p.isUserInteraction &&
-            nativeEvent.gestures?.isGestureActive && mapTouching.current && candidatePan && start &&
-            Math.abs(start.zoom - p.zoom) < .02 && Math.abs(start.pitch - p.pitch) < .5 &&
-            Math.abs(start.bearing - p.heading) < .5 &&
-            Math.hypot(start.center[0] - p.center[0], start.center[1] - p.center[1]) > 1e-9) {
-          releasedByPan.current = true;
-          controller.interrupt();
-          onFollowChange?.(false);
-        }
         if (Platform.OS !== "ios" && positionLock && followAthlete && p.isUserInteraction && mapGestureTouches.current > 0 && !candidatePan) {
           const center = replayFocus.current.athlete?.coordinate;
           if (center && (Math.abs(center[0] - p.center[0]) > 1e-7 || Math.abs(center[1] - p.center[1]) > 1e-7)) {
@@ -522,7 +539,8 @@ const { colors: appearanceColors, mode } = useAppTheme();
           onFollowChange?.(false);
         }
       }} />
-      <ShapeSource id="completed" shape={stepTrail ? replayLine : visibleTrails} lineMetrics={Boolean(stepTrail)}><LineLayer id="completed-line" slot="middle" style={{ lineColor: stepTrail ? scene.trails.features[0]?.properties.color ?? appearanceColors.actionPrimary : ["get", "color"], lineTrimOffset: trailOffset ?? [0, 0], lineEmissiveStrength: 1, lineSortKey: stepTrail ? 0 : ["get", "priority"], lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS, lineCap: "round", lineJoin: "round" }} /></ShapeSource>
+      {replayActive ? <ShapeSource id="replay-course" shape={replayRoute}><LineLayer id="replay-course-line" slot="top" style={{ lineColor: "#637985", lineOpacity: 0.72, lineWidth: 3, lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round" }} /></ShapeSource> : null}
+      <ShapeSource id="completed" shape={visibleTrails}><LineLayer id="completed-line" slot="top" style={{ lineColor: ["get", "color"], lineEmissiveStrength: 1, lineSortKey: ["get", "priority"], lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS, lineCap: "round", lineJoin: "round" }} /></ShapeSource>
       {!sharedLane && !queuedStart ? <ShapeSource id="athletes" shape={visibleMarkers} onPress={event => { const id = event.features[0]?.properties?.id; if (typeof id === "string") onSelect(id); }}>
         <CircleLayer id="athlete-dots" slot="top" style={{ circleSortKey: ["case", ["get", "selected"], 2, ["get", "you"], 1, 0], circleRadius: ["case", ["get", "selected"], RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS], circleColor: ["get", "color"], circleStrokeColor: "#ffffff", circleStrokeWidth: 1 }} />
       </ShapeSource> : null}
@@ -547,7 +565,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
         </MarkerView>;
       })}
       {renderCallouts()}
-    </MapView>
+    </MapView></View></GestureDetector>
     {!onSnapshot ? <MapAttribution top={insets.top + 9} /> : null}
     {error ? <Text accessibilityRole="alert" style={{ ...textStyle("body"), color: appearanceColors.ink, position: "absolute", left: 8, right: 8, bottom: controlsBottom + 136, padding: 12, borderRadius: 12, backgroundColor: appearanceColors.surfaceCard }}>{error}</Text> : null}
     {!onMapChromeChange && !onOptionsChange && optionsTop != null ? <FieldOverlayView hidden={overlaysHidden} onTouchStart={event => event.stopPropagation()} style={{ position: "absolute", top: optionsTop, right: 12 }}>

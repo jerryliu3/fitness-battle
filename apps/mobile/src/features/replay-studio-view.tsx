@@ -16,6 +16,8 @@ import {
   raceClock,
   raceEventGroups,
   replayDistance,
+  replayCoordinateAt,
+  replayLateralOffsetM,
   replayFeatures,
   replayFrameInterval,
   selectFieldRankSlice,
@@ -42,7 +44,7 @@ import { IconButton } from "../ui/icon-button";
 import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
 import { RaceRouteArtNative, SplitSparklineNative } from "../ui/observatory-race-card";
 import { ObservatorySportBar } from "../ui/observatory-sport-bar";
-import { ReplayMap } from "../ui/race-replay-map";
+import { ReplayMap, type ReplayMapMotion } from "../ui/race-replay-map";
 import { RequestRaceCta } from "../ui/request-race-cta";
 import { SearchField } from "../ui/search-field";
 import { AppText, chartTextProps, textStyle } from "../ui/section";
@@ -249,6 +251,7 @@ function FullScreenReplayStage({
   editionKey,
   data,
   features,
+  motion,
   pinnedIds,
   cameraTargetId,
   cameraTargetEntry,
@@ -271,6 +274,7 @@ function FullScreenReplayStage({
   editionKey: string;
   data: ReplayData;
   features: ReturnType<typeof replayFeatures>;
+  motion?: ReplayMapMotion;
   pinnedIds: number[];
   cameraTargetId: number | null;
   cameraTargetEntry: RunnerWithDistance | null;
@@ -303,6 +307,7 @@ function FullScreenReplayStage({
         key={`full-${editionKey}`}
         course={data.course}
         features={features}
+        motion={motion}
         tracked={pinnedIds}
         focused={cameraTargetId}
         profileId={null}
@@ -620,6 +625,24 @@ export function ReplayStudioView({
         : { type: "FeatureCollection" as const, features: [] },
     [data, runners, time, timeline.origin, courseIndex],
   );
+
+  // The field source can update at a lower cadence without moving the
+  // camera and focused runners in the same discrete jumps.
+  const mapMotion = useMemo<ReplayMapMotion | undefined>(() => !courseIndex ? undefined : {
+    running: playing && active && sceneActive && !reduced,
+    readTime: () => timeRef.current,
+    sample(id, time) {
+      const idx = field.idToIndex.get(id);
+      const runner = idx === undefined ? undefined : runners[idx];
+      if (!runner) return undefined;
+      const offset = timeline.origin !== null && Number.isFinite(runner.startMs) ? runner.startMs - timeline.origin : 0;
+      const distanceM = replayDistance(runner, time - offset);
+      if (distanceM === null) return undefined;
+      return { type: "Feature", id, properties: { id, distanceM }, geometry: {
+        type: "Point", coordinates: replayCoordinateAt(courseIndex, distanceM, replayLateralOffsetM(id, distanceM)),
+      } };
+    },
+  }, [active, courseIndex, field, playing, reduced, runners, sceneActive, timeline.origin]);
 
   // Decoupled playback loop: throttled map updates + 4Hz leaderboard sorting
   useEffect(() => {
@@ -1437,6 +1460,7 @@ export function ReplayStudioView({
                   key={`inline-${editionId}-${storedDistance}`}
                   course={data.course}
                   features={features}
+                  motion={mapMotion}
                   tracked={pinnedIds}
                   focused={cameraTargetId}
                   profileId={null}
@@ -1543,6 +1567,7 @@ export function ReplayStudioView({
                     editionKey={`${editionId}-${storedDistance}`}
                     data={data}
                     features={features}
+                    motion={mapMotion}
                     pinnedIds={pinnedIds}
                     cameraTargetId={cameraTargetId}
                     cameraTargetEntry={cameraTargetEntry}

@@ -12,6 +12,10 @@ import { requestApi } from "../lib/api";
 import { mobileEnv } from "../lib/env";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
+// Step progress is converted directly to course metres. Keep a day’s worth
+// of movement on screen long enough to track at normal mobile map zoom.
+export const STEPS_REPLAY_MINUTES_PER_REAL_SECOND_1X = 50;
+
 /** null cursor means live totals; historical frames never write competition state. */
 export function useFieldTimeline(state: CompeteState | undefined, selection: CompetitionReplaySelection, active: boolean, replay = false) {
   const { user, offlineMode, accessToken } = useAuth();
@@ -67,9 +71,16 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   useEffect(() => {
     if (!playing || !active || !count || cursorKey !== key || !index) return;
     let raf = 0;
-    const from = elapsedRef.current, start = Date.now();
-    const tick = () => {
-      const next = from + (Date.now() - start) / 1000 * REPLAY_MINUTES_PER_REAL_SECOND_1X * speed;
+    const steps = index.replay.sport === "walking";
+    const pace = steps ? STEPS_REPLAY_MINUTES_PER_REAL_SECOND_1X : REPLAY_MINUTES_PER_REAL_SECOND_1X;
+    let next = elapsedRef.current;
+    let previous = performance.now();
+    const tick = (now: number) => {
+      // Preserve continuous motion when a mobile frame is missed rather
+      // than applying the entire wall-clock gap as one location change.
+      const delta = Math.max(0, Math.min(now - previous, steps ? 24 : 34));
+      previous = now;
+      next += delta / 1000 * pace * speed;
       if (next >= finishMinutes) {
         setElapsed(replay ? duration : null);
         setPlaying(false);

@@ -82,7 +82,7 @@ it("reveals Steps rows one at a time during playback and preserves their actual 
     await act(async () => { vi.advanceTimersByTime(180); });
     expect(rows()).toHaveLength(2);
     expect(rows().map(row => row.findAllByType("AppText" as never).map(node => node.props.children))).toEqual([
-      ["You logged +8.2K steps", "Mon, Dec 7"], ["Peer logged +8.2K steps", "Mon, Dec 7"],
+      ["You logged +8.2K steps", "Daily total", "Mon, Dec 7"], ["Peer logged +8.2K steps", "Daily total", "Mon, Dec 7"],
     ]);
   } finally {
     await act(async () => renderer.unmount());
