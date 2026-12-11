@@ -75,6 +75,11 @@ function RoundReplayBody({
 }) {
   const [courseOptions, setCourseOptions] = useState<ReactNode>(null);
   const [athleteFocus, setAthleteFocus] = useState<{ id: string; request: number } | null>(null);
+  const [selectedAthleteId, setSelectedAthleteId] = useState<string | null>(null);
+  const standingsExternalFocus = useMemo(
+    () => (selectedAthleteId ? { id: selectedAthleteId, request: 0 } : athleteFocus),
+    [selectedAthleteId, athleteFocus],
+  );
   const periodNow = useMemo(() => new Date(Date.parse(selection.periodEnd) - 1), [selection.periodEnd]);
   const model = useMemo(
     () => ({
@@ -95,6 +100,7 @@ function RoundReplayBody({
       <div className="focus-arena">
         <FieldStage
           externalAthleteFocus={athleteFocus}
+          onSelectChange={setSelectedAthleteId}
           onOptionsChange={setCourseOptions}
           persistent
           backgroundMode
@@ -112,7 +118,9 @@ function RoundReplayBody({
             active
             standings={
               <FieldStage
+                externalAthleteFocus={standingsExternalFocus}
                 onFocusAthlete={(id) => {
+                  setSelectedAthleteId(id);
                   setAthleteFocus((previous) => ({ id, request: (previous?.request ?? 0) + 1 }));
                 }}
                 standingsOnly

@@ -1286,3 +1286,23 @@ paper-matched atmosphere fog and `day` / `night` presets, floating `EARTH VIEW`
 the real `MARATHON_RACE_ROUTE_CATALOG` populate the globe without fictional
 venues or leaked rival state, paired with a selected-venue bar (`Zoom in ›` ->
 `See race ›` / `Register ›`) and an `All events ›` scroll jump to registration.
+
+### Immersive GPS race HUD, markers & standings — PR 4
+
+Both mobile and web immersive GPS race scenes consolidate onto the approved HUD
+in `packages/shared/src/participant-color.ts`:
+
+- **Universal competitive color contract**: Gold (`#FFB800`) identifies only the
+  single selected participant; silver (`#9FA5AF`) identifies every other
+  participant regardless of rank or `you` status. Default focus starts on self
+  for participants and leader for spectators (`resolveImmersiveFocusId`).
+- **Shadow-only equal-clearance markers**: Athletes anchor their bottom edge at
+  `COURSE_MARKER_GROUND_CLEARANCE` (`8px`) above a contact shadow on the
+  route with zero stem, ground dot, drop shadow, or floating card; selected
+  enlargement (`1.18×`) expands upward.
+- **Consolidated Following Header & Slim Rail**: Top row pairs a separate
+  44×44 circular back button with a content-fitting following header panel
+  (`buildImmersiveHeaderSummary`). The redundant floating `Live standings` box is
+  removed; a slim vertical `CoursePositionRail` (`Leader` -> `Start`, silver
+  ticks, wider gold selected tick) sits on the left edge, and standings live in
+  the adjustable bottom sheet with compact two-line rows and hairline dividers.

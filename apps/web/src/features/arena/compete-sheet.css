@@ -2,16 +2,19 @@
 .compete-sheet-grip{height:44px;flex:none;display:grid;place-items:center;touch-action:none;cursor:ns-resize}
 .compete-sheet-grip span{height:4px;width:40px;border-radius:4px;background:var(--muted)}
 .compete-sheet-body{overflow:auto;overscroll-behavior:contain;padding:0 20px 32px;min-height:0;flex:1}
-.compete-sheet-body .focus-arena-stage{padding-top:0}
+.compete-sheet-body .focus-arena-stage{padding:0;margin:0;border:0;border-radius:0;background:transparent}
+.compete-sheet-body .focus-standings-collapsible{padding:0;margin-top:0;border:0;border-radius:0;background:transparent}
+.compete-sheet-body .focus-standings-body{padding-top:0;margin-top:0;border-top:0}
 .phone-tabs{z-index:130}
 @media(prefers-reduced-motion:reduce){.compete-sheet{transition:none}}
 
 .phone-shell:has(.compete-sheet[data-active="true"])>.phone-tabs,
 .phone-shell:has(.compete-sheet[data-active="true"])>.focus-shell-header{visibility:hidden;pointer-events:none}
 
-.compete-immersive-hud .focus-broadcast-top{top:max(12px,env(safe-area-inset-top))}
-.compete-immersive-hud .focus-broadcast-tower{top:76px}
-.compete-immersive-hud .focus-broadcast-rail{top:calc(max(12px,env(safe-area-inset-top)) + 104px)}
+.compete-immersive-hud .focus-broadcast-top{top:max(12px,env(safe-area-inset-top));padding-right:52px}
+.focus-arena:has(.compete-immersive-hud) .compete-field-options{right:14px}
+.competition-panel .compete-section-heading .fb-btn-line{width:auto;flex:none;min-height:36px;padding:6px 14px;border-radius:999px}
+.compete-immersive-hud .focus-broadcast-position-rail{top:calc(max(12px,env(safe-area-inset-top)) + 68px)}
 .focus-field-expanded:has(.compete-immersive-hud) .geographic-map-controls{top:calc(max(12px,env(safe-area-inset-top)) + 54px);bottom:auto;left:auto;right:14px;max-width:none}
 .focus-field-expanded:has(.compete-immersive-hud) .geographic-map-controls-panel{top:calc(100% + 8px);bottom:auto}
 
@@ -20,7 +23,7 @@
 
 .focus-field-expanded[aria-hidden="true"] .geographic-map-controls{display:none}
 
-.focus-field-expanded .mapboxgl-ctrl-top-right{top:calc(env(safe-area-inset-top) + 8px);right:8px}
+.focus-field-expanded:has(.compete-immersive-hud) .mapboxgl-ctrl-top-right{top:calc(max(12px,env(safe-area-inset-top)) + 102px);right:14px}
 
 .focus-field-expanded .mapboxgl-ctrl-top-right{display:flex;align-items:center;gap:6px}
 .focus-field-expanded .mapboxgl-ctrl-top-right .mapboxgl-ctrl{margin:0;float:none}

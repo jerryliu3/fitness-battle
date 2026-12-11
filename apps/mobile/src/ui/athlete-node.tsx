@@ -1,12 +1,22 @@
 import { useMapHud } from "./map-hud";
 import { useThemeColors } from "../theme";
-import { Circle, RadialGradient, Stop, Defs, ClipPath, Image as SvgImage, G, Path, Rect, Text as SvgText } from "react-native-svg";
-import { initialsFromName, type ArenaSceneLane } from "@fitness-battle/shared";
+import { Circle, Ellipse, RadialGradient, Stop, Defs, ClipPath, Image as SvgImage, G, Path, Rect, Text as SvgText } from "react-native-svg";
+import {
+  COURSE_MARKER_SELECTED_SCALE,
+  PARTICIPANT_SELECTED_GOLD,
+  PARTICIPANT_UNSELECTED_SILVER,
+  courseMarkerCenterOffsetY,
+  participantAccentColor,
+  resolveAthleteInitials,
+  type ArenaSceneLane,
+} from "@fitness-battle/shared";
 import { chartTextProps } from "./section";
 
 export interface AthleteNodeProps {
   mapOverlay?: boolean;
   spherical?: boolean;
+  anchorMode?: "center" | "shadow";
+  hideCard?: boolean;
   lane: Pick<ArenaSceneLane, "name" | "you" | "avatarUrl"> & {
     initials?: string;
     mystery?: boolean;
@@ -29,27 +39,17 @@ export interface AthleteNodeProps {
   nodeRadius?: number;
   /** Scale multiplier for the circular profile node at (0, 0). Defaults to 1. */
   nodeScale?: number;
-  /** Whether this athlete holds 1st place: yellow accent instead of the secondary color. */
+  /** Whether this athlete holds focus accent (gold outline) vs silver/secondary. */
   gold?: boolean;
 }
 
-const nodeScaleForState = (mystery: boolean | undefined, selected: boolean) => mystery ? 0.8 : selected ? 1.16 : 1;
+const nodeScaleForState = (mystery: boolean | undefined, selected: boolean) => mystery ? 0.8 : selected ? COURSE_MARKER_SELECTED_SCALE : 1;
 const SELECTED_HALO = 4;
 const NODE_STROKE = 1.6;
 
 export function athleteNodeDiameter(radius: number, mystery: boolean | undefined, selected: boolean) {
   const outsideRadius = radius + (selected ? SELECTED_HALO : NODE_STROKE / 2);
   return Math.ceil(2 * outsideRadius * nodeScaleForState(mystery, selected));
-}
-
-function resolveInitials(name: string, explicit?: string, mystery?: boolean): string {
-  if (mystery) return "?";
-  const candidate = (explicit && explicit.trim().toUpperCase() !== "YOU" ? explicit : initialsFromName(name)).trim().toUpperCase();
-  if (!candidate || candidate === "YOU" || candidate === "YO") {
-    const cleaned = name.replace(/\byou\b/gi, "").trim();
-    return cleaned ? initialsFromName(cleaned).slice(0, 2).toUpperCase() : "AP";
-  }
-  return candidate.slice(0, 2);
 }
 
 /** Pure circular athlete profile node at (0, 0) with optional leader-line detail popup in screen coordinates. */
@@ -69,15 +69,23 @@ export function AthleteNode({
   gold = false,
   mapOverlay = false,
   spherical = false,
+  anchorMode = "center",
+  hideCard = false,
 }: AthleteNodeProps) {
   const c = useThemeColors();
   const hud = useMapHud();
   const mapSurface = mapOverlay ? hud.surface : undefined;
-  const isActive = expanded || selected;
+  const isActive = selected || (expanded && !hideCard);
   const r = nodeRadius;
   const effectiveScale = nodeScale * nodeScaleForState(l.mystery, isActive);
-  const accent = gold ? c.tennis : c.secondary;
-  const initials = resolveInitials(l.name, l.initials, l.mystery);
+  const accent = anchorMode === "shadow"
+    ? participantAccentColor(isActive || gold)
+    : gold
+      ? PARTICIPANT_SELECTED_GOLD
+      : c.secondary;
+  const unselectedStroke = anchorMode === "shadow" ? PARTICIPANT_UNSELECTED_SILVER : c.line;
+  const avatarOffsetY = anchorMode === "shadow" ? courseMarkerCenterOffsetY(r, effectiveScale) : 0;
+  const initials = resolveAthleteInitials(l.name, l.initials, l.mystery);
   const cleanSubdetail = subdetail?.trim();
   const subdetailText =
     cleanSubdetail && cleanSubdetail.length > 24 ? `${cleanSubdetail.slice(0, 23)}…` : cleanSubdetail;
@@ -89,7 +97,7 @@ export function AthleteNode({
 
   return (
     <G>
-      {expanded && !l.mystery && (detail || cleanSubdetail) ? (
+      {expanded && !hideCard && !l.mystery && (detail || cleanSubdetail) ? (
         <G>
           <Path
             d={`M0 0 L${attachX} ${attachY}`}
@@ -140,54 +148,62 @@ export function AthleteNode({
         </G>
       ) : null}
       {showNode ? (
-        <G transform={`scale(${effectiveScale})`}>
-          {isActive ? <Circle cx={0} cy={0} r={r + SELECTED_HALO} fill={accent} opacity={0.28} /> : null}
-          <Circle cx={0} cy={1.5} r={r} fill={c.ink} opacity={0.2} />
-          <Circle cx={0} cy={0} r={r} fill={c.card} />
-          {!l.mystery && l.avatarUrl ? (
-            <>
-              <Defs>
-                <ClipPath id={`${prefix}-node-portrait`}>
-                  <Circle cx={0} cy={0} r={r} />
-                </ClipPath>
-              </Defs>
-              <SvgImage
-                href={{ uri: l.avatarUrl }}
-                x={-r}
-                y={-r}
-                width={r * 2}
-                height={r * 2}
-                preserveAspectRatio="xMidYMid slice"
-                clipPath={`url(#${prefix}-node-portrait)`}
-              />
-            </>
-          ) : (
-            <SvgText {...chartTextProps()} x={0} y={4} textAnchor="middle" fill={c.ink}>
-              {initials}
-            </SvgText>
-          )}
-          {spherical && (
-            <>
-              <Defs>
-                <RadialGradient id={`${prefix}-crest-light`} cx="32%" cy="24%" rx="82%" ry="82%">
-                  <Stop offset="0%" stopColor="#fff" stopOpacity={l.avatarUrl ? 0.13 : 0.34} />
-                  <Stop offset="34%" stopColor="#fff" stopOpacity={0.04} />
-                  <Stop offset="58%" stopColor="#132220" stopOpacity={0.04} />
-                  <Stop offset="100%" stopColor="#132220" stopOpacity={l.avatarUrl ? 0.2 : 0.33} />
-                </RadialGradient>
-              </Defs>
-              <Circle r={r} fill={`url(#${prefix}-crest-light)`} />
-            </>
-          )}
-          <Circle
-            cx={0}
-            cy={0}
-            r={r}
-            fill="none"
-            stroke={isActive ? accent : c.line}
-            strokeWidth={isActive && r >= 14 ? 2.4 : NODE_STROKE}
-            strokeDasharray={l.mystery || l.ghost ? "3 3" : undefined}
-          />
+        <G>
+          {anchorMode === "shadow" ? (
+            <G>
+              <Ellipse cx={0} cy={0} rx={r * 1.02} ry={r * 0.34} fill="#14181D" opacity={0.14} />
+              <Ellipse cx={0} cy={0} rx={r * 0.72} ry={r * 0.24} fill="#14181D" opacity={0.32} />
+            </G>
+          ) : null}
+          <G transform={`translate(0 ${avatarOffsetY}) scale(${effectiveScale})`}>
+            {isActive ? <Circle cx={0} cy={0} r={r + SELECTED_HALO} fill={accent} opacity={0.26} /> : null}
+            {anchorMode !== "shadow" ? <Circle cx={0} cy={1.5} r={r} fill={c.ink} opacity={0.2} /> : null}
+            <Circle cx={0} cy={0} r={r} fill={c.card} />
+            {!l.mystery && l.avatarUrl ? (
+              <>
+                <Defs>
+                  <ClipPath id={`${prefix}-node-portrait`}>
+                    <Circle cx={0} cy={0} r={r} />
+                  </ClipPath>
+                </Defs>
+                <SvgImage
+                  href={{ uri: l.avatarUrl }}
+                  x={-r}
+                  y={-r}
+                  width={r * 2}
+                  height={r * 2}
+                  preserveAspectRatio="xMidYMid slice"
+                  clipPath={`url(#${prefix}-node-portrait)`}
+                />
+              </>
+            ) : (
+              <SvgText {...chartTextProps()} x={0} y={4} textAnchor="middle" fill={c.ink}>
+                {initials}
+              </SvgText>
+            )}
+            {spherical && (
+              <>
+                <Defs>
+                  <RadialGradient id={`${prefix}-crest-light`} cx="32%" cy="24%" rx="82%" ry="82%">
+                    <Stop offset="0%" stopColor="#fff" stopOpacity={l.avatarUrl ? 0.13 : 0.34} />
+                    <Stop offset="34%" stopColor="#fff" stopOpacity={0.04} />
+                    <Stop offset="58%" stopColor="#132220" stopOpacity={0.04} />
+                    <Stop offset="100%" stopColor="#132220" stopOpacity={l.avatarUrl ? 0.2 : 0.33} />
+                  </RadialGradient>
+                </Defs>
+                <Circle r={r} fill={`url(#${prefix}-crest-light)`} />
+              </>
+            )}
+            <Circle
+              cx={0}
+              cy={0}
+              r={r}
+              fill="none"
+              stroke={isActive ? accent : unselectedStroke}
+              strokeWidth={isActive && r >= 14 ? 2.5 : NODE_STROKE}
+              strokeDasharray={l.mystery || l.ghost ? "3 3" : undefined}
+            />
+          </G>
         </G>
       ) : null}
     </G>

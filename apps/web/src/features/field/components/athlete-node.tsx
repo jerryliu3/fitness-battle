@@ -1,11 +1,21 @@
 
 import { colors as appearanceColors } from "@/theme/app-colors";
-import { initialsFromName, type ArenaSceneLane } from "@fitness-battle/shared";
+import {
+  COURSE_MARKER_SELECTED_SCALE,
+  PARTICIPANT_SELECTED_GOLD,
+  PARTICIPANT_UNSELECTED_SILVER,
+  courseMarkerCenterOffsetY,
+  participantAccentColor,
+  resolveAthleteInitials,
+  type ArenaSceneLane,
+} from "@fitness-battle/shared";
 import { typographyStyle } from "@/ui/section";
 
 export interface AthleteNodeProps {
   mapOverlay?: boolean;
   spherical?: boolean;
+  anchorMode?: "center" | "shadow";
+  hideCard?: boolean;
   lane: Pick<ArenaSceneLane, "name" | "you" | "avatarUrl"> & {
     initials?: string;
     mystery?: boolean;
@@ -26,18 +36,8 @@ export interface AthleteNodeProps {
   nodeRadius?: number;
   /** Scale multiplier for the circular profile node at (0, 0). Defaults to 1. */
   nodeScale?: number;
-  /** Whether this athlete holds 1st place: yellow accent instead of the secondary color. */
+  /** Whether this athlete holds focus accent (gold outline) vs silver/secondary. */
   gold?: boolean;
-}
-
-function resolveInitials(name: string, explicit?: string, mystery?: boolean): string {
-  if (mystery) return "?";
-  const candidate = (explicit && explicit.trim().toUpperCase() !== "YOU" ? explicit : initialsFromName(name)).trim().toUpperCase();
-  if (!candidate || candidate === "YOU" || candidate === "YO") {
-    const cleaned = name.replace(/\byou\b/gi, "").trim();
-    return cleaned ? initialsFromName(cleaned).slice(0, 2).toUpperCase() : "AP";
-  }
-  return candidate.slice(0, 2);
 }
 
 /** Pure circular athlete profile node at (0, 0) with optional leader-line detail popup in screen coordinates. */
@@ -56,12 +56,20 @@ export function AthleteNode({
   gold = false,
   mapOverlay = false,
   spherical = false,
+  anchorMode = "center",
+  hideCard = false,
 }: AthleteNodeProps) {
-  const isActive = expanded || selected;
+  const isActive = selected || (expanded && !hideCard);
   const r = nodeRadius;
-  const effectiveScale = nodeScale * (l.mystery ? 0.8 : isActive ? 1.16 : 1);
-  const accent = gold ? appearanceColors.tennis : appearanceColors.secondary;
-  const initials = resolveInitials(l.name, l.initials, l.mystery);
+  const effectiveScale = nodeScale * (l.mystery ? 0.8 : isActive ? COURSE_MARKER_SELECTED_SCALE : 1);
+  const accent = anchorMode === "shadow"
+    ? participantAccentColor(isActive || gold)
+    : gold
+      ? PARTICIPANT_SELECTED_GOLD
+      : appearanceColors.secondary;
+  const unselectedStroke = anchorMode === "shadow" ? PARTICIPANT_UNSELECTED_SILVER : appearanceColors.line;
+  const avatarOffsetY = anchorMode === "shadow" ? courseMarkerCenterOffsetY(r, effectiveScale) : 0;
+  const initials = resolveAthleteInitials(l.name, l.initials, l.mystery);
   const cleanSubdetail = subdetail?.trim();
   const cardW = 128;
   const cardH = cleanSubdetail ? 44 : 30;
@@ -70,7 +78,7 @@ export function AthleteNode({
 
   return (
     <g>
-      {expanded && !l.mystery && (detail || cleanSubdetail) ? (
+      {expanded && !hideCard && !l.mystery && (detail || cleanSubdetail) ? (
         <g>
           <path
             d={`M0 0 L${attachX} ${attachY}`}
@@ -116,54 +124,62 @@ export function AthleteNode({
         </g>
       ) : null}
       {showNode ? (
-        <g transform={`scale(${effectiveScale})`}>
-          {isActive ? <circle cx={0} cy={0} r={r + 4} fill={accent} opacity={0.28} /> : null}
-          <circle cx={0} cy={1.5} r={r} fill={appearanceColors.ink} opacity={0.2} />
-          <circle cx={0} cy={0} r={r} fill={appearanceColors.card} />
-          {!l.mystery && l.avatarUrl ? (
-            <>
-              <defs>
-                <clipPath id={`${prefix}-node-portrait`}>
-                  <circle cx={0} cy={0} r={r} />
-                </clipPath>
-              </defs>
-              <image
-                href={l.avatarUrl}
-                x={-r}
-                y={-r}
-                width={r * 2}
-                height={r * 2}
-                preserveAspectRatio="xMidYMid slice"
-                clipPath={`url(#${prefix}-node-portrait)`}
-              />
-            </>
-          ) : (
-            <text style={typographyStyle("caption")} x={0} y={4} textAnchor="middle" fill={appearanceColors.ink}>
-              {initials}
-            </text>
-          )}
-          {spherical && (
-            <>
-              <defs>
-                <radialGradient id={`${prefix}-crest-light`} cx="32%" cy="24%" r="82%">
-                  <stop offset="0%" stopColor="#fff" stopOpacity={l.avatarUrl ? 0.13 : 0.34} />
-                  <stop offset="34%" stopColor="#fff" stopOpacity={0.04} />
-                  <stop offset="58%" stopColor="#132220" stopOpacity={0.04} />
-                  <stop offset="100%" stopColor="#132220" stopOpacity={l.avatarUrl ? 0.2 : 0.33} />
-                </radialGradient>
-              </defs>
-              <circle r={r} fill={`url(#${prefix}-crest-light)`} />
-            </>
-          )}
-          <circle
-            cx={0}
-            cy={0}
-            r={r}
-            fill="none"
-            stroke={isActive ? accent : appearanceColors.line}
-            strokeWidth={isActive && r >= 14 ? 2.4 : 1.6}
-            strokeDasharray={l.mystery || l.ghost ? "3 3" : undefined}
-          />
+        <g>
+          {anchorMode === "shadow" ? (
+            <g>
+              <ellipse cx={0} cy={0} rx={r * 1.02} ry={r * 0.34} fill="#14181D" opacity={0.14} />
+              <ellipse cx={0} cy={0} rx={r * 0.72} ry={r * 0.24} fill="#14181D" opacity={0.32} />
+            </g>
+          ) : null}
+          <g transform={`translate(0 ${avatarOffsetY}) scale(${effectiveScale})`}>
+            {isActive ? <circle cx={0} cy={0} r={r + 4} fill={accent} opacity={0.26} /> : null}
+            {anchorMode !== "shadow" ? <circle cx={0} cy={1.5} r={r} fill={appearanceColors.ink} opacity={0.2} /> : null}
+            <circle cx={0} cy={0} r={r} fill={appearanceColors.card} />
+            {!l.mystery && l.avatarUrl ? (
+              <>
+                <defs>
+                  <clipPath id={`${prefix}-node-portrait`}>
+                    <circle cx={0} cy={0} r={r} />
+                  </clipPath>
+                </defs>
+                <image
+                  href={l.avatarUrl}
+                  x={-r}
+                  y={-r}
+                  width={r * 2}
+                  height={r * 2}
+                  preserveAspectRatio="xMidYMid slice"
+                  clipPath={`url(#${prefix}-node-portrait)`}
+                />
+              </>
+            ) : (
+              <text style={typographyStyle("caption")} x={0} y={4} textAnchor="middle" fill={appearanceColors.ink}>
+                {initials}
+              </text>
+            )}
+            {spherical && (
+              <>
+                <defs>
+                  <radialGradient id={`${prefix}-crest-light`} cx="32%" cy="24%" r="82%">
+                    <stop offset="0%" stopColor="#fff" stopOpacity={l.avatarUrl ? 0.13 : 0.34} />
+                    <stop offset="34%" stopColor="#fff" stopOpacity={0.04} />
+                    <stop offset="58%" stopColor="#132220" stopOpacity={0.04} />
+                    <stop offset="100%" stopColor="#132220" stopOpacity={l.avatarUrl ? 0.2 : 0.33} />
+                  </radialGradient>
+                </defs>
+                <circle r={r} fill={`url(#${prefix}-crest-light)`} />
+              </>
+            )}
+            <circle
+              cx={0}
+              cy={0}
+              r={r}
+              fill="none"
+              stroke={isActive ? accent : unselectedStroke}
+              strokeWidth={isActive && r >= 14 ? 2.5 : 1.6}
+              strokeDasharray={l.mystery || l.ghost ? "3 3" : undefined}
+            />
+          </g>
         </g>
       ) : null}
     </g>

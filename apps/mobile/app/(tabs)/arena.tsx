@@ -73,13 +73,14 @@ const f=useFocusStyles();
   const [registrationCrew, setRegistrationCrew] = useState<string | null>(null);
   const [joinError, setJoinError] = useState("");
   const [athleteFocus, setAthleteFocus] = useState<{ id: string; request: number } | null>(null);
+  const [selectedAthleteId, setSelectedAthleteId] = useState<string | null>(null);
   const [courseOptions, setCourseOptions] = useState<React.ReactNode>(null);
   const [expandRequest, setExpandRequest] = useState(0);
   const [pointsFraction, setPointsFraction] = useState<number | null>(null);
   const [previewsReady, setPreviewsReady] = useState(true);
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const exploreY = useRef(0);
-  useEffect(() => { setPointsFraction(null); setAthleteFocus(null); }, [experience.event?.sport, accountKey]);
+  useEffect(() => { setPointsFraction(null); setAthleteFocus(null); setSelectedAthleteId(null); }, [experience.event?.sport, accountKey]);
   // Leaving an event discards in-event view changes so re-entry matches its preview.
   const [fieldSession, setFieldSession] = useState(0);
   const wasImmersive = useRef(experience.immersive);
@@ -220,6 +221,7 @@ const f=useFocusStyles();
           persistent
           backgroundMode
           externalAthleteFocus={athleteFocus}
+          onSelectChange={setSelectedAthleteId}
           onOptionsChange={setCourseOptions}
           presentationActive={experience.immersive}
           onExit={exit}
@@ -239,7 +241,7 @@ const f=useFocusStyles();
             Standings may be out of date until the next refresh.
           </AppText>
         ) : null}
-        {persistent ? selectedSport && selectedSport !== "sleep" ? queue?.queued || queue?.awaitingField ? <View style={{ gap: 16 }}><QueuedField state={state} event={selectedSport} now={now} onCancel={() => { dispatch({ type: "opt-out", sport: selectedSport }); }} /></View> : <CompetitionPanel key={`${accountKey}:${selectedSport}:${headerPeriod.startsAt.toISOString()}`} active={focused && experience.immersive} standings={<CompetitionField sport={selectedSport} track={track} timelineFraction={metricImmersive ? pointsFraction : undefined} standingsOnly onFocusAthlete={id => { setAthleteFocus(previous => ({ id, request: (previous?.request ?? 0) + 1 })); }} />} activity={visible => <RaceUpdates state={state} sport={selectedSport} active={visible} />} /> : selectedSport === "sleep" ? queue?.queued || queue?.awaitingField ? <QueuedField state={state} event="sleep" now={now} onCancel={() => { dispatch({ type: "opt-out-health", metric: "sleep" }); }} /> : <SleepPanel state={state} dispatch={dispatch} hideChart /> : null : <>
+        {persistent ? selectedSport && selectedSport !== "sleep" ? queue?.queued || queue?.awaitingField ? <View style={{ gap: 16 }}><QueuedField state={state} event={selectedSport} now={now} onCancel={() => { dispatch({ type: "opt-out", sport: selectedSport }); }} /></View> : <CompetitionPanel key={`${accountKey}:${selectedSport}:${headerPeriod.startsAt.toISOString()}`} active={focused && experience.immersive} standings={<CompetitionField sport={selectedSport} track={track} timelineFraction={metricImmersive ? pointsFraction : undefined} standingsOnly externalAthleteFocus={selectedAthleteId ? { id: selectedAthleteId, request: 0 } : athleteFocus} onFocusAthlete={id => { setSelectedAthleteId(id); setAthleteFocus(previous => ({ id, request: (previous?.request ?? 0) + 1 })); }} />} activity={visible => <RaceUpdates state={state} sport={selectedSport} active={visible} />} /> : selectedSport === "sleep" ? queue?.queued || queue?.awaitingField ? <QueuedField state={state} event="sleep" now={now} onCancel={() => { dispatch({ type: "opt-out-health", metric: "sleep" }); }} /> : <SleepPanel state={state} dispatch={dispatch} hideChart /> : null : <>
           <SportingWorld
             state={registrationBackground?.account === accountKey ? registrationBackground.state : state}
             mode={appMode}

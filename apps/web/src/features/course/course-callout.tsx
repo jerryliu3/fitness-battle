@@ -4,7 +4,14 @@ import { colors as appearanceColors } from "@/theme/app-colors";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import mapboxgl from "mapbox-gl";
-import { courseCalloutLayout, coursePortraitRadius, type ArenaSceneLane, type LngLat } from "@fitness-battle/shared";
+import {
+  COURSE_MARKER_SELECTED_SCALE,
+  courseCalloutLayout,
+  courseMarkerCenterOffsetY,
+  coursePortraitRadius,
+  type ArenaSceneLane,
+  type LngLat,
+} from "@fitness-battle/shared";
 import { AthleteNode } from "../field/components/athlete-node";
 import { AthletePennant } from "../field/components/athlete-pennant";
 
@@ -20,6 +27,8 @@ export function CourseCallout({
   gold = false,
   profileNodes = false,
   spherical = false,
+  anchorMode = "center",
+  hideCard = false,
   zoom,
   onSelect,
   onDismiss,
@@ -36,6 +45,8 @@ export function CourseCallout({
   /** Shared lane uses profile circles; overlay lane keeps pennant cards over map dots. */
   profileNodes?: boolean;
   spherical?: boolean;
+  anchorMode?: "center" | "shadow";
+  hideCard?: boolean;
   zoom?: number;
   onSelect(id: string): void;
   onDismiss?: () => void;
@@ -43,9 +54,16 @@ export function CourseCallout({
 }) {
   const prefix = useId();
   const isExpanded = selected ?? true;
-  const nodeRadius = coursePortraitRadius(zoom, Boolean(lane.you || isExpanded));
-  const touchRadius = Math.max(26, Math.ceil((nodeRadius + 4) * (isExpanded ? 1.16 : 1)));
+  const shadowAnchored = profileNodes && anchorMode === "shadow";
+  const nodeRadius = coursePortraitRadius(zoom, Boolean(selected));
+  const displayScale = lane.mystery ? 0.8 : isExpanded ? COURSE_MARKER_SELECTED_SCALE : 1;
+  const touchRadius = Math.max(26, Math.ceil((nodeRadius + 4) * (isExpanded ? COURSE_MARKER_SELECTED_SCALE : 1)));
   const placement = layout ?? courseCalloutLayout(lane.you ? 0 : 1);
+  const boxWidth = shadowAnchored ? 120 : 170;
+  const boxHeight = shadowAnchored ? Math.max(96, Math.ceil(nodeRadius * 2 * COURSE_MARKER_SELECTED_SCALE + 32)) : placement.height;
+  const originX = shadowAnchored ? boxWidth / 2 : placement.originX;
+  const originY = shadowAnchored ? boxHeight - 16 : placement.originY;
+  const avatarCenterY = originY + (shadowAnchored ? courseMarkerCenterOffsetY(nodeRadius, displayScale) : 0);
   const cardX = placement.originX + (placement.left ? -140 : 12);
   const [element] = useState(() => {
     const node = document.createElement("div");
@@ -57,11 +75,12 @@ export function CourseCallout({
   });
   const [marker, setMarker] = useState<mapboxgl.Marker | null>(null);
   useEffect(() => {
-    element.style.height = `${placement.height}px`;
+    element.style.width = `${boxWidth}px`;
+    element.style.height = `${boxHeight}px`;
     const next = new mapboxgl.Marker({
       element,
-      anchor: placement.left ? "bottom-right" : "bottom-left",
-      offset: [0, placement.height - placement.originY],
+      anchor: shadowAnchored ? "center" : placement.left ? "bottom-right" : "bottom-left",
+      offset: shadowAnchored ? [0, boxHeight / 2 - originY] : [0, placement.height - placement.originY],
       pitchAlignment: "viewport",
       rotationAlignment: "viewport",
       occludedOpacity: 1,
@@ -72,7 +91,10 @@ export function CourseCallout({
     return () => {
       next.remove();
     };
-  }, [map, element, placement.left, placement.height, placement.originY]);
+  }, [map, element, placement.left, placement.height, placement.originY, shadowAnchored, boxWidth, boxHeight, originY]);
+  useEffect(() => {
+    element.style.zIndex = selected ? "2" : "1";
+  }, [element, selected]);
   useEffect(() => {
     marker?.setLngLat(coordinate);
   }, [marker, coordinate[0], coordinate[1]]);
@@ -83,8 +105,8 @@ export function CourseCallout({
           aria-hidden
           style={{
             position: "absolute",
-            left: placement.originX,
-            top: placement.originY,
+            left: originX,
+            top: originY,
             width: 32 + 64 * (1 - passStrength),
             height: 32 + 64 * (1 - passStrength),
             transform: "translate(-50%, -50%)",
@@ -97,9 +119,9 @@ export function CourseCallout({
         />
       )}
       <svg
-        width={170}
-        height={placement.height}
-        viewBox={`0 0 170 ${placement.height}`}
+        width={boxWidth}
+        height={boxHeight}
+        viewBox={`0 0 ${boxWidth} ${boxHeight}`}
         aria-hidden="true"
         style={{
           display: "block",
@@ -107,10 +129,12 @@ export function CourseCallout({
           overflow: profileNodes ? "visible" : undefined,
         }}
       >
-        <g transform={`translate(${placement.originX} ${placement.originY})`}>
+        <g transform={`translate(${originX} ${originY})`}>
           {profileNodes ? (
             <AthleteNode
               spherical={spherical}
+              anchorMode={shadowAnchored ? "shadow" : "center"}
+              hideCard={hideCard}
               nodeRadius={nodeRadius}
               mapOverlay
               lane={lane}
@@ -136,7 +160,7 @@ export function CourseCallout({
       </svg>
       {profileNodes ? (
         <>
-          {!lane.mystery && isExpanded && (
+          {!lane.mystery && !hideCard && isExpanded && (
             <button
               type="button"
               className="course-callout-target"
@@ -170,8 +194,8 @@ export function CourseCallout({
               }}
               style={{
                 position: "absolute",
-                left: placement.originX - touchRadius,
-                top: placement.originY - touchRadius,
+                left: originX - touchRadius,
+                top: avatarCenterY - touchRadius,
                 width: touchRadius * 2,
                 height: touchRadius * 2,
                 borderRadius: "50%",
@@ -183,7 +207,7 @@ export function CourseCallout({
               }}
             />
           )}
-          {onDismiss && !lane.mystery && (
+          {onDismiss && !hideCard && !lane.mystery && (
             <button
               type="button"
               aria-label={`Close ${lane.name} card`}
@@ -268,6 +292,7 @@ export function CourseCallout({
                   placeItems: "center",
                   borderRadius: "50%",
                   background: "white",
+                  color: "#142b3b",
                 }}
               >
                 −

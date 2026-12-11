@@ -12,7 +12,7 @@ import { SportingWorld } from "./sporting-world";
 import { CompeteSheet } from "./compete-sheet";
 import { StatusBadge, AppParagraph, AppText, AppHeading } from "@/ui/section";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { playCue } from "@/lib/haptics";
 
@@ -67,6 +67,11 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   const [registrationCrew, setRegistrationCrew] = useState<string | null>(null);
   const [immersiveAccount, setImmersiveAccount] = useState<string | null>(null);
   const [athleteFocus, setAthleteFocus] = useState<{ id: string; request: number } | null>(null);
+  const [selectedAthleteId, setSelectedAthleteId] = useState<string | null>(null);
+  const standingsExternalFocus = useMemo(
+    () => (selectedAthleteId ? { id: selectedAthleteId, request: 0 } : athleteFocus),
+    [selectedAthleteId, athleteFocus],
+  );
   const [courseOptions, setCourseOptions] = useState<ReactNode>(null);
   const [expandRequest, setExpandRequest] = useState(0);
   const immersive = immersiveAccount === (user?.id ?? "guest") && tabActive;
@@ -78,7 +83,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   const [selection, setSelection] = useState<{account:string; sport:SportId|"sleep"}|null>(null);
   useEffect(()=>{if(tabActive&&requestedEvent&&(requestedEvent==="sleep"||SPORTS.some(s=>s.id===requestedEvent)))setSelection({account:user?.id??"guest",sport:requestedEvent as SportId|"sleep"});},[requestedEvent,user?.id,tabActive]);
   const [pointsFraction, setPointsFraction] = useState<number | null>(null);
-  useEffect(() => { setPointsFraction(null); setAthleteFocus(null); }, [selection?.sport, user?.id]);
+  useEffect(() => { setPointsFraction(null); setAthleteFocus(null); setSelectedAthleteId(null); }, [selection?.sport, user?.id]);
   const [individualDetails, setIndividualDetails] = useState(false);
   const [sport, setSport] = useState<SportId | "sleep" | null>(null);
   const account = user?.id ?? "guest";
@@ -212,6 +217,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
       {selectedSport ? (
         <FieldStage
           externalAthleteFocus={athleteFocus}
+          onSelectChange={setSelectedAthleteId}
           key={`${account}:${selectedSport}:${state.units}`}
           competeEvent={selectedSport}
           onOptionsChange={setCourseOptions}
@@ -280,7 +286,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
         </AppParagraph>
       ) : null}
 
-      {selectedSport && selectedSport !== "sleep" ? queue?.queued || queue?.awaitingField ? <QueuedField state={state} event={selectedSport} now={now} onCancel={() => { dispatch({ type: "opt-out", sport: selectedSport }); setImmersiveAccount(null); }} /> : <CompetitionPanel key={`${account}:${selectedSport}:${period.startsAt.toISOString()}`} active={immersive} standings={<FieldStage timelineFraction={metricImmersive ? pointsFraction : undefined} competeEvent={selectedSport} onFocusAthlete={id => { setAthleteFocus(previous => ({ id, request: (previous?.request ?? 0) + 1 })); }} standingsOnly key={`${account}:${selectedSport}:${state.units}`} tabActive={immersive} replayState={state} sportTitle={SPORTS.find(s=>s.id===selectedSport)?.name} model={buildFieldModel(state,selectedSport,track,now)} boardRows={buildSplitBoard(state,selectedSport,track,now).rows} queueOverlay={queue && (queue.queued || queue.awaitingField) ? <QueuedField state={state} event={selectedSport} now={now} onCancel={() => dispatch({ type: "opt-out", sport: selectedSport })} /> : undefined} />} activity={visible => <RaceUpdates state={state} sport={selectedSport} active={visible} />} /> : null}
+      {selectedSport && selectedSport !== "sleep" ? queue?.queued || queue?.awaitingField ? <QueuedField state={state} event={selectedSport} now={now} onCancel={() => { dispatch({ type: "opt-out", sport: selectedSport }); setImmersiveAccount(null); }} /> : <CompetitionPanel key={`${account}:${selectedSport}:${period.startsAt.toISOString()}`} active={immersive} standings={<FieldStage timelineFraction={metricImmersive ? pointsFraction : undefined} competeEvent={selectedSport} externalAthleteFocus={standingsExternalFocus} onFocusAthlete={id => { setSelectedAthleteId(id); setAthleteFocus(previous => ({ id, request: (previous?.request ?? 0) + 1 })); }} standingsOnly key={`${account}:${selectedSport}:${state.units}`} tabActive={immersive} replayState={state} sportTitle={SPORTS.find(s=>s.id===selectedSport)?.name} model={buildFieldModel(state,selectedSport,track,now)} boardRows={buildSplitBoard(state,selectedSport,track,now).rows} queueOverlay={queue && (queue.queued || queue.awaitingField) ? <QueuedField state={state} event={selectedSport} now={now} onCancel={() => dispatch({ type: "opt-out", sport: selectedSport })} /> : undefined} />} activity={visible => <RaceUpdates state={state} sport={selectedSport} active={visible} />} /> : null}
       {selectedSport === "sleep" && (queue && (queue.queued || queue.awaitingField) ? <QueuedField state={state} event="sleep" now={now} onCancel={() => dispatch({type:"opt-out-health",metric:"sleep"})} /> : <SleepPanel hideChart={immersive} state={state} now={now} onJoin={() => openRegistration("sleep")} onLeave={()=>dispatch({type:sleep.renews?"schedule-leave":"resume-renewal",metric:"sleep"})} leaveLabel={sleep.renews?"Stop after this week":"Keep playing next week"} />)}
       </CompeteSheet>
       <Sheet open={register} hideTitle={Boolean(sport)} minimal={Boolean(sport)} title={registrationCrew ? "Crew Derby" : sport ? `${eventRegistration(state, sport, now).name} Registration` : "Choose an event"} body={sport ? "" : "Pick your next start line."} onClose={() => { if (!joinBusy) setRegister(false); }} scrollResetKey={showFormatChoice ? "formats" : sport ?? "choose"} onClosed={() => {
