@@ -59,11 +59,6 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     instance.on("idle", () => setError(""));
     instance.on("load", () => {
       const s = latest.current.scene;
-      instance.addSource("crest-ribbons", { type: "geojson", data: s.ribbons, lineMetrics: true });
-      instance.addLayer({ id: "crest-ribbon", source: "crest-ribbons", type: "line", slot: "top",
-        layout: { visibility: sharedLane && !flat ? "visible" : "none", "line-cap": "round", "line-join": "round", "line-elevation-reference": "ground",
-          "line-z-offset": ["interpolate", ["linear"], ["line-progress"], 0, 0, 1, 1.2] },
-        paint: { "line-color": ["get", "color"], "line-trim-offset": [0, 0.65], "line-trim-fade-range": [0, 0.65], "line-opacity": 0.76, "line-width": 4 } });
       instance.addSource("completed", { type: "geojson", data: s.trails });
       instance.addSource("athletes", { type: "geojson", data: s.markers });
       instance.addLayer({ id: "completed-line", type: "line", source: "completed", slot: "middle", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "priority"] }, paint: { "line-color": ["get", "color"], "line-emissive-strength": 1, "line-width": sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS } });
@@ -88,11 +83,6 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     if (!ready || !instance?.getSource("completed")) return;
     (instance.getSource("completed") as mapboxgl.GeoJSONSource).setData(scene.trails);
   }, [ready, scene.trails]);
-  useEffect(() => {
-    if (!ready) return;
-    (map.current?.getSource("crest-ribbons") as mapboxgl.GeoJSONSource | undefined)?.setData(scene.ribbons);
-    map.current?.setLayoutProperty("crest-ribbon", "visibility", sharedLane && !flat ? "visible" : "none");
-  }, [ready, scene.ribbons, flat, sharedLane]);
   useEffect(() => {
     const instance = map.current;
     const athletes = instance?.getSource("athletes") as mapboxgl.GeoJSONSource | undefined;

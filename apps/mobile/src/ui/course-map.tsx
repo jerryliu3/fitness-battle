@@ -76,9 +76,6 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
   const scene = useMemo(() => raceCourseScene(course, lanes, unit, selectedId, sharedLane), [course, lanes, unit, selectedId, sharedLane]);
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
-  const ribbons = useMemo(() => hiddenIds.length
-    ? { ...scene.ribbons, features: scene.ribbons.features.filter(feature => !hiddenIds.includes(feature.id)) }
-    : scene.ribbons, [scene.ribbons, hiddenIds]);
   const visibleMarkers = useMemo(() => {
     const features = scene.markers.features.filter((feature) => {
       if (hiddenIds.includes(String(feature.id))) return false;
@@ -132,15 +129,28 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const replayZoom = useRef<number | null>(null);
   /** True while the user is touching the map — filters programmatic isUserInteraction. */
   const mapUserGesture = useRef(false);
+  const mapTouching = useRef(false);
+  const mapGestureTouches = useRef(0);
   const mapUserGestureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const beginMapUserGesture = () => {
+  const beginMapUserGesture = (event?: { nativeEvent?: { touches?: readonly unknown[] } }) => {
     if (mapUserGestureTimer.current) clearTimeout(mapUserGestureTimer.current);
+    const count = event?.nativeEvent?.touches?.length ?? 1;
+    mapGestureTouches.current = mapTouching.current ? Math.max(mapGestureTouches.current, count) : count;
+    mapTouching.current = true;
     mapUserGesture.current = true;
   };
-  const endMapUserGesture = () => {
+  const updateMapUserGesture = (event?: { nativeEvent?: { touches?: readonly unknown[] } }) => {
+    const count = event?.nativeEvent?.touches?.length ?? 0;
+    if (count > 0) mapGestureTouches.current = Math.max(mapGestureTouches.current, count);
+  };
+  const endMapUserGesture = (event?: { nativeEvent?: { touches?: readonly unknown[] } }, cancelled = false) => {
+    const remaining = cancelled ? 0 : (event?.nativeEvent?.touches?.length ?? 0);
+    if (remaining > 0) return;
+    mapTouching.current = false;
     if (mapUserGestureTimer.current) clearTimeout(mapUserGestureTimer.current);
     mapUserGestureTimer.current = setTimeout(() => {
       mapUserGesture.current = false;
+      mapGestureTouches.current = 0;
       mapUserGestureTimer.current = null;
     }, 200);
   };
@@ -310,10 +320,11 @@ const { colors: appearanceColors, mode } = useAppTheme();
     setCameraZoom(pose.current.zoom);
     if (ready) ref.current?.setCamera({ centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, animationDuration: 0 });
   }}>
-    <MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock ? !mapFollowing : !replay} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
+    <MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock || !replay} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
       onTouchStart={beginMapUserGesture}
+      onTouchMove={updateMapUserGesture}
       onTouchEnd={endMapUserGesture}
-      onTouchCancel={endMapUserGesture}
+      onTouchCancel={event => endMapUserGesture(event, true)}
       logoPosition={{ top: 8, right: 34 }} attributionPosition={{ top: 8, right: 8 }}
       scaleBarEnabled={!onSnapshot}
       scaleBarPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 8, left: 8 }}
@@ -340,22 +351,25 @@ const { colors: appearanceColors, mode } = useAppTheme();
         if (!p || !p.center || !Array.isArray(p.center)) return;
         if ((Math.abs(p.center[0]) < 1e-6 && Math.abs(p.center[1]) < 1e-6) || Number.isNaN(p.center[0]) || Number.isNaN(p.center[1])) return;
         if (!Number.isFinite(p.zoom) || p.zoom < 0) return;
+        const previousCenter = pose.current.center;
+        const centerMoved = Math.abs(p.center[0] - previousCenter[0]) > 1e-7 || Math.abs(p.center[1] - previousCenter[1]) > 1e-7;
         pose.current = { center: [p.center[0], p.center[1]], zoom: p.zoom, pitch: p.pitch, bearing: p.heading };
         setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;
-        if (!positionLock && !replay && p.isUserInteraction && controller.following && mapUserGesture.current) {
+        const shouldUnlock = positionLock
+          ? (followAthlete && mapGestureTouches.current <= 1 && centerMoved)
+          : (!replay && controller.following);
+        if (p.isUserInteraction && mapUserGesture.current && shouldUnlock) {
           if (mapUserGestureTimer.current) clearTimeout(mapUserGestureTimer.current);
           mapUserGesture.current = false;
+          mapGestureTouches.current = 0;
           mapUserGestureTimer.current = null;
           controller.interrupt();
           onFollowChange?.(false);
         }
       }} />
       <ShapeSource id="completed" shape={visibleTrails}><LineLayer id="completed-line" slot="middle" style={{ lineColor: ["get", "color"], lineEmissiveStrength: 1, lineSortKey: ["get", "priority"], lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS, lineCap: "round", lineJoin: "round" }} /></ShapeSource>
-      {sharedLane && !flat && !queuedStart ? <ShapeSource id="crest-ribbons" shape={ribbons} lineMetrics>
-        <LineLayer id="crest-ribbon" slot="top" style={{ lineElevationReference: "ground", lineZOffset: ["interpolate", ["linear"], ["line-progress"], 0, 0, 1, 1.2], lineColor: ["get", "color"], lineTrimOffset: [0, 0.65], lineTrimFadeRange: [0, 0.65], lineOpacity: 0.76, lineWidth: 4, lineCap: "round", lineJoin: "round" }} />
-      </ShapeSource> : null}
       {!sharedLane && !queuedStart ? <ShapeSource id="athletes" shape={visibleMarkers} onPress={event => { const id = event.features[0]?.properties?.id; if (typeof id === "string") onSelect(id); }}>
         <CircleLayer id="athlete-dots" slot="top" style={{ circleSortKey: ["case", ["get", "selected"], 2, ["get", "you"], 1, 0], circleRadius: ["case", ["get", "selected"], RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS], circleColor: ["get", "color"], circleStrokeColor: "#ffffff", circleStrokeWidth: 1 }} />
       </ShapeSource> : null}

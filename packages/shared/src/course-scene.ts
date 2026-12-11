@@ -82,16 +82,6 @@ function startLineLateralOffsets(roster: readonly { id: string; metres: number; 
   return offsets;
 }
 
-function courseRibbons(course: RaceCourse, athletes: readonly { id: string; metres: number; lateralMetres: number; leader: boolean }[]) {
-  return { type: "FeatureCollection" as const, features: athletes.filter(a => a.metres > 0).map(a => {
-    const length = Math.min(24, a.metres);
-    const coordinates = Array.from({ length: 9 }, (_, i) =>
-      raceCourseRacerPosition(course, a.metres - length * (1 - i / 8), a.lateralMetres).coordinate);
-    return { type: "Feature" as const, id: a.id, properties: { color: leaderColor(a.leader) },
-      geometry: { type: "LineString" as const, coordinates } };
-  }) };
-}
-
 function buildCourseGeometry(course: RaceCourse, lanes: readonly ArenaSceneLane[], unit: string, spacing: number, anchorId: string) {
   const roster = lanes.filter(lane => !lane.ghost);
   const ids = roster.map(lane => lane.id).sort();
@@ -111,7 +101,6 @@ function buildCourseGeometry(course: RaceCourse, lanes: readonly ArenaSceneLane[
   })) };
   return {
     athletes,
-    ribbons: courseRibbons(course, []),
     trails,
     overviewCoordinates: courseOverviewCoordinates(course, athletes, trails),
   };
@@ -171,7 +160,6 @@ function buildSharedProfileLaneGeometry(
   };
   return {
     athletes,
-    ribbons: courseRibbons(course, athletes),
     trails,
     overviewCoordinates: courseOverviewCoordinates(course, athletes, trails),
   };
@@ -230,7 +218,7 @@ export function raceCourseScene(
   const calloutOrder = [...athletes].sort((a, b) => Number(Boolean(b.you)) - Number(Boolean(a.you)) || a.id.localeCompare(b.id));
   const slots = new Map(calloutOrder.map((athlete, index) => [athlete.id, index]));
   return {
-    selected, trails, ribbons: cached.geometry.ribbons, overviewCoordinates,
+    selected, trails, overviewCoordinates,
     callouts: athletes.map(athlete => ({ ...athlete, callout: courseCalloutLayout(slots.get(athlete.id) ?? 0) })),
     markers: { type: "FeatureCollection" as const, features: athletes.map(athlete => ({
       type: "Feature" as const, id: athlete.id,

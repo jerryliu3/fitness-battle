@@ -10,11 +10,6 @@ it("gives each real racer a covered trail ending at its dot, without exposing fu
   expect(scene.markers.features).toHaveLength(2);
   expect(scene.selected?.metres).toBe(1000);
   expect(scene.trails.features).toHaveLength(2);
-  const ribbons = raceCourseScene(course, lanes, "km", "peer").ribbons.features;
-  expect(ribbons.map(ribbon => ribbon.id)).toEqual(["you", "peer"]);
-  const path = ribbons[0].geometry.coordinates;
-  expect(path[0]).toEqual(raceCoursePosition(course, 476).coordinate);
-  expect(path.at(-1)).toEqual(raceCoursePosition(course, 500).coordinate);
   expect(scene).not.toHaveProperty("route");
   for (const trail of scene.trails.features) {
     expect(trail.geometry.coordinates.at(-1)).toEqual(scene.markers.features.find(f => f.id === trail.id)?.geometry.coordinates);
