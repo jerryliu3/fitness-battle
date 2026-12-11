@@ -13,7 +13,7 @@ export function competitionActivityLog(index: CompetitionReplayIndex, hiddenIds:
         id: `${event.athleteId}:${event.id}`, at: event.at, simulated: Boolean(event.simulated),
         actorId: athlete.id, actorName: athlete.name, avatarUrl: athlete.avatarUrl,
         title: `${athlete.name} logged +${formatArenaSteps(event.effort)} steps`,
-        detail: "", movement: false,
+        detail: "Daily total", movement: false,
       }];
     }
     const beforeRows = competitionReplayFrame(index, i).rows;

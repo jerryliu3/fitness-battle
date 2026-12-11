@@ -1030,7 +1030,10 @@ under 1,000 and round thousands to the nearest hundred, such as 8.2K. Steps
 replay interpolates each athlete’s daily reading and retains recorded totals.
 The followed portrait and trail use map coordinates. On iOS, zoom and rotation
 pivot around the map center while following, and a one-finger pan releases follow.
-Steps updates keep individual rows and reveal same-day totals in sequence during playback. Workout feed timestamps use a
+Steps updates keep individual rows with the daily total and competition date.
+Same-day totals enter in sequence during playback. Steps autoplay advances at
+50 race minutes per second at 1× on mobile so daily totals remain trackable on
+the course. The route stays visible underneath the earned trail. Workout feed timestamps use a
 fixed-width column and drop minutes at ten hours.
 The layers button opens existing course settings at the map's upper right,
 below attribution and clear of the top safe area. One timeline provider drives

@@ -27,7 +27,7 @@ const seekEvent = (cursor: number) => timeline().seekTime(
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-25T18:00:00Z"));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback, 16));
+  vi.stubGlobal("requestAnimationFrame", (callback: (now: number) => void) => setTimeout(() => callback(performance.now()), 16));
   vi.stubGlobal("cancelAnimationFrame", clearTimeout);
   
   mocks.debug = false; mocks.userId = "account-a";
