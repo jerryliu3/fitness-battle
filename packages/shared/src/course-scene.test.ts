@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { distance } from "@turf/turf";
-import { courseAthleteDetail, courseAthleteSubdetail, courseInitialZoom, coursePreviewLanes, raceCourseScene } from "./course-scene";
+import { COURSE_PORTRAIT_MAX_RADIUS, COURSE_PORTRAIT_MIN_RADIUS, courseAthleteDetail, courseAthleteSubdetail, courseInitialZoom, coursePortraitRadius, coursePreviewLanes, raceCourseScene } from "./course-scene";
 import { createRaceCourse, raceCoursePosition, raceCourseRacerPosition } from "./race-course";
 
 it("gives each real racer a covered trail ending at its dot, without exposing future geometry", () => {
@@ -125,7 +125,7 @@ it("keeps the initial ground span stable across viewport sizes and latitudes", (
   expect(courseInitialZoom(0, 1200, 0)).toBeCloseTo(zoom + 1);
   expect(courseInitialZoom(60, 600, 0)).toBeCloseTo(zoom - 1);
   expect(courseInitialZoom(0, 600, 60)).toBeCloseTo(zoom + Math.log2(3));
-  expect(courseInitialZoom(0, 600, 85)).toBeCloseTo(zoom + Math.log2(3) + 3.5);
+  expect(courseInitialZoom(0, 600, 85)).toBeCloseTo(zoom + Math.log2(3) + 3);
   expect(courseInitialZoom(0, 0, 60)).toBe(courseInitialZoom(0, 600, 60));
 });
 
@@ -173,4 +173,15 @@ it("keeps you in a center start position regardless of ID sorting or selected ri
     expect(Math.abs(you.lateralMetres)).toBeCloseTo(count % 2 ? 0 : 4);
     expect(new Set(scene.callouts.map(lane => lane.lateralMetres)).size).toBe(count);
   }
+});
+
+it("scales course portrait radius down when zoomed out and enforces strict min and max caps", () => {
+  expect(coursePortraitRadius(22, true)).toBe(COURSE_PORTRAIT_MAX_RADIUS);
+  expect(coursePortraitRadius(17, true)).toBe(COURSE_PORTRAIT_MAX_RADIUS);
+  expect(coursePortraitRadius(17, false)).toBeLessThan(COURSE_PORTRAIT_MAX_RADIUS);
+  expect(coursePortraitRadius(14, true)).toBeGreaterThan(COURSE_PORTRAIT_MIN_RADIUS);
+  expect(coursePortraitRadius(14, true)).toBeLessThan(COURSE_PORTRAIT_MAX_RADIUS);
+  expect(coursePortraitRadius(11, true)).toBe(COURSE_PORTRAIT_MIN_RADIUS);
+  expect(coursePortraitRadius(6, true)).toBe(COURSE_PORTRAIT_MIN_RADIUS);
+  expect(coursePortraitRadius(6, false)).toBeLessThanOrEqual(COURSE_PORTRAIT_MIN_RADIUS);
 });

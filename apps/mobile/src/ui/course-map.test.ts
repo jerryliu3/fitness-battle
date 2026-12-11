@@ -353,8 +353,8 @@ it("anchors the queued row across the course and scales it with the closer persp
   expect(new Set(initial.map(point => point[1])).size).toBe(8);
   for (const [longitude] of initial) expect(longitude).toBeCloseTo(.1, 7);
   const edgeToEdgeMetres = Math.abs(initial.at(-1)![1] - initial[0][1]) * 111195;
-  expect(edgeToEdgeMetres).toBeGreaterThan(8);
-  expect(edgeToEdgeMetres).toBeLessThan(9);
+  expect(edgeToEdgeMetres).toBeGreaterThan(10);
+  expect(edgeToEdgeMetres).toBeLessThan(12);
   expect(marker().props.style.transform[0].scale).toBe(1);
   await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
   const moveCamera = (level: number) => act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({
@@ -373,15 +373,45 @@ it("anchors the queued row across the course and scales it with the closer persp
   for (const [longitude] of close) expect(longitude).toBeCloseTo(.1, 7);
   expect(marker().props.style.transform[0].scale).toBe(1);
 
-  await moveCamera(zoom - 1.26);
+  await moveCamera(zoom - 0.76);
   const firstScale = marker().props.style.transform[0].scale;
   expect(firstScale).toBeLessThan(1);
-  await moveCamera(zoom - 1.27);
+  await moveCamera(zoom - 0.77);
   expect(marker().props.style.transform[0].scale).toBeLessThan(firstScale);
 
-  await moveCamera(zoom - 3.25);
+  await moveCamera(zoom - 2.75);
   expect(coordinates()).not.toEqual(initial);
   expect(marker().props.style.transform[0].scale).toBeLessThan(0.5);
+});
+
+it("shrinks active course bubbles when zoomed out and caps them at max size when zoomed in", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const course = createRaceCourse("Bubble zoom", [[.1, .1], [.12, .1]]);
+  const lanes = [
+    { id: "you", name: "You", initials: "Y", you: true, value: 1 },
+    { id: "peer", name: "Peer", initials: "P", value: .8 },
+  ];
+  await act(async () => {
+    renderer = create(createElement(CourseMap, { course, lanes, unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn() }), {
+      createNodeMock: element => element.type === "Camera" ? calls : null,
+    });
+  });
+  await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
+  const radiusFor = (id: string) =>
+    renderer.root.findAllByType("AthleteNode" as never).find(node => node.props.lane.id === id)!.props.nodeRadius as number;
+  const moveZoom = (zoom: number) => act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({
+    nativeEvent: { properties: { center: [.11, .1], zoom, pitch: 85, heading: 0 } },
+  }));
+
+  expect(radiusFor("you")).toBeLessThanOrEqual(20);
+  expect(radiusFor("peer")).toBeLessThanOrEqual(18);
+  await moveZoom(22);
+  expect(radiusFor("you")).toBe(20);
+  await moveZoom(14);
+  expect(radiusFor("you")).toBeLessThan(20);
+  expect(radiusFor("you")).toBeGreaterThan(10);
+  await moveZoom(10);
+  expect(radiusFor("you")).toBe(10);
 });
 
 it("keeps the shared-lane athlete bubble visible when dismissing its card and restores on tap", async () => {
