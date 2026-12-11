@@ -29,11 +29,10 @@ import {
   publicAthleteHttpsUrl,
 } from "@fitness-battle/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Button } from "heroui-native/button";
-import { Input } from "heroui-native/input";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clipboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Clipboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { SignInTrackBackdrop, SignInTrackHero } from "../src/ui/sign-in-track-hero";
 import { AccountActions } from "../src/features/account-actions";
 import { LegalLinks } from "../src/features/legal-links";
 import { SocialAuthButtons } from "../src/features/social-auth-buttons";
@@ -210,6 +209,11 @@ const styles=useThemedStyles(stylesThemes);
 
   const titles = { profile: "Edit profile", connections: "Data Sync", preferences: "Preferences", scoring: "How scoring works", account: "Account" };
   const exitAthletePanel = () => {
+    if (!signedIn && !offlineMode && emailExpanded) {
+      setAuthNote(null);
+      setEmailExpanded(false);
+      return;
+    }
     if (fromOnboarding && !router.canGoBack()) {
       router.replace("/welcome");
     } else if (router.canGoBack()) {
@@ -436,71 +440,99 @@ const styles=useThemedStyles(stylesThemes);
 
   if (!signedIn && !trackerPreview) {
     return (
-      <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
-        {pageHeader}
-        <ScrollView
-          automaticallyAdjustKeyboardInsets
-          contentContainerStyle={[styles.scroll, { flexGrow: 1, justifyContent: "center" }]}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text style={styles.name}>Sign in to Overtaek</Text>
-          <Text style={styles.copy}>
-            Sign in or create an account to sync Apple Health, connect trackers,
-            and join events.
-          </Text>
+      <View style={[styles.safe, { overflow: "hidden" }]}>
+        <SignInTrackBackdrop />
+        <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
+          {pageHeader}
+          <ScrollView
+            automaticallyAdjustKeyboardInsets
+            contentContainerStyle={{
+              flexGrow: 1,
+              justifyContent: "space-between",
+              paddingHorizontal: 20,
+              paddingTop: 8,
+              paddingBottom: 24,
+              gap: 20,
+            }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <SignInTrackHero />
 
-          {!offlineMode && !emailExpanded ? (
-            <SocialAuthButtons
-              busy={authBusy}
-              onApple={() => void submitSocial("apple")}
-              onGoogle={() => void submitSocial("google")}
-              onEmail={() => {
-                setAuthNote(null);
-                setEmailExpanded(true);
-              }}
-            />
-          ) : (
-            <>
-              <Input style={textStyle("body")}
-                value={email}
-                onChangeText={setEmail}
-                accessibilityLabel="Email"
-                placeholder="Email"
-                autoCapitalize="none"
-                keyboardType="email-address"
-                autoComplete="email"
-              />
-              <Input style={textStyle("body")}
-                value={password}
-                onChangeText={setPassword}
-                accessibilityLabel="Password"
-                placeholder="Password"
-                secureTextEntry
-                autoComplete="password"
-              />
-              <Button onPress={() => void submitAuth()} isDisabled={authBusy}><AppText role="label">
-                {authBusy ? "Working…" : "Continue"}
-              </AppText></Button>
-              {!offlineMode ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Back"
-                  disabled={authBusy}
-                  onPress={() => {
+            <View style={{ gap: 18 }}>
+              <View style={{ gap: 6 }}>
+                <Text style={styles.name}>Sign in to Overtaek</Text>
+                <Text style={styles.copy}>
+                  Sign in or create an account to sync with friends and motivate each other.
+                </Text>
+              </View>
+
+              {!offlineMode && !emailExpanded ? (
+                <SocialAuthButtons
+                  busy={authBusy}
+                  onApple={() => void submitSocial("apple")}
+                  onGoogle={() => void submitSocial("google")}
+                  onEmail={() => {
                     setAuthNote(null);
-                    setEmailExpanded(false);
+                    setEmailExpanded(true);
                   }}
-                  style={{ minHeight: 44, paddingVertical: 8, alignItems: "center", justifyContent: "center" }}
-                >
-                  <Text style={styles.copy}>Back</Text>
-                </Pressable>
-              ) : null}
-            </>
-          )}
-          {authNote ? <Text style={styles.copy}>{authNote}</Text> : null}
-          <LegalLinks consent />
-        </ScrollView>
-      </SafeAreaView>
+                />
+              ) : (
+                <View style={{ gap: 10 }}>
+                  <TextInput
+                    style={f.input}
+                    placeholderTextColor={SHELL_COLORS.muted}
+                    value={email}
+                    onChangeText={setEmail}
+                    accessibilityLabel="Email"
+                    placeholder="Email"
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    autoComplete="email"
+                    editable={!authBusy}
+                  />
+                  <TextInput
+                    style={f.input}
+                    placeholderTextColor={SHELL_COLORS.muted}
+                    value={password}
+                    onChangeText={setPassword}
+                    accessibilityLabel="Password"
+                    placeholder="Password"
+                    secureTextEntry
+                    autoCapitalize="none"
+                    autoComplete="password"
+                    editable={!authBusy}
+                    onSubmitEditing={() => {
+                      if (!authBusy && email.trim() && password.length > 0) void submitAuth();
+                    }}
+                  />
+                  <FocusButton
+                    label={authBusy ? "Working…" : "Continue"}
+                    disabled={authBusy}
+                    onPress={() => void submitAuth()}
+                  />
+                  {!offlineMode ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Back"
+                      disabled={authBusy}
+                      onPress={() => {
+                        setAuthNote(null);
+                        setEmailExpanded(false);
+                      }}
+                      style={{ minHeight: 40, paddingVertical: 6, alignItems: "center", justifyContent: "center" }}
+                    >
+                      <Text style={styles.copy}>Back</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              )}
+              {authNote ? <Text style={styles.copy}>{authNote}</Text> : null}
+              <LegalLinks consent />
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </View>
     );
   }
 
