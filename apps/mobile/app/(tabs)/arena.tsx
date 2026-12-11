@@ -9,6 +9,7 @@ import { useSpecialEvents } from "../../src/features/use-special-events";
 import { useCompeteExperience } from "../../src/features/compete-experience";
 import { RaceUpdates } from "../../src/features/race-updates";
 import { EventHome } from "../../src/features/event-home";
+import { SportingWorld } from "../../src/features/sporting-world";
 import { CoursePreviewReadyProvider } from "../../src/features/course-preview-ready";
 import { CompeteIcon, EventArt, CrewEvents, ExploreEvents, CompeteResults } from "../../src/features/compete-home-sections";
 import { CompeteSheet } from "../../src/ui/compete-sheet";
@@ -22,8 +23,8 @@ import {
   type SportId,
 } from "@fitness-battle/shared";
 import { useGlobalSearchParams, usePathname, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
 import { CompetitionField } from "../../src/features/competition-field";
 import { forgetCourseCameras } from "../../src/features/deferred-course-map";
@@ -76,6 +77,8 @@ const f=useFocusStyles();
   const [expandRequest, setExpandRequest] = useState(0);
   const [pointsFraction, setPointsFraction] = useState<number | null>(null);
   const [previewsReady, setPreviewsReady] = useState(true);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const exploreY = useRef(0);
   useEffect(() => { setPointsFraction(null); setAthleteFocus(null); }, [experience.event?.sport, accountKey]);
   // Leaving an event discards in-event view changes so re-entry matches its preview.
   const [fieldSession, setFieldSession] = useState(0);
@@ -227,26 +230,35 @@ const f=useFocusStyles();
         />
       ) : null}
       {persistent && experience.immersive && <View style={{ position: "absolute", top: insets.top + 54, right: 16, zIndex: 20 }}>{courseOptions}</View>}
-      {<ArenaSheet onRefresh={refreshCompete} scrollable={!queued} persistent={persistent} expandRequest={expandRequest} defaultSheetIndex={queued ? 1 : 0} active={focused && experience.immersive} overview={persistent && !queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <CompetitionTimelineControls /> : undefined}>
+      {<ArenaSheet scrollRef={scrollRef} onRefresh={refreshCompete} scrollable={!queued} persistent={persistent} expandRequest={expandRequest} defaultSheetIndex={queued ? 1 : 0} active={focused && experience.immersive} overview={persistent && !queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <CompetitionTimelineControls /> : undefined}>
 <CoursePreviewReadyProvider onReadyChange={setPreviewsReady}>
 <SectionStack divided={false}>
-        {!persistent && <View style={{ gap: 8 }}><View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}><View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><CompeteIcon name="wreath" size={34} gold /><AppText role="display" accessibilityRole="header">Compete</AppText></View></View><View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}><AppText role="body" secondary>{dateRange}</AppText><View style={{ backgroundColor: c.actionSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}><AppText role="label">{timeRemaining}</AppText></View></View></View>}
+        {!persistent && <View style={{ gap: 6 }}><View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}><View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><CompeteIcon name="wreath" size={32} gold /><AppText role="display" accessibilityRole="header">Compete</AppText></View><View style={{ backgroundColor: c.card, borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 }}><AppText role="label">{timeRemaining}</AppText></View></View><AppText role="body" secondary>{dateRange}</AppText></View>}
         {standingsStale ? (
           <AppText role="body" secondary  accessibilityLiveRegion="polite">
             Standings may be out of date until the next refresh.
           </AppText>
         ) : null}
         {persistent ? selectedSport && selectedSport !== "sleep" ? queue?.queued || queue?.awaitingField ? <View style={{ gap: 16 }}><QueuedField state={state} event={selectedSport} now={now} onCancel={() => { dispatch({ type: "opt-out", sport: selectedSport }); }} /></View> : <CompetitionPanel key={`${accountKey}:${selectedSport}:${headerPeriod.startsAt.toISOString()}`} active={focused && experience.immersive} standings={<CompetitionField sport={selectedSport} track={track} timelineFraction={metricImmersive ? pointsFraction : undefined} standingsOnly onFocusAthlete={id => { setAthleteFocus(previous => ({ id, request: (previous?.request ?? 0) + 1 })); }} />} activity={visible => <RaceUpdates state={state} sport={selectedSport} active={visible} />} /> : selectedSport === "sleep" ? queue?.queued || queue?.awaitingField ? <QueuedField state={state} event="sleep" now={now} onCancel={() => { dispatch({ type: "opt-out-health", metric: "sleep" }); }} /> : <SleepPanel state={state} dispatch={dispatch} hideChart /> : null : <>
+          <SportingWorld
+            state={registrationBackground?.account === accountKey ? registrationBackground.state : state}
+            mode={appMode}
+            onAllEvents={() => scrollRef.current?.scrollTo({ y: exploreY.current, animated: true })}
+            onOpenEvent={(event, registered) => {
+              if (registered) experience.enter(accountKey, event);
+              else openRegistration(event);
+            }}
+          />
           <EventHome active={focused && !experience.immersive} state={registrationBackground?.account === accountKey ? registrationBackground.state : state} accountKey={accountKey} onEnter={experience.enter} onRecovery={() => experience.enter(accountKey, "sleep")} />
 
         </>}
         {!persistent && <CrewEvents state={state} editions={featuredEditions} now={now} onChoose={() => router.navigate("/field")} onSelectEdition={edition => { setSpecialError(""); setSpecialView({ id: edition.id, mode: edition.entry ? "fullscreen" : "register" }); }} />}
-        {!persistent && <ExploreEvents teamSports={teamSports} now={now} state={registrationBackground?.account === accountKey ? registrationBackground.state : state} onChoose={event => {
+        {!persistent && <View onLayout={event => { exploreY.current = event.nativeEvent.layout.y; }}><ExploreEvents teamSports={teamSports} now={now} state={registrationBackground?.account === accountKey ? registrationBackground.state : state} onChoose={event => {
           if (event !== "sleep" && teamSports.has(event)) openRegistration(event);
           else if (event === "sleep" && sleepOptedIn) experience.enter(accountKey, "sleep");
           else if (event !== "sleep" && active.some(r => r.sport === event)) experience.enter(accountKey, event);
           else openRegistration(event);
-        }} />}
+        }} /></View>}
         {!persistent && <CompeteResults state={state} onHistory={() => router.push("/progress-history")} onRankings={() => router.push("/benchmarks")} />}
       </SectionStack>
 </CoursePreviewReadyProvider>
@@ -407,7 +419,7 @@ function FormatCard({ sport, title, description, format, team, entered, action, 
   </Pressable>;
 }
 
-function ArenaSheet({ persistent, children, defaultSheetIndex, onRefresh, ...props }: { persistent: boolean; children: React.ReactNode; onRefresh: () => Promise<unknown>; expandRequest: number; active: boolean; overview?: React.ReactNode; scrollable?: boolean; defaultSheetIndex?: 0 | 1 | 2 }) {
+function ArenaSheet({ persistent, children, defaultSheetIndex, onRefresh, scrollRef, ...props }: { persistent: boolean; children: React.ReactNode; onRefresh: () => Promise<unknown>; expandRequest: number; active: boolean; overview?: React.ReactNode; scrollable?: boolean; defaultSheetIndex?: 0 | 1 | 2; scrollRef?: React.RefObject<ComponentRef<typeof ScrollView> | null> }) {
   const f = useFocusStyles();
-  return persistent ? <CompeteSheet {...props} defaultIndex={defaultSheetIndex}>{children}</CompeteSheet> : <EmberRefreshScroll screen="compete" onRefresh={onRefresh} contentContainerStyle={f.content}>{children}</EmberRefreshScroll>;
+  return persistent ? <CompeteSheet {...props} defaultIndex={defaultSheetIndex}>{children}</CompeteSheet> : <EmberRefreshScroll scrollRef={scrollRef} screen="compete" onRefresh={onRefresh} contentContainerStyle={f.content}>{children}</EmberRefreshScroll>;
 }

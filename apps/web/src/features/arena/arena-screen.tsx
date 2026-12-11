@@ -8,6 +8,7 @@ import { SpecialEventRegistrationSheet } from "./special-event-sheet";
 import { useSpecialEvents } from "./use-special-events";
 import { RaceUpdates } from "./race-updates";
 import { CompeteIcon, EventArt, EventHome, CrewEvents, ExploreEvents, CompeteResults } from "./event-home";
+import { SportingWorld } from "./sporting-world";
 import { CompeteSheet } from "./compete-sheet";
 import { StatusBadge, AppParagraph, AppText, AppHeading } from "@/ui/section";
 
@@ -232,10 +233,21 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
 
       <div className="compete-event-home" hidden={immersive} inert={immersive} style={{ display: immersive ? "none" : undefined }}>
         <header className="compete-home-header">
-          <div className="compete-section-heading"><div className="compete-home-title"><CompeteIcon name="wreath" size={34} /><AppHeading role="display" level={1}>Compete</AppHeading></div></div>
-          <div className="compete-home-date"><AppText secondary>{dateRangeLabel}</AppText><StatusBadge>{badgeLabel}</StatusBadge></div>
+          <div className="compete-section-heading">
+            <div className="compete-home-title"><CompeteIcon name="wreath" size={32} /><AppHeading role="display" level={1}>Compete</AppHeading></div>
+            <StatusBadge>{badgeLabel}</StatusBadge>
+          </div>
+          <div className="compete-home-date"><AppText secondary>{dateRangeLabel}</AppText></div>
         </header>
         {standingsStale && <AppParagraph typographyRole="caption" role="status" className="fb-note">Standings may be out of date until the next refresh.</AppParagraph>}
+        <SportingWorld
+          state={registrationBackground?.account === account ? registrationBackground.state : state}
+          onAllEvents={() => document.getElementById("compete-event-registration")?.scrollIntoView({ behavior: "smooth" })}
+          onOpenEvent={(event, registered) => {
+            if (registered) enterEvent(event);
+            else openRegistration(event);
+          }}
+        />
         <EventHome active={tabActive && !immersive} state={registrationBackground?.account === account ? registrationBackground.state : state} onEnter={enterEvent} onRecovery={() => enterEvent("sleep")} onRegister={() => openRegistration()} />
         <CrewEvents
           state={state}

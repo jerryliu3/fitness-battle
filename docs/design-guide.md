@@ -1275,3 +1275,14 @@ forest-slate header (`#182d29`) with curved gold/silver track artwork,
 bubbles, rule flip cards with `3px` left event-color accent stripes and
 tinted icon wells, an `"Individual"` / `"Crew"` pill under the ticket title,
 and paper-matched perforation notches straddling the ticket stub divider.
+
+### Compete World First globe discovery — PR 3
+
+Compete opens with **This week’s world** directly above `Your events`: an
+interactive full-sphere `projection="globe"` Mapbox view (`DEFAULT_EARTH_ZOOM = 0.65`,
+paper-matched atmosphere fog and `day` / `night` presets, floating `EARTH VIEW`
+/ `REGIONAL VIEW` / `LOCAL VIEW` band readout, and `+ / −` zoom buttons) backed by
+`buildSportingWorldModel` in `@fitness-battle/shared`. Loaded weekly courses and
+the real `MARATHON_RACE_ROUTE_CATALOG` populate the globe without fictional
+venues or leaked rival state, paired with a selected-venue bar (`Zoom in ›` ->
+`See race ›` / `Register ›`) and an `All events ›` scroll jump to registration.

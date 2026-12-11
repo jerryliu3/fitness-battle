@@ -37,14 +37,35 @@ export function useAppearance() { return useContext(AppearanceContext); }
 export function useAppearanceMode() {
   const { preference } = useAppearance();
   const [systemDark, setSystemDark] = useState(false);
+  const [domAppearance, setDomAppearance] = useState<AppearancePreference | null>(null);
   useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = () => setSystemDark(media.matches);
+    const media =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-color-scheme: dark)")
+        : null;
+    const syncDom = () => {
+      if (typeof document === "undefined") return;
+      const ds = document.documentElement?.dataset?.appearance;
+      setDomAppearance(ds === "dark" || ds === "light" || ds === "system" ? ds : null);
+    };
+    const update = () => setSystemDark(Boolean(media?.matches));
+    syncDom();
     update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
+    const obs =
+      typeof MutationObserver !== "undefined" && typeof document !== "undefined"
+        ? new MutationObserver(syncDom)
+        : null;
+    if (obs && document.documentElement) {
+      obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-appearance"] });
+    }
+    media?.addEventListener("change", update);
+    return () => {
+      obs?.disconnect();
+      media?.removeEventListener("change", update);
+    };
   }, []);
-  return resolveColorMode(preference, systemDark ? "dark" : "light");
+  const effectivePreference = domAppearance ?? preference;
+  return resolveColorMode(effectivePreference, systemDark ? "dark" : "light");
 }
 
 
