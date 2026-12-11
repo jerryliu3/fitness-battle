@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { freshState, type CompeteState, type CompetitionReplay, type CompetitionReplaySelection } from "@fitness-battle/shared";
+import { competitionReplayTimeMs, freshState, type CompeteState, type CompetitionReplay, type CompetitionReplaySelection } from "@fitness-battle/shared";
 const mocks = vi.hoisted(() => ({ request: vi.fn(), debug: false, userId: "account-a", pause: null as null | (() => void) }));
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: { id: mocks.userId }, offlineMode: false, accessToken: "token" }) }));
 vi.mock("../lib/compete-store", () => ({ useCompeteStore: () => ({ debugActive: mocks.debug }) }));
@@ -21,6 +21,9 @@ function Harness({ active = true, selected = selection, current = state, replay 
   return createElement("timeline", { value: useFieldTimeline(current, selected, active, replay) });
 }
 const timeline = () => renderer.root.findByType("timeline" as never).props.value as ReturnType<typeof useFieldTimeline>;
+const seekEvent = (cursor: number) => timeline().seekTime(
+  (competitionReplayTimeMs(timeline().index!, cursor) - Date.parse(ledger.periodStart)) / 60_000,
+);
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-25T18:00:00Z"));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -39,10 +42,10 @@ it("starts with live totals, seeks forward and backward, and explicitly returns 
   expect(timeline().label).toContain("Oct 25");
   expect(timeline().label).toContain("2:00 PM");
   expect(timeline().label).not.toMatch(/:00:00/);
-  await act(async () => timeline().seek(1.5));
+  await act(async () => seekEvent(1.5));
   expect(timeline().startLabel).toContain("Oct 19");
   expect(timeline().frame!.rows.find(row => row.id === "peer")!.value).toBe(1);
-  await act(async () => timeline().seek(.5));
+  await act(async () => seekEvent(.5));
   expect(timeline().frame!.rows.find(row => row.you)!.value).toBe(.5);
   await act(async () => timeline().live());
   expect(timeline().frame).toBeNull(); expect(timeline().cursor).toBe(2);
@@ -52,7 +55,7 @@ it("pauses on manual seeking and backgrounding, and finishes at live totals", as
   await act(async () => timeline().toggle());
   await act(async () => { vi.advanceTimersByTime(6400); });
   expect(timeline().cursor).toBeGreaterThan(.48); expect(timeline().cursor).toBeLessThan(.52);
-  await act(async () => timeline().seek(1));
+  await act(async () => seekEvent(1));
   await act(async () => { vi.advanceTimersByTime(1000); });
   expect(timeline().cursor).toBe(1); expect(timeline().playing).toBe(false);
   await act(async () => timeline().toggle());
@@ -63,7 +66,7 @@ it("pauses on manual seeking and backgrounding, and finishes at live totals", as
   expect(timeline().frame).toBeNull(); expect(timeline().playing).toBe(false);
 });
 it("retains history when changing units and pauses when its tab becomes inactive", async () => {
-  await mount(); await act(async () => timeline().seek(1));
+  await mount(); await act(async () => seekEvent(1));
   await act(async () => renderer.update(createElement(Harness, { current: { ...state, units: "us" } as typeof state })));
   expect(timeline().frame!.rows.find(row => row.you)!.value).toBeCloseTo(1000 / 1609.344);
   await act(async () => timeline().toggle());
@@ -71,11 +74,11 @@ it("retains history when changing units and pauses when its tab becomes inactive
   expect(timeline().playing).toBe(false);
 });
 it("clears historical positions when the account or wave changes", async () => {
-  await mount(); await act(async () => timeline().seek(1));
+  await mount(); await act(async () => seekEvent(1));
   mocks.userId = "account-b";
   await act(async () => renderer.update(createElement(Harness)));
   expect(timeline().frame).toBeNull(); expect(mocks.request).toHaveBeenCalledTimes(2);
-  await act(async () => timeline().seek(1));
+  await act(async () => seekEvent(1));
   await act(async () => renderer.update(createElement(Harness, { selected: { ...selection, periodStart: selection.periodEnd, periodEnd: "2026-11-02T05:00:00Z" } })));
   expect(timeline().frame).toBeNull();
 });
@@ -99,4 +102,25 @@ it("starts from the beginning, autoplays, and holds the final frame in round rep
   expect(timeline().playing).toBe(false);
   expect(timeline().cursor).toBe(2);
   expect(timeline().frame).not.toBeNull();
+});
+
+it("moves the displayed clock through quiet time after the final activity", async () => {
+  await mount();
+  const duration = timeline().duration;
+  await act(async () => timeline().seekTime(duration - 120));
+  const first = timeline();
+  expect(first.cursor).toBe(first.count);
+  expect(first.label).toContain("12:00 PM");
+  expect(first.frame).not.toBeNull();
+
+  await act(async () => timeline().seekTime(duration - 60));
+  expect(timeline().frame).toBe(first.frame);
+  expect(timeline().label).toContain("1:00 PM");
+  expect(timeline().elapsedMinutes - first.elapsedMinutes).toBe(60);
+  await act(async () => timeline().seekTime(duration, true));
+  expect(timeline().scrubbing).toBe(true);
+  expect(timeline().frame).toBe(first.frame);
+  await act(async () => timeline().seekTime(duration));
+  expect(timeline().scrubbing).toBe(false);
+  expect(timeline().frame).toBeNull();
 });

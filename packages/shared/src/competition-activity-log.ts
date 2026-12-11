@@ -1,3 +1,4 @@
+import { formatArenaSteps } from "./compete-field-view";
 import { competitionReplayFrame, type CompetitionReplayIndex } from "./competition-replay";
 
 /** Reveal completed events at the replay cursor; calculate places using the whole field. */
@@ -6,6 +7,15 @@ export function competitionActivityLog(index: CompetitionReplayIndex, hiddenIds:
   const limit = Math.max(0, Math.min(index.replay.events.length, Math.floor(cursor)));
   return index.replay.events.slice(0, limit).flatMap((event, i) => {
     if (hidden.has(event.athleteId)) return [];
+    if (index.unit === "steps") {
+      const athlete = index.replay.athletes.find(item => item.id === event.athleteId)!;
+      return [{
+        id: `${event.athleteId}:${event.id}`, at: event.at, simulated: Boolean(event.simulated),
+        actorId: athlete.id, actorName: athlete.name, avatarUrl: athlete.avatarUrl,
+        title: `${athlete.name} logged +${formatArenaSteps(event.effort)} steps`,
+        detail: "", movement: false,
+      }];
+    }
     const beforeRows = competitionReplayFrame(index, i).rows;
     const afterRows = competitionReplayFrame(index, i + 1).rows;
     const before = beforeRows.find(row => row.id === event.athleteId)!;

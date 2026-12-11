@@ -1,3 +1,4 @@
+import { formatArenaSteps } from "./compete-field-view";
 import { photoFinishFrame, type CompetitionMoment } from "./competition-moments";
 import { ordinalPlace } from "./arena-view";
 import { competitionPlace } from "./competition-place";
@@ -176,7 +177,7 @@ function formatMetricValue(value: number, unit: string): string {
     return safe.toFixed(1);
   }
   if (unit === "steps") {
-    return Math.round(safe).toLocaleString("en-US");
+    return formatArenaSteps(safe);
   }
   return Math.round(safe).toLocaleString("en-US");
 }
@@ -595,7 +596,7 @@ function buildYouDailyMetricVertices(
     const cutoffMs = Math.min(clampedNowMs, dayEnd.getTime());
     const t = clamp(0, nowFraction, (cutoffMs - startMs) / spanMs);
     vertices.push({ t, value: metric(new Date(cutoffMs)) });
-    cursor = shiftAppDay(dayEnd, 1);
+    cursor = dayEnd;
   }
   if (nowFraction > 0) {
     const last = vertices[vertices.length - 1]!;
@@ -879,7 +880,7 @@ export function prepareCompeteTimeSeriesBase(
           nowFraction,
           liveValue,
         );
-    const eventVertices = row.you
+    const eventVertices = sport === "walking" ? vertices : row.you
       ? buildYouRampVertices(
           state,
           sport,

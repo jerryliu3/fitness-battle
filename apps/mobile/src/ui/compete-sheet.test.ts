@@ -44,14 +44,21 @@ it("keeps stops ordered and body heights nonnegative on short screens", async ()
   await act(async () => { tree = create(createElement(CompeteSheet, { active: true, expandRequest: 0, overview: "Timeline", children: "Standings" })); });
   try {
     const sheet = () => tree.root.findByType("Sheet" as never);
+    const body = () => tree.root.findByType("ScrollView" as never);
     const before = sheet().props.style[1].transform[0].translateY;
+    expect(body().props.scrollEnabled).toBe(true);
+    expect(body().props.style[0]).toMatchObject({ flexGrow: 0, flexShrink: 0 });
+    expect(body().props.style[1].height).toBe(34);
+    expect(body().props.onScroll).toBeUndefined();
+    expect(sheet().props.style[1].transform[0].translateY).toBe(before);
     await act(async () => tree.root.findByProps({ accessibilityRole: "adjustable" }).props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
     expect(sheet().props.style[1].transform[0].translateY).toBeLessThanOrEqual(before);
+    expect(body().props.scrollEnabled).toBe(true);
     const overview = tree.root.findAllByType("View" as never).find(node => node.props.onLayout)!;
     await act(async () => overview.props.onLayout({ nativeEvent: { layout: { height: 20 } } }));
     expect(tree.root.findByType("ScrollView" as never).props.style[1].height).toBeGreaterThan(0);
     await act(async () => overview.props.onLayout({ nativeEvent: { layout: { height: 1000 } } }));
-    expect(tree.root.findByType("ScrollView" as never).props.style[1].height).toBeGreaterThan(0);
+    expect(body().props.style[1].height).toBe(0);
     expect(sheet().props.style[1].transform[0].translateY).toBe(0);
   } finally { await act(async () => tree.unmount()); vi.unstubAllGlobals(); }
 });

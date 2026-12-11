@@ -8,6 +8,9 @@ overrides:
   '@expo/config-plugins': ~58.0.10
 
 patchedDependencies:
+  '@rnmapbox/maps@10.3.12':
+    hash: 25ztdrpk6tbiiokobeyjya7bim
+    path: patches/@rnmapbox__maps@10.3.12.patch
   expo-modules-jsi@58.0.17:
     hash: i7noxnhnbatteprpdqy5yd66xm
     path: patches/expo-modules-jsi@58.0.17.patch
@@ -69,7 +72,7 @@ importers:
         version: 2.11.4(react-native@0.88.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@rnmapbox/maps':
         specifier: 10.3.12
-        version: 10.3.12(expo@58.0.17)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+        version: 10.3.12(patch_hash=25ztdrpk6tbiiokobeyjya7bim)(expo@58.0.17)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@sentry/react-native':
         specifier: ~8.28.1
         version: 8.28.1(@babel/core@7.29.7)(@expo/config-types@58.0.3)(@expo/config@58.0.7(typescript@6.0.3))(@expo/env@2.6.0)(dotenv@17.4.2)(expo-router@58.0.25)(expo-updates@58.0.22(expo@58.0.17)(react-native@0.88.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(expo@58.0.17)(metro-config@0.87.1)(metro-resolver@0.87.1)(metro@0.87.1)(open@8.4.2)(promise@8.3.0)(react-native@0.88.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(rollup@4.64.5)
@@ -7703,7 +7706,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.0
 
-  '@rnmapbox/maps@10.3.12(expo@58.0.17)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)':
+  '@rnmapbox/maps@10.3.12(patch_hash=25ztdrpk6tbiiokobeyjya7bim)(expo@58.0.17)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@turf/along': 6.5.0
       '@turf/distance': 6.5.0

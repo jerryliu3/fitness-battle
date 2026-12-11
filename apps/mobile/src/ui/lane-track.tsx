@@ -1,7 +1,7 @@
 import { useThemeColors } from "../theme";
 import { AthleteNode } from "./athlete-node";
 import { chartTextProps, textStyle  } from "./section";
-import { arenaValueDecimals, courseAthleteSubdetail, courseAthleteSubdetailLive, fieldCourse, fieldCourseScene, fieldScaleMarks, defaultFieldAppearance, type FieldAppearance, fieldZoomSpan, pinchFieldView, fieldFlightDuration, fieldFlightEase, fieldProgressTrail, arenaPosition, arenaWindow, fieldDefaultSpan, ordinalPlace, athletePennantOffset, arenaFieldHigh, clampCourseCenter, initialsFromName, orderedArenaLanes, fieldLaneMarkerScale, type ArenaLane, type ArenaOvertakeFrame, type ArenaOvertakePlan, type ArenaViewWindow, type ArenaSceneLane } from "@fitness-battle/shared";
+import { arenaValueDecimals, formatArenaSteps, courseAthleteSubdetail, courseAthleteSubdetailLive, fieldCourse, fieldCourseScene, fieldScaleMarks, defaultFieldAppearance, type FieldAppearance, fieldZoomSpan, pinchFieldView, fieldFlightDuration, fieldFlightEase, fieldProgressTrail, arenaPosition, arenaWindow, fieldDefaultSpan, ordinalPlace, athletePennantOffset, arenaFieldHigh, clampCourseCenter, initialsFromName, orderedArenaLanes, fieldLaneMarkerScale, type ArenaLane, type ArenaOvertakeFrame, type ArenaOvertakePlan, type ArenaViewWindow, type ArenaSceneLane } from "@fitness-battle/shared";
 import { memo, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type MutableRefObject } from "react";
 import { PanResponder, Pressable, Text, View } from "react-native";
 import Svg, {
@@ -391,7 +391,7 @@ const c=useThemeColors();
                         selected={isSelected}
                         expanded={!overlaysHidden && isExpanded}
                         gold={isGold}
-                        detail={`${ordered.some(peer => peer.mystery) ? "Starts at zero" : ordinalPlace(rank)} · ${value.toFixed(valueDecimals)} ${unit}`}
+                        detail={`${ordered.some(peer => peer.mystery) ? "Starts at zero" : ordinalPlace(rank)} · ${unit === "steps" ? formatArenaSteps(value) : value.toFixed(valueDecimals)} ${unit}`}
                         subdetail={subdetail}
                         subdetailLive={subdetailLive}
                       />

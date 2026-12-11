@@ -1,0 +1,56 @@
+diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
+--- a/ios/RNMBX/RNMBXMapView.swift
++++ b/ios/RNMBX/RNMBXMapView.swift
+@@ -445,6 +445,7 @@
+ 
+   @objc public override func layoutSubviews() {
+     super.layoutSubviews()
++    updateGestureFocalPoint()
+     if let camera = reactCamera {
+       if (isPendingInitialLayout) {
+         isPendingInitialLayout = false;
+@@ -693,6 +694,7 @@
+   }
+ 
+   struct GestureSettings {
++    var centerGestures = false
+     var doubleTapToZoomInEnabled: Bool? = nil;
+     var doubleTouchToZoomOutEnabled: Bool? = nil;
+     var pinchPanEnabled: Bool? = nil;
+@@ -711,6 +713,7 @@
+   public func setReactGestureSettings(_ value: NSDictionary?) {
+     if let value = value {
+       var options = gestureSettings
++      options.centerGestures = (value["centerGestures"] as? NSNumber)?.boolValue ?? false
+       if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
+         options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
+       }
+@@ -760,7 +763,28 @@
+     }
+   }
+ 
++  private var centersGestures = false
++
++  // Keep zoom and rotation anchored while the JS camera follows a course point.
++  private func updateGestureFocalPoint() {
++    guard let mapView = self.mapView else { return }
++    var options = mapView.gestures.options
++    if gestureSettings.centerGestures {
++      let center = CGPoint(x: mapView.bounds.midX, y: mapView.bounds.midY)
++      if options.focalPoint != center {
++        options.focalPoint = center
++        mapView.gestures.options = options
++      }
++      centersGestures = true
++    } else if centersGestures {
++      options.focalPoint = nil
++      mapView.gestures.options = options
++      centersGestures = false
++    }
++  }
++
+   func applyGestureSettings() {
++    updateGestureFocalPoint()
+     if let gestures = self.mapView?.gestures {
+       var options = gestures.options
+       let settings = gestureSettings

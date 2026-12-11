@@ -117,7 +117,7 @@ export function CompeteTimeSeriesChart({
   const activeSelectedId =
     selectedId !== undefined ? selectedId : internalSelectedId;
 
-  const now = competeNow(state);
+  const now = useMemo(() => competeNow(state), [state]);
   const nowMs = now.getTime();
   const baseModel = useMemo(() => {
     if (momentReplay) return null;

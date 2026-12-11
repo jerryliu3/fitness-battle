@@ -254,9 +254,12 @@ Every replay uses the same viewer, including archived weeks and embedded recaps;
 points fields normalize to 2D. Fixed holds the view through timeline rewinds.
 On the native geographic competition field, the arrow locks the map center to
 the selected athlete. Single-finger drag panning stays enabled and auto-unlocks
-follow mode, while pinch, zoom, rotation, and tilt keep the lock engaged.
-Selecting an athlete keeps the arrow state. Zoom, rotation and pitch stay under
-the map controls.
+follow mode. Pinch, zoom, rotation, and tilt keep the selected athlete centered
+while follow is engaged.
+The manual competition map shows a floating card only for the selected athlete.
+Selecting an athlete re-engages follow and moves the camera along the course
+when switching between racers. Zoom, rotation and pitch stay under the map
+controls.
 Fullscreen card dismissal resets at the explicit session boundary even when web retains its
 map instance. Replay's compact athlete rows can restore dismissed cards. Web
 competition and recorded-route maps share compact upper-left attribution.
@@ -618,8 +621,7 @@ area so controls clear the Dynamic Island. See [follow-up review](reviews/infini
 Fullscreen Compete and settled round recaps offer an event-by-event replay on web
 and native, with 2D/3D views, play/pause, speed, stepping and a draggable in-memory
 timeline. The camera follows the changing athlete with a Follow me alternative.
-Workout chronology comes from counted activity; simulated rivals retain explicitly
-labeled daily steps. Replay remains presentation-only and does not award overtakes
+Workout chronology comes from counted activity. The Steps feed uses competition dates for daily totals. Replay remains presentation-only and does not award overtakes
 or alter standings writes. See [data and interaction contract](reviews/competition-replay/README.md),
 including historical reconstruction and native walkthrough limitations.
 
@@ -1018,7 +1020,18 @@ The immersive standings sheet owns the time scrubber and circular Play/Pause
 control. Its header measures its own content so date and time
 remain visible at the minimized stop. A separate vertical Course position rail
 sits beneath Current Leaders on the map: Start below, earned Leader above.
+The time scrubber advances by elapsed time, including gaps with no activity.
 Both sliders are directly available; dragging either never drags the sheet.
+The standings scroll viewport ends at the visible sheet boundary at every stop.
+Scrolling standings leaves the sheet at its current stop, and only the selected
+athlete receives a row background. During time scrubbing, a locked map centers
+on the selected athlete as each frame updates. Step labels use whole numbers
+under 1,000 and round thousands to the nearest hundred, such as 8.2K. Steps
+replay interpolates each athlete’s daily reading and retains recorded totals.
+The followed portrait and trail use map coordinates. On iOS, zoom and rotation
+pivot around the map center while following, and a one-finger pan releases follow.
+Steps updates keep individual rows and reveal same-day totals in sequence during playback. Workout feed timestamps use a
+fixed-width column and drop minutes at ten hours.
 The layers button opens existing course settings at the map's upper right,
 below attribution and clear of the top safe area. One timeline provider drives
 the retained map and sheet standings. Collapsing Live standings exposes its

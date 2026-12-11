@@ -73,11 +73,12 @@ export function raceCourseStartCoordinate(course: RaceCourse, lateralMetres: num
 }
 
 /** Markers interpolate along the very same offset polyline used by their trails. */
-export function raceCourseRacerPosition(course: RaceCourse, progress: number, lateralMetres = 0) {
+export function raceCourseRacerPosition(course: RaceCourse, progress: number, lateralMetres = 0, cacheLateral = true) {
   const position = raceCoursePosition(course, progress);
   if (!lateralMetres) return { ...position, lateralMetres: 0 };
-  const a = laneCoordinate(course, position.segment, lateralMetres);
-  const b = laneCoordinate(course, position.segment + 1, lateralMetres);
+  const coordinateAt = cacheLateral ? laneCoordinate : offsetLaneCoordinate;
+  const a = coordinateAt(course, position.segment, lateralMetres);
+  const b = coordinateAt(course, position.segment + 1, lateralMetres);
   const fraction = (position.routeMetres - course.metres[position.segment]) / (course.metres[position.segment + 1] - course.metres[position.segment]);
   const coordinate = fraction === 1 ? b : fraction === 0 ? a : destination(point(a), distance(a, b, { units: "meters" }) * fraction, bearing(a, b), { units: "meters" }).geometry.coordinates as LngLat;
   return { ...position, coordinate, lateralMetres };
