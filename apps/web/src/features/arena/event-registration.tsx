@@ -10,9 +10,9 @@ import { CompeteIcon, EventArt } from "./event-home";
 function TicketHeader({ event, tag, title, subtitle }: { event: CompeteEvent; tag: string; title: string; subtitle?: string }) {
   return (
     <div className="registration-ticket-art">
-      <EventArt event={event} />
+      <EventArt event={event} credential />
       <div className="registration-ticket-art-top">
-        <span className="registration-ticket-badge"><CompeteIcon name={event} size={24} /></span>
+        <span className="registration-ticket-badge"><CompeteIcon name={event} size={22} /></span>
         <AppText role="field" className="registration-ticket-tag">{tag}</AppText>
       </div>
       <div className="registration-ticket-art-copy">
@@ -89,14 +89,16 @@ export function EventRegistration({
           style={{ pointerEvents: step === 0 ? "auto" : "none" }}
         >
             <div className="registration-hero">
-              <EventArt event={event} />
+              <EventArt event={event} credential />
+              <div className="registration-hero-top">
+                <span className="registration-ticket-badge"><CompeteIcon name={event} size={22} /></span>
+                <AppText role="field" className="registration-ticket-tag">{eventTag.toUpperCase()}</AppText>
+              </div>
               <div className="registration-hero-meta">
                 <AppHeading role="display">{detail.name}</AppHeading>
-                <AppText role="caption" secondary>{eventTag}</AppText>
               </div>
-              <AppParagraph typographyRole="support" className="ui-text-secondary">{detail.description}</AppParagraph>
+              <AppParagraph typographyRole="support" className="registration-hero-desc">{detail.description}</AppParagraph>
               <div className="registration-field-box">
-                <AppText role="caption" secondary>You’ll see the other athletes when the event starts.</AppText>
                 <div className="registration-mysteries" aria-label="You and seven mystery athletes">
                   {Array.from({ length: 8 }, (_, i) => (
                     <AppText as="span" role={i === 0 ? "field" : "caption"} key={i} className={i === 0 ? "is-you" : undefined} style={{ animationDelay: `${800 + i * 65}ms` }}>
@@ -104,8 +106,10 @@ export function EventRegistration({
                     </AppText>
                   ))}
                 </div>
+                <AppText role="caption" className="registration-hero-note">You’ll see the other athletes when the event starts.</AppText>
               </div>
             </div>
+            <AppText role="caption" secondary>{crew ? "Crew entry" : "Individual entry"}</AppText>
 
             <div className="registration-rules">
               <div className="registration-rules-head">
@@ -172,7 +176,10 @@ export function EventRegistration({
                   title="Your spot is ready."
                 />
                 <div className="registration-ticket-body">
-                  <AppHeading>{detail.name}</AppHeading>
+                  <div className="registration-ticket-title-row">
+                    <AppHeading>{detail.name}</AppHeading>
+                    <AppText role="caption" className="registration-format-pill">{crew ? "Crew" : "Individual"}</AppText>
+                  </div>
                   <div className="registration-ticket-rows">
                     {ticketRows.map(row => (
                       <div key={row.label}><AppText role="caption" secondary>{row.label}</AppText><AppText role="label">{row.value}</AppText></div>

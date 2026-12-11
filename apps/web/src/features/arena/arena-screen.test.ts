@@ -55,7 +55,7 @@ it("keeps queued race details and cancellation off the Compete home", () => {
   // and inert until the athlete explicitly enters the event.
   expect(html).toContain('data-active="false"');
   expect(html).not.toContain('data-active="true"');
-  expect(html).toContain("See race");
+  expect(html).toContain('aria-label="Enter Running field"');
   expect(html).toContain("data-active-field");
   expect(html).not.toContain("data-standings");
   expect(html).not.toContain("hidden-peer");

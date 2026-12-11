@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useState, type CSSProperties } from "react";
-import { competeEventCarouselPageIndex, formatActivityAge, COMPETE_ART, COMPETE_ART_COLORS, COMPETE_CATEGORIES, competeRegistrationAction, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, SPORTS, buildArenaModel, competitionQueue, competitionTrack, competeNow, competeHomeResult, ordinalPlace, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition, type SportId } from "@fitness-battle/shared";
+import { useId, useState, type CSSProperties } from "react";
+import { competeEventCarouselPageIndex, formatActivityAge, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, competeRegistrationAction, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, SPORTS, competitionQueue, competeNow, competeHomeResult, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition, type SportId } from "@fitness-battle/shared";
 import { AppHeading, AppText } from "@/ui/section";
 import { useEventActivity } from "./use-event-activity";
 import { CoursePreview } from "./course-preview";
@@ -11,7 +11,32 @@ export function CompeteIcon({ name, size = 26 }: { name: keyof typeof COMPETE_IC
   const path = name in COMPETE_ICONS ? COMPETE_ICONS[name as keyof typeof COMPETE_ICONS] : SPORT_ICON_PATHS[name as keyof typeof SPORT_ICON_PATHS];
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={path} fill={(name in SPORT_ICON_PATHS || name in APP_ICON_PATHS) ? "currentColor" : "none"} stroke={(name in SPORT_ICON_PATHS || name in APP_ICON_PATHS) ? "none" : undefined} /></svg>;
 }
-export function EventArt({ event, gold = false }: { event: CompeteEvent; gold?: boolean }) {
+export function EventArt({ event, gold = false, credential = false }: { event: CompeteEvent; gold?: boolean; credential?: boolean }) {
+  const id = useId();
+  if (credential) {
+    return (
+      <svg className="compete-art compete-art-credential" aria-hidden="true" viewBox={CREDENTIAL_ART.viewBox} preserveAspectRatio="xMaxYMax slice">
+        <defs>
+          <linearGradient id={id} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={CREDENTIAL_ART.gradientStart} />
+            <stop offset="100%" stopColor={CREDENTIAL_ART.gradientEnd} />
+          </linearGradient>
+        </defs>
+        <rect width="360" height="220" fill={`url(#${id})`} />
+        {CREDENTIAL_ART.contours.map((contour) => (
+          <path
+            key={contour.d}
+            d={contour.d}
+            fill="none"
+            stroke={contour.gold ? "var(--app-podium-gold)" : "#ffffff"}
+            strokeOpacity={contour.strokeOpacity}
+            strokeWidth={contour.strokeWidth}
+            strokeLinecap={contour.roundCap ? "round" : undefined}
+          />
+        ))}
+      </svg>
+    );
+  }
   return <svg className="compete-art" aria-hidden="true" viewBox="0 0 240 160" preserveAspectRatio="none">{COMPETE_ART[event].map((path, index) => <path key={path} d={path} fill={index === 0 || event === "sleep" ? gold ? "var(--app-podium-gold)" : COMPETE_ART_COLORS[event] : "none"} fillOpacity={index === 0 ? 0.45 : 0.25} stroke={event === "running" || event === "cycling" ? "var(--card)" : "none"} strokeWidth={index === 0 ? 0 : 3} />)}</svg>;
 }
 
@@ -35,33 +60,34 @@ export function EventHome({ state, onEnter, onRecovery, onRegister, active: enab
 
 function RegisteredEventCard({ state, sport, active, onEnter }: { state: CompeteState; sport: SportId; active: boolean; onEnter(): void }) {
   const now = competeNow(state);
+  const sportName = SPORTS.find(s => s.id === sport)?.name ?? sport;
 
   const queue = competitionQueue(state, sport, now);
   const queued = Boolean(queue?.queued || queue?.awaitingField);
-  const model = buildArenaModel(state, undefined, competitionTrack(sport), sport);
-  const lanes = model.lanes.filter(lane => !lane.ghost);
-  const total = lanes.find(lane => lane.you)?.values[2] ?? 0;
-  const place = 1 + lanes.filter(lane => lane.values[2] > total).length;
   const { rows, loading, error } = useEventActivity(state, sport, active && !queued);
   const update = formatActivityAge(rows[0]?.at, now);
   const updateText = queued ? "Upcoming wave" : update !== "—" ? `Last update: ${update}` : !loading && !error ? "No updates yet" : null;
-  return <article className="compete-race-card">
-    <div className="compete-race-heading">
-      <span className="compete-sport-icon"><CompeteIcon name={sport} /></span>
-      <div>
-        <AppText role="label">{SPORTS.find(s => s.id === sport)?.name}</AppText>
-        {updateText ? (
-          <div className="compete-last-update">
-            {!queued && <span aria-hidden="true" className="compete-live-dot" data-active={active} />}
-            <AppText role="support" secondary>{updateText}</AppText>
-          </div>
-        ) : null}
+  return (
+    <article className="compete-race-card compete-race-cover">
+      <CoursePreview sport={sport} queued={queued} state={state} immersiveCover />
+      <button type="button" className="compete-race-cover-hit" aria-label={`Enter ${sportName} field`} onClick={onEnter} />
+      <div className="compete-race-overlay">
+        <span className="compete-sport-icon"><CompeteIcon name={sport} size={22} /></span>
+        <div className="compete-race-overlay-copy">
+          <AppText role="label">{sportName}</AppText>
+          {updateText ? (
+            <div className="compete-last-update">
+              {!queued && <span aria-hidden="true" className="compete-live-dot" data-active={active} />}
+              <AppText role="support">{updateText}</AppText>
+            </div>
+          ) : null}
+        </div>
+        <span className="compete-race-overlay-chevron" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d={APP_ICON_PATHS.chevron} /></svg>
+        </span>
       </div>
-      {!queued && <span className="compete-place-badge"><AppText role="caption" secondary>{`${ordinalPlace(place)} place`}</AppText></span>}
-    </div>
-    <div style={{ position: "relative" }}><CoursePreview sport={sport} queued={queued} state={state} /><button type="button" aria-label="Open race fullscreen" onClick={onEnter} style={{ position: "absolute", inset: 0, zIndex: 1, padding: 0, border: 0, background: "transparent", cursor: "pointer" }} /></div>
-    <button type="button" className="compete-race-entry" aria-label={`Enter ${SPORTS.find(s => s.id === sport)?.name} field`} onClick={onEnter}><AppText role="label">See race</AppText><span aria-hidden="true">→</span></button>
-  </article>;
+    </article>
+  );
 }
 
 export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(event: CompeteEvent): void; state: CompeteState; now: Date; teamSports: ReadonlySet<CompeteEvent> }) {

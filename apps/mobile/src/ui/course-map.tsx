@@ -105,7 +105,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const cameraReady = useRef(false);
   const pose = useRef<CourseCameraPose>(restored.current ?? {
     center: fallbackCenter,
-    zoom: queuedStart ? Math.min(COURSE_MAX_ZOOM, startZoom + (initialFlat ? 0 : .75)) : courseInitialZoom(fallbackCenter[1], dimensions.height, initialPitch),
+    zoom: (queuedStart ? Math.min(COURSE_MAX_ZOOM, startZoom + (initialFlat ? 0 : .75)) : courseInitialZoom(fallbackCenter[1], dimensions.height, initialPitch)) - (onSnapshot ? 0.8 : 0),
     pitch: initialPitch,
     bearing: initialFlat ? 0 : initialHeading,
   });
@@ -316,7 +316,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
   }, [onMapChromeChange, onOptionsChange, flat, sharedLane, mapFollowing, followAthleteName, Boolean(onReplay), Boolean(onChoose2D), onFollowChipPress != null]);
   return <View style={{ flex: 1, minHeight: 0 }} onLayout={({ nativeEvent }) => {
     if (queuedStart || initialized.current || restored.current || replay || mapUserGesture.current) return;
-    pose.current.zoom = courseInitialZoom(pose.current.center[1], nativeEvent.layout.height, pose.current.pitch);
+    pose.current.zoom = courseInitialZoom(pose.current.center[1], nativeEvent.layout.height, pose.current.pitch) - (onSnapshot ? 0.8 : 0);
     setCameraZoom(pose.current.zoom);
     if (ready) ref.current?.setCamera({ centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, animationDuration: 0 });
   }}>

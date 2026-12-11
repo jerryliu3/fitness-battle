@@ -11,6 +11,14 @@
 .compete-carousel::-webkit-scrollbar{display:none}
 .compete-carousel:focus-visible{outline:2px solid var(--gold);outline-offset:4px;border-radius:20px}
 .compete-race-card{flex:0 0 min(328px,88%);scroll-snap-align:start;padding:12px;display:grid;align-content:start;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:20px;min-width:0}
+.compete-race-card.compete-race-cover{position:relative;display:block;padding:0;overflow:hidden}
+.compete-race-cover-hit{position:absolute;inset:0;z-index:1;border:0;padding:0;background:transparent;cursor:pointer}
+.compete-race-cover-hit:focus-visible{outline:2px solid var(--gold);outline-offset:-3px;border-radius:20px}
+.compete-race-overlay{position:absolute;left:0;right:0;bottom:0;z-index:2;pointer-events:none;display:flex;align-items:center;gap:12px;padding:42px 14px 14px;background:linear-gradient(to bottom,rgba(14,18,23,0) 0%,rgba(14,18,23,0.74) 48%,rgba(14,18,23,0.92) 100%)}
+.compete-race-overlay-copy{display:grid;gap:2px;flex:1;min-width:0;color:#fff}
+.compete-race-overlay-copy .ui-text,.compete-race-overlay-copy .compete-last-update{color:#fff}
+.compete-race-overlay-copy .compete-last-update .ui-text{color:rgba(255,255,255,0.78)}
+.compete-race-overlay-chevron{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.24);color:#fff}
 .compete-race-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .compete-race-heading>div{display:grid;flex:1}
 .compete-race-heading>span:last-child{margin-left:auto}
@@ -34,11 +42,14 @@
 .compete-result-card footer{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:12px}
 .compete-race-entry:focus-visible,.compete-sport-card:focus-visible,.compete-result-card:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
 @media(max-width:359px){.compete-result-grid{grid-template-columns:1fr}}
-.compete-feature-banner{position:relative;isolation:isolate;scroll-snap-align:start;flex:0 0 min(560px,94%);min-height:112px;display:flex;align-items:center;gap:14px;padding:16px;border:1px solid var(--line);border-radius:20px;overflow:hidden;text-align:left;color:var(--ink);background:linear-gradient(115deg,var(--action-soft),var(--card) 55%,var(--action-soft));cursor:pointer}
+.compete-feature-banner{position:relative;isolation:isolate;scroll-snap-align:start;flex:0 0 min(560px,94%);min-height:112px;display:flex;align-items:center;gap:14px;padding:16px;border:1px solid rgba(255,184,0,0.28);border-radius:20px;overflow:hidden;text-align:left;color:#fff;background:linear-gradient(125deg,#1b222a 0%,#23251d 58%,#2e2511 100%);cursor:pointer}
 .compete-feature-banner>svg:not(.compete-art){flex:none;color:var(--app-podium-gold)}
-.compete-feature-banner .compete-art{width:240px;height:160px;opacity:.5}
-.compete-feature-copy{display:grid;gap:4px;flex:1}
-.compete-feature-arrow{flex:none;border-radius:99px;background:var(--card);min-height:44px;padding:0 14px;display:grid;place-items:center}
+.compete-feature-banner .compete-art{width:240px;height:160px;opacity:.45}
+.compete-feature-copy{display:grid;gap:4px;flex:1;color:#fff}
+.compete-feature-banner .compete-feature-copy :is(h1,h2,h3,.ui-text){color:#fff}
+.compete-feature-banner .compete-feature-copy>.ui-text:last-child{color:rgba(255,255,255,0.76)}
+.compete-feature-banner .compete-special-badge .ui-text{color:var(--app-podium-gold)}
+.compete-feature-arrow{flex:none;border-radius:99px;background:#12161c;border:1px solid rgba(255,255,255,0.16);color:#fff;min-height:38px;padding:0 14px;display:inline-flex;align-items:center;gap:6px}
 .compete-feature-banner:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
 .compete-race-card .compete-event-preview{aspect-ratio:1}
 .compete-carousel-dots{display:flex;justify-content:center;gap:6px}
@@ -53,7 +64,7 @@
 .event-registration>p{margin:0}
 .registration-stage{display:grid}
 .registration-step{grid-area:1/1;display:flex;flex-direction:column;gap:16px;width:100%;min-width:0}
-.registration-detail-icon{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--soft);color:var(--ink)}
+.registration-detail-icon{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:11px;background:color-mix(in srgb,var(--registration-color) 18%,var(--soft));color:var(--ink)}
 .registration-barcode{display:flex;width:100%;height:32px;gap:2px}
 .registration-barcode>i{display:block;background:var(--ink);height:100%;border-radius:1px}
 .race-updates{display:grid;gap:14px;margin-top:24px}
@@ -67,7 +78,8 @@
 .compete-last-update{display:flex;align-items:center;gap:6px}
 .compete-live-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--app-status-success)}
 
-.compete-special-badge{align-self:start;justify-self:start;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:99px;border:1px solid var(--app-podium-gold);background:var(--action-soft)}
+.compete-special-badge{align-self:start;justify-self:start;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:99px;border:1px solid rgba(255,184,0,0.45);background:rgba(255,184,0,0.12);color:var(--app-podium-gold)}
+.compete-special-badge .ui-text{color:var(--app-podium-gold)}
 .compete-sport-card{background:var(--card)}
 .compete-sport-card:before{content:"";position:absolute;inset:-24px;z-index:-1;background:linear-gradient(90deg,var(--card),color-mix(in srgb,var(--event-tint) 15%,var(--card)));pointer-events:none}
 
@@ -80,14 +92,17 @@
 .field-arena-chrome-stack{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .focus-arena:has(.is-holding-field) .compete-field-options{opacity:0;pointer-events:none}
 
-.registration-hero{position:relative;isolation:isolate;overflow:hidden;display:grid;gap:14px;padding:20px;border-radius:24px;background:color-mix(in srgb,var(--registration-color) 20%,var(--card))}
-.registration-hero>.compete-art{opacity:.85}
+.registration-hero{position:relative;isolation:isolate;overflow:hidden;display:grid;gap:14px;padding:20px;border-radius:24px;background:#182d29;color:#fff}
+.registration-hero>.compete-art{opacity:1}
+.registration-hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .registration-hero-meta{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.registration-hero-meta h2,.registration-hero-meta h3,.registration-hero>p{margin:0}
+.registration-hero-meta h2,.registration-hero-meta h3,.registration-hero>p{margin:0;color:#fff}
+.registration-hero-desc{color:rgba(255,255,255,0.82)!important}
+.registration-hero-note{color:rgba(255,255,255,0.76)}
 .registration-field-box{display:grid;gap:10px;padding-top:4px}
 .registration-mysteries{display:flex;justify-content:space-between;gap:6px;flex-wrap:nowrap}
-.registration-mysteries>span{display:grid;place-items:center;width:clamp(28px,8vw,34px);aspect-ratio:1;border-radius:50%;background:color-mix(in srgb,var(--card) 82%,transparent);border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink);animation:registration-person-in 220ms ease-out both}
-.registration-mysteries>span.is-you{background:var(--card);border:1.5px solid var(--ink)}
+.registration-mysteries>span{display:grid;place-items:center;width:clamp(28px,8vw,34px);aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.24);color:rgba(255,255,255,0.78);animation:registration-person-in 220ms ease-out both}
+.registration-mysteries>span.is-you{background:rgba(255,184,0,0.16);border:1.5px solid var(--app-podium-gold);color:var(--app-podium-gold)}
 
 .registration-rules{display:grid;gap:10px}
 .registration-rules-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -96,8 +111,8 @@
 .registration-rule-card:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:18px}
 .registration-rule-inner{display:grid;height:100%;transform-style:preserve-3d;transition:transform 460ms cubic-bezier(.2,.7,.2,1)}
 .registration-rule-card[data-flipped="true"] .registration-rule-inner{transform:rotateY(180deg)}
-.registration-rule-face{grid-area:1/1;backface-visibility:hidden;position:relative;display:flex;align-items:center;gap:12px;min-height:72px;height:100%;box-sizing:border-box;padding:12px 14px;border-radius:18px;border:1px solid var(--line);background:var(--card);min-width:0}
-.registration-rule-front{padding-right:36px}
+.registration-rule-face{grid-area:1/1;backface-visibility:hidden;position:relative;display:flex;align-items:center;gap:12px;min-height:72px;height:100%;box-sizing:border-box;padding:12px 14px;border-radius:18px;border:1px solid var(--line);background:var(--card);min-width:0;overflow:hidden}
+.registration-rule-front{padding-right:36px;box-shadow:inset 3px 0 0 var(--registration-color)}
 .registration-rule-copy{display:grid;gap:3px;min-width:0}
 .registration-rule-flip{position:absolute;top:12px;right:14px;display:grid;place-items:center;color:var(--muted)}
 .registration-rule-back{transform:rotateY(180deg);flex-direction:column;align-items:stretch;justify-content:center;gap:4px;background:color-mix(in srgb,var(--registration-color) 12%,var(--card));border-color:color-mix(in srgb,var(--registration-color) 42%,var(--line))}
@@ -110,19 +125,21 @@
 .registration-ticket-scene{perspective:1200px;justify-content:center}
 .registration-ticket{display:grid;transform-style:preserve-3d;transition:transform 560ms cubic-bezier(.2,.7,.2,1)}
 .registration-ticket[data-claimed="true"]{transform:rotateY(180deg)}
-.registration-face{grid-area:1/1;backface-visibility:hidden;border-radius:24px;overflow:hidden;background:color-mix(in srgb,var(--registration-color) 18%,var(--card));border:1px solid color-mix(in srgb,var(--registration-color) 25%,var(--line));min-width:0}
+.registration-face{grid-area:1/1;backface-visibility:hidden;border-radius:24px;overflow:hidden;background:var(--card);border:1px solid color-mix(in srgb,var(--registration-color) 28%,var(--line));min-width:0}
 .registration-back{transform:rotateY(180deg)}
-.registration-ticket-art{position:relative;isolation:isolate;overflow:hidden;display:grid;align-content:space-between;gap:18px;min-height:166px;padding:22px 24px;background:var(--app-surface-inverse);color:var(--app-text-on-inverse)}
-.registration-ticket-art>.compete-art{z-index:-1;opacity:.48}
+.registration-ticket-art{position:relative;isolation:isolate;overflow:hidden;display:grid;align-content:space-between;gap:18px;min-height:168px;padding:22px 24px;background:#182d29;color:#fff}
+.registration-ticket-art>.compete-art{z-index:-1;opacity:1}
 .registration-ticket-art-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.registration-ticket-badge{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--card);color:var(--ink)}
-.event-registration .registration-ticket-tag{color:var(--app-text-on-inverse);opacity:.78}
+.registration-ticket-badge{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--app-action-primary);color:var(--app-text-on-action)}
+.event-registration .registration-ticket-tag{color:rgba(255,255,255,0.8)}
 .registration-ticket-art-copy{display:grid;gap:4px}
 .event-registration .registration-ticket-art-copy h2,
-.event-registration .registration-ticket-art-copy h3{margin:0;color:var(--app-text-on-inverse)}
-.event-registration .registration-ticket-sub{color:var(--app-text-on-inverse);opacity:.82}
+.event-registration .registration-ticket-art-copy h3{margin:0;color:#fff}
+.event-registration .registration-ticket-sub{color:rgba(255,255,255,0.82)}
 .registration-ticket-body{display:grid;align-content:start;gap:16px;padding:22px 24px 24px}
-.registration-ticket-body>h2,.registration-ticket-body>h3,.registration-ticket-body>p{margin:0}
+.registration-ticket-title-row{display:grid;gap:8px;justify-items:start}
+.registration-ticket-title-row>h2,.registration-ticket-title-row>h3,.registration-ticket-body>h2,.registration-ticket-body>h3,.registration-ticket-body>p{margin:0}
+.registration-format-pill{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--registration-color) 18%,var(--soft));color:var(--ink)}
 .registration-ticket-rows{display:grid;gap:10px}
 .registration-ticket-rows>div{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
 .registration-ticket-countdown{display:grid;gap:6px;font-variant-numeric:tabular-nums}
@@ -130,7 +147,10 @@
 .registration-entry-stamp>div{display:grid;gap:4px;min-width:0}
 .registration-entry-stamp>svg{flex:none}
 .registration-ticket[data-claimed="true"] .registration-entry-stamp{animation:registration-stamp 320ms 720ms both}
-.registration-ticket-stub{display:grid;gap:10px;border-top:1px dashed var(--muted);padding-top:16px}
+.registration-ticket-stub{position:relative;display:grid;gap:10px;border-top:1px dashed var(--line);padding-top:16px}
+.registration-ticket-stub::before,.registration-ticket-stub::after{content:"";position:absolute;top:-7px;width:14px;height:14px;border-radius:50%;background:var(--paper);border:1px solid var(--line)}
+.registration-ticket-stub::before{left:-32px}
+.registration-ticket-stub::after{right:-32px}
 .registration-stub-meta{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .registration-step-actions{display:flex;justify-content:space-between;gap:12px;margin-top:auto}
 .registration-step-actions>button{flex:1}
@@ -142,6 +162,8 @@
 .event-registration[data-compact="true"] .registration-ticket-art { min-height:110px; padding:14px; gap:10px; }
 .event-registration[data-compact="true"] .registration-ticket-art-copy h2 { font:var(--type-heading); }
 .event-registration[data-compact="true"] .registration-ticket-body { padding:14px; gap:10px; }
+.event-registration[data-compact="true"] .registration-ticket-stub::before { left:-22px; }
+.event-registration[data-compact="true"] .registration-ticket-stub::after { right:-22px; }
 .event-registration[data-compact="true"] .registration-barcode { height:20px; }
 
 .compete-races.is-single{overflow-x:hidden}
