@@ -533,7 +533,7 @@ it("locks replay position to the selected athlete while leaving orientation and 
     const progress = lanes.map(lane => lane.id === "noah" ? { ...lane, value } : lane);
     await act(async () => renderer.update(draw("noah", true, undefined, true, progress)));
     expect(calls.setCamera).toHaveBeenLastCalledWith({
-      centerCoordinate: raceCoursePosition(course, value * 1000).coordinate, animationMode: "none", animationDuration: 0,
+      centerCoordinate: raceCoursePosition(course, value * 1000).coordinate, animationMode: "linearTo", animationDuration: 64,
       padding: { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 },
     });
   }
