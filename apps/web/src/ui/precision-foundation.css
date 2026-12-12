@@ -1,0 +1,15 @@
+.precision-canvas { padding:20px; color:var(--app-text-primary); border-radius:20px; }
+.precision-surface { padding:20px; display:grid; gap:12px; border:1px solid var(--app-border-subtle); border-radius:20px; background:var(--app-surface-card); }
+.precision-gauges { display:grid; grid-template-columns:repeat(auto-fit,minmax(144px,1fr)); gap:20px; }
+.precision-gauge { height:150px; position:relative; display:grid; place-items:center; }
+.precision-gauge svg { width:144px; height:144px; position:absolute; }
+.precision-gauge>div { position:relative; text-align:center; }
+.precision-day { min-height:280px; position:relative; display:grid; place-items:center; }
+.precision-day svg { position:absolute; width:260px; height:260px; max-width:100%; }
+.precision-day>div { position:relative; text-align:center; }
+.precision-raised { padding:0 0 5px; color:var(--app-text-on-action); border:0; border-radius:28px; cursor:pointer; }
+.precision-raised>span { min-height:48px; padding:12px 20px; display:flex; justify-content:center; align-items:center; background:var(--app-action-primary); border-radius:28px; transform:translateY(0); transition:transform 100ms; }
+.precision-raised:active:not(:disabled)>span { transform:translateY(5px); }
+.precision-raised:disabled { opacity:.4; cursor:default; }
+.precision-raised:focus-visible { outline:2px solid var(--app-focus-ring); outline-offset:4px; }
+@media (prefers-reduced-motion:reduce) { .precision-raised>span { transition:none; } }
