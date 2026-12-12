@@ -28,6 +28,8 @@ it("keeps the left start-of-week timestamp fixed while updating the right timest
     cursor: 2,
     count: 2,
     playing: false,
+    playbackBlocked: false,
+    setPlaybackBlocked: vi.fn(),
     elapsedMinutes: 100, duration: 100, timeMs: 0, scrubbing: false, seekTime: vi.fn(),
     live: vi.fn(),
     toggle: vi.fn(),

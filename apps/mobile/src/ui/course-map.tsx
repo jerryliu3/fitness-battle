@@ -8,6 +8,7 @@ import { AthleteNode, athleteNodeDiameter } from "./athlete-node";
 import { AthletePennant } from "./athlete-pennant";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, CircleLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
 import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, courseAthleteSubdetailLive, createCourseCamera, raceCourseRacerPosition, raceCourseStartCoordinate, raceEffortMetres, raceCourseScene, courseInitialZoom, coursePortraitRadius, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
@@ -18,9 +19,9 @@ import type { FieldMapChromeSlot } from "@fitness-battle/shared";
 import { FieldOverlayView } from "./field-overlay-motion";
 import { AppText, textStyle } from "./section";
 import { useReducedMotion } from "./use-reduced-motion";
+import { useCourseReplayMotion } from "./use-course-replay-motion";
 import { useSceneActive } from "./use-scene-active";
 
-const REPLAY_CAMERA_INTERVAL_MS = 48;
 const CENTERED_PADDING = { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 };
 const START_NODE_RADIUS = 14;
 const START_FIELD_METRES = 20;
@@ -39,12 +40,12 @@ const isValidPose = (p?: CourseCameraPose | null): p is CourseCameraPose =>
   Boolean(p && p.center && Array.isArray(p.center) && (Math.abs(p.center[0]) >= 1e-6 || Math.abs(p.center[1]) >= 1e-6) && !Number.isNaN(p.center[0]) && !Number.isNaN(p.center[1]) && typeof p.zoom === "number" && p.zoom > 1);
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, overlaysHidden = false, distanceTarget }: {
+export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, overlaysHidden = false, distanceTarget }: {
   presentationActive?: boolean;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   mapFollowing?: boolean; onFollowChipPress?: () => void; followAthleteName?: string;
-  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; replayPlaying?: boolean; scrubbing?: boolean; distanceTarget?: CourseDistanceTarget | null;
+  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; scrubbing?: boolean; distanceTarget?: CourseDistanceTarget | null;
   hiddenIds?: readonly string[]; course: RaceCourse; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; optionsTop?: number | null; onReplay?: () => void; onChoose2D?: () => void;   onOptionsChange?: (options: ReactNode | null) => void;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
   overlaysHidden?: boolean;
@@ -76,14 +77,15 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const [sharedLane, setSharedLane] = useState(true);
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost && !hiddenIds.includes(lane.id)).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
-  const scene = useMemo(() => raceCourseScene(course, lanes, unit, selectedId, sharedLane, Boolean(replay)), [course, lanes, unit, selectedId, sharedLane, Boolean(replay)]);
-  const stepTrail = replay && unit === "steps" && sharedLane && scene.selected && !scene.selected.lateralMetres && !hiddenIds.includes(scene.selected.id)
-    ? scene.selected : undefined;
-  const replayLine = useMemo(() => ({
-    type: "FeatureCollection" as const,
-    features: [{ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: course.coordinates } }],
+  const smoothReplay = active && Boolean(replay) && unit === "steps" && !scrubbing && !reduced;
+  const syncReplayMarkers = Platform.OS === "ios" && positionLock && active && Boolean(replay) && unit === "steps" && !reduced;
+  const syncReplayFollow = syncReplayMarkers && followAthlete;
+  const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay);
+  const scene = useMemo(() => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, Boolean(replay)), [course, displayLanes, unit, selectedId, sharedLane, Boolean(replay)]);
+  const replayRoute = useMemo(() => ({
+    type: "Feature" as const, properties: {},
+    geometry: { type: "LineString" as const, coordinates: course.coordinates },
   }), [course]);
-  const trailOffset = stepTrail && stepTrail.metres < course.length ? [stepTrail.metres / course.length, 1] : undefined;
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
   const visibleMarkers = useMemo(() => {
     const features = scene.markers.features.filter((feature) => {
@@ -140,20 +142,39 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const mapUserGesture = useRef(false);
   const mapTouching = useRef(false);
   const mapGestureTouches = useRef(0);
-  const panStart = useRef<{ pageX: number; pageY: number; pose: CourseCameraPose } | null>(null);
+  const panStart = useRef<{ pageX: number; pageY: number } | null>(null);
   const oneFingerDrag = useRef(false);
   const releasedByPan = useRef(false);
+  const releasePan = useRef(() => {});
+  const panConfirmation = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const multipleTouches = useRef(false);
+  const cancelPanConfirmation = () => {
+    if (panConfirmation.current !== null) clearTimeout(panConfirmation.current);
+    panConfirmation.current = null;
+  };
+  const confirmPan = useRef(() => {});
+  confirmPan.current = () => {
+    if (syncReplayFollow || multipleTouches.current || releasedByPan.current || panConfirmation.current !== null) return;
+    // A staggered pinch often starts with a little translation of the first finger.
+    panConfirmation.current = setTimeout(() => {
+      panConfirmation.current = null;
+      if (!multipleTouches.current) releasePan.current();
+    }, 80);
+  };
+  useEffect(() => () => cancelPanConfirmation(), []);
   const mapUserGestureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const beginMapUserGesture = (event?: { nativeEvent?: { touches?: readonly { pageX: number; pageY: number }[] } }) => {
     if (mapUserGestureTimer.current) clearTimeout(mapUserGestureTimer.current);
     const count = event?.nativeEvent?.touches?.length ?? 1;
     if (!mapTouching.current) {
       const touch = event?.nativeEvent?.touches?.[0];
-      panStart.current = touch ? { pageX: touch.pageX, pageY: touch.pageY, pose: pose.current } : null;
+      panStart.current = touch ? { pageX: touch.pageX, pageY: touch.pageY } : null;
       oneFingerDrag.current = false;
       releasedByPan.current = false;
+      multipleTouches.current = false;
     }
     mapGestureTouches.current = mapTouching.current ? Math.max(mapGestureTouches.current, count) : count;
+    if (mapGestureTouches.current > 1) { multipleTouches.current = true; cancelPanConfirmation(); }
     mapTouching.current = true;
     mapUserGesture.current = true;
   };
@@ -161,16 +182,20 @@ const { colors: appearanceColors, mode } = useAppTheme();
     const touches = event?.nativeEvent?.touches;
     if (!touches?.length) return;
     mapGestureTouches.current = Math.max(mapGestureTouches.current, touches.length);
+    if (mapGestureTouches.current > 1) { multipleTouches.current = true; cancelPanConfirmation(); }
     const start = panStart.current;
     const touch = touches[0]!;
-    if (mapGestureTouches.current === 1 && start && Math.hypot(touch.pageX - start.pageX, touch.pageY - start.pageY) >= 4) {
+    if (mapGestureTouches.current === 1 && start && Math.hypot(touch.pageX - start.pageX, touch.pageY - start.pageY) >= 10) {
       oneFingerDrag.current = true;
+      confirmPan.current();
     }
   };
   const endMapUserGesture = (event?: { nativeEvent?: { touches?: readonly unknown[] } }, cancelled = false) => {
     const remaining = cancelled ? 0 : (event?.nativeEvent?.touches?.length ?? 0);
     if (remaining > 0) return;
     mapTouching.current = false;
+    mapGestureTouches.current = 0;
+    oneFingerDrag.current = false;
     if (mapUserGestureTimer.current) clearTimeout(mapUserGestureTimer.current);
     mapUserGestureTimer.current = setTimeout(() => {
       mapUserGesture.current = false;
@@ -198,6 +223,33 @@ const { colors: appearanceColors, mode } = useAppTheme();
   }, Boolean(reduced), (restored.current ? restored.current.pitch === 0 : initialFlat) ? "2d" : "3d", positionLock), [positionLock]);
   useEffect(() => { if (!active) controller.stopMotion(); return () => controller.stopMotion(); }, [controller, active]);
   useEffect(() => controller.setReducedMotion(Boolean(reduced)), [controller, reduced]);
+  releasePan.current = () => {
+    if (!positionLock || !followAthlete || releasedByPan.current) return;
+    releasedByPan.current = true;
+    controller.interrupt();
+    onFollowChange?.(false);
+  };
+  useLayoutEffect(() => {
+    if (!followAthlete) return;
+    releasedByPan.current = false;
+    multipleTouches.current = false;
+    cancelPanConfirmation();
+    mapTouching.current = false;
+    mapGestureTouches.current = 0;
+    oneFingerDrag.current = false;
+  }, [followAthlete]);
+  const mapPanGesture = useMemo(() => Gesture.Simultaneous(
+    Gesture.Native().enabled(positionLock),
+    Gesture.Pan().minDistance(10).maxPointers(1).cancelsTouchesInView(false).runOnJS(true)
+      .enabled(Platform.OS === "ios" && positionLock && followAthlete)
+      .onTouchesDown(event => {
+        if (event.numberOfTouches > 1) {
+          multipleTouches.current = true;
+          cancelPanConfirmation();
+        }
+      })
+      .onStart(() => confirmPan.current()),
+  ), [positionLock, followAthlete]);
   const replayActive = Boolean(replay);
   useEffect(() => {
     if (replayActive) controller.stopMotion();
@@ -241,25 +293,28 @@ const { colors: appearanceColors, mode } = useAppTheme();
     athlete: selectedId && scene.selected?.id !== selectedId ? undefined : scene.selected,
     request: focusRequest,
   };
-  const commandedCenter = useRef<CourseCameraPose["center"] | undefined>(undefined);
+  const updateReplayFollow = useRef<(() => void) | null>(null);
+  const wasNativeScrubbing = useRef(false);
   const scrubCenter = replayFocus.current.athlete?.coordinate;
   const scrubLongitude = scrubCenter?.[0];
   const scrubLatitude = scrubCenter?.[1];
+  useLayoutEffect(() => { if (scrubbing) controller.stopMotion(); }, [scrubbing, controller]);
   useLayoutEffect(() => {
     if (!scrubbing || !active || !ready || !positionLock || !mapFollowing ||
         scrubLongitude === undefined || scrubLatitude === undefined) return;
-    controller.stopMotion();
     const center: CourseCameraPose["center"] = [scrubLongitude, scrubLatitude];
-    ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING, animationMode: "none", animationDuration: 0 });
-    pose.current = { ...pose.current, center };
-  }, [scrubbing, active, ready, positionLock, mapFollowing, scrubLongitude, scrubLatitude, controller]);
-  useEffect(() => {
+    ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING,
+      animationMode: syncReplayFollow ? "linearTo" : "none", animationDuration: syncReplayFollow ? 64 : 0 });
+    if (!syncReplayFollow) pose.current = { ...pose.current, center };
+  }, [scrubbing, active, ready, positionLock, mapFollowing, scrubLongitude, scrubLatitude, syncReplayFollow]);
+  useLayoutEffect(() => {
+    const resumedFromScrub = wasNativeScrubbing.current && !scrubbing;
+    wasNativeScrubbing.current = syncReplayFollow && scrubbing;
     if (!active || !ready || !replayActive || (positionLock && (!mapFollowing || scrubbing))) return;
     // Keep one camera loop alive across rival changes and the final hold.
     // Native camera observations can lag, so interpolate our last commanded pose.
     let raf = 0, previous = Date.now();
-    commandedCenter.current = undefined;
-    let lastTrackCommand = -Infinity;
+    let commandedCenter: CourseCameraPose["center"] | undefined;
     let current = pose.current;
     let selection = replayFocus.current;
     let routePosition: { metres: number; lateralMetres: number } | undefined;
@@ -267,22 +322,24 @@ const { colors: appearanceColors, mode } = useAppTheme();
     const initial = selection.athlete;
     if (initial && Math.hypot(initial.coordinate[0] - current.center[0], initial.coordinate[1] - current.center[1]) < 1e-7) {
       routePosition = initial;
-    } else if (positionLock && initial && selection.request > 0 && !reduced) {
+    } else if (positionLock && initial && selection.request > 0 && !reduced && !resumedFromScrub) {
       glide = { started: previous, from: undefined, center: current.center };
     }
     const tick = () => {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
       const candidatePan = mapGestureTouches.current === 1 && oneFingerDrag.current;
       // iOS gestures own perspective around the map center. XY can keep
       // following the replay while those gestures are in progress.
-      const gestureOwnsCenter = positionLock && Platform.OS === "ios" ? candidatePan : mapUserGesture.current || candidatePan;
-      if (overviewHold.current || gestureOwnsCenter) {
-        commandedCenter.current = undefined;
+      const gestureOwnsCenter = positionLock && Platform.OS === "ios" ? (!syncReplayFollow && candidatePan) : mapUserGesture.current || candidatePan;
+      if (overviewHold.current || gestureOwnsCenter || (positionLock && releasedByPan.current)) {
+        commandedCenter = undefined;
         current = pose.current;
         previous = Date.now();
         if (glide) {
           glide = { started: previous, from: routePosition, center: current.center };
         }
-        raf = requestAnimationFrame(tick);
+        if (!positionLock || glide) raf = requestAnimationFrame(tick);
         return;
       }
       if (positionLock) {
@@ -311,21 +368,19 @@ const { colors: appearanceColors, mode } = useAppTheme();
             glide = undefined;
             routePosition = athlete;
           }
-          const animate = replayPlaying && !reduced && !glide && !mapUserGesture.current;
-          const due = !animate || now - lastTrackCommand >= REPLAY_CAMERA_INTERVAL_MS;
-          if (due && (center[0] !== commandedCenter.current?.[0] || center[1] !== commandedCenter.current?.[1])) {
-            lastTrackCommand = now;
-            commandedCenter.current = center;
+          if (center[0] !== commandedCenter?.[0] || center[1] !== commandedCenter?.[1]) {
+            commandedCenter = center;
+            const nativeFollow = syncReplayFollow && !glide;
             ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING,
-              animationMode: animate ? "linearTo" : "none", animationDuration: animate ? REPLAY_CAMERA_INTERVAL_MS : 0 });
-            pose.current = { ...pose.current, center };
+              animationMode: nativeFollow ? "linearTo" : "none", animationDuration: nativeFollow ? 64 : 0 });
+            if (!nativeFollow) pose.current = { ...pose.current, center };
           }
         } else {
           selection = next;
           glide = undefined;
           routePosition = undefined;
         }
-        raf = requestAnimationFrame(tick);
+        if (glide) raf = requestAnimationFrame(tick);
         return;
       }
       const target = replayTarget.current;
@@ -344,9 +399,19 @@ const { colors: appearanceColors, mode } = useAppTheme();
       pose.current = current;
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [active, ready, course, replayActive, reduced, positionLock, mapFollowing, scrubbing, replayPlaying]);
+    if (positionLock) updateReplayFollow.current = tick;
+    else raf = requestAnimationFrame(tick);
+    return () => {
+      updateReplayFollow.current = null;
+      cancelAnimationFrame(raf);
+    };
+  }, [active, ready, course, replayActive, reduced, positionLock, mapFollowing, scrubbing, syncReplayFollow]);
+  // Commit the followed center alongside the marker coordinates. Only a
+  // selection glide (or the cinematic camera) needs a separate animation loop.
+  useLayoutEffect(() => {
+    updateReplayFollow.current?.();
+  }, [scrubLongitude, scrubLatitude, selectedId, focusRequest, active, ready, course, replayActive, reduced, mapFollowing, scrubbing, syncReplayFollow]);
+
   useEffect(() => {
     if (!active || !ready || !distanceTarget) return;
     const metres = raceEffortMetres(clampedTarget ?? 0, unit);
@@ -410,24 +475,45 @@ const { colors: appearanceColors, mode } = useAppTheme();
     onOptionsChange(publishedOptions);
     return () => onOptionsChange(null);
   }, [onMapChromeChange, onOptionsChange, flat, sharedLane, mapFollowing, followAthleteName, Boolean(onReplay), Boolean(onChoose2D), onFollowChipPress != null]);
-  const renderCallouts = () => !queuedStart ? scene.callouts.filter(lane =>
+  const replayMarkerPriority = new Map(syncReplayMarkers
+    ? [...scene.callouts].sort((a, b) => a.metres - b.metres || a.id.localeCompare(b.id))
+      .map((lane, index) => [lane.id, lane.id === selectedId ? scene.callouts.length : index] as const)
+    : []);
+  // Fabric reorders native marker views when child order changes. Keep
+  // their identity and order independent of the live standings.
+  const replayCallouts = syncReplayMarkers
+    ? [...scene.callouts].sort((a, b) => a.id.localeCompare(b.id))
+    : scene.callouts;
+  const selectedAtStepsStart = positionLock && followAthlete && sharedLane && unit === "steps" && scene.selected?.metres === 0;
+  // Let the map see touches on native replay portraits so a pinch cannot also select one.
+  const stopMarkerTouch = syncReplayMarkers ? undefined : (event: { stopPropagation: () => void }) => event.stopPropagation();
+  const canPressMarker = () => !syncReplayMarkers || !mapUserGesture.current || (!multipleTouches.current && !releasedByPan.current);
+  const selectMarker = (id: string, reveal = false) => {
+    if (!canPressMarker()) return;
+    if (reveal) setDismissed(ids => ids.filter(dismissedId => dismissedId !== id));
+    onSelect(id);
+  };
+  const renderCallouts = () => !queuedStart ? replayCallouts.filter(lane =>
+    // In the shared lane, zero-progress portraits otherwise cover the
+    // selected portrait at ordinary map zoom.
+    (!selectedAtStepsStart || lane.metres > 0 || lane.id === scene.selected?.id) &&
     !hiddenIds.includes(lane.id) && (!overlaysHidden || (replay && (lane.id === selectedId || (!positionLock && lane.id === replay.nearestId)))),
   ).map(lane => {
-    const detail = courseAthleteDetail(lanes, lane, unit);
+    const detail = courseAthleteDetail(displayLanes, lane, unit);
     const isDismissed = dismissed.includes(lane.id);
     if (!sharedLane && !lane.mystery) {
       if (isDismissed || (positionLock && lane.id !== selectedId)) return null;
-      return <MarkerView key={lane.id} coordinate={lane.coordinate} anchor={{ x: lane.callout.left ? 1 : 0, y: lane.callout.originY / lane.callout.height }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
+      return <MarkerView key={lane.id} coordinate={lane.coordinate} isSelected={syncReplayMarkers && lane.id === scene.selected?.id} priority={replayMarkerPriority.get(lane.id)} anchor={{ x: lane.callout.left ? 1 : 0, y: lane.callout.originY / lane.callout.height }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
         <View collapsable={false} pointerEvents="box-none" style={{ width: 170, height: lane.callout.height }}>
           <Svg width={170} height={lane.callout.height} viewBox={`0 0 170 ${lane.callout.height}`} pointerEvents="none"><G transform={`translate(${lane.callout.originX} ${lane.callout.originY})`}>
             <AthletePennant lane={lane} x={lane.callout.left ? -158 : 12} y={lane.callout.y} detail={detail} prefix={`${prefix}-${lane.id}`} />
           </G></Svg>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} onTouchStart={event => event.stopPropagation()} onPress={() => onSelect(lane.id)} style={{ position: "absolute", left: 12, top: lane.callout.cardTop, width: 146, height: 46 }} />
-          {!onSnapshot && lane.id === selectedId ? <Pressable accessibilityRole="button" accessibilityLabel={`Hide ${lane.name} card`} onTouchStart={event => event.stopPropagation()} onPress={() => setDismissed(ids => ids.includes(lane.id) ? ids : [...ids, lane.id])} hitSlop={8} style={{ position: "absolute", right: 4, top: lane.callout.cardTop - 8, width: 28, height: 28, borderRadius: 14, backgroundColor: appearanceColors.card, alignItems: "center", justifyContent: "center" }}><AppText role="label">−</AppText></Pressable> : null}
+          <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} onTouchStart={stopMarkerTouch} onPress={() => selectMarker(lane.id)} style={{ position: "absolute", left: 12, top: lane.callout.cardTop, width: 146, height: 46 }} />
+          {!onSnapshot && lane.id === selectedId ? <Pressable accessibilityRole="button" accessibilityLabel={`Hide ${lane.name} card`} onTouchStart={stopMarkerTouch} onPress={() => { if (canPressMarker()) setDismissed(ids => ids.includes(lane.id) ? ids : [...ids, lane.id]); }} hitSlop={8} style={{ position: "absolute", right: 4, top: lane.callout.cardTop - 8, width: 28, height: 28, borderRadius: 14, backgroundColor: appearanceColors.card, alignItems: "center", justifyContent: "center" }}><AppText role="label">−</AppText></Pressable> : null}
         </View>
       </MarkerView>;
     }
-    const rank = lane.rank ?? (1 + lanes.filter(peer => !peer.ghost && peer.value > lane.value).length);
+    const rank = lane.rank ?? (1 + displayLanes.filter(peer => !peer.ghost && peer.value > lane.value).length);
     const now = new Date();
     const subdetail = courseAthleteSubdetail(lanes, lane, unit, now);
     const subdetailLive = courseAthleteSubdetailLive(lane, now);
@@ -443,13 +529,13 @@ const { colors: appearanceColors, mode } = useAppTheme();
         <Svg width={boxWidth} height={boxHeight} pointerEvents="none"><G transform={`translate(${nodeX} ${nodeY})`}>
           <AthleteNode spherical={!flat} nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} subdetail={subdetail} subdetailLive={subdetailLive} expanded={expanded} selected={selected} gold={rank === 1} prefix={`${prefix}-${lane.id}`} />
         </G></Svg>
-        {expanded ? <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} onTouchStart={event => event.stopPropagation()} onPress={() => onSelect(lane.id)} style={{ position: "absolute", left: cardX, top: cardY, width: 128, height: subdetail ? 44 : 30 }} /> : null}
-        <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={event => event.stopPropagation()} onPress={() => { setDismissed(ids => ids.filter(id => id !== lane.id)); onSelect(lane.id); }} style={{ position: "absolute", left: nodeX - pad, top: nodeY - pad, width: pad * 2, height: pad * 2, borderRadius: pad }} />
+        {expanded ? <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} onTouchStart={stopMarkerTouch} onPress={() => selectMarker(lane.id)} style={{ position: "absolute", left: cardX, top: cardY, width: 128, height: subdetail ? 44 : 30 }} /> : null}
+        <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={stopMarkerTouch} onPress={() => selectMarker(lane.id, true)} style={{ position: "absolute", left: nodeX - pad, top: nodeY - pad, width: pad * 2, height: pad * 2, borderRadius: pad }} />
         {!onSnapshot && !replay && selected ? <Pressable accessibilityRole="button" accessibilityLabel={`Close ${lane.name} card`} onTouchStart={event => event.stopPropagation()} onPress={() => setDismissed(ids => ids.includes(lane.id) ? ids : [...ids, lane.id])} hitSlop={10} style={{ position: "absolute", left: cardX + 128 - 22, top: cardY + 4, width: 18, height: 18, alignItems: "center", justifyContent: "center" }}><AppText role="caption" secondary>×</AppText></Pressable> : null}
       </View>
     );
     return (
-      <MarkerView key={lane.id} coordinate={lane.coordinate} anchor={{ x: nodeX / boxWidth, y: nodeY / boxHeight }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
+      <MarkerView key={lane.id} coordinate={lane.coordinate} isSelected={syncReplayMarkers && lane.id === scene.selected?.id} priority={replayMarkerPriority.get(lane.id)} anchor={{ x: nodeX / boxWidth, y: nodeY / boxHeight }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
         {content}
       </MarkerView>
     );
@@ -460,7 +546,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
     setCameraZoom(pose.current.zoom);
     if (ready) ref.current?.setCamera({ centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, animationDuration: 0 });
   }}>
-    <MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock || !replay} gestureSettings={positionLock ? { pinchPanEnabled: !mapFollowing, ...(Platform.OS === "ios" ? { centerGestures: Boolean(mapFollowing) } : {}) } : undefined} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
+    <GestureDetector gesture={mapPanGesture}><View collapsable={false} style={{ flex: 1 }}><MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock || !replay} gestureSettings={positionLock ? { pinchPanEnabled: !followAthlete, ...(Platform.OS === "ios" ? { centerGestures: Boolean(mapFollowing), syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing } : {}) } : undefined} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
       onTouchStart={beginMapUserGesture}
       onTouchMove={updateMapUserGesture}
       onTouchEnd={endMapUserGesture}
@@ -468,12 +554,16 @@ const { colors: appearanceColors, mode } = useAppTheme();
       logoPosition={{ top: 8, right: 34 }} attributionPosition={{ top: 8, right: 8 }}
       scaleBarEnabled={!onSnapshot}
       scaleBarPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 8, left: 8 }}
+      onDidFinishLoadingStyle={unit === "steps" ? () => {
+        cameraReady.current = true;
+        setReady(true);
+      } : undefined}
       onDidFinishLoadingMap={() => {
         setReady(true);
         setError("");
         const p = pose.current;
         cameraReady.current = true;
-        if (isValidPose(p)) {
+        if (!replay && isValidPose(p)) {
           ref.current?.setCamera({ centerCoordinate: p.center, zoomLevel: p.zoom, pitch: p.pitch, heading: p.bearing, animationDuration: 0 });
         }
       }}
@@ -481,31 +571,27 @@ const { colors: appearanceColors, mode } = useAppTheme();
         setError(ready && event?.type !== "style" ? "Some map scenery could not load. Check your connection." : "The map could not load. Check your connection and Mapbox access.");
         if (!reported.current) { reported.current = true; onReady?.(); }
       }}
-      onMapIdle={() => { if (ready && onSnapshot && mapRef.current && !snapshotTaken.current && !snapshotPending.current) { snapshotPending.current = true; void mapRef.current.takeSnap(true).then(uri => { if (uri) { snapshotTaken.current = true; onSnapshot(uri); } }).catch(() => {}).finally(() => { snapshotPending.current = false; }); } if (ready && (initialized.current || replay) && !reported.current) { reported.current = true; onReady?.(); } }}
+      onMapIdle={() => { if (ready && onSnapshot && mapRef.current && !snapshotTaken.current && !snapshotPending.current) { snapshotPending.current = true; void mapRef.current.takeSnap(true).then(uri => { if (uri) { snapshotTaken.current = true; onSnapshot(uri); } }).catch(() => {}).finally(() => { snapshotPending.current = false; }); } if (ready && (initialized.current || replay || unit === "steps") && !reported.current) { reported.current = true; onReady?.(); } }}
     >
       <StyleImport id="basemap" existing config={{ lightPreset: mode === "dark" ? "night" : "day" }} />
       <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing }} />
       <CameraGestureObserver onCameraChanged={({ nativeEvent }) => {
+        if (syncReplayFollow && nativeEvent.gestures?.isReplayPan) releasePan.current();
         if (!cameraReady.current && !nativeEvent.properties?.isUserInteraction) return;
         const p = nativeEvent.properties;
         if (!p || !p.center || !Array.isArray(p.center)) return;
         if ((Math.abs(p.center[0]) < 1e-6 && Math.abs(p.center[1]) < 1e-6) || Number.isNaN(p.center[0]) || Number.isNaN(p.center[1])) return;
         if (!Number.isFinite(p.zoom) || p.zoom < 0) return;
+        if (p.isUserInteraction && (Math.abs(p.zoom - pose.current.zoom) > 0.001 ||
+            Math.abs(p.pitch - pose.current.pitch) > 0.1 || Math.abs(p.heading - pose.current.bearing) > 0.1)) {
+          multipleTouches.current = true;
+          cancelPanConfirmation();
+        }
         pose.current = { center: [p.center[0], p.center[1]], zoom: p.zoom, pitch: p.pitch, bearing: p.heading };
         setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;
         const candidatePan = mapGestureTouches.current === 1 && oneFingerDrag.current;
-        const start = panStart.current?.pose;
-        if (positionLock && followAthlete && !releasedByPan.current && p.isUserInteraction &&
-            nativeEvent.gestures?.isGestureActive && mapTouching.current && candidatePan && start &&
-            Math.abs(start.zoom - p.zoom) < .02 && Math.abs(start.pitch - p.pitch) < .5 &&
-            Math.abs(start.bearing - p.heading) < .5 &&
-            Math.hypot(start.center[0] - p.center[0], start.center[1] - p.center[1]) > 1e-9) {
-          releasedByPan.current = true;
-          controller.interrupt();
-          onFollowChange?.(false);
-        }
         if (Platform.OS !== "ios" && positionLock && followAthlete && p.isUserInteraction && mapGestureTouches.current > 0 && !candidatePan) {
           const center = replayFocus.current.athlete?.coordinate;
           if (center && (Math.abs(center[0] - p.center[0]) > 1e-7 || Math.abs(center[1] - p.center[1]) > 1e-7)) {
@@ -522,8 +608,17 @@ const { colors: appearanceColors, mode } = useAppTheme();
           onFollowChange?.(false);
         }
       }} />
-      <ShapeSource id="completed" shape={stepTrail ? replayLine : visibleTrails} lineMetrics={Boolean(stepTrail)}><LineLayer id="completed-line" slot="middle" style={{ lineColor: stepTrail ? scene.trails.features[0]?.properties.color ?? appearanceColors.actionPrimary : ["get", "color"], lineTrimOffset: trailOffset ?? [0, 0], lineEmissiveStrength: 1, lineSortKey: stepTrail ? 0 : ["get", "priority"], lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS, lineCap: "round", lineJoin: "round" }} /></ShapeSource>
-      {!sharedLane && !queuedStart ? <ShapeSource id="athletes" shape={visibleMarkers} onPress={event => { const id = event.features[0]?.properties?.id; if (typeof id === "string") onSelect(id); }}>
+      {replayActive ? <ShapeSource id="replay-course" shape={replayRoute}><LineLayer id="replay-course-line" slot="top" style={{ lineColor: "#637985", lineOpacity: 0.72, lineWidth: 3, lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round" }} /></ShapeSource> : null}
+      <ShapeSource id="completed" shape={visibleTrails}><LineLayer id="completed-line" slot="top" style={{ lineColor: ["get", "color"], lineEmissiveStrength: 1, lineSortKey: ["get", "priority"], lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS, lineCap: "round", lineJoin: "round" }} /></ShapeSource>
+      {!sharedLane && !queuedStart && syncReplayMarkers ? [...visibleMarkers.features].sort((a, b) => a.properties.id.localeCompare(b.properties.id)).map(feature => {
+        const { id, selected, color } = feature.properties;
+        const diameter = 2 * (selected ? RACE_SELECTED_RADIUS_PIXELS : RACE_ATHLETE_RADIUS_PIXELS);
+        return <MarkerView key={id + "-dot"} coordinate={feature.geometry.coordinates} isSelected={syncReplayMarkers && id === scene.selected?.id} priority={replayMarkerPriority.get(id)} allowOverlap allowOverlapWithPuck allowZElevate={false}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${feature.properties.name}`} hitSlop={12}
+            onPress={() => selectMarker(id)} style={{ width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: color, borderWidth: 1, borderColor: "#fff" }} />
+        </MarkerView>;
+      }) : null}
+      {!sharedLane && !queuedStart && !syncReplayMarkers ? <ShapeSource id="athletes" shape={visibleMarkers} onPress={event => { const id = event.features[0]?.properties?.id; if (typeof id === "string") onSelect(id); }}>
         <CircleLayer id="athlete-dots" slot="top" style={{ circleSortKey: ["case", ["get", "selected"], 2, ["get", "you"], 1, 0], circleRadius: ["case", ["get", "selected"], RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS], circleColor: ["get", "color"], circleStrokeColor: "#ffffff", circleStrokeWidth: 1 }} />
       </ShapeSource> : null}
       {!reduced && replay ? replay.passEffects.filter(pass => !hiddenIds.includes(pass.id)).map(pass => {
@@ -547,7 +642,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
         </MarkerView>;
       })}
       {renderCallouts()}
-    </MapView>
+    </MapView></View></GestureDetector>
     {!onSnapshot ? <MapAttribution top={insets.top + 9} /> : null}
     {error ? <Text accessibilityRole="alert" style={{ ...textStyle("body"), color: appearanceColors.ink, position: "absolute", left: 8, right: 8, bottom: controlsBottom + 136, padding: 12, borderRadius: 12, backgroundColor: appearanceColors.surfaceCard }}>{error}</Text> : null}
     {!onMapChromeChange && !onOptionsChange && optionsTop != null ? <FieldOverlayView hidden={overlaysHidden} onTouchStart={event => event.stopPropagation()} style={{ position: "absolute", top: optionsTop, right: 12 }}>
