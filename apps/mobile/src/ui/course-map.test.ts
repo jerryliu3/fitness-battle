@@ -560,33 +560,56 @@ it("locks replay position to the selected athlete while leaving orientation and 
 });
 
 
-it("aligns to the route on replay entry, resume and relock without overriding gestures between them", async () => {
+it("turns smoothly through bends and yields heading to a perspective gesture until resume or relock", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const course = createRaceCourse("Bend", [[.1, .1], [.11, .1], [.11, .12]]);
+  const course = createRaceCourse("Bends", [[.1, .1], [.11, .1], [.11, .12], [.1, .12]]);
   const draw = (value: number, replayPlaying: boolean, mapFollowing = true) => createElement(CourseMap, {
     course, unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(), replayPlaying, mapFollowing,
     lanes: [{ id: "you", name: "You", initials: "Y", value, you: true }],
     replay: { focus: 0, passEffects: [] },
   });
-  await act(async () => { renderer = create(draw(.5, false), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
+  await act(async () => { renderer = create(draw(.5, true), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
   const map = renderer.root.findByType("Map" as never);
   const headings = () => calls.setCamera.mock.calls.map(([camera]) => camera).filter(camera => "heading" in camera);
   await act(async () => map.props.onDidFinishLoadingMap());
-  expect(headings().at(-1)?.heading).toBe(raceCoursePosition(course, 500).heading);
+  await finishCameraTravel();
   calls.setCamera.mockClear();
 
   await act(async () => renderer.update(draw(1.5, true)));
-  expect(headings()).toEqual([{ heading: raceCoursePosition(course, 1500).heading, animationMode: "none", animationDuration: 0 }]);
+  await act(async () => {
+    const pending = [...scheduledFrames.values()];
+    scheduledFrames.clear();
+    frameTime += 16;
+    pending.forEach(turn => turn(frameTime));
+  });
+  expect(headings()[0]?.heading).toBeGreaterThan(0);
+  expect(headings()[0]?.heading).toBeLessThan(90);
+  await finishCameraTravel();
+  expect(headings().at(-1)?.heading).toBeCloseTo(raceCoursePosition(course, 1500).heading);
   calls.setCamera.mockClear();
-  await act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({
-    nativeEvent: { properties: { center: [.11, .105], zoom: 16, pitch: 45, heading: 35, isUserInteraction: true } },
-  }));
-  await act(async () => renderer.update(draw(1.6, true)));
-  await act(async () => renderer.update(draw(1.6, false)));
-  await act(async () => renderer.update(draw(1.7, false, false)));
+
+  await act(async () => {
+    map.props.onTouchStart({ nativeEvent: { touches: [{}, {}] } });
+    renderer.root.findByType("Observer" as never).props.onCameraChanged({
+      nativeEvent: { properties: { center: [.11, .105], zoom: 16, pitch: 45, heading: 35, isUserInteraction: true } },
+    });
+    map.props.onTouchEnd({ nativeEvent: { touches: [] } });
+  });
+  await act(async () => renderer.update(draw(3.8, true)));
+  await finishCameraTravel();
   expect(headings()).toEqual([]);
-  await act(async () => renderer.update(draw(1.7, false)));
-  expect(headings()).toEqual([{ heading: raceCoursePosition(course, 1700).heading, animationMode: "none", animationDuration: 0 }]);
+
+  await act(async () => renderer.update(draw(3.8, false)));
+  await act(async () => renderer.update(draw(3.8, true)));
+  await finishCameraTravel();
+  expect(headings().at(-1)?.heading).toBeCloseTo(raceCoursePosition(course, 3800).heading);
+  expect(headings().every(camera => !("zoomLevel" in camera) && !("pitch" in camera))).toBe(true);
+  calls.setCamera.mockClear();
+
+  await act(async () => renderer.update(draw(1.5, false, false)));
+  await act(async () => renderer.update(draw(1.5, false)));
+  await finishCameraTravel();
+  expect(headings().at(-1)?.heading).toBeCloseTo(raceCoursePosition(course, 1500).heading);
 });
 
 it("uses the same native motion for distance replays while allowing unlocked map gestures", async () => {

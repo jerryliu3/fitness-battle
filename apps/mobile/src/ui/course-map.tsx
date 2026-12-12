@@ -301,23 +301,58 @@ const { colors: appearanceColors, mode } = useAppTheme();
     athlete: selectedId && scene.selected?.id !== selectedId ? undefined : scene.selected,
     request: focusRequest,
   };
-  const canAlignReplayHeading = active && ready && replayActive && positionLock && followAthlete && Boolean(replayFocus.current.athlete);
+  const canAlignReplayHeading = active && ready && replayActive && positionLock && followAthlete;
   const alignmentRequest = useRef<{ course: RaceCourse; session: typeof cardSessionKey; id: string; request: number; playing: boolean } | null>(null);
+  const autoHeading = useRef(false);
+  const headingFrame = useRef<number | null>(null);
+  const headingTarget = useRef(0);
+  const cancelHeadingFrame = useCallback(() => {
+    if (headingFrame.current !== null) cancelAnimationFrame(headingFrame.current);
+    headingFrame.current = null;
+  }, []);
+  useLayoutEffect(() => cancelHeadingFrame, [cancelHeadingFrame]);
+  const followedMetres = replayFocus.current.athlete?.metres;
   useLayoutEffect(() => {
-    const athlete = replayFocus.current.athlete;
-    if (!canAlignReplayHeading || !athlete) {
+    if (!canAlignReplayHeading || followedMetres === undefined) {
       alignmentRequest.current = null;
+      autoHeading.current = false;
+      cancelHeadingFrame();
       return;
     }
     const previous = alignmentRequest.current;
     alignmentRequest.current = { course, session: cardSessionKey, id: selectedId, request: focusRequest, playing: replayPlaying };
     const reset = !previous || previous.course !== course || previous.session !== cardSessionKey ||
       previous.id !== selectedId || previous.request !== focusRequest || (!previous.playing && replayPlaying);
-    if (!reset || mapTouching.current) return;
-    const heading = raceCoursePosition(course, athlete.metres).heading;
-    pose.current = { ...pose.current, bearing: heading };
-    ref.current?.setCamera({ heading, animationMode: "none", animationDuration: 0 });
-  }, [canAlignReplayHeading, course, cardSessionKey, selectedId, focusRequest, replayPlaying]);
+    if (reset) {
+      autoHeading.current = true;
+      cancelHeadingFrame();
+    }
+    if (scrubbing) {
+      cancelHeadingFrame();
+      return;
+    }
+    if (!autoHeading.current || (!reset && !replayPlaying)) return;
+    headingTarget.current = raceCoursePosition(course, followedMetres).heading;
+    if (headingFrame.current !== null || mapTouching.current) return;
+
+    // Retarget from the last commanded bearing and cross north on the shorter arc.
+    let heading = pose.current.bearing;
+    let previousFrame = performance.now();
+    const turn = (now: number) => {
+      headingFrame.current = null;
+      if (!autoHeading.current || mapTouching.current) return;
+      const delta = (((headingTarget.current - heading) % 360 + 540) % 360) - 180;
+      if (delta === 0) return;
+      const elapsed = Math.min(64, Math.max(1, now - previousFrame));
+      previousFrame = now;
+      const settled = reduced || Math.abs(delta) < 0.25;
+      heading = settled ? headingTarget.current : heading + delta * (1 - Math.exp(-elapsed / 140));
+      pose.current = { ...pose.current, bearing: heading };
+      ref.current?.setCamera({ heading, animationMode: "none", animationDuration: 0 });
+      if (!settled) headingFrame.current = requestAnimationFrame(turn);
+    };
+    headingFrame.current = requestAnimationFrame(turn);
+  }, [canAlignReplayHeading, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, cancelHeadingFrame]);
   const updateReplayFollow = useRef<(() => void) | null>(null);
   const wasNativeScrubbing = useRef(false);
   const [followLongitude, followLatitude] = replayFocus.current.athlete?.coordinate ?? [];
@@ -603,6 +638,10 @@ const { colors: appearanceColors, mode } = useAppTheme();
             Math.abs(p.pitch - pose.current.pitch) > 0.1 || Math.abs(p.heading - pose.current.bearing) > 0.1)) {
           multipleTouches.current = true;
           cancelPanConfirmation();
+          if (mapUserGesture.current) {
+            autoHeading.current = false;
+            cancelHeadingFrame();
+          }
         }
         pose.current = { center: [p.center[0], p.center[1]], zoom: p.zoom, pitch: p.pitch, bearing: p.heading };
         setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
