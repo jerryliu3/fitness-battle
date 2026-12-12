@@ -80,6 +80,16 @@ it("autoplays after map readiness, toggles pause/play/replay icon, allows immedi
     const playback = () => renderer.root.findAllByType("Pressable" as never)[0];
     const speed = () => renderer.root.findAllByType("Pressable" as never)[1];
     expect(frame).toBeUndefined();
+    expect(map().props.mapFollowing).toBe(true);
+    await act(async () => map().props.onFollowChange(false));
+    expect(map().props.mapFollowing).toBe(false);
+    await act(async () => map().props.onFollowChipPress());
+    expect(map().props.mapFollowing).toBe(true);
+    expect(map().props.focusRequest).toBe(1);
+    const rival = map().props.lanes.find((lane: { id: string }) => lane.id !== map().props.selectedId);
+    await act(async () => map().props.onSelect(rival.id));
+    expect(map().props.selectedId).toBe(rival.id);
+    expect(map().props.focusRequest).toBe(2);
     expect(playback().props.accessibilityLabel).toBe("Pause replay");
     expect(playback().findByType("AppIcon" as never).props.name).toBe("pause");
     expect(speed().props.accessibilityLabel).toBe("Playback speed 1 times");

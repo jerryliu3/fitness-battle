@@ -25,6 +25,7 @@ import {
   defaultCompeteFieldView,
   normalizeCompeteFieldView,
   formatArenaValue,
+  type FieldMapChromeSlot,
   type FieldViewDimension,
   nextCompetitionReplaySpeed,
   weeklyBoard,
@@ -98,7 +99,16 @@ export function CompetitionMoment({
   const chooseView = (next: FieldViewDimension) => {
     setViewDimension(normalizeCompeteFieldView(moment.sport, next));
   };
-  const [courseOptions, setCourseOptions] = useState<ReactNode>(null);
+  const [mapChrome, setMapChrome] = useState<Partial<Record<FieldMapChromeSlot, ReactNode>> | null>(null);
+  const [mapFollowing, setMapFollowing] = useState(true);
+  const [mapSelection, setMapSelection] = useState(moment.plan.youId);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const selectedMapAthlete = hiddenIds.includes(mapSelection) ? moment.plan.youId : mapSelection;
+  const focusMapAthlete = (id: string) => {
+    setMapSelection(id);
+    setMapFollowing(true);
+    setFocusRequest(request => request + 1);
+  };
   const [profileAthlete, setProfileAthlete] = useState<AthleteProfileSelection | null>(null);
   const assigned = useCompetitionCourse(
     moment.sport,
@@ -265,10 +275,11 @@ export function CompetitionMoment({
   );
 
   const showLocalTrack = localMapFallback && viewDimension === "4d" && !sceneReady;
-  const overlayControls = (viewDimension === "4d" && courseOptions) || (
+  const overlayControls = (
     <FieldArenaChromeStack slots={{
       view: <FieldViewSwitcher value={viewDimension} event={moment.sport} onChange={chooseView} />,
-      options: viewDimension === "2d" ? <FieldGroundSwitcher appearance={appearance} onChangeAppearance={setAppearance} /> : null,
+      ground: viewDimension === "2d" ? <FieldGroundSwitcher appearance={appearance} onChangeAppearance={setAppearance} /> : null,
+      ...(viewDimension === "4d" && !showLocalTrack ? mapChrome : null),
     }} />
   );
 
@@ -302,6 +313,7 @@ export function CompetitionMoment({
             importantForAccessibility={showLocalTrack ? "no-hide-descendants" : "auto"}
           >
             <GeographicCourse
+              presentationActive={active}
               trackBootLoading={!localMapFallback}
               cardSessionKey={replayGeneration}
               course={course ?? assigned.course ?? (debug ? DEMO_RACE_COURSE : null)}
@@ -311,14 +323,20 @@ export function CompetitionMoment({
               onReady={() => { if (!localMapFallback || progressRef.current < MAP_REVEAL_PROGRESS_LIMIT) setSceneReady(true); }}
               replay={frame}
               optionsTop={null}
-              onOptionsChange={embedded ? undefined : setCourseOptions}
-              onChoose2D={embedded ? undefined : () => chooseView("2d")}
-              overlaysHidden={!practice}
+              onMapChromeChange={embedded ? undefined : setMapChrome}
+              mapFollowing={embedded ? undefined : mapFollowing}
+              onFollowChange={embedded ? undefined : setMapFollowing}
+              followAthleteName={frame.lanes.find(lane => lane.id === selectedMapAthlete)?.name}
+              onFollowChipPress={embedded ? undefined : () => {
+                if (mapFollowing) setMapFollowing(false);
+                else focusMapAthlete(selectedMapAthlete);
+              }}
+              overlaysHidden={embedded && !practice}
               lanes={frame.lanes}
               unit={moment.unit}
-              selectedId={moment.plan.youId}
-              focusRequest={0}
-              onSelect={ignore}
+              selectedId={embedded ? moment.plan.youId : selectedMapAthlete}
+              focusRequest={focusRequest}
+              onSelect={embedded ? ignore : focusMapAthlete}
             />
           </View>
         ) : null}

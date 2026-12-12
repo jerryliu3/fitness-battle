@@ -78,7 +78,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost && !hiddenIds.includes(lane.id)).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
   const smoothReplay = active && Boolean(replay) && unit === "steps" && !scrubbing && !reduced;
-  const syncReplayMarkers = Platform.OS === "ios" && positionLock && active && Boolean(replay) && unit === "steps" && !reduced;
+  const syncReplayMarkers = Platform.OS === "ios" && positionLock && active && Boolean(replay) && !reduced;
   const syncReplayFollow = syncReplayMarkers && followAthlete;
   const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay);
   const scene = useMemo(() => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, Boolean(replay)), [course, displayLanes, unit, selectedId, sharedLane, Boolean(replay)]);
