@@ -40,13 +40,13 @@ const isValidPose = (p?: CourseCameraPose | null): p is CourseCameraPose =>
   Boolean(p && p.center && Array.isArray(p.center) && (Math.abs(p.center[0]) >= 1e-6 || Math.abs(p.center[1]) >= 1e-6) && !Number.isNaN(p.center[0]) && !Number.isNaN(p.center[1]) && typeof p.zoom === "number" && p.zoom > 1);
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, overlaysHidden = false, distanceTarget }: {
+export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget }: {
   presentationActive?: boolean;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   mapFollowing?: boolean; onFollowChipPress?: () => void; followAthleteName?: string;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; scrubbing?: boolean; distanceTarget?: CourseDistanceTarget | null;
-  hiddenIds?: readonly string[]; course: RaceCourse; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; optionsTop?: number | null; onReplay?: () => void; onChoose2D?: () => void;   onOptionsChange?: (options: ReactNode | null) => void;
+  hiddenIds?: readonly string[]; course: RaceCourse; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; optionsTop?: number | null;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
   overlaysHidden?: boolean;
 }) {
@@ -419,8 +419,8 @@ const { colors: appearanceColors, mode } = useAppTheme();
     if (followAthlete && controller.following) controller.travelAlong(course, metres, selectedOffset);
     else controller.seek(course, metres);
   }, [active, ready, course, unit, distanceTarget?.value, distanceTarget?.request, clampedTarget, controller, followAthlete, selectedOffset]);
-  const optionsHandlers = useRef({ onReplay, onChoose2D, toggleDimension: () => {}, toggleSpacing: () => {}, overview: () => {} });
-  optionsHandlers.current = { onReplay, onChoose2D,
+  const optionsHandlers = useRef({ toggleDimension: () => {}, toggleSpacing: () => {}, overview: () => {} });
+  optionsHandlers.current = {
     toggleDimension: () => {
       overviewHold.current = false;
       const nextFlat = !flat;
@@ -444,8 +444,6 @@ const { colors: appearanceColors, mode } = useAppTheme();
     <CourseOptions
       flat={flat}
       sharedLane={sharedLane}
-      onReplay={onReplay ? () => optionsHandlers.current.onReplay?.() : undefined}
-      onChoose2D={onChoose2D ? () => optionsHandlers.current.onChoose2D?.() : undefined}
       onToggleDimension={() => optionsHandlers.current.toggleDimension()}
       onToggleSpacing={() => optionsHandlers.current.toggleSpacing()}
       onOverview={() => optionsHandlers.current.overview()}
@@ -467,14 +465,10 @@ const { colors: appearanceColors, mode } = useAppTheme();
   };
   const publishedOptions = <FieldArenaChromeStack slots={mapChromeSlots} />;
   useEffect(() => {
-    if (onMapChromeChange) {
-      onMapChromeChange(mapChromeSlots);
-      return () => onMapChromeChange(null);
-    }
-    if (!onOptionsChange) return;
-    onOptionsChange(publishedOptions);
-    return () => onOptionsChange(null);
-  }, [onMapChromeChange, onOptionsChange, flat, sharedLane, mapFollowing, followAthleteName, Boolean(onReplay), Boolean(onChoose2D), onFollowChipPress != null]);
+    if (!onMapChromeChange) return;
+    onMapChromeChange(mapChromeSlots);
+    return () => onMapChromeChange(null);
+  }, [onMapChromeChange, flat, sharedLane, mapFollowing, followAthleteName, onFollowChipPress != null]);
   const replayMarkerPriority = new Map(syncReplayMarkers
     ? [...scene.callouts].sort((a, b) => a.metres - b.metres || a.id.localeCompare(b.id))
       .map((lane, index) => [lane.id, lane.id === selectedId ? scene.callouts.length : index] as const)
@@ -645,7 +639,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
     </MapView></View></GestureDetector>
     {!onSnapshot ? <MapAttribution top={insets.top + 9} /> : null}
     {error ? <Text accessibilityRole="alert" style={{ ...textStyle("body"), color: appearanceColors.ink, position: "absolute", left: 8, right: 8, bottom: controlsBottom + 136, padding: 12, borderRadius: 12, backgroundColor: appearanceColors.surfaceCard }}>{error}</Text> : null}
-    {!onMapChromeChange && !onOptionsChange && optionsTop != null ? <FieldOverlayView hidden={overlaysHidden} onTouchStart={event => event.stopPropagation()} style={{ position: "absolute", top: optionsTop, right: 12 }}>
+    {!onMapChromeChange && optionsTop != null ? <FieldOverlayView hidden={overlaysHidden} onTouchStart={event => event.stopPropagation()} style={{ position: "absolute", top: optionsTop, right: 12 }}>
       {publishedOptions}
     </FieldOverlayView> : null}
   </View>;

@@ -128,9 +128,7 @@ export function GraphOptions({
   );
 }
 
-export function CourseOptions({ flat, sharedLane, onToggleDimension, onToggleSpacing, onOverview, onChoose2D }: {
-  onReplay?: () => void;
-  onChoose2D?: () => void;
+export function CourseOptions({ flat, sharedLane, onToggleDimension, onToggleSpacing, onOverview }: {
   flat: boolean;
   sharedLane: boolean;
   onToggleDimension(): void;
@@ -142,11 +140,10 @@ export function CourseOptions({ flat, sharedLane, onToggleDimension, onToggleSpa
     <LayersMenu
       label="Course options"
       closeLabel="Close course options"
-      estimatedHeight={164 + (onChoose2D ? 44 : 0)}
+      estimatedHeight={164}
     >
       {({ close, runAfterDismiss }) => {
         const options = [
-          ...(onChoose2D ? [{ label: "3D view", value: true, action: () => { runAfterDismiss(onChoose2D); close(); } }] : []),
           { label: "Perspective view", value: !flat, action: onToggleDimension },
           { label: "Shared lane", value: sharedLane, action: onToggleSpacing },
           { label: "See overview", action: onOverview },

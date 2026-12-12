@@ -15,7 +15,7 @@ class MapBoundary extends Component<{ children: ReactNode; onError?: () => void 
 }
 
 /** Presentation-only scene. The field/replay host owns the weekly course. */
-export function GeographicCourse({ presentationActive = true, trackBootLoading = true, cardSessionKey, initialFlat, onFlatChange, onFollowChange, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, scrubbing, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onReplay, onMapChromeChange, distanceTarget, setPlaybackBlocked }: {
+export function GeographicCourse({ presentationActive = true, trackBootLoading = true, cardSessionKey, initialFlat, onFlatChange, onFollowChange, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, scrubbing, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onMapChromeChange, distanceTarget, setPlaybackBlocked }: {
   presentationActive?: boolean;
   trackBootLoading?: boolean;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; scrubbing?: boolean; hiddenIds?: readonly string[]; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void;
@@ -24,7 +24,7 @@ export function GeographicCourse({ presentationActive = true, trackBootLoading =
   mapFollowing?: boolean; onFollowChipPress?: () => void; followAthleteName?: string;
   distanceTarget?: CourseDistanceTarget | null;
   setPlaybackBlocked?: (owner: symbol, blocked: boolean) => void;
-  course: RaceCourse | null; error?: string; onRetry?: () => void; controlsBottom?: number; overlaysHidden?: boolean; optionsTop?: number | null; onReplay?: () => void;
+  course: RaceCourse | null; error?: string; onRetry?: () => void; controlsBottom?: number; overlaysHidden?: boolean; optionsTop?: number | null;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
 }) {
   const c = useThemeColors();
@@ -60,7 +60,7 @@ export function GeographicCourse({ presentationActive = true, trackBootLoading =
         </Text>
         {error && onRetry && <Pressable accessibilityRole="button" onPress={onRetry} hitSlop={8}><Text style={[textStyle("label"), { color: c.tennis }]}>Retry course</Text></Pressable>}
       </View> :
-      <MapBoundary onError={prepared}><CourseMap presentationActive={presentationActive} cardSessionKey={cardSessionKey} initialFlat={initialFlat} onFlatChange={onFlatChange} onFollowChange={onFollowChange} mapFollowing={mapFollowing} onFollowChipPress={onFollowChipPress} followAthleteName={followAthleteName} key={course.name + course.length} course={course} replay={replay} scrubbing={scrubbing} onReady={prepared} onSnapshot={onSnapshot} lanes={lanes} hiddenIds={hiddenIds} unit={unit} selectedId={selectedId} focusRequest={focusRequest} onSelect={onSelect} distanceTarget={distanceTarget} controlsBottom={controlsBottom} overlaysHidden={overlaysHidden} optionsTop={optionsTop} onReplay={onReplay} onMapChromeChange={onMapChromeChange} /></MapBoundary>}
+      <MapBoundary onError={prepared}><CourseMap presentationActive={presentationActive} cardSessionKey={cardSessionKey} initialFlat={initialFlat} onFlatChange={onFlatChange} onFollowChange={onFollowChange} mapFollowing={mapFollowing} onFollowChipPress={onFollowChipPress} followAthleteName={followAthleteName} key={course.name + course.length} course={course} replay={replay} scrubbing={scrubbing} onReady={prepared} onSnapshot={onSnapshot} lanes={lanes} hiddenIds={hiddenIds} unit={unit} selectedId={selectedId} focusRequest={focusRequest} onSelect={onSelect} distanceTarget={distanceTarget} controlsBottom={controlsBottom} overlaysHidden={overlaysHidden} optionsTop={optionsTop} onMapChromeChange={onMapChromeChange} /></MapBoundary>}
 
   </View>;
 }

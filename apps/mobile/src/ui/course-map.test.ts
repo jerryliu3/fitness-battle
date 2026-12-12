@@ -329,17 +329,14 @@ it("ignores [0, 0] null island camera changes and preserves camera pose across t
   expect(calls.setCamera).not.toHaveBeenCalled();
 });
 
-it.each(["slots", "stack"] as const)("publishes working course controls as %s and removes the local duplicates", async mode => {
+it("publishes working course controls without rendering local duplicates", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const publish = vi.fn(), onChoose2D = vi.fn(), onFollowChipPress = vi.fn();
+  const publish = vi.fn(), onFollowChipPress = vi.fn();
   await act(async () => { renderer = create(createElement(CourseMap, {
-    course: createRaceCourse("City", [[0, 0], [.02, 0]]), lanes: [], unit: "km", selectedId: "", focusRequest: 0, onSelect() {}, onChoose2D, onFollowChipPress,
-    ...(mode === "slots" ? { onMapChromeChange: publish } : { onOptionsChange: publish }),
+    course: createRaceCourse("City", [[0, 0], [.02, 0]]), lanes: [], unit: "km", selectedId: "", focusRequest: 0, onSelect() {}, onFollowChipPress,
+    onMapChromeChange: publish,
   })); });
-  const slots = () => {
-    const published = publish.mock.calls.at(-1)![0];
-    return mode === "slots" ? published : published.props.slots;
-  };
+  const slots = () => publish.mock.calls.at(-1)![0];
   expect(renderer.root.findAllByType("FieldOverlayView" as never)).toHaveLength(0);
   expect(slots().follow.props.onPress).toBeTypeOf("function");
   await act(async () => slots().follow.props.onPress());
@@ -347,8 +344,6 @@ it.each(["slots", "stack"] as const)("publishes working course controls as %s an
   expect(slots().options.props.sharedLane).toBe(true);
   await act(async () => slots().options.props.onToggleSpacing());
   expect(slots().options.props.sharedLane).toBe(false);
-  await act(async () => slots().options.props.onChoose2D());
-  expect(onChoose2D).toHaveBeenCalledOnce();
   await act(async () => renderer.unmount());
   expect(publish).toHaveBeenLastCalledWith(null);
 });
