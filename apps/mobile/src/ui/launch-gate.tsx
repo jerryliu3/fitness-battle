@@ -40,6 +40,13 @@ export function LaunchGate({
     }
   }, [user, loading]);
 
+  // Auth can resolve after the splash animation; reopen the current account without replaying splash.
+  useEffect(() => {
+    if (!launchFinished || loading) return;
+    if (openedAccount === accountKey) return;
+    if (preparedAccount === accountKey) setOpenedAccount(accountKey);
+  }, [launchFinished, loading, accountKey, openedAccount, preparedAccount]);
+
   const ready = !loading && destinationReady && preparedAccount === accountKey;
   const opened = launchFinished && openedAccount === accountKey;
   const launch = useMemo(() => ({ opened, destinationReady, prepare }), [opened, destinationReady, prepare]);
