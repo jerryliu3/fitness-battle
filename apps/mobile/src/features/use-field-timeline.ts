@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   COMPETITION_REPLAY_SPEEDS, accountTimeZone, formatAppDateTime,
   competitionReplayFrame, competitionReplayDateForState, indexCompetitionReplay, localCompetitionReplay,
@@ -28,6 +28,17 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   const [scrubbing, setScrubbing] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [blockers, setBlockers] = useState<ReadonlySet<symbol>>(() => new Set());
+  const playbackBlocked = blockers.size > 0;
+  const setPlaybackBlocked = useCallback((owner: symbol, blocked: boolean) => {
+    setBlockers(current => {
+      if (current.has(owner) === blocked) return current;
+      const next = new Set(current);
+      if (blocked) next.add(owner);
+      else next.delete(owner);
+      return next;
+    });
+  }, []);
   const key = `${user?.id ?? "guest"}:${offlineMode}:${debugActive}:${selection.sport}:${selection.track}:${selection.periodStart}:${selection.periodEnd}`;
   const latest = useRef(state); latest.current = state;
   const autoStarted = useRef<string | null>(null);
@@ -57,41 +68,43 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   const timeMs = startMs + elapsedMinutes * 60_000;
   useEffect(() => {
     if (!replay || !active) { autoStarted.current = null; return; }
-    if (!index || autoStarted.current === key) return;
+    if (!index || playbackBlocked || autoStarted.current === key) return;
     autoStarted.current = key;
     heldIndex.current = { key, index };
     setCursorKey(key);
     setElapsed(0);
     setPlaying(count > 0);
-  }, [replay, active, index, count, key]);
+  }, [replay, active, index, count, key, playbackBlocked]);
   const finishMinutes = index?.replay.sport === "walking" || !index
     ? duration : (competitionReplayTimeMs(index, count) - startMs) / 60_000;
   const cursor = index ? competitionReplayCursorFromTimeMs(index, timeMs) : 0;
   const elapsedRef = useRef(elapsedMinutes); elapsedRef.current = elapsedMinutes;
   useEffect(() => {
-    if (!playing || !active || !count || cursorKey !== key || !index) return;
+    if (!playing || !active || playbackBlocked || !count || cursorKey !== key || !index) return;
     let raf = 0;
     const steps = index.replay.sport === "walking";
     const pace = steps ? STEPS_REPLAY_MINUTES_PER_REAL_SECOND_1X : REPLAY_MINUTES_PER_REAL_SECOND_1X;
     let next = elapsedRef.current;
     let previous = performance.now();
+    let published = previous;
     const tick = (now: number) => {
-      // Preserve continuous motion when a mobile frame is missed rather
-      // than applying the entire wall-clock gap as one location change.
-      const delta = Math.max(0, Math.min(now - previous, steps ? 24 : 34));
+      const delta = Math.max(0, now - previous);
       previous = now;
-      next += delta / 1000 * pace * speed;
+      next += (steps ? delta : Math.min(delta, 34)) / 1000 * pace * speed;
       if (next >= finishMinutes) {
-        setElapsed(replay ? duration : null);
+        setElapsed(replay || steps ? duration : null);
         setPlaying(false);
         return;
       }
-      setElapsed(next);
+      if (!steps || now - published >= 32) {
+        published = now;
+        setElapsed(next);
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, active, count, key, cursorKey, speed, index, replay, finishMinutes, duration]);
+  }, [playing, active, count, key, cursorKey, speed, index, replay, finishMinutes, duration, playbackBlocked]);
   useEffect(() => { if (!active) setPlaying(false); }, [active]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", next => { if (next !== "active") setPlaying(false); });
@@ -102,11 +115,15 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     setScrubbing(dragging);
     setPlaying(false);
     setCursorKey(key);
-    setElapsed(next >= duration ? (replay || dragging ? duration : null) : Math.max(0, next));
+    const holdFinish = replay || dragging || index?.replay.sport === "walking";
+    setElapsed(next >= duration ? (holdFinish ? duration : null) : Math.max(0, next));
   };
-  const live = () => seekTime(duration);
+  const live = () => {
+    seekTime(duration);
+    if (!replay) setElapsed(null);
+  };
   const toggle = () => {
-    if (!count || error || !index) return;
+    if (!count || error || !index || (playbackBlocked && !playing)) return;
     if (!playing) heldIndex.current = { key, index };
     setCursorKey(key);
     if (!playing && (position === null || elapsedMinutes >= finishMinutes)) setElapsed(0);
@@ -118,7 +135,7 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   const frame = useMemo(() => index && historical
     ? competitionReplayFrame(index, framePosition, stepsTimeMs) : null, [index, historical, framePosition, stepsTimeMs]);
   return {
-    frame, index,
+    frame, index, playbackBlocked, setPlaybackBlocked,
     cursor: framePosition, count, playing, live, toggle, error, speed,
     elapsedMinutes, duration, seekTime, timeMs, scrubbing,
     speeds: COMPETITION_REPLAY_SPEEDS,

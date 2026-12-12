@@ -41,7 +41,7 @@ export function FieldTimeline({ timeline: t, compact = false, floating = false }
   if (compact) return <View onTouchStart={event => event.stopPropagation()} style={floating ? { borderRadius: 22, overflow: "hidden", padding: 8, ...hud.chrome } : undefined}>
     {material}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <IconButton icon={t.playing ? "pause" : "play"} label={t.playing ? "Pause replay" : "Play replay"} disabled={!t.ready || !t.count} onPress={t.toggle} primary haptic={false} />
+      <IconButton icon={t.playing ? "pause" : "play"} label={t.playing ? "Pause replay" : "Play replay"} disabled={!t.ready || !t.count || (t.playbackBlocked && !t.playing)} onPress={t.toggle} primary haptic={false} />
       <View style={{ flex: 1 }}><ReplayTimeline timeBased label="Competition timeline" count={t.ready ? t.duration : 0} cursor={t.elapsedMinutes} caption={t.label} onSeek={t.seekTime} floating={floating} /></View>
       <ReplaySpeedControl speed={t.speed} onSelect={t.setSpeed} floating={floating} fixedWidth />
     </View>
@@ -61,7 +61,7 @@ export function FieldTimeline({ timeline: t, compact = false, floating = false }
     {material}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Text style={{ ...textStyle("caption"), color: foreground, flex: 1 }}>{t.error || (!t.ready ? "Loading timeline…" : t.label)}</Text>
-      {t.error ? action("Retry timeline", t.retry) : <>{action(t.playing ? "Pause replay" : "Replay", t.toggle, !t.ready || !t.count, undefined, false, true)}<ReplaySpeedControl speed={t.speed} onSelect={t.setSpeed} floating={floating} fixedWidth /></>}{action("Latest", t.live, !t.frame)}
+      {t.error ? action("Retry timeline", t.retry) : <>{action(t.playing ? "Pause replay" : "Replay", t.toggle, !t.ready || !t.count || (t.playbackBlocked && !t.playing), undefined, false, true)}<ReplaySpeedControl speed={t.speed} onSelect={t.setSpeed} floating={floating} fixedWidth /></>}{action("Latest", t.live, !t.frame)}
     </View>
     <ReplayTimeline timeBased label="Competition timeline" count={t.ready ? t.duration : 0} cursor={t.elapsedMinutes} caption={t.label} onSeek={t.seekTime} floating={floating} />
   </View>;
