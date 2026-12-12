@@ -663,3 +663,44 @@ diff --git a/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.
      };
      timestamp: Double;
  };
+diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
+--- a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
++++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
+@@ -228,6 +228,26 @@
+     /** Whether `gestureSettings.pinchPanEnabled` is set, so it must not be overridden temporarily. */
+     var pinchPanEnabledSetByApp = false
+ 
++    private var centersReplayGestures = false
++
++    internal fun setReplayGestureCentering(enabled: Boolean) {
++        if (centersReplayGestures == enabled) return
++        centersReplayGestures = enabled
++        withMapView { applyReplayGestureCenter(it) }
++    }
++
++    private fun applyReplayGestureCenter(view: MapView) {
++        view.gestures.focalPoint = if (centersReplayGestures && width > 0 && height > 0) {
++            ScreenCoordinate(width / 2.0, height / 2.0)
++        } else null
++    }
++
++    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
++        super.onSizeChanged(w, h, oldw, oldh)
++        if (centersReplayGestures && this::mMapView.isInitialized) applyReplayGestureCenter(mMapView)
++    }
++
++
+     private var styleLoaded = false
+ 
+     private var mHandledMapChangedEvents: HashSet<String>? = null
+diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapViewManager.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapViewManager.kt
+--- a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapViewManager.kt
++++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapViewManager.kt
+@@ -176,6 +176,7 @@
+                    return@gesturesPlugin Unit
+                }
+                mapView.pinchPanEnabledSetByApp = map.hasKey("pinchPanEnabled") && !map.isNull("pinchPanEnabled")
++               mapView.setReplayGestureCentering(map.getAndLogIfNotBoolean("centerGestures", LOG_TAG) == true)
+                this.updateSettings {
+                    map.getAndLogIfNotBoolean("doubleTapToZoomInEnabled", LOG_TAG)?.let {
+                        this.doubleTapToZoomInEnabled = it
