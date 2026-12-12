@@ -53,8 +53,8 @@ describe("sporting-world shared model", () => {
     expect(resolveSportingWorldFocusSport(cyclingState)).toBe("cycling");
     const model = buildSportingWorldModel(cyclingState, now);
     expect(model.focusSport).toBe("cycling");
-    expect(model.pins[1]!.registered).toBe(true);
+    expect(model.pins[1]!.registered).toBe(false);
     expect(sportingWorldCtaLabel(1.5, model.pins[1]!)).toBe("Zoom in ›");
-    expect(sportingWorldCtaLabel(6.2, model.pins[1]!)).toBe("See race ›");
+    expect(sportingWorldCtaLabel(6.2, model.pins[1]!)).toBe("Register ›");
   });
 });

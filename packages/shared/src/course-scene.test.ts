@@ -16,9 +16,9 @@ it("gives each real racer a covered trail ending at its dot, without exposing fu
     expect(trail.geometry.coordinates.every(c => c[0] <= raceCoursePosition(course, 1000).coordinate[0] + .000001)).toBe(true);
   }
   expect(scene.overviewCoordinates[1][0]).toBeLessThan(.01);
-  expect(scene.trails.features.find(f => f.id === "peer")?.properties.color).toBe("#FFB800");
-  expect(scene.trails.features.find(f => f.id === "you")?.properties.color).toBe("#79838d");
-  expect(scene.markers.features.map(f => [f.id, f.properties.leader, f.properties.color])).toEqual([["you", false, "#79838d"], ["peer", true, "#FFB800"]]);
+  expect(scene.trails.features.find(f => f.id === "peer")?.properties.color).toBe("#868f9a");
+  expect(scene.trails.features.find(f => f.id === "you")?.properties.color).toBe("#868f9a");
+  expect(scene.markers.features.map(f => [f.id, f.properties.leader, f.properties.color])).toEqual([["you", false, "#868f9a"], ["peer", true, "#FFB800"]]);
   expect(raceCourseScene(course, lanes, "pts", "peer").markers.features).toHaveLength(0);
   expect(lanes[0].value).toBe(.5);
 });
@@ -134,7 +134,7 @@ it.each(["km", "mi"])("includes reachable preview rivals using competition dista
     { id: "past", ghost: true, metres: 5000 },
   ].map(lane => ({ ...lane, name: lane.id, initials: "", value: lane.metres / metresPerUnit }));
   const preview = coursePreviewLanes(lanes, unit);
-  expect(preview.map(lane => lane.id)).toEqual(["you", "ahead", "behind"]);
+  expect(preview.map(lane => lane.id)).toEqual(["you", "ahead", "behind", "far"]);
   expect(preview.find(lane => lane.id === "you")?.rank).toBe(3);
   expect(preview.find(lane => lane.id === "you")?.leader).toBe(false);
   expect(courseAthleteDetail(preview, preview.find(lane => lane.id === "you")!, unit)).toContain("3rd ·");

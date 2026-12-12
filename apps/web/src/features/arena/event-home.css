@@ -227,5 +227,5 @@
 .sporting-world-cta .ui-text{color:var(--app-text-on-action)}
 .sporting-world-marker{border:0;background:transparent;padding:0;cursor:pointer;display:grid;justify-items:center;gap:4px}
 .sporting-world-marker-pill{padding:4px 10px;border-radius:999px;background:#1b222a;border:1px solid rgba(255,255,255,0.18);color:#fff;font:var(--type-caption);white-space:nowrap}
-.sporting-world-marker-dot{display:block;width:10px;height:10px;border-radius:50%;background:var(--brand-silver, #868f9a);border:1.5px solid #142b3b}
+.sporting-world-marker-dot{display:block;width:10px;height:10px;border-radius:50%;background:var(--app-podium-gold);border:1.5px solid #142b3b}
 .sporting-world-marker[data-selected="true"] .sporting-world-marker-dot{width:12px;height:12px;background:var(--app-podium-gold);box-shadow:0 0 0 6px rgba(255,184,0,0.28)}

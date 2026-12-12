@@ -275,7 +275,7 @@ export function CompeteTimeSeriesChart({
         {preview.yTicks.map(tick => <G key={tick.y}><Line x1={preview.left} x2={preview.right} y1={tick.y} y2={tick.y} stroke={c.line} /><SvgText {...chartTextProps()} x={preview.left - 8} y={tick.y + 4} textAnchor="end" fill={c.muted}>{tick.label}</SvgText></G>)}
         {preview.xTicks.map((tick, i) => <SvgText {...chartTextProps()} key={tick.label} x={tick.x} y={282} textAnchor={i ? "end" : "start"} fill={c.muted}>{tick.label}</SvgText>)}
         {preview.athletes.map(athlete => <G key={athlete.id}>
-          <Polyline points={athlete.points} fill="none" stroke={competeTimeSeriesPathColor(athlete.placeAtCursor)} strokeWidth={athlete.selected ? 4 : 2} opacity={athlete.selected ? 1 : .9} />
+          <Polyline points={athlete.points} fill="none" stroke={competeTimeSeriesPathColor(athlete.placeAtCursor, athlete.selected)} strokeWidth={athlete.selected ? 4 : 2} opacity={athlete.selected ? 1 : .9} />
           <G transform={`translate(${athlete.x} ${athlete.y})`}>
             <AthleteNode
               lane={athlete}
@@ -510,7 +510,7 @@ export function CompeteTimeSeriesChart({
               key={`path-${athlete.id}`}
               points={athlete.polyline}
               fill="none"
-              stroke={competeTimeSeriesPathColor(athlete.placeAtCursor)}
+              stroke={competeTimeSeriesPathColor(athlete.placeAtCursor, athlete.selected)}
               strokeWidth={athlete.selected ? 3 : 2}
               strokeLinecap="round"
               strokeLinejoin="round"

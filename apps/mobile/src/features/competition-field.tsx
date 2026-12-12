@@ -219,6 +219,9 @@ const f=useFocusStyles();
   const hold = useRef<ReturnType<typeof createFieldOverlayHold> | null>(null);
   if (!hold.current) hold.current = createFieldOverlayHold(setOverlaysHidden);
   useEffect(() => {
+    if (backgroundMode) hold.current?.reset();
+  }, [backgroundMode]);
+  useEffect(() => {
     hold.current?.reset();
     if (!expanded || !isFocused) return;
     const subscription = AppState.addEventListener("change", status => {
@@ -622,9 +625,8 @@ const f=useFocusStyles();
           <View onTouchStartCapture={() => hold.current?.reset()} style={[f.safe, { flex: sceneDimension === "graph" && backgroundMode ? 1 : undefined, backgroundColor: sceneDimension === "graph" && backgroundMode ? c.paper : "#0b242c", position: "relative" }]}>
             {fieldContent}
             {queueOverlay}
-            {/* Top Bar HUD */}
-            <FieldOverlayView
-              hidden={overlaysHidden}
+            {/* Top Bar HUD — back stays visible while map chrome is hidden */}
+            <View
               pointerEvents="box-none"
               style={{
                 position: "absolute",
@@ -634,16 +636,23 @@ const f=useFocusStyles();
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 8,
+                zIndex: 30,
               }}
             >
-              {backgroundMode ? <MaterialBack onPress={() => onExit?.()} /> : (
+              {backgroundMode ? <MaterialBack onPress={() => onExit?.()} /> : null}
+              <FieldOverlayView
+                hidden={overlaysHidden}
+                pointerEvents="box-none"
+                style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}
+              >
+              {!backgroundMode ? (
                 <IconButton
                   glass
                   icon="back"
                   label="Close full screen field"
                   onPress={() => persistent ? onExit?.() : setExpanded(false)}
                 />
-              )}
+              ) : null}
               {backgroundMode ? (
                 <View
                   style={{
@@ -708,7 +717,8 @@ const f=useFocusStyles();
               ) : null}
               {!backgroundMode && onDetails ? <Pressable accessibilityRole="button" accessibilityLabel="Events & standings" onPress={onDetails} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: "rgba(20, 20, 19, 0.72)", ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Events & standings</Text></Pressable> : null}
               {!onOptionsChange && !(backgroundMode && sceneDimension === "4d") && viewControls}
-            </FieldOverlayView>
+              </FieldOverlayView>
+            </View>
 
             {!queued && sceneDimension !== "graph" && (sceneDimension !== "4d" || course) ? (
               backgroundMode ? (
