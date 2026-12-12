@@ -124,3 +124,25 @@ it("moves the displayed clock through quiet time after the final activity", asyn
   expect(timeline().scrubbing).toBe(false);
   expect(timeline().frame).toBeNull();
 });
+
+it("waits for the Steps map and keeps elapsed time across slow render frames", async () => {
+  const walking = { ...selection, sport: "walking", track: "open" } as const;
+  mocks.request.mockResolvedValue({
+    ...ledger, ...walking, events: [{ ...ledger.events[0]!, at: walking.periodStart, distanceM: 0, movingSec: 0, effort: 7200 }],
+  });
+  vi.stubGlobal("requestAnimationFrame", (callback: (now: number) => void) => setTimeout(() => callback(performance.now()), 160));
+  await act(async () => { renderer = create(createElement(Harness, { selected: walking })); });
+  const map = Symbol("map");
+  await act(async () => timeline().setPlaybackBlocked(map, true));
+  await act(async () => timeline().toggle());
+  expect(timeline().playing).toBe(false);
+  await act(async () => timeline().setPlaybackBlocked(map, false));
+  await act(async () => timeline().toggle());
+  await act(async () => { vi.advanceTimersByTime(960); });
+  expect(timeline().elapsedMinutes).toBeCloseTo(48);
+  await act(async () => timeline().seekTime(timeline().duration, true));
+  await act(async () => timeline().seekTime(timeline().duration));
+  expect(timeline().frame).not.toBeNull();
+  await act(async () => timeline().live());
+  expect(timeline().frame).toBeNull();
+});

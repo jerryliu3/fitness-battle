@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useBootLoading } from "../ui/boot-readiness";
 import { useThemeColors } from "../theme";
 import type { FieldMapChromeSlot } from "@fitness-battle/shared";
@@ -9,6 +9,7 @@ import { mobileEnv } from "../lib/env";
 import { AppText, textStyle } from "../ui/section";
 
 
+import { useCompetitionTimeline } from "./competition-timeline-context";
 import { DeferredCourseMap as CourseMap, nativeCourseMapAvailable } from "./deferred-course-map";
 class MapBoundary extends Component<{ children: ReactNode; onError?: () => void }, { failed: boolean; missingNative: boolean }> {
   state = { failed: false, missingNative: false };
@@ -18,7 +19,7 @@ class MapBoundary extends Component<{ children: ReactNode; onError?: () => void 
 }
 
 /** Presentation-only scene. The field/replay host owns the weekly course. */
-export function GeographicCourse({ presentationActive = true, trackBootLoading = true, cardSessionKey, initialFlat, onFlatChange, onFollowChange, followAthlete, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, scrubbing, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, distanceTarget }: {
+export function GeographicCourse({ presentationActive = true, trackBootLoading = true, cardSessionKey, initialFlat, onFlatChange, onFollowChange, followAthlete, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, scrubbing, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onReplay, onChoose2D, onOptionsChange, onMapChromeChange, distanceTarget, setPlaybackBlocked }: {
   presentationActive?: boolean;
   trackBootLoading?: boolean;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; scrubbing?: boolean; hiddenIds?: readonly string[]; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void;
@@ -26,15 +27,28 @@ export function GeographicCourse({ presentationActive = true, trackBootLoading =
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   mapFollowing?: boolean; onFollowChipPress?: () => void; followAthleteName?: string;
   distanceTarget?: CourseDistanceTarget | null;
+  setPlaybackBlocked?: (owner: symbol, blocked: boolean) => void;
   course: RaceCourse | null; error?: string; onRetry?: () => void; controlsBottom?: number; overlaysHidden?: boolean; optionsTop?: number | null; onReplay?: () => void; onChoose2D?: () => void;   onOptionsChange?: (options: ReactNode | null) => void;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
 }) {
 const appearanceColors = useThemeColors();
 
 const c=useThemeColors();
-  const [settled, setSettled] = useState(false);
+  const timeline = useCompetitionTimeline();
+  const blockPlayback = setPlaybackBlocked ?? timeline?.setPlaybackBlocked;
+  const owner = useRef(Symbol("course map"));
+  const [settledCourse, setSettledCourse] = useState<RaceCourse | null>(null);
+  const settled = Boolean(course && course === settledCourse);
+  const waitsForMap = unit === "steps" && presentationActive && !onSnapshot &&
+    nativeCourseMapAvailable && Boolean(mobileEnv.mapboxAccessToken) && !error && !settled;
+  useLayoutEffect(() => {
+    const id = owner.current;
+    if (!waitsForMap || !blockPlayback) return;
+    blockPlayback(id, true);
+    return () => blockPlayback(id, false);
+  }, [waitsForMap, blockPlayback]);
   useBootLoading(trackBootLoading && nativeCourseMapAvailable && !onSnapshot && Boolean(mobileEnv.mapboxAccessToken) && !settled && !error);
-  const prepared = () => { setSettled(true); onReady?.(); };
+  const prepared = () => { setSettledCourse(course); onReady?.(); };
 
   if (!isGeographicCourseMapUnit(unit)) return null;
   return <View style={{ flex: 1, minHeight: 0 }}>
