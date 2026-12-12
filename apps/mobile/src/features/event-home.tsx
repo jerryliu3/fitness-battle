@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useAuth } from "../lib/auth";
 import { mobileEnv } from "../lib/env";
-import { useBootLoading } from "../ui/boot-readiness";
 import { nativeCourseMapAvailable } from "./deferred-course-map";
 import { useCoursePreviewReady } from "./course-preview-ready";
 import { useCompetitionCourse } from "./use-competition-course";
@@ -50,7 +49,7 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
     {state.ratings.filter(r => r.optedIn).map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} active={active} cardWidth={cardWidth} onEnter={() => { if (!touch.current?.moved) onEnter(accountKey, rating.sport); }} />)}
     {state.healthRatings.some(r => r.optedIn) ? <Pressable accessibilityRole="button" accessibilityLabel="Open Recovery" onPress={() => { if (!touch.current?.moved) onRecovery(); }} style={{ width: cardWidth, padding: 20, gap: 12, backgroundColor: c.accentSecondarySoft, borderRadius: 20, borderWidth: 1, borderColor: c.line, overflow: "hidden" }}><EventArt event="sleep" feature /><CompeteIcon name="sleep" /><AppText role="heading">Recovery</AppText><AppText role="body" secondary>Sleep competition</AppText><View style={{ flex: 1, minHeight: 120 }} /><AppText role="label">View event →</AppText></Pressable> : null}
     </EventCarousel>
-    {count > 1 && <View accessibilityLabel={`Event ${Math.min(page + 1, count)} of ${count}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6 }}>{Array.from({ length: count }, (_, index) => <View key={index} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: index === Math.min(page, count - 1) ? c.podiumGold : c.line }} />)}</View>}
+    {count > 1 && <View accessibilityLabel={`Event ${Math.min(page + 1, count)} of ${count}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6 }}>{Array.from({ length: count }, (_, index) => <View key={index} style={{ width: 14, height: 5, borderRadius: 2.5, backgroundColor: index === Math.min(page, count - 1) ? c.podiumGold : c.line }} />)}</View>}
     {!count ? <AppText role="body" secondary>Explore an event below to join your first field.</AppText> : null}
   </View>;
 }
@@ -87,10 +86,9 @@ function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { sta
       onPress={onEnter}
       style={({ pressed }) => ({
         width: cardWidth,
-        borderRadius: 20,
+        borderRadius: 18,
         backgroundColor: c.card,
-        borderWidth: 1,
-        borderColor: c.line,
+        borderWidth: 0,
         overflow: "hidden",
         opacity: pressed ? 0.92 : 1,
       })}
@@ -129,7 +127,7 @@ function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { sta
         </Svg>
         <CompeteSportBadge name={sport} size={22} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <AppText role="label" style={{ color: c.white }} numberOfLines={1}>
+          <AppText role="row" style={{ color: c.white }} numberOfLines={1}>
             {sportName}
           </AppText>
           {updateText ? (
@@ -215,8 +213,8 @@ export function CoursePreview({ state, sport, queued, immersiveCover = false }: 
       <View
         style={{
           width: "100%",
-          aspectRatio: 1,
-          borderRadius: immersiveCover ? 0 : 12,
+          aspectRatio: 1.07,
+          borderRadius: immersiveCover ? 0 : 18,
           overflow: "hidden",
           backgroundColor: c.paper,
           borderWidth: immersiveCover ? 0 : 1,
@@ -253,9 +251,11 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, imme
   const capturing = !uri && canMapCapture && Boolean(course);
   const ready = Boolean(uri) || !canMapCapture || timedOut;
   useCoursePreviewReady(ready);
+  const reportSettled = useRef(onSettled);
+  reportSettled.current = onSettled;
   useEffect(() => {
-    onSettled?.(ready);
-  }, [onSettled, ready]);
+    reportSettled.current?.(ready);
+  }, [ready]);
   useEffect(() => {
     if (uri || !canMapCapture) {
       setTimedOut(false);
@@ -271,8 +271,8 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, imme
     setShown({ key: cacheKey, uri: value });
   };
   // The live map only renders hidden beneath the frozen image while a new snapshot is captured.
-  return <View pointerEvents="none" style={{ width: "100%", aspectRatio: 1, borderRadius: immersiveCover ? 0 : 12, overflow: "hidden", backgroundColor: c.paper }}>
-    {capturing && course ? <GeographicCourse key={cacheKey} course={course} lanes={lanes} unit={unit} selectedId={lanes.find(lane => lane.you)?.id ?? ""} focusRequest={0} onSelect={() => {}} onSnapshot={capture} optionsTop={0} /> : null}
+  return <View pointerEvents="none" style={{ width: "100%", aspectRatio: 1.07, borderRadius: immersiveCover ? 0 : 18, overflow: "hidden", backgroundColor: c.paper }}>
+    {capturing && course ? <GeographicCourse key={cacheKey} course={course} lanes={lanes} unit={unit} selectedId="" focusRequest={0} onSelect={() => {}} onSnapshot={capture} optionsTop={0} /> : null}
     <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", backgroundColor: c.paper }}>
       {uri ? <Image source={{ uri }} resizeMode="cover" accessibilityLabel="3D snapshot of your current race position" style={{ width: "100%", height: "100%" }} /> : capturing ? null : <AppText role="caption" secondary>{unit === "hrs" || unit === "steps" ? "Chart preview" : canMapCapture ? "Loading course…" : "Preview unavailable"}</AppText>}
     </View>
@@ -333,15 +333,6 @@ export function CoursePreviewPrefetch() {
   const onStatus = useRef((sport: SportId, ready: boolean) => {
     setPending(prev => (Boolean(prev[sport]) === !ready ? prev : { ...prev, [sport]: !ready }));
   }).current;
-
-  const waiting = Boolean(
-    state &&
-      nativeCourseMapAvailable &&
-      mobileEnv.mapboxAccessToken &&
-      !offlineMode &&
-      sports.some(sport => pending[sport]),
-  );
-  useBootLoading(waiting);
 
   if (!state || !nativeCourseMapAvailable || !mobileEnv.mapboxAccessToken || offlineMode || !sports.length) return null;
   const previewSize = Math.max(240, Math.min(360, width - 40));
