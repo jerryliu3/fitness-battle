@@ -1,14 +1,10 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { Component, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useBootLoading } from "../ui/boot-readiness";
 import { useThemeColors } from "../theme";
-import type { FieldMapChromeSlot } from "@fitness-battle/shared";
-import { Component, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { isGeographicCourseMapUnit, type CourseReplayFrame, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane } from "@fitness-battle/shared";
+import { isGeographicCourseMapUnit, type CourseReplayFrame, type CourseDistanceTarget, type FieldMapChromeSlot, type RaceCourse, type ArenaSceneLane } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { AppText, textStyle } from "../ui/section";
-
-
 import { useCompetitionTimeline } from "./competition-timeline-context";
 import { DeferredCourseMap as CourseMap, nativeCourseMapAvailable } from "./deferred-course-map";
 class MapBoundary extends Component<{ children: ReactNode; onError?: () => void }, { failed: boolean; missingNative: boolean }> {
@@ -31,9 +27,7 @@ export function GeographicCourse({ presentationActive = true, trackBootLoading =
   course: RaceCourse | null; error?: string; onRetry?: () => void; controlsBottom?: number; overlaysHidden?: boolean; optionsTop?: number | null; onReplay?: () => void; onChoose2D?: () => void;   onOptionsChange?: (options: ReactNode | null) => void;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
 }) {
-const appearanceColors = useThemeColors();
-
-const c=useThemeColors();
+  const c = useThemeColors();
   const timeline = useCompetitionTimeline();
   const blockPlayback = setPlaybackBlocked ?? timeline?.setPlaybackBlocked;
   const owner = useRef(Symbol("course map"));
@@ -61,7 +55,7 @@ const c=useThemeColors();
     ) : !course ?
       <View style={{ flex: 1, minHeight: 0, justifyContent: "center", alignItems: "center", padding: 16, gap: 12, backgroundColor: "#0b242c" }}>
         {!error && <ActivityIndicator size="large" color={c.tennis} />}
-        <Text style={[textStyle("body"), { color: appearanceColors.white }]}>
+        <Text style={[textStyle("body"), { color: c.white }]}>
           {error || "Loading this competition’s course…"}
         </Text>
         {error && onRetry && <Pressable accessibilityRole="button" onPress={onRetry} hitSlop={8}><Text style={[textStyle("label"), { color: c.tennis }]}>Retry course</Text></Pressable>}

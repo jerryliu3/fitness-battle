@@ -48,7 +48,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    return from != nil && time < started + duration
 +  }
 +
-+  mutating func advance(at time: CFTimeInterval, duration: CFTimeInterval, buffered useBuffer: Bool = false, initial: CLLocationCoordinate2D? = nil) -> CLLocationCoordinate2D? {
++  mutating func advance(at time: CFTimeInterval, duration: CFTimeInterval, buffered useBuffer: Bool, initial: CLLocationCoordinate2D? = nil) -> CLLocationCoordinate2D? {
 +    if useBuffer != buffered {
 +      let previous = position(at: time) ?? initial
 +      pending = pending ?? target
@@ -198,7 +198,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +  }
 +}
 +
-+func replayCoordinate(_ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D, fraction: Double) -> CLLocationCoordinate2D {
++private func replayCoordinate(_ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D, fraction: Double) -> CLLocationCoordinate2D {
 +  if fraction == 1 { return to }
 +  let delta = (to.longitude - from.longitude + 540).truncatingRemainder(dividingBy: 360) - 180
 +  let longitude = (from.longitude + delta * fraction + 540).truncatingRemainder(dividingBy: 360) - 180
@@ -284,18 +284,20 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1004,73 @@
+@@ -754,13 +1004,75 @@
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
-+      let replayChanged = options.syncReplayMarkers != gestureSettings.syncReplayMarkers || options.syncReplayFollow != gestureSettings.syncReplayFollow
++      let markersChanged = options.syncReplayMarkers != gestureSettings.syncReplayMarkers
++      let stoppedFollowing = gestureSettings.syncReplayFollow && !options.syncReplayFollow
        gestureSettings = options
-+      if replayChanged {
-+        if !options.syncReplayFollow {
-+          replayPanConfirmation?.cancel()
-+          isReplayPan = false
-+          stopReplayCenter()
-+        }
++      if stoppedFollowing {
++        replayPanConfirmation?.cancel()
++        replayPanConfirmation = nil
++        isReplayPan = false
++        stopReplayCenter()
++      }
++      if markersChanged {
 +        for marker in replayMarkers.allObjects { marker.addOrUpdate() }
 +        if !options.syncReplayMarkers, let anchor = replayGestureAnchor {
 +          mapView?.viewAnnotations.remove(anchor)
@@ -358,7 +360,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1327,7 @@
+@@ -1017,7 +1329,7 @@
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -367,7 +369,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1662,6 +1972,22 @@
+@@ -1662,6 +1974,22 @@
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didBegin gestureType: GestureType) {

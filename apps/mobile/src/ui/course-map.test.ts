@@ -645,7 +645,6 @@ it("keeps the selected Steps portrait at the same geographic coordinate as the r
   expect(nativeMarkers().map(marker => marker.props.isSelected)).toEqual(rosterOrder);
   expect(map.props.gestureSettings).toMatchObject({ pinchPanEnabled: true, centerGestures: false, scrubbingReplay: true });
   expect(map.props).toMatchObject({ scrollEnabled: true, zoomEnabled: true, rotateEnabled: true, pitchEnabled: true });
-  expect(map.props.zoomEnabled).toBe(true);
   await act(async () => renderer.update(draw(500, false, false)));
   calls.setCamera.mockClear();
   await act(async () => renderer.update(draw(500, true, false)));

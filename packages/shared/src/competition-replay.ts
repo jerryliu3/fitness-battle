@@ -149,18 +149,23 @@ export interface CompetitionReplayIndex {
   replay: CompetitionReplay;
   unit: ArenaDistanceUnit;
   series: Map<string, AthleteSeries>;
+  walkingEventEnds: readonly number[];
 }
 /** O(events + athletes) memory; no full leaderboard snapshot for every event. */
 export function indexCompetitionReplay(input: CompetitionReplay, units: UnitSystem): CompetitionReplayIndex {
   const allowed = new Set(input.athletes.map(a => a.id));
   const seen = new Set<string>();
+  const periodStart = Date.parse(input.periodStart), periodEnd = Date.parse(input.periodEnd), through = Date.parse(input.through);
   const events = input.events.filter(e => {
     const key = `${e.athleteId}:${e.id}`;
-    if (!allowed.has(e.athleteId) || seen.has(key) || !Number.isFinite(Date.parse(e.at)) || Date.parse(e.at) < Date.parse(input.periodStart) || Date.parse(e.at) >= Date.parse(input.periodEnd) || Date.parse(e.at) > Date.parse(input.through) || ![e.distanceM, e.movingSec, e.effort].every(v => Number.isFinite(v) && v >= 0)) return false;
+    const at = Date.parse(e.at);
+    if (!allowed.has(e.athleteId) || seen.has(key) || !Number.isFinite(at) || at < periodStart || at >= periodEnd || at > through ||
+        ![e.distanceM, e.movingSec, e.effort].every(v => Number.isFinite(v) && v >= 0)) return false;
     seen.add(key);
     return e.distanceM > 0 || e.movingSec > 0 || e.effort > 0;
   }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.athleteId.localeCompare(b.athleteId) || a.id.localeCompare(b.id));
   const series = new Map<string, AthleteSeries>(input.athletes.map(a => [a.id, { steps: [0], values: [0], efforts: [0], dailyWindows: [] }]));
+  const walkingEventEnds: number[] = [];
   events.forEach((event, i) => {
     const s = series.get(event.athleteId)!;
     const delta = competeVolumeFromTotals(input.sport, event, units);
@@ -168,16 +173,16 @@ export function indexCompetitionReplay(input: CompetitionReplay, units: UnitSyst
     s.values.push(s.values[s.values.length - 1]! + delta);
     s.efforts.push(s.efforts[s.efforts.length - 1]! + event.effort);
     if (input.sport === "walking") {
-      s.dailyWindows.push({
-        start: Date.parse(event.at),
-        end: Math.min(endOfZonedDay(new Date(event.at)).getTime(), Date.parse(input.through)),
-        steps: delta,
-      });
+      const start = Date.parse(event.at);
+      const end = Math.min(endOfZonedDay(new Date(start)).getTime(), through);
+      s.dailyWindows.push({ start, end, steps: delta });
+      walkingEventEnds.push(end);
     }
   });
   return {
     replay: { ...input, events },
     series,
+    walkingEventEnds,
     unit: competeArenaUnit(input.sport, units),
   };
 }

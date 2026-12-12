@@ -10,7 +10,6 @@ export function useCourseReplayMotion(course: RaceCourse, targets: ArenaSceneLan
   const [displayed, setDisplayed] = useState(targets);
   const current = useRef({ course, lanes: targets, enabled });
   const target = useRef(targets);
-  const running = useRef(false);
   const start = useRef<(() => void) | undefined>(undefined);
 
   useLayoutEffect(() => { target.current = targets; }, [targets]);
@@ -20,7 +19,7 @@ export function useCourseReplayMotion(course: RaceCourse, targets: ArenaSceneLan
     setDisplayed(target.current);
     if (!enabled) return;
 
-    let raf = 0;
+    let raf: number | undefined;
     let previousTime: number | undefined;
     const tick = (now: number) => {
       const delta = Math.min(48, Math.max(1, now - (previousTime ?? now - 16)));
@@ -40,18 +39,15 @@ export function useCourseReplayMotion(course: RaceCourse, targets: ArenaSceneLan
       setDisplayed(lanes);
       if (moving) raf = requestAnimationFrame(tick);
       else {
-        running.current = false;
+        raf = undefined;
         previousTime = undefined;
       }
     };
     start.current = () => {
-      if (running.current) return;
-      running.current = true;
-      raf = requestAnimationFrame(tick);
+      raf ??= requestAnimationFrame(tick);
     };
     return () => {
-      cancelAnimationFrame(raf);
-      running.current = false;
+      if (raf !== undefined) cancelAnimationFrame(raf);
       start.current = undefined;
     };
   }, [course, enabled]);

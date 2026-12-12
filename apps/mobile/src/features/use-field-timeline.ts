@@ -14,7 +14,7 @@ import { useReducedMotion } from "../ui/use-reduced-motion";
 
 // Step progress is converted directly to course metres. Keep a day’s worth
 // of movement on screen long enough to track at normal mobile map zoom.
-export const STEPS_REPLAY_MINUTES_PER_REAL_SECOND_1X = 50;
+const STEPS_REPLAY_MINUTES_PER_REAL_SECOND_1X = 50;
 
 /** null cursor means live totals; historical frames never write competition state. */
 export function useFieldTimeline(state: CompeteState | undefined, selection: CompetitionReplaySelection, active: boolean, replay = false) {
@@ -139,12 +139,10 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     cursor: framePosition, count, playing, live, toggle, error, speed,
     elapsedMinutes, duration, seekTime, timeMs, scrubbing,
     speeds: COMPETITION_REPLAY_SPEEDS,
-    setSpeed: (value: number) => setSpeed(value),
+    setSpeed,
     ready: Boolean(index) && !error, retry: () => setAttempt(value => value + 1),
     startLabel: index && state ? competitionReplayDateForState(state, index, 0, false) : "",
-    latestLabel: index && state ? competitionReplayDateForState(state, index, count, true) : "",
     label: index && state ? formatAppDateTime(new Date(timeMs), { timeZone: accountTimeZone(state) }) : "Loading timeline…",
-    preview: index?.replay.scope === "local", simulated: index?.replay.athletes.some(athlete => athlete.synthetic),
   };
 }
 export type FieldTimelineState = ReturnType<typeof useFieldTimeline>;

@@ -6,7 +6,7 @@ import { useAuth } from "../lib/auth";
 import Svg, { G } from "react-native-svg";
 import { AthleteNode, athleteNodeDiameter } from "./athlete-node";
 import { AthletePennant } from "./athlete-pennant";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, CircleLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
@@ -148,10 +148,10 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const releasePan = useRef(() => {});
   const panConfirmation = useRef<ReturnType<typeof setTimeout> | null>(null);
   const multipleTouches = useRef(false);
-  const cancelPanConfirmation = () => {
+  const cancelPanConfirmation = useCallback(() => {
     if (panConfirmation.current !== null) clearTimeout(panConfirmation.current);
     panConfirmation.current = null;
-  };
+  }, []);
   const confirmPan = useRef(() => {});
   confirmPan.current = () => {
     if (syncReplayFollow || multipleTouches.current || releasedByPan.current || panConfirmation.current !== null) return;
@@ -161,8 +161,16 @@ const { colors: appearanceColors, mode } = useAppTheme();
       if (!multipleTouches.current) releasePan.current();
     }, 80);
   };
-  useEffect(() => () => cancelPanConfirmation(), []);
   const mapUserGestureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    cancelPanConfirmation();
+    if (mapUserGestureTimer.current !== null) clearTimeout(mapUserGestureTimer.current);
+  }, [cancelPanConfirmation]);
+  const recordMapTouches = useCallback((count: number) => {
+    if (count <= 1) return;
+    multipleTouches.current = true;
+    cancelPanConfirmation();
+  }, [cancelPanConfirmation]);
   const beginMapUserGesture = (event?: { nativeEvent?: { touches?: readonly { pageX: number; pageY: number }[] } }) => {
     if (mapUserGestureTimer.current) clearTimeout(mapUserGestureTimer.current);
     const count = event?.nativeEvent?.touches?.length ?? 1;
@@ -174,7 +182,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
       multipleTouches.current = false;
     }
     mapGestureTouches.current = mapTouching.current ? Math.max(mapGestureTouches.current, count) : count;
-    if (mapGestureTouches.current > 1) { multipleTouches.current = true; cancelPanConfirmation(); }
+    recordMapTouches(mapGestureTouches.current);
     mapTouching.current = true;
     mapUserGesture.current = true;
   };
@@ -182,7 +190,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
     const touches = event?.nativeEvent?.touches;
     if (!touches?.length) return;
     mapGestureTouches.current = Math.max(mapGestureTouches.current, touches.length);
-    if (mapGestureTouches.current > 1) { multipleTouches.current = true; cancelPanConfirmation(); }
+    recordMapTouches(mapGestureTouches.current);
     const start = panStart.current;
     const touch = touches[0]!;
     if (mapGestureTouches.current === 1 && start && Math.hypot(touch.pageX - start.pageX, touch.pageY - start.pageY) >= 10) {
@@ -237,19 +245,14 @@ const { colors: appearanceColors, mode } = useAppTheme();
     mapTouching.current = false;
     mapGestureTouches.current = 0;
     oneFingerDrag.current = false;
-  }, [followAthlete]);
+  }, [followAthlete, cancelPanConfirmation]);
   const mapPanGesture = useMemo(() => Gesture.Simultaneous(
     Gesture.Native().enabled(positionLock),
     Gesture.Pan().minDistance(10).maxPointers(1).cancelsTouchesInView(false).runOnJS(true)
       .enabled(Platform.OS === "ios" && positionLock && followAthlete)
-      .onTouchesDown(event => {
-        if (event.numberOfTouches > 1) {
-          multipleTouches.current = true;
-          cancelPanConfirmation();
-        }
-      })
+      .onTouchesDown(event => recordMapTouches(event.numberOfTouches))
       .onStart(() => confirmPan.current()),
-  ), [positionLock, followAthlete]);
+  ), [positionLock, followAthlete, recordMapTouches]);
   const replayActive = Boolean(replay);
   useEffect(() => {
     if (replayActive) controller.stopMotion();
@@ -295,18 +298,18 @@ const { colors: appearanceColors, mode } = useAppTheme();
   };
   const updateReplayFollow = useRef<(() => void) | null>(null);
   const wasNativeScrubbing = useRef(false);
-  const scrubCenter = replayFocus.current.athlete?.coordinate;
-  const scrubLongitude = scrubCenter?.[0];
-  const scrubLatitude = scrubCenter?.[1];
+  const [followLongitude, followLatitude] = replayFocus.current.athlete?.coordinate ?? [];
+  const setFollowCenter = useCallback((center: CourseCameraPose["center"], nativeFollow: boolean) => {
+    ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING,
+      animationMode: nativeFollow ? "linearTo" : "none", animationDuration: nativeFollow ? 64 : 0 });
+    if (!nativeFollow) pose.current = { ...pose.current, center };
+  }, []);
   useLayoutEffect(() => { if (scrubbing) controller.stopMotion(); }, [scrubbing, controller]);
   useLayoutEffect(() => {
     if (!scrubbing || !active || !ready || !positionLock || !mapFollowing ||
-        scrubLongitude === undefined || scrubLatitude === undefined) return;
-    const center: CourseCameraPose["center"] = [scrubLongitude, scrubLatitude];
-    ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING,
-      animationMode: syncReplayFollow ? "linearTo" : "none", animationDuration: syncReplayFollow ? 64 : 0 });
-    if (!syncReplayFollow) pose.current = { ...pose.current, center };
-  }, [scrubbing, active, ready, positionLock, mapFollowing, scrubLongitude, scrubLatitude, syncReplayFollow]);
+        followLongitude === undefined || followLatitude === undefined) return;
+    setFollowCenter([followLongitude, followLatitude], syncReplayFollow);
+  }, [scrubbing, active, ready, positionLock, mapFollowing, followLongitude, followLatitude, syncReplayFollow, setFollowCenter]);
   useLayoutEffect(() => {
     const resumedFromScrub = wasNativeScrubbing.current && !scrubbing;
     wasNativeScrubbing.current = syncReplayFollow && scrubbing;
@@ -370,10 +373,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
           }
           if (center[0] !== commandedCenter?.[0] || center[1] !== commandedCenter?.[1]) {
             commandedCenter = center;
-            const nativeFollow = syncReplayFollow && !glide;
-            ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING,
-              animationMode: nativeFollow ? "linearTo" : "none", animationDuration: nativeFollow ? 64 : 0 });
-            if (!nativeFollow) pose.current = { ...pose.current, center };
+            setFollowCenter(center, syncReplayFollow && !glide);
           }
         } else {
           selection = next;
@@ -405,12 +405,12 @@ const { colors: appearanceColors, mode } = useAppTheme();
       updateReplayFollow.current = null;
       cancelAnimationFrame(raf);
     };
-  }, [active, ready, course, replayActive, reduced, positionLock, mapFollowing, scrubbing, syncReplayFollow]);
+  }, [active, ready, course, replayActive, reduced, positionLock, mapFollowing, scrubbing, syncReplayFollow, setFollowCenter]);
   // Commit the followed center alongside the marker coordinates. Only a
   // selection glide (or the cinematic camera) needs a separate animation loop.
   useLayoutEffect(() => {
     updateReplayFollow.current?.();
-  }, [scrubLongitude, scrubLatitude, selectedId, focusRequest, active, ready, course, replayActive, reduced, mapFollowing, scrubbing, syncReplayFollow]);
+  }, [followLongitude, followLatitude, selectedId, focusRequest, active, ready, course, replayActive, reduced, mapFollowing, scrubbing, syncReplayFollow]);
 
   useEffect(() => {
     if (!active || !ready || !distanceTarget) return;
@@ -613,7 +613,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
       {!sharedLane && !queuedStart && syncReplayMarkers ? [...visibleMarkers.features].sort((a, b) => a.properties.id.localeCompare(b.properties.id)).map(feature => {
         const { id, selected, color } = feature.properties;
         const diameter = 2 * (selected ? RACE_SELECTED_RADIUS_PIXELS : RACE_ATHLETE_RADIUS_PIXELS);
-        return <MarkerView key={id + "-dot"} coordinate={feature.geometry.coordinates} isSelected={syncReplayMarkers && id === scene.selected?.id} priority={replayMarkerPriority.get(id)} allowOverlap allowOverlapWithPuck allowZElevate={false}>
+        return <MarkerView key={id + "-dot"} coordinate={feature.geometry.coordinates} isSelected={id === scene.selected?.id} priority={replayMarkerPriority.get(id)} allowOverlap allowOverlapWithPuck allowZElevate={false}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${feature.properties.name}`} hitSlop={12}
             onPress={() => selectMarker(id)} style={{ width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: color, borderWidth: 1, borderColor: "#fff" }} />
         </MarkerView>;

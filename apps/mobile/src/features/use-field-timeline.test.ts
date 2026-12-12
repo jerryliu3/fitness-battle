@@ -84,11 +84,11 @@ it("clears historical positions when the account or wave changes", async () => {
 });
 it("uses Debug's local history and keeps authenticated failures explicit after Debug is reset", async () => {
   mocks.debug = true; await mount();
-  expect(mocks.request).not.toHaveBeenCalled(); expect(timeline().preview).toBe(true);
+  expect(mocks.request).not.toHaveBeenCalled(); expect(timeline().index?.replay.scope).toBe("local");
   mocks.debug = false; mocks.request.mockRejectedValue(new Error("offline"));
   await act(async () => renderer.update(createElement(Harness)));
   expect(timeline().ready).toBe(false); expect(timeline().error).toContain("unavailable");
-  expect(timeline().frame).toBeNull(); expect(timeline().preview).toBe(false);
+  expect(timeline().frame).toBeNull(); expect(timeline().index).toBeNull();
   mocks.request.mockResolvedValue(ledger);
   await act(async () => timeline().retry());
   expect(timeline().ready).toBe(true); expect(timeline().count).toBe(2);

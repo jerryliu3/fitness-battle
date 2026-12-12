@@ -5,7 +5,7 @@ import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { RankAvatar } from "../ui/rank-symbol";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { View } from "react-native";
-import { APP_TIMEZONE, dayKey, endOfZonedDay, competeNow, competitionActivityLog, competitionMomentFeedEntries, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
+import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
 import { AppText } from "../ui/section";
 import { useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
@@ -18,20 +18,9 @@ export function RaceUpdates({ state, sport, active, moment, revealCount }: { sta
   const fallback = useEventActivity(state, sport, active && !timeline);
   const hasTimeline = Boolean(timeline);
   const steps = sport === "walking";
-  const dailyCutoffs = useMemo(() => {
-    if (!steps || !timeline?.index) return [];
-    const { events, through } = timeline.index.replay;
-    const latest = Date.parse(through);
-    const dayEnds = new Map<string, number>();
-    return events.map(({ at }) => {
-      const day = dayKey(new Date(at));
-      const end = dayEnds.get(day) ?? Math.min(endOfZonedDay(new Date(at)).getTime(), latest);
-      dayEnds.set(day, end);
-      return end;
-    });
-  }, [steps, timeline?.index]);
-  const nextDaily = dailyCutoffs.findIndex(end => end > (timeline?.timeMs ?? 0));
-  const completed = dailyCutoffs.length ? (nextDaily < 0 ? dailyCutoffs.length : nextDaily) : Math.floor(timeline?.cursor ?? 0);
+  const dailyCutoffs = steps ? timeline?.index?.walkingEventEnds : undefined;
+  const nextDaily = dailyCutoffs?.findIndex(end => end > (timeline?.timeMs ?? 0)) ?? -1;
+  const completed = dailyCutoffs?.length ? (nextDaily < 0 ? dailyCutoffs.length : nextDaily) : Math.floor(timeline?.cursor ?? 0);
   const hiddenIds = useMemo(() => blocks.map((block) => block.id), [blocks]);
   const rows = useMemo(() => {
     if (timeline?.index) return competitionActivityLog(timeline.index, hiddenIds, completed);

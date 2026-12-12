@@ -40,10 +40,7 @@ it("keeps the left start-of-week timestamp fixed while updating the right timest
     ready: true,
     retry: vi.fn(),
     startLabel: "Dec 7, 12:00 AM",
-    latestLabel: "Dec 10, 5:00 PM",
     label: "Dec 10, 5:00 PM",
-    preview: false,
-    simulated: false,
   };
 
   await act(async () => {
