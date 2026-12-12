@@ -369,21 +369,32 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1662,6 +1974,22 @@
+@@ -1661,7 +1973,33 @@
+     }
    }
  
++  private func confirmReplayPan() {
++    guard let confirmation = replayPanConfirmation, !confirmation.isCancelled else { return }
++    confirmation.cancel()
++    replayPanConfirmation = nil
++    guard gestureSettings.syncReplayFollow, replayTouchSequence.maximumTouches <= 1,
++          let mapView, mapView.gestures.pinchGestureRecognizer.numberOfTouches < 2 else { return }
++    isReplayPan = true
++    stopReplayCenter()
++    for case let observer as RNMBXCameraGestureObserver in _gestureDelegates.allObjects {
++      observer.emitCameraChanged(mapView, isReplayPan: true)
++    }
++  }
++
    public func gestureManager(_ gestureManager: GestureManager, didBegin gestureType: GestureType) {
 +    if gestureSettings.syncReplayFollow {
 +      replayPanConfirmation?.cancel()
 +      let pan = gestureManager.panGestureRecognizer
 +      if gestureType == .pan && replayTouchSequence.maximumTouches <= 1 && pan.numberOfTouches == 1 && gestureManager.pinchGestureRecognizer.numberOfTouches < 2 {
 +        // Wait briefly for the second finger of a staggered pinch.
-+        let confirmation = DispatchWorkItem { [weak self, weak pan, weak gestureManager] in
-+          guard let self, let pan, self.gestureSettings.syncReplayFollow, self.replayTouchSequence.maximumTouches <= 1,
-+                (gestureManager?.pinchGestureRecognizer.numberOfTouches ?? 0) < 2,
-+                pan.numberOfTouches == 1, pan.state == .began || pan.state == .changed else { return }
-+          self.isReplayPan = true
-+          self.stopReplayCenter()
++        let confirmation = DispatchWorkItem { [weak self, weak pan] in
++          guard let pan, pan.state == .began || pan.state == .changed else { return }
++          self?.confirmReplayPan()
 +        }
 +        replayPanConfirmation = confirmation
 +        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: confirmation)
@@ -391,6 +402,17 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    }
      #if DEBUG
      print("[RNMBXMapView] gesture didBegin type=\(gestureType) delegates=\(_gestureDelegates.allObjects.count)")
+     #endif
+@@ -1672,6 +2010,10 @@
+   }
+ 
+   public func gestureManager(_ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool) {
++    // A real drag may end before the staggered-pinch window expires.
++    if gestureType == .pan && gestureManager.panGestureRecognizer.state == .ended {
++      confirmReplayPan()
++    }
+     #if DEBUG
+     print("[RNMBXMapView] gesture didEnd type=\(gestureType) willAnimate=\(willAnimate) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
 diff --git a/ios/RNMBX/RNMBXCamera.swift b/ios/RNMBX/RNMBXCamera.swift
 --- a/ios/RNMBX/RNMBXCamera.swift
@@ -596,7 +618,7 @@ diff --git a/ios/RNMBX/RNMBXCameraGestureObserver.swift b/ios/RNMBX/RNMBXCameraG
    }
  
 -  private func emitCameraChanged(_ mapView: MapView) {
-+  private func emitCameraChanged(_ mapView: MapView, isReplayPan: Bool) {
++  func emitCameraChanged(_ mapView: MapView, isReplayPan: Bool) {
      let cameraState = mapView.cameraState
      let bounds = mapView.mapboxMap.coordinateBounds(for: CameraOptions(cameraState: cameraState))
      onCameraChanged?([

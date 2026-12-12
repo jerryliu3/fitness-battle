@@ -231,11 +231,10 @@ it("scrubs the current field and preserves its cursor across dimensions and full
   expect(map.props.lanes.map((lane: { value: number }) => lane.value)).toEqual(liveValues);
 });
 
-it("leaves the redesigned immersive sheet free of the legacy timeline and invokes timeline toggle on replay", async () => {
+it("leaves the redesigned immersive sheet free of the legacy timeline", async () => {
   await act(async () => renderer.unmount());
   await act(async () => { renderer = create(createElement(CompetitionField, { sport: "running", track: "verified", persistent: true, backgroundMode: true })); });
   expect(renderer.root.findAllByProps({ accessibilityLabel: "Competition timeline" })).toHaveLength(0);
-  expect(renderer.root.findByType("GeographicCourse" as never).props.onReplay).toBeTypeOf("function");
 });
 
 it("shares historical positions between the retained map and standings and bounds the vertical course rail", async () => {

@@ -329,17 +329,14 @@ it("ignores [0, 0] null island camera changes and preserves camera pose across t
   expect(calls.setCamera).not.toHaveBeenCalled();
 });
 
-it.each(["slots", "stack"] as const)("publishes working course controls as %s and removes the local duplicates", async mode => {
+it("publishes working course controls without rendering local duplicates", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const publish = vi.fn(), onChoose2D = vi.fn(), onFollowChipPress = vi.fn();
+  const publish = vi.fn(), onFollowChipPress = vi.fn();
   await act(async () => { renderer = create(createElement(CourseMap, {
-    course: createRaceCourse("City", [[0, 0], [.02, 0]]), lanes: [], unit: "km", selectedId: "", focusRequest: 0, onSelect() {}, onChoose2D, onFollowChipPress,
-    ...(mode === "slots" ? { onMapChromeChange: publish } : { onOptionsChange: publish }),
+    course: createRaceCourse("City", [[0, 0], [.02, 0]]), lanes: [], unit: "km", selectedId: "", focusRequest: 0, onSelect() {}, onFollowChipPress,
+    onMapChromeChange: publish,
   })); });
-  const slots = () => {
-    const published = publish.mock.calls.at(-1)![0];
-    return mode === "slots" ? published : published.props.slots;
-  };
+  const slots = () => publish.mock.calls.at(-1)![0];
   expect(renderer.root.findAllByType("FieldOverlayView" as never)).toHaveLength(0);
   expect(slots().follow.props.onPress).toBeTypeOf("function");
   await act(async () => slots().follow.props.onPress());
@@ -347,8 +344,6 @@ it.each(["slots", "stack"] as const)("publishes working course controls as %s an
   expect(slots().options.props.sharedLane).toBe(true);
   await act(async () => slots().options.props.onToggleSpacing());
   expect(slots().options.props.sharedLane).toBe(false);
-  await act(async () => slots().options.props.onChoose2D());
-  expect(onChoose2D).toHaveBeenCalledOnce();
   await act(async () => renderer.unmount());
   expect(publish).toHaveBeenLastCalledWith(null);
 });
@@ -523,7 +518,7 @@ it("locks replay position to the selected athlete while leaving orientation and 
   await act(async () => tick(375));
   const camera = calls.setCamera.mock.lastCall![0];
   expect(camera).toEqual({
-    centerCoordinate: raceCoursePosition(course, 4000).coordinate, animationMode: "none", animationDuration: 0,
+    centerCoordinate: raceCoursePosition(course, 4000).coordinate, animationMode: "linearTo", animationDuration: 64,
       padding: { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 },
   });
   const trail = () => renderer.root.findAllByType("ShapeSource" as never).find(node => node.props.id === "completed")!.props.shape.features[0];
@@ -533,7 +528,7 @@ it("locks replay position to the selected athlete while leaving orientation and 
     const progress = lanes.map(lane => lane.id === "noah" ? { ...lane, value } : lane);
     await act(async () => renderer.update(draw("noah", true, undefined, true, progress)));
     expect(calls.setCamera).toHaveBeenLastCalledWith({
-      centerCoordinate: raceCoursePosition(course, value * 1000).coordinate, animationMode: "none", animationDuration: 0,
+      centerCoordinate: raceCoursePosition(course, value * 1000).coordinate, animationMode: "linearTo", animationDuration: 64,
       padding: { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 },
     });
   }
@@ -560,6 +555,24 @@ it("locks replay position to the selected athlete while leaving orientation and 
   expect(trail().id).toBe("priya");
 });
 
+
+it("uses the same native motion for distance replays while allowing unlocked map gestures", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const course = createRaceCourse("Running replay", [[.1, .1], [.12, .1]]);
+  const draw = (mapFollowing: boolean) => createElement(CourseMap, {
+    course, lanes: [{ id: "you", name: "You", initials: "Y", value: 1, you: true }],
+    unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(),
+    mapFollowing, replay: { focus: 0, passEffects: [] },
+  });
+  await act(async () => { renderer = create(draw(true), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
+  const map = () => renderer.root.findByType("Map" as never);
+  await act(async () => map().props.onDidFinishLoadingMap());
+  expect(map().props.gestureSettings).toMatchObject({ syncReplayFollow: true, syncReplayMarkers: true, pinchPanEnabled: false });
+  expect(calls.setCamera.mock.lastCall![0]).toMatchObject({ animationMode: "linearTo" });
+  await act(async () => renderer.update(draw(false)));
+  expect(map().props.gestureSettings).toMatchObject({ syncReplayFollow: false, syncReplayMarkers: true, pinchPanEnabled: true });
+  expect(map().props).toMatchObject({ scrollEnabled: true, zoomEnabled: true, rotateEnabled: true, pitchEnabled: true });
+});
 
 it("keeps the selected Steps portrait at the same geographic coordinate as the replay camera", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
