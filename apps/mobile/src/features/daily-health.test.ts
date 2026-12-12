@@ -52,7 +52,10 @@ it("opens honest reading details with accessible expanded state and 7-day corrid
   const now = new Date("2026-10-25T03:30:00Z");
   const state = freshState(now);
   state.demoNow = now.toISOString();
-  state.dailyHealth = [{ provider: "garmin", day: "2026-10-24", steps: 8420, restingHr: 52, hrv: 64 }];
+  state.dailyHealth = [
+    ...Array.from({ length: 7 }, (_, i) => ({ provider: "garmin" as const, day: `2026-10-${10 + i}`, steps: 5000 + i * 100, restingHr: 50 + i, hrv: 50 + i })),
+    { provider: "garmin", day: "2026-10-24", steps: 8420, restingHr: 52, hrv: 64 },
+  ];
   await act(async () => {
     view = create(createElement(DailyHealth, { state }));
   });
@@ -61,7 +64,9 @@ it("opens honest reading details with accessible expanded state and 7-day corrid
   expect(tiles()[0].props.style[1].width).toBe("100%");
   const initialJson = JSON.stringify(view.toJSON());
   expect(initialJson).not.toContain("7 day range");
-  expect(initialJson).toContain('"0"');
+  expect(view.root.findAllByType("Circle" as never)).toHaveLength(3);
+  expect(initialJson).toContain("Typical 50 bpm–56 bpm");
+  expect(initialJson).toContain("Typical range unavailable");
   expect(initialJson).toContain('"8,420"');
   await act(async () => {
     tiles()[2].props.onPress();

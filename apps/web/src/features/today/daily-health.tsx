@@ -3,7 +3,7 @@ import { healthColors as colors } from "@/theme/app-colors";
 
 
 import { Fragment, useState, type CSSProperties } from "react";
-import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, healthSignal, healthSignalBounds, homeHealthMetrics, type CompeteState } from "@fitness-battle/shared";
+import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, buildHomeHealthGauge, homeHealthMetrics, type CompeteState } from "@fitness-battle/shared";
 import { AppHeading } from "@/ui/section";
 import "./daily-health.css";
 
@@ -25,8 +25,7 @@ export function DailyHealth({ state }: { state: CompeteState }) {
       </div>
       <div className="home-health-grid">
         {metrics.map((metric, index) => {
-          const signal = healthSignal(metric.history);
-          const bounds = healthSignalBounds(metric);
+          const signal = buildHomeHealthGauge(metric);
           const isRowEnd = index % 2 === 1 || index === metrics.length - 1;
           const rowStart = index - (index % 2);
           const isSelectedInRow =
@@ -37,7 +36,7 @@ export function DailyHealth({ state }: { state: CompeteState }) {
               <button
                 type="button"
                 className="home-health-tile"
-                aria-label={`${metric.name}, ${metric.value}${metric.unit ? ` ${metric.unit}` : ""}, ${metric.context}`}
+                aria-label={`${metric.name}, ${metric.value}${metric.unit ? ` ${metric.unit}` : ""}, ${metric.context}. ${signal.rangeDescription}`}
                 aria-expanded={expanded === metric.id}
                 aria-controls={expanded === metric.id ? "home-health-detail" : undefined}
                 onClick={() => setExpanded(expanded === metric.id ? null : metric.id)}
@@ -46,31 +45,15 @@ export function DailyHealth({ state }: { state: CompeteState }) {
                 <div className="home-health-signal">
                   <svg viewBox="0 0 144 144" aria-hidden="true">
                     <path d={signal.track} fill="none" stroke={colors.border} strokeWidth="7" strokeLinecap="round" />
-                    {signal.ticks.map((tick, i) => (
-                      <line
-                        key={i}
-                        x1={tick.outer.x}
-                        y1={tick.outer.y}
-                        x2={tick.inner.x}
-                        y2={tick.inner.y}
-                        stroke={colors.comparison}
-                      />
-                    ))}
-                    {signal.fill && (
-                      <path d={signal.fill} fill="none" stroke={colors.accent} strokeWidth="7" strokeLinecap="round" />
-                    )}
-                    {bounds && (
-                      <>
-                        <text x="34" y="135" textAnchor="middle" className="home-health-range-end">{bounds.min}</text>
-                        <text x="110" y="135" textAnchor="middle" className="home-health-range-end">{bounds.max}</text>
-                      </>
-                    )}
+                      {signal.band && <path d={signal.band} fill="none" stroke={colors.comparison} strokeWidth="9" strokeLinecap="round" />}
+                    {signal.marker && <circle cx={signal.marker.x} cy={signal.marker.y} r="6" fill={colors.accent} stroke={colors.text} strokeWidth="1.5" />}
                   </svg>
                   <span className="home-health-reading">
                     <strong>{metric.value}</strong>
                     {metric.unit && <span>{metric.unit}</span>}
                   </span>
                 </div>
+                <span className="home-health-range-label">{signal.rangeLabel}</span>
               </button>
 
               {isRowEnd && isSelectedInRow && selected && (() => {
