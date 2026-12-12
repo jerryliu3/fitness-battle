@@ -332,27 +332,35 @@ const { colors: appearanceColors, mode } = useAppTheme();
       return;
     }
     if (!autoHeading.current || (!reset && !replayPlaying)) return;
-    headingTarget.current = raceCoursePosition(course, followedMetres).heading;
+    const heading = raceCoursePosition(course, followedMetres).heading;
+    if (syncReplayFollow) {
+      if (reset || heading !== headingTarget.current) {
+        headingTarget.current = heading;
+        ref.current?.setCamera({ heading, animationMode: reset ? "easeTo" : "linearTo", animationDuration: 0 });
+      }
+      return;
+    }
+    headingTarget.current = heading;
     if (headingFrame.current !== null || mapTouching.current) return;
 
     // Retarget from the last commanded bearing and cross north on the shorter arc.
-    let heading = pose.current.bearing;
+    let bearing = pose.current.bearing;
     let previousFrame = performance.now();
     const turn = (now: number) => {
       headingFrame.current = null;
       if (!autoHeading.current || mapTouching.current) return;
-      const delta = (((headingTarget.current - heading) % 360 + 540) % 360) - 180;
+      const delta = (((headingTarget.current - bearing) % 360 + 540) % 360) - 180;
       if (delta === 0) return;
       const elapsed = Math.min(64, Math.max(1, now - previousFrame));
       previousFrame = now;
       const settled = reduced || Math.abs(delta) < 0.25;
-      heading = settled ? headingTarget.current : heading + delta * (1 - Math.exp(-elapsed / 140));
-      pose.current = { ...pose.current, bearing: heading };
-      ref.current?.setCamera({ heading, animationMode: "none", animationDuration: 0 });
+      bearing = settled ? headingTarget.current : bearing + delta * (1 - Math.exp(-elapsed / 140));
+      pose.current = { ...pose.current, bearing };
+      ref.current?.setCamera({ heading: bearing, animationMode: "none", animationDuration: 0 });
       if (!settled) headingFrame.current = requestAnimationFrame(turn);
     };
     headingFrame.current = requestAnimationFrame(turn);
-  }, [canAlignReplayHeading, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, cancelHeadingFrame]);
+  }, [canAlignReplayHeading, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, syncReplayFollow, cancelHeadingFrame]);
   const updateReplayFollow = useRef<(() => void) | null>(null);
   const wasNativeScrubbing = useRef(false);
   const [followLongitude, followLatitude] = replayFocus.current.athlete?.coordinate ?? [];
@@ -634,11 +642,12 @@ const { colors: appearanceColors, mode } = useAppTheme();
         if (!p || !p.center || !Array.isArray(p.center)) return;
         if ((Math.abs(p.center[0]) < 1e-6 && Math.abs(p.center[1]) < 1e-6) || Number.isNaN(p.center[0]) || Number.isNaN(p.center[1])) return;
         if (!Number.isFinite(p.zoom) || p.zoom < 0) return;
-        if (p.isUserInteraction && (Math.abs(p.zoom - pose.current.zoom) > 0.001 ||
-            Math.abs(p.pitch - pose.current.pitch) > 0.1 || Math.abs(p.heading - pose.current.bearing) > 0.1)) {
+        const changedOrientation = Math.abs(p.pitch - pose.current.pitch) > 0.1 ||
+          Math.abs(p.heading - pose.current.bearing) > 0.1;
+        if (p.isUserInteraction && (Math.abs(p.zoom - pose.current.zoom) > 0.001 || changedOrientation)) {
           multipleTouches.current = true;
           cancelPanConfirmation();
-          if (mapUserGesture.current) {
+          if (!syncReplayFollow && changedOrientation && mapUserGesture.current) {
             autoHeading.current = false;
             cancelHeadingFrame();
           }

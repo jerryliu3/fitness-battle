@@ -51,7 +51,14 @@ async function finishCameraTravel() {
 }
 
 afterEach(async () => {
-  calls.os = "ios"; if (renderer) await act(async () => renderer.unmount()); activity.active = true; vi.useRealTimers(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  if (renderer) await act(async () => renderer.unmount());
+  calls.os = "ios";
+  activity.active = true;
+  vi.useRealTimers();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 it("delegates native camera frames, pauses following on gestures, and flies from the observed position", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const course = createRaceCourse("City", [[0, 0], [.02, 0]]);
@@ -560,7 +567,31 @@ it("locks replay position to the selected athlete while leaving orientation and 
 });
 
 
-it("turns smoothly through bends and yields heading to a perspective gesture until resume or relock", async () => {
+it("sends iOS heading targets to the native replay clock through a pinch", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const course = createRaceCourse("Bend", [[.1, .1], [.11, .1], [.11, .12]]);
+  const draw = (value: number) => createElement(CourseMap, {
+    course, unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(), replayPlaying: true, mapFollowing: true,
+    lanes: [{ id: "you", name: "You", initials: "Y", value, you: true }],
+    replay: { focus: 0, passEffects: [] },
+  });
+  await act(async () => { renderer = create(draw(.5), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
+  const map = renderer.root.findByType("Map" as never);
+  await act(async () => map.props.onDidFinishLoadingMap());
+  expect(calls.setCamera).toHaveBeenCalledWith({ heading: raceCoursePosition(course, 500).heading, animationMode: "easeTo", animationDuration: 0 });
+  calls.setCamera.mockClear();
+  await act(async () => {
+    map.props.onTouchStart({ nativeEvent: { touches: [{}, {}] } });
+    renderer.root.findByType("Observer" as never).props.onCameraChanged({
+      nativeEvent: { properties: { center: [.105, .1], zoom: 16, pitch: 45, heading: 90, isUserInteraction: true } },
+    });
+    renderer.update(draw(1.5));
+  });
+  expect(calls.setCamera).toHaveBeenCalledWith({ heading: raceCoursePosition(course, 1500).heading, animationMode: "linearTo", animationDuration: 0 });
+});
+
+it("turns smoothly through bends and yields heading on the Android fallback", async () => {
+  calls.os = "android";
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const course = createRaceCourse("Bends", [[.1, .1], [.11, .1], [.11, .12], [.1, .12]]);
   const draw = (value: number, replayPlaying: boolean, mapFollowing = true) => createElement(CourseMap, {

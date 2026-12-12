@@ -1,7 +1,7 @@
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
-@@ -1,6 +1,205 @@
+@@ -1,6 +1,238 @@
  @_spi(Restricted) @_spi(Experimental) import MapboxMaps
  import Turf
  import MapKit
@@ -121,6 +121,36 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +  private var center = ReplayCoordinateMotion()
 +  private var lastSample: CFTimeInterval?
 +  private var renderingCenter = false
++  private var headingTarget: CLLocationDirection?
++  private var headingTime: CFTimeInterval?
++  private var headingOverridden = false
++
++  func aim(heading: CLLocationDirection, reset: Bool) {
++    if reset { headingOverridden = false }
++    guard !headingOverridden, heading.isFinite else { return }
++    headingTarget = heading
++    schedule()
++  }
++
++  func overrideHeading() {
++    headingOverridden = true
++    headingTarget = nil
++    headingTime = nil
++  }
++
++  private func advanceHeading(from bearing: CLLocationDirection, at time: CFTimeInterval) -> CLLocationDirection? {
++    guard let target = headingTarget else { return nil }
++    let delta = ((target - bearing).truncatingRemainder(dividingBy: 360) + 540)
++      .truncatingRemainder(dividingBy: 360) - 180
++    if abs(delta) < 0.25 {
++      headingTarget = nil
++      headingTime = nil
++      return abs(delta) > 1e-6 ? target : nil
++    }
++    let elapsed = min(0.064, max(0.001, time - (headingTime ?? time - 1.0 / 60)))
++    headingTime = time
++    return bearing + delta * (1 - exp(-elapsed / 0.18))
++  }
 +
 +  init(map: RNMBXMapView) { self.map = map }
 +
@@ -150,6 +180,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +  @objc private func tick(_ display: CADisplayLink) {
 +    guard let map, let view = map.mapView, view.window != nil else {
 +      stop()
++      overrideHeading()
 +      stopDisplayLink()
 +      return
 +    }
@@ -179,10 +210,12 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    let centerChanged = nextCenter.map {
 +      abs($0.longitude - current.center.longitude) > 1e-10 || abs($0.latitude - current.center.latitude) > 1e-10
 +    } ?? false
-+    if centerChanged, let nextCenter {
++    let bearing = advanceHeading(from: current.bearing, at: at)
++    if centerChanged || bearing != nil {
 +      map.renderingReplayFrame = true
-+      view.mapboxMap.setCamera(to: CameraOptions(center: nextCenter,
-+                                                padding: current.padding == .zero ? nil : .zero))
++      view.mapboxMap.setCamera(to: CameraOptions(center: centerChanged ? nextCenter : nil,
++                                                padding: centerChanged && current.padding != .zero ? .zero : nil,
++                                                bearing: bearing))
 +      map.renderingReplayFrame = false
 +    }
 +    for marker in markers { marker.positionReplayPortrait() }
@@ -194,7 +227,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +      }.sorted { $0.1 == $1.1 ? $0.2 < $1.2 : $0.1 < $1.1 }
 +      for (annotation, _, _) in ordered { annotation.superview?.bringSubviewToFront(annotation) }
 +    }
-+    if !center.isMoving(at: at) && !markersMoving { stopDisplayLink() }
++    if !center.isMoving(at: at) && !markersMoving && headingTarget == nil { stopDisplayLink() }
 +  }
 +}
 +
@@ -207,7 +240,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
  
  public typealias RNMBXMapViewFactoryFunc = (String, RNMBXMapView) -> (MapView?)
  
-@@ -445,6 +644,7 @@
+@@ -445,6 +677,7 @@
  
    @objc public override func layoutSubviews() {
      super.layoutSubviews()
@@ -215,7 +248,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let camera = reactCamera {
        if (isPendingInitialLayout) {
          isPendingInitialLayout = false;
-@@ -693,6 +893,10 @@
+@@ -693,6 +926,10 @@
    }
  
    struct GestureSettings {
@@ -226,7 +259,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +910,57 @@
+@@ -706,11 +943,62 @@
    }
  
    var gestureSettings = GestureSettings()
@@ -261,6 +294,11 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +  func scheduleReplayMarkers() { replayFollowCamera.schedule() }
 +  private(set) var presentsReplayCenter = false
 +
++  func aimReplayHeading(_ heading: CLLocationDirection, reset: Bool) {
++    guard !isReplayPan else { return }
++    replayFollowCamera.aim(heading: heading, reset: reset)
++  }
++
 +  func moveReplayCenter(_ center: CLLocationCoordinate2D) {
 +    guard !isReplayPan else { return }
 +    presentsReplayCenter = true
@@ -284,7 +322,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1004,75 @@
+@@ -754,13 +1042,76 @@
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
@@ -295,6 +333,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +        replayPanConfirmation?.cancel()
 +        replayPanConfirmation = nil
 +        isReplayPan = false
++        replayFollowCamera.overrideHeading()
 +        stopReplayCenter()
 +      }
 +      if markersChanged {
@@ -360,7 +399,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1329,7 @@
+@@ -1017,7 +1368,7 @@
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -369,7 +408,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1661,7 +1973,33 @@
+@@ -1661,7 +2012,35 @@
      }
    }
  
@@ -380,6 +419,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    guard gestureSettings.syncReplayFollow, replayTouchSequence.maximumTouches <= 1,
 +          let mapView, mapView.gestures.pinchGestureRecognizer.numberOfTouches < 2 else { return }
 +    isReplayPan = true
++    replayFollowCamera.overrideHeading()
 +    stopReplayCenter()
 +    for case let observer as RNMBXCameraGestureObserver in _gestureDelegates.allObjects {
 +      observer.emitCameraChanged(mapView, isReplayPan: true)
@@ -388,6 +428,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +
    public func gestureManager(_ gestureManager: GestureManager, didBegin gestureType: GestureType) {
 +    if gestureSettings.syncReplayFollow {
++      if gestureType == .rotation || gestureType == .pitch { replayFollowCamera.overrideHeading() }
 +      replayPanConfirmation?.cancel()
 +      let pan = gestureManager.panGestureRecognizer
 +      if gestureType == .pan && replayTouchSequence.maximumTouches <= 1 && pan.numberOfTouches == 1 && gestureManager.pinchGestureRecognizer.numberOfTouches < 2 {
@@ -403,7 +444,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      #if DEBUG
      print("[RNMBXMapView] gesture didBegin type=\(gestureType) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1672,6 +2010,10 @@
+@@ -1672,6 +2051,10 @@
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool) {
@@ -417,11 +458,18 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 diff --git a/ios/RNMBX/RNMBXCamera.swift b/ios/RNMBX/RNMBXCamera.swift
 --- a/ios/RNMBX/RNMBXCamera.swift
 +++ b/ios/RNMBX/RNMBXCamera.swift
-@@ -86,6 +86,15 @@
+@@ -86,6 +86,22 @@
        if let center = camera.center {
          try center.validate()
        }
 +
++      // Replay bearing targets join XY on the native display clock. An explicit
++      // alignment request restores heading follow after a manual rotation.
++      if map.gestureSettings.syncReplayFollow, duration == 0, mode == .linear || mode == .ease,
++         let bearing = camera.bearing, camera.center == nil, camera.zoom == nil, camera.pitch == nil {
++        map.aimReplayHeading(bearing, reset: mode == .ease)
++        return
++      }
 +      if mode == .linear, map.gestureSettings.syncReplayFollow,
 +         let center = camera.center, camera.zoom == nil, camera.pitch == nil, camera.bearing == nil {
 +        map.moveReplayCenter(center)
