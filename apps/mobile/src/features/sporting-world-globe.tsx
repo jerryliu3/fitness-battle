@@ -145,7 +145,7 @@ export default function SportingWorldGlobeNative({
                     width: isSelected ? 11 : 9,
                     height: isSelected ? 11 : 9,
                     borderRadius: 999,
-                    backgroundColor: isSelected ? c.podiumGold : c.brandSilver,
+                    backgroundColor: c.podiumGold,
                     borderWidth: 1.5,
                     borderColor: "#142b3b",
                   }}

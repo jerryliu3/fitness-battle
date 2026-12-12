@@ -1,7 +1,8 @@
 import { COURSE_MAX_ZOOM, raceCourseRacerPosition, raceCourseTrail, raceEffortMetres, type RaceCourse } from "./race-course";
 import { formatActivityRecency, isActivityLive } from "./activity-age";
 import { ordinalPlace, type ArenaSceneLane } from "./arena-view";
-import { MEDAL_GOLD, getAppColors } from "./appearance";
+import { MEDAL_GOLD } from "./appearance";
+import { participantAccentColor } from "./participant-color";
 import type { LngLat } from "./routeGeoUtils";
 
 export const RACE_LANE_SPACING_METRES = .42;
@@ -32,19 +33,13 @@ export function coursePreviewLanes(lanes: readonly ArenaSceneLane[], unit: strin
   const roster = lanes.filter(lane => !lane.ghost);
   const leaderValue = roster.length ? Math.max(...roster.map(lane => lane.value)) : 0;
   return roster
-    .filter(lane => {
-      const at = raceEffortMetres(lane.value, unit);
-      return at !== null && Math.abs(at - metres) <= RACE_LOCAL_RADIUS_METRES;
-    })
+    .filter(lane => raceEffortMetres(lane.value, unit) !== null)
     .map(lane => ({
       ...lane,
       rank: lane.rank ?? (1 + roster.filter(peer => peer.value > lane.value).length),
       leader: lane.leader ?? (lane.value >= leaderValue),
     }));
 }
-
-/** First place is brand gold in every appearance mode; peers use the comparison color. */
-const leaderColor = (leader: boolean) => (leader ? MEDAL_GOLD.srgb : getAppColors().chartComparison);
 
 function courseOverviewCoordinates(
   course: RaceCourse,
@@ -96,7 +91,7 @@ function buildCourseGeometry(course: RaceCourse, lanes: readonly ArenaSceneLane[
   }).filter(athlete => athlete !== null);
   const trails = { type: "FeatureCollection" as const, features: athletes.filter(athlete => athlete.metres > 0).map(athlete => ({
     type: "Feature" as const, id: athlete.id,
-    properties: { color: leaderColor(athlete.leader), priority: athlete.leader ? 1 : 0 },
+    properties: { color: participantAccentColor(false), priority: 0 },
     geometry: { type: "LineString" as const, coordinates: raceCourseTrail(course, athlete.metres, athlete.lateralMetres) },
   })) };
   return {
@@ -147,8 +142,8 @@ function buildSharedProfileLaneGeometry(
               type: "Feature" as const,
               id: trailTarget.id,
               properties: {
-                color: leaderColor(trailTarget.leader),
-                priority: trailTarget.leader ? 1 : 0,
+                color: MEDAL_GOLD.srgb,
+                priority: 1,
               },
               geometry: {
                 type: "LineString" as const,
@@ -222,7 +217,7 @@ export function raceCourseScene(
     callouts: athletes.map(athlete => ({ ...athlete, callout: courseCalloutLayout(slots.get(athlete.id) ?? 0) })),
     markers: { type: "FeatureCollection" as const, features: athletes.map(athlete => ({
       type: "Feature" as const, id: athlete.id,
-      properties: { id: athlete.id, name: athlete.name, mystery: Boolean(athlete.mystery), you: Boolean(athlete.you), leader: athlete.leader, color: leaderColor(athlete.leader), selected: athlete.id === selected?.id },
+      properties: { id: athlete.id, name: athlete.name, mystery: Boolean(athlete.mystery), you: Boolean(athlete.you), leader: athlete.leader, color: participantAccentColor(athlete.id === selected?.id), selected: athlete.id === selected?.id },
       geometry: { type: "Point" as const, coordinates: athlete.coordinate },
     })) },
   };

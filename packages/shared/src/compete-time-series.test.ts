@@ -180,8 +180,9 @@ describe("compete-time-series", () => {
 });
 
 it("colors timeline paths gold for first place and bright silver elsewhere", () => {
-  expect(competeTimeSeriesPathColor(1)).toBe(MEDAL_GOLD.srgb);
-  expect(competeTimeSeriesPathColor(2)).toBe(COMPETE_TIMELINE_SILVER);
+  expect(competeTimeSeriesPathColor(1, true)).toBe(MEDAL_GOLD.srgb);
+  expect(competeTimeSeriesPathColor(1, false)).not.toBe(MEDAL_GOLD.srgb);
+  expect(competeTimeSeriesPathColor(2, false)).toBe(competeTimeSeriesPathColor(1, false));
 });
 
 it("fits every preview marker inside the axes and honors fullscreen plot height", () => {

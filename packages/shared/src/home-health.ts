@@ -27,7 +27,8 @@ export function formatHealthNumber(value: number): string {
 
 /** Display unit label for a Home health metric tile, preserving "hrs" when sleep is empty. */
 export function homeHealthUnitText(metric: Pick<HomeHealthMetric, "id" | "unit" | "value">): string {
-  return metric.unit || (metric.id === "sleep" && metric.value === "—" ? "hrs" : "");
+  if (metric.value === "—") return "";
+  return metric.unit;
 }
 
 /** Known preview readings must not be presented as connected tracker data. */

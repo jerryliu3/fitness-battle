@@ -124,7 +124,7 @@ export function buildSportingWorldModel(
     coordinate: [route.coordinates[0]![0], route.coordinates[0]![1]],
     status: "Route catalog",
     activeWeek: false,
-    registered: isOptedIn,
+    registered: false,
   }));
 
   return {

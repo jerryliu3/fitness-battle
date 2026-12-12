@@ -150,7 +150,14 @@ function RoundReplayBody({
           active
           expandRequest={0}
           defaultIndex={0}
-          overview={<CompetitionTimelineControls floating />}
+          overview={
+            <View style={{ gap: 10 }}>
+              <CompetitionTimelineControls floating />
+              <Pressable accessibilityRole="button" accessibilityLabel="Done" onPress={onClose} style={{ alignSelf: "flex-end", minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}>
+                <AppText role="label">Done</AppText>
+              </Pressable>
+            </View>
+          }
         >
           <CompetitionPanel
             active

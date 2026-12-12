@@ -20,11 +20,13 @@ import { competeChartUnit, competeVolumeFromTotals } from "./compete-field-view"
 import { walkingStepsInPeriod } from "./compete/journal";
 import { competePeriodWindow } from "./phone-views";
 import { MEDAL_GOLD } from "./appearance";
+import { PARTICIPANT_UNSELECTED_SILVER } from "./participant-color";
 
 export const COMPETE_TIMELINE_SILVER = "#d0d8e0";
 
-export function competeTimeSeriesPathColor(place: number): string {
-  return place === 1 ? MEDAL_GOLD.srgb : COMPETE_TIMELINE_SILVER;
+export function competeTimeSeriesPathColor(place: number, selected = false): string {
+  void place;
+  return selected ? MEDAL_GOLD.srgb : PARTICIPANT_UNSELECTED_SILVER;
 }
 
 export type FieldViewDimension = "2d" | "3d" | "4d" | "graph";
