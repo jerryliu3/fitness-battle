@@ -88,6 +88,19 @@ export function useRouteAnimation({
   const smoothedCenterRef = useRef<LngLat | null>(null);
   const smoothedPitchRef = useRef<number>(mode === "3d-flyover" ? 52 : 0);
   const userZoomRef = useRef<number | null>(null);
+  const multiTouchRef = useRef(false);
+
+  useEffect(() => {
+    const canvas = map?.getCanvasContainer?.();
+    if (!canvas) return;
+    const touchEvents = ["touchstart", "touchend", "touchcancel"] as const;
+    const trackTouches = (event: TouchEvent) => { multiTouchRef.current = event.touches.length > 1; };
+    for (const event of touchEvents) canvas.addEventListener(event, trackTouches, { capture: true, passive: true });
+    return () => {
+      for (const event of touchEvents) canvas.removeEventListener(event, trackTouches, true);
+      multiTouchRef.current = false;
+    };
+  }, [map]);
 
   useEffect(() => {
     if (!map || typeof map.on !== "function" || typeof map.off !== "function") return;
@@ -205,18 +218,22 @@ export function useRouteAnimation({
         }
       }
 
-      // 5. Synchronous frame-locked camera update (never overrides user zoom)
-      map.jumpTo({
-        center: smoothedCenterRef.current,
-        bearing: smoothedBearingRef.current,
-        pitch: smoothedPitchRef.current,
-      });
+      // jumpTo stops Mapbox's active handlers. Let the gesture finish while
+      // the replay clock, trail and runner keep advancing.
+      if (!multiTouchRef.current && !map.isMoving?.()) {
+        map.jumpTo({
+          center: smoothedCenterRef.current,
+          bearing: smoothedBearingRef.current,
+          pitch: smoothedPitchRef.current,
+        });
+      }
     },
     [map, mode, leaderMarker],
   );
 
   const transitionToOverview = useCallback(() => {
     if (!map || !coordinates || coordinates.length < 2) return;
+    if (multiTouchRef.current || map.isMoving?.()) return;
     const bounds = calculateRouteBounds(coordinates);
     map.fitBounds(
       [

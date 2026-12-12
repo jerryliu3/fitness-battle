@@ -115,6 +115,7 @@ function RoundReplayBody({
   const f = useFocusStyles();
   const insets = useSafeAreaInsets();
   const [courseOptions, setCourseOptions] = useState<ReactNode>(null);
+  const [selectedAthleteId, setSelectedAthleteId] = useState<string | null>(null);
   const [athleteFocus, setAthleteFocus] = useState<{ id: string; request: number } | null>(null);
   const periodOverride = {
     startsAt: new Date(selection.periodStart),
@@ -132,6 +133,7 @@ function RoundReplayBody({
           persistent
           backgroundMode
           externalAthleteFocus={athleteFocus}
+          onAthleteSelected={setSelectedAthleteId}
           onOptionsChange={setCourseOptions}
           presentationActive
           onExit={onClose}
@@ -155,6 +157,7 @@ function RoundReplayBody({
                 periodOverride={periodOverride}
                 focusedOverride
                 standingsOnly
+                standingsSelectedId={selectedAthleteId}
                 onFocusAthlete={(id) => {
                   setAthleteFocus((previous) => ({ id, request: (previous?.request ?? 0) + 1 }));
                 }}

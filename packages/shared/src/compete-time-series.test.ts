@@ -363,3 +363,24 @@ it("keeps seven event days across the daylight saving boundary", () => {
   expect(model.dayTicks.map(tick => tick.label)).toEqual(["Day 1", "Day 2", "Day 3", "Day 4", "Day 5", "Day 6", "Day 7"]);
   expect(model.timeLabel).toMatch(/^Day 7/);
 });
+
+it("advances Steps through every daily total without a jump or reversal at midnight", () => {
+  const start = new Date("2026-10-19T04:00:00Z");
+  const now = new Date("2026-10-22T04:00:00Z");
+  const state = reduceCompete(freshState(start), { type: "opt-in", sport: "walking", now: start.toISOString() });
+  state.enrollments = state.enrollments.map(item => ({ ...item, waveStart: start.toISOString() }));
+  state.dailyHealth = [
+    { provider: "apple_health", day: "2026-10-19", steps: 5000 },
+    { provider: "apple_health", day: "2026-10-20", steps: 8000 },
+    { provider: "apple_health", day: "2026-10-21", steps: 10000 },
+  ];
+  const value = (day: number) => buildCompeteTimeSeriesModel(state, "walking", "open", now, {
+    view: "event", scrubFraction: day / 7,
+  }).selectedAthlete.valueAtCursor;
+  expect(value(.5)).toBeCloseTo(2500);
+  expect(value(1)).toBeCloseTo(5000);
+  expect(value(1.5)).toBeCloseTo(9000);
+  expect(value(2)).toBeCloseTo(13000);
+  expect(value(2.5)).toBeCloseTo(18000);
+  expect(value(3)).toBeCloseTo(23000);
+});

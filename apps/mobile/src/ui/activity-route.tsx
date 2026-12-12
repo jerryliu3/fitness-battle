@@ -2,15 +2,16 @@ import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
 import { useReducedMotion } from "./use-reduced-motion";
 import { AppText, textStyle } from "./section";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { activityRoute, normalizeRouteReplay, sportById, syncReviewMetrics, type SyncReviewMetric, type RouteReplaySample, type Activity } from "@fitness-battle/shared";
-import { AnchoredMenu, useAnchoredMenu } from "./anchored-menu";
+import { LayersMenu } from "./course-options";
 import { AppIcon, type AppIconName } from "./app-icon";
-import { MapHudBackdrop, useMapHud } from "./map-hud";
+import { FocusButton } from "./focus";
 import { MaterialBack } from "./material-back";
 import { CompeteSheet } from "./compete-sheet";
 import { RouteStaticPreview } from "./route-static-preview";
 import { RouteTimelapse, type RoutePlaybackController, type RoutePlaybackState } from "./route-timelapse";
+import { useReplayScrubber } from "./use-replay-scrubber";
 import { SettingsToggleRow } from "./settings-toggle-row";
 
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -85,11 +86,15 @@ export function ActivityReplay({ activity, units, open = true, onClose, backLabe
       style={[StyleSheet.absoluteFill, { backgroundColor: c.paper, opacity: open ? 1 : 0, zIndex: open ? 50 : 0 }]}>
       {hasRoute && <ActivityReplayMap activity={activity} units={units} controllerRef={controller}
         onPlaybackState={setState} unavailable={unavailable} onUnavailable={() => setUnavailable(true)} />}
-      <View style={{ position: "absolute", top: insets.top + 8, left: 16, zIndex: 40 }}>
+      <View style={{ position: "absolute", top: insets.top + 8, left: 16, zIndex: 100, elevation: 100 }}>
         <MaterialBack onPress={onClose} label={backLabel} />
       </View>
-      <CompeteSheet active={open} expandRequest={expandRequest} defaultIndex={0} bottomInset={dockHeight} overview={canPlay ? undefined : header}>
-        {canPlay && header}
+      <CompeteSheet active={open} expandRequest={expandRequest} defaultIndex={0} bottomInset={dockHeight} overview={
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>{header}</View>
+          <FocusButton label="Done" secondary onPress={onClose} />
+        </View>
+      }>
         <ActivitySummaryMetrics activity={activity} history={history} units={units} />
         {hasRoute && <AppText role="caption" secondary>
           Replay follows recorded GPS points. Playback speed is illustrative. Speed may be calculated from the recorded GPS interval.
@@ -116,10 +121,10 @@ function ActivityReplayMap({ activity, units, onPlaybackState, controllerRef, un
   onUnavailable: () => void;
 }) {
   const s = useThemedStyles(sThemes);
-  const hud = useMapHud();
   const auth = useAuth();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
+  const playbackStartedFor = useRef<string | null>(null);
   const [fetched, setFetched] = useState<{ id: string; owner?: string; detailedPolyline?: string; samples: RouteReplaySample[] } | null>(null);
   const fetchedLine = fetched?.id === activity?.id && fetched?.owner === auth.user?.id ? fetched?.detailedPolyline : undefined;
   const coordinates = useMemo(
@@ -127,14 +132,6 @@ function ActivityReplayMap({ activity, units, onPlaybackState, controllerRef, un
     [activity?.summaryPolyline, activity?.detailedPolyline, fetchedLine],
   );
   const [mode, setMode] = useState<"2d-overview" | "3d-flyover">("2d-overview");
-  const { open: layerMenuOpen, close: closeLayerMenu, toggle: toggleLayerMenu, anchorRef: layerAnchorRef, menuLayout: layerMenuLayout } = useAnchoredMenu({ minWidth: 200, estimatedHeight: 60 });
-  const pendingMode = useRef<(() => void) | null>(null);
-  const finishPendingMode = () => {
-    const fn = pendingMode.current;
-    pendingMode.current = null;
-    fn?.();
-  };
-
   // Prefetch detailed route samples immediately in background so replay is ready
   useEffect(() => {
     if (!activity || activity.routeReplay?.length || !auth.user || auth.offlineMode) return;
@@ -151,7 +148,10 @@ function ActivityReplayMap({ activity, units, onPlaybackState, controllerRef, un
           setFetched({
             id,
             owner,
-            detailedPolyline: typeof body.detailedPolyline === "string" ? body.detailedPolyline : undefined,
+            // Replacing the route geometry resets the player's cursor and camera.
+            detailedPolyline: playbackStartedFor.current !== id && typeof body.detailedPolyline === "string"
+              ? body.detailedPolyline
+              : undefined,
             samples: normalizeRouteReplay(body.routeReplay),
           });
         }
@@ -172,13 +172,8 @@ function ActivityReplayMap({ activity, units, onPlaybackState, controllerRef, un
 
   const switchImmersiveMode = () => {
     const next = mode === "3d-flyover" ? "2d-overview" : "3d-flyover";
-    const apply = () => {
-      setMode(next);
-      controllerRef?.current?.setMode(next);
-    };
-    if (Platform.OS === "ios") pendingMode.current = apply;
-    else apply();
-    closeLayerMenu();
+    setMode(next);
+    controllerRef?.current?.setMode(next);
   };
 
   const player = unavailable ? (
@@ -197,7 +192,10 @@ function ActivityReplayMap({ activity, units, onPlaybackState, controllerRef, un
       mode="2d-overview"
       hideControls
       hudInsets={{ top: insets.top + 8, bottom: PLAYBACK_DOCK_HEIGHT + insets.bottom }}
-      onStateChange={onPlaybackState}
+      onStateChange={state => {
+        if (state.isPlaying || state.progress > 0) playbackStartedFor.current = activity.id;
+        onPlaybackState(state);
+      }}
       controllerRef={controllerRef}
       onUnavailable={onUnavailable}
       style={s.fullPlayer}
@@ -207,30 +205,15 @@ function ActivityReplayMap({ activity, units, onPlaybackState, controllerRef, un
   return <View style={StyleSheet.absoluteFill}>
     {player}
     {!unavailable && (
-      <View ref={layerAnchorRef} collapsable={false} style={{ position: "absolute", top: insets.top + 8, right: 16, zIndex: 40 }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Map layers"
-          accessibilityState={{ expanded: layerMenuOpen }}
-          hitSlop={8}
-          onPress={toggleLayerMenu}
-          style={({ pressed }) => [{
-            minHeight: 44,
-            minWidth: 44,
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: 999,
-            backgroundColor: hud.chrome?.backgroundColor ?? "rgba(20, 20, 19, 0.72)",
-            borderWidth: 1,
-            borderColor: hud.chrome?.borderColor ?? "rgba(255, 255, 255, 0.2)",
-          }, pressed && { opacity: 0.75 }]}
-        >
-          <MapHudBackdrop radius={22} />
-          <AppIcon name="layers" size={22} color={hud.ink} />
-        </Pressable>
-        <AnchoredMenu open={layerMenuOpen} onClose={closeLayerMenu} onDismiss={finishPendingMode} menuLayout={layerMenuLayout} style={{ width: layerMenuLayout?.width ?? 200 }} accessibilityLabel="Close map layers">
-          <SettingsToggleRow label="3D view" value={mode === "3d-flyover"} onChange={switchImmersiveMode} />
-        </AnchoredMenu>
+      <View style={{ position: "absolute", top: insets.top + 8, right: 16, zIndex: 40 }}>
+        <LayersMenu label="Route options" closeLabel="Close route options" estimatedHeight={56}>
+          {({ close, runAfterDismiss }) => (
+            <SettingsToggleRow label="Perspective view" value={mode === "3d-flyover"} onChange={() => {
+              runAfterDismiss(switchImmersiveMode);
+              close();
+            }} />
+          )}
+        </LayersMenu>
       </View>
     )}
   </View>;
@@ -255,19 +238,33 @@ function SheetReplayBar({ state, units, controller }: {
   controller: { current: RoutePlaybackController | null };
 }) {
   const c = useThemeColors();
-  const [trackWidth, setTrackWidth] = useState(120);
+  const resumeAfterScrub = useRef(false);
+  const scrubProgress = useRef(0);
+  const ready = state.totalDistanceKm > 0 && !state.isRecordingVideo;
   const factor = units === "us" ? 1 / 1.609344 : 1;
   const distanceUnit = units === "us" ? "mi" : "km";
-  const seekAt = (x: number) => {
-    const p = Math.max(0, Math.min(1, x / Math.max(1, trackWidth)));
-    controller.current?.seek(p);
+  const seek = (progress: number) => {
+    scrubProgress.current = progress;
+    controller.current?.seek(progress);
   };
+  const scrubber = useReplayScrubber({
+    enabled: ready,
+    onSeek: seek,
+    onStart: () => {
+      resumeAfterScrub.current = state.isPlaying;
+      controller.current?.pause();
+    },
+    onEnd: () => {
+      if (resumeAfterScrub.current && scrubProgress.current < 1) controller.current?.play();
+      resumeAfterScrub.current = false;
+    },
+  });
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 16, backgroundColor: c.surfaceCard, borderWidth: 1, borderColor: c.line }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={state.isFinished ? "Replay timelapse" : state.isPlaying ? "Pause timelapse" : "Play timelapse"}
-        disabled={state.isRecordingVideo}
+        disabled={!ready}
         onPress={() => {
           if (state.isFinished) controller.current?.replay();
           else if (state.isPlaying) controller.current?.pause();
@@ -286,20 +283,22 @@ function SheetReplayBar({ state, units, controller }: {
         <AppIcon name={state.isFinished ? "replay" : state.isPlaying ? "pause" : "play"} size={18} color={c.textOnAction} />
       </Pressable>
       <View
-        onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
-        onStartShouldSetResponder={() => !state.isRecordingVideo}
-        onMoveShouldSetResponder={() => !state.isRecordingVideo}
-        onResponderGrant={(e) => seekAt(e.nativeEvent.locationX)}
-        onResponderMove={(e) => seekAt(e.nativeEvent.locationX)}
+        {...scrubber}
         accessibilityRole="adjustable"
         accessibilityLabel="Route timelapse scrubber"
         accessibilityValue={{ min: 0, max: 100, now: Math.round(state.progress * 100) }}
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onAccessibilityAction={event => {
+          if (!ready) return;
+          const step = event.nativeEvent.actionName === "increment" ? 0.05 : -0.05;
+          seek(Math.min(1, Math.max(0, state.progress + step)));
+        }}
         style={{ flex: 1, height: 36, justifyContent: "center" }}
       >
-        <View style={{ height: 6, borderRadius: 999, backgroundColor: c.line, overflow: "hidden" }}>
-          <View style={{ height: 6, borderRadius: 999, width: `${Math.round(state.progress * 100)}%`, backgroundColor: c.tennis }} />
+        <View pointerEvents="none" style={{ height: 6, borderRadius: 999, backgroundColor: c.line }}>
+          <View style={{ height: 6, borderRadius: 999, width: `${state.progress * 100}%`, backgroundColor: c.tennis }} />
         </View>
-        <View pointerEvents="none" style={{ position: "absolute", left: Math.max(0, Math.min(trackWidth - 16, state.progress * trackWidth - 8)), width: 16, height: 16, borderRadius: 8, backgroundColor: c.tennis, borderWidth: 2, borderColor: c.surfaceCard }} />
+        <View pointerEvents="none" style={{ position: "absolute", left: `${state.progress * 100}%`, marginLeft: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: c.tennis, borderWidth: 2, borderColor: c.surfaceCard }} />
       </View>
       <Text style={{ ...textStyle("caption"), color: c.muted, fontVariant: ["tabular-nums"] }}>
         <Text style={{ ...textStyle("field"), color: c.ink }}>{(state.currentDistanceKm * factor).toFixed(1)}</Text>
@@ -308,7 +307,7 @@ function SheetReplayBar({ state, units, controller }: {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Export Video"
-        disabled={state.isRecordingVideo}
+        disabled={!ready}
         onPress={() => controller.current?.exportVideo()}
         style={({ pressed }) => ({
           minHeight: 36,

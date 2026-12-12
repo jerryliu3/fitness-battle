@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, expect, it, vi } from "vitest";
 import { createRaceCourse } from "@fitness-battle/shared";
 vi.mock("react-native", () => ({ View: "View", Text: "Text", ActivityIndicator: "ActivityIndicator" }));
+vi.mock("./competition-timeline-context", () => ({ useCompetitionTimeline: () => undefined }));
 vi.mock("../ui/boot-readiness", () => ({ useBootLoading() {} }));
 vi.mock("../lib/env", () => ({ mobileEnv: { mapboxAccessToken: "test" } }));
 vi.mock("../ui/section", () => ({ AppText: "Text", textStyle: () => ({}) }));
@@ -10,14 +11,18 @@ vi.mock("./deferred-course-map", () => ({ nativeCourseMapAvailable: true, Deferr
 import { GeographicCourse } from "./geographic-course";
 let renderer: ReactTestRenderer;
 afterEach(async () => { await act(async () => renderer?.unmount()); vi.unstubAllGlobals(); });
-it("mounts the map when presented and does not surface a timeout warning overlay", async () => {
+it("blocks Steps playback until the presented map is ready without showing a timeout warning", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const onReady = vi.fn();
-  const props = { course: createRaceCourse("Test", [[0, 0], [.02, 0]]), lanes: [], unit: "mi", selectedId: "", focusRequest: 0, onSelect() {}, onReady };
+  const setPlaybackBlocked = vi.fn();
+  const props = { course: createRaceCourse("Test", [[0, 0], [.02, 0]]), lanes: [], unit: "steps", selectedId: "", focusRequest: 0, onSelect() {}, onReady, setPlaybackBlocked };
   await act(async () => { renderer = create(createElement(GeographicCourse, { ...props, presentationActive: true })); });
   expect(renderer.root.findAllByProps({ accessibilityRole: "button" })).toHaveLength(0);
+  expect(setPlaybackBlocked).toHaveBeenCalledExactlyOnceWith(expect.any(Symbol), true);
+  const owner = setPlaybackBlocked.mock.calls[0]![0];
   const map = renderer.root.findByType("CourseMap" as never);
   await act(async () => map.props.onReady());
   expect(onReady).toHaveBeenCalledOnce();
+  expect(setPlaybackBlocked.mock.calls).toEqual([[owner, true], [owner, false]]);
   expect(renderer.root.findAllByProps({ accessibilityRole: "button" })).toHaveLength(0);
 });

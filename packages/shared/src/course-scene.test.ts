@@ -180,3 +180,21 @@ it("scales course portrait radius down when zoomed out and enforces strict min a
   expect(coursePortraitRadius(6, true)).toBe(COURSE_PORTRAIT_MIN_RADIUS);
   expect(coursePortraitRadius(6, false)).toBeLessThanOrEqual(COURSE_PORTRAIT_MIN_RADIUS);
 });
+
+it("abbreviates both the Steps card total and recent contribution", () => {
+  const lane = { id: "you", name: "You", initials: "Y", value: 10000, lastActivityVolume: 8240, lastUpdated: "2026-10-19T09:00:00Z" };
+  expect(courseAthleteDetail([lane], lane, "steps")).toContain("10K steps");
+  expect(courseAthleteSubdetail([lane], lane, "steps", new Date("2026-10-19T10:00:00Z"))).toContain("+8.2K steps");
+});
+
+it("keeps the earned replay course geometry stable across turnarounds", () => {
+  const course = createRaceCourse("Replay", [[0.1, 0.1], [0.101, 0.1], [0.101, 0.101]]);
+  const scene = (metres: number) => raceCourseScene(course, [
+    { id: "you", name: "You", initials: "Y", you: true, value: metres },
+  ], "steps", "you", true, true);
+  const trail = (metres: number) => scene(metres).trails.features[0]!.geometry.coordinates;
+  expect(trail(course.length * 0.5).at(-1)).toEqual(scene(course.length * 0.5).selected!.coordinate);
+  expect(trail(course.length)).toBe(course.coordinates);
+  expect(trail(course.length * 1.5)).toBe(course.coordinates);
+  expect(trail(course.length * 2.5)).toBe(course.coordinates);
+});

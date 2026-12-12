@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -18,6 +18,7 @@ import {
   replayDistance,
   replayFeatures,
   replayFrameInterval,
+  replayRunnerFeature,
   selectFieldRankSlice,
   validateReplayCourse,
   type CompiledReplayRunner,
@@ -42,10 +43,11 @@ import { IconButton } from "../ui/icon-button";
 import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
 import { RaceRouteArtNative, SplitSparklineNative } from "../ui/observatory-race-card";
 import { ObservatorySportBar } from "../ui/observatory-sport-bar";
-import { ReplayMap } from "../ui/race-replay-map";
+import { ReplayMap, type ReplayMapMotion } from "../ui/race-replay-map";
 import { RequestRaceCta } from "../ui/request-race-cta";
 import { SearchField } from "../ui/search-field";
 import { AppText, chartTextProps, textStyle } from "../ui/section";
+import { useReplayScrubber } from "../ui/use-replay-scrubber";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { useSceneActive } from "../ui/use-scene-active";
 
@@ -248,6 +250,7 @@ function FullScreenReplayStage({
   editionKey,
   data,
   features,
+  motion,
   pinnedIds,
   cameraTargetId,
   cameraTargetEntry,
@@ -270,6 +273,7 @@ function FullScreenReplayStage({
   editionKey: string;
   data: ReplayData;
   features: ReturnType<typeof replayFeatures>;
+  motion?: ReplayMapMotion;
   pinnedIds: number[];
   cameraTargetId: number | null;
   cameraTargetEntry: RunnerWithDistance | null;
@@ -302,10 +306,9 @@ function FullScreenReplayStage({
         key={`full-${editionKey}`}
         course={data.course}
         features={features}
+        motion={motion}
         tracked={pinnedIds}
         focused={cameraTargetId}
-        profileId={null}
-        profile={null}
         followId={cameraMode !== "field" ? cameraTargetEntry?.runner.id ?? null : null}
         tilted={cameraMode === "chase3d"}
         overlayTop={insets.top + 112}
@@ -493,8 +496,8 @@ export function ReplayStudioView({
   const [wall, setWall] = useState(false);
   const [includeWheelchair, setIncludeWheelchair] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
-  const inlineSeekWidthRef = useRef(200);
-  const fullSeekWidthRef = useRef(200);
+  const scrubbing = useRef(false);
+  const resumeAfterScrub = useRef(false);
   const [expandedRunnerId, setExpandedRunnerId] = useState<number | null>(null);
 
   // Multi-athlete pinning + camera focus among pinned athletes
@@ -523,6 +526,8 @@ export function ReplayStudioView({
   // Fetch & precompile replay field with shared cache
   useEffect(() => {
     if (!isRunningSport) return;
+    scrubbing.current = false;
+    resumeAfterScrub.current = false;
     timeRef.current = 0;
     lastRankSyncRef.current = 0;
     setTime(0);
@@ -618,6 +623,18 @@ export function ReplayStudioView({
     [data, runners, time, timeline.origin, courseIndex],
   );
 
+  // The field source can update at a lower cadence without moving the
+  // camera and focused runners in the same discrete jumps.
+  const mapMotion = useMemo<ReplayMapMotion | undefined>(() => !data || !courseIndex ? undefined : {
+    running: playing && active && sceneActive && !reduced,
+    readTime: () => timeRef.current,
+    sample(id, time) {
+      const idx = field.idToIndex.get(id);
+      const runner = idx === undefined ? undefined : runners[idx];
+      return runner && replayRunnerFeature(data.course, runner, time, timeline.origin, courseIndex);
+    },
+  }, [active, courseIndex, data, field, playing, reduced, runners, sceneActive, timeline.origin]);
+
   // Decoupled playback loop: throttled map updates + 4Hz leaderboard sorting
   useEffect(() => {
     if (!playing || !active || !sceneActive || reduced || timeline.duration <= 0) return;
@@ -627,7 +644,12 @@ export function ReplayStudioView({
     const minMapFrameMs = replayFrameInterval(runners.length);
 
     const tick = (now: number) => {
-      const dt = Math.min(now - previous, 100);
+      if (scrubbing.current) {
+        previous = now;
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      const dt = Math.max(0, Math.min(now - previous, 100));
       previous = now;
       const nextTime = Math.min(timeline.duration, timeRef.current + dt * speed);
       timeRef.current = nextTime;
@@ -790,14 +812,13 @@ export function ReplayStudioView({
 
   function cycleCameraMode() {
     if (cameraMode === "field") {
-      if (cameraTargetId === null) {
+      if (cameraTargetEntry === null) {
         const topSlice = selectFieldRankSlice(field, rankDistances, "field", 0, 1);
         const topId = topSlice.indices.length > 0 ? field.ids[topSlice.indices[0]] : null;
-        const firstTarget = pinnedIds[0] ?? topId;
-        if (firstTarget !== null) {
-          setCameraTargetId(firstTarget);
-          if (!pinnedIds.includes(firstTarget)) setPinnedIds(prev => [...prev, firstTarget]);
-        }
+        const firstTarget = pinnedEntries[0]?.runner.id ?? topId;
+        if (firstTarget === null) return;
+        setCameraTargetId(firstTarget);
+        if (!pinnedIds.includes(firstTarget)) setPinnedIds(prev => [...prev, firstTarget]);
       }
       setCameraMode("follow");
     } else if (cameraMode === "follow") {
@@ -818,15 +839,30 @@ export function ReplayStudioView({
     return { N, gapsM, peak };
   }, [duelPrimaryEntry?.runner, peerEntry?.runner, timeline.duration]);
 
-  const seekToFraction = useCallback((locX: number, width: number) => {
-    const frac = Math.max(0, Math.min(1, locX / Math.max(1, width)));
-    const next = frac * timeline.duration;
-    setPlaying(false);
+  const seekToFraction = (fraction: number) => {
+    const next = fraction * timeline.duration;
     timeRef.current = next;
     lastRankSyncRef.current = performance.now();
     setTime(next);
     setRankTime(next);
-  }, [timeline.duration]);
+  };
+
+  const scrubberOptions = {
+    enabled: timeline.duration > 0,
+    onSeek: seekToFraction,
+    onStart: () => {
+      scrubbing.current = true;
+      resumeAfterScrub.current = playing;
+      setPlaying(false);
+    },
+    onEnd: () => {
+      scrubbing.current = false;
+      if (resumeAfterScrub.current && timeRef.current < timeline.duration) setPlaying(true);
+      resumeAfterScrub.current = false;
+    },
+  };
+  const inlineScrubber = useReplayScrubber(scrubberOptions);
+  const fullscreenScrubber = useReplayScrubber(scrubberOptions);
 
   const handleToggleWall = (nextWall: boolean) => {
     if (nextWall && !timeline.wallAvailable) return;
@@ -884,13 +920,12 @@ export function ReplayStudioView({
     ) : null;
 
   const renderScrubberBar = (roundedLight = false) => {
-    const widthRef = roundedLight ? fullSeekWidthRef : inlineSeekWidthRef;
     return (
     <View style={[s.scrubberBar, roundedLight && s.scrubberBarSheet]}>
       <IconButton
         icon={playing ? "pause" : "play"}
         label={playing ? "Pause replay" : "Play replay"}
-        disabled={reduced || !runners.length}
+        disabled={reduced || timeline.duration <= 0}
         primary
         haptic={false}
         onPress={() => {
@@ -900,21 +935,27 @@ export function ReplayStudioView({
             setTime(0);
             setRankTime(0);
           }
-          setPlaying(v => !v);
+          if (playing) {
+            setTime(timeRef.current);
+            setRankTime(timeRef.current);
+          }
+          setPlaying(!playing);
         }}
       />
 
       <AppText role="caption" style={s.scrubTime}>{raceClock(time)}</AppText>
 
       <View
-        onLayout={ev => {
-          widthRef.current = Math.max(1, ev.nativeEvent.layout.width);
+        {...(roundedLight ? fullscreenScrubber : inlineScrubber)}
+        accessibilityRole="adjustable"
+        accessibilityLabel="Race replay scrubber"
+        accessibilityValue={{ min: 0, max: 100, now: timeline.duration > 0 ? Math.round(time / timeline.duration * 100) : 0 }}
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onAccessibilityAction={event => {
+          if (timeline.duration <= 0) return;
+          const step = event.nativeEvent.actionName === "increment" ? 0.05 : -0.05;
+          seekToFraction(Math.max(0, Math.min(1, timeRef.current / timeline.duration + step)));
         }}
-        onStartShouldSetResponder={() => runners.length > 0}
-        onMoveShouldSetResponder={() => runners.length > 0}
-        onResponderTerminationRequest={() => false}
-        onResponderGrant={ev => seekToFraction(ev.nativeEvent.locationX, widthRef.current)}
-        onResponderMove={ev => seekToFraction(ev.nativeEvent.locationX, widthRef.current)}
         style={s.scrubTouch}
       >
         <View pointerEvents="none" style={s.scrubTrack}>
@@ -1410,10 +1451,9 @@ export function ReplayStudioView({
                   key={`inline-${editionId}-${storedDistance}`}
                   course={data.course}
                   features={features}
+                  motion={mapMotion}
                   tracked={pinnedIds}
                   focused={cameraTargetId}
-                  profileId={null}
-                  profile={null}
                   followId={cameraMode !== "field" ? cameraTargetEntry?.runner.id ?? null : null}
                   tilted={cameraMode === "chase3d"}
                   overlayTop={74}
@@ -1516,6 +1556,7 @@ export function ReplayStudioView({
                     editionKey={`${editionId}-${storedDistance}`}
                     data={data}
                     features={features}
+                    motion={mapMotion}
                     pinnedIds={pinnedIds}
                     cameraTargetId={cameraTargetId}
                     cameraTargetEntry={cameraTargetEntry}

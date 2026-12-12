@@ -28,7 +28,9 @@ it("keeps the left start-of-week timestamp fixed while updating the right timest
     cursor: 2,
     count: 2,
     playing: false,
-    seek: vi.fn(),
+    playbackBlocked: false,
+    setPlaybackBlocked: vi.fn(),
+    elapsedMinutes: 100, duration: 100, timeMs: 0, scrubbing: false, seekTime: vi.fn(),
     live: vi.fn(),
     toggle: vi.fn(),
     error: "",
@@ -38,10 +40,7 @@ it("keeps the left start-of-week timestamp fixed while updating the right timest
     ready: true,
     retry: vi.fn(),
     startLabel: "Dec 7, 12:00 AM",
-    latestLabel: "Dec 10, 5:00 PM",
     label: "Dec 10, 5:00 PM",
-    preview: false,
-    simulated: false,
   };
 
   await act(async () => {
@@ -54,7 +53,8 @@ it("keeps the left start-of-week timestamp fixed while updating the right timest
     renderer.update(createElement(FieldTimeline, {
       timeline: {
         ...base,
-        cursor: 1,
+        cursor: 2,
+        elapsedMinutes: 80,
         label: "Dec 8, 9:30 AM",
         frame: {
           position: 1,

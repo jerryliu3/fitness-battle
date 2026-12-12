@@ -69,7 +69,7 @@ export function CompetitionPanel({ active, standings, activity }: { active: bool
     </View>
     <Animated.View style={{ backfaceVisibility: "hidden", transform: [{ perspective: 1000 }, { rotateY: angle.interpolate({ inputRange: [-90, 0, 90], outputRange: ["-90deg", "0deg", "90deg"] }) }] }}>
       <View style={{ display: feed ? "none" : "flex" }} accessibilityElementsHidden={feed} importantForAccessibility={feed ? "no-hide-descendants" : "auto"}>{standings}</View>
-      <View style={{ display: feed ? "flex" : "none" }} accessibilityElementsHidden={!feed} importantForAccessibility={feed ? "auto" : "no-hide-descendants"}>{activity(active)}</View>
+      <View style={{ display: feed ? "flex" : "none" }} accessibilityElementsHidden={!feed} importantForAccessibility={feed ? "auto" : "no-hide-descendants"}>{activity(active && feed)}</View>
     </Animated.View>
   </View>;
 }
