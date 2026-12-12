@@ -9,8 +9,8 @@ import { cloneElement, createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createRaceCourse, raceCoursePosition, raceEffortMetres } from "@fitness-battle/shared";
-const calls = vi.hoisted(() => ({ setCamera: vi.fn() }));
-vi.mock("react-native", () => ({ useWindowDimensions: () => ({ width: 390, height: 844 }),useColorScheme: () => "light",  View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView", Switch: "Switch", Platform: { OS: "ios" }, Modal: ({ visible, ...props }: { visible: boolean }) => visible ? createElement("Modal", { visible, ...props }) : null, Dimensions: { get: () => ({ width: 390, height: 844 }) }, StyleSheet: { create: (value: unknown) => value } }));
+const calls = vi.hoisted(() => ({ setCamera: vi.fn(), os: "ios" }));
+vi.mock("react-native", () => ({ useWindowDimensions: () => ({ width: 390, height: 844 }),useColorScheme: () => "light",  View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView", Switch: "Switch", Platform: { get OS() { return calls.os; } }, Modal: ({ visible, ...props }: { visible: boolean }) => visible ? createElement("Modal", { visible, ...props }) : null, Dimensions: { get: () => ({ width: 390, height: 844 }) }, StyleSheet: { create: (value: unknown) => value } }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("./athlete-node", async importOriginal => ({ ...await importOriginal<typeof import("./athlete-node")>(), AthleteNode: "AthleteNode" }));
 vi.mock("./athlete-pennant", () => ({ AthletePennant: "AthletePennant" }));
@@ -50,7 +50,8 @@ async function finishCameraTravel() {
   await act(async () => { for (let frame = 0; scheduledFrames.size && frame < 500; frame++) { frameTime += 16; const pending = [...scheduledFrames]; scheduledFrames.clear(); for (const [, callback] of pending) callback(frameTime); } });
 }
 
-afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); activity.active = true; vi.useRealTimers(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(async () => {
+  calls.os = "ios"; if (renderer) await act(async () => renderer.unmount()); activity.active = true; vi.useRealTimers(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 it("delegates native camera frames, pauses following on gestures, and flies from the observed position", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const course = createRaceCourse("City", [[0, 0], [.02, 0]]);
@@ -175,7 +176,8 @@ it("follows automatic progress along the route and settles on the racer", async 
   }
 });
 
-it("keeps geographic lock during two-finger pinch/rotate but enables and auto-unlocks on single-finger pan", async () => {
+it.each(["ios", "android"])("keeps %s lock during two-finger gestures and unlocks on a one-finger pan", async os => {
+  calls.os = os;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const props = {
@@ -188,6 +190,7 @@ it("keeps geographic lock during two-finger pinch/rotate but enables and auto-un
   const map = renderer.root.findByType("Map" as never);
   await act(async () => map.props.onDidFinishLoadingMap());
   expect(map.props).toMatchObject({ scrollEnabled: true, zoomEnabled: true, rotateEnabled: true, pitchEnabled: true, gestureSettings: { pinchPanEnabled: false, centerGestures: true } });
+  calls.setCamera.mockClear();
   await act(async () => {
     map.props.onTouchStart({ nativeEvent: { touches: [{ pageX: 30, pageY: 25 }] } });
     map.props.onTouchMove({ nativeEvent: { touches: [{ pageX: 44, pageY: 25 }] } });
@@ -198,7 +201,7 @@ it("keeps geographic lock during two-finger pinch/rotate but enables and auto-un
   });
   await act(async () => { vi.advanceTimersByTime(100); });
   expect(props.onFollowChange).not.toHaveBeenCalled();
-  expect(calls.setCamera).toHaveBeenLastCalledWith(expect.objectContaining({ centerCoordinate: [.1, .1] }));
+  expect(calls.setCamera).not.toHaveBeenCalled();
 
   await act(async () => map.props.onTouchCancel({ nativeEvent: { touches: [{}, {}] } }));
 
@@ -218,6 +221,7 @@ it("keeps geographic lock during two-finger pinch/rotate but enables and auto-un
   expect(props.onFollowChange).toHaveBeenCalledExactlyOnceWith(false);
   await act(async () => renderer.update(createElement(CourseMap, { ...props, followAthlete: false, mapFollowing: false })));
   expect(calls.setCamera).not.toHaveBeenCalled();
+  expect(map.props.gestureSettings).toMatchObject({ centerGestures: false, pinchPanEnabled: true });
 });
 
 it("does not issue corrective native camera writes when a gesture updates Fixed mode", async () => {

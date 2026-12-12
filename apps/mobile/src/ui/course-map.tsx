@@ -479,9 +479,10 @@ const { colors: appearanceColors, mode } = useAppTheme();
     ? [...scene.callouts].sort((a, b) => a.id.localeCompare(b.id))
     : scene.callouts;
   const selectedAtStepsStart = positionLock && followAthlete && sharedLane && unit === "steps" && scene.selected?.metres === 0;
-  // Let the map see touches on native replay portraits so a pinch cannot also select one.
-  const stopMarkerTouch = syncReplayMarkers ? undefined : (event: { stopPropagation: () => void }) => event.stopPropagation();
-  const canPressMarker = () => !syncReplayMarkers || !mapUserGesture.current || (!multipleTouches.current && !releasedByPan.current);
+  // Replay gestures can start over a portrait on either native platform.
+  const trackMarkerTouches = syncReplayMarkers || (Platform.OS === "android" && replayActive && positionLock);
+  const stopMarkerTouch = trackMarkerTouches ? undefined : (event: { stopPropagation: () => void }) => event.stopPropagation();
+  const canPressMarker = () => !trackMarkerTouches || !mapUserGesture.current || (!multipleTouches.current && !releasedByPan.current);
   const selectMarker = (id: string, reveal = false) => {
     if (!canPressMarker()) return;
     if (reveal) setDismissed(ids => ids.filter(dismissedId => dismissedId !== id));
@@ -540,7 +541,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
     setCameraZoom(pose.current.zoom);
     if (ready) ref.current?.setCamera({ centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, animationDuration: 0 });
   }}>
-    <GestureDetector gesture={mapPanGesture}><View collapsable={false} style={{ flex: 1 }}><MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock || !replay} gestureSettings={positionLock ? { pinchPanEnabled: !followAthlete, ...(Platform.OS === "ios" ? { centerGestures: Boolean(mapFollowing), syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing } : {}) } : undefined} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
+    <GestureDetector gesture={mapPanGesture}><View collapsable={false} style={{ flex: 1 }}><MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock || !replay} gestureSettings={positionLock ? { pinchPanEnabled: !followAthlete, centerGestures: followAthlete, ...(Platform.OS === "ios" ? { syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing } : {}) } : undefined} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
       onTouchStart={beginMapUserGesture}
       onTouchMove={updateMapUserGesture}
       onTouchEnd={endMapUserGesture}
@@ -585,14 +586,6 @@ const { colors: appearanceColors, mode } = useAppTheme();
         setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;
-        const candidatePan = mapGestureTouches.current === 1 && oneFingerDrag.current;
-        if (Platform.OS !== "ios" && positionLock && followAthlete && p.isUserInteraction && mapGestureTouches.current > 0 && !candidatePan) {
-          const center = replayFocus.current.athlete?.coordinate;
-          if (center && (Math.abs(center[0] - p.center[0]) > 1e-7 || Math.abs(center[1] - p.center[1]) > 1e-7)) {
-            ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING, animationMode: "none", animationDuration: 0 });
-            pose.current = { ...pose.current, center };
-          }
-        }
         if (!positionLock && !replay && controller.following && p.isUserInteraction && mapUserGesture.current) {
           if (mapUserGestureTimer.current) clearTimeout(mapUserGestureTimer.current);
           mapUserGesture.current = false;
