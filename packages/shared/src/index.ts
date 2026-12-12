@@ -118,3 +118,5 @@ export * from "./multiplier";
 export * from "./telemetry";
 
 export * from "./personal-range";
+
+export * from "./precision-material";
