@@ -1,3 +1,4 @@
+import { useCourseFollow } from "../ui/use-course-follow";
 import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
 import { useCompetitionTimeline } from "./competition-timeline-context";
 import { CoursePositionRail } from "../ui/course-position-rail";
@@ -216,8 +217,7 @@ const f=useFocusStyles();
   useEffect(() => { onAthleteSelected?.(selectedId); }, [onAthleteSelected, selectedId]);
   const [profileAthlete, setProfileAthlete] = useState<AthleteProfileSelection | null>(null);
   useEffect(() => { if (selectedId && hiddenIds.includes(selectedId)) setSelectedId(null); }, [hiddenIds, selectedId]);
-  const [focusRequest, setFocusRequest] = useState(0);
-  const [following, setFollowing] = useState(true);
+  const { following, setFollowing, focusRequest, focus, toggleFollow } = useCourseFollow();
 
   const reduceMotion = useReducedMotion();
 
@@ -285,8 +285,7 @@ const f=useFocusStyles();
     setSelectedId(lane.id);
     setCenter(lane.values[2]);
     setCourseTarget(null);
-    setFollowing(true);
-    setFocusRequest(value => value + 1);
+    focus();
   }, [externalAthleteFocus, hiddenIds, arena]);
   const defaultSpan = fieldDefaultSpan(arena?.unit ?? "km");
   const viewSpan = span ?? defaultSpan;
@@ -337,8 +336,7 @@ const f=useFocusStyles();
     void playCue("selection");
     setCourseTarget(null);
     setSelectedId(id);
-    setFollowing(true);
-    setFocusRequest(value => value + 1);
+    focus();
     if (sceneDimension !== "4d" && sceneDimension !== "graph") flight.fly({ ...view, center: clampCourseCenter(lane.values[2], view.span, arenaFieldHigh(fieldLanes), arena.unit, appearance.ground) });
   };
 
@@ -406,7 +404,7 @@ const f=useFocusStyles();
       ) : null}
       {sceneDimension === "4d" ? <View style={{ height: sceneHeight }}>
         <View pointerEvents={expanded ? "auto" : "none"} style={{ flex: 1 }}>
-          <GeographicCourse setPlaybackBlocked={timeline.setPlaybackBlocked} presentationActive={isFocused} trackBootLoading={!backgroundMode || isFocused} cardSessionKey={expanded} initialFlat={courseFlat} onFlatChange={setCourseFlat} onFollowChange={setFollowing} mapFollowing={following} followAthleteName={focusedLane?.name ?? me?.name ?? "your athlete"} onFollowChipPress={expanded && !queued ? () => { if (following) setFollowing(false); else { setCourseTarget(null); setFollowing(true); setFocusRequest(value => value + 1); } } : undefined} hiddenIds={hiddenIds} lanes={fieldLanes} unit={arena.unit} selectedId={expanded ? (selectedId ?? "") : ""} focusRequest={expanded ? focusRequest : 0} onSelect={id => { if (!hold.current?.suppressSelection()) selectAthlete(id); }} course={course} error={courseError} onRetry={retryCourse} distanceTarget={courseTarget} replay={courseReplay} scrubbing={timeline.scrubbing} onReplay={timeline.toggle} onMapChromeChange={onOptionsChange ? handleMapChromeChange : undefined} optionsTop={expanded && !queued ? Math.max(insets.top, 0) + 6 : null} controlsBottom={expanded ? safeBottom + 136 + (backgroundMode ? 0 : 128) : 8} overlaysHidden={overlaysHidden} />
+          <GeographicCourse setPlaybackBlocked={timeline.setPlaybackBlocked} presentationActive={isFocused} trackBootLoading={!backgroundMode || isFocused} cardSessionKey={expanded} initialFlat={courseFlat} onFlatChange={setCourseFlat} onFollowChange={setFollowing} mapFollowing={following} followAthleteName={focusedLane?.name ?? me?.name ?? "your athlete"} onFollowChipPress={expanded && !queued ? () => toggleFollow(() => setCourseTarget(null)) : undefined} hiddenIds={hiddenIds} lanes={fieldLanes} unit={arena.unit} selectedId={expanded ? (selectedId ?? "") : ""} focusRequest={expanded ? focusRequest : 0} onSelect={id => { if (!hold.current?.suppressSelection()) selectAthlete(id); }} course={course} error={courseError} onRetry={retryCourse} distanceTarget={courseTarget} replay={courseReplay} scrubbing={timeline.scrubbing} onReplay={timeline.toggle} onMapChromeChange={onOptionsChange ? handleMapChromeChange : undefined} optionsTop={expanded && !queued ? Math.max(insets.top, 0) + 6 : null} controlsBottom={expanded ? safeBottom + 136 + (backgroundMode ? 0 : 128) : 8} overlaysHidden={overlaysHidden} />
         </View>
         {!expanded ? <Pressable accessibilityRole="button" accessibilityLabel="Open 3D course in full screen" onPress={expandField} style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "flex-end", paddingBottom: 10 }}>
           <View pointerEvents="none" style={{ backgroundColor: "rgba(20, 20, 19, 0.75)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Tap to open full screen</Text></View>

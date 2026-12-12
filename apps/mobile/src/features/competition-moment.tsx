@@ -1,3 +1,4 @@
+import { useCourseFollow } from "../ui/use-course-follow";
 import { FieldGroundSwitcher } from "../ui/field-ground-switcher";
 import { FieldArenaChromeStack } from "../ui/field-arena-chrome-stack";
 import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
@@ -100,14 +101,12 @@ export function CompetitionMoment({
     setViewDimension(normalizeCompeteFieldView(moment.sport, next));
   };
   const [mapChrome, setMapChrome] = useState<Partial<Record<FieldMapChromeSlot, ReactNode>> | null>(null);
-  const [mapFollowing, setMapFollowing] = useState(true);
+  const { following, setFollowing, focusRequest, focus, toggleFollow } = useCourseFollow();
   const [mapSelection, setMapSelection] = useState(moment.plan.youId);
-  const [focusRequest, setFocusRequest] = useState(0);
   const selectedMapAthlete = hiddenIds.includes(mapSelection) ? moment.plan.youId : mapSelection;
   const focusMapAthlete = (id: string) => {
     setMapSelection(id);
-    setMapFollowing(true);
-    setFocusRequest(request => request + 1);
+    focus();
   };
   const [profileAthlete, setProfileAthlete] = useState<AthleteProfileSelection | null>(null);
   const assigned = useCompetitionCourse(
@@ -324,13 +323,10 @@ export function CompetitionMoment({
               replay={frame}
               optionsTop={null}
               onMapChromeChange={embedded ? undefined : setMapChrome}
-              mapFollowing={embedded ? undefined : mapFollowing}
-              onFollowChange={embedded ? undefined : setMapFollowing}
+              mapFollowing={embedded ? undefined : following}
+              onFollowChange={embedded ? undefined : setFollowing}
               followAthleteName={frame.lanes.find(lane => lane.id === selectedMapAthlete)?.name}
-              onFollowChipPress={embedded ? undefined : () => {
-                if (mapFollowing) setMapFollowing(false);
-                else focusMapAthlete(selectedMapAthlete);
-              }}
+              onFollowChipPress={embedded ? undefined : () => toggleFollow(() => setMapSelection(selectedMapAthlete))}
               overlaysHidden={embedded && !practice}
               lanes={frame.lanes}
               unit={moment.unit}
