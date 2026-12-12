@@ -80,6 +80,11 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const smoothReplay = active && Boolean(replay) && unit === "steps" && !scrubbing && !reduced;
   const syncReplayMarkers = Platform.OS === "ios" && positionLock && active && Boolean(replay) && !reduced;
   const syncReplayFollow = syncReplayMarkers && followAthlete;
+  const gestureSettings = positionLock ? {
+    pinchPanEnabled: !followAthlete,
+    centerGestures: followAthlete,
+    ...(Platform.OS === "ios" ? { syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing } : {}),
+  } : undefined;
   const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay);
   const scene = useMemo(() => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, Boolean(replay)), [course, displayLanes, unit, selectedId, sharedLane, Boolean(replay)]);
   const replayRoute = useMemo(() => ({
@@ -541,7 +546,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
     setCameraZoom(pose.current.zoom);
     if (ready) ref.current?.setCamera({ centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, animationDuration: 0 });
   }}>
-    <GestureDetector gesture={mapPanGesture}><View collapsable={false} style={{ flex: 1 }}><MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock || !replay} gestureSettings={positionLock ? { pinchPanEnabled: !followAthlete, centerGestures: followAthlete, ...(Platform.OS === "ios" ? { syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing } : {}) } : undefined} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
+    <GestureDetector gesture={mapPanGesture}><View collapsable={false} style={{ flex: 1 }}><MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock || !replay} gestureSettings={gestureSettings} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
       onTouchStart={beginMapUserGesture}
       onTouchMove={updateMapUserGesture}
       onTouchEnd={endMapUserGesture}
