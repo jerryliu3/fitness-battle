@@ -1,3 +1,4 @@
+import { personalRangeGeometry } from "./personal-range";
 import { computeNiceAxisTicks } from "./chart-geometry";
 import { competeNow } from "./compete/engine";
 import { collapseNights, formatSleepDuration, type SleepNight } from "./compete/health";
@@ -201,6 +202,19 @@ export function getHealthMetricCorridor(metricId: string, history: readonly (num
   const high = values[Math.ceil((values.length - 1) * .9)]!;
   const format = metricId === "sleep" ? formatSleepDuration : (value: number) => `${formatHealthNumber(value)}${metricId === "steps" ? " steps" : metricId === "hrv" ? " ms" : " bpm"}`;
   return { low, high, formattedRange: `${format(low)}–${format(high)}`, format };
+}
+
+/** Home gauge uses today's slot and the existing prior reference, never the displayed week as its baseline. */
+export function buildHomeHealthGauge(metric: HomeHealthMetric) {
+  const reference = getHealthMetricCorridor(metric.id, metric.baselineHistory);
+  const rangeLabel = reference ? `Typical ${reference.formattedRange}` : "Typical range unavailable";
+  return {
+    ...personalRangeGeometry(metric.history.at(-1) ?? null, reference?.low ?? null, reference?.high ?? null),
+    rangeLabel,
+    rangeDescription: reference
+      ? `${rangeLabel}; prior four-week reference before the seven-day chart.`
+      : rangeLabel,
+  };
 }
 
 export interface Health7DayPoint {

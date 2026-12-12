@@ -3,7 +3,7 @@ import { createThemedStyles, useThemedStyles, useHomeHealthColors } from "../the
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Circle, G, Line, Path } from "react-native-svg";
-import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, dottedCircleDasharray, healthSignal, healthSignalBounds, homeHealthMetrics, type CompeteState } from "@fitness-battle/shared";
+import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, dottedCircleDasharray, buildHomeHealthGauge, homeHealthMetrics, type CompeteState } from "@fitness-battle/shared";
 import { ChartScrubber, type ChartDatum } from "../ui/chart-scrubber";
 import { ChartSvg, ChartText } from "../ui/chart-text";
 import { AppText } from "../ui/section";
@@ -269,13 +269,12 @@ const s=useThemedStyles(sThemes);
       <View>
       <View style={s.grid}>
         {metrics.map((metric) => {
-          const signal = healthSignal(metric.history);
-          const bounds = healthSignalBounds(metric);
+          const signal = buildHomeHealthGauge(metric);
           return (
             <Pressable
               key={metric.id}
               accessibilityRole="button"
-              accessibilityLabel={`${metric.name}, ${metric.value}${metric.unit ? ` ${metric.unit}` : ""}, ${metric.context}`}
+              accessibilityLabel={`${metric.name}, ${metric.value}${metric.unit ? ` ${metric.unit}` : ""}, ${metric.context}. ${signal.rangeDescription}`}
               accessibilityHint="Show reading details"
               accessibilityState={{ expanded: metric.id === expanded }}
               onPress={() => {
@@ -295,29 +294,8 @@ const s=useThemedStyles(sThemes);
               <View style={[s.signal, { maxWidth: 160 * fontScale }]}>
                 <ChartSvg width="100%" height="100%" viewBox="0 0 144 144" accessible={false} style={StyleSheet.absoluteFill}>
                   <Path d={signal.track} fill="none" stroke={colors.border} strokeWidth={7} strokeLinecap="round" />
-                  {signal.ticks.map((tick, i) => (
-                    <Line
-                      key={i}
-                      x1={tick.outer.x}
-                      y1={tick.outer.y}
-                      x2={tick.inner.x}
-                      y2={tick.inner.y}
-                      stroke={colors.comparison}
-                    />
-                  ))}
-                  {signal.fill && (
-                    <Path d={signal.fill} fill="none" stroke={colors.accent} strokeWidth={7} strokeLinecap="round" />
-                  )}
-                  {bounds && (
-                    <G>
-                      <ChartText x={34} y={135} textAnchor="middle" fill={colors.secondary}>
-                        {bounds.min}
-                      </ChartText>
-                      <ChartText x={110} y={135} textAnchor="middle" fill={colors.secondary}>
-                        {bounds.max}
-                      </ChartText>
-                    </G>
-                  )}
+                  {signal.band && <Path d={signal.band} fill="none" stroke={colors.comparison} strokeWidth={9} strokeLinecap="round" />}
+                  {signal.marker && <Circle cx={signal.marker.x} cy={signal.marker.y} r={6} fill={colors.accent} stroke={colors.text} strokeWidth={1.5} />}
                 </ChartSvg>
                 <View style={s.reading}>
                   <AppText role={fontScale > 1.2 || width >= 360 ? "value" : "body"} style={s.value}>
@@ -326,6 +304,7 @@ const s=useThemedStyles(sThemes);
                   {!!metric.unit && <AppText role="caption" style={s.secondary}>{metric.unit}</AppText>}
                 </View>
               </View>
+              <AppText role="caption" style={s.secondary}>{signal.rangeLabel}</AppText>
             </Pressable>
           );
         })}

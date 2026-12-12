@@ -23,3 +23,19 @@ describe("daily health details", () => {
     await act(async () => { renderer.unmount(); });
   });
 });
+
+
+it("renders three current markers from prior reference evidence while leaving missing sleep unmarked", async () => {
+  const now = new Date("2026-10-24T12:00:00Z");
+  const state = freshState(now);
+  state.demoNow = now.toISOString();
+  state.dailyHealth = [
+    ...Array.from({ length: 7 }, (_, i) => ({ provider: "garmin" as const, day: `2026-10-${10 + i}`, steps: 5000 + i * 100, restingHr: 50 + i, hrv: 50 + i })),
+    { provider: "garmin", day: "2026-10-24", steps: 8420, restingHr: 52, hrv: 64 },
+  ];
+  let renderer!: ReactTestRenderer;
+  await act(async () => { renderer = create(createElement(DailyHealth, { state })); });
+  expect(renderer.root.findAllByType("circle")).toHaveLength(3);
+  expect(renderer.root.findAllByType("button")[2]!.props["aria-label"]).toContain("Typical 50 bpm–56 bpm");
+  await act(async () => { renderer.unmount(); });
+});
