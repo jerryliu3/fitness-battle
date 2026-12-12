@@ -263,6 +263,24 @@ export function replayLateralOffsetM(runnerId: number, distanceM: number): numbe
   return Math.max(-REPLAY_ROAD_HALF_WIDTH_M, Math.min(REPLAY_ROAD_HALF_WIDTH_M, raw));
 }
 
+/** Samples one runner on the same clock and route as the full field. */
+export function replayRunnerFeature(
+  course: ReplayCourse,
+  runner: CompiledReplayRunner,
+  time: number,
+  origin: number | null,
+  courseIndex?: ReplayCourseIndex,
+) {
+  const startOffset = origin !== null && Number.isFinite(runner.startMs) ? runner.startMs - origin : 0;
+  const distanceM = replayDistance(runner, time - startOffset);
+  if (distanceM === null) return undefined;
+  const { id } = runner;
+  const coordinates = courseIndex
+    ? replayCoordinateAt(courseIndex, distanceM, replayLateralOffsetM(id, distanceM))
+    : replayCoordinate(course, distanceM);
+  return { type: "Feature" as const, id, properties: { id, distanceM }, geometry: { type: "Point" as const, coordinates } };
+}
+
 export function replayFeatures(
   course: ReplayCourse,
   runners: CompiledReplayRunner[],
@@ -270,23 +288,10 @@ export function replayFeatures(
   origin: number | null = null,
   courseIndex?: ReplayCourseIndex,
 ) {
-  const features: { type: "Feature"; id: number; properties: { id: number; distanceM: number }; geometry: { type: "Point"; coordinates: [number, number] } }[] = [];
+  const features: NonNullable<ReturnType<typeof replayRunnerFeature>>[] = [];
   for (const runner of runners) {
-    const metres = replayDistance(runner, time - (origin !== null && Number.isFinite(runner.startMs) ? runner.startMs - origin : 0));
-    if (metres !== null) {
-      const lateralM = replayLateralOffsetM(runner.id, metres);
-      features.push({
-        type: "Feature",
-        id: runner.id,
-        properties: { id: runner.id, distanceM: metres },
-        geometry: {
-          type: "Point",
-          coordinates: courseIndex
-            ? replayCoordinateAt(courseIndex, metres, lateralM)
-            : replayCoordinate(course, metres),
-        },
-      });
-    }
+    const feature = replayRunnerFeature(course, runner, time, origin, courseIndex);
+    if (feature) features.push(feature);
   }
   return { type: "FeatureCollection" as const, features };
 }

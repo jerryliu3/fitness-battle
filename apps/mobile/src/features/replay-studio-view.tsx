@@ -16,10 +16,9 @@ import {
   raceClock,
   raceEventGroups,
   replayDistance,
-  replayCoordinateAt,
-  replayLateralOffsetM,
   replayFeatures,
   replayFrameInterval,
+  replayRunnerFeature,
   selectFieldRankSlice,
   validateReplayCourse,
   type CompiledReplayRunner,
@@ -310,8 +309,6 @@ function FullScreenReplayStage({
         motion={motion}
         tracked={pinnedIds}
         focused={cameraTargetId}
-        profileId={null}
-        profile={null}
         followId={cameraMode !== "field" ? cameraTargetEntry?.runner.id ?? null : null}
         tilted={cameraMode === "chase3d"}
         overlayTop={insets.top + 112}
@@ -628,21 +625,15 @@ export function ReplayStudioView({
 
   // The field source can update at a lower cadence without moving the
   // camera and focused runners in the same discrete jumps.
-  const mapMotion = useMemo<ReplayMapMotion | undefined>(() => !courseIndex ? undefined : {
+  const mapMotion = useMemo<ReplayMapMotion | undefined>(() => !data || !courseIndex ? undefined : {
     running: playing && active && sceneActive && !reduced,
     readTime: () => timeRef.current,
     sample(id, time) {
       const idx = field.idToIndex.get(id);
       const runner = idx === undefined ? undefined : runners[idx];
-      if (!runner) return undefined;
-      const offset = timeline.origin !== null && Number.isFinite(runner.startMs) ? runner.startMs - timeline.origin : 0;
-      const distanceM = replayDistance(runner, time - offset);
-      if (distanceM === null) return undefined;
-      return { type: "Feature", id, properties: { id, distanceM }, geometry: {
-        type: "Point", coordinates: replayCoordinateAt(courseIndex, distanceM, replayLateralOffsetM(id, distanceM)),
-      } };
+      return runner && replayRunnerFeature(data.course, runner, time, timeline.origin, courseIndex);
     },
-  }, [active, courseIndex, field, playing, reduced, runners, sceneActive, timeline.origin]);
+  }, [active, courseIndex, data, field, playing, reduced, runners, sceneActive, timeline.origin]);
 
   // Decoupled playback loop: throttled map updates + 4Hz leaderboard sorting
   useEffect(() => {
@@ -1463,8 +1454,6 @@ export function ReplayStudioView({
                   motion={mapMotion}
                   tracked={pinnedIds}
                   focused={cameraTargetId}
-                  profileId={null}
-                  profile={null}
                   followId={cameraMode !== "field" ? cameraTargetEntry?.runner.id ?? null : null}
                   tilted={cameraMode === "chase3d"}
                   overlayTop={74}

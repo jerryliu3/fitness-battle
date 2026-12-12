@@ -23,7 +23,7 @@ it("applies a complete camera pose, respects gestures, and restores the field wh
   const course: ReplayCourse = { points: [[0, 0, 0], [0.02, 0, 2000]], sourceUrl: "", attribution: "" };
   const view = (longitude: number | null, followId: number | null = 1) => createElement(ReplayMap, {
     course, focused: 1, tracked: [1], followId, tilted: true, overlayTop: 60, overlayBottom: 100,
-    profileId: null, profile: null, onSelect: vi.fn(), onError: vi.fn(),
+    onSelect: vi.fn(), onError: vi.fn(),
     features: { type: "FeatureCollection", features: longitude === null ? [] : [{
       type: "Feature", id: 1, geometry: { type: "Point", coordinates: [longitude, 0] },
       properties: { id: 1, distanceM: 1000 },
@@ -83,7 +83,7 @@ it("moves the followed runner and camera between bulk field updates", async () =
     renderer = create(createElement(ReplayMap, {
       course: { points: [[0, 0, 0], [0.02, 0, 2000]], sourceUrl: "", attribution: "" },
       features, focused: 1, tracked: [1], followId: 1, tilted: false,
-      profileId: null, profile: null, onSelect: vi.fn(), onError: vi.fn(), overlayTop: 60, overlayBottom: 100,
+      onSelect: vi.fn(), onError: vi.fn(), overlayTop: 60, overlayBottom: 100,
       motion: { running: true, readTime: () => clock, sample },
     }), { createNodeMock: element => element.type === "Camera" ? camera : null });
   });

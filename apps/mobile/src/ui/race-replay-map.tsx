@@ -1,4 +1,4 @@
-import {useLayoutEffect,useMemo,useRef,useState,type ComponentRef,type ReactNode} from "react";
+import {useLayoutEffect,useMemo,useRef,useState,type ComponentRef} from "react";
 import {Pressable,StyleSheet,View} from "react-native";
 import Mapbox,{MapView,Camera,StyleImport,ShapeSource,LineLayer,CircleLayer,MarkerView} from "@rnmapbox/maps";
 import {replayCourseBearing,type ReplayCourse,type replayFeatures} from "@fitness-battle/shared";
@@ -78,13 +78,12 @@ function ReplayCameraAndPins({ camera, course, features, bounds, focused, tracke
   }) : null;
 }
 
-export function ReplayMap({course,features,focused,tracked,followId,tilted,overlayTop,overlayBottom,profileId,profile,motion,onSelect,onError}:{course:ReplayCourse;features:ReturnType<typeof replayFeatures>;focused:number|null;tracked:number[];followId:number|null;tilted:boolean;overlayTop:number;overlayBottom:number;profileId:number|null;profile:ReactNode;motion?:ReplayMapMotion;onSelect:(id:number)=>void;onError:()=>void}) {
+export function ReplayMap({course,features,focused,tracked,followId,tilted,overlayTop,overlayBottom,motion,onSelect,onError}:{course:ReplayCourse;features:ReturnType<typeof replayFeatures>;focused:number|null;tracked:number[];followId:number|null;tilted:boolean;overlayTop:number;overlayBottom:number;motion?:ReplayMapMotion;onSelect:(id:number)=>void;onError:()=>void}) {
   const {mode,colors}=useAppTheme();
   const [gesturing,setGesturing]=useState(false);
   const [layoutSize,setLayoutSize]=useState<{w:number;h:number}|null>(null);
   const [failed,setFailed]=useState(false),[ready,setReady]=useState(false);
   const camera=useRef<ComponentRef<typeof Camera>>(null);
-  const profileCoordinate=features.features.find(feature=>feature.id===profileId)?.geometry.coordinates;
   const route=useMemo(()=>({type:"Feature" as const,properties:{},geometry:{type:"LineString" as const,coordinates:course.points.map(p=>[p[0],p[1]])}}),[course]);
   const bounds=useMemo(()=>{
     const sw=[180,85],ne=[-180,-85];for(const p of course.points){sw[0]=Math.min(sw[0],p[0]);sw[1]=Math.min(sw[1],p[1]);ne[0]=Math.max(ne[0],p[0]);ne[1]=Math.max(ne[1],p[1]);}return {sw,ne,paddingTop:overlayTop+24,paddingBottom:overlayBottom+24,paddingLeft:40,paddingRight:40};
@@ -113,8 +112,5 @@ export function ReplayMap({course,features,focused,tracked,followId,tilted,overl
       circleOpacity:["case",["==",["get","id"],focused ?? -1],1,["in",["get","id"],["literal",tracked]],1,0.5],
       circleStrokeColor:"#ffffff",
       circleStrokeWidth:["case",["==",["get","id"],focused ?? -1],2.4,["in",["get","id"],["literal",tracked]],2,0]}} /></ShapeSource>
-    {profile && profileCoordinate && <MarkerView coordinate={profileCoordinate} anchor={{x:0.5,y:1}} allowOverlap allowZElevate={false}>
-      <View style={{paddingBottom:12}}>{profile}</View>
-    </MarkerView>}
   </MapView> : null}<MapAttribution top={overlayTop+8} />{failed && <AppText role="caption">Some map data could not load. Check your connection and Mapbox access.</AppText>}</View>;
 }
