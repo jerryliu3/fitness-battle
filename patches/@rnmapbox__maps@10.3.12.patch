@@ -1,7 +1,7 @@
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
-@@ -1,6 +1,234 @@
+@@ -1,6 +1,205 @@
  @_spi(Restricted) @_spi(Experimental) import MapboxMaps
  import Turf
  import MapKit
@@ -85,17 +85,8 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +// finger after a pinch lifts its first finger, which is still a pinch.
 +private final class ReplayTouchSequence: UIGestureRecognizer {
 +  private var active: Set<UITouch> = []
-+  private var initialSpan: CGFloat?
-+  private var pinching = false
-+  var onPinch: ((Double) -> Void)?
 +  var onMultiTouch: (() -> Void)?
 +  var onSequenceEnd: (() -> Void)?
-+
-+  private func span() -> CGFloat? {
-+    guard active.count == 2, let view else { return nil }
-+    let fingers = active.map { $0.location(in: view) }
-+    return hypot(fingers[1].x - fingers[0].x, fingers[1].y - fingers[0].y)
-+  }
 +  private(set) var maximumTouches = 0
 +
 +  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -103,15 +94,6 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    active.formUnion(touches)
 +    if maximumTouches < 2 && active.count >= 2 { onMultiTouch?() }
 +    maximumTouches = max(maximumTouches, active.count)
-+    if maximumTouches == 2, initialSpan == nil { initialSpan = span() }
-+  }
-+
-+  override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-+    guard maximumTouches == 2, let initialSpan, initialSpan > 0, let distance = span(), distance > 0 else { return }
-+    let delta = log2(Double(distance / initialSpan))
-+    guard pinching || abs(delta) >= 0.04 else { return }
-+    pinching = true
-+    onPinch?(delta)
 +  }
 +
 +  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -126,9 +108,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +  override func reset() {
 +    super.reset()
 +    active.removeAll()
-+    initialSpan = nil
 +    onSequenceEnd?()
-+    pinching = false
 +  }
 +
 +  override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
@@ -141,17 +121,11 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +  private var center = ReplayCoordinateMotion()
 +  private var lastSample: CFTimeInterval?
 +  private var renderingCenter = false
-+  private var pendingZoom: CGFloat?
 +
 +  init(map: RNMBXMapView) { self.map = map }
 +
 +  func move(to coordinate: CLLocationCoordinate2D) {
 +    if center.enqueue(coordinate) { schedule() }
-+  }
-+
-+  func zoom(to value: CGFloat) {
-+    pendingZoom = value
-+    schedule()
 +  }
 +
 +  func schedule() {
@@ -165,7 +139,6 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +  func stop() {
 +    center = ReplayCoordinateMotion()
 +    renderingCenter = false
-+    pendingZoom = nil
 +  }
 +
 +  private func stopDisplayLink() {
@@ -206,13 +179,11 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    let centerChanged = nextCenter.map {
 +      abs($0.longitude - current.center.longitude) > 1e-10 || abs($0.latitude - current.center.latitude) > 1e-10
 +    } ?? false
-+    if centerChanged || pendingZoom != nil {
++    if centerChanged, let nextCenter {
 +      map.renderingReplayFrame = true
-+      view.mapboxMap.setCamera(to: CameraOptions(center: nextCenter ?? current.center,
-+                                                padding: current.padding == .zero ? nil : .zero,
-+                                                zoom: pendingZoom))
++      view.mapboxMap.setCamera(to: CameraOptions(center: nextCenter,
++                                                padding: current.padding == .zero ? nil : .zero))
 +      map.renderingReplayFrame = false
-+      pendingZoom = nil
 +    }
 +    for marker in markers { marker.positionReplayPortrait() }
 +    if map.replayMarkerOrderChanged {
@@ -221,7 +192,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +        guard let annotation = marker.replayAnnotation, let priority = marker.priority else { return nil }
 +        return (annotation, priority.doubleValue, marker.id)
 +      }.sorted { $0.1 == $1.1 ? $0.2 < $1.2 : $0.1 < $1.1 }
-+      for (annotation, _, _) in ordered { view.bringSubviewToFront(annotation) }
++      for (annotation, _, _) in ordered { annotation.superview?.bringSubviewToFront(annotation) }
 +    }
 +    if !center.isMoving(at: at) && !markersMoving { stopDisplayLink() }
 +  }
@@ -236,7 +207,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
  
  public typealias RNMBXMapViewFactoryFunc = (String, RNMBXMapView) -> (MapView?)
  
-@@ -445,6 +673,7 @@
+@@ -445,6 +644,7 @@
  
    @objc public override func layoutSubviews() {
      super.layoutSubviews()
@@ -244,7 +215,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let camera = reactCamera {
        if (isPendingInitialLayout) {
          isPendingInitialLayout = false;
-@@ -693,6 +922,10 @@
+@@ -693,6 +893,10 @@
    }
  
    struct GestureSettings {
@@ -255,12 +226,33 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +939,36 @@
+@@ -706,11 +910,57 @@
    }
  
    var gestureSettings = GestureSettings()
 +  private lazy var replayFollowCamera = ReplayFollowCamera(map: self)
 +  let replayMarkers = NSHashTable<RNMBXMarkerView>.weakObjects()
++  private var replayGestureAnchor: UIView?
++
++  func replayAnnotationContainer(in view: MapView) -> UIView? {
++    if let container = replayGestureAnchor?.superview { return container }
++    // Mapbox's stock gestures accept touches inside its annotation container.
++    // Register one invisible anchor so replay portraits can share that container
++    // while their positions and stacking stay on our display clock.
++    let anchor = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
++    anchor.isUserInteractionEnabled = false
++    do {
++      try view.viewAnnotations.add(anchor, options: ViewAnnotationOptions(
++        geometry: Point(view.mapboxMap.cameraState.center), width: 1, height: 1, allowOverlap: true
++      ))
++      replayGestureAnchor = anchor
++      return anchor.superview
++    } catch {
++      Logger.log(level: .error, message: "[MapView] Error adding replay gesture anchor", error: error)
++      return nil
++    }
++  }
++
 +  var renderingReplayFrame = false
 +  var replayMarkerOrderChanged = true
 +  private(set) var isReplayPan = false
@@ -292,7 +284,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1012,96 @@
+@@ -754,13 +1004,73 @@
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
@@ -305,6 +297,10 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +          stopReplayCenter()
 +        }
 +        for marker in replayMarkers.allObjects { marker.addOrUpdate() }
++        if !options.syncReplayMarkers, let anchor = replayGestureAnchor {
++          mapView?.viewAnnotations.remove(anchor)
++          replayGestureAnchor = nil
++        }
 +      }
  
        changed(.gestureSettings)
@@ -313,24 +309,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
  
 +  private var centersGestures = false
 +  private let replayTouchSequence = ReplayTouchSequence()
-+  private var pinchBaseZoom: CGFloat?
-+  private var pitchSuppressedForPinch = false
-+  private var doubleTouchZoomSuppressed = false
 +  private var panSuppressedForMultiTouch = false
-+  private var originalPinchZoomEnabled = true
-+
-+  private func applyCenteredPinch(_ delta: Double) {
-+    guard gestureSettings.centerGestures, let view = mapView, let gestures = view.gestures else { return }
-+    if pinchBaseZoom == nil {
-+      pinchBaseZoom = view.mapboxMap.cameraState.zoom
-+      pitchSuppressedForPinch = gestures.pitchGestureRecognizer.isEnabled
-+      doubleTouchZoomSuppressed = gestures.doubleTouchToZoomOutGestureRecognizer.isEnabled
-+      if pitchSuppressedForPinch { gestures.pitchGestureRecognizer.isEnabled = false }
-+      if doubleTouchZoomSuppressed { gestures.doubleTouchToZoomOutGestureRecognizer.isEnabled = false }
-+    }
-+    guard let pinchBaseZoom else { return }
-+    replayFollowCamera.zoom(to: pinchBaseZoom + CGFloat(delta))
-+  }
 +
 +  private func suppressMultiTouchPan() {
 +    replayPanConfirmation?.cancel()
@@ -340,16 +319,10 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    if presentsReplayCenter { replayFollowCamera.schedule() }
 +  }
 +
-+  private func finishCenteredPinch() {
-+    pinchBaseZoom = nil
-+    if let gestures = mapView?.gestures {
-+      if pitchSuppressedForPinch { gestures.pitchGestureRecognizer.isEnabled = pitchEnabled != false }
-+      if doubleTouchZoomSuppressed { gestures.doubleTouchToZoomOutGestureRecognizer.isEnabled = true }
-+      if panSuppressedForMultiTouch { gestures.panGestureRecognizer.isEnabled = scrollEnabled != false }
-+    }
-+    pitchSuppressedForPinch = false
-+    doubleTouchZoomSuppressed = false
++  private func restoreSingleFingerPan() {
++    guard panSuppressedForMultiTouch else { return }
 +    panSuppressedForMultiTouch = false
++    mapView?.gestures?.panGestureRecognizer.isEnabled = scrollEnabled != false
 +  }
 +
 +  // Keep zoom and rotation anchored while the JS camera follows a course point.
@@ -358,27 +331,23 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    var options = gestures.options
 +    if gestureSettings.centerGestures {
 +      if !centersGestures {
-+        originalPinchZoomEnabled = options.pinchZoomEnabled
 +        replayTouchSequence.cancelsTouchesInView = false
 +        replayTouchSequence.delaysTouchesEnded = false
-+        replayTouchSequence.onPinch = { [weak self] delta in self?.applyCenteredPinch(delta) }
 +        replayTouchSequence.onMultiTouch = { [weak self] in self?.suppressMultiTouchPan() }
-+        replayTouchSequence.onSequenceEnd = { [weak self] in self?.finishCenteredPinch() }
++        replayTouchSequence.onSequenceEnd = { [weak self] in self?.restoreSingleFingerPan() }
 +        mapView.addGestureRecognizer(replayTouchSequence)
 +      }
 +      let center = CGPoint(x: mapView.bounds.midX, y: mapView.bounds.midY)
-+      if options.focalPoint != center || options.pinchZoomEnabled {
++      if options.focalPoint != center {
 +        options.focalPoint = center
-+        options.pinchZoomEnabled = false
 +        gestures.options = options
 +      }
 +      centersGestures = true
 +    } else if centersGestures {
-+      finishCenteredPinch()
++      restoreSingleFingerPan()
 +      mapView.removeGestureRecognizer(replayTouchSequence)
 +      options = gestures.options
 +      options.focalPoint = nil
-+      options.pinchZoomEnabled = originalPinchZoomEnabled
 +      gestures.options = options
 +      centersGestures = false
 +    }
@@ -389,7 +358,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1358,7 @@
+@@ -1017,7 +1327,7 @@
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -398,16 +367,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1042,7 +1383,7 @@
-   }
-   func applyPitchEnabled() {
-     if let value = pitchEnabled {
--      self.mapView.gestures.options.pitchEnabled = value
-+      self.mapView.gestures.options.pitchEnabled = value && !pitchSuppressedForPinch
-     }
-   }
- 
-@@ -1662,6 +2003,22 @@
+@@ -1662,6 +1972,22 @@
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didBegin gestureType: GestureType) {
@@ -519,7 +479,7 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
    }
  
    public func waitForStyleLoad() -> Bool {
-@@ -192,14 +216,61 @@
+@@ -192,14 +216,63 @@
  
    // MARK: - Create, update, and remove methods
  
@@ -545,11 +505,12 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
 +      return false
 +    }
 +    if !projectedForReplay {
++      guard let container = map.replayAnnotationContainer(in: view) else { return false }
 +      if didAddToMap { remove() }
 +      projectedForReplay = true
 +      let annotation = annotationView
 +      annotation.replayHitTesting = true
-+      view.addSubview(annotation)
++      container.addSubview(annotation)
 +      map.replayMarkerOrderChanged = true
 +      replayProjection = view.mapboxMap.onCameraChanged.observe { [weak self, weak map] _ in
 +        if map?.renderingReplayFrame == false { self?.positionReplayPortrait() }
@@ -570,15 +531,16 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
 +
 +  func positionReplayPortrait() {
 +    guard projectedForReplay, let map, let view = map.mapView,
-+          let sample = replayPosition ?? point?.coordinates, let annotation = _annotationView else { return }
++          let sample = replayPosition ?? point?.coordinates, let annotation = _annotationView, let container = annotation.superview else { return }
 +    let position = view.mapboxMap.point(for: sample)
 +    let size = bounds.size
 +    let visible = position.x.isFinite && position.y.isFinite && view.bounds.insetBy(dx: -size.width, dy: -size.height).contains(position)
 +    annotation.isHidden = !visible
 +    if visible {
 +      let offset = calcOffset(size: size)
-+      let frame = CGRect(x: position.x - size.width / 2 + offset.dx,
-+                         y: position.y - size.height / 2 - offset.dy,
++      let projected = view.convert(position, to: container)
++      let frame = CGRect(x: projected.x - size.width / 2 + offset.dx,
++                         y: projected.y - size.height / 2 - offset.dy,
 +                         width: size.width, height: size.height)
 +      if annotation.frame != frame { annotation.frame = frame }
 +    }
@@ -587,7 +549,7 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
    /// Because the necessary data to add an annotation arrives from different sources at unpredictable times, we let the arrival of each value trigger an attempt to add the annotation, which we only do if all of the data exists, and the annotation not been added already.
    private func add() {
      if didAddToMap {
-@@ -219,7 +290,7 @@
+@@ -219,7 +292,7 @@
      }
    }
  
@@ -596,7 +558,7 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
      if !didAddToMap {
        return
      }
-@@ -237,8 +308,16 @@
+@@ -237,8 +310,16 @@
    }
    
    private func remove() {
