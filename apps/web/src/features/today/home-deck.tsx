@@ -441,7 +441,7 @@ export function HomeDeck({
           <div
             ref={stageRef}
             tabIndex={0}
-            aria-label="Recommendation carousel. Swipe or press left and right arrow keys to dismiss."
+            aria-label="Recommendations carousel. Swipe or press left and right arrow keys to dismiss."
             className={`home-deck-stage${dismissing ? " is-dismissing" : ""}`}
             onKeyDown={onStageKeyDown}
             onPointerDown={onPointerDown}
