@@ -25,6 +25,9 @@ export default function SportingWorldGlobeNative({
   zoom,
   earthZoom,
   scrollY,
+  gestureBlocked,
+  mapGestureActive,
+  onMapGestureActive,
   focusRequest = 0,
   onSelectPin,
   onAutoSelectPin,
@@ -35,6 +38,9 @@ export default function SportingWorldGlobeNative({
   zoom: number;
   earthZoom: number;
   scrollY?: SharedValue<number>;
+  gestureBlocked?: SharedValue<boolean>;
+  mapGestureActive?: SharedValue<boolean>;
+  onMapGestureActive?: (active: boolean) => void;
   focusRequest?: number;
   onSelectPin: (id: string) => void;
   onAutoSelectPin?: (id: string) => void;
@@ -187,7 +193,16 @@ export default function SportingWorldGlobeNative({
       pitchEnabled={false}
       onCameraChanged={({ properties, gestures }) => {
         const isUserGesture = Boolean(gestures?.isGestureActive);
-        if (isUserGesture) userGestureActiveRef.current = true;
+        if (isUserGesture) {
+          userGestureActiveRef.current = true;
+          if (mapGestureActive) mapGestureActive.value = true;
+          if (gestureBlocked) gestureBlocked.value = true;
+          onMapGestureActive?.(true);
+        } else if (mapGestureActive?.value) {
+          mapGestureActive.value = false;
+          if (gestureBlocked) gestureBlocked.value = false;
+          onMapGestureActive?.(false);
+        }
         const nextZoom = properties?.zoom;
         const resolvedZoom =
           typeof nextZoom === "number" && Number.isFinite(nextZoom)
@@ -211,6 +226,13 @@ export default function SportingWorldGlobeNative({
             lastCenteredIdRef.current = nearestId;
             onAutoSelectPin(nearestId);
           }
+        }
+      }}
+      onMapIdle={() => {
+        if (mapGestureActive?.value) {
+          mapGestureActive.value = false;
+          if (gestureBlocked) gestureBlocked.value = false;
+          onMapGestureActive?.(false);
         }
       }}
     >

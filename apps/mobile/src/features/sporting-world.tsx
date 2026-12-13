@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
-import { type SharedValue } from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { runOnJS, useSharedValue, type SharedValue } from "react-native-reanimated";
 import {
   buildSportingWorldModel,
   competeNow,
@@ -30,15 +31,61 @@ const NativeGlobeModule = nativeCourseMapAvailable
 export function SportingWorld({
   state,
   scrollY,
+  gestureBlocked,
   onOpenEvent,
 }: {
   state: CompeteState;
   scrollY?: SharedValue<number>;
+  gestureBlocked?: SharedValue<boolean>;
   onOpenEvent: (sport: SportId, registered: boolean) => void;
 }) {
   const c = useThemeColors();
   const { width: windowWidth } = useWindowDimensions();
   const reduced = useReducedMotion();
+  const mapGestureActive = useSharedValue(false);
+  const cancelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearCancelTimer = () => {
+    if (cancelTimerRef.current) {
+      clearTimeout(cancelTimerRef.current);
+      cancelTimerRef.current = null;
+    }
+  };
+  const scheduleCancelUnlock = () => {
+    clearCancelTimer();
+    cancelTimerRef.current = setTimeout(() => {
+      cancelTimerRef.current = null;
+      if (!mapGestureActive.value && gestureBlocked) gestureBlocked.value = false;
+    }, 180);
+  };
+  useEffect(() => () => {
+    clearCancelTimer();
+    mapGestureActive.value = false;
+    if (gestureBlocked) gestureBlocked.value = false;
+  }, [gestureBlocked, mapGestureActive]);
+  const globeTouchGuard = useMemo(
+    () =>
+      Gesture.Manual()
+        .cancelsTouchesInView(false)
+        .shouldCancelWhenOutside(false)
+        .onTouchesDown(() => {
+          "worklet";
+          if (gestureBlocked) gestureBlocked.value = true;
+          runOnJS(clearCancelTimer)();
+        })
+        .onTouchesUp((event) => {
+          "worklet";
+          if (gestureBlocked && event.numberOfTouches === 0 && !mapGestureActive.value) {
+            gestureBlocked.value = false;
+          }
+        })
+        .onTouchesCancelled(() => {
+          "worklet";
+          if (gestureBlocked && !mapGestureActive.value) {
+            runOnJS(scheduleCancelUnlock)();
+          }
+        }),
+    [gestureBlocked, mapGestureActive],
+  );
   const { offlineMode } = useAuth();
   const { debugActive } = useCompeteStore();
   const now = useMemo(() => competeNow(state), [state]);
@@ -108,26 +155,35 @@ export function SportingWorld({
           backgroundColor: "transparent",
         }}
       >
-        <View style={{ flex: 1, backgroundColor: "transparent" }}>
-          {NativeGlobe ? (
-            <NativeGlobe
-              pins={model.pins}
-              selectedId={selected.id}
-              zoom={zoom}
-              earthZoom={earthZoom}
-              scrollY={reduced ? undefined : scrollY}
-              focusRequest={focusRequest}
-              onSelectPin={(id) => {
-                setSelectedId(id);
-                setFocusRequest((v) => v + 1);
-              }}
-              onAutoSelectPin={setSelectedId}
-              onZoomChange={(nextZoom, fromUserGesture) => {
-                if (fromUserGesture) userInteractedZoomRef.current = true;
-                setZoom(nextZoom);
-              }}
-            />
-          ) : (
+        {NativeGlobe ? (
+          <GestureDetector gesture={globeTouchGuard}>
+            <View style={{ flex: 1, backgroundColor: "transparent" }}>
+              <NativeGlobe
+                pins={model.pins}
+                selectedId={selected.id}
+                zoom={zoom}
+                earthZoom={earthZoom}
+                scrollY={reduced ? undefined : scrollY}
+                gestureBlocked={gestureBlocked}
+                mapGestureActive={mapGestureActive}
+                onMapGestureActive={(active) => {
+                  if (active) clearCancelTimer();
+                }}
+                focusRequest={focusRequest}
+                onSelectPin={(id) => {
+                  setSelectedId(id);
+                  setFocusRequest((v) => v + 1);
+                }}
+                onAutoSelectPin={setSelectedId}
+                onZoomChange={(nextZoom, fromUserGesture) => {
+                  if (fromUserGesture) userInteractedZoomRef.current = true;
+                  setZoom(nextZoom);
+                }}
+              />
+            </View>
+          </GestureDetector>
+        ) : (
+          <View style={{ flex: 1, backgroundColor: "transparent" }}>
             <View
               style={{
                 flex: 1,
@@ -181,8 +237,8 @@ export function SportingWorld({
                 })}
               </View>
             </View>
-          )}
-        </View>
+          </View>
+        )}
       </View>
 
       <View

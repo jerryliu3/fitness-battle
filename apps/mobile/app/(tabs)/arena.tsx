@@ -80,6 +80,7 @@ const f=useFocusStyles();
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const globeScrollY = useSharedValue(0);
   const pullOffset = useSharedValue(0);
+  const globeGestureBlocked = useSharedValue(false);
   useEffect(() => { setPointsFraction(null); setAthleteFocus(null); }, [experience.event?.sport, accountKey]);
   // Leaving an event discards in-event view changes so re-entry matches its preview.
   const [fieldSession, setFieldSession] = useState(0);
@@ -233,13 +234,14 @@ const f=useFocusStyles();
         />
       ) : null}
       {persistent && experience.immersive && <View style={{ position: "absolute", top: insets.top + 54, right: 16, zIndex: 20 }}>{courseOptions}</View>}
-      {<ArenaSheet scrollRef={scrollRef} scrollOffset={globeScrollY} pullOffset={pullOffset} onRefresh={refreshCompete} scrollable={!queued} persistent={persistent} expandRequest={expandRequest} defaultSheetIndex={queued ? 1 : 0} active={focused && experience.immersive} overview={persistent && !queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <CompetitionTimelineControls /> : undefined}>
+      {<ArenaSheet scrollRef={scrollRef} scrollOffset={globeScrollY} pullOffset={pullOffset} gestureBlocked={globeGestureBlocked} onRefresh={refreshCompete} scrollable={!queued} persistent={persistent} expandRequest={expandRequest} defaultSheetIndex={queued ? 1 : 0} active={focused && experience.immersive} overview={persistent && !queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <CompetitionTimelineControls /> : undefined}>
 <SectionStack divided={false}>
         {!persistent && <View style={{ gap: 8 }}><View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}><View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><CompeteIcon name="wreath" size={34} gold /><AppText role="display" accessibilityRole="header">Compete</AppText></View></View><View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}><AppText role="body" secondary>{dateRange}</AppText><View style={{ backgroundColor: c.actionSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}><AppText role="label">{timeRemaining}</AppText></View></View></View>}
         {persistent ? selectedSport && selectedSport !== "sleep" ? queue?.queued || queue?.awaitingField ? <View style={{ gap: 16 }}><QueuedField state={state} event={selectedSport} now={now} onCancel={() => { dispatch({ type: "opt-out", sport: selectedSport }); }} /></View> : <CompetitionPanel key={`${accountKey}:${selectedSport}:${headerPeriod.startsAt.toISOString()}`} active={focused && experience.immersive} standings={<CompetitionField sport={selectedSport} track={track} timelineFraction={metricImmersive ? pointsFraction : undefined} standingsOnly standingsSelectedId={selectedAthleteId} onFocusAthlete={id => { setAthleteFocus(previous => ({ id, request: (previous?.request ?? 0) + 1 })); }} />} activity={visible => <RaceUpdates state={state} sport={selectedSport} active={visible} />} /> : selectedSport === "sleep" ? queue?.queued || queue?.awaitingField ? <QueuedField state={state} event="sleep" now={now} onCancel={() => { dispatch({ type: "opt-out-health", metric: "sleep" }); }} /> : <SleepPanel state={state} dispatch={dispatch} hideChart /> : null : <>
           <SportingWorld
             state={registrationBackground?.account === accountKey ? registrationBackground.state : state}
             scrollY={globeScrollY}
+            gestureBlocked={globeGestureBlocked}
             onOpenEvent={(event, registered) => {
               if (registered) experience.enter(accountKey, event);
               else openRegistration(event);
@@ -404,7 +406,7 @@ function FormatCard({ sport, title, description, format, team, entered, action, 
   </Pressable>;
 }
 
-function ArenaSheet({ persistent, children, defaultSheetIndex, onRefresh, scrollRef, scrollOffset, pullOffset, ...props }: { persistent: boolean; children: React.ReactNode; onRefresh: () => Promise<unknown>; expandRequest: number; active: boolean; overview?: React.ReactNode; scrollable?: boolean; defaultSheetIndex?: 0 | 1 | 2; scrollRef?: React.RefObject<ComponentRef<typeof ScrollView> | null>; scrollOffset?: SharedValue<number>; pullOffset?: SharedValue<number> }) {
+function ArenaSheet({ persistent, children, defaultSheetIndex, onRefresh, scrollRef, scrollOffset, pullOffset, gestureBlocked, ...props }: { persistent: boolean; children: React.ReactNode; onRefresh: () => Promise<unknown>; expandRequest: number; active: boolean; overview?: React.ReactNode; scrollable?: boolean; defaultSheetIndex?: 0 | 1 | 2; scrollRef?: React.RefObject<ComponentRef<typeof ScrollView> | null>; scrollOffset?: SharedValue<number>; pullOffset?: SharedValue<number>; gestureBlocked?: SharedValue<boolean> }) {
   const f = useFocusStyles();
-  return persistent ? <CompeteSheet {...props} defaultIndex={defaultSheetIndex}>{children}</CompeteSheet> : <EmberRefreshScroll scrollRef={scrollRef} scrollOffset={scrollOffset} pullOffset={pullOffset} screen="compete" onRefresh={onRefresh} showsVerticalScrollIndicator={false} contentContainerStyle={f.content}>{children}</EmberRefreshScroll>;
+  return persistent ? <CompeteSheet {...props} defaultIndex={defaultSheetIndex}>{children}</CompeteSheet> : <EmberRefreshScroll scrollRef={scrollRef} scrollOffset={scrollOffset} pullOffset={pullOffset} gestureBlocked={gestureBlocked} screen="compete" onRefresh={onRefresh} showsVerticalScrollIndicator={false} contentContainerStyle={f.content}>{children}</EmberRefreshScroll>;
 }
