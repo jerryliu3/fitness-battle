@@ -47,7 +47,7 @@ export function HomeActivityActions({
     <View style={{ gap: 10 }}>
       <View ref={sportMenu.anchorRef} collapsable={false}>
         {compact ? (
-          <IconButton icon="plus" label="Add activity" disabled={!user || !canLogLocal} onPress={sportMenu.toggle} />
+          <IconButton dotted icon="plus" label="Add activity" disabled={!user || !canLogLocal} onPress={sportMenu.toggle} />
         ) : (
           <FocusButton secondary label="Add activity" disabled={!user || !canLogLocal} onPress={sportMenu.toggle} />
         )}

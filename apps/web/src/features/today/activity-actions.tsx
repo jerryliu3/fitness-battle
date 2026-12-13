@@ -9,7 +9,7 @@ import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
 import { Sheet } from "@/ui/sheet";
 
-export function ActivityActions({ compact = false }: { compact?: boolean }) {
+export function ActivityActions({ compact = false, includeSync = true }: { compact?: boolean; includeSync?: boolean }) {
   const { user } = useAuth();
   const owner = useRef(user?.id);
   owner.current = user?.id;
@@ -72,7 +72,7 @@ export function ActivityActions({ compact = false }: { compact?: boolean }) {
       className={compact ? "focus-chart-actions" : "focus-actions"}
       aria-label="Activity actions"
     >
-      <button
+      {includeSync && <button
         type="button"
         className={compact ? "club-icon-button club-icon-button-primary" : "fb-btn-line"}
         aria-label={busy ? "Syncing activities" : "Sync activities"}
@@ -80,10 +80,10 @@ export function ActivityActions({ compact = false }: { compact?: boolean }) {
         onClick={() => void sync()}
       >
         {compact ? (busy ? "…" : "↻") : busy ? "Syncing…" : "Sync activities"}
-      </button>
+      </button>}
       <button
         type="button"
-        className={compact ? "club-icon-button" : "fb-btn"}
+        className={compact ? "club-icon-button-dotted" : "fb-btn"}
         aria-label="Add activity"
         disabled={!ready || busy}
         onClick={() => {
@@ -91,7 +91,7 @@ export function ActivityActions({ compact = false }: { compact?: boolean }) {
           setOpen(true);
         }}
       >
-        {compact ? "＋" : "Add activity"}
+        {compact ? "+" : "Add activity"}
       </button>
       {!user && !compact && (
           <Link href="/login?next=/today">Sign in to add or sync</Link>

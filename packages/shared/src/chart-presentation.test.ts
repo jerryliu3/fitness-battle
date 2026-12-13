@@ -17,7 +17,8 @@ it("preserves this week's counted totals and stops the line at today", () => {
   ].map(row => ({ sport: "running", source: "strava", provenance: "recorded", disposition: "counted", verified: true, distanceM: 1000, avgHr: null, ...row })) as typeof state.activities;
   const model = homeTrainingLine(state, "week", now);
   expect(model.value).toBe(weeklyHoursComparison(state, now).currTotalHours.toFixed(1));
-  expect(model.points.map(point => point.id)).toEqual([expect.stringContaining("start:"), "current", expect.stringContaining("end:")]);
+  expect(model.points.filter(point => !point.id.startsWith("hold:")).map(point => point.id)).toEqual([expect.stringContaining("start:"), "current", expect.stringContaining("end:")]);
+  expect(model.points.filter(point => point.id.startsWith("hold:"))).toHaveLength(6);
   expect(model.points.at(-1)?.label).toContain("Oct 22");
   expect(model.yTicks[0]?.label).toBe("0");
   expect(model.trendLine).not.toBe("");
@@ -77,14 +78,15 @@ it("plots each same-day Home activity at its Eastern timestamp, with flat gaps",
   ].map(row => ({ sport: "running", source: "strava", provenance: "recorded", disposition: "counted", verified: true, distanceM: 1000, avgHr: null, ...row })) as typeof state.activities;
   const chart = homeTrainingLine(state, "week", now);
   const early = chart.points.find(point => point.id === "early")!, late = chart.points.find(point => point.id === "late")!;
-  expect(chart.points.map(point => point.id)).toEqual([expect.stringContaining("start:"), "early", "late", expect.stringContaining("end:")]);
+  expect(chart.points.filter(point => !point.id.startsWith("hold:")).map(point => point.id)).toEqual([expect.stringContaining("start:"), "early", "late", expect.stringContaining("end:")]);
   expect(early.value).toBe("1.0");
   expect(late.value).toBe("1.5");
   expect(late.x - early.x).toBeCloseTo((chart.right - chart.left) / 7 / 3);
   expect(early.label).toContain("8:00 AM");
   expect(late.label).toContain("4:00 PM");
-  const line = chart.line.split(" ").map(pair => pair.split(",").map(Number));
-  expect(line[3]![1]).toBe(line[2]![1]); // carry early's value until late's timestamp
+  expect(chart.points.find(point => point.id === "hold:2026-10-22T16:00:00.000Z")?.value).toBe("1.0");
+  const earlyIdx = chart.points.indexOf(early);
+  expect(chart.points[earlyIdx + 1]?.y).toBe(early.y); // carry early's value across the 12h hold until late's timestamp
 });
 
 it("keeps equal day spacing through DST and distinct repeated-hour events", () => {
@@ -246,13 +248,17 @@ it("grounds the Home week chart on Monday and includes non-competing activities 
   const model = homeTrainingLine(state, "week", now, "2026-10-19T04:00:00Z");
   // Must start on Monday (Oct 19)
   expect(model.points[0]?.label).toContain("Oct 19");
-  // Must include Tuesday's non-competing activity as well as Friday's run
-  expect(model.points.map(p => p.id)).toEqual([
-    expect.stringContaining("start:"),
-    "tuesday-walk",
-    "friday-run",
-    expect.stringContaining("end:"),
-  ]);
+  // Must include 12-hour flat-hold points as well as Tuesday's non-competing walk and Friday's run
+  const ids = model.points.map(p => p.id);
+  expect(ids[0]).toContain("start:");
+  expect(ids).toContain("tuesday-walk");
+  expect(ids).toContain("friday-run");
+  expect(ids.at(-1)).toContain("end:");
+  expect(ids.filter(id => id.startsWith("hold:")).length).toBeGreaterThanOrEqual(8);
+  const tuesdayHoldBefore = model.points.find(p => p.id.startsWith("hold:") && model.points.indexOf(p) < ids.indexOf("tuesday-walk"));
+  expect(tuesdayHoldBefore?.value).toBe("0.0");
+  const wednesdayHold = model.points.find(p => p.id.startsWith("hold:") && model.points.indexOf(p) > ids.indexOf("tuesday-walk") && model.points.indexOf(p) < ids.indexOf("friday-run"));
+  expect(wednesdayHold?.value).toBe("1.0");
   expect(model.value).toBe("2.0");
 });
 
@@ -272,6 +278,8 @@ it("always spans Monday through Sunday on the Home week even when created mid-we
   const chart = homeTrainingLine(state, "week", now, createdAt);
   expect(chart.xTicks.map(tick => tick.label)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
   expect(chart.points[0]?.label).toContain("Dec 7");
+  expect(chart.points.filter(point => point.id.startsWith("hold:"))).toHaveLength(11);
+  expect(chart.points.every(point => point.value === "0.0")).toBe(true);
   expect(chart.value).toBe("0.0");
 });
 

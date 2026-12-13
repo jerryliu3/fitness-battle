@@ -109,7 +109,7 @@ export function openLineModel(
   const trendPts: string[] = [];
   const trendRows = rows
     .map((row, idx) => ({ row, x: points[idx]!.x }))
-    .filter(({ row }) => !row.id.startsWith("before:"));
+    .filter(({ row }) => !row.id.startsWith("before:") && !row.id.startsWith("hold:"));
   if (trendRows.length >= 2) {
     const windowMs = 30 * 86400000;
     for (let i = 0; i < trendRows.length; i++) {
@@ -147,15 +147,43 @@ export function homeTrainingLine(state: CompeteState, range: "week" | "fourWeeks
   if (range === "week") {
     const end = shiftZonedDay(start, 7, displayTz);
     const events = (from: Date, until: Date) => {
-      let hours = 0;
-      const exclusiveEnd = end.getTime();
-      const rows = [{ id: `start:${from.toISOString()}`, date: from.toISOString(), value: 0 }];
-      for (const activity of eligible.filter(a => Date.parse(a.startedAt) >= from.getTime() && Date.parse(a.startedAt) <= until.getTime() && Date.parse(a.startedAt) < exclusiveEnd && a.movingSec > 0)
-        .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt) || a.id.localeCompare(b.id))) {
-        hours += activity.movingSec / 3600;
-        rows.push({ id: activity.id, date: activity.startedAt, value: hours });
+      const fromMs = from.getTime();
+      const untilMs = Math.min(until.getTime(), end.getTime());
+      const sorted = eligible
+        .filter(a => {
+          const ms = Date.parse(a.startedAt);
+          return ms >= fromMs && ms <= untilMs && ms < end.getTime() && a.movingSec > 0;
+        })
+        .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt) || a.id.localeCompare(b.id));
+      const activityTimes = new Set(sorted.map(a => Date.parse(a.startedAt)));
+      const checkpoints: { id: string; atMs: number; atIso: string }[] = [];
+      for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+        const dayMidnight = shiftZonedDay(from, dayOffset, displayTz);
+        const nextMidnight = shiftZonedDay(from, dayOffset + 1, displayTz);
+        const dayNoon = new Date(Math.round((dayMidnight.getTime() + nextMidnight.getTime()) / 2));
+        for (const tick of [dayMidnight, dayNoon]) {
+          const tickMs = tick.getTime();
+          if (tickMs > fromMs && tickMs < untilMs && !activityTimes.has(tickMs)) {
+            const iso = tick.toISOString();
+            checkpoints.push({ id: `hold:${iso}`, atMs: tickMs, atIso: iso });
+          }
+        }
       }
-      if (until.getTime() >= from.getTime()) {
+      const rows = [{ id: `start:${from.toISOString()}`, date: from.toISOString(), value: 0 }];
+      let hours = 0, aIdx = 0, cIdx = 0;
+      while (aIdx < sorted.length || cIdx < checkpoints.length) {
+        const nextA = sorted[aIdx];
+        const nextC = checkpoints[cIdx];
+        if (nextA && (!nextC || Date.parse(nextA.startedAt) <= nextC.atMs)) {
+          hours += nextA.movingSec / 3600;
+          rows.push({ id: nextA.id, date: nextA.startedAt, value: hours });
+          aIdx++;
+        } else if (nextC) {
+          rows.push({ id: nextC.id, date: nextC.atIso, value: hours });
+          cIdx++;
+        }
+      }
+      if (untilMs >= fromMs) {
         rows.push({ id: `end:${until.toISOString()}`, date: until.toISOString(), value: hours });
       }
       return rows;

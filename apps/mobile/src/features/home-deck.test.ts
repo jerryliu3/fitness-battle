@@ -136,7 +136,7 @@ describe("Mobile HomeDeck", () => {
     expect(jsonText()).not.toContain("4 cards");
 
     expect(jsonText()).toContain("Updates");
-    expect(jsonText()).not.toContain("Show card");
+    expect(jsonText()).toContain("Show card 1 of 4");
     for (let i = 0; i < 2; i++) {
       const dismiss = renderer.root.find(n => (n.type as unknown) === "Pressable" && typeof n.props.accessibilityLabel === "string" && n.props.accessibilityLabel.startsWith("Dismiss "));
       await act(async () => dismiss.props.onPress());
@@ -215,4 +215,50 @@ it("never resets the dismissed native view when the next card takes its place", 
   const incoming = renderer.root.findAllByType("AnimatedView" as never).find(node => node.props.pointerEvents === "auto")!;
   expect(incoming.props.style.at(-1).opacity).not.toBe(outgoingOpacity);
   expect(incoming.props.style.at(-1).opacity.value).toBe(1);
+});
+
+it("rotates through cards on horizontal swipe without shrinking card or indicator dot count", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mocks.reduced = true;
+  const now = new Date("2026-10-22T14:00:00.000Z");
+  const state = freshState(now);
+  state.demoNow = now.toISOString();
+  await act(async () => {
+    renderer = create(
+      createElement(HomeDeck, {
+        accountKey: "swipe-rotate-mobile",
+        state,
+        onOpenTodaySession() {},
+        onOpenActivities() {},
+      }),
+    );
+  });
+
+  const dotButtons = () =>
+    renderer.root.findAll(
+      (n) =>
+        (n.type as unknown) === "Pressable" &&
+        typeof n.props.accessibilityLabel === "string" &&
+        n.props.accessibilityLabel.startsWith("Show card "),
+    );
+
+  const initialCount = dotButtons().length;
+  expect(initialCount).toBe(4);
+  expect(dotButtons()[0]!.props.accessibilityState).toEqual({ selected: true });
+
+  const panTarget = renderer.root.find(
+    (n) => (n.type as unknown) === "AnimatedView" && typeof n.props.onPanResponderRelease === "function",
+  );
+  await act(async () => {
+    panTarget.props.onPanResponderRelease(null, { dx: -80, dy: 0, vx: -0.6 });
+  });
+
+  expect(dotButtons()).toHaveLength(initialCount);
+  expect(dotButtons()[0]!.props.accessibilityState).toEqual({ selected: false });
+  expect(dotButtons()[1]!.props.accessibilityState).toEqual({ selected: true });
+
+  await act(async () => {
+    dotButtons()[2]!.props.onPress();
+  });
+  expect(dotButtons()[2]!.props.accessibilityState).toEqual({ selected: true });
 });

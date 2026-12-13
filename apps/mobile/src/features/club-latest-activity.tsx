@@ -28,17 +28,19 @@ export function LatestActivity({ state, onOpen }: { state: CompeteState; onOpen:
   return <>
     <View style={s.sectionWrap}>
       <SectionHeader
-        title="Latest activity"
-        action={
-          <View style={s.headerActions}>
+        title={
+          <View style={s.titleRow}>
+            <AppText role="heading" accessibilityRole="header">Latest activity</AppText>
             <HomeActivityActions compact />
-            <View style={s.viewAll}>
-              <TextAction
-                label="View all ›"
-                accessibilityLabel="View all activities"
-                onPress={() => router.push("/progress-history?tab=activities")}
-              />
-            </View>
+          </View>
+        }
+        action={
+          <View style={s.viewAll}>
+            <TextAction
+              label="View all ›"
+              accessibilityLabel="View all activities"
+              onPress={() => router.push("/progress-history?tab=activities")}
+            />
           </View>
         }
       />
@@ -111,6 +113,6 @@ export function LatestActivity({ state, onOpen }: { state: CompeteState; onOpen:
 const sThemes = createThemedStyles(() => ({
   sectionWrap: { gap: 4 },
   rowsWrap: { gap: 0 },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 4 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   viewAll: { alignSelf: "center" },
 }));

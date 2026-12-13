@@ -7,7 +7,6 @@ import {
   primaryFreezePeriodStart,
   SHELL_SPACING,
   type Activity,
-  type HomeDeckCard,
 } from "@fitness-battle/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -17,7 +16,6 @@ import { LatestActivity } from "../../src/features/club-latest-activity";
 import { ActivityDetailSheet } from "../../src/features/activity-detail-sheet";
 import { DailyHealth } from "../../src/features/daily-health";
 import { HomeDeck } from "../../src/features/home-deck";
-import { HomeSecondaryEvent } from "../../src/features/home-secondary-event";
 import { SessionStage } from "../../src/features/session-stage";
 import { WeekChart } from "../../src/features/week-chart";
 import { useCompeteStore } from "../../src/lib/compete-store";
@@ -38,7 +36,6 @@ export default function Home() {
   const { state, dispatch, accountKey } = useCompeteStore();
   const pullRefresh = usePullRefresh();
   const [removed, setRemoved] = useState<Activity | null>(null);
-  const [visibleDeckCards, setVisibleDeckCards] = useState<readonly HomeDeckCard[] | null>(null);
   const [homeLaidOut, setHomeLaidOut] = useState(false);
   useBootLoading(!state || !homeLaidOut);
   const [sheet, setSheet] = useState<{
@@ -132,7 +129,6 @@ export default function Home() {
             <HomeDeck
               accountKey={accountKey}
               state={state}
-              onVisibleCardsChange={setVisibleDeckCards}
               onOpenTodaySession={() =>
                 setSheet({
                   items: todayActivities,
@@ -146,8 +142,6 @@ export default function Home() {
                   : setSheet({ items, title, isTodaySuggestion: false })
               }
             />
-
-            <HomeSecondaryEvent state={state} visibleCards={visibleDeckCards} />
 
             <LatestActivity
               state={state}

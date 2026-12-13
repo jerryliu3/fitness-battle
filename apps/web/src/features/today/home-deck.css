@@ -22,14 +22,17 @@
   align-items: center;
   gap: 6px;
 }
-.home-deck-dots > span {
-  width: 5px;
-  height: 5px;
+.home-deck-dots > button {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
   background: var(--app-brand-silver);
   opacity: 0.55;
+  cursor: pointer;
 }
-.home-deck-dots > span.is-active {
+.home-deck-dots > button.is-active {
   background: var(--app-action-primary);
   opacity: 1;
 }

@@ -327,28 +327,47 @@ export function HomeDeck({
     [storageKey],
   );
 
+  const runExit = useCallback(
+    (cardId: HomeDeckCardId, direction: "left" | "right", onComplete: () => void) => {
+      if (dismissing) return;
+      void playCue("light");
+      setDismissing({ id: cardId, direction });
+      dismissTimer.current = setTimeout(() => {
+        setDragOffset(0);
+        onComplete();
+      }, 280);
+    },
+    [dismissing],
+  );
+
   const dismissCard = useCallback(
     (
       cardId: HomeDeckCardId,
       direction: "left" | "right" = "left",
       _currentDx = 0,
     ) => {
-      if (dismissing) return;
       const targetCard =
         visibleCards.find((c) => c.id === cardId) ?? activeCard;
       if (!targetCard) return;
-      void playCue("light");
-      setDismissing({ id: cardId, direction });
       const nextDismissed = [...new Set([...dismissedIds, cardId])];
       const nextCount = Math.max(0, visibleCards.length - 1);
-
-      dismissTimer.current = setTimeout(() => {
-        setDragOffset(0);
+      runExit(targetCard.id, direction, () => {
         setActiveIndex((curr) => (nextCount > 0 ? curr % nextCount : 0));
         persistDismissed(nextDismissed);
-      }, 280);
+      });
     },
-    [activeCard, dismissedIds, dismissing, persistDismissed, visibleCards],
+    [activeCard, dismissedIds, persistDismissed, runExit, visibleCards],
+  );
+
+  const rotateCard = useCallback(
+    (direction: "left" | "right") => {
+      if (!activeCard || visibleCards.length <= 1) return;
+      const count = visibleCards.length;
+      runExit(activeCard.id, direction, () => {
+        setActiveIndex((curr) => (curr + 1) % count);
+      });
+    },
+    [activeCard, runExit, visibleCards.length],
   );
 
   useLayoutEffect(() => {
@@ -418,9 +437,9 @@ export function HomeDeck({
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     const decision = shouldSwipeDismiss(dx, dy, 48);
-    if (decision) {
+    if (decision && visibleCards.length > 1) {
       suppressClickRef.current = true;
-      dismissCard(activeCard.id, decision, dx);
+      rotateCard(decision);
     } else {
       setDragOffset(0);
     }
@@ -517,9 +536,20 @@ export function HomeDeck({
             )}
           </div>
           {visibleCards.length > 1 && (
-            <div className="home-deck-dots" aria-hidden="true">
+            <div className="home-deck-dots">
               {visibleCards.map((card, index) => (
-                <span key={card.id} className={index === safeIndex ? "is-active" : undefined} />
+                <button
+                  key={card.id}
+                  type="button"
+                  className={index === safeIndex ? "is-active" : undefined}
+                  aria-label={`Show card ${index + 1} of ${visibleCards.length}`}
+                  aria-pressed={index === safeIndex}
+                  onClick={() => {
+                    if (dismissing) return;
+                    void playCue("selection");
+                    setActiveIndex(index);
+                  }}
+                />
               ))}
             </div>
           )}

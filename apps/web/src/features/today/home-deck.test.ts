@@ -71,7 +71,7 @@ describe("Web HomeDeck", () => {
     expect(text()).not.toContain("4 cards");
 
     expect(text()).toContain("Updates");
-    expect(text()).not.toContain("Show card");
+    expect(text()).toContain("Show card 1 of 4");
     for (let i = 0; i < 2; i++) {
       const dismiss = renderer.root.find(n => n.type === "button" && typeof n.props["aria-label"] === "string" && n.props["aria-label"].startsWith("Dismiss "));
       await act(async () => { dismiss.props.onClick(); await new Promise(r => setTimeout(r, 320)); });
@@ -138,4 +138,52 @@ it("cancels an outgoing dismissal when the account changes", async () => {
     await act(async () => { vi.advanceTimersByTime(320); });
     expect(title()).toBe(original);
   } finally { vi.useRealTimers(); }
+});
+
+it("rotates active card and indicator dot on swipe without dismissing cards", async () => {
+  vi.useFakeTimers();
+  const state = freshState(new Date("2026-10-22T14:00:00Z"));
+  state.demoNow = "2026-10-22T14:00:00Z";
+  await act(async () => {
+    renderer = create(
+      createElement(HomeDeck, {
+        accountKey: "swipe-rotate-web",
+        state,
+        onOpenTodaySession() {},
+        onOpenActivities() {},
+      }),
+    );
+  });
+  try {
+    const dots = () =>
+      renderer.root.findAll(
+        (n) =>
+          n.type === "button" &&
+          typeof n.props["aria-label"] === "string" &&
+          n.props["aria-label"].startsWith("Show card "),
+      );
+    const initialCount = dots().length;
+    expect(initialCount).toBe(4);
+    expect(dots()[0]!.props["aria-pressed"]).toBe(true);
+
+    const stage = renderer.root.find((n) => n.type === "div" && n.props.className?.includes("home-deck-stage"));
+    await act(async () => {
+      stage.props.onPointerDown({ button: 0, clientX: 200, clientY: 100, pointerId: 1, target: null });
+    });
+    await act(async () => {
+      stage.props.onPointerUp({ clientX: 110, clientY: 100, pointerId: 1 });
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(dots()).toHaveLength(initialCount);
+    expect(dots()[0]!.props["aria-pressed"]).toBe(false);
+    expect(dots()[1]!.props["aria-pressed"]).toBe(true);
+
+    await act(async () => {
+      dots()[2]!.props.onClick();
+    });
+    expect(dots()[2]!.props["aria-pressed"]).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

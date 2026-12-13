@@ -420,6 +420,7 @@ export function HomeDeck({
   const [dismissedIds, setDismissedIds] = useState<HomeDeckCardId[]>(
     () => memoryDismissed.get(storageKey) ?? [],
   );
+  const [activeIndex, setActiveIndex] = useState(0);
   const [dismissedLoaded, setDismissedLoaded] = useState(
     () => memoryDismissed.has(storageKey),
   );
@@ -429,6 +430,7 @@ export function HomeDeck({
   const dismissalAnimation = useRef<Animated.CompositeAnimation | null>(null);
   useEffect(() => {
     swipingRef.current = false;
+    setActiveIndex(0);
     return () => { dismissalAnimation.current?.stop(); swipingRef.current = false; };
   }, [storageKey]);
 
@@ -476,9 +478,16 @@ export function HomeDeck({
     onVisibleCardsChange?.(visibleCards);
   }, [onVisibleCardsChange, visibleCards, visibleDeckKey]);
 
-  const activeCard = visibleCards[0] ?? null;
-  const nextCard = visibleCards[1] ?? null;
-  const depth2Card = visibleCards[2] ?? null;
+  const safeIndex = visibleCards.length > 0 ? activeIndex % visibleCards.length : 0;
+  const activeCard = visibleCards[safeIndex] ?? null;
+  const nextCard =
+    visibleCards.length > 1
+      ? (visibleCards[(safeIndex + 1) % visibleCards.length] ?? null)
+      : null;
+  const depth2Card =
+    visibleCards.length > 2
+      ? (visibleCards[(safeIndex + 2) % visibleCards.length] ?? null)
+      : null;
   // Each top card owns its native animation values. Never reset an outgoing view.
   const motion = useMemo(
     () => ({ x: new Animated.Value(0), opacity: new Animated.Value(1) }),
@@ -500,23 +509,18 @@ export function HomeDeck({
     [storageKey],
   );
 
-  const dismissCard = useCallback(
+  const animateCardExit = useCallback(
     (
-      cardId: HomeDeckCardId,
-      direction: "left" | "right" = "left",
-      currentDx = 0,
-      velocityX = 0,
+      direction: "left" | "right",
+      currentDx: number,
+      velocityX: number,
+      onComplete: () => void,
     ) => {
       if (swipingRef.current) return;
-      const targetCard =
-        visibleCards.find((c) => c.id === cardId) ?? activeCard;
-      if (!targetCard) return;
-      const nextDismissed = [...new Set([...dismissedIds, cardId])];
-
       if (reduceMotion) {
         dragX.setValue(0);
         cardOpacity.setValue(1);
-        persistDismissed(nextDismissed);
+        onComplete();
         void playCue("light");
         return;
       }
@@ -547,19 +551,46 @@ export function HomeDeck({
       animation.start(({ finished }) => {
         swipingRef.current = false;
         if (!finished) return;
-        persistDismissed(nextDismissed);
+        onComplete();
       });
       void playCue("light");
     },
-    [
-      activeCard,
-      cardOpacity,
-      dismissedIds,
-      dragX,
-      persistDismissed,
-      reduceMotion,
-      visibleCards,
-    ],
+    [cardOpacity, dragX, reduceMotion],
+  );
+
+  const dismissCard = useCallback(
+    (
+      cardId: HomeDeckCardId,
+      direction: "left" | "right" = "left",
+      currentDx = 0,
+      velocityX = 0,
+    ) => {
+      const targetCard =
+        visibleCards.find((c) => c.id === cardId) ?? activeCard;
+      if (!targetCard) return;
+      const nextDismissed = [...new Set([...dismissedIds, cardId])];
+      const nextCount = Math.max(0, visibleCards.length - 1);
+      animateCardExit(direction, currentDx, velocityX, () => {
+        setActiveIndex((curr) => (nextCount > 0 ? curr % nextCount : 0));
+        persistDismissed(nextDismissed);
+      });
+    },
+    [activeCard, animateCardExit, dismissedIds, persistDismissed, visibleCards],
+  );
+
+  const rotateCard = useCallback(
+    (
+      direction: "left" | "right",
+      currentDx = 0,
+      velocityX = 0,
+    ) => {
+      const count = visibleCards.length;
+      if (count <= 1) return;
+      animateCardExit(direction, currentDx, velocityX, () => {
+        setActiveIndex((curr) => (curr + 1) % count);
+      });
+    },
+    [animateCardExit, visibleCards.length],
   );
 
   const resetDeck = useCallback(() => {
@@ -567,13 +598,14 @@ export function HomeDeck({
     dragX.setValue(0);
     cardOpacity.setValue(1);
     swipingRef.current = false;
+    setActiveIndex(0);
     persistDismissed([]);
   }, [cardOpacity, dragX, persistDismissed]);
 
-  const activeCardRef = useRef<HomeDeckCard | null>(activeCard);
-  activeCardRef.current = activeCard;
-  const dismissCardRef = useRef(dismissCard);
-  dismissCardRef.current = dismissCard;
+  const visibleCountRef = useRef(visibleCards.length);
+  visibleCountRef.current = visibleCards.length;
+  const rotateCardRef = useRef(rotateCard);
+  rotateCardRef.current = rotateCard;
 
   const panResponder = useMemo(
     () =>
@@ -593,13 +625,8 @@ export function HomeDeck({
               ? (gesture.vx < 0 ? "left" : "right")
               : null;
           const decision = shouldSwipeDismiss(gesture.dx, gesture.dy, 48) ?? velocityDismiss;
-          if (decision && activeCardRef.current) {
-            dismissCardRef.current(
-              activeCardRef.current.id,
-              decision,
-              gesture.dx,
-              gesture.vx,
-            );
+          if (decision && visibleCountRef.current > 1) {
+            rotateCardRef.current(decision, gesture.dx, gesture.vx);
           } else {
             Animated.spring(dragX, {
               toValue: 0,
@@ -766,11 +793,20 @@ export function HomeDeck({
             })()}
           </View>
           {visibleCards.length > 1 && (
-            <View accessible={false} importantForAccessibility="no-hide-descendants" style={s.stackDots}>
+            <View style={s.stackDots}>
               {visibleCards.map((card, index) => (
-                <View
+                <Pressable
                   key={card.id}
-                  style={[s.stackDot, index === 0 ? s.stackDotActive : s.stackDotInactive]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Show card ${index + 1} of ${visibleCards.length}`}
+                  accessibilityState={{ selected: index === safeIndex }}
+                  hitSlop={8}
+                  onPress={() => {
+                    if (swipingRef.current) return;
+                    void playCue("selection");
+                    setActiveIndex(index);
+                  }}
+                  style={[s.stackDot, index === safeIndex ? s.stackDotActive : s.stackDotInactive]}
                 />
               ))}
             </View>
