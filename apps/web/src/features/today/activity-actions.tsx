@@ -110,25 +110,32 @@ export function ActivityActions({ compact = false, includeSync = true }: { compa
     </div>
     {note && <AppParagraph typographyRole="caption" role="status" className={compact ? "fb-note focus-sync-status" : "fb-note"}>{note} <Link href="/athlete?panel=connections">Tracker settings</Link> <button type="button" aria-label="Dismiss activity message" onClick={() => setNote("")}>×</button></AppParagraph>}
     <Sheet open={open} onClose={() => setOpen(false)} title="Add manual activity" body="" minimal>
-      <form style={{ display: "grid", gap: 16 }} onSubmit={(event) => {
-        event.preventDefault();
-        if (!ready || !sport) return;
-        const parsed = parseManualActivity(sport, miles, minutes, state.units);
-        if (parsed.error !== null) { setFormError(parsed.error); return; }
-        const when = manualActivityInstant(time, competeNow(state), accountTimeZone(state));
-        if (when.error !== null) { setFormError(when.error); return; }
-        const { movingSec, distanceM } = parsed;
-        dispatch({ type: "log-manual", sport, movingSec, distanceM, startedAt: when.startedAt, activityId: `manual-${crypto.randomUUID()}` });
-        setOpen(false); setMiles(""); setMinutes(""); setTime(""); setSport(""); setNote("Activity added on this device. Account save pending.");
-      }}>
-        <label>Sport<select required className="fb-input" value={sport} onChange={(event) => { setSport(event.target.value as SportId); setMiles(""); }}><option value="" disabled>Choose a sport</option>{SPORTS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        {sport && <>
-        <label>Duration (minutes)<input className="fb-input" required type="number" min="0.1" max="1440" step="0.1" value={minutes} onChange={(event) => setMinutes(event.target.value)}/></label>
-        {sport && sportById(sport).gps && <label>Distance ({state.units === "metric" ? "km" : "mi"})<input className="fb-input" required type="number" min="0" max={state.units === "metric" ? "2000" : "1242"} step="0.01" value={miles} onChange={(event) => setMiles(event.target.value)}/></label>}
-        <label>Time of day (optional)<input className="fb-input" type="time" value={time} onChange={event => setTime(event.target.value)} /></label>
-        </>}
-        {formError && <AppParagraph typographyRole="caption" role="alert" className="fb-note">{formError}</AppParagraph>}
-        <button disabled={!ready || !sport} type="submit" className="fb-btn">Add activity</button>
+      <form
+        style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 16, minHeight: "340px" }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!ready || !sport) return;
+          const parsed = parseManualActivity(sport, miles, minutes, state.units);
+          if (parsed.error !== null) { setFormError(parsed.error); return; }
+          const when = manualActivityInstant(time, competeNow(state), accountTimeZone(state));
+          if (when.error !== null) { setFormError(when.error); return; }
+          const { movingSec, distanceM } = parsed;
+          dispatch({ type: "log-manual", sport, movingSec, distanceM, startedAt: when.startedAt, activityId: `manual-${crypto.randomUUID()}` });
+          setOpen(false); setMiles(""); setMinutes(""); setTime(""); setSport(""); setNote("Activity added on this device. Account save pending.");
+        }}
+      >
+        <div style={{ display: "grid", gap: 16 }}>
+          <label>Sport<select required className="fb-input" value={sport} onChange={(event) => { setSport(event.target.value as SportId); setMiles(""); }}><option value="" disabled>Choose a sport</option>{SPORTS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          {sport && <>
+          <label>Duration (minutes)<input className="fb-input" required type="number" min="0.1" max="1440" step="0.1" value={minutes} onChange={(event) => setMinutes(event.target.value)}/></label>
+          {sport && sportById(sport).gps && <label>Distance ({state.units === "metric" ? "km" : "mi"})<input className="fb-input" required type="number" min="0" max={state.units === "metric" ? "2000" : "1242"} step="0.01" value={miles} onChange={(event) => setMiles(event.target.value)}/></label>}
+          <label>Time of day (optional)<input className="fb-input" type="time" value={time} onChange={event => setTime(event.target.value)} /></label>
+          </>}
+        </div>
+        <div style={{ display: "grid", gap: 12 }}>
+          {formError && <AppParagraph typographyRole="caption" role="alert" className="fb-note">{formError}</AppParagraph>}
+          <button disabled={!ready || !sport} type="submit" className="fb-btn">Add activity</button>
+        </div>
       </form>
     </Sheet>
   </>

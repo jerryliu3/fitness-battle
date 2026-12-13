@@ -16,7 +16,7 @@ import {
 } from "@fitness-battle/shared";
 import { Link } from "expo-router";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
 import { FocusButton, FocusSheet } from "../ui/focus";
@@ -29,6 +29,8 @@ export function HomeActivityActions({
   const { state, canWrite, canWriteLocal, dispatch } = useCompeteStore();
   const canLogLocal = canWriteLocal ?? canWrite;
   const { user } = useAuth();
+  const { height: windowHeight } = useWindowDimensions();
+  const sheetBodyMinHeight = Math.min(540, Math.max(340, windowHeight * 0.62));
   const [open, setOpen] = useState(false),
     [note, setNote] = useState("");
   const [formError, setFormError] = useState("");
@@ -64,53 +66,59 @@ export function HomeActivityActions({
         title="Add manual activity"
         minimal
       >
-        <ChoicePicker systemMenu label="Sport" placeholder="Choose a sport" value={sport} options={SPORTS.map(item => ({ value: item.id, label: item.name }))} onChange={value => { setSport(value); setMiles(""); }} />
-        {sport && <>
-          <AppText role="label" >Duration</AppText>
-          <NumberPicker label="Duration" unit="min" value={minutes} onChange={setMinutes} />
-          {sportById(sport).gps && <><AppText role="label" >Distance ({state.units === "metric" ? "km" : "mi"})</AppText>
-            <NumberPicker label="Distance" unit={state.units === "metric" ? "km" : "mi"} max={1000} step={0.1} value={miles} onChange={setMiles} /></>}
-          <AppText role="label" >Date (optional)</AppText>
-          <DateTimeField label="Date" mode="date" value={date} onChange={setDate} clearLabel="Use today" />
-          <AppText role="label" >Time of day (optional)</AppText>
-          <DateTimeField label="Time of day" mode="time" value={time} onChange={setTime} clearLabel="Use current time" />
-        </>}
-        {formError ? (
-          <AppText role="body" secondary  accessibilityRole="alert">
-            {formError}
-          </AppText>
-        ) : null}
-        <FocusButton
-          disabled={!user || !canLogLocal || !sport}
-          label="Save activity"
-          onPress={() => {
-            if (!user || !canLogLocal || !sport) return;
-            const parsed = parseManualActivity(sport, miles, minutes, state.units);
-            if (parsed.error !== null) {
-              void playCue("error");
-              setFormError(parsed.error);
-              return;
-            }
-            const when = manualActivityInstant(time, competeNow(state), accountTimeZone(state), date);
-            if (when.error !== null) { setFormError(when.error); return; }
-            const { movingSec, distanceM } = parsed;
-            dispatch({
-              type: "log-manual",
-              sport,
-              movingSec,
-              distanceM,
-              startedAt: when.startedAt,
-              activityId: `manual-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-            });
-            setOpen(false);
-            setMiles("");
-            setMinutes("");
-            setDate("");
-            setTime("");
-            setSport("");
-            setNote(date ? "Activity added." : "Activity added for today.");
-          }}
-        />
+        <View style={{ minHeight: sheetBodyMinHeight, justifyContent: "space-between", gap: 14 }}>
+          <View style={{ gap: 14 }}>
+            <ChoicePicker systemMenu label="Sport" placeholder="Choose a sport" value={sport} options={SPORTS.map(item => ({ value: item.id, label: item.name }))} onChange={value => { setSport(value); setMiles(""); }} />
+            {sport && <>
+              <AppText role="label" >Duration</AppText>
+              <NumberPicker label="Duration" unit="min" value={minutes} onChange={setMinutes} />
+              {sportById(sport).gps && <><AppText role="label" >Distance ({state.units === "metric" ? "km" : "mi"})</AppText>
+                <NumberPicker label="Distance" unit={state.units === "metric" ? "km" : "mi"} max={1000} step={0.1} value={miles} onChange={setMiles} /></>}
+              <AppText role="label" >Date (optional)</AppText>
+              <DateTimeField label="Date" mode="date" value={date} onChange={setDate} clearLabel="Use today" />
+              <AppText role="label" >Time of day (optional)</AppText>
+              <DateTimeField label="Time of day" mode="time" value={time} onChange={setTime} clearLabel="Use current time" />
+            </>}
+          </View>
+          <View style={{ gap: 12 }}>
+            {formError ? (
+              <AppText role="body" secondary  accessibilityRole="alert">
+                {formError}
+              </AppText>
+            ) : null}
+            <FocusButton
+              disabled={!user || !canLogLocal || !sport}
+              label="Save activity"
+              onPress={() => {
+                if (!user || !canLogLocal || !sport) return;
+                const parsed = parseManualActivity(sport, miles, minutes, state.units);
+                if (parsed.error !== null) {
+                  void playCue("error");
+                  setFormError(parsed.error);
+                  return;
+                }
+                const when = manualActivityInstant(time, competeNow(state), accountTimeZone(state), date);
+                if (when.error !== null) { setFormError(when.error); return; }
+                const { movingSec, distanceM } = parsed;
+                dispatch({
+                  type: "log-manual",
+                  sport,
+                  movingSec,
+                  distanceM,
+                  startedAt: when.startedAt,
+                  activityId: `manual-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                });
+                setOpen(false);
+                setMiles("");
+                setMinutes("");
+                setDate("");
+                setTime("");
+                setSport("");
+                setNote(date ? "Activity added." : "Activity added for today.");
+              }}
+            />
+          </View>
+        </View>
       </FocusSheet>
     </View>
   );

@@ -286,11 +286,11 @@ const s=useThemedStyles(sThemes);
               ]}
             >
               <View style={s.tileBody}>
-                <AppText role="body" numberOfLines={1} style={s.metricName}>
+                <AppText role="caption" numberOfLines={1} style={s.metricName}>
                   {metric.name}
                 </AppText>
-                <AppText role="metric" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={s.value}>
-                  {metric.value}{unitText ? <AppText role="caption" style={s.secondary}>{` ${unitText}`}</AppText> : null}
+                <AppText role="value" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={s.value}>
+                  {metric.value}{unitText ? <AppText role="nav" style={s.secondary}>{` ${unitText}`}</AppText> : null}
                 </AppText>
               </View>
               <View style={s.signal}>
