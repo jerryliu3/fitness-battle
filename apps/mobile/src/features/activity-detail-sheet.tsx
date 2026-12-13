@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { accountTimeZone, activityRoute, type Activity, type CompeteState, type UnitSystem } from "@fitness-battle/shared";
 import { Modal } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -38,6 +39,7 @@ export function ActivityDetailSheet({
         }
       : undefined);
 
+  const replayBack = useRef<(() => void) | null>(null);
   const hasRoute = Boolean(activity && activityRoute(activity));
 
   if (activity && effectiveState && hasRoute) {
@@ -49,7 +51,7 @@ export function ActivityDetailSheet({
         visible
         presentationStyle="fullScreen"
         animationType={reduced ? "none" : "fade"}
-        onRequestClose={onClose}
+        onRequestClose={() => (replayBack.current ?? onClose)()}
       >
         <SafeAreaProvider style={{ flex: 1 }}>
           <ActivityReplay
@@ -60,6 +62,7 @@ export function ActivityDetailSheet({
             history={effectiveState.activities}
             dateLabel={`${date} · ${time}`}
             backLabel="Back"
+            backAction={replayBack}
             onRemove={handleRemove}
             onClose={onClose}
           />

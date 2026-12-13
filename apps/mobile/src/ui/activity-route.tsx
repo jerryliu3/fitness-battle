@@ -62,13 +62,14 @@ type ActivityReplayUnits = "us" | "metric";
 const PLAYBACK_DOCK_HEIGHT = 128;
 const REPLAY_SPEEDS = [1, 2, 4] as const;
 
-export function ActivityReplay({ activity, state: stateProp, units, open = true, onClose, backLabel = "Back to activity", dateLabel, history = [], onRemove }: {
+export function ActivityReplay({ activity, state: stateProp, units, open = true, onClose, backLabel = "Back to activity", dateLabel, history = [], onRemove, backAction }: {
   activity: Activity;
   state?: CompeteState;
   units: ActivityReplayUnits;
   open?: boolean;
   onClose: () => void;
   backLabel?: string;
+  backAction?: MutableRefObject<(() => void) | null>;
   dateLabel?: string;
   history?: readonly Activity[];
   onRemove?: (id: string) => void;
@@ -101,6 +102,16 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
     if (unavailable) setSnapRequest(prev => ({ index: 2, seq: (prev?.seq ?? 0) + 1 }));
   }, [unavailable]);
 
+  const stepBack = () => {
+    if (unavailable || sheetIndex === 0) onClose();
+    else setSnapRequest(prev => ({ index: sheetIndex === 2 ? 1 : 0, seq: (prev?.seq ?? 0) + 1 }));
+  };
+  useEffect(() => {
+    if (!backAction) return;
+    backAction.current = stepBack;
+    return () => { backAction.current = null; };
+  }, [backAction, onClose, sheetIndex, unavailable]);
+
   const header = <View style={{ gap: 4 }}>
     <AppText accessibilityRole="header" role="heading">{sportById(activity.sport).name}</AppText>
     {dateLabel && <AppText role="caption" secondary>{dateLabel}</AppText>}
@@ -119,10 +130,7 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
         onPlaybackState={setState} onRouteReplay={setRouteSamples} unavailable={unavailable} onUnavailable={() => setUnavailable(true)} />}
       {sheetIndex < 2 && (
         <View style={{ position: "absolute", top: insets.top + 8, left: 16, zIndex: 40 }}>
-          <MaterialBack onPress={() => {
-            if (sheetIndex === 0) onClose();
-            else setSnapRequest(prev => ({ index: 0, seq: (prev?.seq ?? 0) + 1 }));
-          }} label={backLabel} />
+          <MaterialBack onPress={stepBack} label={backLabel} />
         </View>
       )}
       <CompeteSheet

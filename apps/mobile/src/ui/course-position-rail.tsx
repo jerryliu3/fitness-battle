@@ -52,7 +52,7 @@ export function CoursePositionRail({
       }}
     >
       <MapHudBackdrop radius={20} />
-      <Text style={{ ...textStyle("caption"), color: hud.muted }}>Leader</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...textStyle("caption"), color: hud.muted }}>Leader</Text>
       <View
         {...pan.panHandlers}
         accessible

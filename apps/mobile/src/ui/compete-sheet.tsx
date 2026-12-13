@@ -39,6 +39,7 @@ export function CompeteSheet({
   backLabel?: string;
   onIndexChange?: (index: 0 | 1 | 2) => void;
 }) {
+  const [dockHidden, setDockHidden] = useState(false);
   const [flipping, setFlipping] = useState(false);
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -139,9 +140,12 @@ export function CompeteSheet({
   const viewport = useAnimatedStyle(() => ({ height: Math.max(80, maximum - offset.value - headingHeight - 44) }));
   if (fixedDock) {
     return <View pointerEvents={active ? "box-none" : "none"} style={{ position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 30, backgroundColor: c.card, paddingBottom: safeBottom }}>
-      {index > 0 ? <Animated.ScrollView style={{ maxHeight: maximum * 0.42 }} contentContainerStyle={{ padding: 16 }}>{children}</Animated.ScrollView> : null}
+      {index > 0 && !dockHidden ? <Animated.ScrollView style={{ maxHeight: maximum * 0.42 }} contentContainerStyle={{ padding: 16 }}>{children}</Animated.ScrollView> : null}
       <View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-        {overview}
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: !dockHidden }} onPress={() => setDockHidden(hidden => !hidden)} style={{ alignSelf: "flex-end", justifyContent: "center", minHeight: 44 }}>
+          <Text style={{ color: c.ink }}>{dockHidden ? "Show playback controls" : "Hide playback controls"}</Text>
+        </Pressable>
+        <View style={dockHidden ? { display: "none" } : undefined}>{overview}</View>
       </View>
     </View>;
   }
