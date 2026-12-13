@@ -274,7 +274,7 @@ export function CoursePreview({
   const lightPreset = useLocalLightPreset();
   const period = competitionCourseWindow(state, competeNow(state), sport);
   const { debugActive, accountKey } = useCompeteStore();
-  const { course, error: courseError } = useRetriedCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
+  const { course, error: courseError } = useRetriedCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), Boolean(debugActive), true);
 
   if (!queued && isMetricCompete(sport)) {
     return (
