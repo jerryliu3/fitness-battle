@@ -10,7 +10,7 @@ import { useScoreTrackLens } from "../lib/score-track-lens";
 import { useAuth } from "../lib/auth";
 import { useId, useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { ClipPath, Defs, G, Line, Path, Rect, Circle } from "react-native-svg";
+import { ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Circle, Stop } from "react-native-svg";
 import {
   accountTimeZone,
   competeNow,
@@ -68,7 +68,9 @@ export function PerformanceSpace({
   const [selectedSport, setSelectedSport] = useState<SportId | "all">("all");
 
   const prClipId = useId();
-  // Selected PR distance and inspected PR attempt
+  const prGradId = useId();
+  // Selected PR sport, distance, and inspected PR attempt
+  const [selectedPRSport, setSelectedPRSport] = useState<SportId>("running");
   const [selectedPRKey, setSelectedPRKey] = useState<string>("running:5k");
   const [inspectedPRAttempt, setInspectedPRAttempt] = useState<RecordAttempt | null>(null);
   const [scrubbedPRPoint, setScrubbedPRPoint] = useState<ChartDatum | undefined>();
@@ -134,14 +136,29 @@ export function PerformanceSpace({
     );
   }, [allRecords]);
 
+  const availableSportsForPR = useMemo(() => {
+    const sportSet = new Set(availableDistances.map((d) => d.sport));
+    return SPORTS.filter((sportSpec) => sportSet.has(sportSpec.id));
+  }, [availableDistances]);
+
+  const activePRSport = useMemo(() => {
+    if (availableSportsForPR.some((s) => s.id === selectedPRSport)) return selectedPRSport;
+    return availableSportsForPR[0]?.id ?? null;
+  }, [availableSportsForPR, selectedPRSport]);
+
+  const sportDistances = useMemo(() => {
+    if (!activePRSport) return [];
+    return availableDistances.filter((d) => d.sport === activePRSport);
+  }, [availableDistances, activePRSport]);
+
   const activeDistance = useMemo(() => {
-    if (availableDistances.length === 0) return null;
+    if (sportDistances.length === 0) return null;
     return (
-      availableDistances.find((d) => d.key === selectedPRKey) ??
-      availableDistances[0] ??
+      sportDistances.find((d) => d.key === selectedPRKey) ??
+      sportDistances[0] ??
       null
     );
-  }, [availableDistances, selectedPRKey]);
+  }, [sportDistances, selectedPRKey]);
 
   const activeDistanceRows = useMemo(() => {
     if (!activeDistance) return [];
@@ -341,70 +358,91 @@ export function PerformanceSpace({
           </View>
 
           <View style={s.prCard}>
-          {/* Distance Chips */}
-          {activeDistance && <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8, paddingBottom: 12 }}
-          >
-            {availableDistances.map((d) => {
-              const active = d.key === activeDistance.key;
-              return (
-                <Pressable
-                  key={d.key}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => {
-                    setSelectedPRKey(d.key);
-                    setInspectedPRAttempt(null);
-                    setScrubbedPRPoint(undefined);
-                  }}
-                  style={[s.chip, active && s.chipActive]}
-                >
-                  <AppText
-                    role="label"
-                    style={{
-                      color: active ? c.card : c.ink,
+          {/* Single-Sport PR Filter + Distance Segmented Tabs */}
+          {availableSportsForPR.length > 1 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8, paddingBottom: 10 }}
+            >
+              {availableSportsForPR.map((sportSpec) => {
+                const active = sportSpec.id === activePRSport;
+                return (
+                  <Pressable
+                    key={sportSpec.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      setSelectedPRSport(sportSpec.id);
+                      const first = availableDistances.find((d) => d.sport === sportSpec.id);
+                      if (first) setSelectedPRKey(first.key);
+                      setInspectedPRAttempt(null);
+                      setScrubbedPRPoint(undefined);
                     }}
+                    style={[s.chip, active && s.chipActive]}
                   >
-                    {recordChipLabel(d.sport, d.label)}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </ScrollView>}
+                    <AppText role="label" style={{ color: active ? c.card : c.ink }}>
+                      {sportSpec.name}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+
+          {sportDistances.length > 1 ? (
+            <View style={{ paddingBottom: 12 }}>
+              <FocusSegments
+                label="Personal record benchmark"
+                value={activeDistance?.key ?? sportDistances[0]!.key}
+                options={sportDistances.map((d) => ({ value: d.key, label: d.label }))}
+                onChange={(key) => {
+                  setSelectedPRKey(key);
+                  setInspectedPRAttempt(null);
+                  setScrubbedPRPoint(undefined);
+                }}
+              />
+            </View>
+          ) : activeDistance ? (
+            <View style={{ paddingBottom: 8 }}>
+              <AppText role="caption" secondary>{activeDistance.label}</AppText>
+            </View>
+          ) : null}
 
           {/* PR Headline & Progression Summary */}
           {prSummary ? (
             <View style={{ gap: 12 }}>
               <View style={s.prHeadlineRow}>
-                <View style={{ gap: 2 }}>
+                <View style={{ gap: 2, flex: 1 }}>
                   <AppText role="caption" secondary>{activePRPoint ? "Selected PR" : "Current PR"}</AppText>
                   <AppText role="hero" style={{ fontVariant: ["tabular-nums"] }}>
                     {activePRPoint?.value ?? formatRecordValue(prSummary.latestVal, prSummary.latest.distanceId, state.units)}
                   </AppText>
+                  {prSummary.delta > 0 ? (
+                    <AppText role="caption" style={{ color: c.tennis, fontWeight: "600" }}>
+                      {`${prSummary.increasing ? "+" : ""}${formatRecordValue(prSummary.delta, prSummary.latest.distanceId, state.units)} ${prSummary.increasing ? "better" : "faster"} than first record`}
+                    </AppText>
+                  ) : null}
                 </View>
 
                 {prSummary.delta > 0 && (
                   <View style={{ alignItems: "flex-end", gap: 2 }}>
-                    <AppText role="caption" secondary>Improvement</AppText>
+                    <AppText role="caption" secondary>
+                      {!prSummary.increasing ? "↓ faster" : "↑ further"}
+                    </AppText>
                     <View style={s.gainPill}>
                       <AppText role="label" style={{ color: c.tennis }}>
                         {prSummary.increasing ? "+" : "-"}
-                        {formatRecordValue(prSummary.delta, prSummary.latest.distanceId, state.units)} ({prSummary.increasing ? "+" : "-"}
-                        {prSummary.pct.toFixed(1)}%)
+                        {prSummary.pct.toFixed(1)}%
                       </AppText>
                     </View>
-                    <AppText role="caption" secondary>
-                      from {formatRecordValue(prSummary.initialVal, prSummary.initial.distanceId, state.units)}
-                    </AppText>
                   </View>
                 )}
               </View>
 
               {/* Interactive PR Progression Chart */}
               {prChartData && (
-                <View style={{ marginVertical: 8 }}>
+                <View style={{ marginVertical: 4 }}>
                   <ChartScrubber
                     points={prScrubPoints}
                     width={prChartData.width}
@@ -416,7 +454,7 @@ export function PerformanceSpace({
                     label={
                       prChartData.increasing
                         ? "Personal record progression, higher value is further"
-                        : "Personal record progression"
+                        : "Personal record progression, lower time is faster"
                     }
                     selectedPointId={inspectedPRAttempt?.activityId}
                     hideSummary
@@ -429,25 +467,23 @@ export function PerformanceSpace({
                   >
                   <ChartSvg
                     width="100%"
-                    height={160}
+                    height={164}
                     viewBox={`0 0 ${prChartData.width} ${prChartData.height}`}
                     preserveAspectRatio="none"
                   >
-                    {activePRPoint && (
-                      <Defs>
-                        <ClipPath id={`${prClipId}-left`}><Rect x={0} y={0} width={activePRPoint.x} height={prChartData.height} /></ClipPath>
-                        <ClipPath id={`${prClipId}-right`}><Rect x={activePRPoint.x} y={0} width={Math.max(0, prChartData.width - activePRPoint.x)} height={prChartData.height} /></ClipPath>
-                      </Defs>
-                    )}
-                    {/* X and Y axes lines */}
-                    <Line
-                      x1={prChartData.left}
-                      x2={prChartData.left}
-                      y1={prChartData.top}
-                      y2={prChartData.bottom}
-                      stroke={c.line}
-                      strokeWidth={1}
-                    />
+                    <Defs>
+                      <LinearGradient id={prGradId} x1="0" y1="0" x2="0" y2="1">
+                        <Stop offset="0" stopColor={c.tennis} stopOpacity={0.26} />
+                        <Stop offset="1" stopColor={c.tennis} stopOpacity={0.01} />
+                      </LinearGradient>
+                      {activePRPoint && (
+                        <>
+                          <ClipPath id={`${prClipId}-left`}><Rect x={0} y={0} width={activePRPoint.x} height={prChartData.height} /></ClipPath>
+                          <ClipPath id={`${prClipId}-right`}><Rect x={activePRPoint.x} y={0} width={Math.max(0, prChartData.width - activePRPoint.x)} height={prChartData.height} /></ClipPath>
+                        </>
+                      )}
+                    </Defs>
+
                     <Line
                       x1={prChartData.left}
                       x2={prChartData.right}
@@ -457,7 +493,7 @@ export function PerformanceSpace({
                       strokeWidth={1}
                     />
 
-                    {/* Horizontal grid lines & Y-axis labels */}
+                    {/* Horizontal grid lines & Right-aligned Y-axis labels */}
                     {prChartData.ticks.map((t, idx) => (
                       <G key={`ytick-${t.seconds}-${idx}`}>
                         <Line
@@ -470,9 +506,9 @@ export function PerformanceSpace({
                           strokeDasharray="3 3"
                         />
                         <ChartText
-                          x={prChartData.left - 6}
+                          x={prChartData.right + 8}
                           y={t.y + 4}
-                          textAnchor="end"
+                          textAnchor="start"
                           fill={c.muted}
                         >
                           {t.label}
@@ -493,8 +529,12 @@ export function PerformanceSpace({
                       </ChartText>
                     ))}
 
+                    {/* Area fade gradient under smooth curve */}
+                    {prChartData.areaPath ? (
+                      <Path d={prChartData.areaPath} fill={`url(#${prGradId})`} />
+                    ) : null}
 
-                    {/* Linear path with right-side dimming when selected */}
+                    {/* Smooth monotone path with right-side dimming when selected */}
                     {prChartData.path ? (
                       activePRPoint ? (
                         <>
@@ -527,66 +567,76 @@ export function PerformanceSpace({
                         />
                       )
                     ) : null}
-                    {/* PR milestone dots visible by default; points to the right dim while scrubbing */}
-                    {prChartData.points.map((pt) => (
-                      <Circle
-                        key={pt.activityId}
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={4}
-                        fill={c.tennis}
-                        stroke={c.card}
-                        strokeWidth={1.5}
-                        opacity={activePRPoint && pt.x > activePRPoint.x ? 0.3 : 1}
-                      />
-                    ))}
+                    {/* Hollow dots for past records; solid filled dot on latest/selected */}
+                    {prChartData.points.map((pt, idx) => {
+                      const isLatest = idx === prChartData.points.length - 1;
+                      const isSelected = activePRPoint ? pt.activityId === activePRPoint.id : isLatest;
+                      const dimmed = Boolean(activePRPoint && pt.x > activePRPoint.x);
+                      return (
+                        <Circle
+                          key={pt.activityId}
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={isSelected ? 5 : 4}
+                          fill={isSelected ? c.tennis : c.card}
+                          stroke={isSelected ? c.card : c.tennis}
+                          strokeWidth={2}
+                          opacity={dimmed ? 0.35 : 1}
+                        />
+                      );
+                    })}
                   </ChartSvg>
                   </ChartScrubber>
                 </View>
               )}
 
-              {/* Inspected PR Detail Card */}
-              {inspectedPRAttempt && (
-                <View style={s.inspectedPRBox}>
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <AppText role="label">
-                      PR on {formatActivityDate(inspectedPRAttempt.startedAt)}
-                    </AppText>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <AppText role="value" style={{ fontVariant: ["tabular-nums"] }}>
-                        {formatRecordValue(recordAttemptValue(inspectedPRAttempt), inspectedPRAttempt.distanceId, state.units)}
-                      </AppText>
-                      <StatusBadge tone={inspectedPRAttempt.verified ? "success" : "neutral"}>
-                        {inspectedPRAttempt.verified ? "GPS recorded" : "Manual"}
-                      </StatusBadge>
-                    </View>
-                  </View>
-                  {state.activities.some((a) => a.id === inspectedPRAttempt.activityId) ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="View workout session"
-                    onPress={() => {
-                      const found = state.activities.find(
-                        (a) => a.id === inspectedPRAttempt.activityId,
-                      );
-                      if (found) setInspectedActivity(found);
-                    }}
-                    style={s.inspectActionBtn}
-                  >
-                    <AppText role="label" style={{ color: c.card }}>
-                      View activity
-                    </AppText>
-                  </Pressable>
-                  ) : null}
-                </View>
-              )}
+              {/* Recent records list linking to originating activities */}
+              <View style={{ gap: 6, marginTop: 4 }}>
+                <AppText role="caption" secondary>Recent records</AppText>
+                {[...activeDistanceRows].reverse().slice(0, 5).map((attempt) => {
+                  const found = state.activities.find((a) => a.id === attempt.activityId);
+                  const isHighlighted = inspectedPRAttempt?.activityId === attempt.activityId;
+                  return (
+                    <Pressable
+                      key={`${attempt.activityId}:${attempt.startedAt}`}
+                      accessibilityRole="button"
+                      disabled={!found}
+                      onPress={() => {
+                        setInspectedPRAttempt(attempt);
+                        if (found) setInspectedActivity(found);
+                      }}
+                      style={({ pressed }) => [
+                        s.inspectedPRBox,
+                        { marginTop: 0 },
+                        isHighlighted && { borderColor: c.tennis },
+                        pressed && { opacity: 0.78 },
+                      ]}
+                    >
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <AppText role="label" style={{ fontVariant: ["tabular-nums"] }}>
+                          {formatRecordValue(recordAttemptValue(attempt), attempt.distanceId, state.units)}
+                        </AppText>
+                        <AppText role="caption" secondary>
+                          {formatActivityDate(attempt.startedAt)}
+                        </AppText>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <StatusBadge tone={attempt.verified ? "success" : "neutral"}>
+                          {attempt.verified ? "GPS" : "Manual"}
+                        </StatusBadge>
+                        {found ? <AppText role="caption" secondary>›</AppText> : null}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           ) : (
             <View style={{ marginVertical: 8, justifyContent: "center" }}>
               <ChartSvg width="100%" height={160} viewBox="0 0 320 160" preserveAspectRatio="none">
-                <Path d="M 54 16 V 126 H 306" fill="none" stroke={c.line} />
+                <Path d="M 14 16 V 126 H 266" fill="none" stroke={c.line} />
               </ChartSvg>
-              <AppText role="caption" secondary style={{ position: "absolute", left: 60, right: 16, textAlign: "center" }}>
+              <AppText role="caption" secondary style={{ position: "absolute", left: 16, right: 56, textAlign: "center" }}>
                 Your personal bests will appear here.
               </AppText>
             </View>

@@ -113,7 +113,7 @@ vi.mock("../features/use-competition-course", () => ({ useCompetitionCourse: () 
 vi.mock("./icon-button", () => ({ IconButton: "IconButton" }));
 vi.mock("./arena-3d", () => ({ Arena3D: () => null }));
 vi.mock("./award-shelf", () => ({ AwardShelf: () => null }));
-vi.mock("react-native-svg", () => ({ default: "Svg", G: "SvgG", Path: "SvgPath", Defs: "SvgDefs", LinearGradient: "SvgGradient", Stop: "SvgStop", Rect: "SvgRect" }));
+vi.mock("react-native-svg", () => ({ default: "Svg", G: "SvgG", Path: "SvgPath", Defs: "SvgDefs", LinearGradient: "SvgGradient", Stop: "SvgStop", Rect: "SvgRect", Polygon: "SvgPolygon", Circle: "SvgCircle", Ellipse: "SvgEllipse" }));
 vi.mock("./polished-racer", () => ({ PolishedRacer: "PolishedRacer" }));
 vi.mock("./field-view-switcher", () => ({ FieldViewSwitcher: "FieldViewSwitcher" }));
 vi.mock("./zoom-control", () => ({ ZoomControl: "ZoomControl" }));

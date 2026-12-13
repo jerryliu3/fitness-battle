@@ -3,7 +3,7 @@ import { ChartSvg, ChartText } from "../ui/chart-text";
 
 import { useId, useState } from "react";
 import { View } from "react-native";
-import { Circle, ClipPath, Defs, G, Line, Path, Rect } from "react-native-svg";
+import { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import {
   formatRecordValue,
   personalRecordChart,
@@ -32,6 +32,7 @@ export function RecordChart({
 }) {
 const clubColors=useThemeColors();
   const clipId = useId();
+  const gradId = useId();
   const [scrubbed, setScrubbed] = useState<ChartDatum | undefined>();
   const date = (at: string) =>
     new Date(at).toLocaleDateString("en-US", {
@@ -76,12 +77,18 @@ const clubColors=useThemeColors();
         height={190}
         accessibilityLabel={axisLabel}
       >
-        {activePoint && (
-          <Defs>
-            <ClipPath id={`${clipId}-left`}><Rect x={0} y={0} width={activePoint.x} height={chart.height} /></ClipPath>
-            <ClipPath id={`${clipId}-right`}><Rect x={activePoint.x} y={0} width={Math.max(0, chart.width - activePoint.x)} height={chart.height} /></ClipPath>
-          </Defs>
-        )}
+        <Defs>
+          <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={clubColors.chartSeries} stopOpacity={0.26} />
+            <Stop offset="1" stopColor={clubColors.chartSeries} stopOpacity={0.01} />
+          </LinearGradient>
+          {activePoint && (
+            <>
+              <ClipPath id={`${clipId}-left`}><Rect x={0} y={0} width={activePoint.x} height={chart.height} /></ClipPath>
+              <ClipPath id={`${clipId}-right`}><Rect x={activePoint.x} y={0} width={Math.max(0, chart.width - activePoint.x)} height={chart.height} /></ClipPath>
+            </>
+          )}
+        </Defs>
         {chart.ticks.map((t) => (
           <G key={t.seconds}>
             <Line
@@ -92,16 +99,16 @@ const clubColors=useThemeColors();
               stroke={clubColors.line}
             />
             <ChartText
-              x={chart.left - 8}
+              x={chart.right + 8}
               y={t.y + 4}
-              textAnchor="end"
+              textAnchor="start"
               fill={clubColors.muted}
             >
               {t.label}
             </ChartText>
           </G>
         ))}
-
+        {chart.areaPath ? <Path d={chart.areaPath} fill={`url(#${gradId})`} /> : null}
         {activePoint ? (
           <>
             <G clipPath={`url(#${clipId}-left)`}>
@@ -114,18 +121,22 @@ const clubColors=useThemeColors();
         ) : (
           <Path d={chart.path} fill="none" stroke={clubColors.chartSeries} strokeWidth={2} />
         )}
-        {chart.points.map((pt) => (
-          <Circle
-            key={pt.activityId}
-            cx={pt.x}
-            cy={pt.y}
-            r={4}
-            fill={clubColors.chartSeries}
-            stroke={clubColors.surfaceCard}
-            strokeWidth={1.5}
-            opacity={activePoint && pt.x > activePoint.x ? 0.3 : 1}
-          />
-        ))}
+        {chart.points.map((pt, idx) => {
+          const isLatest = idx === chart.points.length - 1;
+          const isSelected = activePoint ? pt.activityId === activePoint.id : isLatest;
+          return (
+            <Circle
+              key={pt.activityId}
+              cx={pt.x}
+              cy={pt.y}
+              r={isSelected ? 5 : 4}
+              fill={isSelected ? clubColors.chartSeries : clubColors.surfaceCard}
+              stroke={isSelected ? clubColors.surfaceCard : clubColors.chartSeries}
+              strokeWidth={2}
+              opacity={activePoint && pt.x > activePoint.x ? 0.3 : 1}
+            />
+          );
+        })}
         <ChartText
           x={chart.points.length===1?(chart.left+chart.right)/2:chart.left}
           textAnchor={chart.points.length===1?"middle":"start"}

@@ -1,9 +1,9 @@
 import { pageCarouselStyles } from "../ui/carousel-styles";
 import { useId } from "react";
 import { Platform, ScrollView, Pressable, View, useWindowDimensions } from "react-native";
-import Svg, { Defs, LinearGradient, Stop, Rect, Path } from "react-native-svg";
-import { SPORTS, sportById, type SportId, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, competeRegistrationAction, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, competeHomeResult, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition } from "@fitness-battle/shared";
-import { useThemeColors } from "../theme";
+import { SPORTS, sportById, type SportId, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, DEFAULT_VENUE_CAMERA, competeRegistrationAction, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, competeHomeResult, projectVenuePoint, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, venueOvalPolygonPoints, type CompeteEvent, type CompeteState, type SpecialEventEdition } from "@fitness-battle/shared";
+import Svg, { Defs, LinearGradient, Stop, Rect, Path, Polygon, Circle, Ellipse } from "react-native-svg";
+import { useAppTheme, useThemeColors } from "../theme";
 import { AppText } from "../ui/section";
 import { AppIcon } from "../ui/app-icon";
 import { MedalGoldFill } from "../ui/medal-gold-fill";
@@ -82,29 +82,158 @@ function EventTint({ event }: { event: CompeteEvent }) {
   </Svg></View>;
 }
 
+function StrengthStadiumCover({ width, height, dark }: { width: number; height: number; dark: boolean }) {
+  const c = useThemeColors();
+  const id = useId();
+  const size = { width, height: height + 36 };
+  const cam = { ...DEFAULT_VENUE_CAMERA, pitch: 0.72, zoom: 1.25, yaw: -0.25 };
+  return (
+    <View pointerEvents="none" accessible={false} style={{ width, height, overflow: "hidden", backgroundColor: dark ? "#18212b" : "#dce6ed" }}>
+      <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+        <Defs>
+          <LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0" stopColor={dark ? "#131b24" : "#cfdbe4"} />
+            <Stop offset="1" stopColor={dark ? "#1d2731" : "#e7eef2"} />
+          </LinearGradient>
+        </Defs>
+        <Rect width={width} height={height} fill={`url(#${id})`} />
+        <Polygon
+          points={venueOvalPolygonPoints(1.38, 1.06, -0.01, cam, size, 40)}
+          fill={dark ? "#8E4B39" : "#BA6C52"}
+          stroke="rgba(255,255,255,0.45)"
+          strokeWidth={1.1}
+        />
+        <Polygon
+          points={venueOvalPolygonPoints(1.1, 0.82, 0, cam, size, 40)}
+          fill={dark ? "#425B41" : "#7B976E"}
+          stroke="rgba(255,255,255,0.5)"
+          strokeWidth={1.3}
+        />
+        {[-0.36, 0, 0.36].map((xOffset, idx) => {
+          const base = projectVenuePoint(xOffset, 0.01, idx === 1 ? -0.06 : 0.14, cam, size);
+          const count = idx === 1 ? 4 : 2;
+          return Array.from({ length: count }, (_, stackIdx) => {
+            const cy = base.sy - stackIdx * 6;
+            const fill = idx === 1 ? c.podiumGold : dark ? "#aeb7c2" : "#7d8794";
+            return (
+              <Ellipse
+                key={`${idx}-${stackIdx}`}
+                cx={base.sx}
+                cy={cy}
+                rx={16}
+                ry={6}
+                fill={fill}
+                stroke={dark ? "#15171d" : "#ffffff"}
+                strokeWidth={1}
+              />
+            );
+          });
+        })}
+        <Circle
+          cx={projectVenuePoint(0, 0.25, -0.06, cam, size).sx}
+          cy={projectVenuePoint(0, 0.25, -0.06, cam, size).sy - 14}
+          r={11}
+          fill={c.card}
+          stroke={c.podiumGold}
+          strokeWidth={2}
+        />
+      </Svg>
+    </View>
+  );
+}
+
 export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(event: CompeteEvent): void; state: CompeteState; now: Date; teamSports: ReadonlySet<CompeteEvent> }) {
   const c = useThemeColors();
-  return <View style={{ gap: 20 }}>
+  const { mode } = useAppTheme();
+  const { width } = useWindowDimensions();
+  const categories = COMPETE_CATEGORIES.filter((cat) => cat.events.length > 0);
+  const coverHeight = 132;
+  const horizontalPadding = 40;
+
+  return <View style={{ gap: 22 }}>
     <AppText role="heading" accessibilityRole="header">Event registration</AppText>
-    {COMPETE_CATEGORIES.map(category => <View key={category.id} style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <CompeteIcon name={category.id} size={22} />
-        <AppText role="label">{category.title}</AppText>
-      </View>
-      <ScrollView style={pageCarouselStyles.viewport} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[pageCarouselStyles.content, { gap: 12 }]}>
-        {category.events.map(event => {
-          const name = event === "sleep" ? "Sleep" : sportById(event).name;
-          const action = teamSports.has(event) ? "View formats" : competeRegistrationAction(state, event, now);
-          return <Pressable key={event} accessibilityRole="button" accessibilityLabel={`${name}, ${action}`} onPress={() => onChoose(event)} style={({ pressed }) => ({ width: 158, minHeight: 104, padding: 14, gap: 8, borderWidth: 1, borderColor: c.line, borderRadius: 20, backgroundColor: c.card, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}>
-              <EventTint event={event} />
-              <EventArt event={event} />
-              <View style={{ alignSelf: "flex-start" }}><CompeteIcon name={event} size={28} /></View>
-              <AppText role="label">{name}</AppText>
-              <AppText role="caption" secondary>{action}</AppText>
-          </Pressable>;
-        })}
-      </ScrollView>
-    </View>)}
+    {categories.map(category => {
+      const multi = category.events.length > 1;
+      const cardWidth = multi
+        ? Math.min(272, Math.max(228, Math.round(width * 0.72)))
+        : Math.max(248, Math.min(440, width - horizontalPadding));
+      const snapInterval = cardWidth + 12;
+
+      return <View key={category.id} style={{ gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <CompeteIcon name={category.id} size={20} />
+          <AppText role="label">{category.title}</AppText>
+        </View>
+        <ScrollView
+          style={multi ? pageCarouselStyles.viewport : undefined}
+          horizontal={multi}
+          showsHorizontalScrollIndicator={false}
+          snapToInterval={multi ? snapInterval : undefined}
+          decelerationRate={multi ? "fast" : undefined}
+          contentContainerStyle={multi ? [pageCarouselStyles.content, { gap: 12 }] : undefined}
+        >
+          {category.events.map(event => {
+            const name = event === "sleep" ? "Sleep" : sportById(event).name;
+            const action = teamSports.has(event) ? "View formats" : competeRegistrationAction(state, event, now);
+            const isDistance = category.id === "distance" && event !== "sleep";
+            const isStrength = event === "strength";
+            return (
+              <Pressable
+                key={event}
+                accessibilityRole="button"
+                accessibilityLabel={`${name}, ${action}`}
+                onPress={() => onChoose(event)}
+                style={({ pressed }) => ({
+                  width: cardWidth,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                  borderRadius: 18,
+                  backgroundColor: c.card,
+                  overflow: "hidden",
+                  opacity: pressed ? 0.8 : 1,
+                })}
+              >
+                <View style={{ width: cardWidth, height: coverHeight, overflow: "hidden", backgroundColor: c.soft }}>
+                  {isDistance ? (
+                    <CoursePreview
+                      state={state}
+                      sport={event as SportId}
+                      queued
+                      immersiveCover
+                      aspectRatio={cardWidth / coverHeight}
+                      blockingReady={false}
+                      fallback={
+                        <View style={{ width: "100%", height: "100%", backgroundColor: c.soft }}>
+                          <EventTint event={event} />
+                          <EventArt event={event} />
+                        </View>
+                      }
+                    />
+                  ) : isStrength ? (
+                    <StrengthStadiumCover width={cardWidth} height={coverHeight} dark={mode === "dark"} />
+                  ) : (
+                    <View style={{ width: "100%", height: "100%", backgroundColor: c.soft }}>
+                      <EventTint event={event} />
+                      <EventArt event={event} />
+                    </View>
+                  )}
+                </View>
+                <View style={{ paddingHorizontal: 14, paddingVertical: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+                    <CompeteIcon name={event} size={22} />
+                    <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                      <AppText role="label" numberOfLines={1}>{name}</AppText>
+                      <AppText role="caption" secondary numberOfLines={1}>{action}</AppText>
+                    </View>
+                  </View>
+                  <AppIcon name="chevron" size={14} color={c.muted} />
+                </View>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>;
+    })}
   </View>;
 }
 

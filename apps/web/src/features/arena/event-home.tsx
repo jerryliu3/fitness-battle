@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useId, useState, type CSSProperties } from "react";
-import { competeEventCarouselPageIndex, formatActivityAge, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, competeRegistrationAction, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, SPORTS, competitionQueue, competeNow, competeHomeResult, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition, type SportId } from "@fitness-battle/shared";
+import { competeEventCarouselPageIndex, formatActivityAge, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, competeRegistrationAction, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, SPORTS, sportById, competitionQueue, competeNow, competeHomeResult, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition, type SportId } from "@fitness-battle/shared";
 import { AppHeading, AppText } from "@/ui/section";
 import { useEventActivity } from "./use-event-activity";
 import { CoursePreview } from "./course-preview";
@@ -91,15 +91,16 @@ function RegisteredEventCard({ state, sport, active, onEnter }: { state: Compete
 }
 
 export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(event: CompeteEvent): void; state: CompeteState; now: Date; teamSports: ReadonlySet<CompeteEvent> }) {
+  const categories = COMPETE_CATEGORIES.filter((cat) => cat.events.length > 0);
   return <section id="compete-event-registration" className="compete-home-section" aria-label="Event registration">
     <AppHeading>Event registration</AppHeading>
-    {COMPETE_CATEGORIES.map(category => <div key={category.id} className="compete-category">
+    {categories.map(category => <div key={category.id} className="compete-category">
       <div className="compete-section-heading"><div><CompeteIcon name={category.id} size={22} /><AppHeading role="label" level={3}>{category.title}</AppHeading></div></div>
       <div className={`compete-carousel compete-sports is-${category.id}`} tabIndex={0} aria-label={`${category.title} events carousel`}>
         {category.events.map(event => <button type="button" key={event} className="compete-sport-card" style={{ "--event-tint": COMPETE_ART_COLORS[event] } as CSSProperties} onClick={() => onChoose(event)}>
           <EventArt event={event} />
           <CompeteIcon name={event} size={28} />
-          <AppText role="label">{event[0].toUpperCase() + event.slice(1)}</AppText>
+          <AppText role="label">{event === "sleep" ? "Sleep" : sportById(event).name}</AppText>
           <AppText role="caption" secondary>{teamSports.has(event) ? "View formats" : competeRegistrationAction(state, event, now)}</AppText>
         </button>)}
       </div>

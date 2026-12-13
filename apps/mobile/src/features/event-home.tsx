@@ -200,7 +200,23 @@ function coursePreviewParams(
   return { previewLanes, unit, cacheKey };
 }
 
-export function CoursePreview({ state, sport, queued, immersiveCover = false }: { state: CompeteState; sport: SportId; queued: boolean; immersiveCover?: boolean }) {
+export function CoursePreview({
+  state,
+  sport,
+  queued,
+  immersiveCover = false,
+  aspectRatio = 1.07,
+  blockingReady = true,
+  fallback,
+}: {
+  state: CompeteState;
+  sport: SportId;
+  queued: boolean;
+  immersiveCover?: boolean;
+  aspectRatio?: number;
+  blockingReady?: boolean;
+  fallback?: React.ReactNode;
+}) {
   const { blocks } = useAthleteBlocks();
   const c = useThemeColors();
   const { mode } = useAppTheme();
@@ -231,13 +247,13 @@ export function CoursePreview({ state, sport, queued, immersiveCover = false }: 
   const blockedIds = blocks.map(block => block.id);
   const { previewLanes, unit, cacheKey } = coursePreviewParams(state, sport, queued, blockedIds, accountKey, course);
   const snapKey = `${cacheKey}:${mode}`;
-  return <View style={{ position: "relative", borderRadius: immersiveCover ? 0 : 12, overflow: "hidden" }}><SnapshotPreview key={`${accountKey}:${sport}:${state.units}:${mode}`} cacheKey={snapKey} course={course} courseError={courseError} lanes={previewLanes} unit={unit} immersiveCover={immersiveCover} />
+  return <View style={{ position: "relative", borderRadius: immersiveCover ? 0 : 12, overflow: "hidden" }}><SnapshotPreview key={`${accountKey}:${sport}:${state.units}:${mode}`} cacheKey={snapKey} course={course} courseError={courseError} lanes={previewLanes} unit={unit} immersiveCover={immersiveCover} aspectRatio={aspectRatio} blockingReady={blockingReady} fallback={fallback} />
     {course ? <View style={{ position: "absolute", top: immersiveCover ? 8 : 4, right: immersiveCover ? 8 : 6, maxWidth: "95%", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, backgroundColor: c.card, borderRadius: 4, paddingHorizontal: 4 }}>
       {[{ label: "© Mapbox", url: "https://www.mapbox.com/about/maps" }, { label: "© OpenStreetMap", url: "https://www.openstreetmap.org/copyright" }, { label: "ⓘ", url: "https://apps.mapbox.com/feedback/" }].map(link => <Pressable key={link.label} accessibilityRole="link" accessibilityLabel={link.label === "ⓘ" ? "Improve this map" : link.label} hitSlop={8} onPress={event => { event.stopPropagation(); void Linking.openURL(link.url); }}><Text style={{ ...textStyle("nav"), color: c.muted }}>{link.label}</Text></Pressable>)}
     </View> : null}
   </View>;
 }
-function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, immersiveCover = false, onSettled }: { cacheKey: string; course: ReturnType<typeof useCompetitionCourse>["course"]; courseError?: string; lanes: ArenaSceneLane[]; unit: string; immersiveCover?: boolean; onSettled?: (ready: boolean) => void }) {
+function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, immersiveCover = false, aspectRatio = 1.07, blockingReady = true, fallback, onSettled }: { cacheKey: string; course: ReturnType<typeof useCompetitionCourse>["course"]; courseError?: string; lanes: ArenaSceneLane[]; unit: string; immersiveCover?: boolean; aspectRatio?: number; blockingReady?: boolean; fallback?: React.ReactNode; onSettled?: (ready: boolean) => void }) {
   const c = useThemeColors();
   const { offlineMode } = useAuth();
   const [shown, setShown] = useState<{ key: string; uri: string } | null>(() => {
@@ -250,7 +266,7 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, imme
   const canMapCapture = nativeCourseMapAvailable && Boolean(mobileEnv.mapboxAccessToken) && !offlineMode && !courseError && lanes.length > 0 && isGeographicCourseMapUnit(unit);
   const capturing = !uri && canMapCapture && Boolean(course);
   const ready = Boolean(uri) || !canMapCapture || timedOut;
-  useCoursePreviewReady(ready);
+  useCoursePreviewReady(blockingReady ? ready : true);
   const reportSettled = useRef(onSettled);
   reportSettled.current = onSettled;
   useEffect(() => {
@@ -271,10 +287,10 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, imme
     setShown({ key: cacheKey, uri: value });
   };
   // The live map only renders hidden beneath the frozen image while a new snapshot is captured.
-  return <View pointerEvents="none" style={{ width: "100%", aspectRatio: 1.07, borderRadius: immersiveCover ? 0 : 18, overflow: "hidden", backgroundColor: c.paper }}>
+  return <View pointerEvents="none" style={{ width: "100%", aspectRatio, borderRadius: immersiveCover ? 0 : 18, overflow: "hidden", backgroundColor: c.paper }}>
     {capturing && course ? <GeographicCourse key={cacheKey} course={course} lanes={lanes} unit={unit} selectedId="" focusRequest={0} onSelect={() => {}} onSnapshot={capture} optionsTop={0} /> : null}
     <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", backgroundColor: c.paper }}>
-      {uri ? <Image source={{ uri }} resizeMode="cover" accessibilityLabel="3D snapshot of your current race position" style={{ width: "100%", height: "100%" }} /> : capturing ? null : <AppText role="caption" secondary>{unit === "hrs" || unit === "steps" ? "Chart preview" : canMapCapture ? "Loading course…" : "Preview unavailable"}</AppText>}
+      {uri ? <Image source={{ uri }} resizeMode="cover" accessibilityLabel="3D snapshot of your current race position" style={{ width: "100%", height: "100%" }} /> : capturing ? null : fallback ?? <AppText role="caption" secondary>{unit === "hrs" || unit === "steps" ? "Chart preview" : canMapCapture ? "Loading course…" : "Preview unavailable"}</AppText>}
     </View>
   </View>;
 }
