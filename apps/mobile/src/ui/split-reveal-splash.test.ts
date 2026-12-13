@@ -23,6 +23,7 @@ vi.mock("../appearance", () => ({
 vi.mock("react-native", () => ({
   View: "View",
   ActivityIndicator: "ActivityIndicator",
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
   StyleSheet: { absoluteFill: {}, create: <T,>(styles: T) => styles },
   AppState: {
     get currentState() {

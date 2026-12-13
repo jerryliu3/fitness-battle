@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { isCompeteDataReady } from "@fitness-battle/shared/boot";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useAuth } from "../lib/auth";
@@ -26,15 +26,22 @@ export function BootGate({ children }: { children: ReactNode }) {
   const accountMatched = !user || accountKey === user.id;
   const canPrepare = dataReady && laidOut && !pending && destinationReady &&
     (launch ? accountMatched : animationDone);
+  const lastPrepared = useRef<boolean | null>(null);
   useEffect(() => {
     if (opened || launch?.opened) return;
     if (!canPrepare) {
-      prepare?.(false);
+      if (lastPrepared.current !== false) {
+        lastPrepared.current = false;
+        prepare?.(false);
+      }
       return;
     }
     let second = 0;
     const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => prepare ? prepare(true) : setOpened(true));
+      second = requestAnimationFrame(() => {
+        lastPrepared.current = true;
+        prepare ? prepare(true) : setOpened(true);
+      });
     });
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
   }, [opened, launch?.opened, canPrepare, prepare]);
