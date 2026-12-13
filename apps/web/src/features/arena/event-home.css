@@ -7,14 +7,14 @@
 .compete-home-section{display:grid;gap:16px;min-width:0}
 .compete-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .compete-section-heading>div{display:flex;align-items:center;gap:10px}
-.compete-carousel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:0 1px 4px;min-width:0}
+.compete-carousel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:4px 2px 14px;min-width:0}
 .compete-carousel::-webkit-scrollbar{display:none}
 .compete-carousel:focus-visible{outline:2px solid var(--gold);outline-offset:4px;border-radius:20px}
-.compete-race-card{flex:0 0 min(268px,68%);scroll-snap-align:start;padding:12px;display:grid;align-content:start;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:20px;min-width:0}
+.compete-race-card{flex:0 0 min(268px,68%);scroll-snap-align:start;padding:12px;display:grid;align-content:start;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--app-card-shadow);min-width:0}
 .compete-race-card.compete-race-cover{position:relative;display:block;padding:0;overflow:hidden}
 .compete-race-cover-hit{position:absolute;inset:0;z-index:1;border:0;padding:0;background:transparent;cursor:pointer}
 .compete-race-cover-hit:focus-visible{outline:2px solid var(--gold);outline-offset:-3px;border-radius:20px}
-.compete-race-overlay{position:absolute;left:0;right:0;bottom:0;z-index:2;pointer-events:none;display:flex;align-items:center;gap:12px;padding:28px 14px 12px;background:linear-gradient(to bottom,rgba(24,37,40,0) 0%,rgba(24,37,40,0.5) 45%,rgba(24,37,40,0.86) 100%)}
+.compete-race-overlay{position:absolute;left:0;right:0;bottom:0;z-index:2;pointer-events:none;display:flex;align-items:center;gap:12px;padding:28px 14px 12px;background:linear-gradient(to bottom,rgba(24,37,40,0) 0%,rgba(24,37,40,0.36) 45%,rgba(24,37,40,0.72) 100%)}
 .compete-race-overlay-copy{display:grid;gap:2px;flex:1;min-width:0;color:#fff}
 .compete-race-overlay-copy .ui-text,.compete-race-overlay-copy .compete-last-update{color:#fff}
 .compete-race-overlay-copy .compete-last-update .ui-text{color:rgba(255,255,255,0.78)}
@@ -26,11 +26,11 @@
 .compete-place-badge{display:inline-flex;align-items:center;padding:3px 8px;border-radius:99px;background:var(--accent-soft);border:1px solid var(--line)}
 .compete-live{color:var(--app-status-success)}
 .compete-race-entry{margin-top:-8px;margin-bottom:-8px;display:flex;align-items:center;justify-content:flex-end;gap:6px;min-height:44px;border:0;background:transparent;color:var(--ink);text-align:right;cursor:pointer;width:100%}
-.compete-recovery-card{position:relative;flex:0 0 min(268px,68%);scroll-snap-align:start;display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-height:232px;padding:20px;border:1px solid var(--line);border-radius:20px;background:var(--accent-soft);color:var(--ink);text-align:left;overflow:hidden;cursor:pointer}
+.compete-recovery-card{position:relative;flex:0 0 min(268px,68%);scroll-snap-align:start;display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-height:232px;padding:20px;border:1px solid var(--line);border-radius:20px;box-shadow:var(--app-card-shadow);background:var(--accent-soft);color:var(--ink);text-align:left;overflow:hidden;cursor:pointer}
 .compete-recovery-card>span:last-child{margin-top:auto}
 .compete-empty{display:grid;justify-items:center;gap:12px;padding:32px 20px;border:1px dashed var(--line);background:var(--card);color:var(--ink);border-radius:20px;cursor:pointer}
 .compete-category{display:grid;gap:10px}
-.compete-sport-card{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:stretch;flex:0 0 248px;padding:0;border:1px solid var(--line);border-radius:18px;overflow:hidden;text-align:left;cursor:pointer;color:var(--ink);background:var(--card)}
+.compete-sport-card{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:stretch;flex:0 0 248px;padding:0;border:1px solid var(--line);border-radius:18px;box-shadow:var(--app-card-shadow);overflow:hidden;text-align:left;cursor:pointer;color:var(--ink);background:var(--card)}
 .compete-sport-cover{position:relative;width:100%;height:132px;overflow:hidden;background:var(--soft)}
 .compete-sport-status{position:absolute;top:10px;left:10px;padding:3px 9px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
 .compete-sport-body{display:grid;gap:10px;padding:14px}
@@ -192,7 +192,7 @@
 .event-registration[data-compact="true"] .registration-barcode { height:20px; }
 
 .compete-races.is-single{overflow-x:hidden}
-.compete-races.is-single>*{flex:1 0 100%;min-width:0}
+.compete-races.is-single>*{flex:0 0 min(268px,68%);min-width:0}
 
 .compete-format-grid {
   display: grid;

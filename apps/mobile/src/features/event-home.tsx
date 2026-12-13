@@ -1,5 +1,5 @@
 import { WaveCountdown } from "../ui/wave-countdown";
-import { pageCarouselStyles } from "../ui/carousel-styles";
+import { REGISTERED_EVENT_CARD_ASPECT, pageCarouselStyles, registeredEventCardWidth } from "../ui/carousel-styles";
 import { useEffect, useId, useRef, useState } from "react";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useAuth } from "../lib/auth";
@@ -12,7 +12,7 @@ import { useCompeteStore } from "../lib/compete-store";
 import { Animated, type GestureResponderEvent, Image, Linking, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { buildArenaModel, competeEventCarouselPageIndex, formatActivityAge, competitionCourseWindow, coursePreviewLanes, HOME_DECK_INDICATOR, initialsFromName, isGeographicCourseMapUnit, type ArenaSceneLane, competitionQueue, competitionTrack, competeNow, isGeographicCompete, isMetricCompete, SPORTS, type CompeteState, type SportId } from "@fitness-battle/shared";
 import { AppText, textStyle } from "../ui/section";
-import { useAppTheme, useThemeColors } from "../theme";
+import { cardElevationStyle, useAppTheme, useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
 import { useLocalLightPreset } from "../ui/use-local-light-preset";
 import { useEventActivity } from "./use-event-activity";
@@ -21,14 +21,8 @@ import { CompeteTimeSeriesChart } from "../ui/compete-time-series-chart";
 
 const TAP_SLOP = 10;
 const PREVIEW_SETTLE_TIMEOUT_MS = 6000;
-const EVENT_CARD_ASPECT = 1.15;
+const EVENT_CARD_ASPECT = REGISTERED_EVENT_CARD_ASPECT;
 const snapshotCache = new Map<string, string>();
-
-function registeredEventCardWidth(availableWidth: number, count: number): number {
-  const safeAvailable = Math.max(220, availableWidth);
-  if (count === 1) return Math.min(safeAvailable, 296);
-  return Math.round(Math.min(268, Math.max(216, safeAvailable * 0.68)));
-}
 
 /** Read-only event previews; entering is an explicit presentation action. */
 export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { active: boolean; state: CompeteState; accountKey: string; onEnter(account: string, sport: SportId): void; onRecovery(): void }) {
@@ -50,29 +44,31 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
     requestAnimationFrame(() => { if (touch.current === ended) touch.current = null; });
   };
   const count = state.ratings.filter(r => r.optedIn).length + Number(state.healthRatings.some(r => r.optedIn));
-  const cardWidth = registeredEventCardWidth(availableWidth, count);
+  const cardWidth = registeredEventCardWidth(availableWidth);
   const maxScrollX = Math.max(1, count * cardWidth + Math.max(0, count - 1) * 12 - availableWidth);
   return <View onTouchStart={startTap} onTouchMove={checkTap} onTouchEnd={clearTap} onTouchCancel={clearTap} onLayout={event => setAvailableWidth(event.nativeEvent.layout.width)} style={{ gap: 14 }}>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><AppText role="heading" accessibilityRole="header">Your events</AppText><AppText role="caption" secondary>{count} registered</AppText></View>
     <EventCarousel count={count} cardWidth={cardWidth} scrollX={scrollX} onPageChange={setPage}>
     {state.ratings.filter(r => r.optedIn).map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} active={active} cardWidth={cardWidth} onEnter={() => { if (!touch.current?.moved) onEnter(accountKey, rating.sport); }} />)}
     {state.healthRatings.some(r => r.optedIn) ? (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Open Recovery"
-        onPress={() => { if (!touch.current?.moved) onRecovery(); }}
-        style={({ pressed }) => ({
-          width: cardWidth,
-          aspectRatio: EVENT_CARD_ASPECT,
-          borderRadius: 18,
-          backgroundColor: c.accentSecondarySoft,
-          overflow: "hidden",
-          opacity: pressed ? 0.92 : 1,
-        })}
-      >
-        <EventArt event="sleep" feature />
-        <RegisteredCoverFooter sport="sleep" title="Recovery" subtitle="Sleep competition" />
-      </Pressable>
+      <View style={{ borderRadius: 18, backgroundColor: c.accentSecondarySoft, alignSelf: "flex-start", ...cardElevationStyle(c) }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open Recovery"
+          onPress={() => { if (!touch.current?.moved) onRecovery(); }}
+          style={({ pressed }) => ({
+            width: cardWidth,
+            aspectRatio: EVENT_CARD_ASPECT,
+            borderRadius: 18,
+            backgroundColor: c.accentSecondarySoft,
+            overflow: "hidden",
+            opacity: pressed ? 0.92 : 1,
+          })}
+        >
+          <EventArt event="sleep" feature />
+          <RegisteredCoverFooter sport="sleep" title="Recovery" subtitle="Sleep competition" />
+        </Pressable>
+      </View>
     ) : null}
     </EventCarousel>
     {count > 1 && (
@@ -130,7 +126,7 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
 }
 
 function EventCarousel({ count, cardWidth, scrollX, onPageChange, children }: { count: number; cardWidth: number; scrollX: Animated.Value; onPageChange(page: number): void; children: React.ReactNode }) {
-  if (count <= 1) return count === 1 ? <View>{children}</View> : null;
+  if (count <= 1) return count === 1 ? <View style={{ alignItems: "flex-start", paddingBottom: 6 }}>{children}</View> : null;
   return (
     <Animated.ScrollView
       style={pageCarouselStyles.viewport}
@@ -148,7 +144,7 @@ function EventCarousel({ count, cardWidth, scrollX, onPageChange, children }: { 
           },
         },
       )}
-      contentContainerStyle={[pageCarouselStyles.content, { gap: 12 }]}
+      contentContainerStyle={[pageCarouselStyles.content, { gap: 12, paddingTop: 4, paddingBottom: 14 }]}
     >
       {children}
     </Animated.ScrollView>
@@ -173,27 +169,29 @@ function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { sta
   const showLiveIndicator = !queued && Boolean(cachedUpdate.current);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Enter ${sportName} field`}
-      onPress={onEnter}
-      style={({ pressed }) => ({
-        width: cardWidth,
-        borderRadius: 18,
-        backgroundColor: c.card,
-        borderWidth: 0,
-        overflow: "hidden",
-        opacity: pressed ? 0.92 : 1,
-      })}
-    >
-      <CoursePreview state={state} sport={sport} queued={Boolean(queued)} immersiveCover />
-      <RegisteredCoverFooter
-        sport={sport}
-        title={sportName}
-        live={showLiveIndicator}
-        subtitle={updateText ? (queue?.queued ? <WaveCountdown start={queue.start} now={now} inline /> : updateText) : undefined}
-      />
-    </Pressable>
+    <View style={{ borderRadius: 18, backgroundColor: c.card, ...cardElevationStyle(c) }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Enter ${sportName} field`}
+        onPress={onEnter}
+        style={({ pressed }) => ({
+          width: cardWidth,
+          borderRadius: 18,
+          backgroundColor: c.card,
+          borderWidth: 0,
+          overflow: "hidden",
+          opacity: pressed ? 0.92 : 1,
+        })}
+      >
+        <CoursePreview state={state} sport={sport} queued={Boolean(queued)} immersiveCover />
+        <RegisteredCoverFooter
+          sport={sport}
+          title={sportName}
+          live={showLiveIndicator}
+          subtitle={updateText ? (queue?.queued ? <WaveCountdown start={queue.start} now={now} inline /> : updateText) : undefined}
+        />
+      </Pressable>
+    </View>
   );
 }
 
@@ -289,9 +287,40 @@ export function CoursePreview({
   const { previewLanes, unit, cacheKey } = coursePreviewParams(state, sport, queued, blockedIds, accountKey, course);
   const snapKey = `overview:${cacheKey}:${lightPreset}`;
   return <View style={{ position: "relative", borderRadius: immersiveCover ? 0 : 12, overflow: "hidden" }}><SnapshotPreview key={`${accountKey}:${sport}:${state.units}:${lightPreset}`} cacheKey={discovery ? `${snapKey}:discovery` : snapKey} course={course} courseError={courseError} lanes={discovery ? [] : previewLanes} unit={unit} immersiveCover={immersiveCover} aspectRatio={aspectRatio} blockingReady={blockingReady} fallback={fallback} />
-    {course ? <View style={{ position: "absolute", bottom: immersiveCover ? 70 : 6, left: 8, maxWidth: "92%", flexDirection: "row", flexWrap: "wrap", gap: 6, backgroundColor: mode === "dark" ? "rgba(21,23,29,0.72)" : "rgba(255,255,255,0.78)", borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2 }}>
-      {[{ label: "© Mapbox", url: "https://www.mapbox.com/about/maps" }, { label: "© OpenStreetMap", url: "https://www.openstreetmap.org/copyright" }, { label: "ⓘ", url: "https://apps.mapbox.com/feedback/" }].map(link => <Pressable key={link.label} accessibilityRole="link" accessibilityLabel={link.label === "ⓘ" ? "Improve this map" : link.label} hitSlop={8} onPress={event => { event.stopPropagation(); void Linking.openURL(link.url); }}><Text style={{ ...textStyle("nav"), color: c.muted }}>{link.label}</Text></Pressable>)}
-    </View> : null}
+    {course ? (
+      <View
+        style={{
+          position: "absolute",
+          top: 8,
+          right: 8,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 4,
+          backgroundColor: mode === "dark" ? "rgba(21,23,29,0.58)" : "rgba(255,255,255,0.68)",
+          borderRadius: 4,
+          paddingHorizontal: 4,
+          paddingVertical: 1.5,
+        }}
+      >
+        {[
+          { label: "© Mapbox", url: "https://www.mapbox.com/about/maps" },
+          { label: "© OpenStreetMap", url: "https://www.openstreetmap.org/copyright" },
+          { label: "ⓘ", url: "https://apps.mapbox.com/feedback/" },
+        ].map(link => (
+          <Pressable
+            key={link.label}
+            accessibilityRole="link"
+            accessibilityLabel={link.label === "ⓘ" ? "Improve this map" : link.label}
+            hitSlop={8}
+            onPress={event => { event.stopPropagation(); void Linking.openURL(link.url); }}
+          >
+            <Text style={{ ...textStyle("nav"), fontSize: 9, lineHeight: 11, fontWeight: "500", color: c.muted }}>
+              {link.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    ) : null}
   </View>;
 }
 function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, immersiveCover = false, aspectRatio = EVENT_CARD_ASPECT, blockingReady = true, fallback, onSettled }: { cacheKey: string; course: ReturnType<typeof useCompetitionCourse>["course"]; courseError?: string; lanes: ArenaSceneLane[]; unit: string; immersiveCover?: boolean; aspectRatio?: number; blockingReady?: boolean; fallback?: React.ReactNode; onSettled?: (ready: boolean) => void }) {
@@ -395,7 +424,7 @@ export function CoursePreviewPrefetch() {
   }).current;
 
   if (!state || !nativeCourseMapAvailable || !mobileEnv.mapboxAccessToken || offlineMode || !sports.length) return null;
-  const previewWidth = registeredEventCardWidth(width - 40, sports.length);
+  const previewWidth = registeredEventCardWidth(width - 40);
   const previewHeight = Math.round(previewWidth / EVENT_CARD_ASPECT);
 
   return (
