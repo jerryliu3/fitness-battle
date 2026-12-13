@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useId, useState, type CSSProperties } from "react";
-import { competeEventCarouselPageIndex, formatActivityAge, COARSE_COURSE_ROUTES, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, competeHomeRank, COMPETE_ICONS, HOME_DECK_INDICATOR, SPORT_ICON_PATHS, APP_ICON_PATHS, SPORTS, sportById, competitionQueue, competeNow, competeHomeResult, exploreEventPresentation, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition, type SportId } from "@fitness-battle/shared";
+import { competeCarouselNearestOffsetIndex, competeCarouselPillSlot, competeCarouselSnapOffsets, formatActivityAge, COARSE_COURSE_ROUTES, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, competeHomeRank, COMPETE_ICONS, HOME_DECK_INDICATOR, SPORT_ICON_PATHS, APP_ICON_PATHS, SPORTS, sportById, competitionQueue, competeNow, competeHomeResult, exploreEventPresentation, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition, type SportId } from "@fitness-battle/shared";
 import { AppHeading, AppText } from "@/ui/section";
 import { useEventActivity } from "./use-event-activity";
 import { CoursePreview } from "./course-preview";
@@ -40,9 +40,52 @@ export function EventArt({ event, gold = false, credential = false }: { event: C
   return <svg className="compete-art" aria-hidden="true" viewBox="0 0 240 160" preserveAspectRatio="none">{COMPETE_ART[event].map((path, index) => <path key={path} d={path} fill={index === 0 || event === "sleep" ? gold ? "var(--app-podium-gold)" : COMPETE_ART_COLORS[event] : "none"} fillOpacity={index === 0 ? 0.45 : 0.25} stroke={event === "running" || event === "cycling" ? "var(--card)" : "none"} strokeWidth={index === 0 ? 0 : 3} />)}</svg>;
 }
 
+function carouselMetrics(el: HTMLDivElement) {
+  const widths = Array.from(el.children, child => (child as HTMLElement).getBoundingClientRect().width);
+  const offsets = competeCarouselSnapOffsets(widths, 12, 2, el.clientWidth);
+  return {
+    page: competeCarouselNearestOffsetIndex(el.scrollLeft, offsets),
+    pillSlot: competeCarouselPillSlot(el.scrollLeft, offsets),
+  };
+}
+
+function WebCarouselDots({ count, page, pillSlot, labelPrefix }: { count: number; page: number; pillSlot: number; labelPrefix: string }) {
+  if (count <= 1) return null;
+  return (
+    <div className="compete-carousel-dots" aria-label={`${labelPrefix} ${Math.min(page + 1, count)} of ${count}`}>
+      <div
+        className="compete-carousel-dots-track"
+        style={{
+          width: HOME_DECK_INDICATOR.pillWidth + (count - 1) * HOME_DECK_INDICATOR.step,
+          height: HOME_DECK_INDICATOR.dotSize,
+        }}
+      >
+        {Array.from({ length: count }, (_, index) => (
+          <span
+            key={index}
+            className="compete-carousel-dot"
+            style={{
+              left: (HOME_DECK_INDICATOR.pillWidth - HOME_DECK_INDICATOR.dotSize) / 2 + index * HOME_DECK_INDICATOR.step,
+              width: HOME_DECK_INDICATOR.dotSize,
+              height: HOME_DECK_INDICATOR.dotSize,
+            }}
+          />
+        ))}
+        <span
+          className="compete-carousel-pill"
+          style={{
+            width: HOME_DECK_INDICATOR.pillWidth,
+            height: HOME_DECK_INDICATOR.dotSize,
+            transform: `translateX(${(pillSlot * HOME_DECK_INDICATOR.step).toFixed(2)}px)`,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function EventHome({ state, onEnter, onRecovery, onRegister, active: enabled }: { active: boolean; state: CompeteState; onEnter(sport: SportId): void; onRecovery(): void; onRegister(): void }) {
-  const [page, setPage] = useState(0);
-  const [pillSlot, setPillSlot] = useState(0);
+  const [{ page, pillSlot }, setIndicator] = useState({ page: 0, pillSlot: 0 });
   const active = state.ratings.filter(r => r.optedIn);
   const sleep = state.healthRatings.some(r => r.optedIn);
   const count = active.length + Number(sleep);
@@ -53,48 +96,12 @@ export function EventHome({ state, onEnter, onRecovery, onRegister, active: enab
         className={`compete-carousel compete-races${count === 1 ? " is-single" : ""}`}
         tabIndex={0}
         aria-label="Registered events carousel"
-        onScroll={event => {
-          const el = event.currentTarget;
-          const width = el.firstElementChild?.getBoundingClientRect().width ?? 0;
-          setPage(competeEventCarouselPageIndex(el.scrollLeft, width + 12, count));
-          const maxScroll = Math.max(1, el.scrollWidth - el.clientWidth);
-          setPillSlot(Math.max(0, Math.min(count - 1, (el.scrollLeft / maxScroll) * Math.max(0, count - 1))));
-        }}
+        onScroll={event => setIndicator(carouselMetrics(event.currentTarget))}
       >
         {active.map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} active={enabled} onEnter={() => onEnter(rating.sport)} />)}
         {sleep && <button type="button" className="compete-recovery-card" onClick={onRecovery}><EventArt event="sleep" /><CompeteIcon name="sleep" /><AppHeading>Recovery</AppHeading><AppText secondary>Sleep competition</AppText><AppText role="label">View event →</AppText></button>}
       </div>
-      {count > 1 && (
-        <div className="compete-carousel-dots" aria-label={`Event ${Math.min(page + 1, count)} of ${count}`}>
-          <div
-            className="compete-carousel-dots-track"
-            style={{
-              width: HOME_DECK_INDICATOR.pillWidth + (count - 1) * HOME_DECK_INDICATOR.step,
-              height: HOME_DECK_INDICATOR.dotSize,
-            }}
-          >
-            {Array.from({ length: count }, (_, index) => (
-              <span
-                key={index}
-                className="compete-carousel-dot"
-                style={{
-                  left: (HOME_DECK_INDICATOR.pillWidth - HOME_DECK_INDICATOR.dotSize) / 2 + index * HOME_DECK_INDICATOR.step,
-                  width: HOME_DECK_INDICATOR.dotSize,
-                  height: HOME_DECK_INDICATOR.dotSize,
-                }}
-              />
-            ))}
-            <span
-              className="compete-carousel-pill"
-              style={{
-                width: HOME_DECK_INDICATOR.pillWidth,
-                height: HOME_DECK_INDICATOR.dotSize,
-                transform: `translateX(${(pillSlot * HOME_DECK_INDICATOR.step).toFixed(2)}px)`,
-              }}
-            />
-          </div>
-        </div>
-      )}
+      <WebCarouselDots count={count} page={page} pillSlot={pillSlot} labelPrefix="Event" />
       {!active.length && !sleep && <button className="compete-empty" onClick={() => onRegister()}><CompeteIcon name="wreath" /><AppText role="label">Join your first event</AppText><AppText role="caption" secondary>Choose a sport below to find your field.</AppText></button>}
     </section>
   </>;
@@ -222,11 +229,18 @@ export function CrewEvents({
   onChoose(sport: SportId): void;
   onSelectEdition?(edition: SpecialEventEdition): void;
 }) {
+  const [{ page, pillSlot }, setIndicator] = useState({ page: 0, pillSlot: 0 });
   if (editions.length > 0 && onSelectEdition) {
     const ordered = sortSpecialEvents(editions);
     return (
       <section className="compete-home-section" aria-label="Special events">
-        <div className="compete-carousel compete-features" tabIndex={0} aria-label="Special events carousel" style={{ alignItems: "flex-start" }}>
+        <div
+          className="compete-carousel compete-features"
+          tabIndex={0}
+          aria-label="Special events carousel"
+          style={{ alignItems: "flex-start" }}
+          onScroll={event => setIndicator(carouselMetrics(event.currentTarget))}
+        >
           {ordered.map((edition) => {
             const status = specialEventStatusBadge(edition, now);
             const phase = specialEventPhase(edition, now);
@@ -278,15 +292,16 @@ export function CrewEvents({
             );
           })}
         </div>
+        <WebCarouselDots count={ordered.length} page={page} pillSlot={pillSlot} labelPrefix="Special event" />
       </section>
     );
   }
-  return <section className="compete-home-section" aria-label="Special events"><div className="compete-carousel compete-features" tabIndex={0} aria-label="Crew events carousel">
+  return <section className="compete-home-section" aria-label="Special events"><div className="compete-carousel compete-features" tabIndex={0} aria-label="Crew events carousel" onScroll={event => setIndicator(carouselMetrics(event.currentTarget))}>
     {SPORTS.map(sport => <button type="button" key={sport.id} className="compete-feature-banner" onClick={() => onChoose(sport.id)}>
       <EventArt event="running" gold />
       <CompeteIcon name="crew" size={42} />
       <div className="compete-feature-copy"><span className="compete-special-badge"><CompeteIcon name="special" size={12} /><AppText role="caption">Special event</AppText></span><AppHeading role="label">{sport.name} challenge</AppHeading><AppText role="caption">Compete with your crew</AppText></div>
       <span className="compete-feature-arrow" aria-hidden="true">Join →</span>
     </button>)}
-  </div></section>;
+  </div><WebCarouselDots count={SPORTS.length} page={page} pillSlot={pillSlot} labelPrefix="Special event" /></section>;
 }

@@ -1,4 +1,5 @@
 import { WaveCountdown } from "../ui/wave-countdown";
+import { CarouselPageIndicator } from "../ui/carousel-page-indicator";
 import { REGISTERED_EVENT_CARD_ASPECT, pageCarouselStyles, registeredEventCardWidth } from "../ui/carousel-styles";
 import { useEffect, useRef, useState } from "react";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
@@ -10,7 +11,7 @@ import { useCompetitionCourse } from "./use-competition-course";
 import { GeographicCourse } from "./geographic-course";
 import { useCompeteStore } from "../lib/compete-store";
 import { Animated, type GestureResponderEvent, Image, Linking, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, Text, View, useWindowDimensions } from "react-native";
-import { buildArenaModel, competeEventCarouselPageIndex, formatActivityAge, competitionCourseWindow, coursePreviewLanes, HOME_DECK_INDICATOR, initialsFromName, isGeographicCourseMapUnit, type ArenaSceneLane, competitionQueue, competitionTrack, competeNow, isGeographicCompete, isMetricCompete, SPORTS, type CompeteState, type SportId } from "@fitness-battle/shared";
+import { buildArenaModel, competeCarouselNearestOffsetIndex, competeCarouselSnapOffsets, formatActivityAge, competitionCourseWindow, coursePreviewLanes, initialsFromName, isGeographicCourseMapUnit, SHELL_SPACING, type ArenaSceneLane, competitionQueue, competitionTrack, competeNow, isGeographicCompete, isMetricCompete, SPORTS, type CompeteState, type SportId } from "@fitness-battle/shared";
 import { AppText, textStyle } from "../ui/section";
 import { cardElevationStyle, useAppTheme, useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
@@ -45,21 +46,36 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
   };
   const count = state.ratings.filter(r => r.optedIn).length + Number(state.healthRatings.some(r => r.optedIn));
   const cardWidth = registeredEventCardWidth(availableWidth);
-  const maxScrollX = Math.max(1, count * cardWidth + Math.max(0, count - 1) * 12 - availableWidth);
+  const snapOffsets = competeCarouselSnapOffsets(
+    Array.from({ length: count }, () => cardWidth),
+    12,
+    SHELL_SPACING.page,
+    availableWidth + SHELL_SPACING.page * 2,
+  );
   return <View onTouchStart={startTap} onTouchMove={checkTap} onTouchEnd={clearTap} onTouchCancel={clearTap} onLayout={event => setAvailableWidth(event.nativeEvent.layout.width)} style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}><AppText role="heading" accessibilityRole="header">Your events</AppText><AppText role="caption" secondary>{count} registered</AppText></View>
-    <EventCarousel count={count} cardWidth={cardWidth} scrollX={scrollX} onPageChange={setPage}>
+    <EventCarousel count={count} snapOffsets={snapOffsets} scrollX={scrollX} onPageChange={setPage}>
     {state.ratings.filter(r => r.optedIn).map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} active={active} cardWidth={cardWidth} onEnter={() => { if (!touch.current?.moved) onEnter(accountKey, rating.sport); }} />)}
     {state.healthRatings.some(r => r.optedIn) ? (
-      <View style={{ borderRadius: 18, backgroundColor: c.accentSecondarySoft, alignSelf: "flex-start", ...cardElevationStyle(c) }}>
+      <View
+        style={{
+          width: cardWidth,
+          borderRadius: 18,
+          borderWidth: 1,
+          borderColor: c.line,
+          backgroundColor: c.accentSecondarySoft,
+          alignSelf: "flex-start",
+          ...cardElevationStyle(c),
+        }}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open Recovery"
           onPress={() => { if (!touch.current?.moved) onRecovery(); }}
           style={({ pressed }) => ({
-            width: cardWidth,
+            width: "100%",
             aspectRatio: EVENT_CARD_ASPECT,
-            borderRadius: 18,
+            borderRadius: 17,
             backgroundColor: c.accentSecondarySoft,
             overflow: "hidden",
             opacity: pressed ? 0.92 : 1,
@@ -71,68 +87,25 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
       </View>
     ) : null}
     </EventCarousel>
-    {count > 1 && (
-      <View
-        accessibilityLabel={`Event ${Math.min(page + 1, count)} of ${count}`}
-        style={{ justifyContent: "center", alignItems: "center", height: 18 }}
-      >
-        <View
-          style={{
-            position: "relative",
-            height: HOME_DECK_INDICATOR.dotSize,
-            width: HOME_DECK_INDICATOR.pillWidth + (count - 1) * HOME_DECK_INDICATOR.step,
-          }}
-        >
-          {Array.from({ length: count }, (_, index) => (
-            <View
-              key={index}
-              style={{
-                position: "absolute",
-                top: 0,
-                left: (HOME_DECK_INDICATOR.pillWidth - HOME_DECK_INDICATOR.dotSize) / 2 + index * HOME_DECK_INDICATOR.step,
-                width: HOME_DECK_INDICATOR.dotSize,
-                height: HOME_DECK_INDICATOR.dotSize,
-                borderRadius: HOME_DECK_INDICATOR.dotSize / 2,
-                backgroundColor: c.brandSilver,
-                opacity: 0.65,
-              }}
-            />
-          ))}
-          <Animated.View
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              width: HOME_DECK_INDICATOR.pillWidth,
-              height: HOME_DECK_INDICATOR.dotSize,
-              borderRadius: HOME_DECK_INDICATOR.dotSize / 2,
-              backgroundColor: c.gold,
-              transform: [
-                {
-                  translateX: scrollX.interpolate({
-                    inputRange: [0, maxScrollX],
-                    outputRange: [0, Math.max(0, count - 1) * HOME_DECK_INDICATOR.step],
-                    extrapolate: "clamp",
-                  }),
-                },
-              ],
-            }}
-          />
-        </View>
-      </View>
-    )}
+    <CarouselPageIndicator
+      count={count}
+      page={page}
+      scrollX={scrollX}
+      offsets={snapOffsets}
+      accessibilityLabel={`Event ${Math.min(page + 1, count)} of ${count}`}
+    />
     {!count ? <AppText role="body" secondary>Explore an event below to join your first field.</AppText> : null}
   </View>;
 }
 
-function EventCarousel({ count, cardWidth, scrollX, onPageChange, children }: { count: number; cardWidth: number; scrollX: Animated.Value; onPageChange(page: number): void; children: React.ReactNode }) {
+function EventCarousel({ count, snapOffsets, scrollX, onPageChange, children }: { count: number; snapOffsets: readonly number[]; scrollX: Animated.Value; onPageChange(page: number): void; children: React.ReactNode }) {
   if (count <= 1) return count === 1 ? <View style={{ alignItems: "flex-start", paddingTop: 4, paddingBottom: 16 }}>{children}</View> : null;
   return (
     <Animated.ScrollView
       style={pageCarouselStyles.viewport}
       horizontal
       showsHorizontalScrollIndicator={false}
-      snapToInterval={cardWidth + 12}
+      snapToOffsets={snapOffsets as number[]}
       decelerationRate="fast"
       scrollEventThrottle={16}
       onScroll={Animated.event(
@@ -140,7 +113,7 @@ function EventCarousel({ count, cardWidth, scrollX, onPageChange, children }: { 
         {
           useNativeDriver: true,
           listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-            onPageChange(competeEventCarouselPageIndex(event.nativeEvent.contentOffset.x, cardWidth + 12, count));
+            onPageChange(competeCarouselNearestOffsetIndex(event.nativeEvent.contentOffset.x, snapOffsets));
           },
         },
       )}
@@ -169,16 +142,24 @@ function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { sta
   const showLiveIndicator = !queued && Boolean(cachedUpdate.current);
 
   return (
-    <View style={{ borderRadius: 18, backgroundColor: c.card, ...cardElevationStyle(c) }}>
+    <View
+      style={{
+        width: cardWidth,
+        borderRadius: 18,
+        borderWidth: 1,
+        borderColor: c.line,
+        backgroundColor: c.card,
+        ...cardElevationStyle(c),
+      }}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Enter ${sportName} field`}
         onPress={onEnter}
         style={({ pressed }) => ({
-          width: cardWidth,
-          borderRadius: 18,
+          width: "100%",
+          borderRadius: 17,
           backgroundColor: c.card,
-          borderWidth: 0,
           overflow: "hidden",
           opacity: pressed ? 0.92 : 1,
         })}
