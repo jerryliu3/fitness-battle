@@ -60,7 +60,7 @@ export function homeHealthMetrics(state: CompeteState, now = competeNow(state)):
         ? `${source} · wake date ${night.day}. Recorded sleep duration; not a readiness score.`
         : latest ? `No sleep reading for today. Last recorded wake date: ${latest.day}.` : "No sleep duration recorded yet. Available tracker readings appear after sync.",
     },
-    ...([{ id: "steps", name: "Steps", unit: "steps", key: "steps" }, { id: "resting-hr", name: "Resting HR", unit: "bpm", key: "restingHr" }, { id: "hrv", name: "HRV", unit: "ms", key: "hrv" }] as const).map(spec => {
+    ...([{ id: "steps", name: "Steps", unit: "", key: "steps" }, { id: "resting-hr", name: "Resting HR", unit: "bpm", key: "restingHr" }, { id: "hrv", name: "HRV", unit: "ms", key: "hrv" }] as const).map(spec => {
       const readings = (state.dailyHealth ?? []).filter((r) => {
         const val = r[spec.key];
         return r.day <= today && typeof val === "number" && Number.isFinite(val) && (spec.key === "restingHr" ? val > 0 : val >= 0);
@@ -323,7 +323,7 @@ export function getHealthMetricCorridor(metricId: string, history: readonly (num
   if (values.length < 7) return null;
   const low = values[Math.floor((values.length - 1) * .1)]!;
   const high = values[Math.ceil((values.length - 1) * .9)]!;
-  const format = metricId === "sleep" ? formatSleepDuration : (value: number) => `${formatHealthNumber(value)}${metricId === "steps" ? " steps" : metricId === "hrv" ? " ms" : " bpm"}`;
+  const format = metricId === "sleep" ? formatSleepDuration : (value: number) => `${formatHealthNumber(value)}${metricId === "steps" ? "" : metricId === "hrv" ? " ms" : " bpm"}`;
   return { low, high, formattedRange: `${format(low)}–${format(high)}`, format };
 }
 

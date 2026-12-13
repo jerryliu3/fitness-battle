@@ -6,7 +6,6 @@ import { playCue, playPattern } from "../src/lib/haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SectionHeader, SectionStack, textStyle, AppText } from "../src/ui/section";
 import { AthletePreferencesFields } from "../src/features/athlete-preferences";
-import { DismissedHomeRecommendations } from "../src/features/home-deck";
 import { activityFromSample } from "@fitness-battle/shared";
 import { ScreenHeader } from "../src/ui/screen-header";
 import { AppIcon } from "../src/ui/app-icon";
@@ -84,7 +83,7 @@ const SHELL_COLORS=useThemeColors();
 const f=useFocusStyles();
 const styles=useThemedStyles(stylesThemes);
 
-  const { state, dispatch, accountKey } = useCompeteStore();
+  const { state, dispatch } = useCompeteStore();
   const {
     user,
     loading: authLoading,
@@ -738,7 +737,6 @@ const styles=useThemedStyles(stylesThemes);
         >
 <SectionStack divided={false}>
           <AthletePreferencesFields state={state} dispatch={dispatch} />
-          <DismissedHomeRecommendations accountKey={accountKey} state={state} />
           {false && (
             <View style={[f.row, { minHeight: 48, alignItems: "center" }]}>
               <View style={f.grow}><AppText role="label" >Freeze this week</AppText><AppText role="body" secondary >{state?.freezesLeft ?? 0} remaining</AppText></View>

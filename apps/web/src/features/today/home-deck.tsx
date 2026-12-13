@@ -16,26 +16,40 @@ import {
   buildHomeDeck,
   clampHomeDeckIndex,
   competeNow,
-  HOME_DECK_UNDO_MS,
-  restorableHomeDeckDismissals,
+  homeDeckDismissStorageKey,
+  parseDismissedKeys,
+  serializeDismissedKeys,
   shouldSwipeDismiss,
   stepHomeDeckIndex,
   visibleHomeDeckCards,
   type Activity,
   type CompeteState,
   type HomeDeckCard,
-  type HomeDeckDismissalRecord,
   type HomeDeckCardVisual,
   type HomeRouteDayStop,
 } from "@fitness-battle/shared";
 import { playCue } from "@/lib/haptics";
-import { AppHeading, AppParagraph, AppText, SectionHeader } from "@/ui/section";
-import { useHomeDeckDismissals } from "./home-deck-dismissals";
+import { AppHeading, AppText } from "@/ui/section";
 import "./home-deck.css";
 
-export interface HomeDeckDismissNotice {
-  record: HomeDeckDismissalRecord;
-  nonce: number;
+function readDismissedKeys(storageKey: string): string[] {
+  try {
+    return typeof localStorage === "undefined"
+      ? []
+      : parseDismissedKeys(localStorage.getItem(storageKey));
+  } catch {
+    return [];
+  }
+}
+
+function writeDismissedKeys(storageKey: string, keys: readonly string[]) {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(storageKey, serializeDismissedKeys(keys));
+    }
+  } catch {
+    // Ignore restricted storage contexts
+  }
 }
 
 function CompactRouteStrip({
@@ -221,204 +235,38 @@ function DeckCardContent({
   );
 }
 
-export function HomeDeckSnackbar({
-  notice,
-  onUndo,
-  onExpire,
-}: {
-  notice: HomeDeckDismissNotice | null;
-  onUndo: (record: HomeDeckDismissalRecord) => void;
-  onExpire: () => void;
-}) {
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const remainingRef = useRef(HOME_DECK_UNDO_MS);
-  const startedAtRef = useRef(0);
-  const pausedByInteraction = useRef(false);
-  const pausedByHidden = useRef(typeof document !== "undefined" ? document.hidden : false);
-  const snackRef = useRef<HTMLDivElement | null>(null);
-  const onExpireRef = useRef(onExpire);
-  onExpireRef.current = onExpire;
-
-  const clearTimer = useCallback(() => {
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-
-  const scheduleTimer = useCallback(() => {
-    clearTimer();
-    if (!notice || pausedByInteraction.current || pausedByHidden.current) return;
-    const wait = Math.max(0, remainingRef.current);
-    if (wait === 0) {
-      onExpireRef.current();
-      return;
-    }
-    startedAtRef.current = Date.now();
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      remainingRef.current = 0;
-      onExpireRef.current();
-    }, wait);
-  }, [clearTimer, notice]);
-
-  const pause = useCallback(
-    (source: "interaction" | "visibility") => {
-      if (source === "interaction") pausedByInteraction.current = true;
-      else pausedByHidden.current = true;
-      if (timerRef.current !== null) {
-        clearTimer();
-        remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
-      }
-    },
-    [clearTimer],
-  );
-
-  const resume = useCallback(
-    (source: "interaction" | "visibility") => {
-      if (source === "interaction") pausedByInteraction.current = false;
-      else pausedByHidden.current = false;
-      scheduleTimer();
-    },
-    [scheduleTimer],
-  );
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const onVisibility = () => {
-      if (document.hidden) pause("visibility");
-      else resume("visibility");
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [pause, resume]);
-
-  useEffect(() => {
-    clearTimer();
-    if (!notice) return;
-    pausedByInteraction.current = false;
-    remainingRef.current = HOME_DECK_UNDO_MS;
-    scheduleTimer();
-    return () => clearTimer();
-  }, [clearTimer, notice, scheduleTimer]);
-
-  if (!notice) return null;
-
-  return (
-    <div
-      ref={snackRef}
-      className="home-deck-snack"
-      role="status"
-      aria-live="polite"
-      onPointerEnter={() => pause("interaction")}
-      onPointerLeave={() => resume("interaction")}
-      onFocusCapture={() => pause("interaction")}
-      onBlurCapture={(e) => {
-        if (!snackRef.current?.contains(e.relatedTarget as Node | null)) {
-          resume("interaction");
-        }
-      }}
-    >
-      <span>Recommendation dismissed</span>
-      <button
-        type="button"
-        aria-label="Undo dismiss recommendation"
-        onClick={() => {
-          clearTimer();
-          void playCue("selection");
-          onUndo(notice.record);
-        }}
-      >
-        Undo
-      </button>
-    </div>
-  );
-}
-
-export function DismissedHomeRecommendations({
-  accountKey,
-  state,
-}: {
-  accountKey: string;
-  state: CompeteState;
-}) {
-  const { dismissals, restoreInstance } = useHomeDeckDismissals(accountKey);
-  const now = competeNow(state);
-  const allCards = useMemo(() => buildHomeDeck(state, { now }), [state, now]);
-  const restorable = useMemo(
-    () => restorableHomeDeckDismissals(allCards, dismissals),
-    [allCards, dismissals],
-  );
-
-  if (restorable.length === 0) return null;
-
-  return (
-    <section className="fb-card club-preferences home-deck-restore-section">
-      <SectionHeader title="Dismissed recommendations" />
-      <AppParagraph typographyRole="caption" className="fb-note">
-        Restore recommendations you dismissed on Home while they remain relevant.
-      </AppParagraph>
-      {restorable.map((item) => (
-        <div key={item.instanceKey} className="club-preference-row">
-          <div>
-            <small>{item.badge}</small>
-            <strong>{item.title}</strong>
-          </div>
-          <button
-            type="button"
-            className="home-deck-restore-btn"
-            aria-label={`Restore ${item.title}`}
-            onClick={() => {
-              void playCue("selection");
-              restoreInstance(item.instanceKey);
-            }}
-          >
-            Restore
-          </button>
-        </div>
-      ))}
-    </section>
-  );
-}
-
 export function HomeDeck({
   accountKey,
   state,
   initialIndex = 0,
   onOpenTodaySession,
   onOpenActivities,
-  onDismissed,
-  restoreFocusKey,
 }: {
   accountKey: string;
   state: CompeteState;
   initialIndex?: number;
   onOpenTodaySession: () => void;
   onOpenActivities: (activities: Activity[], title?: string) => void;
-  onDismissed?: (record: HomeDeckDismissalRecord) => void;
-  restoreFocusKey?: { instanceKey: string; nonce: number } | null;
 }) {
   const router = useRouter();
   const now = competeNow(state);
-  const { storageKey, dismissals, dismissInstance, restoreInstance } =
-    useHomeDeckDismissals(accountKey);
+  const storageKey = homeDeckDismissStorageKey(accountKey);
 
+  const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [dragOffset, setDragOffset] = useState(0);
   const [dismissing, setDismissing] = useState<{
     instanceKey: string;
     direction: "left" | "right";
   } | null>(null);
-  const [internalNotice, setInternalNotice] = useState<HomeDeckDismissNotice | null>(null);
 
   const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const handledRestoreNonce = useRef(-1);
+
   useEffect(() => {
-    handledRestoreNonce.current = -1;
+    setDismissedKeys(readDismissedKeys(storageKey));
     setDismissing(null);
     setDragOffset(0);
-    setInternalNotice(null);
     return () => {
       if (dismissTimer.current) clearTimeout(dismissTimer.current);
     };
@@ -430,6 +278,17 @@ export function HomeDeck({
     }
   }, [initialIndex]);
 
+  const updateDismissed = useCallback(
+    (updater: (prev: string[]) => string[]) => {
+      setDismissedKeys((prev) => {
+        const next = updater(prev);
+        writeDismissedKeys(storageKey, next);
+        return next;
+      });
+    },
+    [storageKey],
+  );
+
   const dragStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(
     null,
   );
@@ -437,8 +296,8 @@ export function HomeDeck({
 
   const allCards = useMemo(() => buildHomeDeck(state, { now }), [state, now]);
   const visibleCards = useMemo(
-    () => visibleHomeDeckCards(allCards, dismissals),
-    [allCards, dismissals],
+    () => visibleHomeDeckCards(allCards, dismissedKeys),
+    [allCards, dismissedKeys],
   );
   const safeIndex = clampHomeDeckIndex(activeIndex, visibleCards.length);
   const activeCard = visibleCards[safeIndex] ?? null;
@@ -446,18 +305,6 @@ export function HomeDeck({
     safeIndex + 1 < visibleCards.length ? (visibleCards[safeIndex + 1] ?? null) : null;
   const depth2Card =
     safeIndex + 2 < visibleCards.length ? (visibleCards[safeIndex + 2] ?? null) : null;
-
-  useEffect(() => {
-    if (!restoreFocusKey || handledRestoreNonce.current === restoreFocusKey.nonce) return;
-    const restoredIdx = visibleCards.findIndex(
-      (c) => c.instanceKey === restoreFocusKey.instanceKey,
-    );
-    if (restoredIdx >= 0) {
-      handledRestoreNonce.current = restoreFocusKey.nonce;
-      setActiveIndex(restoredIdx);
-      queueMicrotask(() => stageRef.current?.focus());
-    }
-  }, [restoreFocusKey, visibleCards]);
 
   const runExit = useCallback(
     (instanceKey: string, direction: "left" | "right", onComplete: () => void) => {
@@ -467,7 +314,7 @@ export function HomeDeck({
       dismissTimer.current = setTimeout(() => {
         setDragOffset(0);
         onComplete();
-      }, 280);
+      }, 180);
     },
     [dismissing],
   );
@@ -477,19 +324,15 @@ export function HomeDeck({
       card: HomeDeckCard,
       direction: "left" | "right" = "left",
     ) => {
-      const nextCount = Math.max(0, visibleCards.length - 1);
-      const nextIndex = clampHomeDeckIndex(safeIndex, nextCount);
+      const nextIndex = clampHomeDeckIndex(safeIndex, Math.max(0, visibleCards.length - 1));
       runExit(card.instanceKey, direction, () => {
         setActiveIndex(nextIndex);
-        const record = dismissInstance(card, now.toISOString());
-        if (onDismissed) {
-          onDismissed(record);
-        } else {
-          setInternalNotice((prev) => ({ record, nonce: (prev?.nonce ?? 0) + 1 }));
-        }
+        updateDismissed((prev) =>
+          prev.includes(card.instanceKey) ? prev : [...prev, card.instanceKey],
+        );
       });
     },
-    [dismissInstance, now, onDismissed, runExit, safeIndex, visibleCards.length],
+    [runExit, safeIndex, updateDismissed, visibleCards.length],
   );
 
   const stepCard = useCallback(
@@ -506,6 +349,13 @@ export function HomeDeck({
     },
     [activeCard, runExit, safeIndex, visibleCards.length],
   );
+
+  const resetDeck = useCallback(() => {
+    void playCue("selection");
+    setActiveIndex(0);
+    updateDismissed(() => []);
+    queueMicrotask(() => stageRef.current?.focus());
+  }, [updateDismissed]);
 
   useLayoutEffect(() => {
     if (dismissing && activeCard?.instanceKey !== dismissing.instanceKey) setDismissing(null);
@@ -567,7 +417,7 @@ export function HomeDeck({
     }
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    const decision = shouldSwipeDismiss(dx, dy, 48);
+    const decision = shouldSwipeDismiss(dx, dy, 42);
     if (decision) {
       if (stepHomeDeckIndex(safeIndex, decision, visibleCards.length) !== null) {
         suppressClickRef.current = true;
@@ -589,124 +439,112 @@ export function HomeDeck({
   };
 
   return (
-    <>
+    <section className="home-deck-section" aria-label="Recommendations">
       {activeCard ? (
-        <section className="home-deck-section" aria-label="Recommendations">
-          <div className="home-deck-wrapper">
-            <div
-              ref={stageRef}
-              tabIndex={0}
-              aria-label="Recommendation carousel. Use left and right arrow keys."
-              className={`home-deck-stage${nextCard ? " has-back" : ""}${
-                dismissing ? " is-dismissing" : ""
-              }`}
-              onKeyDown={onStageKeyDown}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={() => {
-                dragStartRef.current = null;
-                setDragOffset(0);
-              }}
-              onClickCapture={(e) => {
-                if (suppressClickRef.current) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  suppressClickRef.current = false;
-                }
-              }}
-            >
-              {/* Depth 2 Preview Card */}
-              {depth2Card && (
-                <div
-                  key={`depth2-${depth2Card.instanceKey}`}
-                  aria-hidden="true"
-                  className={`home-deck-card depth-2 tone-${depth2Card.tone}`}
-                />
-              )}
+        <div className="home-deck-wrapper">
+          <div
+            ref={stageRef}
+            tabIndex={0}
+            aria-label="Recommendation carousel. Use left and right arrow keys."
+            className={`home-deck-stage${nextCard ? " has-back" : ""}${
+              dismissing ? " is-dismissing" : ""
+            }`}
+            onKeyDown={onStageKeyDown}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={() => {
+              dragStartRef.current = null;
+              setDragOffset(0);
+            }}
+            onClickCapture={(e) => {
+              if (suppressClickRef.current) {
+                e.preventDefault();
+                e.stopPropagation();
+                suppressClickRef.current = false;
+              }
+            }}
+          >
+            {depth2Card && (
+              <div
+                key={`depth2-${depth2Card.instanceKey}`}
+                aria-hidden="true"
+                className={`home-deck-card depth-2 tone-${depth2Card.tone}`}
+              />
+            )}
 
-              {/* Depth 1 Card: Next Card Immediately Rendered Underneath */}
-              {nextCard && (
-                <div
-                  key={`depth1-${nextCard.instanceKey}`}
-                  aria-hidden="true"
-                  className={`home-deck-card depth-1 tone-${nextCard.tone}`}
-                >
-                  <DeckCardContent card={nextCard} />
-                </div>
-              )}
-
-              {/* Active Top Card */}
-              <article
-                key={`top-${activeCard.instanceKey}`}
-                className={`home-deck-card depth-0 is-front tone-${activeCard.tone}${
-                  dismissing?.instanceKey === activeCard.instanceKey
-                    ? ` is-dismissing dismiss-${dismissing.direction}`
-                    : ""
-                }`}
-                style={
-                  dismissing?.instanceKey === activeCard.instanceKey
-                    ? undefined
-                    : dragOffset !== 0
-                    ? {
-                        transform: `translateX(${dragOffset.toFixed(1)}px) rotate(${(
-                          dragOffset * 0.018
-                        ).toFixed(2)}deg)`,
-                        transition: "none",
-                      }
-                    : undefined
-                }
+            {nextCard && (
+              <div
+                key={`depth1-${nextCard.instanceKey}`}
+                aria-hidden="true"
+                className={`home-deck-card depth-1 tone-${nextCard.tone}`}
               >
-                <DeckCardContent
-                  card={activeCard}
-                  onDismiss={() => dismissCard(activeCard, "left")}
-                  onAction={() => handleCardAction(activeCard)}
-                  onSelectStop={handleRouteStopSelect}
-                />
-              </article>
-            </div>
-            {visibleCards.length > 1 && (
-              <div className="home-deck-dots">
-                {visibleCards.map((card, index) => (
-                  <button
-                    key={card.instanceKey}
-                    type="button"
-                    className={index === safeIndex ? "is-active" : undefined}
-                    aria-label={`Recommendation ${index + 1} of ${visibleCards.length}`}
-                    aria-current={index === safeIndex ? "true" : undefined}
-                    onClick={() => {
-                      if (dismissing) return;
-                      void playCue("selection");
-                      setActiveIndex(index);
-                    }}
-                  >
-                    <span aria-hidden="true" />
-                  </button>
-                ))}
+                <DeckCardContent card={nextCard} />
               </div>
             )}
+
+            <article
+              key={`top-${activeCard.instanceKey}`}
+              className={`home-deck-card depth-0 is-front tone-${activeCard.tone}${
+                dismissing?.instanceKey === activeCard.instanceKey
+                  ? ` is-dismissing dismiss-${dismissing.direction}`
+                  : ""
+              }`}
+              style={
+                dismissing?.instanceKey === activeCard.instanceKey
+                  ? undefined
+                  : dragOffset !== 0
+                  ? {
+                      transform: `translateX(${dragOffset.toFixed(1)}px) rotate(${(
+                        dragOffset * 0.018
+                      ).toFixed(2)}deg)`,
+                      transition: "none",
+                    }
+                  : undefined
+              }
+            >
+              <DeckCardContent
+                card={activeCard}
+                onDismiss={() => dismissCard(activeCard, "left")}
+                onAction={() => handleCardAction(activeCard)}
+                onSelectStop={handleRouteStopSelect}
+              />
+            </article>
           </div>
-        </section>
+          {visibleCards.length > 1 && (
+            <div className="home-deck-dots">
+              {visibleCards.map((card, index) => (
+                <button
+                  key={card.instanceKey}
+                  type="button"
+                  className={index === safeIndex ? "is-active" : undefined}
+                  aria-label={`Recommendation ${index + 1} of ${visibleCards.length}`}
+                  aria-current={index === safeIndex ? "true" : undefined}
+                  onClick={() => {
+                    if (dismissing) return;
+                    void playCue("selection");
+                    setActiveIndex(index);
+                  }}
+                >
+                  <span aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : allCards.length > 0 ? (
+        <div className="home-deck-caught-up">
+          <AppText typographyRole="caption">You’re all caught up.</AppText>
+          <button
+            type="button"
+            className="home-deck-reset"
+            aria-label="Reset recommendations"
+            onClick={resetDeck}
+          >
+            Reset
+          </button>
+        </div>
       ) : null}
-      {!onDismissed && (
-        <HomeDeckSnackbar
-          notice={internalNotice}
-          onUndo={(record) => {
-            restoreInstance(record.instanceKey);
-            const updatedVisible = visibleHomeDeckCards(
-              allCards,
-              dismissals.filter((d) => d.instanceKey !== record.instanceKey),
-            );
-            const restoredIdx = updatedVisible.findIndex(
-              (c) => c.instanceKey === record.instanceKey,
-            );
-            if (restoredIdx >= 0) setActiveIndex(restoredIdx);
-            setInternalNotice(null);
-            queueMicrotask(() => stageRef.current?.focus());
-          }}
-          onExpire={() => setInternalNotice(null)}
-        />
-      )}
-    </>
+    </section>
   );
 }

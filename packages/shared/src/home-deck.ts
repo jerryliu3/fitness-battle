@@ -145,18 +145,7 @@ export interface HomeDeckCard {
   visual?: HomeDeckCardVisual;
 }
 
-export interface HomeDeckDismissalRecord {
-  instanceKey: string;
-  cardId: HomeDeckCardId;
-  badge: string;
-  title: string;
-  dismissedAt: string;
-}
-
-export const HOME_DECK_UNDO_MS = 6000;
-
 const WEEKDAY_SHORT = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
-const VALID_CARD_IDS: readonly HomeDeckCardId[] = ["session", "compete", "route", "insight"];
 
 function easternWeekNumber(at: Date): number {
   const key = dayKey(at, APP_TIMEZONE);
@@ -514,92 +503,27 @@ export function homeDeckDismissStorageKey(accountKey: string): string {
   return `fb:home-deck-dismissed:v2:${safeAccount}`;
 }
 
-export function parseDismissedInsights(raw: string | null | undefined): HomeDeckDismissalRecord[] {
+export function parseDismissedKeys(raw: string | null | undefined): string[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    const seen = new Set<string>();
-    const out: HomeDeckDismissalRecord[] = [];
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") continue;
-      const rec = item as Partial<HomeDeckDismissalRecord>;
-      if (
-        typeof rec.instanceKey === "string" &&
-        rec.instanceKey.length > 0 &&
-        typeof rec.cardId === "string" &&
-        (VALID_CARD_IDS as readonly string[]).includes(rec.cardId) &&
-        !seen.has(rec.instanceKey)
-      ) {
-        seen.add(rec.instanceKey);
-        out.push({
-          instanceKey: rec.instanceKey,
-          cardId: rec.cardId,
-          badge: typeof rec.badge === "string" ? rec.badge : "",
-          title: typeof rec.title === "string" ? rec.title : "",
-          dismissedAt: typeof rec.dismissedAt === "string" ? rec.dismissedAt : "",
-        });
-      }
-    }
-    return out;
+    return [...new Set(parsed.filter((key): key is string => typeof key === "string" && key.length > 0))];
   } catch {
     return [];
   }
 }
 
-export function serializeDismissedInsights(records: readonly HomeDeckDismissalRecord[]): string {
-  const byKey = new Map<string, HomeDeckDismissalRecord>();
-  for (const record of records) {
-    if (record.instanceKey) byKey.set(record.instanceKey, record);
-  }
-  return JSON.stringify([...byKey.values()]);
-}
-
-export function dismissHomeDeckCard(
-  records: readonly HomeDeckDismissalRecord[],
-  card: Pick<HomeDeckCard, "instanceKey" | "id" | "badge" | "title">,
-  dismissedAt: string = new Date().toISOString(),
-): HomeDeckDismissalRecord[] {
-  const next = records.filter((item) => item.instanceKey !== card.instanceKey);
-  next.push({
-    instanceKey: card.instanceKey,
-    cardId: card.id,
-    badge: card.badge,
-    title: card.title,
-    dismissedAt,
-  });
-  return next;
-}
-
-export function restoreHomeDeckCard(
-  records: readonly HomeDeckDismissalRecord[],
-  instanceKey: string,
-): HomeDeckDismissalRecord[] {
-  return records.filter((item) => item.instanceKey !== instanceKey);
+export function serializeDismissedKeys(keys: readonly string[]): string {
+  return JSON.stringify([...new Set(keys)]);
 }
 
 export function visibleHomeDeckCards(
   cards: readonly HomeDeckCard[],
-  dismissals: readonly (HomeDeckDismissalRecord | string)[],
+  dismissedKeys: readonly string[],
 ): HomeDeckCard[] {
-  const dismissedKeys = new Set(
-    dismissals.map((item) => (typeof item === "string" ? item : item.instanceKey)),
-  );
-  return cards.filter((card) => !dismissedKeys.has(card.instanceKey));
-}
-
-/** Dismissed records that still correspond to a currently relevant card in canonical deck order. */
-export function restorableHomeDeckDismissals(
-  cards: readonly HomeDeckCard[],
-  dismissals: readonly HomeDeckDismissalRecord[],
-): HomeDeckDismissalRecord[] {
-  const dismissedByKey = new Map(dismissals.map((item) => [item.instanceKey, item]));
-  const out: HomeDeckDismissalRecord[] = [];
-  for (const card of cards) {
-    const match = dismissedByKey.get(card.instanceKey);
-    if (match) out.push(match);
-  }
-  return out;
+  const dismissed = new Set(dismissedKeys);
+  return cards.filter((card) => !dismissed.has(card.instanceKey));
 }
 
 export function clampHomeDeckIndex(index: number, count: number): number {

@@ -3,12 +3,9 @@ import { freshState, reduceCompete } from "./compete/engine";
 import {
   buildHomeDeck,
   buildHomeRouteWeek,
-  dismissHomeDeckCard,
   homeDeckDismissStorageKey,
-  parseDismissedInsights,
-  restorableHomeDeckDismissals,
-  restoreHomeDeckCard,
-  serializeDismissedInsights,
+  parseDismissedKeys,
+  serializeDismissedKeys,
   shouldSwipeDismiss,
   stepHomeDeckIndex,
   visibleHomeDeckCards,
@@ -138,17 +135,15 @@ describe("home-deck shared model", () => {
     const baseState = freshState(day1);
     const day1Cards = buildHomeDeck(baseState, { now: day1 });
     const sessionCard = day1Cards.find((c) => c.id === "session")!;
-    const records = dismissHomeDeckCard([], sessionCard, day1.toISOString());
-    const parsed = parseDismissedInsights(serializeDismissedInsights(records));
-    expect(parsed).toHaveLength(1);
-    expect(parsed[0]!.instanceKey).toBe(sessionCard.instanceKey);
-    expect(parseDismissedInsights("invalid-json")).toEqual([]);
+    const dismissedKeys = parseDismissedKeys(serializeDismissedKeys([sessionCard.instanceKey, sessionCard.instanceKey]));
+    expect(dismissedKeys).toEqual([sessionCard.instanceKey]);
+    expect(parseDismissedKeys("invalid-json")).toEqual([]);
 
     // Same unchanged state next day keeps the identical instance dismissed.
     const day2Cards = buildHomeDeck({ ...baseState, demoNow: day2.toISOString() }, { now: day2 });
-    expect(visibleHomeDeckCards(day2Cards, parsed).some((c) => c.id === "session")).toBe(false);
+    expect(visibleHomeDeckCards(day2Cards, dismissedKeys).some((c) => c.id === "session")).toBe(false);
 
-    // Logging a new workout yields a new session instance while still restoring if needed.
+    // Logging a new workout yields a new session instance while preserving other dismissals.
     const activeState = {
       ...baseState,
       demoNow: day1.toISOString(),
@@ -168,16 +163,7 @@ describe("home-deck shared model", () => {
       ],
     };
     const loggedCards = buildHomeDeck(activeState, { now: day1 });
-    expect(visibleHomeDeckCards(loggedCards, parsed).find((c) => c.id === "session")?.badge).toBe("COMPLETED TODAY");
-
-    // Restorable helper surfaces only dismissed cards still relevant in the deck, in canonical order.
-    const routeCard = day1Cards.find((c) => c.id === "route")!;
-    const twoDismissals = dismissHomeDeckCard(records, routeCard, day1.toISOString());
-    expect(restorableHomeDeckDismissals(day1Cards, twoDismissals).map((d) => d.cardId)).toEqual([
-      "session",
-      "route",
-    ]);
-    expect(restoreHomeDeckCard(twoDismissals, sessionCard.instanceKey).map((d) => d.cardId)).toEqual(["route"]);
+    expect(visibleHomeDeckCards(loggedCards, dismissedKeys).find((c) => c.id === "session")?.badge).toBe("COMPLETED TODAY");
 
     // Finite bounds: never wrap past first or last card.
     expect(stepHomeDeckIndex(0, "right", 4)).toBeNull();

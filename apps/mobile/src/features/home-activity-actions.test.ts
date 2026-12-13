@@ -19,17 +19,6 @@ vi.mock("../ui/icon-button", () => ({ IconButton: "IconButton" }));
 vi.mock("../ui/form-picker", () => ({ NumberPicker: "NumberPicker", DateTimeField: "DateTimeField" }));
 vi.mock("../ui/choice-picker", () => ({ ChoicePicker: "ChoicePicker" }));
 vi.mock("../ui/focus", () => ((()=>{const mock={ f: {}, FocusButton: (props: any) => createElement("Button", props), FocusSheet: (props: any) => props.open ? createElement("Sheet", props) : null };return {...mock,useFocusStyles:()=>("f" in mock ? mock.f : {})};})()));
-vi.mock("../ui/anchored-menu", async () => {
- const { useState } = await import("react");
- return {
-  useAnchoredMenu: () => {
-   const [open, setOpen] = useState(false);
-   return { open, toggle: () => setOpen((v) => !v), close: () => setOpen(false), anchorRef: { current: null }, menuLayout: null };
-  },
-  AnchoredMenu: ({ open, onDismiss, variant, dimBackdrop, children }: any) => open ? createElement("AnchoredMenu", { onDismiss, variant, dimBackdrop }, children) : null,
-  AnchoredMenuItem: ({ label, onPress }: any) => createElement("MenuItem", { label, onPress }),
- };
-});
 import { HomeActivityActions } from "./home-activity-actions";
 import { usePullRefresh } from "../lib/use-activity-sync";
 

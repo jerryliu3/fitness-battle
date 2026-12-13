@@ -20,7 +20,7 @@ vi.mock("@/lib/haptics", () => ({
   playCue: vi.fn(),
 }));
 
-import { DismissedHomeRecommendations, HomeDeck } from "./home-deck";
+import { HomeDeck } from "./home-deck";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -33,7 +33,7 @@ afterEach(async () => {
 });
 
 describe("Web HomeDeck", () => {
-  it("supports finite navigation, persistent dismissal, Undo snackbar, immediate collapse, and Preferences restore", async () => {
+  it("supports finite navigation, persistent dismissal, and Reset", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const now = new Date("2026-10-22T14:00:00.000Z");
     const state = freshState(now);
@@ -111,52 +111,20 @@ describe("Web HomeDeck", () => {
       for (let i = 0; i < 4; i++) {
         await act(async () => {
           dismissBtn().props.onClick();
-          vi.advanceTimersByTime(300);
+          vi.advanceTimersByTime(220);
         });
       }
 
-      // Section collapses immediately without caught-up/Reset placeholder; single snackbar shows
-      expect(renderer.root.findAll((n) => n.type === "section")).toHaveLength(0);
+      // All cards dismissed -> shows caught-up state with Reset button.
+      expect(text()).toContain("You’re all caught up.");
+      const resetBtn = renderer.root.find(
+        (n) => n.type === "button" && n.props["aria-label"] === "Reset recommendations",
+      );
+      await act(async () => {
+        resetBtn.props.onClick();
+      });
+      expect(dots()).toHaveLength(4);
       expect(text()).not.toContain("You’re all caught up.");
-      expect(text()).not.toContain("Reset");
-      expect(text()).toContain("Recommendation dismissed");
-
-      // Undo restores the last card into canonical section
-      const undoBtn = renderer.root.find(
-        (n) => n.type === "button" && n.props["aria-label"] === "Undo dismiss recommendation",
-      );
-      await act(async () => {
-        undoBtn.props.onClick();
-      });
-      expect(renderer.root.findAll((n) => n.type === "section")).toHaveLength(1);
-      expect(text()).not.toContain("Recommendation dismissed");
-
-      // Dismiss again and let 6s timer expire
-      await act(async () => {
-        dismissBtn().props.onClick();
-        vi.advanceTimersByTime(300);
-      });
-      expect(text()).toContain("Recommendation dismissed");
-      await act(async () => {
-        vi.advanceTimersByTime(6100);
-      });
-      expect(text()).not.toContain("Recommendation dismissed");
-
-      // Restore remaining card via secondary Preferences list
-      let prefsRenderer!: ReactTestRenderer;
-      await act(async () => {
-        prefsRenderer = create(createElement(DismissedHomeRecommendations, { accountKey: "web-test-user", state }));
-      });
-      expect(JSON.stringify(prefsRenderer.toJSON())).toContain("Dismissed recommendations");
-      const restoreButtons = prefsRenderer.root.findAll(
-        (n) => n.type === "button" && n.props["aria-label"]?.startsWith("Restore "),
-      );
-      expect(restoreButtons).toHaveLength(4);
-      await act(async () => {
-        restoreButtons[0]!.props.onClick();
-      });
-      expect(renderer.root.findAll((n) => n.type === "section")).toHaveLength(1);
-      await act(async () => prefsRenderer.unmount());
     } finally {
       vi.useRealTimers();
     }

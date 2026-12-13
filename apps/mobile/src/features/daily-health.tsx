@@ -261,7 +261,6 @@ const s=useThemedStyles(sThemes);
 
   return (
     <View style={s.panel} accessibilityLabel="Today’s health">
-      <View>
       <View style={s.grid}>
         {metrics.map((metric) => {
           const gauge = homeHealthGauge(metric);
@@ -343,13 +342,12 @@ const s=useThemedStyles(sThemes);
           styles={s}
         />
       ) : null}
-      </View>
     </View>
   );
 }
 
 const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(themeColors);const elevation=cardElevationStyle(themeColors);return {
-  panel: { backgroundColor: "transparent", gap: 12 },
+  panel: { backgroundColor: "transparent" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 11 },
   tile: {
     paddingVertical: 12,
