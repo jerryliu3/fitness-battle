@@ -40,6 +40,8 @@ describe("network reachability monitor", () => {
   it("distinguishes transport errors from HTTP server errors", () => {
     expect(isTransportError(new TypeError("Network request failed"))).toBe(true);
     expect(isTransportError(Object.assign(new Error("Aborted"), { name: "AbortError" }))).toBe(true);
+    expect(isTransportError(new Error("Aborted"))).toBe(true);
+    expect(isTransportError(new Error("The request timed out."))).toBe(true);
     expect(isTransportError(Object.assign(new Error("Server error"), { status: 500 }))).toBe(false);
     expect(isTransportError(new Error("Invalid credentials"))).toBe(false);
   });

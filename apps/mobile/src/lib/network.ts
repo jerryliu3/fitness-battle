@@ -43,6 +43,7 @@ export function isTransportError(error: unknown): boolean {
     message.includes("networkerror") ||
     message.includes("timed out") ||
     message.includes("timeout") ||
+    message.includes("aborted") ||
     message.includes("the internet connection appears to be offline") ||
     message.includes("could not connect to the server")
   );
@@ -156,7 +157,7 @@ export function subscribeNetworkReconnect(onReconnect: () => void): () => void {
       wasOffline = true;
     } else if (wasOffline) {
       wasOffline = false;
-      onReconnect();
+      queueMicrotask(onReconnect);
     }
   });
 }
@@ -165,7 +166,9 @@ export function useNetworkStatus() {
   const [status, setStatus] = useState<NetworkStatus>(currentStatus);
   useEffect(() => {
     setStatus(currentStatus);
-    return subscribeNetworkStatus(setStatus);
+    return subscribeNetworkStatus((next) => {
+      setStatus((previous) => (previous === next ? previous : next));
+    });
   }, []);
   return {
     status,
