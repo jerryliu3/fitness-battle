@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSharedValue, type SharedValue } from "react-native-reanimated";
@@ -44,7 +44,7 @@ export function SportingWorld({
   const c = useThemeColors();
   const { width: windowWidth } = useWindowDimensions();
   const reduced = useReducedMotion();
-  const stageRef = useRef<View | null>(null);
+  const stageRef = useRef<ComponentRef<typeof View> | null>(null);
   useEffect(() => () => {
     if (gestureBlocked) gestureBlocked.value = false;
   }, [gestureBlocked]);
