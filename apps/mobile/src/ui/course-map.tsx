@@ -23,6 +23,10 @@ import { useCourseReplayMotion } from "./use-course-replay-motion";
 import { useSceneActive } from "./use-scene-active";
 
 const CENTERED_PADDING = { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 };
+
+function shortestHeadingDelta(from: number, to: number) {
+  return (((to - from) % 360 + 540) % 360) - 180;
+}
 const START_NODE_RADIUS = 14;
 const START_FIELD_METRES = 20;
 // Mapbox uses a 512-point Mercator world at zoom zero.
@@ -335,6 +339,8 @@ const { colors: appearanceColors, mode } = useAppTheme();
     const heading = raceCoursePosition(course, followedMetres).heading;
     if (syncReplayFollow) {
       if (reset || heading !== headingTarget.current) {
+        // The patched iOS camera treats a zero-duration bearing-only ease as
+        // an explicit re-arm, and a linear update as a new target.
         headingTarget.current = heading;
         ref.current?.setCamera({ heading, animationMode: reset ? "easeTo" : "linearTo", animationDuration: 0 });
       }
@@ -349,7 +355,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
     const turn = (now: number) => {
       headingFrame.current = null;
       if (!autoHeading.current || mapTouching.current) return;
-      const delta = (((headingTarget.current - bearing) % 360 + 540) % 360) - 180;
+      const delta = shortestHeadingDelta(bearing, headingTarget.current);
       if (delta === 0) return;
       const elapsed = Math.min(64, Math.max(1, now - previousFrame));
       previousFrame = now;
@@ -453,7 +459,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
       const now = Date.now();
       const blend = reduced ? 1 : 1 - Math.exp(-Math.min(64, Math.max(1, now - previous)) / 120);
       previous = now;
-      const angle = (from: number, to: number) => from + (((to - from) % 360 + 540) % 360 - 180) * blend;
+      const angle = (from: number, to: number) => from + shortestHeadingDelta(from, to) * blend;
       current = {
         center: [angle(current.center[0], target.center[0]), current.center[1] + (target.center[1] - current.center[1]) * blend],
         zoom: current.zoom + ((replayZoom.current ?? target.zoom) - current.zoom) * blend,
@@ -643,7 +649,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
         if ((Math.abs(p.center[0]) < 1e-6 && Math.abs(p.center[1]) < 1e-6) || Number.isNaN(p.center[0]) || Number.isNaN(p.center[1])) return;
         if (!Number.isFinite(p.zoom) || p.zoom < 0) return;
         const changedOrientation = Math.abs(p.pitch - pose.current.pitch) > 0.1 ||
-          Math.abs(p.heading - pose.current.bearing) > 0.1;
+          Math.abs(shortestHeadingDelta(pose.current.bearing, p.heading)) > 0.1;
         if (p.isUserInteraction && (Math.abs(p.zoom - pose.current.zoom) > 0.001 || changedOrientation)) {
           multipleTouches.current = true;
           cancelPanConfirmation();

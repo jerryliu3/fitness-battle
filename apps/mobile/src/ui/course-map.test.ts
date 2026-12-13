@@ -641,6 +641,20 @@ it("turns smoothly through bends and yields heading on the Android fallback", as
   await act(async () => renderer.update(draw(1.5, false)));
   await finishCameraTravel();
   expect(headings().at(-1)?.heading).toBeCloseTo(raceCoursePosition(course, 1500).heading);
+
+  await act(async () => renderer.update(draw(1.5, true)));
+  await act(async () => {
+    const observe = renderer.root.findByType("Observer" as never).props.onCameraChanged;
+    const pose = { center: [.11, .105], zoom: 16, pitch: 45, heading: 0 };
+    observe({ nativeEvent: { properties: pose } });
+    map.props.onTouchStart({ nativeEvent: { touches: [{}, {}] } });
+    observe({ nativeEvent: { properties: { ...pose, zoom: 17, heading: 360, isUserInteraction: true } } });
+    map.props.onTouchEnd({ nativeEvent: { touches: [] } });
+  });
+  calls.setCamera.mockClear();
+  await act(async () => renderer.update(draw(3.8, true)));
+  await finishCameraTravel();
+  expect(headings().at(-1)?.heading).toBeCloseTo(raceCoursePosition(course, 3800).heading);
 });
 
 it("uses the same native motion for distance replays while allowing unlocked map gestures", async () => {
