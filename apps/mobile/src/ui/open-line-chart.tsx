@@ -11,9 +11,10 @@ import { useChartTween } from "./use-chart-tween";
 import { ChartScrubber } from "./chart-scrubber";
 import { useSceneActive } from "./use-scene-active";
 
-export function OpenLineChart({ chart: targetChart, label, unit, range, onRangeChange, includeYear = true, live = false, openHero = false, footerAction, showAxes = true, showDateRange = false, hideSummary = false, hideRangeToggle = false, hideTrendLine = false, uniformAspect = false, onSelectionChange }: {
+export function OpenLineChart({ chart: targetChart, label, unit, range, onRangeChange, includeYear = true, live = false, openHero = false, footerAction, showAxes = true, showDateRange = false, hideSummary = false, hideRangeToggle = false, hideTrendLine = false, volume, uniformAspect = false, onSelectionChange }: {
   chart: OpenLineModel; showAxes?: boolean; showDateRange?: boolean; label: string; unit: string; range: OpenLineRange | EffortHistoryRange;
   onRangeChange: (range: OpenLineRange) => void; includeYear?: boolean; live?: boolean; openHero?: boolean; footerAction?: ReactNode;
+  volume?: readonly { x: number; width: number; hours: number }[];
   hideSummary?: boolean; hideRangeToggle?: boolean; hideTrendLine?: boolean; uniformAspect?: boolean; onSelectionChange?: (point: ChartDatum | undefined) => void;
 }) {
 const c=useThemeColors();
@@ -27,7 +28,8 @@ const s=useThemedStyles(sThemes);
   useEffect(() => { setSelectedId(undefined); }, [range]);
   const selectedPoint = targetChart.points.find(point => point.id === selectedId);
   const selected = !!selectedPoint;
-  const chart = selected ? targetChart : animatedChart;
+  const chart = selected || volume ? targetChart : animatedChart;
+  const maxVolume = Math.max(1, ...(volume ?? []).map(item => item.hours));
   const active = useSceneActive();
   const [plotWidth, setPlotWidth] = useState(0);
   const pulse = useRef(new Animated.Value(0)).current;
@@ -120,6 +122,10 @@ const s=useThemedStyles(sThemes);
             </>
           )}
         </Defs>
+        {volume?.map(bar => {
+          const height = bar.hours / maxVolume * (chart.bottom - chart.top);
+          return <Rect key={bar.x} x={bar.x} y={chart.bottom - height} width={bar.width * 0.8} height={height} fill={c.muted} opacity={0.27} rx={2} />;
+        })}
         {showAxes && <G>
           {chart.yTicks.map((tick, i) => <G key={`${tick.y}-${i}`}><Line x1={chart.left} x2={chart.right} y1={tick.y} y2={tick.y} stroke={c.line} strokeWidth={.5}/><ChartText x={chart.left - 6} y={tick.y + 4} textAnchor="end" fill={c.muted}>{tick.label}</ChartText></G>)}
           {chart.xTicks.map((tick, i) => <ChartText key={i} x={tick.x} y={chart.bottom + 18} textAnchor={tick.anchor ?? (i === 0 ? "start" : i === chart.xTicks.length - 1 ? "end" : "middle")} fill={c.muted}>{tick.label}</ChartText>)}

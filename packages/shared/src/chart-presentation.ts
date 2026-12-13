@@ -417,9 +417,25 @@ export function effortScoreLine(state: CompeteState, track: "open" | "verified",
   }
   rows.push({ id: "current", date: now.toISOString(), value: current, breakBefore: !!rows.length && rows.at(-1)!.value !== current });
   const chart = openLineModel(rows, value => String(Math.round(value)), 7, { start: timelineStart, end: timelineEnd, showTime: range === "week", step: false, clampYToZero: true, timeZone: displayTz });
+  const startDayPosition = calendarPosition(timelineStart, displayTz);
+  const totalDays = calendarPosition(timelineEnd, displayTz) - startDayPosition;
+  const bucketDays = Math.max(1, Math.ceil(totalDays / 28));
+  const hoursByBucket = new Map<number, number>();
+  for (const activity of state.activities) {
+    const at = new Date(activity.startedAt);
+    if (at < timelineStart || at > now || !countsForTraining(activity)) continue;
+    const day = calendarPosition(at, displayTz) - startDayPosition;
+    const bucket = Math.floor(day / bucketDays) * bucketDays;
+    hoursByBucket.set(bucket, (hoursByBucket.get(bucket) ?? 0) + activity.movingSec / 3600);
+  }
+  const volume = [...hoursByBucket].map(([day, hours]) => ({
+    x: chart.left + day / totalDays * (chart.right - chart.left),
+    width: Math.min(bucketDays, totalDays - day) / totalDays * (chart.right - chart.left),
+    hours,
+  }));
   // Unknown award times remain gaps in the data. Dashed bridges connect the
   // known readings visually without asserting an award time in that interval.
-  return { ...chart, bridges: chart.segments.slice(1).map((line, index) =>
+  return { ...chart, volume, bridges: chart.segments.slice(1).map((line, index) =>
     `${chart.segments[index]!.split(" ").at(-1)} ${line.split(" ")[0]}`) };
 
 }

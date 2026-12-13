@@ -274,6 +274,7 @@ export function PerformanceSpace({
             uniformAspect
             key={`${scope}:${track}`}
             chart={effortChart}
+            volume={effortChart.volume}
             label={`${track === "verified" ? "GPS Tracked" : "Open"} effort score history`}
             unit="Effort score"
             range={effortRange}
@@ -285,7 +286,11 @@ export function PerformanceSpace({
         </View>
       </View>
 
-      {/* 2. Training Volume Benchmark Chart */}
+      <AppText role="caption" secondary>
+        Gold line · Effort score   /   Bars · Training hours
+      </AppText>
+
+      {/* Detailed volume breakdown */}
       <View style={s.chartCard}>
         <View style={s.chartHeaderRow}>
           <View style={{ flex: 1, gap: 2, minWidth: 115 }}>
@@ -358,6 +363,11 @@ export function PerformanceSpace({
           </View>
 
           <View style={s.prCard}>
+          {activePRPoint && state.activities.some(activity => activity.id === activePRPoint.id) && (
+            <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }} onPress={() => setInspectedActivity(state.activities.find(activity => activity.id === activePRPoint.id) ?? null)}>
+              <AppText role="label">View record activity</AppText>
+            </Pressable>
+          )}
           {/* Single-Sport PR Filter + Distance Segmented Tabs */}
           {availableSportsForPR.length > 1 ? (
             <ScrollView

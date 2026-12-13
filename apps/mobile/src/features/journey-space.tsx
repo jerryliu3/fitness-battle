@@ -243,6 +243,11 @@ export function JourneySpace({
         />
       </View>
 
+      {horizon === "week" && (
+        <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }} onPress={() => { setHorizon("month"); setSelectedDayKey(null); }}>
+          <AppText role="label">Open calendar</AppText>
+        </Pressable>
+      )}
       {/* 2. Horizon Visual Experience */}
       {/* 2A. Week Horizon: 7-Day Day Strip */}
       {horizon === "week" && (
