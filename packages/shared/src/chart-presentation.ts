@@ -143,9 +143,37 @@ export function homeTrainingLine(state: CompeteState, range: "week" | "fourWeeks
   const displayTz = accountTimeZone(state);
   const period = weeklyPeriodBounds(now, displayTz), days = range === "week" ? 7 : 28;
   const start = shiftZonedDay(period.startsAt, -(days - 7), displayTz);
+  const eligible = state.activities.filter(activity => countsForTraining(activity) && Date.parse(activity.startedAt) <= now.getTime());
+  if (range === "week") {
+    const end = shiftZonedDay(start, 7, displayTz);
+    const events = (from: Date, until: Date) => {
+      let hours = 0;
+      const exclusiveEnd = end.getTime();
+      const rows = [{ id: `start:${from.toISOString()}`, date: from.toISOString(), value: 0 }];
+      for (const activity of eligible.filter(a => Date.parse(a.startedAt) >= from.getTime() && Date.parse(a.startedAt) <= until.getTime() && Date.parse(a.startedAt) < exclusiveEnd && a.movingSec > 0)
+        .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt) || a.id.localeCompare(b.id))) {
+        hours += activity.movingSec / 3600;
+        rows.push({ id: activity.id, date: activity.startedAt, value: hours });
+      }
+      if (until.getTime() >= from.getTime()) {
+        rows.push({ id: `end:${until.toISOString()}`, date: until.toISOString(), value: hours });
+      }
+      return rows;
+    };
+    const chart = openLineModel(
+      now < start ? [] : events(start, new Date(Math.min(now.getTime(), end.getTime()))),
+      value => value.toFixed(1),
+      7,
+      { start, end, showTime: true, zeroMin: true, timeZone: displayTz },
+    );
+    return { ...chart, xTicks: Array.from({ length: 7 }, (_, i) => ({
+      x: chart.left + (i + 0.5) / 7 * (chart.right - chart.left),
+      label: shiftZonedDay(start, i, displayTz).toLocaleDateString("en-US", { weekday: "short", timeZone: displayTz }),
+      anchor: "middle" as const,
+    })) };
+  }
   const available = earliestDataDate(state, now, createdAt) ?? now;
   const clampedStart = new Date(Math.max(start.getTime(), startOfZonedDay(available, displayTz).getTime()));
-  const eligible = state.activities.filter(activity => countsForTraining(activity) && Date.parse(activity.startedAt) <= now.getTime());
   const byDay = new Map<string, number>();
   for (const activity of eligible) {
     const key = dayKey(new Date(activity.startedAt), displayTz);
@@ -162,35 +190,6 @@ export function homeTrainingLine(state: CompeteState, range: "week" | "fourWeeks
   const activeDays = Array.from({ length: days }, (_, i) => shiftZonedDay(start, i, displayTz))
     .filter(at => dayKey(at, displayTz) >= dayKey(clampedStart, displayTz) && dayKey(at, displayTz) <= dayKey(now, displayTz));
   const elapsed = activeDays.length;
-  if (range === "week") {
-    const events = (from: Date, until: Date) => {
-      let hours = 0;
-      const exclusiveEnd = shiftZonedDay(start, 7, displayTz).getTime();
-      const rows = [{ id: `start:${from.toISOString()}`, date: from.toISOString(), value: 0 }];
-      for (const activity of eligible.filter(a => Date.parse(a.startedAt) >= from.getTime() && Date.parse(a.startedAt) <= until.getTime() && Date.parse(a.startedAt) < exclusiveEnd && a.movingSec > 0)
-        .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt) || a.id.localeCompare(b.id))) {
-        hours += activity.movingSec / 3600;
-        rows.push({ id: activity.id, date: activity.startedAt, value: hours });
-      }
-      if (until.getTime() >= from.getTime()) {
-        rows.push({ id: `end:${until.toISOString()}`, date: until.toISOString(), value: hours });
-      }
-      return rows;
-    };
-    const end = shiftZonedDay(clampedStart, 7, displayTz);
-    const effectiveFrom = new Date(Math.max(start.getTime(), clampedStart.getTime()));
-    const chart = openLineModel(
-      now < effectiveFrom ? [] : events(effectiveFrom, new Date(Math.min(now.getTime(), end.getTime()))),
-      value => value.toFixed(1),
-      7,
-      { start: clampedStart, end, showTime: true, zeroMin: true, timeZone: displayTz },
-    );
-    return { ...chart, xTicks: Array.from({ length: 7 }, (_, i) => ({
-      x: chart.left + (i + 0.5) / 7 * (chart.right - chart.left),
-      label: shiftZonedDay(clampedStart, i, displayTz).toLocaleDateString("en-US", { weekday: "short", timeZone: displayTz }),
-      anchor: "middle" as const,
-    })) };
-  }
   const cumRows: { id: string; date: string; value: number; inspectable?: boolean }[] = cumulative(clampedStart, elapsed);
   if (cumRows.length === 1) {
     cumRows.unshift({ id: `start:${clampedStart.toISOString()}`, date: clampedStart.toISOString(), value: 0, inspectable: false });
@@ -418,9 +417,25 @@ export function effortScoreLine(state: CompeteState, track: "open" | "verified",
   }
   rows.push({ id: "current", date: now.toISOString(), value: current, breakBefore: !!rows.length && rows.at(-1)!.value !== current });
   const chart = openLineModel(rows, value => String(Math.round(value)), 7, { start: timelineStart, end: timelineEnd, showTime: range === "week", step: false, clampYToZero: true, timeZone: displayTz });
+  const startDayPosition = calendarPosition(timelineStart, displayTz);
+  const totalDays = calendarPosition(timelineEnd, displayTz) - startDayPosition;
+  const bucketDays = Math.max(1, Math.ceil(totalDays / 28));
+  const hoursByBucket = new Map<number, number>();
+  for (const activity of state.activities) {
+    const at = new Date(activity.startedAt);
+    if (at < timelineStart || at > now || !countsForTraining(activity)) continue;
+    const day = calendarPosition(at, displayTz) - startDayPosition;
+    const bucket = Math.floor(day / bucketDays) * bucketDays;
+    hoursByBucket.set(bucket, (hoursByBucket.get(bucket) ?? 0) + activity.movingSec / 3600);
+  }
+  const volume = [...hoursByBucket].map(([day, hours]) => ({
+    x: chart.left + day / totalDays * (chart.right - chart.left),
+    width: Math.min(bucketDays, totalDays - day) / totalDays * (chart.right - chart.left),
+    hours,
+  }));
   // Unknown award times remain gaps in the data. Dashed bridges connect the
   // known readings visually without asserting an award time in that interval.
-  return { ...chart, bridges: chart.segments.slice(1).map((line, index) =>
+  return { ...chart, volume, bridges: chart.segments.slice(1).map((line, index) =>
     `${chart.segments[index]!.split(" ").at(-1)} ${line.split(" ")[0]}`) };
 
 }

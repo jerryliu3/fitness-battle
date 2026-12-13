@@ -195,14 +195,14 @@ export function PhoneShell({
                 rank={effectiveRankSymbol(state)}
                 src={state?.avatarUrl}
                 name={state?.name ?? "Athlete"}
-                size={48}
-                fallback={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: "var(--muted)" }}>
+                size={36}
+                fallback={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: "var(--muted)" }}>
                   <path d={APP_ICON_PATHS.person} fill="currentColor" stroke="none" />
                 </svg>}
               />
             </Link>
             <div className="club-header-effort"><EffortRail compact /></div>
-            {streak && <span className={`club-week-streak${streak.active ? " is-active" : ""}`} aria-label={`${streak.count} week activity streak${streak.active ? "" : ", inactive this week"}`}><svg width="18" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d={APP_ICON_PATHS[streak.active ? "flameFilled" : "flame"]} fill="currentColor" /></svg><b>{streak.count}</b></span>}
+            {streak && <span className={`club-week-streak${streak.active ? " is-active" : ""}`} aria-label={`${streak.count} week activity streak${streak.active ? "" : ", inactive this week"}`}><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={APP_ICON_PATHS[streak.active ? "flameFilled" : "flame"]} fill="currentColor" /></svg><b>{streak.count}</b></span>}
           </div>
           {canAccessDebugMenu(process.env.NODE_ENV === "development", user) && <DebugEventMenu activeTab={active} onNavigate={navigateDebugTarget} />}
         </header>}

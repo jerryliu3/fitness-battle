@@ -16,7 +16,7 @@ function loadPreference() {
 }
 
 /** Compact visible icon with a full touch target and the SDK's required privacy choice. */
-export function MapAttribution({ top }: { top: number }) {
+export function MapAttribution({ top, bottom, right = 12, left }: { top?: number; bottom?: number; right?: number; left?: number }) {
   const c = useThemeColors();
   const [open, setOpen] = useState(false);
   const [telemetry, setTelemetry] = useState<boolean | undefined>(preference);
@@ -26,8 +26,13 @@ export function MapAttribution({ top }: { top: number }) {
     await AsyncStorage.setItem(TELEMETRY_KEY, String(next));
     preference = next; Mapbox.setTelemetryEnabled(next); setTelemetry(next);
   };
+  const anchor = {
+    ...(top != null ? { top } : {}),
+    ...(bottom != null ? { bottom } : {}),
+    ...(left != null ? { left } : { right }),
+  };
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel="Map credits and privacy" hitSlop={15} onPress={() => { setTelemetry(preference); setOpen(true); }} style={{ position: "absolute", top, right: 12, width: 14, height: 20, alignItems: "center", justifyContent: "center" }}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Map credits and privacy" hitSlop={15} onPress={() => { setTelemetry(preference); setOpen(true); }} style={{ position: "absolute", ...anchor, width: 14, height: 20, alignItems: "center", justifyContent: "center" }}>
       <Text style={{ ...textStyle("support"), color: c.ink }}>ⓘ</Text>
     </Pressable>
     <FocusSheet open={open} title="Map credits" onClose={() => setOpen(false)}>

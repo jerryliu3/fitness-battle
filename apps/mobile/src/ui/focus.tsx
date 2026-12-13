@@ -333,6 +333,7 @@ const f=useThemedStyles(fThemes);
           accessibilityRole="tab"
           accessibilityLabel={option.accessibilityLabel ?? option.label}
           accessibilityState={{ selected: value === option.value }}
+          hitSlop={compact ? { top: 6, bottom: 6 } : undefined}
           onPress={() => {
             if (value === option.value) return;
             void playCue("selection");
@@ -544,7 +545,8 @@ const fThemes = createThemedStyles(themeColors=>{const c=themeColors;const mobil
   },
   segmentCompact: {
     minWidth: 44,
-    paddingHorizontal: 7,
+    minHeight: 32,
+    paddingHorizontal: 9,
     paddingVertical: 4,
   },
   segmentSelected: { backgroundColor: c.ink },

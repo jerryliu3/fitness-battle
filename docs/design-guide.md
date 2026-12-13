@@ -1253,3 +1253,116 @@ Settings → Data Sync opens the same sheet. Successful import immediately disab
 the settings action with History imported. Keep failures retryable and preserve
 the existing activity review flow. Garmin push connections do not promise a
 historical pull.
+
+### Design foundation & Home calibration
+
+`packages/shared/src/shell.ts` calibrates the typographic hierarchy (`display`
+30/36, `heading` 22/28, `body` 15/22, `label` 13/18, `caption` 13/18, `hero`
+44/48, `metric` 28/34, `row` 17/22, `value` 24/28, `support` 13/18, `nav` 11/15),
+`SHELL_SPACING` (`page: 18`, `section: 24`), `SHELL_RADIUS` (`small: 6`,
+`thumbnail: 10`, `control: 12`, `card: 16`, `featureCard: 24`, `sheet: 28`,
+`pill: 999`), and `SHELL_ELEVATION`.
+
+Home flows vertically as: persistent identity header (`36px` avatar, `18px`
+gutter, compact Effort progress bar, flame streak) -> `Training volume` open
+chart (`1W | 1M` inline toggle, `16% -> 0%` gold area gradient bounded to
+observed segments, dashed `BRAND_SILVER` reference curve, light-mode under-stroke
+halo, endpoint dot) -> quiet 2x2 horizontal `Sleep / Steps / Resting HR / HRV`
+cards (`48x48` side gauge, tap to expand 7-day corridor) -> stacked `HomeDeck`
+(`minHeight: 152`, `5px/10px` depth layers, pagination dots when multiple
+cards exist) -> `"Your events"` neutral secondary row
+(`homeSecondaryEvent`, omitted when empty/already surfaced, no rank or deficit)
+-> `"Latest activity"` (`46px` thumbnails radius `10`, duration + chevron).
+
+### Compete gallery & registration craft — PR 2
+
+Compete (`Your events`) uses the **Immersive cover** card layout across Mobile
+and Web: full-bleed `CoursePreview` (`-0.8` snapshot zoom offset for wider route
+framing, Mapbox attribution tucked top-right, metric charts padded above the
+bottom rail) with a bottom dark gradient scrim carrying the `MedalGold` sport
+badge, sport title, live status/countdown subtitle, and circular chevron
+action. Special event crew banners render on an obsidian-gold credential
+surface (`#1b222a` -> `#2e2511`) with high-contrast white type in both
+appearances.
+
+Standard registration adopts the **Athletic credential** treatment: deep
+forest-slate header (`#182d29`) with curved gold/silver track artwork,
+`MedalGold` sport icon badge, gold `"You"` ring + translucent `"?"` field
+bubbles, rule flip cards with `3px` left event-color accent stripes and
+tinted icon wells, an `"Individual"` / `"Crew"` pill under the ticket title,
+and paper-matched perforation notches straddling the ticket stub divider.
+
+### Compete World First globe discovery — PR 3
+
+Compete opens with **This week’s world** directly above `Your events`: an
+interactive full-sphere `projection="globe"` Mapbox view (`DEFAULT_EARTH_ZOOM = 0.65`,
+paper-matched atmosphere fog and `day` / `night` presets, floating `EARTH VIEW`
+/ `REGIONAL VIEW` / `LOCAL VIEW` band readout, and `+ / −` zoom buttons) backed by
+`buildSportingWorldModel` in `@fitness-battle/shared`. Loaded weekly courses and
+the real `MARATHON_RACE_ROUTE_CATALOG` populate the globe without fictional
+venues or leaked rival state, paired with a selected-venue bar (`Zoom in ›` ->
+`See race ›` / `Register ›`) and an `All events ›` scroll jump to registration.
+
+### Immersive GPS race HUD, markers & standings — PR 4
+
+Both mobile and web immersive GPS race scenes consolidate onto the approved HUD
+in `packages/shared/src/participant-color.ts`:
+
+- **Universal competitive color contract**: Gold (`#FFB800`) identifies only the
+  single selected participant; silver (`#9FA5AF`) identifies every other
+  participant regardless of rank or `you` status. Default focus starts on self
+  for participants and leader for spectators (`resolveImmersiveFocusId`).
+- **Shadow-only equal-clearance markers**: Athletes anchor their bottom edge at
+  `COURSE_MARKER_GROUND_CLEARANCE` (`8px`) above a contact shadow on the
+  route with zero stem, ground dot, drop shadow, or floating card; selected
+  enlargement (`1.18×`) expands upward.
+- **Consolidated Following Header & Slim Rail**: Top row pairs a separate
+  44×44 circular back button with a content-fitting following header panel
+  (`buildImmersiveHeaderSummary`). The redundant floating `Live standings` box is
+  removed; a slim vertical `CoursePositionRail` (`Leader` -> `Start`, silver
+  ticks, wider gold selected tick) sits on the left edge, and standings live in
+  the adjustable bottom sheet with compact two-line rows and hairline dividers.
+
+### Strength Stadium & Battery-Only Recovery Venue — PR 5
+
+Non-GPS competitions use a shared 3D projected spatial venue in
+`packages/shared/src/stadium-venue.ts` backed by deterministic, rank-independent
+station coordinates (`assignVenueStations`) and interactive orbit/pan/zoom camera
+controls (`clampVenueCamera`, `projectVenuePoint`) across both mobile and web:
+
+- **Strength Stadium**: Outdoor athletics complex with terracotta four-lane oval
+  track, green grass infield, and rear grandstand canopy. All athlete stations sit
+  on the infield using exact fractional Olympic plate stacks (`floor(S / U)` full
+  plates plus `partialFraction` top plate, central bore, and zero plates at zero)
+  above shared scales.
+- **Battery-Only Recovery Hall**: Indoor cutaway hall with warm floor planks and
+  clerestory windows hosting vertical open-top translucent battery cylinders with a
+  centered lightning emblem, gold fill for the selected athlete, silver fill for
+  others, and explicit `"—"` state when recovery logs are missing or private.
+- **Timeline parity**: Users can toggle between the 3D venue (`Stadium` /
+  `Recovery Hall`) and the `CompeteTimeSeriesChart` (`Timeline`) while scrubbing
+  historical replay via `PointsTimeline`.
+
+### Crew Club Home redesign — PR 6
+
+The Crew landing experience adopts the **A · Club home** baseline across both
+mobile (`CrewHub` / `CrewOverview`) and web (`CrewPanel` / `CrewOverview`):
+
+- **Clubhouse hero banner**: Full-width rounded `18px` architectural Clubhouse
+  pavilion illustration (`ClubhouseCover`, themed in both light and dark modes
+  via `clubhousePalette`) with a single compact `"Clubhouse"` badge in the
+  top-left corner and the honest roster count immediately beneath the cover.
+- **Open Weekly contract section**: Replaces the enclosed yellow/olive contract
+  box with an unboxed layout separated from the roster by a subtle bottom
+  hairline, featuring the `"Weekly contract"` heading alongside a 44pt `"Edit ›"`
+  action, active contributor summary, large baseline readout (`reading /
+  targetReading unit`), right-aligned real remaining delta
+  (`crewContractRemainingText`), angled physical `CrewRelay` track rendered with
+  collective gold progress against neutral unfilled track material, and a
+  single-row 44pt replay scrubber.
+- **Open Crew mates roster & preserved Passport**: Removes enclosing bordered
+  boxes around roster tiles in favor of horizontal open avatars with silver rings
+  by default (`PARTICIPANT_UNSELECTED_SILVER`) and gold highlight on selection
+  (`PARTICIPANT_SELECTED_GOLD`), while preserving `CrewBadgeCard` (`Crew
+  Passport`), `CrewDerbyCard`, invites, and crew settings contracts.
+

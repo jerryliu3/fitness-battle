@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type ComponentRef, type RefObject } from "react";
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { sampleEmberLaunch } from "@fitness-battle/shared/mascot";
 import IconBoltFilled from "@tabler/icons-react-native/IconBoltFilled";
@@ -45,17 +45,19 @@ const REST = { duration: 240, easing: Easing.out(Easing.cubic) };
 type Props = Pick<ComponentProps<typeof ScrollView>, "children" | "contentContainerStyle" | "showsVerticalScrollIndicator"> & {
   onRefresh: () => Promise<unknown>;
   screen: "home" | "compete";
+  scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
+  scrollOffset?: SharedValue<number>;
 };
 
 export function EmberRefreshScroll(props: Props) {
   if (Platform.OS === "web") {
-    const { onRefresh, screen, ...scrollProps } = props;
-    return <ScrollView {...scrollProps} />;
+    const { onRefresh, screen, scrollRef, scrollOffset, ...scrollProps } = props;
+    return <ScrollView ref={scrollRef} {...scrollProps} />;
   }
   return <NativeRefreshScroll {...props} />;
 }
 
-function NativeRefreshScroll({ onRefresh, screen, ...props }: Props) {
+function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, ...props }: Props) {
   const c = useThemeColors();
   const reduced = useReducedMotion();
   const { accountKey, hasPendingSyncReview, presentSyncReview } = useCompeteStore();
@@ -102,6 +104,7 @@ function NativeRefreshScroll({ onRefresh, screen, ...props }: Props) {
 
   const onScroll = useAnimatedScrollHandler((event) => {
     offset.value = event.contentOffset.y;
+    if (scrollOffset) scrollOffset.value = event.contentOffset.y;
   });
   const scroll = Gesture.Native();
   const pull = Gesture.Pan()
@@ -186,6 +189,7 @@ function NativeRefreshScroll({ onRefresh, screen, ...props }: Props) {
         <GestureDetector gesture={scroll}>
           <Animated.ScrollView
             {...props}
+            ref={scrollRef as never}
             style={[styles.scroll, { backgroundColor: c.paper }, content]}
             onScroll={onScroll}
             scrollEventThrottle={16}

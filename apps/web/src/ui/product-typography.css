@@ -40,7 +40,7 @@
   text-transform: none;
   font: var(--type-label);
 }
-.phone-shell :is(.focus-settings-row small, .fb-row small, .club-activity-row > span:nth-child(2) small) {
+.phone-shell :is(.focus-settings-row small, .fb-row small, .club-activity-copy small, .club-activity-row > span:nth-child(2) small) {
   letter-spacing: normal;
   text-transform: none;
   font: var(--type-body);
@@ -86,7 +86,7 @@
 .phone-shell :is(.focus-settings-row b, .fb-row b, .club-activity-row b, .focus-standings b, .crew-member-shelf b, .club-recap-link b) {
   font: var(--type-row); letter-spacing: var(--type-row-tracking);
 }
-.phone-shell :is(.focus-settings-row small, .fb-row small, .club-activity-row > span:nth-child(2) small, .crew-member-shelf small) { font: var(--type-support); }
+.phone-shell :is(.focus-settings-row small, .fb-row small, .club-activity-copy small, .club-activity-row > span:nth-child(2) small, .crew-member-shelf small) { font: var(--type-support); }
 .phone-shell :is(.focus-standings strong, .lane-total) { font: var(--type-value); letter-spacing: var(--type-value-tracking); font-variant-numeric: tabular-nums; }
 .phone-shell :is(.club-week-metrics strong, .club-session-metrics strong, .focus-season-stats strong, .club-place b) {
   font: var(--type-metric); letter-spacing: var(--type-metric-tracking); font-variant-numeric: tabular-nums;

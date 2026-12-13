@@ -57,10 +57,30 @@ export function shellTabFromPath(
 export const SHELL_COLORS = getAppColors("light");
 
 export const SHELL_RADIUS = {
+  small: 6,
+  thumbnail: 10,
   control: 12,
-  card: 20,
-  sheet: 24,
+  card: 16,
+  featureCard: 24,
+  sheet: 28,
   pill: 999,
+} as const;
+
+export const SHELL_ELEVATION = {
+  light: {
+    shadowColor: "#000000",
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  dark: {
+    shadowColor: "#000000",
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 0,
+  },
 } as const;
 
 /** Light Home palette shared by the Portfolio chart and daily readings. */
@@ -93,23 +113,23 @@ export const SHELL_TYPE = {
 
 /** Logical pixels; tracking is in em. Adapters preserve native font scaling. */
 export const SHELL_TYPOGRAPHY = {
-  display: { size: 32, lineHeight: 38, weight: 700, tracking: -0.025 },
-  heading: { size: 20, lineHeight: 26, weight: 700, tracking: -0.015 },
-  body: { size: 16, lineHeight: 24, weight: 500, tracking: 0 },
-  label: { size: 14, lineHeight: 20, weight: 600, tracking: 0.005 },
+  display: { size: 30, lineHeight: 36, weight: 700, tracking: -0.025 },
+  heading: { size: 22, lineHeight: 28, weight: 600, tracking: -0.015 },
+  body: { size: 15, lineHeight: 22, weight: 500, tracking: 0 },
+  label: { size: 13, lineHeight: 18, weight: 600, tracking: 0.005 },
   caption: { size: 13, lineHeight: 18, weight: 500, tracking: 0.01 },
-  hero: { size: 48, lineHeight: 54, weight: 800, tracking: -0.03 },
-  metric: { size: 28, lineHeight: 34, weight: 700, tracking: -0.02 },
-  row: { size: 17, lineHeight: 24, weight: 600, tracking: -0.01 },
-  value: { size: 20, lineHeight: 26, weight: 700, tracking: -0.015 },
-  support: { size: 14, lineHeight: 20, weight: 500, tracking: 0 },
+  hero: { size: 44, lineHeight: 48, weight: 700, tracking: -0.025 },
+  metric: { size: 28, lineHeight: 34, weight: 600, tracking: -0.02 },
+  row: { size: 17, lineHeight: 22, weight: 600, tracking: -0.01 },
+  value: { size: 24, lineHeight: 28, weight: 600, tracking: -0.015 },
+  support: { size: 13, lineHeight: 18, weight: 500, tracking: 0 },
   field: { size: 13, lineHeight: 18, weight: 600, tracking: 0.01 },
-  nav: { size: 12, lineHeight: 18, weight: 600, tracking: 0.01 },
+  nav: { size: 11, lineHeight: 15, weight: 600, tracking: 0.01 },
 } as const;
 export type TypographyRole = keyof typeof SHELL_TYPOGRAPHY;
 export const SHELL_SECTION = { subtitleGap: 4, contentGap: 12, beforeDivider: 16, afterDivider: 12, dividerWidth: 1, dividerColor: "#d0dad7" } as const;
 
-export const SHELL_SPACING = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, page: 20, section: 28 } as const;
+export const SHELL_SPACING = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, page: 18, section: 24 } as const;
 export const SHELL_MOTION = { feedback: 120, transition: 220, reveal: 420 } as const;
 
 export const SHELL_TOKENS = {

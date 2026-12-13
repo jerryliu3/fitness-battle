@@ -2781,14 +2781,15 @@
 
 .effort-header-controls {
   display: flex;
-  min-height: 44px;
-  align-items: flex-end;
+  min-height: 40px;
+  align-items: center;
   gap: 8px;
 }
 .effort-header-progress { flex: 1; min-width: 0; position: relative; display: grid; gap: 5px; }
-.effort-header-score { color: var(--ink); text-decoration: none; white-space: nowrap; overflow: hidden; }
-.effort-header-track { display: block; width: 100%; padding: 0; border: 0; cursor: pointer; }
-.effort-header-track > span { transition: width 200ms ease; }
+.effort-header-score { color: var(--ink); text-decoration: none; white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
+.effort-header-track-row { display: flex; align-items: center; gap: 8px; }
+.effort-rail-track.effort-header-track { display: block; flex: 1; max-width: 112px; height: 8px; padding: 0; border: 0; border-radius: 999px; cursor: pointer; }
+.effort-header-track > span { transition: width 200ms ease; border-radius: 999px; }
 .effort-header-boost { position: relative; flex: none; }
 .effort-multiplier {
   min-height: 24px;
@@ -2797,7 +2798,7 @@
   border-radius: 6px;
   background: var(--lime);
   color: var(--app-text-on-action);
-  font: var(--type-label);
+  font: var(--type-nav);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;

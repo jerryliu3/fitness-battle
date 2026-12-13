@@ -1,8 +1,8 @@
-import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
+import { createThemedStyles, useAppTheme, useThemedStyles, useThemeColors } from "../theme";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Text, View } from "react-native";
-import { Circle, ClipPath, Defs, G, Line, Polyline, Rect } from "react-native-svg";
-import { interpolateOpenLineModel, type ChartDatum, type EffortHistoryRange, type OpenLineModel, type OpenLineRange } from "@fitness-battle/shared";
+import { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
+import { interpolateOpenLineModel, polylineAreaPath, type ChartDatum, type EffortHistoryRange, type OpenLineModel, type OpenLineRange } from "@fitness-battle/shared";
 import { OpenLineRangeToggle } from "../features/chart-range-toggle";
 import { ChartSvg, ChartText } from "./chart-text";
 import { AppText, textStyle } from "./section";
@@ -11,12 +11,14 @@ import { useChartTween } from "./use-chart-tween";
 import { ChartScrubber } from "./chart-scrubber";
 import { useSceneActive } from "./use-scene-active";
 
-export function OpenLineChart({ chart: targetChart, label, unit, range, onRangeChange, includeYear = true, live = false, openHero = false, footerAction, showAxes = true, showDateRange = false, hideSummary = false, hideRangeToggle = false, hideTrendLine = false, uniformAspect = false, onSelectionChange }: {
+export function OpenLineChart({ chart: targetChart, label, unit, range, onRangeChange, includeYear = true, live = false, openHero = false, footerAction, showAxes = true, showDateRange = false, hideSummary = false, hideRangeToggle = false, hideTrendLine = false, volume, uniformAspect = false, onSelectionChange }: {
   chart: OpenLineModel; showAxes?: boolean; showDateRange?: boolean; label: string; unit: string; range: OpenLineRange | EffortHistoryRange;
   onRangeChange: (range: OpenLineRange) => void; includeYear?: boolean; live?: boolean; openHero?: boolean; footerAction?: ReactNode;
+  volume?: readonly { x: number; width: number; hours: number }[];
   hideSummary?: boolean; hideRangeToggle?: boolean; hideTrendLine?: boolean; uniformAspect?: boolean; onSelectionChange?: (point: ChartDatum | undefined) => void;
 }) {
 const c=useThemeColors();
+const { mode } = useAppTheme();
 const s=useThemedStyles(sThemes);
 
   const clipId = useId();
@@ -26,7 +28,8 @@ const s=useThemedStyles(sThemes);
   useEffect(() => { setSelectedId(undefined); }, [range]);
   const selectedPoint = targetChart.points.find(point => point.id === selectedId);
   const selected = !!selectedPoint;
-  const chart = selected ? targetChart : animatedChart;
+  const chart = selected || volume ? targetChart : animatedChart;
+  const maxVolume = Math.max(1, ...(volume ?? []).map(item => item.hours));
   const active = useSceneActive();
   const [plotWidth, setPlotWidth] = useState(0);
   const pulse = useRef(new Animated.Value(0)).current;
@@ -48,15 +51,27 @@ const s=useThemedStyles(sThemes);
 
   const renderLines = (keyPrefix: string) => (
     <>
-      {chart.bridges?.map((line, index) => <Polyline key={`${keyPrefix}-bridge-${index}`} points={line} fill="none" stroke={c.tennis} strokeWidth={2.5} />)}
+      {openHero && chart.segments.map((line, i) => {
+        if (!line || !line.includes(" ")) return null;
+        const areaPath = polylineAreaPath(line, chart.bottom);
+        return areaPath ? <Path key={`${keyPrefix}-area-${i}`} d={areaPath} fill={`url(#${clipId}-area)`} /> : null;
+      })}
+      {openHero && mode === "light" && chart.bridges?.map((line, index) => (
+        <Polyline key={`${keyPrefix}-bridge-under-${index}`} points={line} fill="none" stroke="#4c390d" strokeOpacity={0.22} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
+      ))}
+      {openHero && mode === "light" && chart.segments.map((line, i) => {
+        if (!line || !line.includes(" ")) return null;
+        return <Polyline key={`${keyPrefix}-seg-under-${i}`} points={line} fill="none" stroke="#4c390d" strokeOpacity={0.22} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />;
+      })}
+      {chart.bridges?.map((line, index) => <Polyline key={`${keyPrefix}-bridge-${index}`} points={line} fill="none" stroke={c.tennis} strokeWidth={2.75} strokeLinecap="round" strokeLinejoin="round" />)}
       {chart.segments.map((line, i) => {
         if (!line || !line.includes(" ")) return null;
-        return <Polyline key={`${keyPrefix}-seg-${i}`} points={line} fill="none" stroke={c.tennis} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />;
+        return <Polyline key={`${keyPrefix}-seg-${i}`} points={line} fill="none" stroke={c.tennis} strokeWidth={2.75} strokeLinecap="round" strokeLinejoin="round" />;
       })}
     </>
   );
 
-  return <View style={{ gap: 12 }}>
+  return <View style={{ gap: openHero ? 8 : 12 }}>
     {hideSummary && showRangeInHeader && (
       <View style={s.rangeTopRight}>
         <OpenLineRangeToggle value={range} onChange={onRangeChange} includeYear={includeYear} />
@@ -93,12 +108,24 @@ const s=useThemedStyles(sThemes);
       )}
     >
       <View onLayout={event => setPlotWidth(event.nativeEvent.layout.width)} style={{ position: "relative" }}><ChartSvg width="100%" height={chart.height} viewBox={`0 0 ${chart.width} ${chart.height}`} preserveAspectRatio={uniformAspect ? "xMidYMid meet" : "none"} accessible={false}>
-        {selectedPoint && (
-          <Defs>
-            <ClipPath id={`${clipId}-left`}><Rect x={0} y={0} width={selectedPoint.x} height={chart.height} /></ClipPath>
-            <ClipPath id={`${clipId}-right`}><Rect x={selectedPoint.x} y={0} width={Math.max(0, chart.width - selectedPoint.x)} height={chart.height} /></ClipPath>
-          </Defs>
-        )}
+        <Defs>
+          {openHero && (
+            <LinearGradient id={`${clipId}-area`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor={c.tennis} stopOpacity={0.16} />
+              <Stop offset="100%" stopColor={c.tennis} stopOpacity={0} />
+            </LinearGradient>
+          )}
+          {selectedPoint && (
+            <>
+              <ClipPath id={`${clipId}-left`}><Rect x={0} y={0} width={selectedPoint.x} height={chart.height} /></ClipPath>
+              <ClipPath id={`${clipId}-right`}><Rect x={selectedPoint.x} y={0} width={Math.max(0, chart.width - selectedPoint.x)} height={chart.height} /></ClipPath>
+            </>
+          )}
+        </Defs>
+        {volume?.map(bar => {
+          const height = bar.hours / maxVolume * (chart.bottom - chart.top);
+          return <Rect key={bar.x} x={bar.x} y={chart.bottom - height} width={bar.width * 0.8} height={height} fill={c.muted} opacity={0.27} rx={2} />;
+        })}
         {showAxes && <G>
           {chart.yTicks.map((tick, i) => <G key={`${tick.y}-${i}`}><Line x1={chart.left} x2={chart.right} y1={tick.y} y2={tick.y} stroke={c.line} strokeWidth={.5}/><ChartText x={chart.left - 6} y={tick.y + 4} textAnchor="end" fill={c.muted}>{tick.label}</ChartText></G>)}
           {chart.xTicks.map((tick, i) => <ChartText key={i} x={tick.x} y={chart.bottom + 18} textAnchor={tick.anchor ?? (i === 0 ? "start" : i === chart.xTicks.length - 1 ? "end" : "middle")} fill={c.muted}>{tick.label}</ChartText>)}
@@ -108,9 +135,9 @@ const s=useThemedStyles(sThemes);
             <Polyline
               points={chart.trendLine}
               fill="none"
-              stroke={c.secondary}
+              stroke={openHero ? c.brandSilver : c.secondary}
               strokeWidth={1.75}
-              strokeDasharray="3 3"
+              strokeDasharray="4 4"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -167,7 +194,7 @@ const sThemes = createThemedStyles(themeColors=>{const c=themeColors;return {
   headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   rangeTopRight: { flexDirection: "row", justifyContent: "flex-end" },
   rangeWrap: { flexShrink: 0 },
-  reading: { minHeight: 58, gap: 4, flex: 1, minWidth: 0 },
+  reading: { minHeight: 50, gap: 4, flex: 1, minWidth: 0 },
   value: { ...textStyle("hero"), color: c.ink, fontVariant: ["tabular-nums"] },
   unit: { ...textStyle("body"), color: c.muted },
   footer: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 12 },

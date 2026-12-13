@@ -81,3 +81,12 @@ with `#626A74` in light mode and `#D7E3EC` in dark mode. Existing comparison
 chart roles use `#79838D` in light mode and `#ACBFCC` in dark mode. Silver uses
 ordinary sRGB values. The surface and navigation treatments retain their
 previous recipes.
+
+`BRAND_SILVER` (`#868F9A`) defines the single cross-mode cool-silver participant
+and comparison reference token (`>= 3:1` non-text contrast against both light and
+dark neutral canvases), exposed via `APP_COLORS` (`brandGold`, `brandSilver`,
+`participantPrimary`, `participantComparison`) and `participant-color.ts`
+(`resolveParticipantEmphasis`, `resolveDefaultFocusId`,
+`resolveGallerySnapshotEmphasis`). Competitive surfaces highlight only two
+athletes cleanly (`Brand Gold` primary focus `#FFB800` vs `Brand Silver` `#868F9A`
+comparison) while all remaining participants stay neutral.
