@@ -2,38 +2,38 @@
   display: grid;
   gap: 10px;
 }
-.home-deck-restore-btn {
-  background: var(--soft, #eef3f1);
-  color: var(--ink, #142b3b);
-  border: 1px solid var(--line, #e3e9e7);
-  border-radius: 999px;
-  padding: 5px 10px;
-  min-height: 30px;
-  font: var(--type-label);
-  cursor: pointer;
-}
 .home-deck-wrapper {
   display: grid;
-  gap: 10px;
+  gap: 6px;
 }
 .home-deck-dots {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 6px;
+  height: 28px;
 }
 .home-deck-dots > button {
-  width: 6px;
-  height: 6px;
+  width: 22px;
+  height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: var(--app-brand-silver);
-  opacity: 0.55;
+  background: transparent;
+  display: grid;
+  place-items: center;
   cursor: pointer;
 }
-.home-deck-dots > button.is-active {
-  background: var(--app-action-primary);
+.home-deck-dots > button > span {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 2.5px;
+  background: var(--app-brand-silver);
+  opacity: 0.65;
+  transition: width 180ms ease, background-color 180ms ease, opacity 180ms ease;
+}
+.home-deck-dots > button.is-active > span {
+  width: 15px;
+  background: var(--overtaek-brand-gold, var(--app-action-primary));
   opacity: 1;
 }
 .home-deck-stage {
@@ -274,12 +274,47 @@
 .home-route-node-col.is-today .home-route-node-day {
   color: var(--deck-ink);
 }
-.home-deck-caught-up {
+.home-deck-snack {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 78px);
+  width: min(calc(100% - 36px), 524px);
+  z-index: 60;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 2px;
-  min-height: 30px;
+  gap: 12px;
+  padding: 8px 12px 8px 14px;
+  border-radius: 15px;
+  background: light-dark(#243039, #354047);
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  font: var(--type-caption);
+}
+.home-deck-snack > button {
+  border: 0;
+  background: transparent;
+  color: var(--overtaek-brand-gold, #ffb800);
+  font: var(--type-label);
+  min-height: 44px;
+  padding: 0 8px;
+  cursor: pointer;
+  flex: none;
+}
+.home-deck-restore-section {
+  margin-top: 18px;
+}
+.home-deck-restore-btn {
+  background: var(--soft, #eef3f1);
+  color: var(--ink, #142b3b);
+  border: 1px solid var(--line, #e3e9e7);
+  border-radius: 999px;
+  padding: 6px 14px;
+  min-height: 44px;
+  font: var(--type-label);
+  cursor: pointer;
+  flex: none;
 }
 .home-deck-card.is-dismissing {
   pointer-events: none;

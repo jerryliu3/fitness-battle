@@ -10,12 +10,14 @@ import {
 } from "@fitness-battle/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
+import { AccessibilityInfo, Pressable, View } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LatestActivity } from "../../src/features/club-latest-activity";
 import { ActivityDetailSheet } from "../../src/features/activity-detail-sheet";
 import { DailyHealth } from "../../src/features/daily-health";
-import { HomeDeck } from "../../src/features/home-deck";
+import { HomeDeck, HomeDeckSnackbar, type HomeDeckDismissNotice } from "../../src/features/home-deck";
+import { useHomeDeckDismissals } from "../../src/features/home-deck-dismissals";
 import { SessionStage } from "../../src/features/session-stage";
 import { WeekChart } from "../../src/features/week-chart";
 import { useCompeteStore } from "../../src/lib/compete-store";
@@ -35,7 +37,11 @@ export default function Home() {
   const router = useRouter();
   const { state, dispatch, accountKey } = useCompeteStore();
   const pullRefresh = usePullRefresh();
+  const scrollOffset = useSharedValue(0);
   const [removed, setRemoved] = useState<Activity | null>(null);
+  const [dismissNotice, setDismissNotice] = useState<HomeDeckDismissNotice | null>(null);
+  const [restoreFocusKey, setRestoreFocusKey] = useState<{ instanceKey: string; nonce: number } | null>(null);
+  const { restoreInstance } = useHomeDeckDismissals(accountKey);
   const [homeLaidOut, setHomeLaidOut] = useState(false);
   useBootLoading(!state || !homeLaidOut);
   const [sheet, setSheet] = useState<{
@@ -48,6 +54,8 @@ export default function Home() {
   useEffect(() => {
     setSheet(null);
     setRemoved(null);
+    setDismissNotice(null);
+    setRestoreFocusKey(null);
   }, [accountKey]);
 
   useFocusEffect(
@@ -81,11 +89,12 @@ export default function Home() {
 
   return (
     <SafeAreaView style={f.safe} edges={[]}>
-      <AmbientGoldWash />
+      <AmbientGoldWash scrollOffset={scrollOffset} />
       <AppHeader />
       <View style={s.homeStage} onLayout={() => setHomeLaidOut(true)}>
         <EmberRefreshScroll
           screen="home"
+          scrollOffset={scrollOffset}
           onRefresh={pullRefresh}
           contentContainerStyle={s.homeOverlayContent}
           showsVerticalScrollIndicator={false}
@@ -129,6 +138,10 @@ export default function Home() {
             <HomeDeck
               accountKey={accountKey}
               state={state}
+              restoreFocusKey={restoreFocusKey}
+              onDismissed={(record) =>
+                setDismissNotice((prev) => ({ record, nonce: (prev?.nonce ?? 0) + 1 }))
+              }
               onOpenTodaySession={() =>
                 setSheet({
                   items: todayActivities,
@@ -196,6 +209,19 @@ export default function Home() {
           setInspectedActivity(null);
         }}
         onClose={() => setInspectedActivity(null)}
+      />
+      <HomeDeckSnackbar
+        notice={dismissNotice}
+        onUndo={(record) => {
+          restoreInstance(record.instanceKey);
+          setRestoreFocusKey((prev) => ({
+            instanceKey: record.instanceKey,
+            nonce: (prev?.nonce ?? 0) + 1,
+          }));
+          setDismissNotice(null);
+          AccessibilityInfo?.announceForAccessibility?.(`${record.title} restored`);
+        }}
+        onExpire={() => setDismissNotice(null)}
       />
     </SafeAreaView>
   );

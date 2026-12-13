@@ -1,32 +1,45 @@
 import { useId } from "react";
 import { StyleSheet } from "react-native";
+import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { useAppTheme } from "../theme";
+import { AMBIENT_GOLD_WASH } from "@fitness-battle/shared";
+import { useAppTheme, useThemeColors } from "../theme";
 
-/** Subtle warm-gold top wash bleeding smoothly across the screen canvas. */
-export function AmbientGoldWash() {
+/** Continuous top wash starting behind safe area and scrolling cleanly with content. */
+export function AmbientGoldWash({ scrollOffset }: { scrollOffset?: SharedValue<number> }) {
   const { mode } = useAppTheme();
+  const c = useThemeColors();
   const id = `ambient-gold-${useId().replace(/:/g, "")}`;
   const isDark = mode === "dark";
-  const stopColor = isDark ? "#b28b26" : "#ffe7a8";
+  const motion = useAnimatedStyle(() => {
+    const y = scrollOffset ? scrollOffset.value : 0;
+    return { transform: [{ translateY: Math.min(0, -y) }] };
+  });
+
   return (
-    <Svg
+    <Animated.View
       pointerEvents="none"
       accessible={false}
-      style={StyleSheet.absoluteFill}
-      width="100%"
-      height="100%"
+      style={[
+        { position: "absolute", top: 0, left: 0, right: 0, height: AMBIENT_GOLD_WASH.height },
+        motion,
+      ]}
     >
-      <Defs>
-        <LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
-          <Stop offset="0%" stopColor={stopColor} stopOpacity={isDark ? 0.20 : 0.48} />
-          <Stop offset="22%" stopColor={stopColor} stopOpacity={isDark ? 0.14 : 0.34} />
-          <Stop offset="48%" stopColor={stopColor} stopOpacity={isDark ? 0.07 : 0.17} />
-          <Stop offset="74%" stopColor={stopColor} stopOpacity={isDark ? 0.025 : 0.06} />
-          <Stop offset="95%" stopColor={stopColor} stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
+      <Svg style={StyleSheet.absoluteFill} width="100%" height={AMBIENT_GOLD_WASH.height}>
+        <Defs>
+          <LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
+            {AMBIENT_GOLD_WASH.stops.map((stop) => (
+              <Stop
+                key={stop.offset}
+                offset={`${Math.round(stop.offset * 100)}%`}
+                stopColor={c.gold}
+                stopOpacity={isDark ? stop.darkAlpha : stop.lightAlpha}
+              />
+            ))}
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </Animated.View>
   );
 }

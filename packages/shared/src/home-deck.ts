@@ -133,6 +133,8 @@ export interface HomeDeckCardVisual {
 
 export interface HomeDeckCard {
   id: HomeDeckCardId;
+  /** Stable identifier for this specific recommendation/insight instance (persists across refresh/date rollover). */
+  instanceKey: string;
   tone: HomeDeckCardTone;
   badge: string;
   title: string;
@@ -142,6 +144,16 @@ export interface HomeDeckCard {
   routeWeek?: HomeRouteWeekModel;
   visual?: HomeDeckCardVisual;
 }
+
+export interface HomeDeckDismissalRecord {
+  instanceKey: string;
+  cardId: HomeDeckCardId;
+  badge: string;
+  title: string;
+  dismissedAt: string;
+}
+
+export const HOME_DECK_UNDO_MS = 6000;
 
 const WEEKDAY_SHORT = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
 const VALID_CARD_IDS: readonly HomeDeckCardId[] = ["session", "compete", "route", "insight"];
@@ -310,8 +322,13 @@ export function buildHomeDeck(
           ? { mode: "progress", primaryFraction: 0 }
           : undefined;
 
+  const sessionInstanceKey = todayLogged
+    ? `session:logged:${todayStop.day}:${[...todayStop.activityIds].sort().join(",")}`
+    : `session:plan:${suggestion.kind}:${cleanSuggestionTitle}:${suggestion.distanceKm ?? 0}:${suggestion.minutes ?? 0}`;
+
   const sessionCard: HomeDeckCard = {
     id: "session",
+    instanceKey: sessionInstanceKey,
     tone: "coral",
     badge: sessionBadge,
     title: sessionTitle,
@@ -355,8 +372,11 @@ export function buildHomeDeck(
         })()
       : undefined;
 
+  const competeInstanceKey = `compete:${sport ?? "none"}:${routeWeek.weekNumber}:${nextRival && !rivalHidden ? nextRival.id : "field"}:${competeHeadline}`;
+
   const competeCard: HomeDeckCard = {
     id: "compete",
+    instanceKey: competeInstanceKey,
     tone: "forest",
     badge: rawSummary.place
       ? `${rawSummary.place.toUpperCase()} PLACE`
@@ -380,6 +400,7 @@ export function buildHomeDeck(
 
   const routeCard: HomeDeckCard = {
     id: "route",
+    instanceKey: `route:${routeWeek.weekNumber}:${todayStop.sessionCount > 0 ? `logged:${todayStop.day}` : "idle"}:${totalSessions}:${activeDays}`,
     tone: "route",
     badge: `WEEK ${routeWeek.weekNumber}`,
     title: routeHeadline,
@@ -426,14 +447,17 @@ export function buildHomeDeck(
     const leadCorridor = bouncedBack ?? underOrOver ?? availableToday[0]!;
     const inDays = leadCorridor.chart.points.filter((p) => p.position === "in").length;
 
+    const insightBadge = bouncedBack
+      ? "BOUNCED BACK"
+      : underOrOver
+        ? "RECOVERY WATCH"
+        : "STEADY SIGNALS";
+
     insightCard = {
       id: "insight",
+      instanceKey: `insight:health:${insightBadge}:${leadCorridor.metric.id}:${leadCorridor.metric.value}:${inDays}`,
       tone: "lavender",
-      badge: bouncedBack
-        ? "BOUNCED BACK"
-        : underOrOver
-          ? "RECOVERY WATCH"
-          : "STEADY SIGNALS",
+      badge: insightBadge,
       title: insightTitle,
       subtitle: insightSubtitle,
       ctaLabel: "Explore progress",
@@ -459,10 +483,13 @@ export function buildHomeDeck(
         ? `${week.sessions} sessions across ${week.activeDays} active days this week.`
         : "Connect a tracker to unlock recovery and pace insights.";
 
+    const weekBadge = week.sessions >= 3 ? "CONSISTENT" : ahead ? "AHEAD OF PACE" : "FRESH WEEK";
+
     insightCard = {
       id: "insight",
+      instanceKey: `insight:week:${weekBadge}:${week.sessions}:${week.activeDays}`,
       tone: "lavender",
-      badge: week.sessions >= 3 ? "CONSISTENT" : ahead ? "AHEAD OF PACE" : "FRESH WEEK",
+      badge: weekBadge,
       title,
       subtitle,
       ctaLabel: "Explore progress",
@@ -482,35 +509,114 @@ export function buildHomeDeck(
   return [sessionCard, competeCard, routeCard, insightCard];
 }
 
-export function homeDeckDismissStorageKey(accountKey: string, now: Date, timeZone: string): string {
+export function homeDeckDismissStorageKey(accountKey: string): string {
   const safeAccount = encodeURIComponent((accountKey || "guest").trim() || "guest");
-  return `fb:home-deck-dismissed:v1:${safeAccount}:${dayKey(now, timeZone)}`;
+  return `fb:home-deck-dismissed:v2:${safeAccount}`;
 }
 
-export function parseDismissedCardIds(raw: string | null | undefined): HomeDeckCardId[] {
+export function parseDismissedInsights(raw: string | null | undefined): HomeDeckDismissalRecord[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (id): id is HomeDeckCardId =>
-        typeof id === "string" && (VALID_CARD_IDS as readonly string[]).includes(id),
-    );
+    const seen = new Set<string>();
+    const out: HomeDeckDismissalRecord[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Partial<HomeDeckDismissalRecord>;
+      if (
+        typeof rec.instanceKey === "string" &&
+        rec.instanceKey.length > 0 &&
+        typeof rec.cardId === "string" &&
+        (VALID_CARD_IDS as readonly string[]).includes(rec.cardId) &&
+        !seen.has(rec.instanceKey)
+      ) {
+        seen.add(rec.instanceKey);
+        out.push({
+          instanceKey: rec.instanceKey,
+          cardId: rec.cardId,
+          badge: typeof rec.badge === "string" ? rec.badge : "",
+          title: typeof rec.title === "string" ? rec.title : "",
+          dismissedAt: typeof rec.dismissedAt === "string" ? rec.dismissedAt : "",
+        });
+      }
+    }
+    return out;
   } catch {
     return [];
   }
 }
 
-export function serializeDismissedCardIds(ids: readonly HomeDeckCardId[]): string {
-  return JSON.stringify([...new Set(ids)]);
+export function serializeDismissedInsights(records: readonly HomeDeckDismissalRecord[]): string {
+  const byKey = new Map<string, HomeDeckDismissalRecord>();
+  for (const record of records) {
+    if (record.instanceKey) byKey.set(record.instanceKey, record);
+  }
+  return JSON.stringify([...byKey.values()]);
+}
+
+export function dismissHomeDeckCard(
+  records: readonly HomeDeckDismissalRecord[],
+  card: Pick<HomeDeckCard, "instanceKey" | "id" | "badge" | "title">,
+  dismissedAt: string = new Date().toISOString(),
+): HomeDeckDismissalRecord[] {
+  const next = records.filter((item) => item.instanceKey !== card.instanceKey);
+  next.push({
+    instanceKey: card.instanceKey,
+    cardId: card.id,
+    badge: card.badge,
+    title: card.title,
+    dismissedAt,
+  });
+  return next;
+}
+
+export function restoreHomeDeckCard(
+  records: readonly HomeDeckDismissalRecord[],
+  instanceKey: string,
+): HomeDeckDismissalRecord[] {
+  return records.filter((item) => item.instanceKey !== instanceKey);
 }
 
 export function visibleHomeDeckCards(
   cards: readonly HomeDeckCard[],
-  dismissedIds: readonly string[],
+  dismissals: readonly (HomeDeckDismissalRecord | string)[],
 ): HomeDeckCard[] {
-  const dismissed = new Set(dismissedIds);
-  return cards.filter((card) => !dismissed.has(card.id));
+  const dismissedKeys = new Set(
+    dismissals.map((item) => (typeof item === "string" ? item : item.instanceKey)),
+  );
+  return cards.filter((card) => !dismissedKeys.has(card.instanceKey));
+}
+
+/** Dismissed records that still correspond to a currently relevant card in canonical deck order. */
+export function restorableHomeDeckDismissals(
+  cards: readonly HomeDeckCard[],
+  dismissals: readonly HomeDeckDismissalRecord[],
+): HomeDeckDismissalRecord[] {
+  const dismissedByKey = new Map(dismissals.map((item) => [item.instanceKey, item]));
+  const out: HomeDeckDismissalRecord[] = [];
+  for (const card of cards) {
+    const match = dismissedByKey.get(card.instanceKey);
+    if (match) out.push(match);
+  }
+  return out;
+}
+
+export function clampHomeDeckIndex(index: number, count: number): number {
+  if (count <= 0) return 0;
+  return Math.max(0, Math.min(index, count - 1));
+}
+
+/** Finite step across the deck without wrapping past either end. */
+export function stepHomeDeckIndex(
+  index: number,
+  direction: "left" | "right",
+  count: number,
+): number | null {
+  if (count <= 1) return null;
+  const current = clampHomeDeckIndex(index, count);
+  if (direction === "left") return current < count - 1 ? current + 1 : null;
+  return current > 0 ? current - 1 : null;
 }
 
 /**

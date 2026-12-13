@@ -66,22 +66,38 @@ export const SHELL_RADIUS = {
   pill: 999,
 } as const;
 
+export const AMBIENT_GOLD_WASH = {
+  height: 580,
+  stops: [
+    { offset: 0, lightAlpha: 0.23, darkAlpha: 0.13 },
+    { offset: 0.26, lightAlpha: 0.1104, darkAlpha: 0.0624 },
+    { offset: 0.65, lightAlpha: 0.0253, darkAlpha: 0.0143 },
+    { offset: 1, lightAlpha: 0, darkAlpha: 0 },
+  ],
+} as const;
+
+/** Approved Contact + Lift B (100%), calibrated for native shadow rendering without cross-gap merge. */
 export const SHELL_ELEVATION = {
   light: {
-    shadowColor: "#142b3b",
-    shadowOpacity: 0.09,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 5 },
+    shadowColor: "#202a28",
+    shadowOpacity: 0.12,
+    shadowRadius: 5.5,
+    shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
   dark: {
     shadowColor: "#000000",
-    shadowOpacity: 0.34,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    shadowOpacity: 0.26,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 3,
   },
 } as const;
+
+export function cardElevationCss(mode: ColorMode = "light"): string {
+  const rgb = mode === "dark" ? "0, 0, 0" : "32, 42, 40";
+  return `0 2px 4px rgba(${rgb}, 0.045), 0 7px 14px -6px rgba(${rgb}, 0.16)`;
+}
 
 export function cardElevation(mode: ColorMode = "light") {
   return SHELL_ELEVATION[mode];

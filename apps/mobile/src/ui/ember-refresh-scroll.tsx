@@ -190,7 +190,7 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, ...pr
           <Animated.ScrollView
             {...props}
             ref={scrollRef as never}
-            style={[styles.scroll, { backgroundColor: c.paper }, content]}
+            style={[styles.scroll, { backgroundColor: "transparent" }, content]}
             onScroll={onScroll}
             scrollEventThrottle={16}
             contentInsetAdjustmentBehavior="never"
@@ -222,7 +222,7 @@ function RefreshHint({ offset, reveal, reduced }: {
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.hint, { backgroundColor: c.paper }, motion]}
+      style={[styles.hint, motion]}
     >
       <AppText role="caption" secondary>↓ Pull to sync</AppText>
     </Animated.View>

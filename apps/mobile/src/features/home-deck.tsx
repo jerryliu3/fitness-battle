@@ -1,40 +1,48 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   buildHomeDeck,
+  clampHomeDeckIndex,
   competeNow,
-  accountTimeZone,
-  homeDeckDismissStorageKey,
+  HOME_DECK_UNDO_MS,
   paletteForDeckTone,
-  parseDismissedCardIds,
-  serializeDismissedCardIds,
+  restorableHomeDeckDismissals,
   shouldSwipeDismiss,
+  stepHomeDeckIndex,
   visibleHomeDeckCards,
   type Activity,
   type CompeteState,
   type HomeDeckCard,
-  type HomeDeckCardId,
+  type HomeDeckDismissalRecord,
   type HomeDeckCardVisual,
   type HomeRouteDayStop,
 } from "@fitness-battle/shared";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Animated,
+  AppState,
   Easing,
   PanResponder,
+  Platform,
   Pressable,
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { playCue } from "../lib/haptics";
-import { cardElevationStyle, createThemedStyles, useAppTheme, useThemedStyles } from "../theme";
+import { cardElevationStyle, createThemedStyles, useAppTheme, useThemeColors, useThemedStyles } from "../theme";
 import { useBootLoading } from "../ui/boot-readiness";
-import { AppText, textStyle } from "../ui/section";
+import { AppText, SectionHeader, textStyle } from "../ui/section";
 import { useReducedMotion } from "../ui/use-reduced-motion";
+import { useHomeDeckDismissals } from "./home-deck-dismissals";
 
 const CARD_HEIGHT = 152;
-const memoryDismissed = new Map<string, HomeDeckCardId[]>();
+
+export interface HomeDeckDismissNotice {
+  record: HomeDeckDismissalRecord;
+  nonce: number;
+}
 
 function CompactRouteStrip({
   stops,
@@ -391,16 +399,264 @@ function DeckCardContent({
   );
 }
 
+export function HomeDeckSnackbar({
+  notice,
+  onUndo,
+  onExpire,
+}: {
+  notice: HomeDeckDismissNotice | null;
+  onUndo: (record: HomeDeckDismissalRecord) => void;
+  onExpire: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const c = useThemeColors();
+  const { mode } = useAppTheme();
+  const reduceMotion = useReducedMotion();
+  const s = useThemedStyles(sThemes);
+  const isDark = mode === "dark";
+
+  const [baseDurationMs, setBaseDurationMs] = useState(HOME_DECK_UNDO_MS);
+  const opacity = useRef(new Animated.Value(0)).current;
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const remainingRef = useRef(HOME_DECK_UNDO_MS);
+  const startedAtRef = useRef(0);
+  const pausedByInteraction = useRef(false);
+  const pausedByBackground = useRef(Boolean(AppState.currentState && AppState.currentState !== "active"));
+  const onExpireRef = useRef(onExpire);
+  onExpireRef.current = onExpire;
+
+  useEffect(() => {
+    let alive = true;
+    const syncAccessibilityTimeout = async () => {
+      let next = HOME_DECK_UNDO_MS;
+      try {
+        const srEnabled = AccessibilityInfo?.isScreenReaderEnabled
+          ? await AccessibilityInfo.isScreenReaderEnabled()
+          : false;
+        if (srEnabled) next = Math.max(next, 12000);
+      } catch {
+        // Ignore platform query failure
+      }
+      if (AccessibilityInfo?.getRecommendedTimeoutMillis) {
+        try {
+          const recommended = await AccessibilityInfo.getRecommendedTimeoutMillis(HOME_DECK_UNDO_MS);
+          if (Number.isFinite(recommended) && recommended > next) next = recommended;
+        } catch {
+          // Ignore platform query failure
+        }
+      }
+      if (alive) setBaseDurationMs(next);
+    };
+    void syncAccessibilityTimeout();
+    const sub = AccessibilityInfo?.addEventListener?.("screenReaderChanged", () => {
+      void syncAccessibilityTimeout();
+    });
+    return () => {
+      alive = false;
+      sub?.remove?.();
+    };
+  }, []);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const scheduleTimer = useCallback(() => {
+    clearTimer();
+    if (!notice || pausedByInteraction.current || pausedByBackground.current) return;
+    const wait = Math.max(0, remainingRef.current);
+    if (wait === 0) {
+      onExpireRef.current();
+      return;
+    }
+    startedAtRef.current = Date.now();
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      remainingRef.current = 0;
+      onExpireRef.current();
+    }, wait);
+  }, [clearTimer, notice]);
+
+  const pause = useCallback(
+    (source: "interaction" | "app") => {
+      if (source === "interaction") pausedByInteraction.current = true;
+      else pausedByBackground.current = true;
+      if (timerRef.current !== null) {
+        clearTimer();
+        remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
+      }
+    },
+    [clearTimer],
+  );
+
+  const resume = useCallback(
+    (source: "interaction" | "app") => {
+      if (source === "interaction") pausedByInteraction.current = false;
+      else pausedByBackground.current = false;
+      scheduleTimer();
+    },
+    [scheduleTimer],
+  );
+
+  useEffect(() => {
+    const sub = AppState?.addEventListener?.("change", (nextState) => {
+      if (nextState === "active") resume("app");
+      else pause("app");
+    });
+    return () => sub?.remove?.();
+  }, [pause, resume]);
+
+  useEffect(() => {
+    clearTimer();
+    if (!notice) {
+      opacity.setValue(0);
+      return;
+    }
+    pausedByInteraction.current = false;
+    remainingRef.current = baseDurationMs;
+    if (reduceMotion) {
+      opacity.setValue(1);
+    } else {
+      opacity.setValue(0);
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    }
+    AccessibilityInfo?.announceForAccessibility?.("Recommendation dismissed");
+    scheduleTimer();
+    return () => clearTimer();
+  }, [baseDurationMs, clearTimer, notice, opacity, reduceMotion, scheduleTimer]);
+
+  if (!notice) return null;
+  const bottomOffset =
+    Platform.OS === "ios"
+      ? Math.max(insets.bottom, 12) + 64
+      : Math.max(insets.bottom, 10) + 74;
+
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[s.snackWrap, { bottom: bottomOffset, opacity }]}
+    >
+      <View
+        style={[
+          s.snackCard,
+          { backgroundColor: isDark ? "#354047" : "#243039" },
+        ]}
+        onTouchStart={() => pause("interaction")}
+        onTouchEnd={() => resume("interaction")}
+        onTouchCancel={() => resume("interaction")}
+      >
+        <AppText
+          role="caption"
+          accessibilityLiveRegion="polite"
+          style={s.snackText}
+          numberOfLines={1}
+        >
+          Recommendation dismissed
+        </AppText>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Undo dismiss recommendation"
+          hitSlop={8}
+          onPressIn={() => pause("interaction")}
+          onPressOut={() => resume("interaction")}
+          onFocus={() => pause("interaction")}
+          onBlur={() => resume("interaction")}
+          onPress={() => {
+            clearTimer();
+            void playCue("selection");
+            onUndo(notice.record);
+          }}
+          style={s.snackUndoBtn}
+        >
+          <Text style={[s.snackUndoText, { color: c.gold }]}>Undo</Text>
+        </Pressable>
+      </View>
+    </Animated.View>
+  );
+}
+
+export function DismissedHomeRecommendations({
+  accountKey,
+  state,
+}: {
+  accountKey: string;
+  state: CompeteState | null;
+}) {
+  const c = useThemeColors();
+  const s = useThemedStyles(sThemes);
+  const { blocks } = useAthleteBlocks();
+  const { dismissals, restoreInstance } = useHomeDeckDismissals(accountKey);
+
+  const restorable = useMemo(() => {
+    if (!state) return [];
+    const now = competeNow(state);
+    const hiddenRivalIds = blocks.map((b) => b.id);
+    const allCards = buildHomeDeck(state, { now, hiddenRivalIds });
+    return restorableHomeDeckDismissals(allCards, dismissals);
+  }, [blocks, dismissals, state]);
+
+  if (restorable.length === 0) return null;
+
+  return (
+    <View style={s.restorePrefsSection}>
+      <SectionHeader title="Dismissed recommendations" />
+      <AppText role="caption" secondary>
+        Restore recommendations you dismissed on Home while they remain relevant.
+      </AppText>
+      {restorable.map((item) => (
+        <View
+          key={item.instanceKey}
+          style={[s.restorePrefsRow, { borderBottomColor: c.line }]}
+        >
+          <View style={s.restorePrefsCopy}>
+            <AppText role="nav" secondary numberOfLines={1}>
+              {item.badge}
+            </AppText>
+            <AppText role="label" numberOfLines={1}>
+              {item.title}
+            </AppText>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Restore ${item.title}`}
+            onPress={() => {
+              void playCue("selection");
+              restoreInstance(item.instanceKey);
+            }}
+            style={s.restorePill}
+          >
+            <AppText role="label" style={s.restorePillText}>
+              Restore
+            </AppText>
+          </Pressable>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function HomeDeck({
   accountKey,
   state,
   onOpenTodaySession,
   onOpenActivities,
+  onDismissed,
+  restoreFocusKey,
 }: {
   accountKey: string;
   state: CompeteState;
   onOpenTodaySession: () => void;
   onOpenActivities: (activities: Activity[], title?: string) => void;
+  onDismissed?: (record: HomeDeckDismissalRecord) => void;
+  restoreFocusKey?: { instanceKey: string; nonce: number } | null;
 }) {
   const router = useRouter();
   const { mode } = useAppTheme();
@@ -410,47 +666,24 @@ export function HomeDeck({
   const isDark = mode === "dark";
 
   const now = competeNow(state);
-  const storageKey = homeDeckDismissStorageKey(accountKey, now, accountTimeZone(state));
-  const [dismissedIds, setDismissedIds] = useState<HomeDeckCardId[]>(
-    () => memoryDismissed.get(storageKey) ?? [],
-  );
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [dismissedLoaded, setDismissedLoaded] = useState(
-    () => memoryDismissed.has(storageKey),
-  );
+  const { storageKey, dismissals, loaded: dismissedLoaded, dismissInstance, restoreInstance } =
+    useHomeDeckDismissals(accountKey);
   useBootLoading(!dismissedLoaded);
-  const dismissalRevision = useRef(0);
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [internalNotice, setInternalNotice] = useState<HomeDeckDismissNotice | null>(null);
   const swipingRef = useRef(false);
   const dismissalAnimation = useRef<Animated.CompositeAnimation | null>(null);
-  useEffect(() => {
-    swipingRef.current = false;
-    setActiveIndex(0);
-    return () => { dismissalAnimation.current?.stop(); swipingRef.current = false; };
-  }, [storageKey]);
+  const handledRestoreNonce = useRef(-1);
 
   useEffect(() => {
-    let alive = true;
-    const revision = dismissalRevision.current;
-    const cached = memoryDismissed.get(storageKey);
-    if (cached) {
-      setDismissedIds(cached);
-      setDismissedLoaded(true);
-    } else {
-      setDismissedLoaded(false);
-    }
-    void AsyncStorage.getItem(storageKey)
-      .catch(() => null)
-      .then((raw) => {
-        if (!alive || revision !== dismissalRevision.current) return;
-        const parsed = parseDismissedCardIds(raw);
-        if (parsed.length > 0 || !cached) {
-          memoryDismissed.set(storageKey, parsed);
-          setDismissedIds(parsed);
-        }
-        setDismissedLoaded(true);
-      });
+    swipingRef.current = false;
+    handledRestoreNonce.current = -1;
+    setActiveIndex(0);
+    setInternalNotice(null);
     return () => {
-      alive = false;
+      dismissalAnimation.current?.stop();
+      swipingRef.current = false;
     };
   }, [storageKey]);
 
@@ -460,40 +693,36 @@ export function HomeDeck({
     [state, now, hiddenRivalIds],
   );
   const visibleCards = useMemo(
-    () => visibleHomeDeckCards(allCards, dismissedIds),
-    [allCards, dismissedIds],
+    () => visibleHomeDeckCards(allCards, dismissals),
+    [allCards, dismissals],
   );
 
-  const safeIndex = visibleCards.length > 0 ? activeIndex % visibleCards.length : 0;
+  const safeIndex = clampHomeDeckIndex(activeIndex, visibleCards.length);
   const activeCard = visibleCards[safeIndex] ?? null;
   const nextCard =
-    visibleCards.length > 1
-      ? (visibleCards[(safeIndex + 1) % visibleCards.length] ?? null)
-      : null;
+    safeIndex + 1 < visibleCards.length ? (visibleCards[safeIndex + 1] ?? null) : null;
   const depth2Card =
-    visibleCards.length > 2
-      ? (visibleCards[(safeIndex + 2) % visibleCards.length] ?? null)
-      : null;
+    safeIndex + 2 < visibleCards.length ? (visibleCards[safeIndex + 2] ?? null) : null;
+
+  useEffect(() => {
+    if (!restoreFocusKey || handledRestoreNonce.current === restoreFocusKey.nonce) return;
+    const restoredIdx = visibleCards.findIndex(
+      (card) => card.instanceKey === restoreFocusKey.instanceKey,
+    );
+    if (restoredIdx >= 0) {
+      handledRestoreNonce.current = restoreFocusKey.nonce;
+      swipingRef.current = false;
+      setActiveIndex(restoredIdx);
+    }
+  }, [restoreFocusKey, visibleCards]);
+
   // Each top card owns its native animation values. Never reset an outgoing view.
   const motion = useMemo(
     () => ({ x: new Animated.Value(0), opacity: new Animated.Value(1) }),
-    [storageKey, activeCard?.id],
+    [storageKey, activeCard?.instanceKey],
   );
   const dragX = motion.x;
   const cardOpacity = motion.opacity;
-
-  const persistDismissed = useCallback(
-    (next: HomeDeckCardId[]) => {
-      dismissalRevision.current++;
-      memoryDismissed.set(storageKey, next);
-      setDismissedIds(next);
-      void AsyncStorage.setItem(
-        storageKey,
-        serializeDismissedCardIds(next),
-      ).catch(() => {});
-    },
-    [storageKey],
-  );
 
   const animateCardExit = useCallback(
     (
@@ -546,52 +775,52 @@ export function HomeDeck({
 
   const dismissCard = useCallback(
     (
-      cardId: HomeDeckCardId,
+      card: HomeDeckCard,
       direction: "left" | "right" = "left",
       currentDx = 0,
       velocityX = 0,
     ) => {
-      const targetCard =
-        visibleCards.find((c) => c.id === cardId) ?? activeCard;
-      if (!targetCard) return;
-      const nextDismissed = [...new Set([...dismissedIds, cardId])];
       const nextCount = Math.max(0, visibleCards.length - 1);
+      const nextIndex = clampHomeDeckIndex(safeIndex, nextCount);
       animateCardExit(direction, currentDx, velocityX, () => {
-        setActiveIndex((curr) => (nextCount > 0 ? curr % nextCount : 0));
-        persistDismissed(nextDismissed);
+        setActiveIndex(nextIndex);
+        const record = dismissInstance(card, now.toISOString());
+        if (onDismissed) {
+          onDismissed(record);
+        } else {
+          setInternalNotice((prev) => ({ record, nonce: (prev?.nonce ?? 0) + 1 }));
+        }
       });
     },
-    [activeCard, animateCardExit, dismissedIds, persistDismissed, visibleCards],
+    [animateCardExit, dismissInstance, now, onDismissed, safeIndex, visibleCards.length],
   );
 
-  const rotateCard = useCallback(
+  const stepCard = useCallback(
     (
       direction: "left" | "right",
       currentDx = 0,
       velocityX = 0,
     ) => {
-      const count = visibleCards.length;
-      if (count <= 1) return;
+      const nextIndex = stepHomeDeckIndex(safeIndex, direction, visibleCards.length);
+      if (nextIndex === null) {
+        Animated.spring(dragX, {
+          toValue: 0,
+          useNativeDriver: true,
+          bounciness: 5,
+        }).start();
+        return;
+      }
       animateCardExit(direction, currentDx, velocityX, () => {
-        setActiveIndex((curr) => (curr + 1) % count);
+        setActiveIndex(nextIndex);
       });
     },
-    [animateCardExit, visibleCards.length],
+    [animateCardExit, dragX, safeIndex, visibleCards.length],
   );
 
-  const resetDeck = useCallback(() => {
-    void playCue("selection");
-    dragX.setValue(0);
-    cardOpacity.setValue(1);
-    swipingRef.current = false;
-    setActiveIndex(0);
-    persistDismissed([]);
-  }, [cardOpacity, dragX, persistDismissed]);
-
-  const visibleCountRef = useRef(visibleCards.length);
-  visibleCountRef.current = visibleCards.length;
-  const rotateCardRef = useRef(rotateCard);
-  rotateCardRef.current = rotateCard;
+  const stateRef = useRef({ index: safeIndex, count: visibleCards.length });
+  stateRef.current = { index: safeIndex, count: visibleCards.length };
+  const stepCardRef = useRef(stepCard);
+  stepCardRef.current = stepCard;
 
   const panResponder = useMemo(
     () =>
@@ -599,20 +828,25 @@ export function HomeDeck({
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_, gesture) =>
           !swipingRef.current &&
+          stateRef.current.count > 1 &&
           Math.abs(gesture.dx) > 8 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2,
         onPanResponderMove: (_, gesture) => {
-          dragX.setValue(gesture.dx);
+          const { index, count } = stateRef.current;
+          const blocked =
+            (gesture.dx < 0 && index >= count - 1) ||
+            (gesture.dx > 0 && index <= 0);
+          dragX.setValue(blocked ? gesture.dx * 0.22 : gesture.dx);
         },
         onPanResponderTerminationRequest: () => false,
         onPanResponderRelease: (_, gesture) => {
-          const velocityDismiss =
+          const velocityDir =
             Math.abs(gesture.vx) >= 0.45 && Math.abs(gesture.dx) >= 18
               ? (gesture.vx < 0 ? "left" : "right")
               : null;
-          const decision = shouldSwipeDismiss(gesture.dx, gesture.dy, 48) ?? velocityDismiss;
-          if (decision && visibleCountRef.current > 1) {
-            rotateCardRef.current(decision, gesture.dx, gesture.vx);
+          const decision = shouldSwipeDismiss(gesture.dx, gesture.dy, 48) ?? velocityDir;
+          if (decision) {
+            stepCardRef.current(decision, gesture.dx, gesture.vx);
           } else {
             Animated.spring(dragX, {
               toValue: 0,
@@ -676,130 +910,159 @@ export function HomeDeck({
     extrapolate: "clamp",
   });
 
+  const stageHeight = CARD_HEIGHT + (depth2Card ? 12 : nextCard ? 6 : 0);
+
   return (
-    <View style={s.section} accessibilityLabel="Updates">
-      {!activeCard ? (
-        <View style={s.caughtUpRow}>
-          <AppText role="body" secondary>
-            You’re all caught up.
-          </AppText>
-          {dismissedIds.length > 0 && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Reset dismissed cards"
-              onPress={resetDeck}
-              style={s.restorePill}
-            >
-              <AppText role="label" style={s.restorePillText}>
-                Reset
-              </AppText>
-            </Pressable>
-          )}
-        </View>
-      ) : (
-        <View style={s.deckWrapper}>
-          <View style={s.stackStage}>
-            {/* Depth 2 Card (Underneath next card — smoothly glides up to depth 1 as top card swipes) */}
-            {depth2Card && (
-              <Animated.View
-                key={`depth2-${depth2Card.id}`}
-                pointerEvents="none"
-                accessible={false}
-                style={[
-                  s.deckCard,
-                  s.cardDepth2,
-                  {
-                    backgroundColor: paletteForDeckTone(depth2Card.tone, isDark).bg,
-                    borderColor: paletteForDeckTone(depth2Card.tone, isDark).border,
-                    opacity: depth2Opacity,
-                    transform: [{ translateY: depth2TranslateY }],
-                  },
-                ]}
-              >
-                <DeckCardContent card={depth2Card} isDark={isDark} reduceMotion={reduceMotion} />
-              </Animated.View>
-            )}
-
-            {nextCard && (
-              <Animated.View
-                key={`depth1-${nextCard.id}`}
-                pointerEvents="none"
-                accessible={false}
-                style={[
-                  s.deckCard,
-                  s.cardDepth1,
-                  {
-                    backgroundColor: paletteForDeckTone(nextCard.tone, isDark).bg,
-                    borderColor: paletteForDeckTone(nextCard.tone, isDark).border,
-                    opacity: depth1Opacity,
-                    transform: [{ translateY: depth1TranslateY }],
-                  },
-                ]}
-              >
-                <DeckCardContent card={nextCard} isDark={isDark} reduceMotion={reduceMotion} />
-              </Animated.View>
-            )}
-
-            {/* Top Card: Active Animated Swipable Card */}
-            {activeCard && (() => {
-              const pal = paletteForDeckTone(activeCard.tone, isDark);
-              const rotate = dragX.interpolate({
-                inputRange: [-240, 0, 240],
-                outputRange: ["-5deg", "0deg", "5deg"],
-                extrapolate: "clamp",
-              });
-
-              return (
+    <>
+      {activeCard ? (
+        <View style={s.section} accessibilityLabel="Recommendations">
+          <View style={s.deckWrapper}>
+            <View style={[s.stackStage, { height: stageHeight }]}>
+              {/* Depth 2 Card */}
+              {depth2Card && (
                 <Animated.View
-                  key={`${storageKey}:${activeCard.id}`}
-                  {...panResponder.panHandlers}
-                  pointerEvents="auto"
+                  key={`depth2-${depth2Card.instanceKey}`}
+                  pointerEvents="none"
+                  accessible={false}
                   style={[
                     s.deckCard,
-                    s.cardTop,
+                    s.cardDepth2,
                     {
-                      backgroundColor: pal.bg,
-                      borderColor: pal.border,
-                      opacity: cardOpacity,
-                      transform: [{ translateX: dragX }, { rotate }],
+                      backgroundColor: paletteForDeckTone(depth2Card.tone, isDark).bg,
+                      borderColor: paletteForDeckTone(depth2Card.tone, isDark).border,
+                      opacity: depth2Opacity,
+                      transform: [{ translateY: depth2TranslateY }],
                     },
                   ]}
                 >
-                  <DeckCardContent
-                    card={activeCard}
-                    isDark={isDark}
-                    isFront
-                    reduceMotion={reduceMotion}
-                    onDismiss={() => dismissCard(activeCard.id, "left", 0)}
-                    onAction={() => handleCardAction(activeCard)}
-                    onSelectStop={handleRouteStopPress}
-                  />
+                  <DeckCardContent card={depth2Card} isDark={isDark} reduceMotion={reduceMotion} />
                 </Animated.View>
-              );
-            })()}
-          </View>
-          {visibleCards.length > 1 && (
-            <View style={s.stackDots}>
-              {visibleCards.map((card, index) => (
-                <Pressable
-                  key={card.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Show card ${index + 1} of ${visibleCards.length}`}
-                  accessibilityState={{ selected: index === safeIndex }}
-                  hitSlop={8}
-                  onPress={() => {
-                    if (swipingRef.current) return;
-                    void playCue("selection");
-                    setActiveIndex(index);
-                  }}
-                  style={[s.stackDot, index === safeIndex ? s.stackDotActive : s.stackDotInactive]}
-                />
-              ))}
+              )}
+
+              {nextCard && (
+                <Animated.View
+                  key={`depth1-${nextCard.instanceKey}`}
+                  pointerEvents="none"
+                  accessible={false}
+                  style={[
+                    s.deckCard,
+                    s.cardDepth1,
+                    {
+                      backgroundColor: paletteForDeckTone(nextCard.tone, isDark).bg,
+                      borderColor: paletteForDeckTone(nextCard.tone, isDark).border,
+                      opacity: depth1Opacity,
+                      transform: [{ translateY: depth1TranslateY }],
+                    },
+                  ]}
+                >
+                  <DeckCardContent card={nextCard} isDark={isDark} reduceMotion={reduceMotion} />
+                </Animated.View>
+              )}
+
+              {/* Top Card: Active Animated Swipable Card */}
+              {(() => {
+                const pal = paletteForDeckTone(activeCard.tone, isDark);
+                const rotate = dragX.interpolate({
+                  inputRange: [-240, 0, 240],
+                  outputRange: ["-5deg", "0deg", "5deg"],
+                  extrapolate: "clamp",
+                });
+
+                return (
+                  <Animated.View
+                    key={`${storageKey}:${activeCard.instanceKey}`}
+                    {...panResponder.panHandlers}
+                    pointerEvents="auto"
+                    accessibilityActions={[
+                      ...(safeIndex < visibleCards.length - 1
+                        ? [{ name: "increment", label: "Next recommendation" }]
+                        : []),
+                      ...(safeIndex > 0
+                        ? [{ name: "decrement", label: "Previous recommendation" }]
+                        : []),
+                    ]}
+                    onAccessibilityAction={(event) => {
+                      if (event.nativeEvent.actionName === "increment") {
+                        stepCard("left");
+                      } else if (event.nativeEvent.actionName === "decrement") {
+                        stepCard("right");
+                      }
+                    }}
+                    style={[
+                      s.deckCard,
+                      s.cardTop,
+                      {
+                        backgroundColor: pal.bg,
+                        borderColor: pal.border,
+                        opacity: cardOpacity,
+                        transform: [{ translateX: dragX }, { rotate }],
+                      },
+                    ]}
+                  >
+                    <DeckCardContent
+                      card={activeCard}
+                      isDark={isDark}
+                      isFront
+                      reduceMotion={reduceMotion}
+                      onDismiss={() => dismissCard(activeCard, "left", 0)}
+                      onAction={() => handleCardAction(activeCard)}
+                      onSelectStop={handleRouteStopPress}
+                    />
+                  </Animated.View>
+                );
+              })()}
             </View>
-          )}
+            {visibleCards.length > 1 && (
+              <View style={s.stackDots}>
+                {visibleCards.map((card, index) => {
+                  const selected = index === safeIndex;
+                  return (
+                    <Pressable
+                      key={card.instanceKey}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Recommendation ${index + 1} of ${visibleCards.length}`}
+                      accessibilityState={{ selected }}
+                      onPress={() => {
+                        if (swipingRef.current) return;
+                        void playCue("selection");
+                        setActiveIndex(index);
+                      }}
+                      style={s.stackDotBtn}
+                    >
+                      <View
+                        style={[
+                          s.stackDot,
+                          selected ? s.stackDotActive : s.stackDotInactive,
+                        ]}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </View>
         </View>
+      ) : null}
+      {!onDismissed && (
+        <HomeDeckSnackbar
+          notice={internalNotice}
+          onUndo={(record) => {
+            restoreInstance(record.instanceKey);
+            const updatedVisible = visibleHomeDeckCards(
+              allCards,
+              dismissals.filter((d) => d.instanceKey !== record.instanceKey),
+            );
+            const restoredIdx = updatedVisible.findIndex(
+              (c) => c.instanceKey === record.instanceKey,
+            );
+            if (restoredIdx >= 0) setActiveIndex(restoredIdx);
+            setInternalNotice(null);
+            AccessibilityInfo?.announceForAccessibility?.(`${record.title} restored`);
+          }}
+          onExpire={() => setInternalNotice(null)}
+        />
       )}
-    </View>
+    </>
   );
 }
 
@@ -821,25 +1084,83 @@ const sThemes = createThemedStyles((c) => ({
     color: c.ink,
   },
   deckWrapper: {
-    gap: 10,
+    gap: 6,
   },
   stackDots: {
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    gap: 6,
+    height: 28,
+  },
+  stackDotBtn: {
+    width: 22,
+    height: 28,
+    alignItems: "center",
+    justifyContent: "center",
   },
   stackDot: {
-    width: 5,
     height: 5,
     borderRadius: 2.5,
   },
   stackDotActive: {
-    backgroundColor: c.actionPrimary,
+    width: 15,
+    backgroundColor: c.gold,
   },
   stackDotInactive: {
+    width: 5,
     backgroundColor: c.brandSilver,
-    opacity: 0.55,
+    opacity: 0.65,
+  },
+  snackWrap: {
+    position: "absolute",
+    left: 18,
+    right: 18,
+    zIndex: 80,
+    alignItems: "center",
+  },
+  snackCard: {
+    width: "100%",
+    maxWidth: 560,
+    borderRadius: 15,
+    paddingLeft: 14,
+    paddingRight: 8,
+    paddingVertical: 6,
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    ...cardElevationStyle(c),
+  },
+  snackText: {
+    color: "#ffffff",
+    flex: 1,
+  },
+  snackUndoBtn: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  snackUndoText: {
+    ...textStyle("label"),
+  },
+  restorePrefsSection: {
+    gap: 10,
+  },
+  restorePrefsRow: {
+    minHeight: 60,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  restorePrefsCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   stackStage: {
     position: "relative",

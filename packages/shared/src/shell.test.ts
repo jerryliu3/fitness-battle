@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { APP_COLORS } from "./appearance";
 import {
+  AMBIENT_GOLD_WASH,
   cardElevation,
+  cardElevationCss,
   cardElevationStyle,
   SHELL_COLORS,
   SHELL_ELEVATION,
@@ -40,12 +42,16 @@ describe("phone shell", () => {
     expect(SHELL_COLORS.starEmber).toBe("#FFB800");
   });
 
-  it("provides subtle light and dark card elevation tokens", () => {
+  it("provides subtle light and dark card elevation tokens and ambient gold wash specs", () => {
     expect(cardElevation("light")).toEqual(SHELL_ELEVATION.light);
     expect(cardElevation("dark")).toEqual(SHELL_ELEVATION.dark);
     expect(SHELL_ELEVATION.light.shadowOpacity).toBeGreaterThan(0);
     expect(SHELL_ELEVATION.dark.shadowOpacity).toBeGreaterThan(0);
     expect(cardElevationStyle(APP_COLORS.light)).toEqual(SHELL_ELEVATION.light);
     expect(cardElevationStyle(APP_COLORS.dark)).toEqual(SHELL_ELEVATION.dark);
+    expect(cardElevationCss("light")).toBe("0 2px 4px rgba(32, 42, 40, 0.045), 0 7px 14px -6px rgba(32, 42, 40, 0.16)");
+    expect(cardElevationCss("dark")).toBe("0 2px 4px rgba(0, 0, 0, 0.045), 0 7px 14px -6px rgba(0, 0, 0, 0.16)");
+    expect(AMBIENT_GOLD_WASH.height).toBe(580);
+    expect(AMBIENT_GOLD_WASH.stops).toHaveLength(4);
   });
 });

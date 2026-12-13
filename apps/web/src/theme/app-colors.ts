@@ -1,4 +1,4 @@
-import { appColorVariables, getAppColors, homeHealthColors, MEDAL_GOLD, type AppColors, type AppearancePreference } from "@fitness-battle/shared";
+import { appColorVariables, cardElevationCss, getAppColors, homeHealthColors, MEDAL_GOLD, type AppColors, type AppearancePreference } from "@fitness-battle/shared";
 import type { CSSProperties } from "react";
 
 /** SVG and inline styles inherit the same CSS variables as ordinary components. */
@@ -14,8 +14,8 @@ export function appearanceVariables(preference: AppearancePreference): CSSProper
   const brand = `var(${MEDAL_GOLD.cssVar}, var(--overtaek-brand-gold-srgb))`;
   const light = appColorVariables("light", brand);
   const dark = appColorVariables("dark", brand);
-  const lightShadow = "0 5px 14px rgba(20, 43, 59, 0.09)";
-  const darkShadow = "0 6px 16px rgba(0, 0, 0, 0.34)";
+  const lightShadow = cardElevationCss("light");
+  const darkShadow = cardElevationCss("dark");
   return {
     "--overtaek-brand-gold-srgb": MEDAL_GOLD.srgb,
     "--overtaek-brand-gold-p3": MEDAL_GOLD.displayP3,

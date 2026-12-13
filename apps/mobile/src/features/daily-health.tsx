@@ -350,7 +350,7 @@ const s=useThemedStyles(sThemes);
 
 const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(themeColors);const elevation=cardElevationStyle(themeColors);return {
   panel: { backgroundColor: "transparent", gap: 12 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 11 },
   tile: {
     paddingVertical: 12,
     paddingHorizontal: 14,

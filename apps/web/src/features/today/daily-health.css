@@ -1,5 +1,5 @@
-.home-health{background:var(--health-background);color:var(--health-text);padding:0;display:grid;gap:12px}
-.home-health-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.home-health{background:transparent;color:var(--health-text);padding:0;display:grid;gap:12px}
+.home-health-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
 .home-health-tile{position:relative;min-width:0;min-height:92px;padding:12px 14px;border:1px solid var(--health-border);border-radius:16px;background:var(--health-tile);color:var(--health-text);font-family:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:var(--app-card-shadow)}
 .home-health-tile:focus-visible{outline:3px solid var(--health-accent);outline-offset:3px}
 .home-health-tile[aria-expanded=true]{border-color:var(--health-accent)}

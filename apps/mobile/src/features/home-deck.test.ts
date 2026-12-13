@@ -7,6 +7,11 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   reduced: true,
   storage: new Map<string, string>(),
+  screenReader: false,
+  recommendedTimeoutMs: 6000,
+  announce: vi.fn(),
+  appStateListeners: new Set<(next: string) => void>(),
+  appState: "active",
 }));
 
 vi.mock("@react-native-async-storage/async-storage", () => ({
@@ -35,7 +40,27 @@ vi.mock("../ui/use-reduced-motion", () => ({
   useReducedMotion: () => mocks.reduced,
 }));
 
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 59, right: 0, bottom: 34, left: 0 }),
+}));
+
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
+  AccessibilityInfo: {
+    isScreenReaderEnabled: () => Promise.resolve(mocks.screenReader),
+    getRecommendedTimeoutMillis: () => Promise.resolve(mocks.recommendedTimeoutMs),
+    announceForAccessibility: mocks.announce,
+    addEventListener: () => ({ remove() {} }),
+  },
+  AppState: {
+    get currentState() {
+      return mocks.appState;
+    },
+    addEventListener: (_event: string, listener: (next: string) => void) => {
+      mocks.appStateListeners.add(listener);
+      return { remove: () => mocks.appStateListeners.delete(listener) };
+    },
+  },
   useColorScheme: () => "light",
   View: "View",
   Text: "Text",
@@ -84,21 +109,30 @@ vi.mock("react-native-svg", () => ({
   Text: "SvgText",
 }));
 
-import { HomeDeck } from "./home-deck";
+import { clearMemoryHomeDeckDismissals } from "./home-deck-dismissals";
+import { DismissedHomeRecommendations, HomeDeck } from "./home-deck";
 
 let renderer: ReactTestRenderer;
 
 afterEach(async () => {
   if (renderer) await act(async () => renderer.unmount());
+  clearMemoryHomeDeckDismissals();
   mocks.reduced = true;
+  mocks.screenReader = false;
+  mocks.recommendedTimeoutMs = 6000;
+  mocks.appState = "active";
+  mocks.appStateListeners.clear();
+  mocks.announce.mockReset();
   mocks.push.mockReset();
   mocks.storage.clear();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe("Mobile HomeDeck", () => {
-  it("cycles through the 4 stacked cards, dismisses cards, and restores them when all caught up", async () => {
+  it("supports finite swipe, elongated indicator, Undo snackbar, immediate collapse, and Preferences restore", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.useFakeTimers();
     const now = new Date("2026-10-22T14:00:00.000Z");
     const state = freshState(now);
     state.demoNow = now.toISOString();
@@ -134,14 +168,36 @@ describe("Mobile HomeDeck", () => {
     const jsonText = () => JSON.stringify(renderer.toJSON());
     expect(jsonText()).toContain("RECOVERY-FRIENDLY");
     expect(jsonText()).not.toContain("Match a normal recent session.");
-    expect(jsonText()).not.toContain("4 cards");
+    expect(jsonText()).toContain("Recommendations");
+    expect(jsonText()).toContain("Recommendation 1 of 4");
 
-    expect(jsonText()).toContain("Updates");
-    expect(jsonText()).toContain("Show card 1 of 4");
-    for (let i = 0; i < 2; i++) {
-      const dismiss = renderer.root.find(n => (n.type as unknown) === "Pressable" && typeof n.props.accessibilityLabel === "string" && n.props.accessibilityLabel.startsWith("Dismiss "));
-      await act(async () => dismiss.props.onPress());
-    }
+    const dotButtons = () =>
+      renderer.root.findAll(
+        (n) =>
+          (n.type as unknown) === "Pressable" &&
+          typeof n.props.accessibilityLabel === "string" &&
+          n.props.accessibilityLabel.startsWith("Recommendation "),
+      );
+
+    expect(dotButtons()[0]!.findByType("View" as never).props.style[1].width).toBe(15);
+    expect(dotButtons()[1]!.findByType("View" as never).props.style[1].width).toBe(5);
+
+    // Finite swipe right on first card stays at index 0; swipe left advances cleanly without wrapping past last card.
+    const panTarget = () =>
+      renderer.root.find(
+        (n) => (n.type as unknown) === "AnimatedView" && typeof n.props.onPanResponderRelease === "function",
+      );
+    await act(async () => {
+      panTarget().props.onPanResponderRelease(null, { dx: 90, dy: 0, vx: 0.7 });
+    });
+    expect(dotButtons()[0]!.props.accessibilityState).toEqual({ selected: true });
+    await act(async () => {
+      panTarget().props.onPanResponderRelease(null, { dx: -90, dy: 0, vx: -0.7 });
+    });
+    expect(dotButtons()[1]!.props.accessibilityState).toEqual({ selected: true });
+    await act(async () => {
+      dotButtons()[2]!.props.onPress();
+    });
     expect(jsonText()).toContain("Good things are in motion.");
 
     // Tap Monday's logged stop on the route card
@@ -156,47 +212,75 @@ describe("Mobile HomeDeck", () => {
     });
     expect(onOpenActivities).toHaveBeenCalledTimes(1);
 
-    // Dismiss 1 card: verify Reset is NOT visible yet (only appears when all caught up)
-    const dismissFirst = renderer.root.find(
-      (n) =>
-        (n.type as unknown) === "Pressable" &&
-        typeof n.props.accessibilityLabel === "string" &&
-        n.props.accessibilityLabel.startsWith("Dismiss "),
-    );
-    await act(async () => {
-      dismissFirst.props.onPress();
-    });
-    expect(jsonText()).not.toContain("Reset");
-    expect(jsonText()).not.toContain("3 cards");
-
-    // Dismiss remaining card until all caught up
-    for (let i = 0; i < 1; i++) {
-      const dismissBtn = renderer.root.find(
+    // Dismiss card and verify Undo snackbar appears & restores relative ordering.
+    const dismissBtn = () =>
+      renderer.root.find(
         (n) =>
           (n.type as unknown) === "Pressable" &&
           typeof n.props.accessibilityLabel === "string" &&
           n.props.accessibilityLabel.startsWith("Dismiss "),
       );
+    await act(async () => {
+      dismissBtn().props.onPress();
+    });
+    expect(jsonText()).toContain("Recommendation dismissed");
+    expect(dotButtons()).toHaveLength(3);
+
+    const undoBtn = () =>
+      renderer.root.find(
+        (n) => (n.type as unknown) === "Pressable" && n.props.accessibilityLabel === "Undo dismiss recommendation",
+      );
+    await act(async () => {
+      undoBtn().props.onPress();
+    });
+    expect(dotButtons()).toHaveLength(4);
+    expect(jsonText()).toContain("Good things are in motion.");
+    expect(jsonText()).not.toContain("Recommendation dismissed");
+
+    // Dismiss all 4 cards -> section collapses immediately with no caught-up/Reset placeholder; single snackbar remains for 6s.
+    for (let i = 0; i < 4; i++) {
       await act(async () => {
-        dismissBtn.props.onPress();
+        dismissBtn().props.onPress();
       });
     }
+    expect(renderer.root.findAll((n) => n.props.accessibilityLabel === "Recommendations")).toHaveLength(0);
+    expect(jsonText()).not.toContain("You’re all caught up.");
+    expect(jsonText()).not.toContain("Reset");
+    expect(jsonText()).toContain("Recommendation dismissed");
 
-    // Now all caught up: compact message and Reset button appear
-    expect(jsonText()).toContain("You’re all caught up.");
-    expect(jsonText()).toContain("Reset");
+    // Pause while backgrounded keeps snackbar alive past 6s until resumed.
+    await act(async () => {
+      for (const listener of mocks.appStateListeners) listener("background");
+      vi.advanceTimersByTime(8000);
+    });
+    expect(jsonText()).toContain("Recommendation dismissed");
+    await act(async () => {
+      for (const listener of mocks.appStateListeners) listener("active");
+      vi.advanceTimersByTime(6100);
+    });
+    expect(jsonText()).not.toContain("Recommendation dismissed");
 
-    // Restore cards via Reset button
-    const resetBtn = renderer.root.find(
+    // Preferences secondary surface lists restorable insights and restores individually without time limit.
+    let prefsRenderer!: ReactTestRenderer;
+    await act(async () => {
+      prefsRenderer = create(
+        createElement(DismissedHomeRecommendations, { accountKey: "test-mobile-user", state }),
+      );
+    });
+    expect(JSON.stringify(prefsRenderer.toJSON())).toContain("Dismissed recommendations");
+    const restoreButtons = prefsRenderer.root.findAll(
       (n) =>
         (n.type as unknown) === "Pressable" &&
-        n.props.accessibilityLabel === "Reset dismissed cards",
+        typeof n.props.accessibilityLabel === "string" &&
+        n.props.accessibilityLabel.startsWith("Restore "),
     );
+    expect(restoreButtons).toHaveLength(4);
     await act(async () => {
-      resetBtn.props.onPress();
+      restoreButtons[0]!.props.onPress();
     });
-    expect(jsonText()).not.toContain("You’re all caught up.");
-    expect(jsonText()).toContain("RECOVERY-FRIENDLY");
+    expect(jsonText()).toContain("Recommendations");
+    expect(dotButtons()).toHaveLength(0); // Hidden when 1 card remains
+    await act(async () => prefsRenderer.unmount());
   });
 });
 
@@ -218,7 +302,7 @@ it("never resets the dismissed native view when the next card takes its place", 
   expect(incoming.props.style.at(-1).opacity.value).toBe(1);
 });
 
-it("rotates through cards on horizontal swipe without shrinking card or indicator dot count", async () => {
+it("navigates finite swipe bounds forward without wrapping at the end", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mocks.reduced = true;
   const now = new Date("2026-10-22T14:00:00.000Z");
@@ -227,7 +311,7 @@ it("rotates through cards on horizontal swipe without shrinking card or indicato
   await act(async () => {
     renderer = create(
       createElement(HomeDeck, {
-        accountKey: "swipe-rotate-mobile",
+        accountKey: "swipe-finite-mobile",
         state,
         onOpenTodaySession() {},
         onOpenActivities() {},
@@ -240,26 +324,69 @@ it("rotates through cards on horizontal swipe without shrinking card or indicato
       (n) =>
         (n.type as unknown) === "Pressable" &&
         typeof n.props.accessibilityLabel === "string" &&
-        n.props.accessibilityLabel.startsWith("Show card "),
+        n.props.accessibilityLabel.startsWith("Recommendation "),
     );
 
-  const initialCount = dotButtons().length;
-  expect(initialCount).toBe(4);
-  expect(dotButtons()[0]!.props.accessibilityState).toEqual({ selected: true });
+  expect(dotButtons()).toHaveLength(4);
+  const panTarget = () =>
+    renderer.root.find(
+      (n) => (n.type as unknown) === "AnimatedView" && typeof n.props.onPanResponderRelease === "function",
+    );
+  for (let i = 0; i < 4; i++) {
+    await act(async () => {
+      panTarget().props.onPanResponderRelease(null, { dx: -80, dy: 0, vx: -0.6 });
+    });
+  }
+  expect(dotButtons()[3]!.props.accessibilityState).toEqual({ selected: true });
+});
 
-  const panTarget = renderer.root.find(
-    (n) => (n.type as unknown) === "AnimatedView" && typeof n.props.onPanResponderRelease === "function",
-  );
+it("replaces snackbar timer on rapid dismissal, honors accessibility timeout, and clears timers on unmount", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  mocks.reduced = true;
+  mocks.recommendedTimeoutMs = 10000;
+  const now = new Date("2026-10-22T14:00:00.000Z");
+  const state = freshState(now);
+  state.demoNow = now.toISOString();
   await act(async () => {
-    panTarget.props.onPanResponderRelease(null, { dx: -80, dy: 0, vx: -0.6 });
+    renderer = create(
+      createElement(HomeDeck, {
+        accountKey: "rapid-dismiss-mobile",
+        state,
+        onOpenTodaySession() {},
+        onOpenActivities() {},
+      }),
+    );
   });
 
-  expect(dotButtons()).toHaveLength(initialCount);
-  expect(dotButtons()[0]!.props.accessibilityState).toEqual({ selected: false });
-  expect(dotButtons()[1]!.props.accessibilityState).toEqual({ selected: true });
+  const dismissBtn = () =>
+    renderer.root.find(
+      (n) =>
+        (n.type as unknown) === "Pressable" &&
+        typeof n.props.accessibilityLabel === "string" &&
+        n.props.accessibilityLabel.startsWith("Dismiss "),
+    );
+  const snackbars = () =>
+    renderer.root.findAll(
+      (n) => (n.type as unknown) === "Pressable" && n.props.accessibilityLabel === "Undo dismiss recommendation",
+    );
 
+  // Dismiss A, advance 5s, dismiss B rapidly -> only one snackbar exists and its 10s accessibility timer restarts.
+  await act(async () => dismissBtn().props.onPress());
+  await act(async () => { vi.advanceTimersByTime(5000); });
+  expect(snackbars()).toHaveLength(1);
+  await act(async () => dismissBtn().props.onPress());
+  expect(snackbars()).toHaveLength(1);
+  await act(async () => { vi.advanceTimersByTime(6500); });
+  expect(snackbars()).toHaveLength(1);
+  await act(async () => { vi.advanceTimersByTime(3600); });
+  expect(snackbars()).toHaveLength(0);
+
+  // Start another dismissal timer then unmount -> no stale timer fires.
+  await act(async () => dismissBtn().props.onPress());
+  expect(snackbars()).toHaveLength(1);
   await act(async () => {
-    dotButtons()[2]!.props.onPress();
+    renderer.unmount();
+    vi.advanceTimersByTime(12000);
   });
-  expect(dotButtons()[2]!.props.accessibilityState).toEqual({ selected: true });
 });

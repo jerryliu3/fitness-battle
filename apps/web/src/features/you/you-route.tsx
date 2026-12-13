@@ -23,6 +23,7 @@ import { AthleteOverview } from "@/features/focus/athlete-overview";
 import { SeasonHistory } from "@/features/split/components/season-history";
 import { AwardShelf } from "./award-shelf";
 import { AthletePreferencesFields } from "./athlete-preferences";
+import { DismissedHomeRecommendations } from "@/features/today/home-deck";
 import { buildSplitBoard } from "@/features/split/model";
 import { APP_ICON_PATHS, SETTINGS_ICON_PATHS, activityFromSample, INTEGRATION_ICONS, awardCards, BACKFILL_DAYS, competeNow, competitionTrack, evidenceLabel, primaryFreezePeriodStart, PROVIDERS, RANK_BANDS, sleepRenewal, type ActivitySample, type ProviderId, type ReadinessMark, type ReadinessSample } from "@fitness-battle/shared";
 import { RankSymbol } from "@/ui/rank-symbol";
@@ -716,7 +717,12 @@ function YouContent({ surface, inlineConnections = false }: { surface: "progress
         </header>
         <div className="focus-settings-panel">
           {panel === "connections" ? connectionsContent : null}
-          {panel === "preferences" ? <AthletePreferencesFields state={state} dispatch={dispatch} requireAuth={requireAuth} /> : null}
+          {panel === "preferences" ? (
+            <>
+              <AthletePreferencesFields state={state} dispatch={dispatch} requireAuth={requireAuth} />
+              <DismissedHomeRecommendations accountKey={user?.id ?? state.name ?? "guest"} state={state} />
+            </>
+          ) : null}
           {panel === "account" ? (
             <>
               <section className="fb-card fb-stack">

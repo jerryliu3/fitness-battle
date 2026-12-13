@@ -22,7 +22,8 @@ import { AppParagraph } from "@/ui/section";
 import { Sheet } from "@/ui/sheet";
 import { ActivityActions } from "./activity-actions";
 import { DailyHealth } from "./daily-health";
-import { HomeDeck } from "./home-deck";
+import { HomeDeck, HomeDeckSnackbar, type HomeDeckDismissNotice } from "./home-deck";
+import { useHomeDeckDismissals } from "./home-deck-dismissals";
 import { SessionStage } from "./session-stage";
 import { WeekChart } from "./week-chart";
 
@@ -37,9 +38,18 @@ export function TodayScreen() {
   const { state, dispatch, lastDebugEvent, loadStatus } = useCompete();
   const [removed, setRemoved] = useState<Activity | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [dismissNotice, setDismissNotice] = useState<HomeDeckDismissNotice | null>(null);
+  const [restoreFocusKey, setRestoreFocusKey] = useState<{ instanceKey: string; nonce: number } | null>(null);
   const [session, setSession] = useState<SessionSheetState>({ kind: "closed" });
+  const accountKey = user?.id ?? state?.name ?? "guest";
+  const { restoreInstance } = useHomeDeckDismissals(accountKey);
   const lastSyncNonceRef = useRef<number>(0);
   const sessionReturnFocus = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setDismissNotice(null);
+    setRestoreFocusKey(null);
+  }, [accountKey]);
 
   useEffect(() => {
     if (!onHome) setSession({ kind: "closed" });
@@ -102,7 +112,6 @@ export function TodayScreen() {
   const todayActivities = counted.filter(
     (a) => dayKey(new Date(a.startedAt), displayTz) === todayKey,
   );
-  const accountKey = user?.id ?? state.name ?? "guest";
   const ready = loadStatus === "ready" || loadStatus === "local";
 
   function openTodaySession() {
@@ -140,6 +149,7 @@ export function TodayScreen() {
         : "Your activity";
 
   return (
+    <>
     <div className="focus-home-stage">
       <Sheet
         fullScreen={detailActivities.length > 0}
@@ -217,6 +227,10 @@ export function TodayScreen() {
       <HomeDeck
         accountKey={accountKey}
         state={state}
+        restoreFocusKey={restoreFocusKey}
+        onDismissed={(record) =>
+          setDismissNotice((prev) => ({ record, nonce: (prev?.nonce ?? 0) + 1 }))
+        }
         onOpenTodaySession={openTodaySession}
         onOpenActivities={openActivities}
       />
@@ -226,5 +240,18 @@ export function TodayScreen() {
         onOpen={(activity) => openActivities([activity], "Your activity")}
       />
     </div>
+    <HomeDeckSnackbar
+      notice={dismissNotice}
+      onUndo={(record) => {
+        restoreInstance(record.instanceKey);
+        setRestoreFocusKey((prev) => ({
+          instanceKey: record.instanceKey,
+          nonce: (prev?.nonce ?? 0) + 1,
+        }));
+        setDismissNotice(null);
+      }}
+      onExpire={() => setDismissNotice(null)}
+    />
+    </>
   );
 }

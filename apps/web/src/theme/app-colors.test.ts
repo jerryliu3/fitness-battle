@@ -11,6 +11,7 @@ it("gives server-rendered system appearance native CSS light/dark pairs before h
   expect(variables["--app-action-primary"]).toBe("var(--overtaek-brand-gold, var(--overtaek-brand-gold-srgb))");
   expect(variables["--app-chart-series"]).toBe(variables["--app-action-primary"]);
   expect(variables["--app-card-shadow"]).toContain("light-dark(");
+  expect(variables["--app-card-shadow"]).toContain("0 2px 4px rgba(32, 42, 40, 0.045)");
   expect(colors.chartSeries).toContain("var(--app-chart-series,");
   expect(variables["--map-hud-clear-surface"]).toBe(APP_COLORS.light.mapHudSurface);
   expect(variables["--map-hud-clear-border"]).toBe(APP_COLORS.light.mapHudBorder);
