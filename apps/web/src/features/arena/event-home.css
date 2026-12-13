@@ -14,11 +14,11 @@
 .compete-race-card.compete-race-cover{position:relative;display:block;padding:0;overflow:hidden}
 .compete-race-cover-hit{position:absolute;inset:0;z-index:1;border:0;padding:0;background:transparent;cursor:pointer}
 .compete-race-cover-hit:focus-visible{outline:2px solid var(--gold);outline-offset:-3px;border-radius:20px}
-.compete-race-overlay{position:absolute;left:0;right:0;bottom:0;z-index:2;pointer-events:none;display:flex;align-items:center;gap:12px;padding:28px 14px 12px;background:linear-gradient(to bottom,rgba(24,37,40,0) 0%,rgba(24,37,40,0.36) 45%,rgba(24,37,40,0.72) 100%)}
+.compete-race-overlay{position:absolute;left:0;right:0;bottom:0;z-index:2;pointer-events:none;display:flex;align-items:center;gap:12px;padding:56px 14px 12px;background:linear-gradient(to bottom,rgba(24,37,40,0) 0%,rgba(24,37,40,0.04) 25%,rgba(24,37,40,0.16) 52%,rgba(24,37,40,0.36) 78%,rgba(24,37,40,0.54) 100%)}
 .compete-race-overlay-copy{display:grid;gap:2px;flex:1;min-width:0;color:#fff}
 .compete-race-overlay-copy .ui-text,.compete-race-overlay-copy .compete-last-update{color:#fff}
 .compete-race-overlay-copy .compete-last-update .ui-text{color:rgba(255,255,255,0.78)}
-.compete-race-overlay-chevron{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.24);color:#fff}
+.compete-race-overlay-chevron{flex:none;display:inline-flex;align-items:center;justify-content:center;color:#fff}
 .compete-race-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .compete-race-heading>div{display:grid;flex:1}
 .compete-race-heading>span:last-child{margin-left:auto}

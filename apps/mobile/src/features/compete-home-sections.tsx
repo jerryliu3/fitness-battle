@@ -110,7 +110,7 @@ export function RegisteredCoverFooter({
         left: 0,
         right: 0,
         bottom: 0,
-        paddingTop: 28,
+        paddingTop: 56,
         paddingHorizontal: 14,
         paddingBottom: 12,
         flexDirection: "row",
@@ -129,8 +129,10 @@ export function RegisteredCoverFooter({
           <Defs>
             <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
               <Stop offset="0%" stopColor="#182528" stopOpacity={0} />
-              <Stop offset="45%" stopColor="#182528" stopOpacity={0.36} />
-              <Stop offset="100%" stopColor="#182528" stopOpacity={0.72} />
+              <Stop offset="25%" stopColor="#182528" stopOpacity={0.04} />
+              <Stop offset="52%" stopColor="#182528" stopOpacity={0.16} />
+              <Stop offset="78%" stopColor="#182528" stopOpacity={0.36} />
+              <Stop offset="100%" stopColor="#182528" stopOpacity={0.54} />
             </LinearGradient>
           </Defs>
           <Rect x="0" y="0" width={size.width} height={size.height} fill={`url(#${scrimId})`} />
@@ -159,21 +161,7 @@ export function RegisteredCoverFooter({
           </View>
         ) : null}
       </View>
-      <View
-        accessible={false}
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: 17,
-          backgroundColor: "rgba(255, 255, 255, 0.16)",
-          borderWidth: 1,
-          borderColor: "rgba(255, 255, 255, 0.24)",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <AppIcon name="chevron" size={18} color={c.white} />
-      </View>
+      <AppIcon name="chevron" size={18} color={c.white} />
     </View>
   );
 }
