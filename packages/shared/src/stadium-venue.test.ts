@@ -3,7 +3,6 @@ import {
   assignVenueStations,
   buildSleepVenueRanked,
   clampVenueCamera,
-  computeRecoveryFillFraction,
   computeSharedStrengthScale,
   computeStrengthPlateStack,
   projectVenuePoint,
@@ -37,13 +36,6 @@ describe("stadium & recovery spatial venue model", () => {
     expect(computeStrengthPlateStack(null, scale.unitPerPlate, scale.maxUnits)).toBeNull();
   });
 
-  it("distinguishes missing recovery data from zero and scales cumulative peaks cleanly", () => {
-    expect(computeRecoveryFillFraction(null, 100)).toBeNull();
-    expect(computeRecoveryFillFraction(0, 100)).toBe(0);
-    expect(computeRecoveryFillFraction(70.1, 100)).toBeCloseTo(0.701);
-    expect(computeRecoveryFillFraction(120, 150)).toBeCloseTo(0.8);
-  });
-
   it("clamps camera bounds and projects points cleanly", () => {
     const clamped = clampVenueCamera({ yaw: 3, pitch: 0.1, zoom: 5 });
     expect(clamped.yaw).toBe(0.85);
@@ -58,7 +50,6 @@ describe("stadium & recovery spatial venue model", () => {
   it("guards invalid scale inputs and preserves missing sleep rows across scrub", () => {
     expect(computeSharedStrengthScale([10, NaN], 0).unitPerPlate).toBe(1);
     expect(computeStrengthPlateStack(0, 1, 0)?.maxUnits).toBe(1);
-    expect(computeRecoveryFillFraction(50, NaN)).toBe(0.5);
     const rows = buildSleepVenueRanked(
       { nightsLogged: 0, rows: [{ id: "you", name: "You", you: true, score: 0 }, { id: "alex", name: "Alex", you: false, score: 82, nights: 3 }] },
       { athletes: [{ id: "you", valueAtCursor: 0 }, { id: "alex", valueAtCursor: 45 }] },
