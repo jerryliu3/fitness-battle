@@ -133,6 +133,8 @@ export interface HomeDeckCardVisual {
 
 export interface HomeDeckCard {
   id: HomeDeckCardId;
+  /** Stable identifier for this specific recommendation/insight instance (persists across refresh/date rollover). */
+  instanceKey: string;
   tone: HomeDeckCardTone;
   badge: string;
   title: string;
@@ -144,7 +146,6 @@ export interface HomeDeckCard {
 }
 
 const WEEKDAY_SHORT = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
-const VALID_CARD_IDS: readonly HomeDeckCardId[] = ["session", "compete", "route", "insight"];
 
 function easternWeekNumber(at: Date): number {
   const key = dayKey(at, APP_TIMEZONE);
@@ -310,8 +311,13 @@ export function buildHomeDeck(
           ? { mode: "progress", primaryFraction: 0 }
           : undefined;
 
+  const sessionInstanceKey = todayLogged
+    ? `session:logged:${todayStop.day}:${[...todayStop.activityIds].sort().join(",")}`
+    : `session:plan:${suggestion.kind}:${cleanSuggestionTitle}:${suggestion.distanceKm ?? 0}:${suggestion.minutes ?? 0}`;
+
   const sessionCard: HomeDeckCard = {
     id: "session",
+    instanceKey: sessionInstanceKey,
     tone: "coral",
     badge: sessionBadge,
     title: sessionTitle,
@@ -355,8 +361,11 @@ export function buildHomeDeck(
         })()
       : undefined;
 
+  const competeInstanceKey = `compete:${sport ?? "none"}:${routeWeek.weekNumber}:${nextRival && !rivalHidden ? nextRival.id : "field"}:${competeHeadline}`;
+
   const competeCard: HomeDeckCard = {
     id: "compete",
+    instanceKey: competeInstanceKey,
     tone: "forest",
     badge: rawSummary.place
       ? `${rawSummary.place.toUpperCase()} PLACE`
@@ -380,6 +389,7 @@ export function buildHomeDeck(
 
   const routeCard: HomeDeckCard = {
     id: "route",
+    instanceKey: `route:${routeWeek.weekNumber}:${todayStop.sessionCount > 0 ? `logged:${todayStop.day}` : "idle"}:${totalSessions}:${activeDays}`,
     tone: "route",
     badge: `WEEK ${routeWeek.weekNumber}`,
     title: routeHeadline,
@@ -426,14 +436,17 @@ export function buildHomeDeck(
     const leadCorridor = bouncedBack ?? underOrOver ?? availableToday[0]!;
     const inDays = leadCorridor.chart.points.filter((p) => p.position === "in").length;
 
+    const insightBadge = bouncedBack
+      ? "BOUNCED BACK"
+      : underOrOver
+        ? "RECOVERY WATCH"
+        : "STEADY SIGNALS";
+
     insightCard = {
       id: "insight",
+      instanceKey: `insight:health:${insightBadge}:${leadCorridor.metric.id}:${leadCorridor.metric.value}:${inDays}`,
       tone: "lavender",
-      badge: bouncedBack
-        ? "BOUNCED BACK"
-        : underOrOver
-          ? "RECOVERY WATCH"
-          : "STEADY SIGNALS",
+      badge: insightBadge,
       title: insightTitle,
       subtitle: insightSubtitle,
       ctaLabel: "Explore progress",
@@ -459,10 +472,13 @@ export function buildHomeDeck(
         ? `${week.sessions} sessions across ${week.activeDays} active days this week.`
         : "Connect a tracker to unlock recovery and pace insights.";
 
+    const weekBadge = week.sessions >= 3 ? "CONSISTENT" : ahead ? "AHEAD OF PACE" : "FRESH WEEK";
+
     insightCard = {
       id: "insight",
+      instanceKey: `insight:week:${weekBadge}:${week.sessions}:${week.activeDays}`,
       tone: "lavender",
-      badge: week.sessions >= 3 ? "CONSISTENT" : ahead ? "AHEAD OF PACE" : "FRESH WEEK",
+      badge: weekBadge,
       title,
       subtitle,
       ctaLabel: "Explore progress",
@@ -482,35 +498,49 @@ export function buildHomeDeck(
   return [sessionCard, competeCard, routeCard, insightCard];
 }
 
-export function homeDeckDismissStorageKey(accountKey: string, now: Date, timeZone: string): string {
+export function homeDeckDismissStorageKey(accountKey: string): string {
   const safeAccount = encodeURIComponent((accountKey || "guest").trim() || "guest");
-  return `fb:home-deck-dismissed:v1:${safeAccount}:${dayKey(now, timeZone)}`;
+  return `fb:home-deck-dismissed:v2:${safeAccount}`;
 }
 
-export function parseDismissedCardIds(raw: string | null | undefined): HomeDeckCardId[] {
+export function parseDismissedKeys(raw: string | null | undefined): string[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (id): id is HomeDeckCardId =>
-        typeof id === "string" && (VALID_CARD_IDS as readonly string[]).includes(id),
-    );
+    return [...new Set(parsed.filter((key): key is string => typeof key === "string" && key.length > 0))];
   } catch {
     return [];
   }
 }
 
-export function serializeDismissedCardIds(ids: readonly HomeDeckCardId[]): string {
-  return JSON.stringify([...new Set(ids)]);
+export function serializeDismissedKeys(keys: readonly string[]): string {
+  return JSON.stringify([...new Set(keys)]);
 }
 
 export function visibleHomeDeckCards(
   cards: readonly HomeDeckCard[],
-  dismissedIds: readonly string[],
+  dismissedKeys: readonly string[],
 ): HomeDeckCard[] {
-  const dismissed = new Set(dismissedIds);
-  return cards.filter((card) => !dismissed.has(card.id));
+  const dismissed = new Set(dismissedKeys);
+  return cards.filter((card) => !dismissed.has(card.instanceKey));
+}
+
+export const HOME_DECK_RESET_TIMEOUT_MS = 3000;
+
+export const HOME_DECK_INDICATOR = {
+  dotSize: 5,
+  pillWidth: 15,
+  step: 14,
+} as const;
+
+export function homeDeckActiveSlot(
+  allCards: readonly HomeDeckCard[],
+  activeCard: HomeDeckCard | null,
+): number {
+  if (!activeCard) return Math.max(0, allCards.length - 1);
+  const index = allCards.findIndex((card) => card.instanceKey === activeCard.instanceKey);
+  return index >= 0 ? index : 0;
 }
 
 /**

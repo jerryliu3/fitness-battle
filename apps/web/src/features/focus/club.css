@@ -23,9 +23,14 @@
   --field-teal: var(--app-chart-series);
   --fb-radius: 20px;
 }
-.phone-frame,
-.phone-shell {
+.phone-frame {
   background: var(--paper);
+}
+.phone-shell {
+  background:
+    var(--app-gold-wash, linear-gradient(transparent, transparent)),
+    var(--paper);
+  background-repeat: no-repeat;
 }
 .phone-shell .phone-main {
   max-width: 1080px;
@@ -35,7 +40,7 @@
 .focus-shell-header {
   height: 72px;
   padding: 0 max(24px, calc((100vw - 1032px) / 2));
-  background: var(--paper);
+  background: transparent;
   border: 0;
 }
 .focus-shell-brand > a {
@@ -81,7 +86,7 @@
 .phone-shell .sp-empty {
   border: 1px solid var(--line);
   border-radius: 20px;
-  box-shadow: 0 3px 14px color-mix(in srgb, var(--app-text-primary) 1.18%, transparent);
+  box-shadow: var(--app-card-shadow);
 }
 .phone-shell .fb-btn,
 .sheet-close {
@@ -826,8 +831,14 @@
   align-items: center;
   flex-wrap: nowrap;
 }
-.club-latest .ui-section-heading {
+.club-latest-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
+}
+.club-latest-heading-row h2 {
+  margin: 0;
 }
 .club-latest-actions {
   display: flex;
@@ -1435,6 +1446,8 @@
 .club-achievements-catalog { display: grid; gap: 18px; }
 .club-icon-button { display: inline-flex; width: 44px; height: 44px; flex: none; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--app-surface-card) 85.1%, transparent); color: var(--ink); text-decoration: none; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); letter-spacing: normal; text-transform: none; font: var(--type-label); }
 .club-icon-button-primary { background: var(--app-action-primary); color: var(--app-text-on-action); }
+.club-icon-button-dotted { position: relative; display: inline-flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: 50%; border: 0; background: transparent; color: var(--muted); font: var(--type-label); cursor: pointer; }
+.club-icon-button-dotted:disabled,
 .club-icon-button:disabled { opacity: .4; }
 .club-preferences { display: grid; gap: 0; }
 .club-preference-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; min-height: 64px; padding-block: 10px; border-bottom: 1px solid var(--line); }
@@ -1452,7 +1465,7 @@
 .club-competition-extras { display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; align-items: stretch; }
 .club-competition-extras > * { margin: 0; min-width: 0; }
 .club-competition-extras .focus-coming-soon { background: var(--accent-soft); }
-.club-competition-extras .focus-beyond-week { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); text-decoration: none; color: var(--ink); }
+.club-competition-extras .focus-beyond-week { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); text-decoration: none; color: var(--ink); box-shadow: var(--app-card-shadow); }
 .club-competition-extras .focus-beyond-week > svg { width: 48px; height: 48px; }
 .focus-round-takeover > div { display: grid; gap: 18px; }
 .focus-round-takeover .week-next-row { padding: 20px; border-radius: 20px; background: var(--accent-soft); }
@@ -1506,7 +1519,7 @@
   text-transform: none;
   font: var(--type-body); }
 
-.phone-shell .focus-competition-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
+.phone-shell .focus-competition-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; box-shadow: var(--app-card-shadow); }
 
 /* Recorded GPS routes on Home and personal-record milestones. */
 .club-activity-route { margin: 8px 0 20px; }

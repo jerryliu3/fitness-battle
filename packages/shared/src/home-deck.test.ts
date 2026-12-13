@@ -3,9 +3,10 @@ import { freshState, reduceCompete } from "./compete/engine";
 import {
   buildHomeDeck,
   buildHomeRouteWeek,
+  homeDeckActiveSlot,
   homeDeckDismissStorageKey,
-  parseDismissedCardIds,
-  serializeDismissedCardIds,
+  parseDismissedKeys,
+  serializeDismissedKeys,
   shouldSwipeDismiss,
   visibleHomeDeckCards,
 } from "./home-deck";
@@ -126,20 +127,47 @@ describe("home-deck shared model", () => {
     expect(cards[3]?.title).toBe("Body signals look steady.");
   });
 
-  it("handles dismissal persistence helpers and horizontal swipe threshold", () => {
-    const now = new Date("2026-10-22T14:00:00.000Z");
-    const key = homeDeckDismissStorageKey("alice", now, "America/New_York");
-    expect(key).toBe("fb:home-deck-dismissed:v1:alice:2026-10-22");
+  it("persists dismissals by insight instance across date rollover without suppressing new insights", () => {
+    const day1 = new Date("2026-10-22T14:00:00.000Z");
+    const day2 = new Date("2026-10-23T14:00:00.000Z");
+    expect(homeDeckDismissStorageKey("alice")).toBe("fb:home-deck-dismissed:v2:alice");
 
-    const raw = serializeDismissedCardIds(["session", "compete", "session"]);
-    expect(parseDismissedCardIds(raw)).toEqual(["session", "compete"]);
-    expect(parseDismissedCardIds("invalid-json")).toEqual([]);
+    const baseState = freshState(day1);
+    const day1Cards = buildHomeDeck(baseState, { now: day1 });
+    const sessionCard = day1Cards.find((c) => c.id === "session")!;
+    const dismissedKeys = parseDismissedKeys(serializeDismissedKeys([sessionCard.instanceKey, sessionCard.instanceKey]));
+    expect(dismissedKeys).toEqual([sessionCard.instanceKey]);
+    expect(parseDismissedKeys("invalid-json")).toEqual([]);
 
-    const cards = buildHomeDeck(freshState(now), { now });
-    expect(visibleHomeDeckCards(cards, ["session", "route"]).map((c) => c.id)).toEqual([
-      "compete",
-      "insight",
-    ]);
+    // Same unchanged state next day keeps the identical instance dismissed.
+    const day2Cards = buildHomeDeck({ ...baseState, demoNow: day2.toISOString() }, { now: day2 });
+    expect(visibleHomeDeckCards(day2Cards, dismissedKeys).some((c) => c.id === "session")).toBe(false);
+
+    // Logging a new workout yields a new session instance while preserving other dismissals.
+    const activeState = {
+      ...baseState,
+      demoNow: day1.toISOString(),
+      activities: [
+        {
+          id: "thu-run",
+          sport: "running" as const,
+          startedAt: "2026-10-22T12:00:00.000Z",
+          distanceM: 4000,
+          movingSec: 1200,
+          avgHr: 145,
+          verified: true,
+          source: "strava" as const,
+          provenance: "recorded" as const,
+          disposition: "counted" as const,
+        },
+      ],
+    };
+    const loggedCards = buildHomeDeck(activeState, { now: day1 });
+    expect(visibleHomeDeckCards(loggedCards, dismissedKeys).find((c) => c.id === "session")?.badge).toBe("COMPLETED TODAY");
+
+    expect(homeDeckActiveSlot(day1Cards, day1Cards[0]!)).toBe(0);
+    expect(homeDeckActiveSlot(day1Cards, day1Cards[2]!)).toBe(2);
+    expect(homeDeckActiveSlot(day1Cards, null)).toBe(day1Cards.length - 1);
 
     expect(shouldSwipeDismiss(-80, 12)).toBe("left");
     expect(shouldSwipeDismiss(75, 10)).toBe("right");

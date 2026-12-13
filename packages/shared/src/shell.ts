@@ -1,4 +1,4 @@
-import { getAppColors } from "./appearance";
+import { APP_COLORS, getAppColors, type AppColors, type ColorMode } from "./appearance";
 import { stripWebProductPrefix } from "./product-routes";
 
 /**
@@ -66,22 +66,54 @@ export const SHELL_RADIUS = {
   pill: 999,
 } as const;
 
+export const AMBIENT_GOLD_WASH = {
+  height: 580,
+  stops: [
+    { offset: 0, lightAlpha: 0.23, darkAlpha: 0.13 },
+    { offset: 0.26, lightAlpha: 0.1104, darkAlpha: 0.0624 },
+    { offset: 0.65, lightAlpha: 0.0253, darkAlpha: 0.0143 },
+    { offset: 1, lightAlpha: 0, darkAlpha: 0 },
+  ],
+} as const;
+
+export function ambientGoldWashCss(mode: ColorMode | "system" = "light"): string {
+  const color = (alpha: number) =>
+    alpha === 0
+      ? "transparent"
+      : `color-mix(in srgb, var(--overtaek-brand-gold, #ffb800) ${Number((alpha * 100).toFixed(2))}%, transparent)`;
+  const stops = AMBIENT_GOLD_WASH.stops.map(({ offset, lightAlpha, darkAlpha }) => {
+    const pos = `${Math.round(offset * AMBIENT_GOLD_WASH.height)}px`;
+    const value =
+      mode === "system"
+        ? `light-dark(${color(lightAlpha)}, ${color(darkAlpha)})`
+        : color(mode === "dark" ? darkAlpha : lightAlpha);
+    return `${value} ${pos}`;
+  });
+  return `linear-gradient(180deg, ${stops.join(", ")})`;
+}
+
+export function cardElevationCss(mode: ColorMode = "light"): string {
+  const rgb = mode === "dark" ? "0, 0, 0" : "32, 42, 40";
+  return `0 2px 4px rgba(${rgb}, 0.045), 0 7px 14px -6px rgba(${rgb}, 0.16)`;
+}
+
+/** Approved Contact + Lift B (100%) using native boxShadow with negative spread so shadow casts cleanly underneath cards. */
 export const SHELL_ELEVATION = {
   light: {
-    shadowColor: "#000000",
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    boxShadow: cardElevationCss("light"),
   },
   dark: {
-    shadowColor: "#000000",
-    shadowOpacity: 0,
-    shadowRadius: 0,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 0,
+    boxShadow: cardElevationCss("dark"),
   },
 } as const;
+
+export function cardElevation(mode: ColorMode = "light") {
+  return SHELL_ELEVATION[mode];
+}
+
+export function cardElevationStyle(colors: Pick<AppColors, "paper">) {
+  return colors.paper === APP_COLORS.dark.paper ? SHELL_ELEVATION.dark : SHELL_ELEVATION.light;
+}
 
 /** Light Home palette shared by the Portfolio chart and daily readings. */
 export const HOME_HEALTH_COLORS = {

@@ -106,7 +106,10 @@
   height: 100dvh;
   min-height: 0;
   margin: 0;
-  background: var(--paper);
+  background:
+    var(--app-gold-wash, linear-gradient(transparent, transparent)),
+    var(--paper);
+  background-repeat: no-repeat;
   color: var(--ink);
   display: flex;
   flex-direction: column;

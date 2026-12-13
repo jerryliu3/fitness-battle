@@ -9,21 +9,23 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent,
   type PointerEvent,
 } from "react";
 import {
-  accountTimeZone,
   buildHomeDeck,
   competeNow,
+  HOME_DECK_INDICATOR,
+  HOME_DECK_RESET_TIMEOUT_MS,
+  homeDeckActiveSlot,
   homeDeckDismissStorageKey,
-  parseDismissedCardIds,
-  serializeDismissedCardIds,
+  parseDismissedKeys,
+  serializeDismissedKeys,
   shouldSwipeDismiss,
   visibleHomeDeckCards,
   type Activity,
   type CompeteState,
   type HomeDeckCard,
-  type HomeDeckCardId,
   type HomeDeckCardVisual,
   type HomeRouteDayStop,
 } from "@fitness-battle/shared";
@@ -31,7 +33,31 @@ import { playCue } from "@/lib/haptics";
 import { AppHeading, AppText } from "@/ui/section";
 import "./home-deck.css";
 
-const memoryDismissed = new Map<string, HomeDeckCardId[]>();
+const sessionExpired = new Set<string>();
+
+export function clearSessionHomeDeckDismissals() {
+  sessionExpired.clear();
+}
+
+function readDismissedKeys(storageKey: string): string[] {
+  try {
+    return typeof localStorage === "undefined"
+      ? []
+      : parseDismissedKeys(localStorage.getItem(storageKey));
+  } catch {
+    return [];
+  }
+}
+
+function writeDismissedKeys(storageKey: string, keys: readonly string[]) {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(storageKey, serializeDismissedKeys(keys));
+    }
+  } catch {
+    // Ignore restricted storage contexts
+  }
+}
 
 function CompactRouteStrip({
   stops,
@@ -188,11 +214,7 @@ function DeckCardContent({
         </button>
       </div>
 
-      <div className="home-deck-card-body">
-        <AppHeading level={3} role="heading" className="home-deck-title">
-          {card.title}
-        </AppHeading>
-        <p className="home-deck-subtitle">{card.subtitle}</p>
+      <div className="home-deck-card-visual">
         {card.routeWeek ? (
           <CompactRouteStrip
             stops={card.routeWeek.stops}
@@ -205,6 +227,9 @@ function DeckCardContent({
       </div>
 
       <div className="home-deck-card-footer">
+        <AppHeading level={3} role="heading" className="home-deck-title">
+          {card.title}
+        </AppHeading>
         <button
           type="button"
           className="home-deck-cta"
@@ -220,140 +245,114 @@ function DeckCardContent({
 export function HomeDeck({
   accountKey,
   state,
-  initialIndex = 0,
   onOpenTodaySession,
   onOpenActivities,
 }: {
   accountKey: string;
   state: CompeteState;
-  initialIndex?: number;
   onOpenTodaySession: () => void;
   onOpenActivities: (activities: Activity[], title?: string) => void;
 }) {
   const router = useRouter();
   const now = competeNow(state);
-  const storageKey = homeDeckDismissStorageKey(accountKey, now, accountTimeZone(state));
+  const storageKey = homeDeckDismissStorageKey(accountKey);
 
-  const [dismissedIds, setDismissedIds] = useState<HomeDeckCardId[]>(
-    () => memoryDismissed.get(storageKey) ?? [],
-  );
-  const [activeIndex, setActiveIndex] = useState(initialIndex);
+  const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
+  const [hiddenForSession, setHiddenForSession] = useState(() => sessionExpired.has(storageKey));
   const [dragOffset, setDragOffset] = useState(0);
   const [dismissing, setDismissing] = useState<{
-    id: HomeDeckCardId;
+    instanceKey: string;
     direction: "left" | "right";
   } | null>(null);
 
   const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    setDismissing(null);
-    setDragOffset(0);
-    return () => { if (dismissTimer.current) clearTimeout(dismissTimer.current); };
-  }, [storageKey]);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (typeof initialIndex === "number") {
-      setActiveIndex(initialIndex);
-    }
-  }, [initialIndex]);
+    setDismissedKeys(readDismissedKeys(storageKey));
+    setHiddenForSession(sessionExpired.has(storageKey));
+    setDismissing(null);
+    setDragOffset(0);
+    return () => {
+      if (dismissTimer.current) clearTimeout(dismissTimer.current);
+    };
+  }, [storageKey]);
+
+  const updateDismissed = useCallback(
+    (updater: (prev: string[]) => string[]) => {
+      setDismissedKeys((prev) => {
+        const next = updater(prev);
+        writeDismissedKeys(storageKey, next);
+        return next;
+      });
+    },
+    [storageKey],
+  );
+
   const dragStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(
     null,
   );
   const suppressClickRef = useRef(false);
 
-  useEffect(() => {
-    const read = () => {
-      let raw: string | null = null;
-      try {
-        raw = localStorage.getItem(storageKey);
-      } catch {
-        // Fallback
-      }
-      const parsed = parseDismissedCardIds(raw);
-      const cached = memoryDismissed.get(storageKey);
-      if (parsed.length > 0 || !cached) {
-        memoryDismissed.set(storageKey, parsed);
-        setDismissedIds(parsed);
-      } else {
-        setDismissedIds(cached);
-      }
-    };
-    read();
-    if (typeof window === "undefined") return;
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === storageKey) read();
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [storageKey]);
-
   const allCards = useMemo(() => buildHomeDeck(state, { now }), [state, now]);
   const visibleCards = useMemo(
-    () => visibleHomeDeckCards(allCards, dismissedIds),
-    [allCards, dismissedIds],
+    () => visibleHomeDeckCards(allCards, dismissedKeys),
+    [allCards, dismissedKeys],
   );
-  const safeIndex =
-    visibleCards.length > 0 ? activeIndex % visibleCards.length : 0;
-  const activeCard = visibleCards[safeIndex] ?? null;
+  const activeCard = visibleCards[0] ?? null;
+  const nextCard = visibleCards[1] ?? null;
+  const depth2Card = visibleCards[2] ?? null;
+  const totalSlots = allCards.length;
+  const activeSlot = homeDeckActiveSlot(allCards, activeCard);
 
-  const nextIndex =
-    visibleCards.length > 1 ? (safeIndex + 1) % visibleCards.length : null;
-  const nextCard = nextIndex !== null ? visibleCards[nextIndex] ?? null : null;
+  const isCaughtUp = totalSlots > 0 && !activeCard && !hiddenForSession;
+  useEffect(() => {
+    if (!isCaughtUp) return;
+    const timer = setTimeout(() => {
+      sessionExpired.add(storageKey);
+      setHiddenForSession(true);
+    }, HOME_DECK_RESET_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [isCaughtUp, storageKey]);
 
-  const depth2Index =
-    visibleCards.length > 2 ? (safeIndex + 2) % visibleCards.length : null;
-  const depth2Card =
-    depth2Index !== null ? visibleCards[depth2Index] ?? null : null;
-
-  const persistDismissed = useCallback(
-    (next: HomeDeckCardId[]) => {
-      memoryDismissed.set(storageKey, next);
-      setDismissedIds(next);
-      try {
-        localStorage.setItem(storageKey, serializeDismissedCardIds(next));
-      } catch {
-        // In-memory fallback
-      }
+  const runExit = useCallback(
+    (instanceKey: string, direction: "left" | "right", onComplete: () => void) => {
+      if (dismissing) return;
+      void playCue("light");
+      setDismissing({ instanceKey, direction });
+      dismissTimer.current = setTimeout(() => {
+        setDragOffset(0);
+        onComplete();
+      }, 180);
     },
-    [storageKey],
+    [dismissing],
   );
 
   const dismissCard = useCallback(
     (
-      cardId: HomeDeckCardId,
+      card: HomeDeckCard,
       direction: "left" | "right" = "left",
-      _currentDx = 0,
     ) => {
-      if (dismissing) return;
-      const targetCard =
-        visibleCards.find((c) => c.id === cardId) ?? activeCard;
-      if (!targetCard) return;
-      void playCue("light");
-      setDismissing({ id: cardId, direction });
-      const nextDismissed = [...new Set([...dismissedIds, cardId])];
-      const nextCount = Math.max(0, visibleCards.length - 1);
-
-      dismissTimer.current = setTimeout(() => {
-        setDragOffset(0);
-        setActiveIndex((curr) => (nextCount > 0 ? curr % nextCount : 0));
-        persistDismissed(nextDismissed);
-      }, 280);
+      runExit(card.instanceKey, direction, () => {
+        updateDismissed((prev) =>
+          prev.includes(card.instanceKey) ? prev : [...prev, card.instanceKey],
+        );
+      });
     },
-    [activeCard, dismissedIds, dismissing, persistDismissed, visibleCards],
+    [runExit, updateDismissed],
   );
 
-  useLayoutEffect(() => {
-    if (dismissing && activeCard?.id !== dismissing.id) setDismissing(null);
-  }, [activeCard?.id, dismissing]);
-
   const resetDeck = useCallback(() => {
-    if (dismissTimer.current) clearTimeout(dismissTimer.current);
     void playCue("selection");
-    setDragOffset(0);
-    setActiveIndex(0);
-    setDismissing(null);
-    persistDismissed([]);
-  }, [persistDismissed]);
+    sessionExpired.delete(storageKey);
+    setHiddenForSession(false);
+    updateDismissed(() => []);
+    queueMicrotask(() => stageRef.current?.focus());
+  }, [storageKey, updateDismissed]);
+
+  useLayoutEffect(() => {
+    if (dismissing && activeCard?.instanceKey !== dismissing.instanceKey) setDismissing(null);
+  }, [activeCard?.instanceKey, dismissing]);
 
   const handleCardAction = (card: HomeDeckCard) => {
     void playCue("light");
@@ -394,7 +393,7 @@ export function HomeDeck({
     if (!start || start.pointerId !== event.pointerId) return;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy) * 1.1) {
       setDragOffset(dx);
     }
   };
@@ -408,39 +407,43 @@ export function HomeDeck({
     }
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    const decision = shouldSwipeDismiss(dx, dy, 48);
+    const decision = shouldSwipeDismiss(dx, dy, 42);
     if (decision) {
       suppressClickRef.current = true;
-      dismissCard(activeCard.id, decision, dx);
+      dismissCard(activeCard, decision);
     } else {
       setDragOffset(0);
     }
   };
 
+  const onStageKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!activeCard) return;
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      dismissCard(activeCard, "left");
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      dismissCard(activeCard, "right");
+    }
+  };
+
+  if (hiddenForSession || totalSlots === 0) return null;
+
+  const maxSlot = Math.max(0, totalSlots - 1);
+  const nextSlot = Math.min(maxSlot, activeSlot + 1);
+  const dragProgress = dismissing ? 1 : Math.min(1, Math.abs(dragOffset) / 140);
+  const pillSlot = activeSlot + dragProgress * (nextSlot - activeSlot);
+
   return (
-    <section className="home-deck-section" aria-label="Updates">
-      {!activeCard && !dismissing ? (
-        <div className="home-deck-caught-up">
-          <AppText role="body" secondary>
-            You’re all caught up.
-          </AppText>
-          {dismissedIds.length > 0 && (
-            <button
-              type="button"
-              className="home-deck-restore-btn"
-              onClick={resetDeck}
-              aria-label="Reset dismissed cards"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-      ) : (
+    <section className="home-deck-section" aria-label="Recommendations">
+      {activeCard ? (
         <div className="home-deck-wrapper">
           <div
-            className={`home-deck-stage${nextCard ? " has-back" : ""}${
-              dismissing ? " is-dismissing" : ""
-            }`}
+            ref={stageRef}
+            tabIndex={0}
+            aria-label="Recommendation carousel. Swipe or press left and right arrow keys to dismiss."
+            className={`home-deck-stage${dismissing ? " is-dismissing" : ""}`}
+            onKeyDown={onStageKeyDown}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -456,19 +459,17 @@ export function HomeDeck({
               }
             }}
           >
-            {/* Depth 2 Preview Card */}
             {depth2Card && (
               <div
-                key={`depth2-${depth2Card.id}`}
+                key={`depth2-${depth2Card.instanceKey}`}
                 aria-hidden="true"
                 className={`home-deck-card depth-2 tone-${depth2Card.tone}`}
               />
             )}
 
-            {/* Depth 1 Card: Next Card Immediately Rendered Underneath */}
             {nextCard && (
               <div
-                key={`depth1-${nextCard.id}`}
+                key={`depth1-${nextCard.instanceKey}`}
                 aria-hidden="true"
                 className={`home-deck-card depth-1 tone-${nextCard.tone}`}
               >
@@ -476,37 +477,80 @@ export function HomeDeck({
               </div>
             )}
 
-            {/* Active Top Card */}
-            {activeCard && (
-              <article
-                key={`top-${activeCard.id}`}
-                className={`home-deck-card depth-0 is-front tone-${activeCard.tone}${
-                  dismissing?.id === activeCard.id
-                    ? ` is-dismissing dismiss-${dismissing.direction}`
-                    : ""
-                }`}
-                style={
-                  dismissing?.id === activeCard.id
-                    ? undefined
-                    : dragOffset !== 0
-                    ? {
-                        transform: `translateX(${dragOffset.toFixed(1)}px) rotate(${(
-                          dragOffset * 0.018
-                        ).toFixed(2)}deg)`,
-                        transition: "none",
-                      }
-                    : undefined
-                }
-              >
-                <DeckCardContent
-                  card={activeCard}
-                  onDismiss={() => dismissCard(activeCard.id, "left", 0)}
-                  onAction={() => handleCardAction(activeCard)}
-                  onSelectStop={handleRouteStopSelect}
-                />
-              </article>
-            )}
+            <article
+              key={`top-${activeCard.instanceKey}`}
+              className={`home-deck-card depth-0 is-front tone-${activeCard.tone}${
+                dismissing?.instanceKey === activeCard.instanceKey
+                  ? ` is-dismissing dismiss-${dismissing.direction}`
+                  : ""
+              }`}
+              style={
+                dismissing?.instanceKey === activeCard.instanceKey
+                  ? undefined
+                  : dragOffset !== 0
+                  ? {
+                      transform: `translateX(${dragOffset.toFixed(1)}px) rotate(${(
+                        dragOffset * 0.018
+                      ).toFixed(2)}deg)`,
+                      transition: "none",
+                    }
+                  : undefined
+              }
+            >
+              <DeckCardContent
+                card={activeCard}
+                onDismiss={() => dismissCard(activeCard, "left")}
+                onAction={() => handleCardAction(activeCard)}
+                onSelectStop={handleRouteStopSelect}
+              />
+            </article>
           </div>
+          {totalSlots > 1 && (
+            <div
+              className="home-deck-dots"
+              role="img"
+              aria-label={`Recommendation ${activeSlot + 1} of ${totalSlots}`}
+            >
+              <div
+                className="home-deck-dots-track"
+                style={{
+                  width:
+                    HOME_DECK_INDICATOR.pillWidth + maxSlot * HOME_DECK_INDICATOR.step,
+                }}
+              >
+                {allCards.map((card, index) => (
+                  <span
+                    key={card.instanceKey}
+                    className="home-deck-dot"
+                    style={{
+                      left:
+                        (HOME_DECK_INDICATOR.pillWidth - HOME_DECK_INDICATOR.dotSize) / 2 +
+                        index * HOME_DECK_INDICATOR.step,
+                    }}
+                  />
+                ))}
+                <span
+                  className="home-deck-pill"
+                  style={{
+                    transform: `translateX(${(pillSlot * HOME_DECK_INDICATOR.step).toFixed(2)}px)`,
+                    transition: dragOffset !== 0 ? "none" : undefined,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="home-deck-caught-up">
+          <AppText role="caption" secondary>You’re all caught up.</AppText>
+          <button
+            type="button"
+            className="home-deck-reset"
+            aria-label="Reset recommendations"
+            onClick={resetDeck}
+          >
+            Reset
+          </button>
         </div>
       )}
     </section>

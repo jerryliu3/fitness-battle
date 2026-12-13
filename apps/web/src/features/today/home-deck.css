@@ -2,67 +2,87 @@
   display: grid;
   gap: 10px;
 }
-.home-deck-restore-btn {
-  background: var(--soft, #eef3f1);
-  color: var(--ink, #142b3b);
-  border: 1px solid var(--line, #e3e9e7);
-  border-radius: 999px;
-  padding: 5px 10px;
-  min-height: 30px;
-  font: var(--type-label);
-  cursor: pointer;
-}
 .home-deck-wrapper {
   display: grid;
-  gap: 10px;
+  gap: 6px;
+}
+.home-deck-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 28px;
+}
+.home-deck-dots-track {
+  position: relative;
+  height: 5px;
+}
+.home-deck-dot {
+  position: absolute;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 2.5px;
+  background: var(--app-brand-silver);
+  opacity: 0.65;
+}
+.home-deck-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 15px;
+  height: 5px;
+  border-radius: 2.5px;
+  background: var(--overtaek-brand-gold, var(--app-action-primary));
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .home-deck-stage {
   position: relative;
-  height: 188px;
+  height: 152px;
+  margin-bottom: 12px;
   touch-action: pan-y;
   user-select: none;
 }
-.home-deck-stage.has-back {
-  margin-bottom: 10px;
-}
 .home-deck-card {
   position: relative;
-  height: 188px;
+  height: 152px;
   box-sizing: border-box;
-  border-radius: 22px;
+  border-radius: 20px;
   border: 1px solid transparent;
-  padding: 16px;
-  box-shadow: 0 4px 12px rgba(20, 43, 59, 0.08);
+  padding: 14px;
+  box-shadow: var(--app-card-shadow);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .home-deck-card.depth-0 {
-  position: relative;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
   z-index: 3;
 }
 .home-deck-card.depth-1 {
   position: absolute;
   left: 0;
   right: 0;
-  top: 7px;
+  top: 6px;
   z-index: 2;
   opacity: 0.95;
-  transition: transform 280ms cubic-bezier(0.25, 1, 0.5, 1), opacity 280ms ease, top 280ms cubic-bezier(0.25, 1, 0.5, 1);
+  transition: transform 180ms cubic-bezier(0.25, 1, 0.5, 1), opacity 180ms ease, top 180ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 .home-deck-card.depth-2 {
   position: absolute;
   left: 0;
   right: 0;
-  top: 14px;
+  top: 12px;
   z-index: 1;
   opacity: 0.7;
-  transition: transform 280ms cubic-bezier(0.25, 1, 0.5, 1), opacity 280ms ease, top 280ms cubic-bezier(0.25, 1, 0.5, 1);
+  transition: transform 180ms cubic-bezier(0.25, 1, 0.5, 1), opacity 180ms ease, top 180ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 .home-deck-stage.is-dismissing .home-deck-card.depth-1 {
   top: 0;
   opacity: 1;
 }
 .home-deck-stage.is-dismissing .home-deck-card.depth-2 {
-  top: 7px;
+  top: 6px;
   opacity: 0.95;
 }
 .home-deck-card.tone-coral {
@@ -144,33 +164,28 @@
   display: grid;
   place-items: center;
 }
-.home-deck-card-body {
+.home-deck-card-visual {
   display: grid;
-  gap: 3px;
 }
 .home-deck-title {
   margin: 0;
+  flex: 1;
+  min-width: 0;
   font: var(--type-heading);
   color: var(--deck-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.home-deck-subtitle {
-  margin: 0;
-  font: var(--type-caption);
-  color: var(--deck-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .home-deck-card-footer {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
+  gap: 10px;
 }
 .home-deck-cta {
   border: 0;
+  flex: none;
   border-radius: 999px;
   background: var(--deck-cta-bg);
   color: var(--deck-cta-text);
@@ -260,13 +275,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 2px;
   min-height: 30px;
+  padding: 2px;
+}
+.home-deck-reset {
+  background: var(--soft, #eef3f1);
+  color: var(--ink, #142b3b);
+  border: 1px solid var(--line, #e3e9e7);
+  border-radius: 999px;
+  padding: 5px 10px;
+  min-height: 30px;
+  font: var(--type-label);
+  cursor: pointer;
+  flex: none;
 }
 .home-deck-card.is-dismissing {
   pointer-events: none;
   opacity: 0;
-  transition: transform 280ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 240ms cubic-bezier(0.4, 0, 1, 1);
+  transition: transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 150ms cubic-bezier(0.4, 0, 1, 1);
 }
 .home-deck-card.is-dismissing.dismiss-left {
   transform: translateX(-120%) rotate(-6deg);

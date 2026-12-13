@@ -38,6 +38,7 @@ export function TodayScreen() {
   const [removed, setRemoved] = useState<Activity | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [session, setSession] = useState<SessionSheetState>({ kind: "closed" });
+  const accountKey = user?.id ?? state?.name ?? "guest";
   const lastSyncNonceRef = useRef<number>(0);
   const sessionReturnFocus = useRef<HTMLElement | null>(null);
 
@@ -102,7 +103,6 @@ export function TodayScreen() {
   const todayActivities = counted.filter(
     (a) => dayKey(new Date(a.startedAt), displayTz) === todayKey,
   );
-  const accountKey = user?.id ?? state.name ?? "guest";
   const ready = loadStatus === "ready" || loadStatus === "local";
 
   function openTodaySession() {
@@ -212,14 +212,14 @@ export function TodayScreen() {
         <WeekChart state={state} ready={ready} />
       </div>
 
+      {ready && <DailyHealth state={state} />}
+
       <HomeDeck
         accountKey={accountKey}
         state={state}
         onOpenTodaySession={openTodaySession}
         onOpenActivities={openActivities}
       />
-
-      {ready && <DailyHealth state={state} />}
 
       <LatestActivity
         state={state}

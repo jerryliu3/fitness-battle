@@ -1,4 +1,4 @@
-import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
+import { cardElevationStyle, createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
 import { Pressable, View } from "react-native";
@@ -261,6 +261,7 @@ const sThemes = createThemedStyles(themeColors=>{const c=themeColors;return {
     borderColor: c.line,
     padding: 12,
     gap: 6,
+    ...cardElevationStyle(c),
   },
   bentoTileHero: {
     width: "100%",

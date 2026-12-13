@@ -1,4 +1,4 @@
-import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
+import { cardElevationStyle, createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
 import { useState, type ReactNode } from "react";
 import { Modal, Pressable, View } from "react-native";
 import {
@@ -310,6 +310,7 @@ const sThemes = createThemedStyles(themeColors => {
       backgroundColor: c.paper,
       borderWidth: 1,
       borderColor: c.line,
+      ...cardElevationStyle(c),
     },
     headerStrip: { gap: 4 },
     sportBadge: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -327,6 +328,7 @@ const sThemes = createThemedStyles(themeColors => {
       borderWidth: 1,
       borderColor: c.line,
       gap: 4,
+      ...cardElevationStyle(c),
     },
     bentoValue: { fontVariant: ["tabular-nums"] },
     insightsWrap: { gap: 10 },
@@ -341,6 +343,7 @@ const sThemes = createThemedStyles(themeColors => {
       backgroundColor: c.paper,
       borderWidth: 1,
       borderColor: c.line,
+      ...cardElevationStyle(c),
     },
     footer: { gap: 8, borderTopWidth: 1, borderColor: c.line, paddingTop: 14 },
     disclosure: { minHeight: 40, justifyContent: "center", alignSelf: "flex-start", paddingVertical: 4 },

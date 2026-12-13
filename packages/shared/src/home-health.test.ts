@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { freshState } from "./compete/engine";
 import type { SleepNight } from "./compete/health";
-import { buildHealth7DayCorridorModel, getHealthMetricCorridor, healthSignal, healthSignalBounds, healthSignalRange, healthSparkline, homeHealthMetrics, isSampleSleepNight, recordedHealthSeries } from "./home-health";
+import { buildHealth7DayCorridorModel, getHealthMetricCorridor, healthSignal, healthSignalBounds, healthSignalRange, healthSparkline, homeHealthGauge, homeHealthMetrics, isSampleSleepNight, recordedHealthSeries } from "./home-health";
 const now = new Date("2026-10-25T03:30:00Z"); // Oct 24 Eastern
 const night = (overrides: Partial<SleepNight> = {}): SleepNight => ({ id: "sleep", metric: "sleep", day: "2026-10-24", durationMin: 462, score: 80, efficiency: null, deepMin: null, remMin: null, lightMin: null, awakeMin: null, source: "oura", verified: true, ...overrides });
 describe("Home daily health", () => {
@@ -151,4 +151,71 @@ it("withholds the baseline without seven prior readings", () => {
   expect(withWeek.points.some(p=>p.position==="in")).toBe(true);
   expect(getHealthMetricCorridor("hrv",[10,20,30])).toBeNull();
   expect(getHealthMetricCorridor("hrv",[20,21,22,23,24,25,26])?.high).toBe(26);
+});
+
+it("places identical edge markers on sleep and steps arcs and corridor markers on RHR and HRV", () => {
+  const base = homeHealthMetrics(freshState(now), now);
+  const sleepGauge = homeHealthGauge({ ...base[0]!, history: [360, 420, 480, 420, 390, 450, 240] });
+  expect(sleepGauge.mode).toBe("goal");
+  expect(sleepGauge.status).toBe("goal");
+  expect(sleepGauge.fraction).toBe(0.5); // 240 / 480
+  expect(sleepGauge.fill).toBeTruthy();
+  expect(sleepGauge.corridorArc).toBeNull();
+  expect(sleepGauge.marker).toMatchObject({ fraction: 0.5, inCorridor: true });
+  expect(sleepGauge.marker!.x).toBeCloseTo(72, 1);
+  expect(sleepGauge.marker!.y).toBeLessThan(30);
+
+  const stepsGauge = homeHealthGauge({ ...base[1]!, history: [5000, 12000] });
+  expect(stepsGauge.mode).toBe("goal");
+  expect(stepsGauge.fraction).toBe(1); // capped at 10,000 goal
+  expect(stepsGauge.marker).toMatchObject({ fraction: 1, inCorridor: true });
+  expect(stepsGauge.marker!.x).toBeGreaterThan(72);
+
+  const missingSleepGauge = homeHealthGauge({ ...base[0]!, history: [] });
+  expect(missingSleepGauge.marker).toBeNull();
+
+  const rhrWithHistory = homeHealthGauge({
+    ...base[2]!,
+    baselineHistory: [48, 49, 50, 51, 52, 53, 54],
+    history: [50, 51, 52, 51, 50, 49, 51],
+  });
+  expect(rhrWithHistory.mode).toBe("corridor");
+  expect(rhrWithHistory.status).toBe("corridor");
+  expect(rhrWithHistory.hasBaseline).toBe(true);
+  expect(rhrWithHistory.corridorArc).toBeTruthy();
+  expect(rhrWithHistory.fill).toBeNull();
+  expect(rhrWithHistory.marker?.inCorridor).toBe(true);
+
+  const rhrAtLow = homeHealthGauge({
+    ...base[2]!,
+    baselineHistory: [48, 49, 50, 51, 52, 53, 54],
+    history: [48],
+  });
+  const rhrAtHigh = homeHealthGauge({
+    ...base[2]!,
+    baselineHistory: [48, 49, 50, 51, 52, 53, 54],
+    history: [54],
+  });
+  const spanFraction = rhrAtHigh.marker!.fraction - rhrAtLow.marker!.fraction;
+  expect(spanFraction).toBeGreaterThanOrEqual(0.45);
+  expect(spanFraction).toBeLessThanOrEqual(0.65);
+
+  const outlierStable = homeHealthGauge({
+    ...base[2]!,
+    baselineHistory: [48, 49, 50, 51, 52, 53, 54],
+    history: [38, 51, 52, 51, 50, 49, 62],
+  });
+  expect(outlierStable.corridorArc).toBe(rhrWithHistory.corridorArc);
+  expect(outlierStable.marker?.inCorridor).toBe(false);
+
+  const insufficient = homeHealthGauge({ ...base[3]!, baselineHistory: [60, 62], history: [64, 65] });
+  expect(insufficient.status).toBe("insufficient-history");
+  expect(insufficient.hasBaseline).toBe(false);
+  expect(insufficient.corridorArc).toBeNull();
+  expect(insufficient.marker).toBeNull();
+
+  const missing = homeHealthGauge({ ...base[3]!, baselineHistory: [48, 49, 50, 51, 52, 53, 54], history: [50, null] });
+  expect(missing.status).toBe("missing");
+  expect(missing.corridorArc).toBeTruthy();
+  expect(missing.marker).toBeNull();
 });

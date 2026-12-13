@@ -30,9 +30,12 @@ export const fonts = {
 
 export {
   SHELL_COLORS,
+  SHELL_ELEVATION,
   SHELL_RADIUS,
   SHELL_TYPE,
   SHELL_TABS,
+  cardElevation,
+  cardElevationStyle,
 } from "@fitness-battle/shared";
 
 export { AppThemeProvider, useAppTheme, useThemeColors, createThemedStyles, useThemedStyles } from "./appearance";

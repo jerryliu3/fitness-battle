@@ -1,5 +1,5 @@
 import { MedalGoldFill } from "./medal-gold-fill";
-import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
+import { createThemedStyles, useThemedStyles, useThemeColors, cardElevationStyle } from "../theme";
 import { ToastProvider } from "./toast";
 import { SHELL_SPACING, SHELL_SECTION, SHELL_RADIUS } from "@fitness-battle/shared";
 import { AppText, PageHeader, textStyle } from "./section";
@@ -494,6 +494,7 @@ const fThemes = createThemedStyles(themeColors=>{const c=themeColors;const mobil
     borderBottomWidth: 1,
     padding: 20,
     gap: 13,
+    ...cardElevationStyle(c),
   },
   button: {
     borderBottomWidth: 1,
