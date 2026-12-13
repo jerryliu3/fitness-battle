@@ -26,6 +26,7 @@ export function CompeteSheet({
   bottomInset = 0,
   fullPageTitle,
   backLabel = "Back",
+  onFullPageBack,
   onIndexChange,
 }: {
   children: ReactNode;
@@ -39,6 +40,7 @@ export function CompeteSheet({
   bottomInset?: number;
   fullPageTitle?: string;
   backLabel?: string;
+  onFullPageBack?: () => void;
   onIndexChange?: (index: 0 | 1 | 2) => void;
 }) {
   const [flipping, setFlipping] = useState(false);
@@ -54,7 +56,7 @@ export function CompeteSheet({
   const minimum = hasDock ? 0 : Math.min(maximum, headingHeight + safeBottom);
   const { setMinimum } = useCompetitionSheetHeight();
   useEffect(() => { if (active) setMinimum(minimum); }, [active, minimum, setMinimum]);
-  const middle = Math.max(minimum, maximum * .42);
+  const middle = Math.max(minimum, maximum * (hasDock ? 0.72 : 0.42));
   const bodyHeight = Math.max(120, maximum - headingHeight - 44);
   const scrollPaddingBottom = safeBottom + 48;
   const [index, setIndex] = useState<0 | 1 | 2>(defaultIndex);
@@ -101,7 +103,7 @@ export function CompeteSheet({
   const createSheetPan = (threshold: number, fromTopOnly = false) => Gesture.Pan()
     .enabled(active)
     .maxPointers(1)
-    .activeOffsetY(fromTopOnly ? [threshold, threshold] : [-threshold, threshold])
+    .activeOffsetY(fromTopOnly ? threshold : [-threshold, threshold])
     .failOffsetX([-threshold, threshold])
     .onStart(event => {
       "worklet";
@@ -242,7 +244,7 @@ export function CompeteSheet({
                 accessibilityRole="button"
                 accessibilityLabel={backLabel}
                 hitSlop={8}
-                onPress={() => scheduleOnUI(snap, 1, duration)}
+                onPress={onFullPageBack ?? (() => scheduleOnUI(snap, 1, duration))}
                 style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 12, opacity: pressed ? 0.65 : 1 })}
               >
                 <Text style={[textStyle("row"), { color: c.ink }]}>← {backLabel}</Text>

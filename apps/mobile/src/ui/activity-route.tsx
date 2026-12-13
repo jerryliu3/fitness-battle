@@ -1,7 +1,7 @@
 import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
 import { useReducedMotion } from "./use-reduced-motion";
 import { AppText, textStyle } from "./section";
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
@@ -19,8 +19,7 @@ import { SettingsToggleRow } from "./settings-toggle-row";
 
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth";
-import { requestApi } from "../lib/api";
-import { mobileEnv } from "../lib/env";
+import { readActivityReplay } from "../lib/prefetch-activity-replay";
 
 
 /** Saved activities open the same player that Sync Review embeds. */
@@ -101,17 +100,19 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
     if (!open) controller.current?.pause();
   }, [open]);
 
-  useEffect(() => {
-    if (unavailable) setSnapRequest(prev => ({ index: 2, seq: (prev?.seq ?? 0) + 1 }));
-  }, [unavailable]);
+  const snapSheet = useCallback((index: 0 | 1 | 2) => {
+    setSnapRequest(prev => ({ index, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
 
-  const stepBack = () => {
+  useEffect(() => {
+    if (unavailable) snapSheet(2);
+  }, [unavailable, snapSheet]);
+
+  const stepBack = useCallback(() => {
     if (unavailable || sheetIndex === 0) onClose();
-    else setSnapRequest(prev => ({ index: sheetIndex === 2 ? 1 : 0, seq: (prev?.seq ?? 0) + 1 }));
-  };
-  const snapSheet = (nextIndex: 0 | 1 | 2) => {
-    setSnapRequest((prev) => ({ index: nextIndex, seq: (prev?.seq ?? 0) + 1 }));
-  };
+    else snapSheet(sheetIndex === 2 ? 1 : 0);
+  }, [unavailable, sheetIndex, onClose, snapSheet]);
+
   const dockGesture = useMemo(() => {
     const pan = Gesture.Pan()
       .maxPointers(1)
@@ -120,26 +121,22 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
       .onEnd((event) => {
         "worklet";
         if (event.translationY < -14 || event.velocityY < -450) {
-          const next = sheetIndex === 0 && event.velocityY > -700 ? 1 : 2;
-          scheduleOnRN(snapSheet, next as 0 | 1 | 2);
-        } else if (event.translationY > 14 || event.velocityY > 450) {
-          const next = sheetIndex === 2 ? 1 : 0;
-          scheduleOnRN(snapSheet, next as 0 | 1 | 2);
+          scheduleOnRN(snapSheet, event.velocityY > -700 ? 1 : 2);
         }
       });
     const tap = Gesture.Tap()
       .maxDistance(8)
       .onEnd((_, success) => {
         "worklet";
-        if (success) scheduleOnRN(snapSheet, sheetIndex > 0 ? 0 : 1);
+        if (success) scheduleOnRN(snapSheet, 1);
       });
     return Gesture.Race(pan, tap);
-  }, [sheetIndex]);
+  }, [snapSheet]);
   useEffect(() => {
     if (!backAction) return;
     backAction.current = stepBack;
     return () => { backAction.current = null; };
-  }, [backAction, onClose, sheetIndex, unavailable]);
+  }, [backAction, stepBack]);
 
   const header = <View style={{ gap: 4 }}>
     <AppText accessibilityRole="header" role="heading">{sportById(activity.sport).name}</AppText>
@@ -155,8 +152,10 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
     <View pointerEvents={open ? "auto" : "none"} accessibilityElementsHidden={!open}
       importantForAccessibility={open ? "auto" : "no-hide-descendants"}
       style={[StyleSheet.absoluteFill, { backgroundColor: c.paper, opacity: open ? 1 : 0, zIndex: open ? 50 : 0 }]}>
-      {hasRoute && <ActivityReplayMap activity={activity} units={units} durationMs={durationMs} controllerRef={controller}
-        onPlaybackState={setState} onRouteReplay={setRouteSamples} unavailable={unavailable} onUnavailable={() => setUnavailable(true)} />}
+      {hasRoute && <View pointerEvents={sheetIndex === 2 ? "none" : "auto"} accessibilityElementsHidden={sheetIndex === 2} importantForAccessibility={sheetIndex === 2 ? "no-hide-descendants" : "auto"} style={[StyleSheet.absoluteFill, sheetIndex === 2 && { opacity: 0 }]}>
+        <ActivityReplayMap activity={activity} units={units} durationMs={durationMs} controllerRef={controller}
+        onPlaybackState={setState} onRouteReplay={setRouteSamples} unavailable={unavailable} onUnavailable={() => setUnavailable(true)} />
+      </View>}
       {sheetIndex < 2 && (
         <View style={{ position: "absolute", top: insets.top + 8, left: 16, zIndex: 100, elevation: 100 }}>
           <MaterialBack onPress={stepBack} label={backLabel} />
@@ -168,12 +167,12 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
         snapRequest={snapRequest}
         defaultIndex={0}
         bottomInset={dockHeight}
-        fullPageTitle={sportById(activity.sport).name}
+        fullPageTitle="Activity report"
         backLabel="Back"
+        onFullPageBack={unavailable ? onClose : undefined}
         onIndexChange={setSheetIndex}
-        overview={canPlay ? undefined : header}
       >
-        {canPlay && header}
+        {!stateProp && header}
         {stateProp ? (
           <ActivityFocusedReport
             activity={activity}
@@ -181,7 +180,6 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
             routeReplay={routeSamples}
             replayProgress={state.progress}
             onSeekReplay={(p) => controller.current?.seek(p)}
-            showHeader={false}
             onRemove={onRemove ? (id) => { onClose(); onRemove(id); } : undefined}
           />
         ) : (
@@ -192,19 +190,21 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
         </AppText>}
         {!hasRoute && <AppText role="caption" secondary>No GPS route recorded</AppText>}
       </CompeteSheet>
-      {canPlay && <View style={[styles.playbackDock, { height: dockHeight, paddingBottom: insets.bottom, backgroundColor: c.card }]}>
-        <GestureDetector gesture={dockGesture}>
+      {canPlay && <View style={[styles.playbackDock, { height: dockHeight, paddingBottom: insets.bottom, backgroundColor: c.card }, sheetIndex === 2 && { borderTopLeftRadius: 0, borderTopRightRadius: 0 }]}>
+        {sheetIndex === 0 ? <GestureDetector gesture={dockGesture}>
           <View
             accessible
             accessibilityRole="button"
-            accessibilityLabel={sheetIndex > 0 ? "Collapse activity details" : "Show activity details"}
+            accessibilityLabel="Show activity details"
+            accessibilityActions={[{ name: "activate" }]}
+            onAccessibilityAction={() => snapSheet(1)}
           >
             <View style={styles.dockHandle}>
               <View style={[styles.grip, { backgroundColor: c.muted }]} />
             </View>
             <DockTelemetryBar activity={activity} state={state} sample={liveSample} units={units} />
           </View>
-        </GestureDetector>
+        </GestureDetector> : <DockTelemetryBar activity={activity} state={state} sample={liveSample} units={units} />}
         <SheetReplayBar
           state={state}
           units={units}
@@ -244,15 +244,11 @@ function ActivityReplayMap({ activity, units, durationMs, onPlaybackState, onRou
   const [mode, setMode] = useState<"2d-overview" | "3d-flyover">("2d-overview");
   // Prefetch detailed route samples immediately in background so replay is ready
   useEffect(() => {
-    if (!activity || activity.routeReplay?.length || !auth.user || auth.offlineMode) return;
+    if (!activity || activity.routeReplay?.length || !auth.user || !auth.accessToken || auth.offlineMode) return;
     const id = activity.id;
     const owner = auth.user.id;
     let alive = true;
-    void requestApi<{ routeReplay: unknown; detailedPolyline?: string }>(
-      mobileEnv.apiUrl,
-      auth.accessToken,
-      `/api/fitness/replay?activityId=${encodeURIComponent(id)}`,
-    )
+    void readActivityReplay(id, auth.accessToken)
       .then((body) => {
         if (alive) {
           setFetched({

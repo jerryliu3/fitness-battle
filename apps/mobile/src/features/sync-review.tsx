@@ -376,6 +376,7 @@ const c=useThemeColors();
       <ActivityReplay
         key={cachedActivity.id}
         activity={cachedActivity}
+        state={state}
         open={detail === cachedActivity.id}
         backLabel="Back to activities"
         dateLabel={formatAccountDateTime(state, cachedActivity.startedAt, { year: true })}

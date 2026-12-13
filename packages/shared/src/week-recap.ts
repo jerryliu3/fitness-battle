@@ -176,12 +176,15 @@ function accumulateSampleHrBuckets(
 }
 
 /** Recorded HR distribution for a single activity when granular heart-rate samples exist. */
-export function activityHeartRateZones(activity: Activity): {
+export function activityHeartRateZones(
+  activity: Activity,
+  replaySamples: Readonly<NonNullable<Activity["routeReplay"]>> | null | undefined = activity.routeReplay,
+): {
   coveredSec: number;
   totalSec: number;
   ranges: (WeekRecapHrRange & { seconds: number })[];
 } | null {
-  const samples = activity.routeReplay?.filter(
+  const samples = replaySamples?.filter(
     (s): s is { elapsedSec: number; heartRate: number; progress: number } =>
       typeof s.heartRate === "number" && Number.isFinite(s.heartRate) && s.heartRate > 0,
   );

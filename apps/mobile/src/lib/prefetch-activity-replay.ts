@@ -2,20 +2,22 @@ import { requestApi } from "./api";
 import { mobileEnv } from "./env";
 import type { Activity } from "@fitness-battle/shared";
 
-const inflight = new Set<string>();
+/** Share the authenticated request between the row press and replay mount. */
+export function readActivityReplay(activityId: string, accessToken: string) {
+  return requestApi<{ routeReplay?: unknown; detailedPolyline?: string }>(
+    mobileEnv.apiUrl,
+    accessToken,
+    `/api/fitness/replay?activityId=${encodeURIComponent(activityId)}`,
+    { cacheMs: 5_000 },
+  );
+}
 
-/** Warm the replay endpoint so SessionStage route data is ready when the sheet opens. */
 export function prefetchActivityReplay(
   activity: Activity | undefined,
   accessToken: string | null | undefined,
 ): void {
-  if (!activity || activity.routeReplay?.length || !accessToken || inflight.has(activity.id)) return;
-  inflight.add(activity.id);
-  void requestApi(
-    mobileEnv.apiUrl,
-    accessToken,
-    `/api/fitness/replay?activityId=${encodeURIComponent(activity.id)}`,
-  ).catch(() => { /* Prefetch is optional. */ }).finally(() => {
-    inflight.delete(activity.id);
+  if (!activity || activity.routeReplay?.length || !accessToken) return;
+  void readActivityReplay(activity.id, accessToken).catch(() => {
+    // A failed prefetch can be retried when replay opens.
   });
 }
