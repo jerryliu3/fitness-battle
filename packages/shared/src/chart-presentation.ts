@@ -143,9 +143,37 @@ export function homeTrainingLine(state: CompeteState, range: "week" | "fourWeeks
   const displayTz = accountTimeZone(state);
   const period = weeklyPeriodBounds(now, displayTz), days = range === "week" ? 7 : 28;
   const start = shiftZonedDay(period.startsAt, -(days - 7), displayTz);
+  const eligible = state.activities.filter(activity => countsForTraining(activity) && Date.parse(activity.startedAt) <= now.getTime());
+  if (range === "week") {
+    const end = shiftZonedDay(start, 7, displayTz);
+    const events = (from: Date, until: Date) => {
+      let hours = 0;
+      const exclusiveEnd = end.getTime();
+      const rows = [{ id: `start:${from.toISOString()}`, date: from.toISOString(), value: 0 }];
+      for (const activity of eligible.filter(a => Date.parse(a.startedAt) >= from.getTime() && Date.parse(a.startedAt) <= until.getTime() && Date.parse(a.startedAt) < exclusiveEnd && a.movingSec > 0)
+        .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt) || a.id.localeCompare(b.id))) {
+        hours += activity.movingSec / 3600;
+        rows.push({ id: activity.id, date: activity.startedAt, value: hours });
+      }
+      if (until.getTime() >= from.getTime()) {
+        rows.push({ id: `end:${until.toISOString()}`, date: until.toISOString(), value: hours });
+      }
+      return rows;
+    };
+    const chart = openLineModel(
+      now < start ? [] : events(start, new Date(Math.min(now.getTime(), end.getTime()))),
+      value => value.toFixed(1),
+      7,
+      { start, end, showTime: true, zeroMin: true, timeZone: displayTz },
+    );
+    return { ...chart, xTicks: Array.from({ length: 7 }, (_, i) => ({
+      x: chart.left + (i + 0.5) / 7 * (chart.right - chart.left),
+      label: shiftZonedDay(start, i, displayTz).toLocaleDateString("en-US", { weekday: "short", timeZone: displayTz }),
+      anchor: "middle" as const,
+    })) };
+  }
   const available = earliestDataDate(state, now, createdAt) ?? now;
   const clampedStart = new Date(Math.max(start.getTime(), startOfZonedDay(available, displayTz).getTime()));
-  const eligible = state.activities.filter(activity => countsForTraining(activity) && Date.parse(activity.startedAt) <= now.getTime());
   const byDay = new Map<string, number>();
   for (const activity of eligible) {
     const key = dayKey(new Date(activity.startedAt), displayTz);
@@ -162,35 +190,6 @@ export function homeTrainingLine(state: CompeteState, range: "week" | "fourWeeks
   const activeDays = Array.from({ length: days }, (_, i) => shiftZonedDay(start, i, displayTz))
     .filter(at => dayKey(at, displayTz) >= dayKey(clampedStart, displayTz) && dayKey(at, displayTz) <= dayKey(now, displayTz));
   const elapsed = activeDays.length;
-  if (range === "week") {
-    const events = (from: Date, until: Date) => {
-      let hours = 0;
-      const exclusiveEnd = shiftZonedDay(start, 7, displayTz).getTime();
-      const rows = [{ id: `start:${from.toISOString()}`, date: from.toISOString(), value: 0 }];
-      for (const activity of eligible.filter(a => Date.parse(a.startedAt) >= from.getTime() && Date.parse(a.startedAt) <= until.getTime() && Date.parse(a.startedAt) < exclusiveEnd && a.movingSec > 0)
-        .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt) || a.id.localeCompare(b.id))) {
-        hours += activity.movingSec / 3600;
-        rows.push({ id: activity.id, date: activity.startedAt, value: hours });
-      }
-      if (until.getTime() >= from.getTime()) {
-        rows.push({ id: `end:${until.toISOString()}`, date: until.toISOString(), value: hours });
-      }
-      return rows;
-    };
-    const end = shiftZonedDay(clampedStart, 7, displayTz);
-    const effectiveFrom = new Date(Math.max(start.getTime(), clampedStart.getTime()));
-    const chart = openLineModel(
-      now < effectiveFrom ? [] : events(effectiveFrom, new Date(Math.min(now.getTime(), end.getTime()))),
-      value => value.toFixed(1),
-      7,
-      { start: clampedStart, end, showTime: true, zeroMin: true, timeZone: displayTz },
-    );
-    return { ...chart, xTicks: Array.from({ length: 7 }, (_, i) => ({
-      x: chart.left + (i + 0.5) / 7 * (chart.right - chart.left),
-      label: shiftZonedDay(clampedStart, i, displayTz).toLocaleDateString("en-US", { weekday: "short", timeZone: displayTz }),
-      anchor: "middle" as const,
-    })) };
-  }
   const cumRows: { id: string; date: string; value: number; inspectable?: boolean }[] = cumulative(clampedStart, elapsed);
   if (cumRows.length === 1) {
     cumRows.unshift({ id: `start:${clampedStart.toISOString()}`, date: clampedStart.toISOString(), value: 0, inspectable: false });

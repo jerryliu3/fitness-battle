@@ -264,6 +264,17 @@ it("labels the Home week by weekday with whole-number, distinct hour references"
   expect(new Set(chart.yTicks.map(tick => tick.label)).size).toBe(chart.yTicks.length);
 });
 
+it("always spans Monday through Sunday on the Home week even when created mid-week with no data", () => {
+  const now = new Date("2026-12-12T18:00:00Z"); // Saturday ET
+  const createdAt = "2026-12-12T15:00:00Z";
+  const state = freshState(now);
+  state.activities = [];
+  const chart = homeTrainingLine(state, "week", now, createdAt);
+  expect(chart.xTicks.map(tick => tick.label)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+  expect(chart.points[0]?.label).toContain("Dec 7");
+  expect(chart.value).toBe("0.0");
+});
+
 it("aligns account creation date at the left of effortScoreLine and extends into future dates", () => {
   const now = new Date("2026-11-09T15:00:00Z");
   const createdAt = "2026-11-05T15:00:00Z";

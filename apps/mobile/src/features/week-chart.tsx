@@ -30,8 +30,8 @@ export function WeekChart({
     <ChartFrame ready={ready}>
       <View style={s.card}>
         <View style={s.header}>
-          <AppText role="value" accessibilityRole="header" style={s.title}>
-            Training volume
+          <AppText role="display" accessibilityRole="header" style={s.title}>
+            This week
           </AppText>
           <View style={s.range}>
             <OpenLineRangeToggle value={range} onChange={changeRange} includeYear={false} />
@@ -55,7 +55,7 @@ export function WeekChart({
 }
 
 const sThemes = createThemedStyles(() => ({
-  card: { paddingTop: 4, paddingBottom: 0, gap: 6 },
+  card: { paddingTop: 12, paddingBottom: 0, gap: 8 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   title: { flexShrink: 1 },
   range: { flexShrink: 0 },

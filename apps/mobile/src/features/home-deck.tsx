@@ -33,7 +33,7 @@ import { useBootLoading } from "../ui/boot-readiness";
 import { AppText, textStyle } from "../ui/section";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
-const CARD_HEIGHT = 152;
+const CARD_HEIGHT = 204;
 const memoryDismissed = new Map<string, HomeDeckCardId[]>();
 
 function CompactRouteStrip({
@@ -644,7 +644,7 @@ export function HomeDeck({
 
   const depth1TranslateY = dragX.interpolate({
     inputRange: [-180, 0, 180],
-    outputRange: [0, 5, 0],
+    outputRange: [0, 6, 0],
     extrapolate: "clamp",
   });
   const depth1Opacity = dragX.interpolate({
@@ -654,7 +654,7 @@ export function HomeDeck({
   });
   const depth2TranslateY = dragX.interpolate({
     inputRange: [-180, 0, 180],
-    outputRange: [5, 10, 5],
+    outputRange: [6, 12, 6],
     extrapolate: "clamp",
   });
   const depth2Opacity = dragX.interpolate({
@@ -821,13 +821,13 @@ const sThemes = createThemedStyles((c) => ({
   },
   stackStage: {
     position: "relative",
-    minHeight: CARD_HEIGHT + 10,
+    height: CARD_HEIGHT + 12,
   },
   deckCard: {
-    minHeight: CARD_HEIGHT,
-    borderRadius: 18,
+    height: CARD_HEIGHT,
+    borderRadius: 20,
     borderWidth: 1,
-    padding: 15,
+    padding: 16,
     shadowColor: c.shadow,
     shadowOpacity: 0.08,
     shadowRadius: 12,
@@ -835,7 +835,10 @@ const sThemes = createThemedStyles((c) => ({
     elevation: 3,
   },
   cardTop: {
-    position: "relative",
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
     zIndex: 3,
   },
   cardDepth1: {
@@ -843,7 +846,6 @@ const sThemes = createThemedStyles((c) => ({
     left: 0,
     right: 0,
     top: 0,
-    bottom: 0,
     zIndex: 2,
   },
   cardDepth2: {
@@ -851,13 +853,12 @@ const sThemes = createThemedStyles((c) => ({
     left: 0,
     right: 0,
     top: 0,
-    bottom: 0,
     zIndex: 1,
   },
   cardInner: {
     flex: 1,
     justifyContent: "space-between",
-    gap: 8,
+    gap: 6,
   },
   cardTopRow: {
     flexDirection: "row",

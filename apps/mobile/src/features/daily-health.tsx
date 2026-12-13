@@ -3,7 +3,7 @@ import { createThemedStyles, useThemedStyles, useHomeHealthColors } from "../the
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Pressable, View, useWindowDimensions } from "react-native";
 import { Circle, G, Line, Path } from "react-native-svg";
-import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, dottedCircleDasharray, healthSignal, homeHealthMetrics, homeHealthUnitText, type CompeteState } from "@fitness-battle/shared";
+import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, dottedCircleDasharray, homeHealthGauge, homeHealthMetrics, homeHealthUnitText, withColorOpacity, type CompeteState } from "@fitness-battle/shared";
 import { ChartScrubber, type ChartDatum } from "../ui/chart-scrubber";
 import { ChartSvg, ChartText } from "../ui/chart-text";
 import { AppText } from "../ui/section";
@@ -264,13 +264,14 @@ const s=useThemedStyles(sThemes);
       <View>
       <View style={s.grid}>
         {metrics.map((metric) => {
-          const signal = healthSignal(metric.history);
+          const gauge = homeHealthGauge(metric);
           const unitText = homeHealthUnitText(metric);
+          const contextLabel = gauge.status === "insufficient-history" ? `${metric.context}, building personal range` : metric.context;
           return (
             <Pressable
               key={metric.id}
               accessibilityRole="button"
-              accessibilityLabel={`${metric.name}, ${metric.value}${unitText ? ` ${unitText}` : ""}, ${metric.context}`}
+              accessibilityLabel={`${metric.name}, ${metric.value}${unitText ? ` ${unitText}` : ""}, ${contextLabel}`}
               accessibilityHint="Show reading details"
               accessibilityState={{ expanded: metric.id === expanded }}
               onPress={() => {
@@ -299,8 +300,8 @@ const s=useThemedStyles(sThemes);
               </View>
               <View style={s.signal}>
                 <ChartSvg width={48} height={48} viewBox="0 0 144 144" accessible={false}>
-                  <Path d={signal.track} fill="none" stroke={colors.border} strokeWidth={11} strokeLinecap="round" />
-                  {signal.ticks.map((tick, i) => (
+                  <Path d={gauge.track} fill="none" stroke={colors.border} strokeWidth={11} strokeLinecap="round" />
+                  {gauge.ticks.map((tick, i) => (
                     <Line
                       key={i}
                       x1={tick.outer.x}
@@ -311,8 +312,21 @@ const s=useThemedStyles(sThemes);
                       strokeWidth={2.5}
                     />
                   ))}
-                  {signal.fill && (
-                    <Path d={signal.fill} fill="none" stroke={colors.accent} strokeWidth={11} strokeLinecap="round" />
+                  {gauge.corridorArc && (
+                    <Path d={gauge.corridorArc} fill="none" stroke={withColorOpacity(colors.accent, 0.42)} strokeWidth={11} strokeLinecap="round" />
+                  )}
+                  {gauge.fill && (
+                    <Path d={gauge.fill} fill="none" stroke={colors.accent} strokeWidth={11} strokeLinecap="round" />
+                  )}
+                  {gauge.marker && (
+                    <Circle
+                      cx={gauge.marker.x}
+                      cy={gauge.marker.y}
+                      r={13}
+                      fill={colors.accent}
+                      stroke="#ffffff"
+                      strokeWidth={5.5}
+                    />
                   )}
                 </ChartSvg>
               </View>

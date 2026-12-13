@@ -3,7 +3,7 @@ import { healthColors as colors } from "@/theme/app-colors";
 
 
 import { Fragment, useState, type CSSProperties } from "react";
-import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, healthSignal, homeHealthMetrics, homeHealthUnitText, type CompeteState } from "@fitness-battle/shared";
+import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, homeHealthGauge, homeHealthMetrics, homeHealthUnitText, withColorOpacity, type CompeteState } from "@fitness-battle/shared";
 import "./daily-health.css";
 
 const palette = Object.fromEntries(
@@ -19,19 +19,20 @@ export function DailyHealth({ state }: { state: CompeteState }) {
     <section className="home-health" style={palette} aria-label="Today's health">
       <div className="home-health-grid">
         {metrics.map((metric, index) => {
-          const signal = healthSignal(metric.history);
+          const gauge = homeHealthGauge(metric);
           const unitText = homeHealthUnitText(metric);
           const isRowEnd = index % 2 === 1 || index === metrics.length - 1;
           const rowStart = index - (index % 2);
           const isSelectedInRow =
             selected && metrics.slice(rowStart, index + 1).some((item) => item.id === selected.id);
+          const contextLabel = gauge.status === "insufficient-history" ? `${metric.context}, building personal range` : metric.context;
 
           return (
             <Fragment key={metric.id}>
               <button
                 type="button"
                 className="home-health-tile"
-                aria-label={`${metric.name}, ${metric.value}${unitText ? ` ${unitText}` : ""}, ${metric.context}`}
+                aria-label={`${metric.name}, ${metric.value}${unitText ? ` ${unitText}` : ""}, ${contextLabel}`}
                 aria-expanded={expanded === metric.id}
                 aria-controls={expanded === metric.id ? "home-health-detail" : undefined}
                 onClick={() => setExpanded(expanded === metric.id ? null : metric.id)}
@@ -43,8 +44,8 @@ export function DailyHealth({ state }: { state: CompeteState }) {
                 </span>
                 <div className="home-health-signal">
                   <svg viewBox="0 0 144 144" aria-hidden="true">
-                    <path d={signal.track} fill="none" stroke={colors.border} strokeWidth="11" strokeLinecap="round" />
-                    {signal.ticks.map((tick, i) => (
+                    <path d={gauge.track} fill="none" stroke={colors.border} strokeWidth="11" strokeLinecap="round" />
+                    {gauge.ticks.map((tick, i) => (
                       <line
                         key={i}
                         x1={tick.outer.x}
@@ -55,8 +56,21 @@ export function DailyHealth({ state }: { state: CompeteState }) {
                         strokeWidth="2.5"
                       />
                     ))}
-                    {signal.fill && (
-                      <path d={signal.fill} fill="none" stroke={colors.accent} strokeWidth="11" strokeLinecap="round" />
+                    {gauge.corridorArc && (
+                      <path d={gauge.corridorArc} fill="none" stroke={withColorOpacity(colors.accent, 0.42)} strokeWidth="11" strokeLinecap="round" />
+                    )}
+                    {gauge.fill && (
+                      <path d={gauge.fill} fill="none" stroke={colors.accent} strokeWidth="11" strokeLinecap="round" />
+                    )}
+                    {gauge.marker && (
+                      <circle
+                        cx={gauge.marker.x}
+                        cy={gauge.marker.y}
+                        r={13}
+                        fill={colors.accent}
+                        stroke="#ffffff"
+                        strokeWidth="5.5"
+                      />
                     )}
                   </svg>
                 </div>

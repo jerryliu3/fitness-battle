@@ -16,9 +16,9 @@ export function WeekChart({ state, detail = false, ready = true }: { state: Comp
     if (next === "week" || next === "fourWeeks") setRange(next);
   };
   const chart = homeTrainingLine(state, range, undefined, user?.createdAt);
-  return <ChartFrame ready={ready}><section className="home-portfolio" aria-label="Training volume">
+  return <ChartFrame ready={ready}><section className="home-portfolio" aria-label="This week">
     <div className="home-portfolio-header">
-      <AppHeading level={detail ? 2 : 1} role="value">Training volume</AppHeading>
+      <AppHeading level={detail ? 2 : 1} role="display">This week</AppHeading>
       <OpenLineRangeToggle value={range} onChange={changeRange} includeYear={false} />
     </div>
     <OpenLineChart openHero hideRangeToggle showDateRange={false} showAxes={true} live chart={chart} label="Cumulative training hours" unit="hrs" range={range} onRangeChange={changeRange} includeYear={false} />

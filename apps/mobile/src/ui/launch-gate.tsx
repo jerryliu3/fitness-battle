@@ -30,8 +30,11 @@ export function LaunchGate({
   const [openedAccount, setOpenedAccount] = useState<string | null>(null);
   const [launchFinished, setLaunchFinished] = useState(false);
   const prepare = useCallback((ready: boolean) => {
-    setPreparedAccount(ready ? accountKey : null);
-    if (ready && launchFinished) setOpenedAccount(accountKey);
+    const nextPrepared = ready ? accountKey : null;
+    setPreparedAccount((previous) => (previous === nextPrepared ? previous : nextPrepared));
+    if (ready && launchFinished) {
+      setOpenedAccount((previous) => (previous === accountKey ? previous : accountKey));
+    }
   }, [accountKey, launchFinished]);
   useEffect(() => {
     if (!loading && !user) {
