@@ -9,6 +9,7 @@ import {
   SHELL_SPACING,
   SPORTING_WORLD_ZOOM,
   sportingWorldCtaLabel,
+  sportingWorldEarthZoom,
   type CompeteState,
   type SportId,
 } from "@fitness-battle/shared";
@@ -68,7 +69,12 @@ export function SportingWorld({
     }
   }, [model.defaultSelectedId, selectedId]);
 
-  const [zoom, setZoom] = useState<number>(SPORTING_WORLD_ZOOM.earth);
+  const earthZoom = sportingWorldEarthZoom(Math.round(windowWidth * 0.98));
+  const [zoom, setZoom] = useState<number>(earthZoom);
+  const userInteractedZoomRef = useRef(false);
+  useEffect(() => {
+    if (!userInteractedZoomRef.current) setZoom(earthZoom);
+  }, [earthZoom]);
 
   const selected =
     model.pins.find((p) => p.id === selectedId) ??
@@ -81,6 +87,7 @@ export function SportingWorld({
 
   function handlePrimaryAction() {
     if (zoom < SPORTING_WORLD_ZOOM.ctaThreshold) {
+      userInteractedZoomRef.current = true;
       setZoom(SPORTING_WORLD_ZOOM.zoomInTarget);
       setFocusRequest((v) => v + 1);
       return;
@@ -89,7 +96,7 @@ export function SportingWorld({
   }
 
   const NativeGlobe = canRenderGlobe ? NativeGlobeModule : null;
-  const stageHeight = Math.round(Math.min(410, Math.max(320, windowWidth * 0.94)));
+  const stageHeight = Math.round(Math.min(440, Math.max(330, windowWidth * 0.98)));
   const globeScaleStyle = useAnimatedStyle(() => {
     "worklet";
     if (reduced || !scrollY) return { transform: [{ scale: 1 }] };
@@ -107,7 +114,7 @@ export function SportingWorld({
           backgroundColor: "transparent",
         }}
       >
-        <Animated.View style={[{ flex: 1 }, globeScaleStyle]}>
+        <Animated.View style={[{ flex: 1, backgroundColor: "transparent" }, globeScaleStyle]}>
           {NativeGlobe ? (
             <NativeGlobe
               pins={model.pins}
@@ -119,7 +126,10 @@ export function SportingWorld({
                 setFocusRequest((v) => v + 1);
               }}
               onAutoSelectPin={setSelectedId}
-              onZoomChange={setZoom}
+              onZoomChange={(nextZoom) => {
+                if (Math.abs(nextZoom - earthZoom) >= 0.08) userInteractedZoomRef.current = true;
+                setZoom(nextZoom);
+              }}
             />
           ) : (
             <View

@@ -24,10 +24,16 @@ export type SportingWorldModel = {
 };
 
 export const SPORTING_WORLD_ZOOM = {
-  earth: 0.65,
+  earth: 1.22,
   zoomInTarget: 6.2,
   ctaThreshold: 5.5,
 } as const;
+
+/** Zoom level where the globe sphere fills `diameterPx` logical pixels (`D = (512 / π) * 2^z`). */
+export function sportingWorldEarthZoom(diameterPx: number): number {
+  const safeDiameter = Math.max(220, diameterPx);
+  return Number(Math.max(0.4, Math.min(2.4, Math.log2((safeDiameter * Math.PI) / 512))).toFixed(2));
+}
 
 const DEG_TO_RAD = Math.PI / 180;
 

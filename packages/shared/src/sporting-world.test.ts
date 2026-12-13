@@ -5,8 +5,10 @@ import {
   buildSportingWorldModel,
   resolveSportingWorldFocusSport,
   selectNearestVisiblePin,
+  SPORTING_WORLD_ZOOM,
   sportingWorldAngularDistanceRad,
   sportingWorldCtaLabel,
+  sportingWorldEarthZoom,
 } from "./sporting-world";
 
 describe("sporting-world shared model", () => {
@@ -86,5 +88,7 @@ describe("sporting-world shared model", () => {
     // Opposite hemisphere preserves current selection when no eligible pin is visible.
     expect(selectNearestVisiblePin([tokyo], [-40, 0], chicago.id, 0.65)).toBe(chicago.id);
     expect(selectNearestVisiblePin([], [0, 0], chicago.id, 0.65)).toBe(chicago.id);
+    expect(SPORTING_WORLD_ZOOM.earth).toBeGreaterThan(1);
+    expect(sportingWorldEarthZoom(390)).toBeGreaterThan(sportingWorldEarthZoom(260));
   });
 });
