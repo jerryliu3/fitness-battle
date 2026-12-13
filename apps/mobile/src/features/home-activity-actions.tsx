@@ -41,6 +41,8 @@ export function HomeActivityActions({
     [minutes, setMinutes] = useState("");
   useEffect(() => setNote(""), [user?.id]);
   if (!state) return null;
+  const missingRequired =
+    !sport || !minutes.trim() || (sportById(sport).gps && !miles.trim());
 
   function openManualSheet() {
     setSport("");
@@ -86,37 +88,39 @@ export function HomeActivityActions({
                 {formError}
               </AppText>
             ) : null}
-            <FocusButton
-              disabled={!user || !canLogLocal || !sport}
-              label="Save activity"
-              onPress={() => {
-                if (!user || !canLogLocal || !sport) return;
-                const parsed = parseManualActivity(sport, miles, minutes, state.units);
-                if (parsed.error !== null) {
-                  void playCue("error");
-                  setFormError(parsed.error);
-                  return;
-                }
-                const when = manualActivityInstant(time, competeNow(state), accountTimeZone(state), date);
-                if (when.error !== null) { setFormError(when.error); return; }
-                const { movingSec, distanceM } = parsed;
-                dispatch({
-                  type: "log-manual",
-                  sport,
-                  movingSec,
-                  distanceM,
-                  startedAt: when.startedAt,
-                  activityId: `manual-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-                });
-                setOpen(false);
-                setMiles("");
-                setMinutes("");
-                setDate("");
-                setTime("");
-                setSport("");
-                setNote(date ? "Activity added." : "Activity added for today.");
-              }}
-            />
+            {sport ? (
+              <FocusButton
+                disabled={!user || !canLogLocal || missingRequired}
+                label="Save activity"
+                onPress={() => {
+                  if (!user || !canLogLocal || !sport) return;
+                  const parsed = parseManualActivity(sport, miles, minutes, state.units);
+                  if (parsed.error !== null) {
+                    void playCue("error");
+                    setFormError(parsed.error);
+                    return;
+                  }
+                  const when = manualActivityInstant(time, competeNow(state), accountTimeZone(state), date);
+                  if (when.error !== null) { setFormError(when.error); return; }
+                  const { movingSec, distanceM } = parsed;
+                  dispatch({
+                    type: "log-manual",
+                    sport,
+                    movingSec,
+                    distanceM,
+                    startedAt: when.startedAt,
+                    activityId: `manual-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                  });
+                  setOpen(false);
+                  setMiles("");
+                  setMinutes("");
+                  setDate("");
+                  setTime("");
+                  setSport("");
+                  setNote(date ? "Activity added." : "Activity added for today.");
+                }}
+              />
+            ) : null}
           </View>
         </View>
       </FocusSheet>

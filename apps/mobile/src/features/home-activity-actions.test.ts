@@ -53,8 +53,10 @@ describe("native Home actions", () => {
  it("shows validation errors inside the open sheet, then saves picker values", async () => {
   await act(async () => button("Add activity").props.onPress());
   const sheet = () => renderer.root.findByType("Sheet" as any);
+  const saveButtons = () => renderer.root.findAllByType("Button" as any).filter((node) => node.props.label === "Save activity");
   expect(sheet().props.title).toBe("Add manual activity");
   expect(renderer.root.findByType("ChoicePicker" as any).props.value).toBe("");
+  expect(saveButtons()).toHaveLength(0);
   const containerStyle = () => sheet().findAllByType("View" as any)[0]!.props.style;
   const initialMinHeight = containerStyle().minHeight;
   expect(initialMinHeight).toBeGreaterThanOrEqual(450);
@@ -62,8 +64,12 @@ describe("native Home actions", () => {
   expect(renderer.root.findByType("ChoicePicker" as any).props.value).toBe("running");
   expect(sheet().props.title).toBe("Add manual activity");
   expect(containerStyle().minHeight).toBe(initialMinHeight);
+  expect(button("Save activity").props.disabled).toBe(true);
   const input = (name: string) => renderer.root.findAllByType("NumberPicker" as any).find((node) => node.props.label === name)!;
   await act(async () => input("Duration").props.onChange("30"));
+  expect(button("Save activity").props.disabled).toBe(true);
+  await act(async () => input("Distance").props.onChange("-1"));
+  expect(button("Save activity").props.disabled).toBe(false);
   await act(async () => button("Save activity").props.onPress());
   expect(mock.dispatch).not.toHaveBeenCalled();
   expect(renderer.root.findByType("Sheet" as any).findAllByType("Text" as any).filter(node => node.props.accessibilityRole === "alert")).toHaveLength(1);

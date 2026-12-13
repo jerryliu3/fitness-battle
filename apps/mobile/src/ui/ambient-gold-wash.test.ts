@@ -35,13 +35,18 @@ describe("AmbientGoldWash", () => {
       tree = create(
         createElement(ScopedThemeProvider, {
           mode,
-          children: createElement(AmbientGoldWash, { scrollOffset: { value: 120 } as never }),
+          children: createElement(AmbientGoldWash, {
+            scrollOffset: { value: 120 } as never,
+            pullOffset: { value: 88 } as never,
+          }),
         }),
       );
     });
     const wrapper = tree.root.findByType("AnimatedView" as never);
     expect(wrapper.props.style[0].height).toBe(580);
-    expect(wrapper.props.style[1]).toEqual({ transform: [{ translateY: -120 }] });
+    expect(wrapper.props.style[1]).toEqual({
+      transform: [{ translateY: 44 - 120 }, { scaleY: (580 + 88) / 580 }],
+    });
     const stops = tree.root.findAllByType("Stop" as never);
     expect(stops).toHaveLength(AMBIENT_GOLD_WASH.stops.length);
     for (let i = 0; i < AMBIENT_GOLD_WASH.stops.length; i++) {

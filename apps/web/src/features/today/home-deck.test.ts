@@ -34,7 +34,7 @@ afterEach(async () => {
 
 describe("Web HomeDeck", () => {
   it("supports finite navigation, persistent dismissal, Undo snackbar, immediate collapse, and Preferences restore", async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const now = new Date("2026-10-22T14:00:00.000Z");
     const state = freshState(now);
     state.demoNow = now.toISOString();
@@ -164,7 +164,7 @@ describe("Web HomeDeck", () => {
 });
 
 it("cancels an outgoing dismissal when the account changes", async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   const state = freshState(new Date("2026-10-22T14:00:00Z"));
   state.demoNow = "2026-10-22T14:00:00Z";
   const props = { state, onOpenTodaySession() {}, onOpenActivities() {} };
@@ -181,7 +181,7 @@ it("cancels an outgoing dismissal when the account changes", async () => {
 });
 
 it("navigates active card and elongated indicator cleanly without wrapping past ends", async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   const state = freshState(new Date("2026-10-22T14:00:00Z"));
   state.demoNow = "2026-10-22T14:00:00Z";
   await act(async () => {

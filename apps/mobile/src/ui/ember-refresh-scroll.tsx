@@ -47,17 +47,18 @@ type Props = Pick<ComponentProps<typeof ScrollView>, "children" | "contentContai
   screen: "home" | "compete";
   scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
   scrollOffset?: SharedValue<number>;
+  pullOffset?: SharedValue<number>;
 };
 
 export function EmberRefreshScroll(props: Props) {
   if (Platform.OS === "web") {
-    const { onRefresh, screen, scrollRef, scrollOffset, ...scrollProps } = props;
+    const { onRefresh, screen, scrollRef, scrollOffset, pullOffset, ...scrollProps } = props;
     return <ScrollView ref={scrollRef} {...scrollProps} />;
   }
   return <NativeRefreshScroll {...props} />;
 }
 
-function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, ...props }: Props) {
+function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullOffset, ...props }: Props) {
   const c = useThemeColors();
   const reduced = useReducedMotion();
   const { accountKey, hasPendingSyncReview, presentSyncReview } = useCompeteStore();
@@ -165,6 +166,12 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, ...pr
 
   const aperture = useAnimatedStyle(() => ({ height: reveal.value }));
   const content = useAnimatedStyle(() => ({ transform: [{ translateY: reveal.value }] }));
+  useAnimatedReaction(
+    () => reveal.value,
+    (value) => {
+      if (pullOffset) pullOffset.value = value;
+    },
+  );
 
   return (
     <GestureDetector gesture={pull}>
@@ -174,7 +181,7 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, ...pr
           accessible={false}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={[styles.aperture, { backgroundColor: c.actionSoft }, aperture]}
+          style={[styles.aperture, aperture]}
         >
           <LaunchStage
             reveal={reveal}

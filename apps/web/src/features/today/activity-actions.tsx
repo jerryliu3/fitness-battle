@@ -134,7 +134,19 @@ export function ActivityActions({ compact = false, includeSync = true }: { compa
         </div>
         <div style={{ display: "grid", gap: 12 }}>
           {formError && <AppParagraph typographyRole="caption" role="alert" className="fb-note">{formError}</AppParagraph>}
-          <button disabled={!ready || !sport} type="submit" className="fb-btn">Add activity</button>
+          {sport && (
+            <button
+              disabled={
+                !ready ||
+                !minutes.trim() ||
+                (sportById(sport).gps && !miles.trim())
+              }
+              type="submit"
+              className="fb-btn"
+            >
+              Add activity
+            </button>
+          )}
         </div>
       </form>
     </Sheet>

@@ -5,15 +5,28 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { AMBIENT_GOLD_WASH } from "@fitness-battle/shared";
 import { useAppTheme, useThemeColors } from "../theme";
 
-/** Continuous top wash starting behind safe area and scrolling cleanly with content. */
-export function AmbientGoldWash({ scrollOffset }: { scrollOffset?: SharedValue<number> }) {
+/** Continuous top wash starting behind safe area and adjusting with both scroll and pull-to-refresh. */
+export function AmbientGoldWash({
+  scrollOffset,
+  pullOffset,
+}: {
+  scrollOffset?: SharedValue<number>;
+  pullOffset?: SharedValue<number>;
+}) {
   const { mode } = useAppTheme();
   const c = useThemeColors();
   const id = `ambient-gold-${useId().replace(/:/g, "")}`;
   const isDark = mode === "dark";
   const motion = useAnimatedStyle(() => {
-    const y = scrollOffset ? scrollOffset.value : 0;
-    return { transform: [{ translateY: Math.min(0, -y) }] };
+    const scroll = scrollOffset ? Math.max(0, scrollOffset.value) : 0;
+    const pull = pullOffset ? Math.max(0, pullOffset.value) : 0;
+    const scaleY = (AMBIENT_GOLD_WASH.height + pull) / AMBIENT_GOLD_WASH.height;
+    return {
+      transform: [
+        { translateY: pull / 2 - scroll },
+        { scaleY },
+      ],
+    };
   });
 
   return (

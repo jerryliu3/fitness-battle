@@ -45,8 +45,8 @@ describe("phone shell", () => {
   it("provides subtle light and dark card elevation tokens and ambient gold wash specs", () => {
     expect(cardElevation("light")).toEqual(SHELL_ELEVATION.light);
     expect(cardElevation("dark")).toEqual(SHELL_ELEVATION.dark);
-    expect(SHELL_ELEVATION.light.shadowOpacity).toBeGreaterThan(0);
-    expect(SHELL_ELEVATION.dark.shadowOpacity).toBeGreaterThan(0);
+    expect(SHELL_ELEVATION.light.boxShadow).toBe(cardElevationCss("light"));
+    expect(SHELL_ELEVATION.dark.boxShadow).toBe(cardElevationCss("dark"));
     expect(cardElevationStyle(APP_COLORS.light)).toEqual(SHELL_ELEVATION.light);
     expect(cardElevationStyle(APP_COLORS.dark)).toEqual(SHELL_ELEVATION.dark);
     expect(cardElevationCss("light")).toBe("0 2px 4px rgba(32, 42, 40, 0.045), 0 7px 14px -6px rgba(32, 42, 40, 0.16)");

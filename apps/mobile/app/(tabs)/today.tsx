@@ -38,6 +38,7 @@ export default function Home() {
   const { state, dispatch, accountKey } = useCompeteStore();
   const pullRefresh = usePullRefresh();
   const scrollOffset = useSharedValue(0);
+  const pullOffset = useSharedValue(0);
   const [removed, setRemoved] = useState<Activity | null>(null);
   const [dismissNotice, setDismissNotice] = useState<HomeDeckDismissNotice | null>(null);
   const [restoreFocusKey, setRestoreFocusKey] = useState<{ instanceKey: string; nonce: number } | null>(null);
@@ -89,12 +90,13 @@ export default function Home() {
 
   return (
     <SafeAreaView style={f.safe} edges={[]}>
-      <AmbientGoldWash scrollOffset={scrollOffset} />
+      <AmbientGoldWash scrollOffset={scrollOffset} pullOffset={pullOffset} />
       <AppHeader />
       <View style={s.homeStage} onLayout={() => setHomeLaidOut(true)}>
         <EmberRefreshScroll
           screen="home"
           scrollOffset={scrollOffset}
+          pullOffset={pullOffset}
           onRefresh={pullRefresh}
           contentContainerStyle={s.homeOverlayContent}
           showsVerticalScrollIndicator={false}

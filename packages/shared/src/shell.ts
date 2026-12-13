@@ -76,28 +76,20 @@ export const AMBIENT_GOLD_WASH = {
   ],
 } as const;
 
-/** Approved Contact + Lift B (100%), calibrated for native shadow rendering without cross-gap merge. */
-export const SHELL_ELEVATION = {
-  light: {
-    shadowColor: "#202a28",
-    shadowOpacity: 0.12,
-    shadowRadius: 5.5,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
-  },
-  dark: {
-    shadowColor: "#000000",
-    shadowOpacity: 0.26,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 3,
-  },
-} as const;
-
 export function cardElevationCss(mode: ColorMode = "light"): string {
   const rgb = mode === "dark" ? "0, 0, 0" : "32, 42, 40";
   return `0 2px 4px rgba(${rgb}, 0.045), 0 7px 14px -6px rgba(${rgb}, 0.16)`;
 }
+
+/** Approved Contact + Lift B (100%) using native boxShadow with negative spread so shadow casts cleanly underneath cards. */
+export const SHELL_ELEVATION = {
+  light: {
+    boxShadow: cardElevationCss("light"),
+  },
+  dark: {
+    boxShadow: cardElevationCss("dark"),
+  },
+} as const;
 
 export function cardElevation(mode: ColorMode = "light") {
   return SHELL_ELEVATION[mode];
