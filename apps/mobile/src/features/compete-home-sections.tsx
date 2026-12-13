@@ -287,8 +287,8 @@ export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(e
   const { mode } = useAppTheme();
   const { width } = useWindowDimensions();
   const categories = COMPETE_CATEGORIES.filter((cat) => cat.events.length > 0);
-  const coverHeight = 112;
-  const cardWidth = Math.min(240, Math.max(176, Math.round(width * 0.48)));
+  const cardWidth = Math.round(registeredEventCardWidth(width - SHELL_SPACING.page * 2) * 1.04);
+  const coverHeight = 132;
   const snapInterval = cardWidth + 12;
 
   return <View style={{ gap: 22 }}>
@@ -397,12 +397,12 @@ export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(e
             showsHorizontalScrollIndicator={false}
             snapToInterval={snapInterval}
             decelerationRate="fast"
-            contentContainerStyle={[pageCarouselStyles.content, { gap: 12, paddingTop: 4, paddingBottom: 14 }]}
+            contentContainerStyle={[pageCarouselStyles.content, { gap: 12, paddingTop: 4, paddingBottom: 22 }]}
           >
             {cards}
           </ScrollView>
         ) : (
-          <View style={{ alignItems: "flex-start", paddingBottom: 6 }}>{cards}</View>
+          <View style={{ alignItems: "flex-start", paddingTop: 4, paddingBottom: 16 }}>{cards}</View>
         )}
       </View>;
     })}
@@ -417,14 +417,14 @@ export function CompeteResults({ state, onHistory, onRankings }: { state: Compet
   return <View style={{ gap: 14 }}>
     <AppText role="heading" accessibilityRole="header">Results & rankings</AppText>
     <View style={{ flexDirection: stacked ? "column" : "row", gap: 12 }}>
-      {[{ label: "Latest result", ...result, icon: "trophy" as const, action: "Competition history", onPress: onHistory }, { label: "Your rank", value: competeHomeRank(state), icon: "crown" as const, action: "All-time standings", onPress: onRankings }].map((item, index) => <Pressable key={item.label} accessibilityRole="button" accessibilityLabel={`${item.action}, ${item.value === "—" ? "No results yet" : item.value}`} onPress={item.onPress} style={({ pressed }) => ({ flex: stacked ? undefined : 1, borderWidth: 1, borderColor: c.line, borderRadius: 20, backgroundColor: c.card, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}>
+      {[{ label: "Latest result", ...result, icon: "trophy" as const, action: "Competition history", onPress: onHistory }, { label: "Your rank", value: competeHomeRank(state), icon: "crown" as const, action: "All-time standings", onPress: onRankings }].map((item, index) => <View key={item.label} style={{ flex: stacked ? undefined : 1, borderRadius: 20, backgroundColor: c.card, ...cardElevationStyle(c) }}><Pressable accessibilityRole="button" accessibilityLabel={`${item.action}, ${item.value === "—" ? "No results yet" : item.value}`} onPress={item.onPress} style={({ pressed }) => ({ flex: 1, borderWidth: 1, borderColor: c.line, borderRadius: 20, backgroundColor: c.card, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}>
         <View style={{ padding: 14, gap: 6, minHeight: 76, flexGrow: 1, backgroundColor: index === 0 ? c.actionSoft : c.accentSecondarySoft, overflow: "hidden" }}>
           <MetallicFill silver={index === 1} />
           <EventArt event={index === 0 ? "cycling" : "sleep"} gold />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><CompeteIcon name={item.icon} gold /><View style={{ flex: 1, gap: 4 }}><AppText role="caption" secondary>{item.label}</AppText><AppText role="heading">{item.value}</AppText></View></View>
         </View>
         <View style={{ padding: 12, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 }}><AppText role="caption" style={{ flex: 1 }}>{item.action}</AppText><AppIcon name="chevron" size={18} /></View>
-      </Pressable>)}
+      </Pressable></View>)}
     </View>
   </View>;
 }
@@ -471,7 +471,7 @@ export function CrewEvents({
         showsHorizontalScrollIndicator={false}
         decelerationRate="fast"
         accessibilityLabel="Special events carousel"
-        contentContainerStyle={[pageCarouselStyles.content, { gap: 12, alignItems: "flex-start", paddingTop: 4, paddingBottom: 14 }]}
+        contentContainerStyle={[pageCarouselStyles.content, { gap: 12, alignItems: "flex-start", paddingTop: 4, paddingBottom: 22 }]}
       >
         {ordered.map((edition) => {
           const status = specialEventStatusBadge(edition, now);

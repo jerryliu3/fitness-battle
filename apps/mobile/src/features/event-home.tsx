@@ -46,8 +46,8 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
   const count = state.ratings.filter(r => r.optedIn).length + Number(state.healthRatings.some(r => r.optedIn));
   const cardWidth = registeredEventCardWidth(availableWidth);
   const maxScrollX = Math.max(1, count * cardWidth + Math.max(0, count - 1) * 12 - availableWidth);
-  return <View onTouchStart={startTap} onTouchMove={checkTap} onTouchEnd={clearTap} onTouchCancel={clearTap} onLayout={event => setAvailableWidth(event.nativeEvent.layout.width)} style={{ gap: 14 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><AppText role="heading" accessibilityRole="header">Your events</AppText><AppText role="caption" secondary>{count} registered</AppText></View>
+  return <View onTouchStart={startTap} onTouchMove={checkTap} onTouchEnd={clearTap} onTouchCancel={clearTap} onLayout={event => setAvailableWidth(event.nativeEvent.layout.width)} style={{ gap: 6 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}><AppText role="heading" accessibilityRole="header">Your events</AppText><AppText role="caption" secondary>{count} registered</AppText></View>
     <EventCarousel count={count} cardWidth={cardWidth} scrollX={scrollX} onPageChange={setPage}>
     {state.ratings.filter(r => r.optedIn).map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} active={active} cardWidth={cardWidth} onEnter={() => { if (!touch.current?.moved) onEnter(accountKey, rating.sport); }} />)}
     {state.healthRatings.some(r => r.optedIn) ? (
@@ -126,7 +126,7 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
 }
 
 function EventCarousel({ count, cardWidth, scrollX, onPageChange, children }: { count: number; cardWidth: number; scrollX: Animated.Value; onPageChange(page: number): void; children: React.ReactNode }) {
-  if (count <= 1) return count === 1 ? <View style={{ alignItems: "flex-start", paddingBottom: 6 }}>{children}</View> : null;
+  if (count <= 1) return count === 1 ? <View style={{ alignItems: "flex-start", paddingTop: 4, paddingBottom: 16 }}>{children}</View> : null;
   return (
     <Animated.ScrollView
       style={pageCarouselStyles.viewport}
@@ -144,7 +144,7 @@ function EventCarousel({ count, cardWidth, scrollX, onPageChange, children }: { 
           },
         },
       )}
-      contentContainerStyle={[pageCarouselStyles.content, { gap: 12, paddingTop: 4, paddingBottom: 14 }]}
+      contentContainerStyle={[pageCarouselStyles.content, { gap: 12, paddingTop: 4, paddingBottom: 22 }]}
     >
       {children}
     </Animated.ScrollView>

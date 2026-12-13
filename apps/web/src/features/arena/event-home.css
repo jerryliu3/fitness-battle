@@ -30,8 +30,8 @@
 .compete-recovery-card>span:last-child{margin-top:auto}
 .compete-empty{display:grid;justify-items:center;gap:12px;padding:32px 20px;border:1px dashed var(--line);background:var(--card);color:var(--ink);border-radius:20px;cursor:pointer}
 .compete-category{display:grid;gap:10px}
-.compete-sport-card{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:stretch;flex:0 0 248px;padding:0;border:1px solid var(--line);border-radius:18px;box-shadow:var(--app-card-shadow);overflow:hidden;text-align:left;cursor:pointer;color:var(--ink);background:var(--card)}
-.compete-sport-cover{position:relative;width:100%;height:132px;overflow:hidden;background:var(--soft)}
+.compete-sport-card{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:stretch;flex:0 0 min(278px,70%);padding:0;border:1px solid var(--line);border-radius:18px;box-shadow:var(--app-card-shadow);overflow:hidden;text-align:left;cursor:pointer;color:var(--ink);background:var(--card)}
+.compete-sport-cover{position:relative;width:100%;height:138px;overflow:hidden;background:var(--soft)}
 .compete-sport-status{position:absolute;top:10px;left:10px;padding:3px 9px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
 .compete-sport-body{display:grid;gap:10px;padding:14px}
 .compete-sport-head{display:flex;align-items:center;gap:8px;min-width:0}
@@ -251,5 +251,5 @@
 .sporting-world-marker-pill{padding:4px 10px;border-radius:999px;background:#1b222a;border:1px solid rgba(255,255,255,0.18);color:#fff;font:var(--type-caption);white-space:nowrap}
 .sporting-world-marker-dot{position:relative;display:block;width:10px;height:10px;border-radius:50%;background:var(--app-podium-gold);border:1.5px solid #ffffff}
 .sporting-world-marker[data-selected="true"] .sporting-world-marker-dot{width:12px;height:12px;background:var(--app-podium-gold)}
-.sporting-world-marker[data-selected="true"] .sporting-world-marker-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:var(--app-podium-gold);opacity:0.55;animation:sporting-world-pulse 1.6s cubic-bezier(0.22,1,0.36,1) infinite}
-@keyframes sporting-world-pulse{from{transform:scale(1);opacity:0.55}to{transform:scale(2.6);opacity:0}}
+.sporting-world-marker[data-selected="true"] .sporting-world-marker-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:var(--app-podium-gold);opacity:0;animation:sporting-world-pulse 1.8s ease-in-out infinite}
+@keyframes sporting-world-pulse{0%{transform:scale(0.7);opacity:0.5}65%{opacity:0.18}90%,100%{transform:scale(2.6);opacity:0}}
