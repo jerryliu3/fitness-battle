@@ -38,7 +38,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     const initialPitch = initialFlat ? 0 : COURSE_CHASE_PITCH;
     let instance: mapboxgl.Map;
     try { instance = new mapboxgl.Map({ container: container.current, accessToken: webEnv.mapboxAccessToken,
-      preserveDrawingBuffer: Boolean(onSnapshot), interactive: !replay && !onSnapshot, style: "mapbox://styles/mapbox/standard", center: latest.current.scene.selected?.coordinate ?? course.coordinates[0], zoom: courseInitialZoom((latest.current.scene.selected?.coordinate ?? course.coordinates[0])[1], container.current.clientHeight, initialPitch), pitch: initialPitch, minZoom: 0, maxZoom: COURSE_MAX_ZOOM,
+      preserveDrawingBuffer: Boolean(onSnapshot), interactive: !replay && !onSnapshot, style: "mapbox://styles/mapbox/standard", center: latest.current.scene.selected?.coordinate ?? course.coordinates[0], zoom: courseInitialZoom((latest.current.scene.selected?.coordinate ?? course.coordinates[0])[1], container.current.clientHeight, initialPitch) - (onSnapshot ? 0.8 : 0), pitch: initialPitch, minZoom: 0, maxZoom: COURSE_MAX_ZOOM,
       ...mapboxAttributionOptions, antialias: true }); }
     catch { setError("This browser could not start the 3D map."); return; }
     setReady(false);
@@ -73,7 +73,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       const height = container.current?.clientHeight ?? 0;
       if (!sized && height > 0) {
         sized = true;
-        instance.jumpTo({ zoom: courseInitialZoom(instance.getCenter().lat, height, instance.getPitch()) });
+        instance.jumpTo({ zoom: courseInitialZoom(instance.getCenter().lat, height, instance.getPitch()) - (onSnapshot ? 0.8 : 0) });
       }
     }); observer.observe(container.current);
     return () => { observer.disconnect(); preference.removeEventListener("change", preferenceChanged); camera.current?.interrupt(false); instance.remove(); map.current = null; camera.current = null; };
@@ -152,10 +152,10 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   return <div className="geographic-map" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", position: "relative", "--map-controls-bottom": `${controlsBottom}px` } as React.CSSProperties}>
     <div ref={container} aria-label="Geographic race course. Drag to explore; pinch or scroll to zoom." style={{ flex: 1, minHeight: 0, position: "relative", overflow: "hidden" }} />
     {ready && map.current ? scene.callouts.map(lane => {
-      const rank = lane.rank ?? (1 + lanes.filter(peer => !peer.ghost && peer.value > lane.value).length);
       const subdetail = courseAthleteSubdetail(lanes, lane, unit);
-      const selected = lane.id === selectedId && !dismissed.includes(lane.id);
-      return <CourseCallout spherical={!flat} zoom={cameraZoom} key={lane.id} map={map.current!} lane={lane} coordinate={lane.coordinate} layout={lane.callout} passStrength={reduced.current ? 0 : replay?.passEffects.find(pass => pass.id === lane.id)?.strength ?? 0} detail={courseAthleteDetail(lanes, lane, unit)} subdetail={subdetail} selected={sharedLane || lane.mystery ? selected || Boolean(onSnapshot && lane.you) : selected} gold={rank === 1} profileNodes={sharedLane || Boolean(lane.mystery)} onDismiss={!onSnapshot && selected ? () => setDismissed(ids => [...ids, lane.id]) : undefined} onSelect={onSelect} />;
+      const selected = lane.id === selectedId;
+      const profileNodes = sharedLane || Boolean(lane.mystery);
+      return <CourseCallout spherical={!flat} anchorMode={profileNodes ? "shadow" : "center"} hideCard={profileNodes} zoom={cameraZoom} key={lane.id} map={map.current!} lane={lane} coordinate={lane.coordinate} layout={lane.callout} passStrength={reduced.current ? 0 : replay?.passEffects.find(pass => pass.id === lane.id)?.strength ?? 0} detail={courseAthleteDetail(lanes, lane, unit)} subdetail={subdetail} selected={profileNodes ? selected : selected && !dismissed.includes(lane.id)} gold={selected} profileNodes={profileNodes} onDismiss={!onSnapshot && !profileNodes && selected ? () => setDismissed(ids => [...ids, lane.id]) : undefined} onSelect={onSelect} />;
     }) : null}
     {error ? <p role="alert" className="fb-copy" style={{ position: "absolute", left: 8, right: 8, bottom: controlsBottom + 100, padding: 12, background: "white" }}>{error}</p> : null}
     {!replay && <details className="geographic-map-controls">

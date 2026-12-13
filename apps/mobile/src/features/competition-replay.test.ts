@@ -89,7 +89,10 @@ it("opens full-screen Compete UI starting replay from the beginning with timelin
 
   expect(renderer.root.findByType("CompeteSheet" as never).props.scrollable).toBe(true);
   expect(renderer.root.findAllByType("CompetitionTimelineControls" as never)).toHaveLength(1);
-  expect(renderer.root.findByType("RaceUpdates" as never).props.sport).toBe("running");
+  const raceUpdates = renderer.root.findAllByType("RaceUpdates" as never);
+  expect(raceUpdates.length).toBeGreaterThanOrEqual(1);
+  expect(raceUpdates[0]!.props.sport).toBe("running");
+  expect(raceUpdates.some((node) => node.props.variant === "overlay")).toBe(true);
 
   await act(async () => fields[1].props.onFocusAthlete("peer-1"));
   expect(renderer.root.findAllByType("CompetitionField" as never)[0].props.externalAthleteFocus?.id).toBe("peer-1");
