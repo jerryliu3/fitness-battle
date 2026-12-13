@@ -8,6 +8,7 @@ import type {
   FitnessProvider,
   SyncResult,
 } from "./types";
+import { stravaAthleteId, stravaObjectId } from "./strava-ids";
 
 export interface StravaEnv {
   clientId?: string;
@@ -19,12 +20,13 @@ export interface StravaTokenSet {
   accessToken: string;
   refreshToken: string;
   expiresAt: number;
-  /** Strava athlete id, or another provider's external user id. */
-  athleteId?: string | number;
+  /** Strava athlete id (always stored as decimal digits). */
+  athleteId?: string;
 }
 
 export interface StravaActivityRaw {
   id: number;
+  id_str?: string;
   name: string;
   sport_type?: string;
   type?: string;
@@ -115,12 +117,18 @@ export function mapStravaActivity(raw: StravaActivityRaw): ActivitySample | null
   const sport = raw.sport_type ?? raw.type ?? "";
   const slug = mapSportToCategory(sport);
   const movingSec = Math.max(0, raw.moving_time ?? 0);
+  let externalId: string;
+  try {
+    externalId = stravaObjectId(raw);
+  } catch {
+    return null;
+  }
   if (!slug) {
     if (!raw.start_date) return null;
     return journalSampleFromUnmapped({
-      id: `strava-${raw.id}`,
+      id: `strava-${externalId}`,
       provider: "strava",
-      externalId: String(raw.id),
+      externalId,
       startedAt: raw.start_date,
       movingSec,
       rawName: raw.name || `${sport} activity`,
@@ -132,9 +140,9 @@ export function mapStravaActivity(raw: StravaActivityRaw): ActivitySample | null
   }
   const metricValue = slug === "strength" ? movingSec : Math.max(0, raw.distance);
   return {
-    id: `strava-${raw.id}`,
+    id: `strava-${externalId}`,
     provider: "strava",
-    externalId: String(raw.id),
+    externalId,
     categorySlug: slug,
     startedAt: raw.start_date,
     metricValue,
@@ -208,13 +216,13 @@ async function exchangeToken(
     access_token: string;
     refresh_token: string;
     expires_at: number;
-    athlete?: { id?: number };
+    athlete?: { id?: number; id_str?: string };
   };
   return {
     accessToken: body.access_token,
     refreshToken: body.refresh_token,
     expiresAt: body.expires_at,
-    athleteId: body.athlete?.id,
+    athleteId: stravaAthleteId(body.athlete),
   };
 }
 
@@ -240,13 +248,13 @@ async function refreshAccessToken(
     access_token: string;
     refresh_token: string;
     expires_at: number;
-    athlete?: { id?: number };
+    athlete?: { id?: number; id_str?: string };
   };
   return {
     accessToken: body.access_token,
     refreshToken: body.refresh_token,
     expiresAt: body.expires_at,
-    athleteId: body.athlete?.id,
+    athleteId: stravaAthleteId(body.athlete),
   };
 }
 

@@ -19,6 +19,13 @@ describe("strava provider", () => {
   });
 
   it("maps raw activities to samples", () => {
+    const unsafe = JSON.parse(
+      '{"id":9007199254740993,"id_str":"9007199254740993","name":"Big","sport_type":"Run","start_date":"2026-10-01T12:00:00Z","distance":5000,"moving_time":1500}',
+    );
+    const big = mapStravaActivity(unsafe);
+    expect(big?.externalId).toBe("9007199254740993");
+    expect(big?.id).toBe("strava-9007199254740993");
+
     const sample = mapStravaActivity({
       id: 42,
       name: "Tempo",
@@ -68,7 +75,7 @@ describe("strava provider", () => {
               access_token: "access",
               refresh_token: "refresh",
               expires_at: Math.floor(Date.now() / 1000) + 3600,
-              athlete: { id: 9 },
+              athlete: { id: 9, id_str: "9" },
             }),
             { status: 200 },
           );

@@ -75,4 +75,21 @@ describe("strava webhook route", () => {
     expect(mocks.userIdForAthlete).toHaveBeenCalledWith("strava", "12345");
     expect(mocks.sync).toHaveBeenCalledWith("user-strava-1", "strava");
   });
+
+  it("preserves 64-bit owner_id from raw webhook JSON", async () => {
+    mocks.userIdForAthlete.mockResolvedValue("user-big");
+    const res = await POST(
+      new Request("https://example.com/api/fitness/strava/webhook", {
+        method: "POST",
+        body:
+          '{"object_type":"activity","aspect_type":"update","owner_id":9007199254740993}',
+      }),
+    );
+    expect(res.status).toBe(200);
+    await mocks.afterFns[0]!();
+    expect(mocks.userIdForAthlete).toHaveBeenCalledWith(
+      "strava",
+      "9007199254740993",
+    );
+  });
 });
