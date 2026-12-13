@@ -159,12 +159,12 @@ export function RaceUpdates({
             )}
             <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <AppText role="label" numberOfLines={1} style={{ flexShrink: 1, fontSize: 13 }}>{row.title}</AppText>
-                <AppText role="caption" secondary style={{ flexShrink: 0, fontSize: 11 }}>
+                <AppText role="label" numberOfLines={1} style={{ flexShrink: 1 }}>{row.title}</AppText>
+                <AppText role="nav" secondary style={{ flexShrink: 0 }}>
                   {formatCompetitionFeedTimestampForState(state, row.at, feedReferenceMs)}
                 </AppText>
               </View>
-              <AppText role="caption" secondary numberOfLines={1} style={{ fontSize: 12 }}>{row.detail}</AppText>
+              <AppText role="caption" secondary numberOfLines={1}>{row.detail}</AppText>
             </View>
           </Animated.View>
         ))}

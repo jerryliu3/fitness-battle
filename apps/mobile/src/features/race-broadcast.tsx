@@ -118,9 +118,7 @@ export function RaceBroadcastToggles({
         <AppIcon name={icon} size={14} color={tint} />
         <Text
           style={{
-            ...textStyle("support"),
-            fontSize: 13,
-            fontWeight: active ? "700" : "500",
+            ...textStyle(active ? "label" : "support"),
             color: tint,
           }}
         >
