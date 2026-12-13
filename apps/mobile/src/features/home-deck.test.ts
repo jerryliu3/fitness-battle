@@ -103,8 +103,9 @@ afterEach(async () => {
 });
 
 describe("Mobile HomeDeck", () => {
-  it("supports finite swipe, elongated indicator, dismissal persistence, and Reset", async () => {
+  it("treats swipe and dismiss identically, keeps dot count fixed, and auto-hides Reset after 3s", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.useFakeTimers();
     const now = new Date("2026-10-22T14:00:00.000Z");
     const state = freshState(now);
     state.demoNow = now.toISOString();
@@ -138,23 +139,27 @@ describe("Mobile HomeDeck", () => {
     });
 
     const jsonText = () => JSON.stringify(renderer.toJSON());
-    expect(jsonText()).toContain("RECOVERY-FRIENDLY");
-    expect(jsonText()).not.toContain("Match a normal recent session.");
-    expect(jsonText()).toContain("Recommendations");
-    expect(jsonText()).toContain("Recommendation 1 of 4");
-
-    const dotButtons = () =>
-      renderer.root.findAll(
+    const indicatorLabel = () =>
+      renderer.root.find(
         (n) =>
-          (n.type as unknown) === "Pressable" &&
+          (n.type as unknown) === "View" &&
           typeof n.props.accessibilityLabel === "string" &&
           n.props.accessibilityLabel.startsWith("Recommendation "),
+      ).props.accessibilityLabel;
+    const dotViews = () =>
+      renderer.root.findAll(
+        (n) =>
+          (n.type as unknown) === "View" &&
+          Array.isArray(n.props.style) &&
+          n.props.style[0]?.width === 5 &&
+          n.props.style[0]?.height === 5,
       );
 
-    expect(dotButtons()[0]!.findByType("View" as never).props.style[1].width).toBe(15);
-    expect(dotButtons()[1]!.findByType("View" as never).props.style[1].width).toBe(5);
+    expect(jsonText()).toContain("RECOVERY-FRIENDLY");
+    expect(indicatorLabel()).toBe("Recommendation 1 of 4");
+    expect(dotViews()).toHaveLength(4);
 
-    // Finite swipe right on first card stays at index 0; swipe left advances cleanly without wrapping past last card.
+    // Swipe right OR left dismisses the card while keeping total dots fixed at 4.
     const panTarget = () =>
       renderer.root.find(
         (n) => (n.type as unknown) === "AnimatedView" && typeof n.props.onPanResponderRelease === "function",
@@ -162,14 +167,13 @@ describe("Mobile HomeDeck", () => {
     await act(async () => {
       panTarget().props.onPanResponderRelease(null, { dx: 90, dy: 0, vx: 0.7 });
     });
-    expect(dotButtons()[0]!.props.accessibilityState).toEqual({ selected: true });
+    expect(indicatorLabel()).toBe("Recommendation 2 of 4");
+    expect(dotViews()).toHaveLength(4);
+
     await act(async () => {
       panTarget().props.onPanResponderRelease(null, { dx: -90, dy: 0, vx: -0.7 });
     });
-    expect(dotButtons()[1]!.props.accessibilityState).toEqual({ selected: true });
-    await act(async () => {
-      dotButtons()[2]!.props.onPress();
-    });
+    expect(indicatorLabel()).toBe("Recommendation 3 of 4");
     expect(jsonText()).toContain("Good things are in motion.");
 
     // Tap Monday's logged stop on the route card
@@ -184,7 +188,7 @@ describe("Mobile HomeDeck", () => {
     });
     expect(onOpenActivities).toHaveBeenCalledTimes(1);
 
-    // Dismiss all 4 cards -> shows caught-up state with Reset button.
+    // Dismiss card 3 -> card 4 still keeps all 4 dots; swiping the last card enters Reset state.
     const dismissBtn = () =>
       renderer.root.find(
         (n) =>
@@ -192,11 +196,15 @@ describe("Mobile HomeDeck", () => {
           typeof n.props.accessibilityLabel === "string" &&
           n.props.accessibilityLabel.startsWith("Dismiss "),
       );
-    for (let i = 0; i < 4; i++) {
-      await act(async () => {
-        dismissBtn().props.onPress();
-      });
-    }
+    await act(async () => {
+      dismissBtn().props.onPress();
+    });
+    expect(indicatorLabel()).toBe("Recommendation 4 of 4");
+    expect(dotViews()).toHaveLength(4);
+
+    await act(async () => {
+      panTarget().props.onPanResponderRelease(null, { dx: -90, dy: 0, vx: -0.7 });
+    });
     expect(jsonText()).toContain("You’re all caught up.");
     const resetBtn = renderer.root.find(
       (n) =>
@@ -206,8 +214,20 @@ describe("Mobile HomeDeck", () => {
     await act(async () => {
       resetBtn.props.onPress();
     });
-    expect(dotButtons()).toHaveLength(4);
+    expect(indicatorLabel()).toBe("Recommendation 1 of 4");
     expect(jsonText()).not.toContain("You’re all caught up.");
+
+    // Dismiss all 4 cards and leave Reset untouched for 3 seconds -> disappears until next app open.
+    for (let i = 0; i < 4; i++) {
+      await act(async () => {
+        dismissBtn().props.onPress();
+      });
+    }
+    expect(jsonText()).toContain("You’re all caught up.");
+    await act(async () => {
+      vi.advanceTimersByTime(3100);
+    });
+    expect(renderer.root.findAll((n) => n.props.accessibilityLabel === "Recommendations")).toHaveLength(0);
   });
 });
 
@@ -227,42 +247,4 @@ it("never resets the dismissed native view when the next card takes its place", 
   const incoming = renderer.root.findAllByType("AnimatedView" as never).find(node => node.props.pointerEvents === "auto")!;
   expect(incoming.props.style.at(-1).opacity).not.toBe(outgoingOpacity);
   expect(incoming.props.style.at(-1).opacity.value).toBe(1);
-});
-
-it("navigates finite swipe bounds forward without wrapping at the end", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  mocks.reduced = true;
-  const now = new Date("2026-10-22T14:00:00.000Z");
-  const state = freshState(now);
-  state.demoNow = now.toISOString();
-  await act(async () => {
-    renderer = create(
-      createElement(HomeDeck, {
-        accountKey: "swipe-finite-mobile",
-        state,
-        onOpenTodaySession() {},
-        onOpenActivities() {},
-      }),
-    );
-  });
-
-  const dotButtons = () =>
-    renderer.root.findAll(
-      (n) =>
-        (n.type as unknown) === "Pressable" &&
-        typeof n.props.accessibilityLabel === "string" &&
-        n.props.accessibilityLabel.startsWith("Recommendation "),
-    );
-
-  expect(dotButtons()).toHaveLength(4);
-  const panTarget = () =>
-    renderer.root.find(
-      (n) => (n.type as unknown) === "AnimatedView" && typeof n.props.onPanResponderRelease === "function",
-    );
-  for (let i = 0; i < 4; i++) {
-    await act(async () => {
-      panTarget().props.onPanResponderRelease(null, { dx: -80, dy: 0, vx: -0.6 });
-    });
-  }
-  expect(dotButtons()[3]!.props.accessibilityState).toEqual({ selected: true });
 });

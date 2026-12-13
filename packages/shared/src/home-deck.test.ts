@@ -3,11 +3,11 @@ import { freshState, reduceCompete } from "./compete/engine";
 import {
   buildHomeDeck,
   buildHomeRouteWeek,
+  homeDeckActiveSlot,
   homeDeckDismissStorageKey,
   parseDismissedKeys,
   serializeDismissedKeys,
   shouldSwipeDismiss,
-  stepHomeDeckIndex,
   visibleHomeDeckCards,
 } from "./home-deck";
 
@@ -165,11 +165,9 @@ describe("home-deck shared model", () => {
     const loggedCards = buildHomeDeck(activeState, { now: day1 });
     expect(visibleHomeDeckCards(loggedCards, dismissedKeys).find((c) => c.id === "session")?.badge).toBe("COMPLETED TODAY");
 
-    // Finite bounds: never wrap past first or last card.
-    expect(stepHomeDeckIndex(0, "right", 4)).toBeNull();
-    expect(stepHomeDeckIndex(0, "left", 4)).toBe(1);
-    expect(stepHomeDeckIndex(3, "left", 4)).toBeNull();
-    expect(stepHomeDeckIndex(3, "right", 4)).toBe(2);
+    expect(homeDeckActiveSlot(day1Cards, day1Cards[0]!)).toBe(0);
+    expect(homeDeckActiveSlot(day1Cards, day1Cards[2]!)).toBe(2);
+    expect(homeDeckActiveSlot(day1Cards, null)).toBe(day1Cards.length - 1);
 
     expect(shouldSwipeDismiss(-80, 12)).toBe("left");
     expect(shouldSwipeDismiss(75, 10)).toBe("right");

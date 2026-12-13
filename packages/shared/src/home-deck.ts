@@ -526,21 +526,21 @@ export function visibleHomeDeckCards(
   return cards.filter((card) => !dismissed.has(card.instanceKey));
 }
 
-export function clampHomeDeckIndex(index: number, count: number): number {
-  if (count <= 0) return 0;
-  return Math.max(0, Math.min(index, count - 1));
-}
+export const HOME_DECK_RESET_TIMEOUT_MS = 3000;
 
-/** Finite step across the deck without wrapping past either end. */
-export function stepHomeDeckIndex(
-  index: number,
-  direction: "left" | "right",
-  count: number,
-): number | null {
-  if (count <= 1) return null;
-  const current = clampHomeDeckIndex(index, count);
-  if (direction === "left") return current < count - 1 ? current + 1 : null;
-  return current > 0 ? current - 1 : null;
+export const HOME_DECK_INDICATOR = {
+  dotSize: 5,
+  pillWidth: 15,
+  step: 14,
+} as const;
+
+export function homeDeckActiveSlot(
+  allCards: readonly HomeDeckCard[],
+  activeCard: HomeDeckCard | null,
+): number {
+  if (!activeCard) return Math.max(0, allCards.length - 1);
+  const index = allCards.findIndex((card) => card.instanceKey === activeCard.instanceKey);
+  return index >= 0 ? index : 0;
 }
 
 /**

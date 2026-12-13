@@ -44,7 +44,7 @@ export function LatestActivity({ state, onOpen }: { state: CompeteState; onOpen:
           </View>
         }
       />
-      <View style={s.rowsWrap}>
+      <View>
         {rows.length > 0 ? (
           rows.map((row, index) => {
             const title = sportById(row.sport).name;
@@ -112,7 +112,6 @@ export function LatestActivity({ state, onOpen }: { state: CompeteState; onOpen:
 
 const sThemes = createThemedStyles(() => ({
   sectionWrap: { gap: 4 },
-  rowsWrap: { gap: 0 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   viewAll: { alignSelf: "center" },
 }));

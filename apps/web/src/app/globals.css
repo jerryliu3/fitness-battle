@@ -30,13 +30,7 @@ body {
   margin: 0;
   min-height: 100%;
   background:
-    linear-gradient(
-      180deg,
-      light-dark(color-mix(in srgb, var(--overtaek-brand-gold, #ffb800) 23%, transparent), color-mix(in srgb, var(--overtaek-brand-gold, #ffb800) 13%, transparent)) 0px,
-      light-dark(color-mix(in srgb, var(--overtaek-brand-gold, #ffb800) 11.04%, transparent), color-mix(in srgb, var(--overtaek-brand-gold, #ffb800) 6.24%, transparent)) 151px,
-      light-dark(color-mix(in srgb, var(--overtaek-brand-gold, #ffb800) 2.53%, transparent), color-mix(in srgb, var(--overtaek-brand-gold, #ffb800) 1.43%, transparent)) 377px,
-      transparent 580px
-    ),
+    var(--app-gold-wash, linear-gradient(transparent, transparent)),
     var(--paper);
   background-repeat: no-repeat;
   color: var(--ink);

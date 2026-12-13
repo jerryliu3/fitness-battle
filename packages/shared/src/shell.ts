@@ -76,6 +76,22 @@ export const AMBIENT_GOLD_WASH = {
   ],
 } as const;
 
+export function ambientGoldWashCss(mode: ColorMode | "system" = "light"): string {
+  const color = (alpha: number) =>
+    alpha === 0
+      ? "transparent"
+      : `color-mix(in srgb, var(--overtaek-brand-gold, #ffb800) ${Number((alpha * 100).toFixed(2))}%, transparent)`;
+  const stops = AMBIENT_GOLD_WASH.stops.map(({ offset, lightAlpha, darkAlpha }) => {
+    const pos = `${Math.round(offset * AMBIENT_GOLD_WASH.height)}px`;
+    const value =
+      mode === "system"
+        ? `light-dark(${color(lightAlpha)}, ${color(darkAlpha)})`
+        : color(mode === "dark" ? darkAlpha : lightAlpha);
+    return `${value} ${pos}`;
+  });
+  return `linear-gradient(180deg, ${stops.join(", ")})`;
+}
+
 export function cardElevationCss(mode: ColorMode = "light"): string {
   const rgb = mode === "dark" ? "0, 0, 0" : "32, 42, 40";
   return `0 2px 4px rgba(${rgb}, 0.045), 0 7px 14px -6px rgba(${rgb}, 0.16)`;

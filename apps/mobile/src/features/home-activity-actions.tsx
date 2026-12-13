@@ -53,13 +53,11 @@ export function HomeActivityActions({
 
   return (
     <View style={{ gap: 10 }}>
-      <View collapsable={false}>
-        {compact ? (
-          <IconButton dotted icon="plus" label="Add activity" disabled={!user || !canLogLocal} onPress={openManualSheet} />
-        ) : (
-          <FocusButton secondary label="Add activity" disabled={!user || !canLogLocal} onPress={openManualSheet} />
-        )}
-      </View>
+      {compact ? (
+        <IconButton dotted icon="plus" label="Add activity" disabled={!user || !canLogLocal} onPress={openManualSheet} />
+      ) : (
+        <FocusButton secondary label="Add activity" disabled={!user || !canLogLocal} onPress={openManualSheet} />
+      )}
       {!user && !compact && <Link href="/athlete">Sign in to add activities</Link>}
       <Toast message={note} onDismiss={() => setNote("")} />
       <FocusSheet
