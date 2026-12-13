@@ -30,8 +30,11 @@ export function LaunchGate({
   const [openedAccount, setOpenedAccount] = useState<string | null>(null);
   const [launchFinished, setLaunchFinished] = useState(false);
   const prepare = useCallback((ready: boolean) => {
-    setPreparedAccount(ready ? accountKey : null);
-    if (ready && launchFinished) setOpenedAccount(accountKey);
+    const nextPrepared = ready ? accountKey : null;
+    setPreparedAccount((previous) => (previous === nextPrepared ? previous : nextPrepared));
+    if (ready && launchFinished) {
+      setOpenedAccount((previous) => (previous === accountKey ? previous : accountKey));
+    }
   }, [accountKey, launchFinished]);
   useEffect(() => {
     if (!loading && !user) {
@@ -39,6 +42,13 @@ export function LaunchGate({
       setOpenedAccount((prev) => (prev === "guest" ? prev : null));
     }
   }, [user, loading]);
+
+  // Auth can resolve after the splash animation; reopen the current account without replaying splash.
+  useEffect(() => {
+    if (!launchFinished || loading) return;
+    if (openedAccount === accountKey) return;
+    if (preparedAccount === accountKey) setOpenedAccount(accountKey);
+  }, [launchFinished, loading, accountKey, openedAccount, preparedAccount]);
 
   const ready = !loading && destinationReady && preparedAccount === accountKey;
   const opened = launchFinished && openedAccount === accountKey;

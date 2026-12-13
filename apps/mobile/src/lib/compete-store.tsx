@@ -1231,7 +1231,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     setState(prior);
   }, []);
 
-  const renderSyncOverlay = () => (syncReview.receipt || experience.moment) && state ? (
+  const renderSyncOverlay = () => (syncReview.receipt || (bootOpened && experience.moment)) && state ? (
     <Suspense fallback={<SyncReviewLoadingFallback />}>
       <SyncReview
         key={accountRef.current ?? "guest"}

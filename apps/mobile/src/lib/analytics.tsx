@@ -50,6 +50,11 @@ export function MobilePostHogProvider({ children }: { children: ReactNode }) {
 }
 
 export function MobileScreenTracker() {
+  if (!isMobilePostHogEnabled()) return null;
+  return <MobileScreenTrackerInner />;
+}
+
+function MobileScreenTrackerInner() {
   const posthog = usePostHog();
   const pathname = usePathname();
   const { user } = useAuth();
@@ -94,7 +99,8 @@ export function MobileScreenTracker() {
 }
 
 export function useTrackMobileEvent() {
-  const posthog = usePostHog();
+  const enabled = isMobilePostHogEnabled();
+  const posthog = enabled ? usePostHog() : null;
   return <K extends TelemetryEventName>(
     name: K,
     properties: TelemetryEventMap[K],

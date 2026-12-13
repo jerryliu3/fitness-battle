@@ -12,7 +12,7 @@ import { Animated, Easing, Platform, View, useWindowDimensions } from "react-nat
 import { useOnboardingRequired } from "../../src/lib/onboarding-navigation";
 import { useAuth } from "../../src/lib/auth";
 import { useCompeteStore } from "../../src/lib/compete-store";
-import { useBootLoading } from "../../src/ui/boot-readiness";
+import { useBootLoading, useBootOpened } from "../../src/ui/boot-readiness";
 import { Redirect } from "expo-router";
 import { Tabs } from "expo-router";
 import { PhoneTabBar } from "../../src/ui/phone-tab-bar";
@@ -41,11 +41,13 @@ export default function TabLayout() {
   const { state, accountKey } = useCompeteStore();
   // Mount tabs immediately when cached state already completed onboarding so Home loads during splash.
   const cachedCompleted = Boolean(state && state.onboardingCompleted && (!user || accountKey === user.id));
+  const bootOpened = useBootOpened();
   const waitingForOnboardingCheck = pending && !cachedCompleted;
   useBootLoading(waitingForOnboardingCheck);
   if (waitingForOnboardingCheck) return <View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} />;
   if (required) return <Redirect href="/onboarding" />;
-  if (Platform.OS === "ios") return <CompeteExperienceProvider value={experience}><View style={{ flex: 1 }}><CoursePreviewPrefetch /><View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} accessibilityElementsHidden={experience.immersive} importantForAccessibility={experience.immersive ? "no-hide-descendants" : "auto"}>
+  const prefetch = bootOpened ? <CoursePreviewPrefetch /> : null;
+  if (Platform.OS === "ios") return <CompeteExperienceProvider value={experience}><View style={{ flex: 1 }}>{prefetch}<View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} accessibilityElementsHidden={experience.immersive} importantForAccessibility={experience.immersive ? "no-hide-descendants" : "auto"}>
     <NativeTabs tintColor={SHELL_COLORS.ink} blurEffect={mode === "dark" ? "systemUltraThinMaterialDark" : "systemUltraThinMaterialLight"} backgroundColor={SHELL_COLORS.surfaceNavigation} disableTransparentOnScrollEdge>
       <NativeTabs.Trigger name="today" accessibilityLabel="Home"><NativeTabs.Trigger.Icon sf={{ default: "house", selected: "house.fill" }} /><NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label></NativeTabs.Trigger>
       <NativeTabs.Trigger name="arena" accessibilityLabel="Compete"><NativeTabs.Trigger.Icon sf={{ default: "flag", selected: "flag.fill" }} /><NativeTabs.Trigger.Label>Compete</NativeTabs.Trigger.Label></NativeTabs.Trigger>
@@ -54,7 +56,7 @@ export default function TabLayout() {
     </NativeTabs></View>{host}
   </View></CompeteExperienceProvider>;
   return (
-    <CompeteExperienceProvider value={experience}><View style={{ flex: 1 }}><CoursePreviewPrefetch /><View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} accessibilityElementsHidden={experience.immersive} importantForAccessibility={experience.immersive ? "no-hide-descendants" : "auto"}><Tabs
+    <CompeteExperienceProvider value={experience}><View style={{ flex: 1 }}>{prefetch}<View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} accessibilityElementsHidden={experience.immersive} importantForAccessibility={experience.immersive ? "no-hide-descendants" : "auto"}><Tabs
       tabBar={(props) => <PhoneTabBar {...props} />}
       screenOptions={{
         headerShown: false,
