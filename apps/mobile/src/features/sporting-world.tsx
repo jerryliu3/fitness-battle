@@ -136,6 +136,10 @@ export function SportingWorld({
     });
   };
   useEffect(() => {
+    if (typeof requestAnimationFrame !== "function") {
+      measureStageBounds();
+      return;
+    }
     const id = requestAnimationFrame(measureStageBounds);
     return () => cancelAnimationFrame(id);
   }, [stageHeight]);

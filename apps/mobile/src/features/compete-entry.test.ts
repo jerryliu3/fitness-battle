@@ -17,7 +17,8 @@ vi.mock("react-native-gesture-handler", () => {
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "https://test.local" } }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView", useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("expo-router", () => ({ useFocusEffect: () => {}, useGlobalSearchParams: () => ({}), usePathname: () => "/arena", useRouter: () => ({ navigate: vi.fn(), push: vi.fn() }) }));
-vi.mock("../theme", () => ({ useThemeColors: () => ({}) }));
+vi.mock("../theme", () => ({ useThemeColors: () => ({}), useAppTheme: () => ({ mode: "light", colors: {} }) }));
+vi.mock("../ui/ambient-gold-wash", () => ({ AmbientGoldWash: "AmbientGoldWash" }));
 vi.mock("../ui/focus", () => ({ useFocusStyles: () => ({}), FocusSheet: "FocusSheet", FocusButton: "FocusButton" }));
 vi.mock("react-native-reanimated", () => ({ useSharedValue: (v: number) => ({ value: v }) }));
 vi.mock("../ui/section", () => ({ SectionStack: "SectionStack", AppText: "AppText" }));
