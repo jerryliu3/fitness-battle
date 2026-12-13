@@ -90,7 +90,7 @@ export function ProgressScreen({
             {tabs}
             <MotionStep identity={space}>
               {space === "performance" ? (
-                <PerformanceSpace state={state} />
+                <PerformanceSpace state={state} onOpenJourney={() => setSpace("journey")} />
               ) : (
                 <JourneySpace
                   state={state}

@@ -62,6 +62,7 @@ vi.mock("react-native-svg", () => ({
   Ellipse: "Ellipse",
   G: "G",
   Path: "Path",
+  Polygon: "Polygon",
   Text: "SvgText",
   Circle: "Circle",
   Line: "Line",
@@ -299,23 +300,37 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(json).not.toContain("Workouts");
   });
 
-  it("PerformanceSpace displays Effort Score, Training Volume, and PR Lineage sequentially", async () => {
+  it("PerformanceSpace displays Effort Score, Athlete Profile, Bentos, and PR Progression with View activity CTA", async () => {
     await act(async () => {
       renderer = create(createElement(PerformanceSpace, { state: mock.state! }));
     });
 
     const json = JSON.stringify(renderer.toJSON());
-    // Both charts rendered simultaneously
     expect(json).toContain("Effort Score");
     expect(json).toContain("GPS");
-    expect(json).toContain("Training Volume");
+    expect(json).toContain("Athlete Profile");
+    expect(json).toContain("Consistency");
+    expect(json).toContain("Effort Rhythm");
+    expect(json).not.toContain("Training Volume");
+    expect(json).not.toContain("Bars · Training hours");
 
     // PR Progression rendered in Performance
     expect(json).toContain("PR Progression");
     expect(json).toContain("31:00"); // current PR
     expect(json).toContain("34:20"); // initial PR
-    expect(json).not.toContain("+8%");
-    expect(json).not.toContain("vs. prior 30d");
+    expect(json).toContain("View activity");
+
+    // Tapping a record row selects it without immediately opening ActivityDetailSheet
+    const oldRow = renderer.root.findAllByType("Pressable" as never).find((node) =>
+      node.findAll((child) => child.children?.includes("34:20")).length > 0,
+    );
+    expect(oldRow).toBeTruthy();
+    await act(async () => {
+      oldRow!.props.onPress();
+    });
+    const afterTapJson = JSON.stringify(renderer.toJSON());
+    expect(afterTapJson).toContain("Selected PR");
+    expect(oldRow!.props.accessibilityState?.selected).toBe(true);
   });
 
   it("JourneySpace renders calendar strip and recent activities", async () => {

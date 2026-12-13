@@ -1,21 +1,20 @@
 import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
-import { FocusSegments } from "../ui/focus";
+import { FocusButton, FocusSegments } from "../ui/focus";
 import { ActivityDetailSheet } from "./activity-detail-sheet";
 import { AppText, StatusBadge } from "../ui/section";
+import { AppIcon } from "../ui/app-icon";
 import { OpenLineChart } from "../ui/open-line-chart";
-import { BenchmarkChart } from "../ui/benchmark-chart";
 import { ChartSvg, ChartText } from "../ui/chart-text";
 import { ChartScrubber } from "../ui/chart-scrubber";
 import { useScoreTrackLens } from "../lib/score-track-lens";
 import { useAuth } from "../lib/auth";
 import { useId, useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Circle, Stop } from "react-native-svg";
+import { ClipPath, Defs, G, Line, LinearGradient, Path, Polygon, Rect, Circle, Stop } from "react-native-svg";
 import {
   accountTimeZone,
+  athleteProfileSummary,
   competeNow,
-  defaultTrainingSports,
-  earliestDataDate,
   effortScoreComparison,
   effortScoreLine,
   formatClockTime,
@@ -26,10 +25,7 @@ import {
   recordAttemptValue,
   recordChipLabel,
   recordSpecsForSport,
-  sportById,
   SPORTS,
-  trainingBuckets,
-  trainingComparison,
   type Activity,
   type ChartDatum,
   type CompeteState,
@@ -37,7 +33,6 @@ import {
   type RecordAttempt,
   type ScoreTrack,
   type SportId,
-  type TrainingRange,
 } from "@fitness-battle/shared";
 
 const EFFORT_RANGES: readonly { value: EffortHistoryRange; label: string }[] = [
@@ -47,16 +42,27 @@ const EFFORT_RANGES: readonly { value: EffortHistoryRange; label: string }[] = [
   { value: "year", label: "1Y" },
 ];
 
-const VOLUME_RANGES: readonly { value: TrainingRange; label: string }[] = [
-  { value: "week", label: "1W" },
-  { value: "month", label: "1M" },
-  { value: "year", label: "1Y" },
-];
+function radarPoint(cx: number, cy: number, radius: number, index: number) {
+  const angle = -Math.PI / 2 + (index * Math.PI * 2) / 5;
+  return { x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius };
+}
+
+function radarPolygonPoints(cx: number, cy: number, maxR: number, scores: readonly number[]) {
+  return scores
+    .map((score, i) => {
+      const r = maxR * (Math.max(0.04, Math.min(100, score)) / 100);
+      const pt = radarPoint(cx, cy, r, i);
+      return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+    })
+    .join(" ");
+}
 
 export function PerformanceSpace({
   state,
+  onOpenJourney,
 }: {
   state: CompeteState;
+  onOpenJourney?: () => void;
 }) {
   const c = useThemeColors();
   const s = useThemedStyles(sThemes);
@@ -64,11 +70,10 @@ export function PerformanceSpace({
   const [defaultTrack] = useScoreTrackLens();
 
   const [effortRange, setEffortRange] = useState<EffortHistoryRange>("fourWeeks");
-  const [volumeRange, setVolumeRange] = useState<TrainingRange>("week");
-  const [selectedSport, setSelectedSport] = useState<SportId | "all">("all");
 
   const prClipId = useId();
   const prGradId = useId();
+  const radarGradId = useId();
   // Selected PR sport, distance, and inspected PR attempt
   const [selectedPRSport, setSelectedPRSport] = useState<SportId>("running");
   const [selectedPRKey, setSelectedPRKey] = useState<string>("running:5k");
@@ -76,7 +81,6 @@ export function PerformanceSpace({
   const [scrubbedPRPoint, setScrubbedPRPoint] = useState<ChartDatum | undefined>();
   const [inspectedActivity, setInspectedActivity] = useState<Activity | null>(null);
   const [inspectedEffort, setInspectedEffort] = useState<ChartDatum | undefined>();
-  const [inspectedVolume, setInspectedVolume] = useState<{ label: string; value: string } | undefined>();
 
   const now = useMemo(() => competeNow(state), [state]);
   const displayTz = accountTimeZone(state);
@@ -84,33 +88,20 @@ export function PerformanceSpace({
   const [lens, setLens] = useState<{ scope: string; track: ScoreTrack } | null>(null);
   const track = lens?.scope === scope ? lens.track : defaultTrack;
 
-  // Chart models
+  // Chart & Profile models
   const effortChart = useMemo(
     () => effortScoreLine(state, track, effortRange, now, user?.createdAt),
     [state, track, effortRange, now, user?.createdAt],
   );
 
-  const sportsFilter = useMemo<SportId[]>(() => {
-    if (selectedSport === "all") return defaultTrainingSports();
-    return [selectedSport];
-  }, [selectedSport]);
-
-  const volumeBuckets = useMemo(
-    () => trainingBuckets(state.activities, sportsFilter, volumeRange, now, now, "open", displayTz),
-    [state.activities, sportsFilter, volumeRange, now, displayTz],
-  );
-  const volumeVisibleFrom = useMemo(
-    () => earliestDataDate(state, now, user?.createdAt),
-    [state, now, user?.createdAt],
+  const profileSummary = useMemo(
+    () => athleteProfileSummary(state, now, displayTz),
+    [state, now, displayTz],
   );
 
   const scoreComparison = useMemo(
     () => effortScoreComparison(state, track, effortRange, now),
     [state, track, effortRange, now],
-  );
-  const volumeComparison = useMemo(
-    () => trainingComparison(state.activities, sportsFilter, volumeRange, now, now, displayTz),
-    [state.activities, sportsFilter, volumeRange, now, displayTz],
   );
 
   // PR Records & Distances
@@ -217,9 +208,17 @@ export function PerformanceSpace({
     };
   }, [activeDistanceRows, activeDistance]);
 
-  const insightText = volumeComparison.percent == null
-    ? null
-    : volumeComparison.label;
+  const targetPRId = activePRPoint?.id ?? prSummary?.latest.activityId;
+  const targetPRActivity = useMemo(
+    () => (targetPRId ? state.activities.find((a) => a.id === targetPRId) ?? null : null),
+    [state.activities, targetPRId],
+  );
+
+  const radarCx = 140;
+  const radarCy = 104;
+  const radarMaxR = 72;
+  const currentRadarScores = profileSummary.axes.map((a) => a.score);
+  const priorRadarScores = profileSummary.axes.map((a) => a.priorScore);
 
   return (
     <View style={s.container}>
@@ -274,7 +273,6 @@ export function PerformanceSpace({
             uniformAspect
             key={`${scope}:${track}`}
             chart={effortChart}
-            volume={effortChart.volume}
             label={`${track === "verified" ? "GPS Tracked" : "Open"} effort score history`}
             unit="Effort score"
             range={effortRange}
@@ -286,88 +284,170 @@ export function PerformanceSpace({
         </View>
       </View>
 
-      <AppText role="caption" secondary>
-        Gold line · Effort score   /   Bars · Training hours
-      </AppText>
-
-      {/* Detailed volume breakdown */}
+      {/* 2. Athlete Profile Pentagon */}
       <View style={s.chartCard}>
-        <View style={s.chartHeaderRow}>
-          <View style={{ flex: 1, gap: 2, minWidth: 115 }}>
-            <AppText role="caption" secondary>Training Volume</AppText>
-            <View style={s.valueRow}>
-              <AppText role="hero" style={{ fontVariant: ["tabular-nums"] }}>
-                {inspectedVolume?.value ?? (volumeBuckets.reduce((sum, b) => sum + b.movingSec, 0) / 3600).toFixed(1)}
-              </AppText>
-              <AppText role="value" secondary style={{ alignSelf: "flex-end", marginBottom: 4 }}>
-                hrs
-              </AppText>
-            </View>
-            <AppText role="caption" secondary>
-              {volumeRange === "week" ? "this week" : volumeRange === "month" ? "this month" : "this year"}
-            </AppText>
-          </View>
-          <View style={s.compactRangeWrap}>
-            <FocusSegments
-              compact
-              label="Volume time range"
-              value={volumeRange}
-              options={VOLUME_RANGES}
-              onChange={(next) => { setVolumeRange(next); setInspectedVolume(undefined); }}
-            />
-          </View>
+        <View style={s.sectionHeaderRow}>
+          <AppText role="heading">Athlete Profile</AppText>
+          <AppText role="caption" secondary>28d rolling</AppText>
         </View>
 
-        {/* Sport selector chips */}
-        <View style={s.sportChipRow}>
-          {(["all", "running", "cycling"] as const).map((sport) => {
-            const active = selectedSport === sport;
+        <View style={s.radarWrap}>
+          <ChartSvg width="100%" height={206} viewBox="0 0 280 206">
+            <Defs>
+              <LinearGradient id={radarGradId} x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0%" stopColor={c.tennis} stopOpacity={0.34} />
+                <Stop offset="100%" stopColor={c.tennis} stopOpacity={0.12} />
+              </LinearGradient>
+            </Defs>
+            {[0.25, 0.5, 0.75, 1].map((scale) => (
+              <Polygon
+                key={scale}
+                points={Array.from({ length: 5 }, (_, idx) => {
+                  const pt = radarPoint(radarCx, radarCy, radarMaxR * scale, idx);
+                  return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+                }).join(" ")}
+                fill="none"
+                stroke={c.line}
+                strokeWidth={1}
+              />
+            ))}
+            {[0, 1, 2, 3, 4].map((idx) => {
+              const outer = radarPoint(radarCx, radarCy, radarMaxR, idx);
+              return (
+                <Line
+                  key={idx}
+                  x1={radarCx}
+                  y1={radarCy}
+                  x2={outer.x}
+                  y2={outer.y}
+                  stroke={c.line}
+                  strokeWidth={1}
+                />
+              );
+            })}
+            {profileSummary.hasPriorData ? (
+              <Polygon
+                points={radarPolygonPoints(radarCx, radarCy, radarMaxR, priorRadarScores)}
+                fill="none"
+                stroke={c.muted}
+                strokeOpacity={0.45}
+                strokeWidth={1.5}
+                strokeDasharray="3 3"
+              />
+            ) : null}
+            <Polygon
+              points={radarPolygonPoints(radarCx, radarCy, radarMaxR, currentRadarScores)}
+              fill={`url(#${radarGradId})`}
+              stroke={c.tennis}
+              strokeWidth={2}
+              strokeLinejoin="round"
+            />
+            {currentRadarScores.map((score, idx) => {
+              const r = radarMaxR * (Math.max(0.04, Math.min(100, score)) / 100);
+              const pt = radarPoint(radarCx, radarCy, r, idx);
+              return (
+                <Circle
+                  key={idx}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={3.5}
+                  fill={c.tennis}
+                  stroke={c.card}
+                  strokeWidth={1.5}
+                />
+              );
+            })}
+          </ChartSvg>
+
+          {/* Vertex labels + tabular scores */}
+          {profileSummary.axes.map((axis, idx) => {
+            const labelPos = [
+              { top: 0, left: "50%", marginLeft: -48, width: 96, alignItems: "center" as const },
+              { top: 54, right: 0, width: 72, alignItems: "flex-start" as const },
+              { bottom: 8, right: 6, width: 76, alignItems: "flex-start" as const },
+              { bottom: 8, left: 6, width: 76, alignItems: "flex-end" as const },
+              { top: 54, left: 0, width: 72, alignItems: "flex-end" as const },
+            ][idx]!;
             return (
-              <Pressable
-                key={sport}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`Sport filter ${sport === "all" ? "All" : sportById(sport).name}`}
-                onPress={() => setSelectedSport(sport)}
-                style={[s.sportPill, active && s.sportPillActive]}
-              >
-                <AppText
-                  role="caption"
-                  style={{ color: active ? c.card : c.ink }}
-                >
-                  {sport === "all" ? "All Sports" : sportById(sport).name}
-                </AppText>
-              </Pressable>
+              <View key={axis.id} pointerEvents="none" style={[s.radarLabelBox, labelPos]}>
+                <AppText role="caption" secondary numberOfLines={1}>{axis.label}</AppText>
+                <AppText role="value" style={{ fontVariant: ["tabular-nums"] }}>{axis.score}</AppText>
+              </View>
             );
           })}
         </View>
+      </View>
 
-        <View style={s.chartBody}>
-          <BenchmarkChart
-            key={sportsFilter.join(",")}
-            buckets={volumeBuckets}
-            now={now}
-            displayTimeZone={displayTz}
-            visibleFrom={volumeVisibleFrom ?? now}
-            dateLabel={volumeRange}
-            hideSummary={true}
-            onSelectionChange={setInspectedVolume}
-          />
+      {/* 3. 2-Column Bento: Consistency + Effort Rhythm */}
+      <View style={s.bentoRow}>
+        <Pressable
+          accessibilityRole={onOpenJourney ? "button" : undefined}
+          accessibilityLabel={`Consistency: ${profileSummary.activeDays28} active days`}
+          disabled={!onOpenJourney}
+          onPress={onOpenJourney}
+          style={({ pressed }) => [s.bentoCard, pressed && onOpenJourney ? { opacity: 0.85 } : null]}
+        >
+          <View style={{ gap: 2 }}>
+            <AppText role="label">Consistency</AppText>
+            <AppText role="caption" secondary>
+              {profileSummary.activeDays28} {profileSummary.activeDays28 === 1 ? "active day" : "active days"}
+            </AppText>
+          </View>
+          <View style={s.consistencyGrid}>
+            {[0, 1, 2, 3].map((row) => (
+              <View key={row} style={s.consistencyWeekRow}>
+                {profileSummary.consistencyCells.slice(row * 7, row * 7 + 7).map((cell) => (
+                  <View
+                    key={cell.dayKey}
+                    style={[
+                      s.consistencyTile,
+                      {
+                        backgroundColor: cell.active ? c.tennis : c.soft,
+                        opacity: cell.future ? 0.25 : cell.active ? 0.45 + cell.intensity * 0.55 : 0.75,
+                      },
+                    ]}
+                  />
+                ))}
+              </View>
+            ))}
+          </View>
+        </Pressable>
+
+        <View style={s.bentoCard}>
+          <View style={{ gap: 2 }}>
+            <AppText role="label">Effort Rhythm</AppText>
+            <AppText role="caption" secondary>Daily XP (14d)</AppText>
+          </View>
+          <View style={s.rhythmRows}>
+            {[0, 1].map((rowIdx) => (
+              <View key={rowIdx} style={s.rhythmWeekRow}>
+                {profileSummary.effortRhythmBars.slice(rowIdx * 7, rowIdx * 7 + 7).map((bar) => (
+                  <View key={bar.dayKey} style={[s.rhythmSlot, { backgroundColor: c.soft }]}>
+                    {bar.fraction > 0 ? (
+                      <View
+                        style={{
+                          width: "100%",
+                          height: `${Math.round(bar.fraction * 100)}%`,
+                          borderRadius: 6,
+                          backgroundColor: c.tennis,
+                        }}
+                      />
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
         </View>
       </View>
 
-      {/* 3. PR Progression Section */}
+      {/* 4. PR Progression Section */}
         <View style={{ gap: 12 }}>
           <View style={s.sectionHeaderRow}>
             <AppText role="heading">PR Progression</AppText>
           </View>
 
           <View style={s.prCard}>
-          {activePRPoint && state.activities.some(activity => activity.id === activePRPoint.id) && (
-            <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }} onPress={() => setInspectedActivity(state.activities.find(activity => activity.id === activePRPoint.id) ?? null)}>
-              <AppText role="label">View record activity</AppText>
-            </Pressable>
-          )}
           {/* Single-Sport PR Filter + Distance Segmented Tabs */}
           {availableSportsForPR.length > 1 ? (
             <ScrollView
@@ -600,25 +680,25 @@ export function PerformanceSpace({
                 </View>
               )}
 
-              {/* Recent records list linking to originating activities */}
+              {/* Recent records list selects the PR attempt; dedicated CTA opens its activity */}
               <View style={{ gap: 6, marginTop: 4 }}>
                 <AppText role="caption" secondary>Recent records</AppText>
                 {[...activeDistanceRows].reverse().slice(0, 5).map((attempt) => {
                   const found = state.activities.find((a) => a.id === attempt.activityId);
-                  const isHighlighted = inspectedPRAttempt?.activityId === attempt.activityId;
+                  const isHighlighted = targetPRId === attempt.activityId;
                   return (
                     <Pressable
                       key={`${attempt.activityId}:${attempt.startedAt}`}
                       accessibilityRole="button"
-                      disabled={!found}
+                      accessibilityState={{ selected: isHighlighted }}
                       onPress={() => {
+                        setScrubbedPRPoint(undefined);
                         setInspectedPRAttempt(attempt);
-                        if (found) setInspectedActivity(found);
                       }}
                       style={({ pressed }) => [
                         s.inspectedPRBox,
                         { marginTop: 0 },
-                        isHighlighted && { borderColor: c.tennis },
+                        isHighlighted && { borderColor: c.tennis, backgroundColor: c.actionTint },
                         pressed && { opacity: 0.78 },
                       ]}
                     >
@@ -634,11 +714,20 @@ export function PerformanceSpace({
                         <StatusBadge tone={attempt.verified ? "success" : "neutral"}>
                           {attempt.verified ? "GPS" : "Manual"}
                         </StatusBadge>
-                        {found ? <AppText role="caption" secondary>›</AppText> : null}
+                        {found ? <AppIcon name="chevron" size={14} color={isHighlighted ? c.tennis : c.muted} /> : null}
                       </View>
                     </Pressable>
                   );
                 })}
+                {targetPRActivity ? (
+                  <View style={{ marginTop: 6 }}>
+                    <FocusButton
+                      label="View activity"
+                      secondary
+                      onPress={() => setInspectedActivity(targetPRActivity)}
+                    />
+                  </View>
+                ) : null}
               </View>
             </View>
           ) : (
@@ -653,20 +742,6 @@ export function PerformanceSpace({
           )}
         </View>
       </View>
-
-      {insightText ? (
-      <View style={s.insightCard}>
-        <View style={s.insightIcon}>
-          <AppText role="value" style={{ color: c.tennis }}>✦</AppText>
-        </View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <AppText role="label">Training Insight</AppText>
-          <AppText role="body" secondary>
-            {insightText}
-          </AppText>
-        </View>
-      </View>
-      ) : null}
 
       <ActivityDetailSheet
         activity={inspectedActivity}
@@ -712,9 +787,57 @@ const sThemes = createThemedStyles((themeColors) => {
       alignSelf: "flex-start",
       flexShrink: 0,
     },
-    compactRangeWrap: {
-      alignSelf: "flex-start",
-      flexShrink: 0,
+    radarWrap: {
+      position: "relative",
+      width: "100%",
+      height: 206,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    radarLabelBox: {
+      position: "absolute",
+      gap: 1,
+    },
+    bentoRow: {
+      flexDirection: "row",
+      gap: 12,
+    },
+    bentoCard: {
+      flex: 1,
+      minWidth: 0,
+      padding: 14,
+      borderRadius: 18,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.line,
+      gap: 12,
+    },
+    consistencyGrid: {
+      gap: 5,
+    },
+    consistencyWeekRow: {
+      flexDirection: "row",
+      gap: 5,
+    },
+    consistencyTile: {
+      flex: 1,
+      aspectRatio: 1,
+      borderRadius: 5,
+    },
+    rhythmRows: {
+      gap: 8,
+    },
+    rhythmWeekRow: {
+      flexDirection: "row",
+      gap: 6,
+      height: 36,
+    },
+    rhythmSlot: {
+      flex: 1,
+      height: "100%",
+      borderRadius: 6,
+      overflow: "hidden",
+      justifyContent: "flex-end",
     },
     valueRow: {
       flexDirection: "row",
@@ -731,22 +854,6 @@ const sThemes = createThemedStyles((themeColors) => {
     },
     chartBody: {
       marginTop: 4,
-    },
-    sportChipRow: {
-      flexDirection: "row",
-      gap: 8,
-    },
-    sportPill: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 16,
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: c.line,
-    },
-    sportPillActive: {
-      backgroundColor: c.ink,
-      borderColor: c.ink,
     },
     sectionHeaderRow: {
       flexDirection: "row",
@@ -787,31 +894,6 @@ const sThemes = createThemedStyles((themeColors) => {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-    },
-    inspectActionBtn: {
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      borderRadius: 12,
-      backgroundColor: c.ink,
-    },
-    insightCard: {
-      padding: 16,
-      borderRadius: 20,
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: c.line,
-      flexDirection: "row",
-      gap: 12,
-      alignItems: "flex-start",
-    },
-    insightIcon: {
-      width: 28,
-      height: 28,
-      borderRadius: 14,
-      backgroundColor: c.actionTint,
-      alignItems: "center",
-      justifyContent: "center",
-      marginTop: 2,
     },
   };
 });
