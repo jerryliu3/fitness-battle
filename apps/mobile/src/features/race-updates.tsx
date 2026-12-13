@@ -5,6 +5,7 @@ import { useCompetitionTimeline } from "./competition-timeline-context";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { RankAvatar } from "../ui/rank-symbol";
 import { ChartSvg } from "../ui/chart-text";
+import { FadeMask } from "../ui/fade-mask";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, competitionReplayTimeMs, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
@@ -89,55 +90,85 @@ export function RaceUpdates({
   const previous = useRef<{ cursor: number; ready: boolean; ids: Set<string> } | null>(null);
   const forward = active && previous.current?.ready === true && (cursor > previous.current.cursor || animateSteps);
   useLayoutEffect(() => { previous.current = { cursor, ready: active && (timeline ? timeline.ready : !fallback.loading), ids: new Set(visibleRows.map(row => row.id)) }; }, [active, visibleRows, cursor, timeline?.ready, fallback.loading]);
+  const overlayScrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (variant !== "overlay" || !active || !rows.length) return;
+    overlayScrollRef.current?.scrollToEnd?.({ animated: false });
+  }, [variant, active, rows.length]);
   if (!active) return null;
 
   if (variant === "overlay") {
     if (loading || !rows.length) return null;
-    // Newest entries anchor closest to the bottom controls; scroll to read earlier updates.
+    // Newest entries anchor closest to the bottom controls; scroll up to read earlier updates.
     const visible = [...rows].reverse();
     return (
-      <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingTop: 24, paddingBottom: 8 }}>
+      <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 8 }}>
         <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
           <ChartSvg width="100%" height="100%" preserveAspectRatio="none">
             <Defs>
               <LinearGradient id={scrimId} x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor="#0b0c10" stopOpacity={0} />
-                <Stop offset="0.5" stopColor="#0b0c10" stopOpacity={0.22} />
-                <Stop offset="1" stopColor="#0b0c10" stopOpacity={0.44} />
+                <Stop offset="0.55" stopColor="#0b0c10" stopOpacity={0.14} />
+                <Stop offset="1" stopColor="#0b0c10" stopOpacity={0.32} />
               </LinearGradient>
             </Defs>
             <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
           </ChartSvg>
         </View>
-        <ScrollView
-          style={{ maxHeight: maxRows * 28 + 12 }}
-          contentContainerStyle={{ gap: 4 }}
-          showsVerticalScrollIndicator={false}
-          nestedScrollEnabled
-        >
-          {visible.map((row) => (
-            <Animated.View
-              key={row.id}
-              entering={!reduced && forward && !previous.current?.ids.has(row.id) ? FadeInUp.duration(220) : undefined}
-              layout={reduced ? undefined : LinearTransition.duration(200)}
-              style={{
-                flexDirection: "row",
-                alignItems: "baseline",
-                justifyContent: "space-between",
-                gap: 10,
-                paddingVertical: 2,
-                backgroundColor: "transparent",
-              }}
-            >
-              <AppText role="label" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {row.title}
-              </AppText>
-              <AppText role="nav" secondary style={{ flexShrink: 0 }}>
-                {formatCompetitionFeedTimestampForState(state, row.at, feedReferenceMs)}
-              </AppText>
-            </Animated.View>
-          ))}
-        </ScrollView>
+        <FadeMask fadeHeight={34} style={{ maxHeight: maxRows * 32 + 4 }}>
+          <ScrollView
+            ref={overlayScrollRef}
+            style={{ maxHeight: maxRows * 32 + 4 }}
+            contentContainerStyle={{ gap: 6, justifyContent: "flex-end", flexGrow: 1, paddingTop: 18 }}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled
+            onContentSizeChange={() => overlayScrollRef.current?.scrollToEnd?.({ animated: false })}
+          >
+            {visible.map((row) => (
+              <Animated.View
+                key={row.id}
+                entering={!reduced && forward && !previous.current?.ids.has(row.id) ? FadeInUp.duration(220) : undefined}
+                layout={reduced ? undefined : LinearTransition.duration(200)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "baseline",
+                  gap: 10,
+                  paddingVertical: 1,
+                  backgroundColor: "transparent",
+                }}
+              >
+                <AppText
+                  role="caption"
+                  style={{
+                    color: "rgba(255, 255, 255, 0.72)",
+                    fontVariant: ["tabular-nums"],
+                    minWidth: 54,
+                    flexShrink: 0,
+                    textShadowColor: "rgba(0, 0, 0, 0.7)",
+                    textShadowRadius: 4,
+                    textShadowOffset: { width: 0, height: 1 },
+                  }}
+                >
+                  {formatCompetitionFeedTimestampForState(state, row.at, feedReferenceMs)}
+                </AppText>
+                <AppText
+                  role="row"
+                  numberOfLines={1}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    color: "#ffffff",
+                    textShadowColor: "rgba(0, 0, 0, 0.7)",
+                    textShadowRadius: 4,
+                    textShadowOffset: { width: 0, height: 1 },
+                  }}
+                >
+                  {row.title}
+                </AppText>
+              </Animated.View>
+            ))}
+          </ScrollView>
+        </FadeMask>
       </View>
     );
   }

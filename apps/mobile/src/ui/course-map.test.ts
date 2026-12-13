@@ -70,7 +70,7 @@ it("delegates native camera frames, pauses following on gestures, and flies from
   const map = renderer.root.findByType("Map" as never);
   expect(renderer.root.findByType("StyleImport" as never).props).toMatchObject({ id: "basemap", existing: true, config: { lightPreset: expect.stringMatching(/^(dawn|day|dusk|night)$/) } });
   expect(map.props.scaleBarEnabled).toBe(true);
-  expect(map.props.scaleBarPosition).toEqual({ bottom: 68, left: 8 });
+  expect(map.props.scaleBarPosition).toEqual({ top: 100, left: 60 });
   await act(async () => { map.props.onTouchStart(); renderer.root.findByType("Observer" as never).props.onCameraChanged({ nativeEvent: { properties: { center: [.005, 0], zoom: 15, pitch: 30, heading: 20, isUserInteraction: true } } }); });
   expect(calls.setCamera).not.toHaveBeenCalled();
   calls.setCamera.mockClear();

@@ -649,10 +649,10 @@ const { colors: appearanceColors } = useAppTheme();
       onTouchMove={updateMapUserGesture}
       onTouchEnd={endMapUserGesture}
       onTouchCancel={event => endMapUserGesture(event, true)}
-      logoPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 8, left: 8 }}
-      attributionPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 8, right: 8 }}
+      logoPosition={{ top: Math.max(insets.top, 0) + 104, right: 12 }}
+      attributionPosition={{ top: Math.max(insets.top, 0) + 104, right: 96 }}
       scaleBarEnabled={!onSnapshot}
-      scaleBarPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 34, left: 8 }}
+      scaleBarPosition={{ top: Math.max(insets.top, 0) + 56, left: 60 }}
       onDidFinishLoadingStyle={unit === "steps" ? () => {
         cameraReady.current = true;
         setReady(true);
@@ -674,7 +674,19 @@ const { colors: appearanceColors } = useAppTheme();
       }}
       onMapIdle={() => { if (ready && onSnapshot && mapRef.current && !snapshotTaken.current && !snapshotPending.current) { snapshotPending.current = true; void mapRef.current.takeSnap(true).then(uri => { if (uri) { snapshotTaken.current = true; onSnapshot(uri); } }).catch(() => {}).finally(() => { snapshotPending.current = false; }); } if (ready && (initialized.current || replay || unit === "steps") && !reported.current) { reported.current = true; onReady?.(); } }}
     >
-      <StyleImport id="basemap" existing config={{ lightPreset }} />
+      <StyleImport
+        id="basemap"
+        existing
+        config={{
+          lightPreset,
+          show3dObjects: true,
+          show3dBuildings: true,
+          show3dLandmarks: true,
+          show3dFacades: !onSnapshot,
+          show3dTrees: !onSnapshot,
+          showHdRoads: !onSnapshot,
+        }}
+      />
       <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing }} />
       <CameraGestureObserver onCameraChanged={({ nativeEvent }) => {
         if (syncReplayFollow && nativeEvent.gestures?.isReplayPan) releasePan.current();
@@ -721,6 +733,7 @@ const { colors: appearanceColors } = useAppTheme();
           circleSortKey: ["case", ["get", "selected"], 2, ["get", "you"], 1, 0],
           circleRadius: onSnapshot ? 5.5 : ["case", ["get", "selected"], RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS],
           circleColor: onSnapshot ? ["case", ["get", "selected"], appearanceColors.podiumGold, appearanceColors.brandSilver] : ["get", "color"],
+          circleEmissiveStrength: 1,
           circleStrokeColor: "#ffffff",
           circleStrokeWidth: onSnapshot ? 1.6 : 1,
         }} />
