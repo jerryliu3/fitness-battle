@@ -1,25 +1,21 @@
 import { useFocusStyles, FocusSheet } from "../ui/focus";
-import { ActivityLeadingGraphic } from "../ui/activity-leading-graphic";
-import { AppIcon } from "../ui/app-icon";
+import { CompactActivityRow } from "../ui/activity-list-row";
 import { RouteStaticPreview } from "../ui/route-static-preview";
 import { UserAvatar } from "../ui/user-avatar";
 import { Section, AppText, TextAction } from "../ui/section";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
-import { accountTimeZone, activityRoute, SHELL_SECTION, clubDuration, formatAccountDateTime, formatVolume, homeRecentActivities, sportById, type Activity, type CompeteState } from "@fitness-battle/shared";
-import { createThemedStyles, useThemeColors, useThemedStyles } from "../theme";
+import { View } from "react-native";
+import { accountTimeZone, activityRoute, clubDuration, formatAccountDateTime, formatVolume, homeRecentActivities, sportById, type Activity, type CompeteState } from "@fitness-battle/shared";
+import { createThemedStyles, useThemedStyles } from "../theme";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useAuth } from "../lib/auth";
-import { prefetchActivityReplay } from "../lib/prefetch-activity-replay";
 import { HomeActivityActions } from "./home-activity-actions";
 import { useCrewActivities } from "./use-crew-activities";
 
 export function LatestActivity({ state, onOpen }: { state: CompeteState; onOpen: (activity: Activity) => void }) {
-  const displayTz = accountTimeZone(state);
-const c=useThemeColors();
-const f=useFocusStyles();
-const s=useThemedStyles(sThemes);
+  const f = useFocusStyles();
+  const s = useThemedStyles(sThemes);
 
   const { user, accessToken } = useAuth();
   const crew = useCrewActivities();
@@ -47,14 +43,21 @@ const s=useThemedStyles(sThemes);
     >
       {rows.length > 0 ? (
         rows.map((row, index) => {
-          const dateLabel = new Date(row.startedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: displayTz });
-          const title = row.ownActivity ? sportById(row.sport).name : `${row.name} · ${sportById(row.sport).name}`;
-          const metadata = `${dateLabel} · ${row.ownActivity ? "Your activity" : "Crew activity"}`;
+          const title = sportById(row.sport).name;
+          const actor = row.ownActivity ? "You" : row.name;
+          const metadata = `${actor} · ${clubDuration(row.movingSec)}`;
           return (
-            <Pressable
+            <CompactActivityRow
               key={`${row.userId}:${row.id}`}
-              accessibilityRole="button"
-              onPressIn={() => row.ownActivity && prefetchActivityReplay(row.ownActivity, accessToken)}
+              title={title}
+              metadata={metadata}
+              activity={row.ownActivity ?? row}
+              routeActivity={row.ownActivity ?? row}
+              history={state.activities}
+              prefetchActivity={row.ownActivity}
+              accessToken={accessToken}
+              divider={index < rows.length - 1}
+              surface="plain"
               onPress={() => {
                 if (row.ownActivity) {
                   onOpen(row.ownActivity);
@@ -62,23 +65,7 @@ const s=useThemedStyles(sThemes);
                 }
                 setSelected({ userId: row.userId, id: row.id });
               }}
-              style={({ pressed }) => [f.row, s.row, index < rows.length - 1 && s.rowDivider, pressed && { opacity: 0.72 }]}
-            >
-              <ActivityLeadingGraphic
-                activity={row.ownActivity ?? row}
-                routeActivity={row.ownActivity ?? row}
-                history={state.activities}
-                size={46}
-              />
-              <View style={[f.grow, s.copy]}>
-                <AppText role="row" numberOfLines={1}>{title}</AppText>
-                <AppText role="support" secondary numberOfLines={1}>{metadata}</AppText>
-              </View>
-              <View style={s.trailing}>
-                <AppText role="label" style={s.duration}>{clubDuration(row.movingSec)}</AppText>
-                <AppIcon name="chevron" size={16} color={c.muted} />
-              </View>
-            </Pressable>
+            />
           );
         })
       ) : (
@@ -118,15 +105,7 @@ const s=useThemedStyles(sThemes);
   </>;
 }
 
-const sThemes = createThemedStyles((c) => ({
+const sThemes = createThemedStyles(() => ({
   headerActions: { flexDirection: "row", alignItems: "center", gap: 4 },
   viewAll: { alignSelf: "center" },
-  row: { minHeight: 68, paddingVertical: 12 },
-  copy: { minWidth: 0, gap: 3 },
-  trailing: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 },
-  duration: { fontVariant: ["tabular-nums"] },
-  rowDivider: {
-    borderBottomWidth: SHELL_SECTION.dividerWidth,
-    borderBottomColor: c.divider,
-  },
 }));

@@ -153,15 +153,16 @@ export default function ProgressHistoryScreen() {
                 </AppText>
               </View>
             ) : (
-              <View style={s.listContainer}>
-                {filteredActivities.map((activity) => (
+              <View style={s.listCard}>
+                {filteredActivities.map((activity, index) => (
                   <ActivityListRow
                     key={activity.id}
                     activity={activity}
                     history={state.activities}
                     units={state.units}
                     accessToken={accessToken}
-                    surface="soft"
+                    surface="plain"
+                    divider={index < filteredActivities.length - 1}
                     timeZone={accountTimeZone(state)}
                     onPress={setInspectedActivity}
                   />
@@ -233,8 +234,12 @@ const sThemes = createThemedStyles((themeColors) => {
       borderColor: c.line,
       alignItems: "center",
     },
-    listContainer: {
-      gap: 8,
+    listCard: {
+      borderRadius: 18,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.line,
+      paddingHorizontal: 14,
     },
   };
 });

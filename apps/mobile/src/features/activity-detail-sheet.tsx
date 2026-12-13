@@ -1,7 +1,11 @@
+import { accountTimeZone, activityRoute, type Activity, type CompeteState, type UnitSystem } from "@fitness-battle/shared";
+import { Modal } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useCompeteStore } from "../lib/compete-store";
+import { ActivityReplay } from "../ui/activity-route";
 import { FocusSheet } from "../ui/focus";
-import { ActivityDetailView } from "./session-stage";
-import type { Activity, CompeteState, UnitSystem } from "@fitness-battle/shared";
+import { useReducedMotion } from "../ui/use-reduced-motion";
+import { ActivityFocusedReport } from "./activity-focused-report";
 
 export function ActivityDetailSheet({
   activity,
@@ -17,6 +21,7 @@ export function ActivityDetailSheet({
   onClose: () => void;
 }) {
   const store = useCompeteStore();
+  const reduced = useReducedMotion();
   const state = stateProp ?? store.state;
   const effectiveState = units && state && state.units !== units ? { ...state, units } : state;
   const canDeleteOwned = Boolean(
@@ -33,10 +38,40 @@ export function ActivityDetailSheet({
         }
       : undefined);
 
+  const hasRoute = Boolean(activity && activityRoute(activity));
+
+  if (activity && effectiveState && hasRoute) {
+    const tz = accountTimeZone(effectiveState);
+    const date = new Date(activity.startedAt).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: tz });
+    const time = new Date(activity.startedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz });
+    return (
+      <Modal
+        visible
+        presentationStyle="fullScreen"
+        animationType={reduced ? "none" : "fade"}
+        onRequestClose={onClose}
+      >
+        <SafeAreaProvider style={{ flex: 1 }}>
+          <ActivityReplay
+            key={activity.id}
+            activity={activity}
+            state={effectiveState}
+            units={effectiveState.units}
+            history={effectiveState.activities}
+            dateLabel={`${date} · ${time}`}
+            backLabel="Back"
+            onRemove={handleRemove}
+            onClose={onClose}
+          />
+        </SafeAreaProvider>
+      </Modal>
+    );
+  }
+
   return (
     <FocusSheet fastOpen open={Boolean(activity)} title="Your activity" onClose={onClose}>
       {activity && effectiveState ? (
-        <ActivityDetailView
+        <ActivityFocusedReport
           key={activity.id}
           activity={activity}
           state={effectiveState}

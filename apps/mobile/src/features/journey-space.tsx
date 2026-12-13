@@ -603,14 +603,16 @@ export function JourneySpace({
             </AppText>
           </View>
         ) : (
-          <View style={{ gap: 8 }}>
-            {recentActivities.slice(0, 5).map((activity) => (
+          <View style={s.card}>
+            {recentActivities.slice(0, 5).map((activity, index, list) => (
               <ActivityListRow
                 key={activity.id}
                 activity={activity}
                 history={state.activities}
                 units={state.units}
                 accessToken={accessToken}
+                surface="plain"
+                divider={index < list.length - 1}
                 timeZone={displayTz}
                 onPress={setInspectedActivity}
               />

@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LatestActivity } from "../../src/features/club-latest-activity";
+import { ActivityDetailSheet } from "../../src/features/activity-detail-sheet";
 import { DailyHealth } from "../../src/features/daily-health";
 import { HomeDeck } from "../../src/features/home-deck";
 import { HomeSecondaryEvent } from "../../src/features/home-secondary-event";
@@ -44,6 +45,7 @@ export default function Home() {
     title: string;
     isTodaySuggestion?: boolean;
   } | null>(null);
+  const [inspectedActivity, setInspectedActivity] = useState<Activity | null>(null);
 
   useEffect(() => {
     setSheet(null);
@@ -137,7 +139,9 @@ export default function Home() {
                 })
               }
               onOpenActivities={(items, title = "Your activity") =>
-                setSheet({ items, title, isTodaySuggestion: false })
+                items.length === 1
+                  ? setInspectedActivity(items[0]!)
+                  : setSheet({ items, title, isTodaySuggestion: false })
               }
             />
 
@@ -145,13 +149,7 @@ export default function Home() {
 
             <LatestActivity
               state={state}
-              onOpen={(activity) =>
-                setSheet({
-                  items: [activity],
-                  title: "Your activity",
-                  isTodaySuggestion: false,
-                })
-              }
+              onOpen={(activity) => setInspectedActivity(activity)}
             />
           </SectionStack>
         </EmberRefreshScroll>
@@ -188,6 +186,21 @@ export default function Home() {
           />
         ) : null}
       </FocusSheet>
+      <ActivityDetailSheet
+        activity={inspectedActivity}
+        state={state}
+        units={state.units}
+        onRemove={(id) => {
+          setRemoved(inspectedActivity);
+          dispatch({
+            type: "set-disposition",
+            activityId: id,
+            disposition: "excluded",
+          });
+          setInspectedActivity(null);
+        }}
+        onClose={() => setInspectedActivity(null)}
+      />
     </SafeAreaView>
   );
 }

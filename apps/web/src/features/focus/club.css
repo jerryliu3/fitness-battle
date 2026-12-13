@@ -863,9 +863,8 @@
 .club-activity-trailing {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex: none;
-  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 .home-secondary-event-row {
@@ -926,10 +925,12 @@
   text-transform: none;
   font: var(--type-heading);
 }
-.club-activity-row > span:nth-child(2) {
+.club-activity-copy,
+.club-activity-row > span:nth-child(2):not(.club-activity-trailing) {
   flex: 1;
+  min-width: 0;
   display: grid;
-  gap: 5px;
+  gap: 3px;
 }
 .club-activity-row > span:last-child:not(.club-activity-trailing) {
   display: grid;

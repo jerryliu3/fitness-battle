@@ -37,14 +37,16 @@ export function LatestActivity({ state, onOpen }: { state: CompeteState; onOpen:
         rows.map(row => {
           const route = activityRoute(row.ownActivity ?? row);
           const effort = route ? null : workoutSizeSummary(row.ownActivity ?? row, state.activities);
-          const dateLabel = new Date(row.startedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: displayTz });
-          const title = row.ownActivity ? sportById(row.sport).name : `${row.name} · ${sportById(row.sport).name}`;
-          const metadata = `${dateLabel} · ${row.ownActivity ? "Your activity" : "Crew activity"}`;
+          const title = sportById(row.sport).name;
+          const actor = row.ownActivity ? "You" : row.name;
+          const metadata = `${actor} · ${clubDuration(row.movingSec)}`;
           return <button key={`${row.userId}:${row.id}`} type="button" className="club-activity-row" onClick={() => row.ownActivity ? onOpen(row.ownActivity) : setSelected({ userId: row.userId, id: row.id })}>
-          <span className="club-activity-map">{route ? <RouteStaticPreview coordinates={route} width={128} height={128} padding={16} strokeWidth={3} showMarkers={false} showPlayBadge={false} alt="Activity route" /> : <WorkoutSizeIcon bars={effort!.bars} size={46} />}</span>
-          <span><b>{title}</b>
+          <span className="club-activity-copy"><b>{title}</b>
             <AppText as="small" role="support" secondary>{metadata}</AppText></span>
-          <span className="club-activity-trailing"><AppText role="label">{clubDuration(row.movingSec)}</AppText><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={APP_ICON_PATHS.chevron} /></svg></span>
+          <span className="club-activity-trailing">
+            <span className="club-activity-map">{route ? <RouteStaticPreview coordinates={route} width={128} height={128} padding={16} strokeWidth={3} showMarkers={false} showPlayBadge={false} alt="Activity route" /> : <WorkoutSizeIcon bars={effort!.bars} size={46} />}</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={APP_ICON_PATHS.chevron} /></svg>
+          </span>
         </button>; })
       ) : (
         <AppParagraph typographyRole="body" className="fb-copy">No recent activity yet.</AppParagraph>
