@@ -1,11 +1,12 @@
 import { useCompetitionSheetHeight } from "./competition-sheet-height";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useThemeColors } from "../theme";
+import { useAppTheme, useThemeColors } from "../theme";
+import { MaterialPanel } from "./material-panel";
 import { useReducedMotion } from "./use-reduced-motion";
 
 const FlipLayer = createContext<(flipping: boolean) => void>(() => {});
@@ -39,8 +40,8 @@ export function CompeteSheet({
   backLabel?: string;
   onIndexChange?: (index: 0 | 1 | 2) => void;
 }) {
-  const [dockHidden, setDockHidden] = useState(false);
   const [flipping, setFlipping] = useState(false);
+  const { mode } = useAppTheme();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -148,13 +149,58 @@ export function CompeteSheet({
   const position = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
   const viewport = useAnimatedStyle(() => ({ height: Math.max(80, maximum - offset.value - (isFullPage ? 49 : headingHeight)) }));
   if (fixedDock) {
-    return <View pointerEvents={active ? "box-none" : "none"} style={{ position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 30, backgroundColor: c.card, paddingBottom: safeBottom }}>
-      {index > 0 && !dockHidden ? <Animated.ScrollView style={{ maxHeight: maximum * 0.42 }} contentContainerStyle={{ padding: 16 }}>{children}</Animated.ScrollView> : null}
-      <View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: !dockHidden }} onPress={() => setDockHidden(hidden => !hidden)} style={{ alignSelf: "flex-end", justifyContent: "center", minHeight: 44 }}>
-          <Text style={{ color: c.ink }}>{dockHidden ? "Show playback controls" : "Hide playback controls"}</Text>
-        </Pressable>
-        <View style={dockHidden ? { display: "none" } : undefined}>{overview}</View>
+    const isFull = index === 2 && height > 260;
+    const dockBg = mode === "dark" ? "rgba(18, 22, 28, 0.78)" : "rgba(255, 255, 255, 0.78)";
+    const drawerBg = isFull ? c.paper : (mode === "dark" ? "rgba(18, 22, 28, 0.88)" : "rgba(255, 255, 255, 0.9)");
+    const dockBorder = mode === "dark" ? "rgba(255, 255, 255, 0.16)" : "rgba(20, 43, 59, 0.10)";
+    return <View
+      pointerEvents={active ? "box-none" : "none"}
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 30,
+        backgroundColor: "transparent",
+        paddingBottom: safeBottom,
+        borderTopLeftRadius: isFull ? 0 : 22,
+        borderTopRightRadius: isFull ? 0 : 22,
+        borderTopWidth: 1,
+        borderColor: dockBorder,
+        overflow: "hidden",
+      }}
+    >
+      <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
+        <MaterialPanel style={StyleSheet.absoluteFill} fallbackColor={dockBg} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: dockBg }]} />
+      </View>
+      {index > 0 ? (
+        <View style={{ backgroundColor: drawerBg, borderBottomWidth: 1, borderBottomColor: c.line }}>
+          {isFull ? (
+            <View style={{ minHeight: 46, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: c.line, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={backLabel}
+                hitSlop={8}
+                onPress={() => scheduleOnUI(snap, 0, duration)}
+                style={({ pressed }) => ({ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 12, opacity: pressed ? 0.65 : 1 })}
+              >
+                <Text style={{ fontSize: 15, fontWeight: "600", color: c.ink }}>← {backLabel}</Text>
+              </Pressable>
+              {fullPageTitle ? (
+                <Text numberOfLines={1} style={{ flex: 1, textAlign: "right", fontSize: 15, fontWeight: "600", color: c.ink }}>
+                  {fullPageTitle}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+          <Animated.ScrollView style={{ maxHeight: isFull ? maximum * 0.72 : maximum * 0.42 }} contentContainerStyle={{ padding: 16 }}>
+            {children}
+          </Animated.ScrollView>
+        </View>
+      ) : null}
+      <View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6 }}>
+        {overview}
       </View>
     </View>;
   }

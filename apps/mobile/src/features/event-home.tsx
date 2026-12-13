@@ -14,6 +14,7 @@ import { buildArenaModel, competeEventCarouselPageIndex, formatActivityAge, comp
 import { AppText, textStyle } from "../ui/section";
 import { useAppTheme, useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
+import { useLocalLightPreset } from "../ui/use-local-light-preset";
 import { useEventActivity } from "./use-event-activity";
 import { EventArt, RegisteredCoverFooter } from "./compete-home-sections";
 import { CompeteTimeSeriesChart } from "../ui/compete-time-series-chart";
@@ -182,6 +183,7 @@ export function CoursePreview({
   const { blocks } = useAthleteBlocks();
   const c = useThemeColors();
   const { mode } = useAppTheme();
+  const lightPreset = useLocalLightPreset();
   const period = competitionCourseWindow(state, competeNow(state), sport);
   const { debugActive, accountKey } = useCompeteStore();
   const { course, error: courseError } = useCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
@@ -208,9 +210,9 @@ export function CoursePreview({
 
   const blockedIds = blocks.map(block => block.id);
   const { previewLanes, unit, cacheKey } = coursePreviewParams(state, sport, queued, blockedIds, accountKey, course);
-  const snapKey = `overview:${cacheKey}:${mode}`;
-  return <View style={{ position: "relative", borderRadius: immersiveCover ? 0 : 12, overflow: "hidden" }}><SnapshotPreview key={`${accountKey}:${sport}:${state.units}:${mode}`} cacheKey={discovery ? `${snapKey}:discovery` : snapKey} course={course} courseError={courseError} lanes={discovery ? [] : previewLanes} unit={unit} immersiveCover={immersiveCover} aspectRatio={aspectRatio} blockingReady={blockingReady} fallback={fallback} />
-    {course ? <View style={{ position: "absolute", top: immersiveCover ? 8 : 4, right: immersiveCover ? 8 : 6, maxWidth: "95%", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, backgroundColor: c.card, borderRadius: 4, paddingHorizontal: 4 }}>
+  const snapKey = `overview:${cacheKey}:${lightPreset}`;
+  return <View style={{ position: "relative", borderRadius: immersiveCover ? 0 : 12, overflow: "hidden" }}><SnapshotPreview key={`${accountKey}:${sport}:${state.units}:${lightPreset}`} cacheKey={discovery ? `${snapKey}:discovery` : snapKey} course={course} courseError={courseError} lanes={discovery ? [] : previewLanes} unit={unit} immersiveCover={immersiveCover} aspectRatio={aspectRatio} blockingReady={blockingReady} fallback={fallback} />
+    {course ? <View style={{ position: "absolute", bottom: immersiveCover ? 70 : 6, left: 8, maxWidth: "92%", flexDirection: "row", flexWrap: "wrap", gap: 6, backgroundColor: mode === "dark" ? "rgba(21,23,29,0.72)" : "rgba(255,255,255,0.78)", borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2 }}>
       {[{ label: "© Mapbox", url: "https://www.mapbox.com/about/maps" }, { label: "© OpenStreetMap", url: "https://www.openstreetmap.org/copyright" }, { label: "ⓘ", url: "https://apps.mapbox.com/feedback/" }].map(link => <Pressable key={link.label} accessibilityRole="link" accessibilityLabel={link.label === "ⓘ" ? "Improve this map" : link.label} hitSlop={8} onPress={event => { event.stopPropagation(); void Linking.openURL(link.url); }}><Text style={{ ...textStyle("nav"), color: c.muted }}>{link.label}</Text></Pressable>)}
     </View> : null}
   </View>;

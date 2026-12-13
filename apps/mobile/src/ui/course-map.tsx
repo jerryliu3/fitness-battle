@@ -1,6 +1,7 @@
 import { useCompetitionSheetHeight } from "./competition-sheet-height";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MapAttribution } from "./map-attribution";
+import { useLocalLightPreset } from "./use-local-light-preset";
 import { useAppTheme } from "../theme";
 import { useAuth } from "../lib/auth";
 import Svg, { G } from "react-native-svg";
@@ -74,7 +75,8 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
   overlaysHidden?: boolean;
 }) {
-const { colors: appearanceColors, mode } = useAppTheme();
+const { colors: appearanceColors } = useAppTheme();
+  const lightPreset = useLocalLightPreset();
   const insets = useSafeAreaInsets();
   const { minimum: sheetMinimum } = useCompetitionSheetHeight();
   const dimensions = useWindowDimensions();
@@ -352,9 +354,10 @@ const { colors: appearanceColors, mode } = useAppTheme();
       onTouchMove={updateMapUserGesture}
       onTouchEnd={endMapUserGesture}
       onTouchCancel={event => endMapUserGesture(event, true)}
-      logoPosition={{ top: 8, right: 34 }} attributionPosition={{ top: 8, right: 8 }}
+      logoPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 8, left: 8 }}
+      attributionPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 8, right: 8 }}
       scaleBarEnabled={!onSnapshot}
-      scaleBarPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 8, left: 8 }}
+      scaleBarPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 34, left: 8 }}
       onDidFinishLoadingMap={() => {
         setReady(true);
         setError("");
@@ -372,7 +375,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
       }}
       onMapIdle={() => { if (ready && onSnapshot && mapRef.current && !snapshotTaken.current && !snapshotPending.current) { snapshotPending.current = true; void mapRef.current.takeSnap(true).then(uri => { if (uri) { snapshotTaken.current = true; onSnapshot(uri); } }).catch(() => {}).finally(() => { snapshotPending.current = false; }); } if (ready && (initialized.current || replay) && !reported.current) { reported.current = true; onReady?.(); } }}
     >
-      <StyleImport id="basemap" existing config={{ lightPreset: mode === "dark" ? "night" : "day" }} />
+      <StyleImport id="basemap" existing config={{ lightPreset }} />
       <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing }} />
       <CameraGestureObserver onCameraChanged={({ nativeEvent }) => {
         if (!cameraReady.current && !nativeEvent.properties?.isUserInteraction) return;
@@ -399,8 +402,14 @@ const { colors: appearanceColors, mode } = useAppTheme();
         }
       }} />
       <ShapeSource id="completed" shape={visibleTrails}><LineLayer id="completed-line" slot="middle" style={{ lineColor: ["get", "color"], lineEmissiveStrength: 1, lineSortKey: ["get", "priority"], lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS, lineCap: "round", lineJoin: "round" }} /></ShapeSource>
-      {!sharedLane && !queuedStart ? <ShapeSource id="athletes" shape={visibleMarkers} onPress={event => { const id = event.features[0]?.properties?.id; if (typeof id === "string") onSelect(id); }}>
-        <CircleLayer id="athlete-dots" slot="top" style={{ circleSortKey: ["case", ["get", "selected"], 2, ["get", "you"], 1, 0], circleRadius: ["case", ["get", "selected"], RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS], circleColor: ["get", "color"], circleStrokeColor: "#ffffff", circleStrokeWidth: 1 }} />
+      {!sharedLane && !queuedStart || onSnapshot ? <ShapeSource id="athletes" shape={visibleMarkers} onPress={event => { const id = event.features[0]?.properties?.id; if (typeof id === "string") onSelect(id); }}>
+        <CircleLayer id="athlete-dots" slot="top" style={{
+          circleSortKey: ["case", ["get", "selected"], 2, ["get", "you"], 1, 0],
+          circleRadius: onSnapshot ? 5.5 : ["case", ["get", "selected"], RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS],
+          circleColor: onSnapshot ? ["case", ["get", "selected"], appearanceColors.podiumGold, appearanceColors.brandSilver] : ["get", "color"],
+          circleStrokeColor: "#ffffff",
+          circleStrokeWidth: onSnapshot ? 1.6 : 1,
+        }} />
       </ShapeSource> : null}
       {!reduced && replay ? replay.passEffects.filter(pass => !hiddenIds.includes(pass.id)).map(pass => {
         const lane = scene.callouts.find(lane => lane.id === pass.id);
@@ -422,7 +431,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
           </View>
         </MarkerView>;
       })}
-      {!queuedStart ? scene.callouts.filter(lane => !hiddenIds.includes(lane.id)
+      {!queuedStart && !onSnapshot ? scene.callouts.filter(lane => !hiddenIds.includes(lane.id)
         && (!overlaysHidden || (replay && (lane.id === selectedId || lane.id === replay.nearestId))))
         .sort((a, b) => (a.id === selectedId ? 1 : b.id === selectedId ? -1 : 0))
         .map(lane => {
@@ -465,7 +474,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
         </MarkerView>;
       }) : null}
     </MapView>
-    {!onSnapshot ? <MapAttribution top={insets.top + 9} /> : null}
+    {!onSnapshot ? <MapAttribution bottom={Math.max(insets.bottom, sheetMinimum) + 8} /> : null}
     {error ? <Text accessibilityRole="alert" style={{ ...textStyle("body"), color: appearanceColors.ink, position: "absolute", left: 8, right: 8, bottom: controlsBottom + 136, padding: 12, borderRadius: 12, backgroundColor: appearanceColors.surfaceCard }}>{error}</Text> : null}
     {!onMapChromeChange && !onOptionsChange && optionsTop != null ? <FieldOverlayView hidden={overlaysHidden} onTouchStart={event => event.stopPropagation()} style={{ position: "absolute", top: optionsTop, right: 12 }}>
       {publishedOptions}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SHELL_COLORS } from "./shell";
-import { APP_COLORS, BRAND_SILVER, MEDAL_GOLD, appColorVariables, getAppColors, resolveColorMode, withColorOpacity } from "./appearance";
+import { APP_COLORS, BRAND_SILVER, MEDAL_GOLD, appColorVariables, getAppColors, mapboxLightPresetForDate, resolveColorMode, withColorOpacity } from "./appearance";
 
 describe("appearance foundation", () => {
   it("derives the compatibility palette from the canonical light appearance", () => {
@@ -56,6 +56,13 @@ describe("appearance foundation", () => {
     expect(Object.keys(appColorVariables("dark"))).toEqual(Object.keys(appColorVariables("light")));
     expect(appColorVariables("dark")["--ink"]).toBe("var(--app-text-primary)");
     expect(appColorVariables("dark")["--app-surface-card"]).toBe(APP_COLORS.dark.surfaceCard);
+  });
+  it("maps device-local clock hours cleanly to dawn, day, dusk, and night presets", () => {
+    expect(mapboxLightPresetForDate(new Date(2026, 9, 21, 5, 30))).toBe("dawn");
+    expect(mapboxLightPresetForDate(new Date(2026, 9, 21, 12, 0))).toBe("day");
+    expect(mapboxLightPresetForDate(new Date(2026, 9, 21, 17, 45))).toBe("dusk");
+    expect(mapboxLightPresetForDate(new Date(2026, 9, 21, 21, 0))).toBe("night");
+    expect(mapboxLightPresetForDate(new Date(2026, 9, 21, 3, 15))).toBe("night");
   });
 });
 

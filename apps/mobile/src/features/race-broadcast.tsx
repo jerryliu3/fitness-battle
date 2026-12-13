@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useThemeColors } from "../theme";
+import { useAppTheme, useThemeColors } from "../theme";
+import { AppIcon, type AppIconName } from "../ui/app-icon";
 import { useCompetitionSheetHeight } from "../ui/competition-sheet-height";
 import { useMapHud } from "../ui/map-hud";
 import { textStyle } from "../ui/section";
@@ -87,63 +88,52 @@ export function RaceBroadcastToggles({
   onToggleStandings: () => void;
   floating?: boolean;
 }) {
+  const { mode } = useAppTheme();
   const c = useThemeColors();
   const hud = useMapHud();
 
-  const renderPill = (label: string, active: boolean, onPress: () => void) => {
-    const activeBg = floating && !hud.light ? "#ffffff" : c.ink;
-    const activeText = floating && !hud.light ? "#142b3b" : c.paper;
-    const inactiveBg = floating && !hud.light ? "rgba(255, 255, 255, 0.16)" : c.soft;
-    const inactiveText = floating && !hud.light ? hud.ink : c.ink;
-    const borderColor = active
-      ? activeBg
-      : floating && !hud.light
-        ? "rgba(255, 255, 255, 0.24)"
-        : c.line;
+  const renderTab = (label: string, icon: AppIconName, active: boolean, onPress: () => void) => {
+    const activeColor = floating && !hud.light ? "#ffffff" : c.ink;
+    const inactiveColor = floating && !hud.light ? hud.muted : c.muted;
+    const tint = active ? activeColor : inactiveColor;
+    const underlineColor = active ? (mode === "dark" && floating ? "#ffffff" : c.ink) : "transparent";
 
     return (
       <Pressable
-        accessibilityRole="button"
+        accessibilityRole="tab"
         accessibilityLabel={label}
         accessibilityState={{ selected: active }}
         onPress={onPress}
         style={({ pressed }) => ({
-          minHeight: 44,
-          justifyContent: "center",
+          minHeight: 36,
+          paddingHorizontal: 6,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          borderBottomWidth: 2,
+          borderBottomColor: underlineColor,
           opacity: pressed ? 0.72 : 1,
         })}
       >
-        <View
+        <AppIcon name={icon} size={14} color={tint} />
+        <Text
           style={{
-            height: 30,
-            paddingHorizontal: 12,
-            borderRadius: 999,
-            borderWidth: 1,
-            borderColor,
-            backgroundColor: active ? activeBg : inactiveBg,
-            alignItems: "center",
-            justifyContent: "center",
+            ...textStyle("support"),
+            fontSize: 13,
+            fontWeight: active ? "700" : "500",
+            color: tint,
           }}
         >
-          <Text
-            style={{
-              ...textStyle("support"),
-              fontSize: 13,
-              fontWeight: "600",
-              color: active ? activeText : inactiveText,
-            }}
-          >
-            {label}
-          </Text>
-        </View>
+          {label}
+        </Text>
       </Pressable>
     );
   };
 
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      {renderPill("Feed", feedActive, onToggleFeed)}
-      {renderPill("Standings", standingsActive, onToggleStandings)}
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+      {renderTab("Feed", "pulse", feedActive, onToggleFeed)}
+      {renderTab("Standings", "trophy", standingsActive, onToggleStandings)}
     </View>
   );
 }

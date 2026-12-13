@@ -203,8 +203,8 @@ export function SportingWorld({
           pointerEvents="none"
           style={{
             position: "absolute",
-            left: 6,
-            bottom: 6,
+            left: 10,
+            top: 10,
           }}
         >
           <AppText role="caption" secondary>
@@ -216,11 +216,11 @@ export function SportingWorld({
           <View
             style={{
               position: "absolute",
-              top: 8,
-              right: 8,
+              bottom: 6,
+              left: 96,
               flexDirection: "row",
               gap: 6,
-              backgroundColor: c.card,
+              backgroundColor: mode === "dark" ? "rgba(21,23,29,0.72)" : "rgba(255,255,255,0.76)",
               borderRadius: 6,
               paddingHorizontal: 6,
               paddingVertical: 2,

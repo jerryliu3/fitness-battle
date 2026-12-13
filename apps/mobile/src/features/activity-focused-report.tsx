@@ -7,6 +7,7 @@ import {
   accountTimeZone,
   activityBaseTrainingXp,
   activityComparisons,
+  activityHeartRateZones,
   activityTrainingXp,
   competeNow,
   countsOnTrack,
@@ -296,6 +297,7 @@ export function ActivityFocusedReport({
   const displayTz = accountTimeZone(state);
   const sport = sportById(activity.sport);
   const workoutSize = workoutSizeSummary(activity, state.activities);
+  const hrZones = useMemo(() => (!sport.gps ? activityHeartRateZones(activity) : null), [activity, sport.gps]);
   const trainingXp = activityTrainingXp(activity, state.activities);
   const intensityXp = trainingXp - activityBaseTrainingXp(activity);
   const avgPace = sport.gps ? formatAvgPace(activity.movingSec, activity.distanceM, activity.sport, state.units) : null;
@@ -352,20 +354,28 @@ export function ActivityFocusedReport({
     <View style={s.details}>
       {routePreview ?? (
         !sport.gps ? (
-          <View style={s.workoutSizeHero}>
-            <WorkoutSizeIcon bars={workoutSize.bars} size={64} />
-            <View style={{ flex: 1, gap: 4 }}>
-              <AppText role="caption" secondary>Session effort · {workoutSize.bars}/5</AppText>
-              <AppText role="heading" accessibilityRole="header">{WORKOUT_SIZE_LABELS[workoutSize.tier]}</AppText>
-              <AppText role="caption" secondary>
-                {!workoutSize.hasBaseline
-                  ? "No recent workout baseline"
-                  : workoutSize.ratio >= 1
-                    ? `${workoutSize.ratio.toFixed(1)}× your usual session`
-                    : `${Math.round(workoutSize.ratio * 100)}% of your usual session`}
-              </AppText>
+          hrZones ? (
+            <HrZonesHero
+              zones={hrZones.ranges}
+              coveredSec={hrZones.coveredSec}
+              totalSec={hrZones.totalSec}
+            />
+          ) : (
+            <View style={s.workoutSizeHero}>
+              <WorkoutSizeIcon bars={workoutSize.bars} size={64} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <AppText role="caption" secondary>Session effort · {workoutSize.bars}/5</AppText>
+                <AppText role="heading" accessibilityRole="header">{WORKOUT_SIZE_LABELS[workoutSize.tier]}</AppText>
+                <AppText role="caption" secondary>
+                  {!workoutSize.hasBaseline
+                    ? "No recent workout baseline"
+                    : workoutSize.ratio >= 1
+                      ? `${workoutSize.ratio.toFixed(1)}× your usual session`
+                      : `${Math.round(workoutSize.ratio * 100)}% of your usual session`}
+                </AppText>
+              </View>
             </View>
-          </View>
+          )
         ) : null
       )}
 
@@ -617,5 +627,97 @@ const sThemes = createThemedStyles((themeColors) => {
     dialogActions: { flexDirection: "row", gap: 10, marginTop: 6, width: "100%" },
     cancelBtn: { flex: 1, height: 38, justifyContent: "center", alignItems: "center", borderRadius: 12, backgroundColor: c.soft, borderWidth: 1, borderColor: c.line },
     deleteBtn: { flex: 1, height: 38, justifyContent: "center", alignItems: "center", borderRadius: 12, backgroundColor: c.statusError },
+    zoneHeader: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8 },
+    zoneBody: { flexDirection: "row", alignItems: "center", gap: 16 },
+    zoneRingWrap: { width: 104, height: 104, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+    zoneRingCenter: { position: "absolute", alignItems: "center", justifyContent: "center" },
+    zoneLegend: { flex: 1, minWidth: 0, gap: 7 },
+    zoneRow: { gap: 3 },
+    zoneRowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
+    zoneTrack: { height: 5, borderRadius: 999, backgroundColor: c.soft, overflow: "hidden" },
+    zoneFill: { height: 5, borderRadius: 999 },
   };
 });
+
+function HrZonesHero({
+  zones,
+  coveredSec,
+  totalSec,
+}: {
+  zones: readonly { id: string; label: string; minutes: number; seconds: number; pct: number; tone: "high" | "warm" | "good" | "cool" }[];
+  coveredSec: number;
+  totalSec: number;
+}) {
+  const c = useThemeColors();
+  const s = useThemedStyles(sThemes);
+  const toneColor: Record<"high" | "warm" | "good" | "cool", string> = {
+    high: c.statusError,
+    warm: c.tennis,
+    good: c.green,
+    cool: c.secondary,
+  };
+  const radius = 40;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+  const coveredMin = Math.round(coveredSec / 60);
+  const totalMin = Math.round(totalSec / 60);
+  const partialCoverage = totalMin > 0 && coveredSec < totalSec * 0.9;
+
+  return (
+    <View style={s.sectionCard}>
+      <View style={s.zoneHeader}>
+        <AppText role="heading" accessibilityRole="header">Heart-rate zones</AppText>
+        <AppText role="caption" secondary style={{ fontVariant: ["tabular-nums"] }}>
+          {partialCoverage ? `${coveredMin} of ${totalMin} min recorded` : `${coveredMin} min recorded`}
+        </AppText>
+      </View>
+      <View style={s.zoneBody}>
+        <View style={s.zoneRingWrap}>
+          <ChartSvg width={104} height={104} viewBox="0 0 104 104">
+            <Circle cx={52} cy={52} r={radius} stroke={c.soft} strokeWidth={11} fill="none" />
+            {zones.map((z) => {
+              const frac = z.seconds / Math.max(1, coveredSec);
+              const seg = Math.max(2, frac * circumference - 2);
+              const dashArray = `${seg.toFixed(1)} ${circumference.toFixed(1)}`;
+              const rotation = -90 + (offset / Math.max(1, coveredSec)) * 360;
+              offset += z.seconds;
+              return (
+                <Circle
+                  key={z.id}
+                  cx={52}
+                  cy={52}
+                  r={radius}
+                  stroke={toneColor[z.tone]}
+                  strokeWidth={11}
+                  strokeDasharray={dashArray}
+                  strokeLinecap="round"
+                  fill="none"
+                  transform={`rotate(${rotation.toFixed(1)} 52 52)`}
+                />
+              );
+            })}
+          </ChartSvg>
+          <View style={s.zoneRingCenter}>
+            <AppText role="value" style={{ fontVariant: ["tabular-nums"] }}>{coveredMin}m</AppText>
+            <AppText role="caption" secondary>HR</AppText>
+          </View>
+        </View>
+        <View style={s.zoneLegend}>
+          {zones.slice(0, 5).map((z) => (
+            <View key={z.id} style={s.zoneRow}>
+              <View style={s.zoneRowTop}>
+                <AppText role="caption" numberOfLines={1}>{z.label}</AppText>
+                <AppText role="caption" secondary style={{ fontVariant: ["tabular-nums"] }}>
+                  {z.minutes}m · {z.pct}%
+                </AppText>
+              </View>
+              <View style={s.zoneTrack}>
+                <View style={[s.zoneFill, { width: `${Math.max(8, z.pct)}%`, backgroundColor: toneColor[z.tone] }]} />
+              </View>
+            </View>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}

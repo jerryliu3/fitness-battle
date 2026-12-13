@@ -45,23 +45,22 @@ export function FieldTimeline({ timeline: t, compact = false, floating = false }
       <View style={{ flex: 1 }}><ReplayTimeline label="Competition timeline" count={t.ready ? t.count : 0} cursor={t.cursor} caption={t.label} onSeek={t.seek} floating={floating} /></View>
       <ReplaySpeedControl speed={t.speed} onSelect={t.setSpeed} floating={floating} fixedWidth />
     </View>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingLeft: 62, paddingRight: 66 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingLeft: 56, paddingRight: 58 }}>
       <Text numberOfLines={1} style={{ ...textStyle("caption"), color: floating ? foreground : c.muted, flexShrink: 1 }}>
-        {t.error || (!t.ready ? "Loading timeline…" : t.startLabel)}
+        {t.error || (!t.ready ? "Loading…" : t.startLabel)}
       </Text>
       {t.ready && (
         <Text numberOfLines={1} style={{ ...textStyle("caption"), color: floating ? foreground : c.muted, flexShrink: 0, textAlign: "right" }}>
           {!t.frame || t.cursor >= t.count ? "Now" : t.label}
         </Text>
       )}
-      {t.error && action("Retry", t.retry)}
     </View>
   </View>;
   return <View onTouchStart={event => event.stopPropagation()} style={{ backgroundColor: floating ? "transparent" : c.paper, borderRadius: floating ? 22 : 12, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 4, ...(floating ? hud.chrome : undefined) }}>
     {material}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <Text style={{ ...textStyle("caption"), color: foreground, flex: 1 }}>{t.error || (!t.ready ? "Loading timeline…" : t.label)}</Text>
-      {t.error ? action("Retry timeline", t.retry) : <>{action(t.playing ? "Pause replay" : "Replay", t.toggle, !t.ready || !t.count, undefined, false, true)}<ReplaySpeedControl speed={t.speed} onSelect={t.setSpeed} floating={floating} fixedWidth /></>}{action("Latest", t.live, !t.frame)}
+      <Text style={{ ...textStyle("caption"), color: foreground, flex: 1 }}>{t.error || (!t.ready ? "Loading…" : t.label)}</Text>
+      {!t.error ? <>{action(t.playing ? "Pause replay" : "Replay", t.toggle, !t.ready || !t.count, undefined, false, true)}<ReplaySpeedControl speed={t.speed} onSelect={t.setSpeed} floating={floating} fixedWidth /></> : null}{action("Latest", t.live, !t.frame || Boolean(t.error))}
     </View>
     <ReplayTimeline label="Competition timeline" count={t.ready ? t.count : 0} cursor={t.cursor} caption={t.label} onSeek={t.seek} floating={floating} />
   </View>;

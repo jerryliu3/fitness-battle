@@ -176,6 +176,13 @@ export function AthleteNode({
                   clipPath={`url(#${prefix}-node-portrait)`}
                 />
               </>
+            ) : r * effectiveScale < 13 && !l.mystery ? (
+              <G fill={c.muted}>
+                <Circle cx={0} cy={-r * 0.24} r={r * 0.28} />
+                <Path
+                  d={`M ${(-r * 0.48).toFixed(2)} ${(r * 0.52).toFixed(2)} C ${(-r * 0.42).toFixed(2)} ${(r * 0.14).toFixed(2)} ${(r * 0.42).toFixed(2)} ${(r * 0.14).toFixed(2)} ${(r * 0.48).toFixed(2)} ${(r * 0.52).toFixed(2)} Z`}
+                />
+              </G>
             ) : (
               <SvgText {...chartTextProps()} x={0} y={4} textAnchor="middle" fill={c.ink}>
                 {initials}

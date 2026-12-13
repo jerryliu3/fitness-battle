@@ -6,9 +6,11 @@ import {useAppTheme} from "../appearance";
 import {mobileEnv} from "../lib/env";
 import {AppText} from "./section";
 import {MapAttribution} from "./map-attribution";
+import {useLocalLightPreset} from "./use-local-light-preset";
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
 export function ReplayMap({course,features,focused,tracked,followId,tilted,overlayTop,overlayBottom,profileId,profile,onSelect,onError}:{course:ReplayCourse;features:ReturnType<typeof replayFeatures>;focused:number|null;tracked:number[];followId:number|null;tilted:boolean;overlayTop:number;overlayBottom:number;profileId:number|null;profile:ReactNode;onSelect:(id:number)=>void;onError:()=>void}) {
   const {mode,colors}=useAppTheme();
+  const lightPreset=useLocalLightPreset();
   const gesturingRef=useRef(false);
   const [layoutSize,setLayoutSize]=useState<{w:number;h:number}|null>(null);
   const [failed,setFailed]=useState(false),[ready,setReady]=useState(false);
@@ -53,7 +55,7 @@ export function ReplayMap({course,features,focused,tracked,followId,tilted,overl
     onDidFinishLoadingMap={()=>setReady(true)}
     onDidFinishLoadingStyle={()=>setReady(true)} styleURL="mapbox://styles/mapbox/standard" attributionEnabled={false} logoEnabled logoPosition={{left:12,bottom:overlayBottom+8}} onMapLoadingError={()=>{setFailed(true);onError();}}>
     <Camera ref={camera} defaultSettings={{bounds,animationDuration:0}} />
-    <StyleImport id="basemap" existing config={{lightPreset:mode==="dark" ? "night" : "day"}} />
+    <StyleImport id="basemap" existing config={{lightPreset}} />
     <ShapeSource id="race-course" shape={route}><LineLayer id="race-course-outline" slot="top" style={{lineColor:mode==="dark" ? colors.textOnAction : colors.white,lineWidth:6,lineEmissiveStrength:1}} /><LineLayer id="race-course-line" slot="top" style={{lineColor:mode==="dark" ? colors.actionPrimary : colors.textOnAction,lineWidth:3,lineEmissiveStrength:1}} /></ShapeSource>
     <ShapeSource id="race-runners" shape={features} hitbox={{width:44,height:44}} onPress={event=>{const id=Number(event.features[0]?.properties?.id);if(Number.isSafeInteger(id)) onSelect(id);}}><CircleLayer id="race-runner-points" slot="top" style={{circleEmissiveStrength:1,
       circleRadius:["interpolate",["linear"],["zoom"],
@@ -70,5 +72,5 @@ export function ReplayMap({course,features,focused,tracked,followId,tilted,overl
     {profile && profileCoordinate && <MarkerView coordinate={profileCoordinate} anchor={{x:0.5,y:1}} allowOverlap allowZElevate={false}>
       <View style={{paddingBottom:12}}>{profile}</View>
     </MarkerView>}
-  </MapView> : null}<MapAttribution top={overlayTop+8} />{failed && <AppText role="caption">Some map data could not load. Check your connection and Mapbox access.</AppText>}</View>;
+  </MapView> : null}<MapAttribution bottom={overlayBottom+10} />{failed && <AppText role="caption">Some map data could not load. Check your connection and Mapbox access.</AppText>}</View>;
 }

@@ -25,6 +25,16 @@ export function withColorOpacity(color: string, opacity: number): string {
 /** Platform-independent semantic color contract. Components never select palette names. */
 export type ColorMode = "light" | "dark";
 export type AppearancePreference = ColorMode | "system";
+export type MapboxLightPreset = "dawn" | "day" | "dusk" | "night";
+
+/** Device-local clock light preset for Mapbox Standard (independent of UI theme). */
+export function mapboxLightPresetForDate(now: Date = new Date()): MapboxLightPreset {
+  const hour = now.getHours();
+  if (hour >= 5 && hour < 7) return "dawn";
+  if (hour >= 7 && hour < 17) return "day";
+  if (hour >= 17 && hour < 19) return "dusk";
+  return "night";
+}
 
 function medalGoldRoles(gold: string) {
   return {

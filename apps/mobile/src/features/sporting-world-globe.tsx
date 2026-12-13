@@ -11,6 +11,7 @@ import { selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/
 import { mobileEnv } from "../lib/env";
 import { useThemeColors } from "../theme";
 import { AppText } from "../ui/section";
+import { useLocalLightPreset } from "../ui/use-local-light-preset";
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
 
@@ -36,6 +37,7 @@ export default function SportingWorldGlobeNative({
   onZoomChange?: (zoom: number) => void;
 }) {
   const c = useThemeColors();
+  const lightPreset = useLocalLightPreset();
   const cameraRef = useRef<ComponentRef<typeof Camera>>(null);
   const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
   const lastCenteredIdRef = useRef<string | null>(selected?.id ?? null);
@@ -72,7 +74,8 @@ export default function SportingWorldGlobeNative({
       style={{ flex: 1 }}
       styleURL="mapbox://styles/mapbox/standard"
       projection="globe"
-      logoEnabled={false}
+      logoEnabled
+      logoPosition={{ bottom: 6, left: 8 }}
       attributionEnabled={false}
       scaleBarEnabled={false}
       pitchEnabled={false}
@@ -106,7 +109,7 @@ export default function SportingWorldGlobeNative({
       <StyleImport
         id="basemap"
         existing
-        config={{ lightPreset: mode === "dark" ? "night" : "day" }}
+        config={{ lightPreset }}
       />
       <Atmosphere
         style={{

@@ -39,7 +39,7 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
       const query = `sport=${selection.sport}&track=${selection.track}&start=${encodeURIComponent(selection.periodStart)}&end=${encodeURIComponent(selection.periodEnd)}`;
       return requestApi<CompetitionReplay>(mobileEnv.apiUrl, accessToken, `/api/compete/replay?${query}`);
     };
-    void load().then(data => { if (!cancelled) setLedger({ key, data }); }).catch(() => { if (!cancelled) setError("Timeline unavailable. Try again."); });
+    void load().then(data => { if (!cancelled) setLedger({ key, data }); }).catch(() => { if (!cancelled) setError("Replay unavailable"); });
     return () => { cancelled = true;  };
   }, [key, active, attempt, state?.activities, state?.enrollments, accessToken]);
   const index = useMemo(() => ledger?.key === key && state ? indexCompetitionReplay(ledger.data, state.units) : null, [ledger, key, state?.units]);
