@@ -13,8 +13,12 @@ export function useMapHud() {
   return useMemo(
     () => ({
       light,
-      surface: { backgroundColor: palette?.mapHudSurface, borderColor: palette?.mapHudBorder, borderWidth: 1 },
-      chrome: { backgroundColor: "transparent", borderColor: palette?.mapHudBorder, borderWidth: 1 },
+      surface: { backgroundColor: palette?.mapHudSurface, borderColor: palette?.mapHudBorder, borderWidth: 1 } as
+        | { backgroundColor: string; borderColor: string; borderWidth: number }
+        | undefined,
+      chrome: { backgroundColor: "transparent", borderColor: palette?.mapHudBorder, borderWidth: 1 } as
+        | { backgroundColor: string; borderColor: string; borderWidth: number }
+        | undefined,
       ink: light ? palette?.ink : palette?.white,
       muted: palette?.mapHudMuted,
       accent: light ? palette?.ink : palette?.tennis,
