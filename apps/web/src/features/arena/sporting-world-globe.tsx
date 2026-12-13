@@ -156,17 +156,11 @@ export default function SportingWorldGlobeWeb({
         e.stopPropagation();
         callbacksRef.current.onSelectPin(pin.id);
       };
-      if (isSelected) {
-        const label = document.createElement("span");
-        label.className = "sporting-world-marker-pill";
-        label.textContent = pin.shortLabel;
-        btn.appendChild(label);
-      }
       const dot = document.createElement("span");
       dot.className = "sporting-world-marker-dot";
       btn.appendChild(dot);
 
-      const marker = new mapboxgl.Marker({ element: btn, anchor: "bottom" })
+      const marker = new mapboxgl.Marker({ element: btn, anchor: "center" })
         .setLngLat(pin.coordinate)
         .addTo(map);
       markersRef.current.set(pin.id, marker);

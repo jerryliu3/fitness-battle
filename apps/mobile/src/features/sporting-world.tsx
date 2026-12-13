@@ -16,6 +16,7 @@ import {
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
 import { mobileEnv } from "../lib/env";
+import { playCue } from "../lib/haptics";
 import { cardElevationStyle, useThemeColors } from "../theme";
 import { MedalGoldFill } from "../ui/medal-gold-fill";
 import { AppText } from "../ui/section";
@@ -43,45 +44,25 @@ export function SportingWorld({
   const c = useThemeColors();
   const { width: windowWidth } = useWindowDimensions();
   const reduced = useReducedMotion();
-  const mapGestureActive = useSharedValue(false);
   const stageRef = useRef<View | null>(null);
   const cancelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const gestureIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearCancelTimer = () => {
     if (cancelTimerRef.current) {
       clearTimeout(cancelTimerRef.current);
       cancelTimerRef.current = null;
     }
   };
-  const clearGestureIdleTimer = () => {
-    if (gestureIdleTimerRef.current) {
-      clearTimeout(gestureIdleTimerRef.current);
-      gestureIdleTimerRef.current = null;
-    }
-  };
   const scheduleCancelUnlock = () => {
     clearCancelTimer();
     cancelTimerRef.current = setTimeout(() => {
       cancelTimerRef.current = null;
-      if (!mapGestureActive.value && gestureBlocked) gestureBlocked.value = false;
-    }, 140);
-  };
-  const handleMapGestureActive = (active: boolean) => {
-    clearCancelTimer();
-    clearGestureIdleTimer();
-    if (!active) return;
-    gestureIdleTimerRef.current = setTimeout(() => {
-      gestureIdleTimerRef.current = null;
-      mapGestureActive.value = false;
       if (gestureBlocked) gestureBlocked.value = false;
-    }, 110);
+    }, 50);
   };
   useEffect(() => () => {
     clearCancelTimer();
-    clearGestureIdleTimer();
-    mapGestureActive.value = false;
     if (gestureBlocked) gestureBlocked.value = false;
-  }, [gestureBlocked, mapGestureActive]);
+  }, [gestureBlocked]);
   const globeTouchGuard = useMemo(
     () =>
       Gesture.Manual()
@@ -94,17 +75,16 @@ export function SportingWorld({
         })
         .onTouchesUp((event) => {
           "worklet";
-          if (gestureBlocked && event.numberOfTouches === 0 && !mapGestureActive.value) {
+          if (gestureBlocked && event.numberOfTouches === 0) {
             gestureBlocked.value = false;
+            runOnJS(clearCancelTimer)();
           }
         })
         .onTouchesCancelled(() => {
           "worklet";
-          if (gestureBlocked && !mapGestureActive.value) {
-            runOnJS(scheduleCancelUnlock)();
-          }
+          if (gestureBlocked) runOnJS(scheduleCancelUnlock)();
         }),
-    [gestureBlocked, mapGestureActive],
+    [gestureBlocked],
   );
   const { offlineMode } = useAuth();
   const { debugActive } = useCompeteStore();
@@ -161,18 +141,29 @@ export function SportingWorld({
 
   const NativeGlobe = canRenderGlobe ? NativeGlobeModule : null;
   const stageHeight = Math.round(Math.min(420, Math.max(320, windowWidth * 0.96)));
+  const measureStageBounds = () => {
+    stageRef.current?.measureInWindow((_x, y, _w, h) => {
+      if (blockedBounds && h > 0) {
+        blockedBounds.value = { baseTop: y + (scrollY?.value ?? 0), height: h };
+      }
+    });
+  };
+  useEffect(() => {
+    const id = requestAnimationFrame(measureStageBounds);
+    return () => cancelAnimationFrame(id);
+  }, [stageHeight]);
+  const handleSelectCity = (id: string) => {
+    if (id !== selected.id) {
+      void playCue("selection");
+    }
+    setSelectedId(id);
+  };
 
   return (
     <View style={{ gap: 10 }}>
       <View
         ref={stageRef}
-        onLayout={() => {
-          stageRef.current?.measureInWindow((_x, y, _w, h) => {
-            if (blockedBounds && h > 0) {
-              blockedBounds.value = { baseTop: y + (scrollY?.value ?? 0), height: h };
-            }
-          });
-        }}
+        onLayout={measureStageBounds}
         style={{
           marginHorizontal: -SHELL_SPACING.page,
           height: stageHeight,
@@ -189,15 +180,12 @@ export function SportingWorld({
                 zoom={zoom}
                 earthZoom={earthZoom}
                 scrollY={reduced ? undefined : scrollY}
-                gestureBlocked={gestureBlocked}
-                mapGestureActive={mapGestureActive}
-                onMapGestureActive={handleMapGestureActive}
                 focusRequest={focusRequest}
                 onSelectPin={(id) => {
-                  setSelectedId(id);
+                  handleSelectCity(id);
                   setFocusRequest((v) => v + 1);
                 }}
-                onAutoSelectPin={setSelectedId}
+                onAutoSelectPin={handleSelectCity}
                 onZoomChange={(nextZoom, fromUserGesture) => {
                   if (fromUserGesture) userInteractedZoomRef.current = true;
                   setZoom(nextZoom);
@@ -244,7 +232,7 @@ export function SportingWorld({
                       key={pin.id}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
-                      onPress={() => setSelectedId(pin.id)}
+                      onPress={() => handleSelectCity(pin.id)}
                       style={{
                         paddingHorizontal: 10,
                         paddingVertical: 5,

@@ -8,7 +8,6 @@ import Mapbox, {
   MapView,
   ShapeSource,
   StyleImport,
-  SymbolLayer,
 } from "@rnmapbox/maps";
 import { selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
@@ -25,9 +24,6 @@ export default function SportingWorldGlobeNative({
   zoom,
   earthZoom,
   scrollY,
-  gestureBlocked,
-  mapGestureActive,
-  onMapGestureActive,
   focusRequest = 0,
   onSelectPin,
   onAutoSelectPin,
@@ -38,9 +34,6 @@ export default function SportingWorldGlobeNative({
   zoom: number;
   earthZoom: number;
   scrollY?: SharedValue<number>;
-  gestureBlocked?: SharedValue<boolean>;
-  mapGestureActive?: SharedValue<boolean>;
-  onMapGestureActive?: (active: boolean) => void;
   focusRequest?: number;
   onSelectPin: (id: string) => void;
   onAutoSelectPin?: (id: string) => void;
@@ -178,7 +171,6 @@ export default function SportingWorldGlobeNative({
         geometry: { type: "Point", coordinates: pin.coordinate },
         properties: {
           id: pin.id,
-          shortLabel: pin.shortLabel,
           selected: pin.id === selected?.id ? 1 : 0,
         },
       })),
@@ -203,13 +195,6 @@ export default function SportingWorldGlobeNative({
         const isUserGesture = Boolean(gestures?.isGestureActive);
         if (isUserGesture) {
           userGestureActiveRef.current = true;
-          if (mapGestureActive) mapGestureActive.value = true;
-          if (gestureBlocked) gestureBlocked.value = true;
-          onMapGestureActive?.(true);
-        } else if (mapGestureActive?.value) {
-          mapGestureActive.value = false;
-          if (gestureBlocked) gestureBlocked.value = false;
-          onMapGestureActive?.(false);
         }
         const nextZoom = properties?.zoom;
         const resolvedZoom =
@@ -237,13 +222,6 @@ export default function SportingWorldGlobeNative({
             lastCenteredIdRef.current = nearestId;
             onAutoSelectPin(nearestId);
           }
-        }
-      }}
-      onMapIdle={() => {
-        if (mapGestureActive?.value) {
-          mapGestureActive.value = false;
-          if (gestureBlocked) gestureBlocked.value = false;
-          onMapGestureActive?.(false);
         }
       }}
     >
@@ -296,23 +274,6 @@ export default function SportingWorldGlobeNative({
             circleColor: c.podiumGold,
             circleStrokeColor: c.white,
             circleStrokeWidth: 2,
-          }}
-        />
-        <SymbolLayer
-          id="sporting-world-label"
-          slot="top"
-          filter={["==", ["get", "selected"], 1]}
-          style={{
-            textField: ["get", "shortLabel"],
-            textSize: 12.5,
-            textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
-            textColor: c.white,
-            textHaloColor: "#142b3b",
-            textHaloWidth: 2.5,
-            textAnchor: "bottom",
-            textOffset: [0, -1.35],
-            textAllowOverlap: true,
-            textIgnorePlacement: true,
           }}
         />
       </ShapeSource>
