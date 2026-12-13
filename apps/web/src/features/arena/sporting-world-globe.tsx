@@ -3,13 +3,9 @@
 import { useEffect, useRef } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { getAppColors, type SportingWorldPin } from "@fitness-battle/shared";
+import { selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
 import { webEnv } from "@/lib/env";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
-
-function fogPaperColor(dark: boolean) {
-  return getAppColors(dark ? "dark" : "light").paper;
-}
 
 export default function SportingWorldGlobeWeb({
   pins,
@@ -17,6 +13,7 @@ export default function SportingWorldGlobeWeb({
   zoom,
   dark,
   onSelectPin,
+  onAutoSelectPin,
   onZoomChange,
 }: {
   pins: readonly SportingWorldPin[];
@@ -24,20 +21,27 @@ export default function SportingWorldGlobeWeb({
   zoom: number;
   dark: boolean;
   onSelectPin: (id: string) => void;
+  onAutoSelectPin?: (id: string) => void;
   onZoomChange: (zoom: number) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const readyRef = useRef(false);
   const markersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
-  const callbacksRef = useRef({ onSelectPin, onZoomChange });
-  callbacksRef.current = { onSelectPin, onZoomChange };
+  const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
+  const callbacksRef = useRef({ onSelectPin, onAutoSelectPin, onZoomChange });
+  callbacksRef.current = { onSelectPin, onAutoSelectPin, onZoomChange };
+  const selectedRef = useRef(selected?.id ?? "");
+  selectedRef.current = selected?.id ?? "";
+  const pinsRef = useRef(pins);
+  pinsRef.current = pins;
   const darkRef = useRef(dark);
   darkRef.current = dark;
 
-  const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
   const lastCenteredIdRef = useRef(selected?.id ?? "");
   const lastReportedZoomRef = useRef(zoom);
+  const autoSelectedIdRef = useRef<string | null>(null);
+  const userInteractedRef = useRef(false);
 
   useEffect(() => {
     if (!container.current || !webEnv.mapboxAccessToken || !selected) return;
@@ -66,18 +70,36 @@ export default function SportingWorldGlobeWeb({
 
     map.on("load", () => {
       readyRef.current = true;
-      const isDark = darkRef.current;
-      const paper = fogPaperColor(isDark);
       try {
-        map.setConfigProperty("basemap", "lightPreset", isDark ? "night" : "day");
+        map.setConfigProperty("basemap", "lightPreset", darkRef.current ? "night" : "day");
         map.setFog({
-          color: paper,
-          "high-color": paper,
-          "space-color": paper,
-          "horizon-blend": 0.04,
+          color: "rgba(0,0,0,0)",
+          "high-color": "rgba(0,0,0,0)",
+          "space-color": "rgba(0,0,0,0)",
+          "horizon-blend": 0,
           "star-intensity": 0,
         });
       } catch {}
+    });
+
+    map.on("movestart", (event) => {
+      if (event.originalEvent) userInteractedRef.current = true;
+    });
+
+    map.on("move", () => {
+      if (!userInteractedRef.current || !callbacksRef.current.onAutoSelectPin) return;
+      const center = map.getCenter();
+      const nearestId = selectNearestVisiblePin(
+        pinsRef.current,
+        [center.lng, center.lat],
+        selectedRef.current,
+        map.getZoom(),
+      );
+      if (nearestId !== selectedRef.current) {
+        autoSelectedIdRef.current = nearestId;
+        lastCenteredIdRef.current = nearestId;
+        callbacksRef.current.onAutoSelectPin(nearestId);
+      }
     });
 
     map.on("zoomend", () => {
@@ -98,25 +120,20 @@ export default function SportingWorldGlobeWeb({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
-    const paper = fogPaperColor(dark);
     try {
       map.setConfigProperty("basemap", "lightPreset", dark ? "night" : "day");
-      map.setFog({
-        color: paper,
-        "high-color": paper,
-        "space-color": paper,
-        "horizon-blend": 0.04,
-        "star-intensity": 0,
-      });
     } catch {}
   }, [dark]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selected) return;
-    const pinChanged = selected.id !== lastCenteredIdRef.current;
-    const programmaticZoom = Math.abs(zoom - lastReportedZoomRef.current) > 0.08;
+    const wasAutoSelected = selected.id === autoSelectedIdRef.current;
+    const pinChanged = !wasAutoSelected && selected.id !== lastCenteredIdRef.current;
+    const programmaticZoom = !userInteractedRef.current && Math.abs(zoom - lastReportedZoomRef.current) > 0.08;
     if (!pinChanged && !programmaticZoom) return;
+    autoSelectedIdRef.current = null;
+    userInteractedRef.current = false;
     lastCenteredIdRef.current = selected.id;
     lastReportedZoomRef.current = zoom;
     map.easeTo({ center: selected.coordinate, zoom, duration: 380 });

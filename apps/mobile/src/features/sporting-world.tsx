@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Pressable, View, useWindowDimensions } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import {
   buildSportingWorldModel,
@@ -9,14 +9,13 @@ import {
   SHELL_SPACING,
   SPORTING_WORLD_ZOOM,
   sportingWorldCtaLabel,
-  sportingWorldZoomBand,
   type CompeteState,
   type SportId,
 } from "@fitness-battle/shared";
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
 import { mobileEnv } from "../lib/env";
-import { useThemeColors } from "../theme";
+import { cardElevationStyle, useThemeColors } from "../theme";
 import { MedalGoldFill } from "../ui/medal-gold-fill";
 import { AppText } from "../ui/section";
 import { useReducedMotion } from "../ui/use-reduced-motion";
@@ -29,12 +28,10 @@ const NativeGlobeModule = nativeCourseMapAvailable
 
 export function SportingWorld({
   state,
-  mode,
   scrollY,
   onOpenEvent,
 }: {
   state: CompeteState;
-  mode: "light" | "dark";
   scrollY?: SharedValue<number>;
   onOpenEvent: (sport: SportId, registered: boolean) => void;
 }) {
@@ -80,7 +77,6 @@ export function SportingWorld({
 
   const canRenderGlobe =
     Boolean(NativeGlobeModule) && Boolean(mobileEnv.mapboxAccessToken) && !offlineMode;
-  const band = sportingWorldZoomBand(zoom);
   const ctaLabel = sportingWorldCtaLabel(zoom, selected);
 
   function handlePrimaryAction() {
@@ -93,7 +89,7 @@ export function SportingWorld({
   }
 
   const NativeGlobe = canRenderGlobe ? NativeGlobeModule : null;
-  const stageHeight = Math.round(Math.min(392, Math.max(300, windowWidth * 0.9)));
+  const stageHeight = Math.round(Math.min(410, Math.max(320, windowWidth * 0.94)));
   const globeScaleStyle = useAnimatedStyle(() => {
     "worklet";
     if (reduced || !scrollY) return { transform: [{ scale: 1 }] };
@@ -118,8 +114,6 @@ export function SportingWorld({
               selectedId={selected.id}
               zoom={zoom}
               focusRequest={focusRequest}
-              mode={mode}
-              paperColor={c.paper}
               onSelectPin={(id) => {
                 setSelectedId(id);
                 setFocusRequest((v) => v + 1);
@@ -183,96 +177,6 @@ export function SportingWorld({
             </View>
           )}
         </Animated.View>
-
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            left: 16,
-            top: 8,
-          }}
-        >
-          <AppText role="caption" secondary>
-            {band}
-          </AppText>
-        </View>
-
-        {canRenderGlobe ? (
-          <View
-            style={{
-              position: "absolute",
-              bottom: 6,
-              left: 98,
-              flexDirection: "row",
-              gap: 6,
-              backgroundColor: mode === "dark" ? "rgba(21,23,29,0.72)" : "rgba(255,255,255,0.76)",
-              borderRadius: 6,
-              paddingHorizontal: 6,
-              paddingVertical: 2,
-            }}
-          >
-            {[
-              { label: "© Mapbox", url: "https://www.mapbox.com/about/maps" },
-              { label: "© OpenStreetMap", url: "https://www.openstreetmap.org/copyright" },
-            ].map((link) => (
-              <Pressable
-                key={link.label}
-                accessibilityRole="link"
-                onPress={() => void Linking.openURL(link.url)}
-              >
-                <AppText role="nav" secondary>
-                  {link.label}
-                </AppText>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-
-        <View
-          style={{
-            position: "absolute",
-            right: 12,
-            bottom: 10,
-            gap: 8,
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Zoom in globe"
-            onPress={() => setZoom((z) => Math.min(12, z + 1.5))}
-            style={({ pressed }) => ({
-              width: 38,
-              height: 38,
-              borderRadius: 19,
-              backgroundColor: c.card,
-              borderWidth: 1,
-              borderColor: c.line,
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: pressed ? 0.72 : 1,
-            })}
-          >
-            <AppText role="row">+</AppText>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Zoom out globe"
-            onPress={() => setZoom((z) => Math.max(0.4, z - 1.5))}
-            style={({ pressed }) => ({
-              width: 38,
-              height: 38,
-              borderRadius: 19,
-              backgroundColor: c.card,
-              borderWidth: 1,
-              borderColor: c.line,
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: pressed ? 0.72 : 1,
-            })}
-          >
-            <AppText role="row">−</AppText>
-          </Pressable>
-        </View>
       </View>
 
       <View
@@ -287,6 +191,7 @@ export function SportingWorld({
           backgroundColor: c.card,
           borderWidth: 1,
           borderColor: c.line,
+          ...cardElevationStyle(c),
         }}
       >
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>

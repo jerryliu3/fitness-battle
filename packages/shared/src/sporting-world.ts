@@ -4,8 +4,6 @@ import { SPORTS } from "./compete/sports";
 import { marathonRaceRouteAt, MARATHON_RACE_ROUTE_CATALOG, type MarathonRaceRouteRecord } from "./marathon-race-routes";
 import type { RaceCourse } from "./race-course";
 
-export type SportingWorldZoomBand = "EARTH VIEW" | "REGIONAL VIEW" | "LOCAL VIEW";
-
 export type SportingWorldPin = {
   id: string;
   sport: SportId;
@@ -57,15 +55,15 @@ export function selectNearestVisiblePin(
   center: readonly [number, number] | null | undefined,
   currentSelectedId: string,
   zoom: number = SPORTING_WORLD_ZOOM.earth,
-  hysteresisRatio = 0.85,
+  hysteresisRatio = 0.78,
 ): string {
   if (!pins.length || !center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) {
     return currentSelectedId;
   }
-  // Full visible hemisphere at Earth view; narrows with zoom while keeping nearby destinations reachable.
+  // Stay well inside the visible globe face (~75° max) so limb pins never flicker.
   const maxVisibleRad = Math.min(
-    Math.PI / 2,
-    Math.max(0.035, (Math.PI * 1.35) / Math.pow(2, Math.max(0, zoom - 0.5))),
+    Math.PI * 0.42,
+    Math.max(0.035, (Math.PI * 1.15) / Math.pow(2, Math.max(0, zoom))),
   );
   const visible = pins
     .map((pin) => ({
@@ -89,12 +87,6 @@ export function selectNearestVisiblePin(
     return current.pin.id;
   }
   return nearest.pin.id;
-}
-
-export function sportingWorldZoomBand(zoom: number): SportingWorldZoomBand {
-  if (zoom >= 7) return "LOCAL VIEW";
-  if (zoom >= 3) return "REGIONAL VIEW";
-  return "EARTH VIEW";
 }
 
 export function sportingWorldCtaLabel(

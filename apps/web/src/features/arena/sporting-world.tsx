@@ -9,7 +9,6 @@ import {
   resolveSportingWorldFocusSport,
   SPORTING_WORLD_ZOOM,
   sportingWorldCtaLabel,
-  sportingWorldZoomBand,
   type CompeteState,
   type SportId,
 } from "@fitness-battle/shared";
@@ -69,7 +68,6 @@ export function SportingWorld({
     model.pins.find((p) => p.id === model.defaultSelectedId) ??
     model.pins[0]!;
 
-  const band = sportingWorldZoomBand(zoom);
   const ctaLabel = sportingWorldCtaLabel(zoom, selected);
 
   function handlePrimaryAction() {
@@ -97,6 +95,7 @@ export function SportingWorld({
             zoom={zoom}
             dark={dark}
             onSelectPin={setSelectedId}
+            onAutoSelectPin={setSelectedId}
             onZoomChange={setZoom}
           />
         ) : (
@@ -122,29 +121,6 @@ export function SportingWorld({
             </div>
           </div>
         )}
-
-        <AppText role="caption" secondary className="sporting-world-band">
-          {band}
-        </AppText>
-
-        <div className="sporting-world-zoom">
-          <button
-            type="button"
-            className="sporting-world-zoom-btn"
-            aria-label="Zoom in globe"
-            onClick={() => setZoom((z) => Math.min(12, z + 1.5))}
-          >
-            <AppText role="row">+</AppText>
-          </button>
-          <button
-            type="button"
-            className="sporting-world-zoom-btn"
-            aria-label="Zoom out globe"
-            onClick={() => setZoom((z) => Math.max(0.4, z - 1.5))}
-          >
-            <AppText role="row">−</AppText>
-          </button>
-        </div>
       </div>
 
       <div className="sporting-world-card">

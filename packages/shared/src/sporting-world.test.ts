@@ -7,16 +7,9 @@ import {
   selectNearestVisiblePin,
   sportingWorldAngularDistanceRad,
   sportingWorldCtaLabel,
-  sportingWorldZoomBand,
 } from "./sporting-world";
 
 describe("sporting-world shared model", () => {
-  it("maps zoom bands consistently across earth, regional, and local views", () => {
-    expect(sportingWorldZoomBand(1.4)).toBe("EARTH VIEW");
-    expect(sportingWorldZoomBand(3)).toBe("REGIONAL VIEW");
-    expect(sportingWorldZoomBand(6.5)).toBe("REGIONAL VIEW");
-    expect(sportingWorldZoomBand(7)).toBe("LOCAL VIEW");
-  });
 
   it("highlights the active weekly venue using real catalog coordinates and registration state", () => {
     const now = new Date("2026-10-21T14:00:00.000Z");
