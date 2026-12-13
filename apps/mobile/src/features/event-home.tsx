@@ -21,7 +21,8 @@ import { EventArt, RegisteredCoverFooter } from "./compete-home-sections";
 import { CompeteTimeSeriesChart } from "../ui/compete-time-series-chart";
 
 const TAP_SLOP = 10;
-const PREVIEW_SETTLE_TIMEOUT_MS = 6000;
+const PREVIEW_SETTLE_TIMEOUT_MS = 10_000;
+const COURSE_RETRY_DELAYS_MS = [1200, 2400, 3600] as const;
 const EVENT_CARD_ASPECT = REGISTERED_EVENT_CARD_ASPECT;
 const snapshotCache = new Map<string, string>();
 
@@ -217,6 +218,37 @@ function coursePreviewParams(
   return { previewLanes, unit, cacheKey };
 }
 
+function useRetriedCompetitionCourse(
+  sport: SportId,
+  periodStart: string,
+  periodEnd: string,
+  debug: boolean,
+  enabled: boolean,
+) {
+  const { offlineMode } = useAuth();
+  const result = useCompetitionCourse(sport, periodStart, periodEnd, debug, enabled);
+  const [retries, setRetries] = useState(0);
+  useEffect(() => {
+    setRetries(0);
+  }, [sport, periodStart, periodEnd, debug]);
+  useEffect(() => {
+    if (result.course) {
+      setRetries(0);
+      return;
+    }
+    if (!enabled || offlineMode || !result.error || retries >= COURSE_RETRY_DELAYS_MS.length) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setRetries((count) => count + 1);
+      result.retry();
+    }, COURSE_RETRY_DELAYS_MS[retries]!);
+    return () => clearTimeout(timer);
+  }, [result.course, result.error, result.retry, enabled, offlineMode, retries]);
+  const retrying = !result.course && Boolean(result.error) && !offlineMode && retries < COURSE_RETRY_DELAYS_MS.length;
+  return { ...result, error: retrying ? "" : result.error };
+}
+
 export function CoursePreview({
   state,
   sport,
@@ -242,7 +274,7 @@ export function CoursePreview({
   const lightPreset = useLocalLightPreset();
   const period = competitionCourseWindow(state, competeNow(state), sport);
   const { debugActive, accountKey } = useCompeteStore();
-  const { course, error: courseError } = useCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
+  const { course, error: courseError } = useRetriedCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
 
   if (!queued && isMetricCompete(sport)) {
     return (
@@ -319,14 +351,14 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, imme
   const ready = Boolean(uri) || !canMapCapture || timedOut;
   useCoursePreviewReady(blockingReady ? ready : true);
   useEffect(() => {
-    if (uri || !canMapCapture) {
+    if (uri || !canMapCapture || !course) {
       setTimedOut(false);
       return;
     }
     setTimedOut(false);
     const timer = setTimeout(() => setTimedOut(true), PREVIEW_SETTLE_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [cacheKey, uri, canMapCapture]);
+  }, [cacheKey, uri, canMapCapture, course]);
   const capture = (value: string) => {
     if (snapshotCache.size >= 32) snapshotCache.delete(snapshotCache.keys().next().value!);
     snapshotCache.set(cacheKey, value);
@@ -353,7 +385,7 @@ function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds
   const queue = competitionQueue(state, sport, now);
   const queued = Boolean(queue?.queued || queue?.awaitingField);
   const period = competitionCourseWindow(state, now, sport);
-  const { course, error } = useCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
+  const { course, error } = useRetriedCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
   const { previewLanes, unit, cacheKey } = coursePreviewParams(state, sport, queued, blockedIds, accountKey, course);
   const snapKey = `overview:${cacheKey}:${lightPreset}`;
   if (snapshotCache.get(snapKey)) {
