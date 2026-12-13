@@ -212,7 +212,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
   const focus = () => { if (scene.selected) { controller.focus(course, scene.selected.metres, false, selectedOffset); } };
   const lastFocus = useRef<{ course: RaceCourse; id: string; request: number; following: boolean; session?: string | number | boolean; metres?: number } | null>(null);
   useEffect(() => {
-    if ((!active && initialized.current) || !ready || !scene.selected || replay || (positionLock && selectedId && scene.selected.id !== selectedId)) return;
+    if (onSnapshot || (!active && initialized.current) || !ready || !scene.selected || replay || (positionLock && selectedId && scene.selected.id !== selectedId)) return;
     if (restored.current) {
       const savedMetres = rememberedProgress.get(cameraKey);
       const anchorMetres = followAthlete ? scene.selected.metres : (savedMetres ?? scene.selected.metres);
@@ -360,7 +360,9 @@ const { colors: appearanceColors, mode } = useAppTheme();
         setError("");
         const p = pose.current;
         cameraReady.current = true;
-        if (isValidPose(p)) {
+        if (onSnapshot) {
+          controller.overview({ coordinates: course.coordinates });
+        } else if (isValidPose(p)) {
           ref.current?.setCamera({ centerCoordinate: p.center, zoomLevel: p.zoom, pitch: p.pitch, heading: p.bearing, animationDuration: 0 });
         }
       }}

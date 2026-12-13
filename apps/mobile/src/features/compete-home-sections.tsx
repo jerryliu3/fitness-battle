@@ -199,6 +199,7 @@ export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(e
                       state={state}
                       sport={event as SportId}
                       queued
+                      discovery
                       immersiveCover
                       aspectRatio={cardWidth / coverHeight}
                       blockingReady={false}
