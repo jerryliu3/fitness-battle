@@ -12,7 +12,7 @@ import { FieldArenaChromeStack } from "../ui/field-arena-chrome-stack";
 import type { FieldMapChromeSlot } from "@fitness-battle/shared";
 import { FieldGroundSwitcher } from "../ui/field-ground-switcher";
 import { CompeteTimeSeriesChart } from "../ui/compete-time-series-chart";
-import { StadiumRecoveryVenue } from "../ui/stadium-recovery-venue";
+import { Arena3D } from "../ui/arena-3d";
 import { GeographicCourse } from "./geographic-course";
 import { useCompetitionCourse } from "./use-competition-course";
 import { useFieldTimeline } from "./use-field-timeline";
@@ -57,7 +57,6 @@ import {
   type ArenaSceneLane,
   type ScoreTrack,
   type SportId,
-  type VenueAthleteInput,
 } from "@fitness-battle/shared";
 import { usePathname } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -155,7 +154,8 @@ const f=useFocusStyles();
     setMetricSurface("venue");
   }, [presentationEvent, sport, track, accountKey, viewSessionKey]);
 
-  const showingVenue = backgroundMode && !geographic && sceneDimension === "graph" && metricSurface === "venue";
+  const strengthVenue = presentationEvent === "strength";
+  const showingVenue = backgroundMode && strengthVenue && sceneDimension === "graph" && metricSurface === "venue";
 
   const chooseView = (value: "2d" | "3d" | "4d" | "graph") => {
     flight.cancel();
@@ -171,7 +171,7 @@ const f=useFocusStyles();
     onOptionsChange(
       <FieldArenaChromeStack
         slots={{
-          view: backgroundMode && !geographic ? (
+          view: backgroundMode && strengthVenue ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={showingVenue ? "Show time series chart" : "Show 3D venue"}
@@ -193,7 +193,7 @@ const f=useFocusStyles();
             >
               <MapHudBackdrop radius={19} />
               <Text style={{ ...textStyle("caption"), color: hud.ink }}>
-                {showingVenue ? "Timeline" : chartSleepMode ? "Recovery Hall" : "Stadium"}
+                {showingVenue ? "Timeline" : "Stadium"}
               </Text>
             </Pressable>
           ) : (
@@ -208,7 +208,7 @@ const f=useFocusStyles();
         }}
       />,
     );
-  }, [onOptionsChange, sceneDimension, presentationEvent, chartView, onChartViewChange, appearance, setAppearance, backgroundMode, geographic, showingVenue, chartSleepMode, hud.chrome, hud.ink]);
+  }, [onOptionsChange, sceneDimension, presentationEvent, chartView, onChartViewChange, appearance, setAppearance, backgroundMode, geographic, showingVenue, strengthVenue, hud.chrome, hud.ink]);
   useEffect(() => {
     if (!onOptionsChange) return;
     publishArenaOptions();
@@ -455,28 +455,11 @@ const f=useFocusStyles();
       ? "Recovery"
       : SPORTS.find((item) => item.id === presentationEvent)?.name ??
         `${sport.charAt(0).toUpperCase()}${sport.slice(1)}`;
-  const venueAthletes = useMemo<VenueAthleteInput[]>(() => {
-    if (chartSleepMode) {
-      return sleepRanked
-        .filter((row) => !hiddenIds.includes(row.id))
-        .map((row) => ({
-          id: row.id,
-          name: row.name,
-          initials: row.initials,
-          you: row.you,
-          value: row.nullableValue,
-        }));
-    }
-    return visibleLanes.map((lane) => ({
-      id: lane.id,
-      name: lane.name,
-      initials: lane.initials ?? initialsFromName(lane.name),
-      avatarUrl: lane.avatarUrl,
-      you: lane.you,
-      mystery: lane.mystery,
-      value: lane.mystery ? null : lane.value,
-    }));
-  }, [chartSleepMode, sleepRanked, hiddenIds, visibleLanes]);
+  const strengthReferenceMax = Math.max(0, ...(liveArena?.lanes ?? [])
+    .filter(lane => !lane.ghost && !lane.mystery && !hiddenIds.includes(lane.id))
+    .map(lane => lane.values[2]));
+  // The bridge accepts a bounded roster. Larger fields retain the timeline.
+  const canEmbedStadium = visibleLanes.length > 0 && visibleLanes.length <= 32;
   const headerSummary = buildImmersiveHeaderSummary({
     eventTitle,
     isReplay: chartSleepMode ? timelineFraction != null : Boolean(timeline.frame || timelineFraction != null),
@@ -507,18 +490,20 @@ const f=useFocusStyles();
       onTouchEnd={() => hold.current?.end()}
       onTouchCancel={() => hold.current?.end()}
     >
-      {showingVenue ? (
+      {showingVenue && canEmbedStadium ? (
         <View style={{ height: sceneHeight }}>
-          <StadiumRecoveryVenue
-            kind={chartSleepMode ? "recovery" : "stadium"}
-            athletes={venueAthletes}
-            unit={chartSleepMode ? "pts" : arena.unit}
-            roundSeed={`${presentationEvent}:${period.startsAt.toISOString()}`}
-            selectedId={activeSelectedId}
-            onSelectAthlete={(id) => {
-              if (!hold.current?.suppressSelection()) selectAthlete(id);
+          <Arena3D
+            model={{
+              type: "arena-view",
+              lanes: visibleLanes,
+              view: { center: 0, span: viewSpan },
+              unit: "hrs",
+              selected: activeSelectedId ?? "",
+              strength: { roundSeed: `strength:${period.startsAt.toISOString()}`, referenceMax: strengthReferenceMax, controlsBottom: safeBottom + 144 },
             }}
-            controlsBottom={safeBottom + 144}
+            onSelect={selectAthlete}
+            onPan={() => {}}
+            onUnavailable={() => setMetricSurface("graph")}
           />
         </View>
       ) : sceneDimension === "graph" ? (

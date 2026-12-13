@@ -71,7 +71,7 @@ const styles=useThemedStyles(stylesThemes);
   const origin = new URL(uri).origin;
 
   return (
-    <View style={styles.frame}>
+    <View style={[styles.frame, model.strength && { height: "100%", borderRadius: 0 }]}>
       <WebView
         ref={ref}
         source={{ uri }}
@@ -112,9 +112,9 @@ const styles=useThemedStyles(stylesThemes);
           }
         }}
       />
-      <Text style={styles.caption}>
+      {!model.strength && <Text style={styles.caption}>
         3D uses the same distances and lanes as your 2D view.
-      </Text>
+      </Text>}
     </View>
   );
 }

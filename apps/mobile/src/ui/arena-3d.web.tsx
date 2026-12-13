@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { resolveArenaSelectedId } from "@fitness-battle/shared";
 import {
   LivePursuit,
+  StrengthStadium,
   defaultLook,
   type SceneRunner,
 } from "@fitness-battle/pursuit";
@@ -20,6 +21,16 @@ export function Arena3D({
   onUnavailable,
 }: Arena3DProps) {
 const clubColors=useThemeColors();
+
+  if (model.strength) return createElement(StrengthStadium, {
+    lanes: model.lanes,
+    roundSeed: model.strength.roundSeed,
+    referenceMax: model.strength.referenceMax,
+    controlsBottom: model.strength.controlsBottom,
+    selectedId: model.selected,
+    onSelect,
+    onUnavailable,
+  });
 
   const runners: SceneRunner[] = model.lanes
     .filter((lane) => !lane.ghost)

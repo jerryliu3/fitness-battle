@@ -6,7 +6,7 @@ import { FieldArenaChromeStack } from "./field-arena-chrome-stack";
 import { StandingsList } from "./standings-list";
 import { CoursePositionRail } from "./course-position-rail";
 import { CompeteTimeSeriesChart } from "./compete-time-series-chart";
-import { StadiumRecoveryVenue } from "./stadium-recovery-venue";
+import { StrengthStadium } from "@fitness-battle/pursuit";
 import { GeographicCourse } from "@/features/course/geographic-course";
 import { useCompetitionCourse } from "@/features/course/use-competition-course";
 import { PolishedRacer } from "@/features/brand/polished-racer";
@@ -43,7 +43,6 @@ import {
   isGeographicCompete,
   normalizeCompeteFieldView,
   type CompeteArenaEvent,
-  type VenueAthleteInput,
 } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
@@ -160,7 +159,8 @@ export function FieldStage({
     setViewDimension(defaultCompeteFieldView(presentationEvent));
     setMetricSurface("venue");
   }, [presentationEvent, model.sport, accountKey]);
-  const showingVenue = backgroundMode && !geographic && viewDimension === "graph" && metricSurface === "venue";
+  const strengthVenue = presentationEvent === "strength";
+  const showingVenue = backgroundMode && strengthVenue && viewDimension === "graph" && metricSurface === "venue";
   const { course, error: courseError, retry: retryCourse } = useCompetitionCourse(model.sport, model.periodStart, model.periodEnd, debugActive, !standingsOnly && viewDimension === "4d" && (persistent || tabActive));
   const [courseFlat, setCourseFlat] = useState(false);
   const [courseTarget, setCourseTarget] = useState<CourseDistanceTarget | null>(null);
@@ -429,26 +429,7 @@ export function FieldStage({
       ? "Recovery"
       : SPORTS.find((item) => item.id === presentationEvent)?.name ??
         `${model.sport.charAt(0).toUpperCase()}${model.sport.slice(1)}`);
-  const venueAthletes = useMemo<VenueAthleteInput[]>(() => {
-    if (chartSleepMode) {
-      return sleepRanked.map((row) => ({
-        id: row.id,
-        name: row.name,
-        initials: row.initials,
-        you: row.you,
-        value: row.nullableValue,
-      }));
-    }
-    return fieldLanes.map((lane) => ({
-      id: lane.id,
-      name: lane.name,
-      initials: lane.initials ?? initialsFromName(lane.name),
-      avatarUrl: lane.avatarUrl,
-      you: lane.you,
-      mystery: lane.mystery,
-      value: lane.mystery ? null : lane.value,
-    }));
-  }, [chartSleepMode, sleepRanked, fieldLanes]);
+  const strengthReferenceMax = Math.max(0, ...model.runners.filter(runner => !runner.mystery).map(runner => runner.km[2]));
   const headerSummary = buildImmersiveHeaderSummary({
     eventTitle: resolvedTitle,
     isReplay: Boolean(timeline.frame || timelineFraction != null),
@@ -475,7 +456,7 @@ export function FieldStage({
     onOptionsChange(
       <FieldArenaChromeStack
         slots={{
-          view: backgroundMode && !geographic ? (
+          view: backgroundMode && strengthVenue ? (
             <button
               type="button"
               className="map-hud-control"
@@ -493,7 +474,7 @@ export function FieldStage({
                 whiteSpace: "nowrap",
               }}
             >
-              {showingVenue ? "Timeline" : chartSleepMode ? "Recovery Hall" : "Stadium"}
+              {showingVenue ? "Timeline" : "Stadium"}
             </button>
           ) : (
             <FieldViewSwitcher value={viewDimension} event={presentationEvent} onChange={value => chooseViewRef.current(value)} />
@@ -502,7 +483,7 @@ export function FieldStage({
       />,
     );
     return () => onOptionsChange(null);
-  }, [onOptionsChange, viewDimension, presentationEvent, backgroundMode, geographic, showingVenue, chartSleepMode]);
+  }, [onOptionsChange, viewDimension, presentationEvent, backgroundMode, strengthVenue, showingVenue]);
 
   if (!you) return <p className="fb-copy">Join a field to see your lanes.</p>;
 
@@ -751,13 +732,13 @@ export function FieldStage({
         >
           {showingVenue && (persistent || tabActive) ? (
             <div style={{ position: "relative", height: persistent || lanesImmersive ? "100%" : 460 }}>
-              <StadiumRecoveryVenue
-                kind={chartSleepMode ? "recovery" : "stadium"}
-                athletes={venueAthletes}
-                unit={chartSleepMode ? "pts" : unit}
-                roundSeed={`${presentationEvent}:${model.periodStart}`}
+              <StrengthStadium
+                lanes={fieldLanes}
+                referenceMax={strengthReferenceMax}
+                roundSeed={`strength:${model.periodStart}`}
                 selectedId={activeSelectedId}
-                onSelectAthlete={toggleSelect}
+                onSelect={toggleSelect}
+                onUnavailable={() => setMetricSurface("graph")}
                 controlsBottom={lanesImmersive && backgroundMode ? 140 : 16}
               />
             </div>

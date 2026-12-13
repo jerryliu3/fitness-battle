@@ -5,7 +5,7 @@ import {
   computeStrengthPlateStack,
   type VenueAthleteInput,
 } from "@fitness-battle/shared";
-import { createStrengthPlateStack } from "./plate-stack";
+import { createStrengthPlateStation } from "./plate-stack";
 import { STRENGTH_TRACK } from "./stadium-floor";
 
 const AVAILABLE_WIDTH = 150;
@@ -45,23 +45,45 @@ export function strengthStationLayout(ids: readonly string[], roundSeed: string)
   }));
 }
 
-/** Composes the existing plate mesh and round-wide score scale at each infield station. */
-export function createStrengthStadiumStations(
-  athletes: readonly VenueAthleteInput[],
-  roundSeed: string,
-  selectedId: string | null,
-) {
+/** Keeps athlete meshes mounted while the replay changes their values. */
+export function createStrengthStadiumField() {
   const group = new Group();
-  const { unitPerPlate, maxUnits } = computeSharedStrengthScale(athletes.map(athlete => athlete.value));
-  const layout = strengthStationLayout(athletes.map(athlete => athlete.id), roundSeed);
-  const stations = athletes.map((athlete, index) => {
-    const { x, z, scale } = layout[index]!;
-    const stack = computeStrengthPlateStack(athlete.value, unitPerPlate, maxUnits);
-    const object = createStrengthPlateStack(stack, athlete.id === selectedId);
-    object.position.set(x, 0, z);
-    object.scale.setScalar(scale);
-    group.add(object);
-    return { athlete, object };
-  });
-  return { group, stations, unitPerPlate };
+  const stations = new Map<string, ReturnType<typeof createStrengthPlateStation>>();
+
+  function update(
+    athletes: readonly VenueAthleteInput[],
+    roundSeed: string,
+    selectedId: string | null,
+    referenceMax = 0,
+  ) {
+    const { unitPerPlate, maxUnits } = computeSharedStrengthScale([referenceMax, ...athletes.map(athlete => athlete.value)]);
+    const layout = strengthStationLayout(athletes.map(athlete => athlete.id), roundSeed);
+    const ids = new Set(athletes.map(athlete => athlete.id));
+    for (const [id, station] of stations) {
+      if (ids.has(id)) continue;
+      group.remove(station.object);
+      station.dispose();
+      stations.delete(id);
+    }
+    return athletes.map((athlete, index) => {
+      const { x, z, scale } = layout[index]!;
+      let station = stations.get(athlete.id);
+      if (!station) {
+        station = createStrengthPlateStation();
+        group.add(station.object);
+        stations.set(athlete.id, station);
+      }
+      station.object.position.set(x, 0, z);
+      station.object.scale.setScalar(scale);
+      station.update(computeStrengthPlateStack(athlete.value, unitPerPlate, maxUnits), athlete.id === selectedId);
+      return { athlete, object: station.object };
+    });
+  }
+
+  function dispose() {
+    stations.forEach(station => station.dispose());
+    stations.clear();
+    group.clear();
+  }
+  return { group, update, dispose };
 }

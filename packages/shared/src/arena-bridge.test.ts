@@ -47,6 +47,21 @@ describe("embedded arena presentation bridge", () => {
       }),
     ).toBeNull();
   });
+  it("carries a spectator Strength frame and bounds presentation data", () => {
+    const frame = {
+      ...message,
+      unit: "hrs",
+      lanes: [{ ...message.lanes[0], you: false, value: 2.25, mystery: true }],
+      strength: { roundSeed: "round", referenceMax: 24, controlsBottom: 144 },
+    };
+    expect(parseArenaSceneMessage(frame)).toMatchObject({
+      strength: frame.strength,
+      selected: "me",
+      lanes: [{ value: 2.25, mystery: true }],
+    });
+    expect(parseArenaSceneMessage({ ...frame, unit: "km" })).toBeNull();
+    expect(parseArenaSceneMessage({ ...frame, strength: { ...frame.strength, controlsBottom: 900 } })).toBeNull();
+  });
   it("does not accept scene commands or silently invent an athlete", () => {
     expect(
       parseArenaSceneMessage({ ...message, type: "delete-account" }),

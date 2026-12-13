@@ -7,7 +7,7 @@ import {
   parseArenaSceneMessage,
   type ArenaSceneMessage,
 } from "@fitness-battle/shared";
-import { defaultLook } from "@fitness-battle/pursuit";
+import { defaultLook, StrengthStadium } from "@fitness-battle/pursuit";
 
 const Scene = dynamic(
   () => import("@fitness-battle/pursuit").then((m) => m.LivePursuit),
@@ -72,9 +72,17 @@ export function ArenaScene() {
     >
       <style>{`.embedded-arena .fd-live-world{height:100dvh;min-height:100dvh}.embedded-arena .fd-world-label{background:#fffffff0;color:#282f2c;border:1px solid #e0e5dc;border-radius:10px}.embedded-arena canvas{touch-action:none}`}</style>
       {error ? (
-        <p>3D is unavailable. Switch to 2D lanes.</p>
+        <p>{model?.strength ? "Stadium is unavailable." : "3D is unavailable. Switch to 2D lanes."}</p>
       ) : model ? (
-        <Scene
+        model.strength ? <StrengthStadium
+          lanes={model.lanes}
+          roundSeed={model.strength.roundSeed}
+          referenceMax={model.strength.referenceMax}
+          controlsBottom={model.strength.controlsBottom}
+          selectedId={model.selected}
+          onSelect={id => send({ type: "arena-selected", id })}
+          onUnavailable={() => { setError(true); send({ type: "arena-unavailable" }); }}
+        /> : <Scene
           runners={model.lanes
             .filter((l) => !l.ghost)
             .map((l) => ({ ...l, series: [0, l.value] }))}
