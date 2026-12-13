@@ -5,9 +5,9 @@ import { rankForElo } from "./compete/ranks";
 
 /** Presentation shared by the native and web event homes. */
 export const COMPETE_CATEGORIES = [
-  { id: "distance", title: "Distance", events: ["running", "cycling"] },
-  { id: "time", title: "Time", events: ["strength"] },
-  { id: "other", title: "Other", events: ["walking", "sleep"] },
+  { id: "distance", title: "Distance events", events: ["running", "cycling", "walking"] },
+  { id: "time", title: "Time events", events: ["strength"] },
+  { id: "recovery", title: "Recovery events", events: ["sleep"] },
 ] as const;
 export type CompeteCategory = typeof COMPETE_CATEGORIES[number]["id"];
 export type CompeteEvent = typeof COMPETE_CATEGORIES[number]["events"][number];
@@ -21,10 +21,56 @@ export function competeRegistrationAction(state: CompeteState, event: CompeteEve
   return queue?.queued || queue?.awaitingField ? "View registration" : "Open event";
 }
 
+export function exploreEventPresentation(
+  state: CompeteState,
+  event: CompeteEvent,
+  teamSports: ReadonlySet<CompeteEvent>,
+  now: Date,
+) {
+  const entered = event === "sleep"
+    ? state.healthRatings.some(rating => rating.metric === event && rating.optedIn)
+    : state.ratings.some(rating => rating.sport === event && rating.optedIn);
+  const hasTeam = teamSports.has(event);
+  const action = competeRegistrationAction(state, event, now);
+  const subtitle = event === "sleep"
+    ? "Weekly · Recovery"
+    : event === "strength"
+      ? "Weekly · Duration"
+      : "Weekly · Distance";
+  const badgeLabel = hasTeam ? "Team open" : entered ? "Registered" : "Open";
+  const ctaLabel = hasTeam ? "Manage entries" : entered ? "Already registered" : "Join event";
+  const ctaPrimary = !entered && !hasTeam;
+  const ctaDisabled = entered && !hasTeam;
+  return { entered, hasTeam, action, subtitle, badgeLabel, ctaLabel, ctaPrimary, ctaDisabled };
+}
+
+export const COARSE_COURSE_ROUTES: Record<"running" | "cycling" | "walking", {
+  path: string;
+  start: readonly [number, number];
+  finish: readonly [number, number];
+}> = {
+  running: {
+    path: "M 22 126 C 64 118, 68 82, 118 74 C 168 66, 144 30, 206 16",
+    start: [22, 126],
+    finish: [206, 16],
+  },
+  cycling: {
+    path: "M 30 116 C 46 66, 98 112, 128 62 C 154 20, 198 44, 214 14",
+    start: [30, 116],
+    finish: [214, 14],
+  },
+  walking: {
+    path: "M 24 110 C 78 122, 108 86, 144 64 C 176 44, 186 24, 212 20",
+    start: [24, 110],
+    finish: [212, 20],
+  },
+};
+
 export const COMPETE_ICONS = {
   special: APP_ICON_PATHS.special,
   wreath: "M10 21C3 18 2 10 6 4m8 17c7-3 8-11 4-17M5 8C1 8 2 4 3 3c3 0 4 2 2 5Zm-1 5c-4-1-4-4-3-5 3 1 4 2 3 5Zm2 5c-4 0-5-3-5-4 3 0 5 1 5 4Zm13-10c4 0 3-4 2-5-3 0-4 2-2 5Zm1 5c4-1 4-4 3-5-3 1-4 2-3 5Zm-2 5c4 0 5-3 5-4-3 0-5 1-5 4Z",
   sleep: APP_ICON_PATHS.sleep,
+  recovery: APP_ICON_PATHS.sleep,
   other: APP_ICON_PATHS.pulse,
   layers: APP_ICON_PATHS.layers,
   calendar: APP_ICON_PATHS.calendar,
@@ -46,6 +92,18 @@ export const COMPETE_ART = {
 } as const;
 
 export const COMPETE_ART_COLORS = { running: "#9ab596", cycling: "#9ab596", walking: "#9ab596", strength: "#9dbed0", sleep: "#afa1c4" } as const;
+
+export const CREDENTIAL_ART = {
+  viewBox: "0 0 360 220",
+  gradientStart: "#1c322d",
+  gradientEnd: "#142327",
+  contours: [
+    { d: "M120 220C196 196 244 108 360 88", strokeOpacity: 0.16, strokeWidth: 1.5, gold: false, roundCap: false },
+    { d: "M168 220C228 190 272 132 360 116", strokeOpacity: 0.78, strokeWidth: 2.2, gold: true, roundCap: false },
+    { d: "M214 220C258 188 296 156 360 146", strokeOpacity: 0.22, strokeWidth: 1.25, gold: false, roundCap: false },
+    { d: "M262 178l6 12M276 172l6 12M290 166l6 12", strokeOpacity: 0.26, strokeWidth: 1.25, gold: false, roundCap: true },
+  ],
+} as const;
 
 export function competeHomeRank(state: CompeteState) {
   const rating = state.ratings.find(r => r.sport === state.primary);

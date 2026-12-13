@@ -1,9 +1,9 @@
 import { pageCarouselStyles } from "../ui/carousel-styles";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Platform, ScrollView, Pressable, View, useWindowDimensions } from "react-native";
-import Svg, { Defs, LinearGradient, Stop, Rect, Path } from "react-native-svg";
-import { SPORTS, sportById, type SportId, COMPETE_ART, COMPETE_ART_COLORS, COMPETE_CATEGORIES, competeRegistrationAction, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, competeHomeResult, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition } from "@fitness-battle/shared";
-import { useThemeColors } from "../theme";
+import { SPORTS, sportById, type SportId, COARSE_COURSE_ROUTES, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, DEFAULT_VENUE_CAMERA, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, competeHomeResult, exploreEventPresentation, projectVenuePoint, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, venueOvalPolygonPoints, type CompeteEvent, type CompeteState, type SpecialEventEdition } from "@fitness-battle/shared";
+import Svg, { Defs, LinearGradient, Stop, Rect, Path, Polygon, Circle, Ellipse, G } from "react-native-svg";
+import { useAppTheme, useThemeColors } from "../theme";
 import { AppText } from "../ui/section";
 import { AppIcon } from "../ui/app-icon";
 import { MedalGoldFill } from "../ui/medal-gold-fill";
@@ -37,9 +37,36 @@ function MetallicFill({ silver = false }: { silver?: boolean }) {
   </Svg>;
 }
 
-export function EventArt({ event, feature = false, gold = false }: { event: CompeteEvent; feature?: boolean; gold?: boolean }) {
+export function EventArt({ event, feature = false, gold = false, credential = false }: { event: CompeteEvent; feature?: boolean; gold?: boolean; credential?: boolean }) {
   const c = useThemeColors();
+  const id = useId();
   const color = gold ? c.podiumGold : COMPETE_ART_COLORS[event];
+  if (credential) {
+    return (
+      <View pointerEvents="none" accessible={false} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>
+        <Svg accessible={Platform.OS === "web" ? undefined : false} aria-hidden={Platform.OS === "web" ? true : undefined} width="100%" height="100%" viewBox={CREDENTIAL_ART.viewBox} preserveAspectRatio="xMaxYMax slice">
+          <Defs>
+            <LinearGradient id={id} x1="0%" y1="0%" x2="100%" y2="100%">
+              <Stop offset="0" stopColor={CREDENTIAL_ART.gradientStart} />
+              <Stop offset="1" stopColor={CREDENTIAL_ART.gradientEnd} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="360" height="220" fill={`url(#${id})`} />
+          {CREDENTIAL_ART.contours.map((contour) => (
+            <Path
+              key={contour.d}
+              d={contour.d}
+              fill="none"
+              stroke={contour.gold ? c.podiumGold : c.white}
+              strokeOpacity={contour.strokeOpacity}
+              strokeWidth={contour.strokeWidth}
+              strokeLinecap={contour.roundCap ? "round" : undefined}
+            />
+          ))}
+        </Svg>
+      </View>
+    );
+  }
   return <View pointerEvents="none" accessible={false} style={{ position: "absolute", right: 0, bottom: 0, width: feature ? 240 : "100%", height: feature ? 160 : "100%" }}>
     <Svg accessible={Platform.OS === "web" ? undefined : false} aria-hidden={Platform.OS === "web" ? true : undefined} width="100%" height="100%" viewBox="0 0 240 160" preserveAspectRatio="none">
       {COMPETE_ART[event].map((path, index) => <Path key={path} d={path} fill={index === 0 || event === "sleep" ? color : "none"} fillOpacity={index === 0 ? 0.45 : 0.25} stroke={event === "running" || event === "cycling" ? c.card : "none"} strokeWidth={index === 0 ? 0 : 3} />)}
@@ -55,29 +82,312 @@ function EventTint({ event }: { event: CompeteEvent }) {
   </Svg></View>;
 }
 
+export function RegisteredCoverFooter({
+  sport,
+  title,
+  subtitle,
+  live = false,
+}: {
+  sport: keyof typeof COMPETE_ICONS | CompeteEvent;
+  title: string;
+  subtitle?: ReactNode;
+  live?: boolean;
+}) {
+  const c = useThemeColors();
+  const scrimId = useId();
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        paddingTop: 14,
+        paddingHorizontal: 14,
+        paddingBottom: 12,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+      }}
+    >
+      <Svg
+        accessible={false}
+        width="100%"
+        height="100%"
+        preserveAspectRatio="none"
+        style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
+      >
+        <Defs>
+          <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0%" stopColor="#182528" stopOpacity={0} />
+            <Stop offset="45%" stopColor="#182528" stopOpacity={0.52} />
+            <Stop offset="100%" stopColor="#182528" stopOpacity={0.91} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
+      </Svg>
+      <CompeteSportBadge name={sport} size={22} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <AppText role="row" style={{ color: c.white }} numberOfLines={1}>
+          {title}
+        </AppText>
+        {subtitle ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {live ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.statusSuccess }} /> : null}
+            <AppText role="support" style={{ color: "rgba(255, 255, 255, 0.82)", flexShrink: 1 }} numberOfLines={1}>
+              {subtitle}
+            </AppText>
+          </View>
+        ) : null}
+      </View>
+      <View
+        accessible={false}
+        style={{
+          width: 34,
+          height: 34,
+          borderRadius: 17,
+          backgroundColor: "rgba(255, 255, 255, 0.16)",
+          borderWidth: 1,
+          borderColor: "rgba(255, 255, 255, 0.24)",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <AppIcon name="chevron" size={18} color={c.white} />
+      </View>
+    </View>
+  );
+}
+
+export function CoarseCourseCover({
+  sport,
+  width,
+  height,
+  dark,
+}: {
+  sport: "running" | "cycling" | "walking";
+  width: number;
+  height: number;
+  dark: boolean;
+}) {
+  const c = useThemeColors();
+  const route = COARSE_COURSE_ROUTES[sport];
+  const bg = dark ? "#19221e" : "#cdd9c7";
+  const road = dark ? "#27332e" : "#eef2ea";
+  const block = dark ? "#131b17" : "#c0ceb9";
+  const park = dark ? "#243b2d" : "#78986f";
+  const courseCasing = dark ? "#0f1513" : "#fafaf6";
+  const courseCore = dark ? c.podiumGold : "#999386";
+  return (
+    <View pointerEvents="none" accessible={false} style={{ width, height, overflow: "hidden", backgroundColor: bg }}>
+      <Svg width={width} height={height} viewBox="0 0 240 140" preserveAspectRatio="xMidYMid slice">
+        <Rect width="240" height="140" fill={bg} />
+        <G transform="rotate(-14 120 70)">
+          <Path
+            d="M-30 16 H270 M-30 48 H270 M-30 80 H270 M-30 112 H270 M-30 144 H270 M10 -20 V170 M46 -20 V170 M82 -20 V170 M118 -20 V170 M154 -20 V170 M190 -20 V170 M226 -20 V170"
+            stroke={road}
+            strokeWidth="5"
+          />
+          <Rect x="17" y="23" width="22" height="18" rx="3" fill={block} />
+          <Rect x="53" y="55" width="22" height="18" rx="3" fill={block} />
+          <Rect x="161" y="23" width="22" height="18" rx="3" fill={park} opacity={0.82} />
+          <Rect x="125" y="55" width="22" height="18" rx="3" fill={park} opacity={0.78} />
+          <Rect x="89" y="87" width="22" height="18" rx="3" fill={park} opacity={0.8} />
+          <Rect x="197" y="87" width="22" height="18" rx="3" fill={block} />
+        </G>
+        <Path d={route.path} fill="none" stroke={courseCasing} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
+        <Path d={route.path} fill="none" stroke={courseCore} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+        <Circle cx={route.start[0]} cy={route.start[1]} r="4.5" fill={c.podiumGold} stroke={courseCasing} strokeWidth="1.5" />
+        <Circle cx={route.finish[0]} cy={route.finish[1]} r="4.5" fill={courseCasing} stroke={courseCore} strokeWidth="1.5" />
+      </Svg>
+    </View>
+  );
+}
+
+export function StrengthStadiumCover({ width, height, dark }: { width: number; height: number; dark: boolean }) {
+  const c = useThemeColors();
+  const id = useId();
+  const size = { width, height: height + 36 };
+  const cam = { ...DEFAULT_VENUE_CAMERA, pitch: 0.72, zoom: 1.25, yaw: -0.25 };
+  return (
+    <View pointerEvents="none" accessible={false} style={{ width, height, overflow: "hidden", backgroundColor: dark ? "#18212b" : "#dce6ed" }}>
+      <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+        <Defs>
+          <LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0" stopColor={dark ? "#131b24" : "#cfdbe4"} />
+            <Stop offset="1" stopColor={dark ? "#1d2731" : "#e7eef2"} />
+          </LinearGradient>
+        </Defs>
+        <Rect width={width} height={height} fill={`url(#${id})`} />
+        <Polygon
+          points={venueOvalPolygonPoints(1.38, 1.06, -0.01, cam, size, 40)}
+          fill={dark ? "#8E4B39" : "#BA6C52"}
+          stroke="rgba(255,255,255,0.45)"
+          strokeWidth={1.1}
+        />
+        <Polygon
+          points={venueOvalPolygonPoints(1.1, 0.82, 0, cam, size, 40)}
+          fill={dark ? "#425B41" : "#7B976E"}
+          stroke="rgba(255,255,255,0.5)"
+          strokeWidth={1.3}
+        />
+        {[-0.36, 0, 0.36].map((xOffset, idx) => {
+          const base = projectVenuePoint(xOffset, 0.01, idx === 1 ? -0.06 : 0.14, cam, size);
+          const count = idx === 1 ? 4 : 2;
+          return Array.from({ length: count }, (_, stackIdx) => {
+            const cy = base.sy - stackIdx * 6;
+            const fill = idx === 1 ? c.podiumGold : dark ? "#aeb7c2" : "#7d8794";
+            return (
+              <Ellipse
+                key={`${idx}-${stackIdx}`}
+                cx={base.sx}
+                cy={cy}
+                rx={16}
+                ry={6}
+                fill={fill}
+                stroke={dark ? "#15171d" : "#ffffff"}
+                strokeWidth={1}
+              />
+            );
+          });
+        })}
+        <Circle
+          cx={projectVenuePoint(0, 0.25, -0.06, cam, size).sx}
+          cy={projectVenuePoint(0, 0.25, -0.06, cam, size).sy - 14}
+          r={11}
+          fill={c.card}
+          stroke={c.podiumGold}
+          strokeWidth={2}
+        />
+      </Svg>
+    </View>
+  );
+}
+
 export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(event: CompeteEvent): void; state: CompeteState; now: Date; teamSports: ReadonlySet<CompeteEvent> }) {
   const c = useThemeColors();
-  return <View style={{ gap: 20 }}>
+  const { mode } = useAppTheme();
+  const { width } = useWindowDimensions();
+  const categories = COMPETE_CATEGORIES.filter((cat) => cat.events.length > 0);
+  const coverHeight = 112;
+  const cardWidth = Math.min(240, Math.max(176, Math.round(width * 0.48)));
+  const snapInterval = cardWidth + 12;
+
+  return <View style={{ gap: 22 }}>
     <AppText role="heading" accessibilityRole="header">Event registration</AppText>
-    {COMPETE_CATEGORIES.map(category => <View key={category.id} style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <CompeteIcon name={category.id} size={22} />
-        <AppText role="label">{category.title}</AppText>
-      </View>
-      <ScrollView style={pageCarouselStyles.viewport} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[pageCarouselStyles.content, { gap: 12 }]}>
-        {category.events.map(event => {
-          const name = event === "sleep" ? "Sleep" : sportById(event).name;
-          const action = teamSports.has(event) ? "View formats" : competeRegistrationAction(state, event, now);
-          return <Pressable key={event} accessibilityRole="button" accessibilityLabel={`${name}, ${action}`} onPress={() => onChoose(event)} style={({ pressed }) => ({ width: 158, minHeight: 104, padding: 14, gap: 8, borderWidth: 1, borderColor: c.line, borderRadius: 20, backgroundColor: c.card, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}>
-              <EventTint event={event} />
-              <EventArt event={event} />
-              <View style={{ alignSelf: "flex-start" }}><CompeteIcon name={event} size={28} /></View>
-              <AppText role="label">{name}</AppText>
-              <AppText role="caption" secondary>{action}</AppText>
-          </Pressable>;
-        })}
-      </ScrollView>
-    </View>)}
+    {categories.map(category => {
+      const multi = category.events.length > 1;
+      const cards = category.events.map(event => {
+        const name = event === "sleep" ? "Sleep" : sportById(event).name;
+        const meta = exploreEventPresentation(state, event, teamSports, now);
+        const isDistance = category.id === "distance" && event !== "sleep";
+        const isStrength = event === "strength";
+        return (
+          <Pressable
+            key={event}
+            disabled={meta.ctaDisabled}
+            accessibilityRole="button"
+            accessibilityLabel={`${name}, ${meta.ctaLabel}`}
+            accessibilityState={{ disabled: meta.ctaDisabled }}
+            onPress={() => onChoose(event)}
+            style={({ pressed }) => ({
+              width: cardWidth,
+              borderWidth: 1,
+              borderColor: c.line,
+              borderRadius: 18,
+              backgroundColor: c.card,
+              overflow: "hidden",
+              opacity: meta.ctaDisabled ? 0.78 : pressed ? 0.85 : 1,
+            })}
+          >
+            <View style={{ width: cardWidth, height: coverHeight, overflow: "hidden", backgroundColor: c.soft, position: "relative" }}>
+              {isDistance ? (
+                <CoarseCourseCover sport={event as "running" | "cycling" | "walking"} width={cardWidth} height={coverHeight} dark={mode === "dark"} />
+              ) : isStrength ? (
+                <StrengthStadiumCover width={cardWidth} height={coverHeight} dark={mode === "dark"} />
+              ) : (
+                <View style={{ width: "100%", height: "100%", backgroundColor: c.soft }}>
+                  <EventTint event={event} />
+                  <EventArt event={event} />
+                </View>
+              )}
+              <View
+                style={{
+                  position: "absolute",
+                  top: 10,
+                  left: 10,
+                  paddingHorizontal: 9,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  backgroundColor: c.card,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                }}
+              >
+                <AppText role="caption">{meta.badgeLabel}</AppText>
+              </View>
+            </View>
+            <View style={{ padding: 12, gap: 10 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <CompeteIcon name={event} size={20} />
+                <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                  <AppText role="label" numberOfLines={1}>{name}</AppText>
+                  <AppText role="caption" secondary numberOfLines={1}>{meta.subtitle}</AppText>
+                </View>
+              </View>
+              <View
+                style={{
+                  minHeight: 40,
+                  borderRadius: 999,
+                  paddingHorizontal: 14,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: meta.ctaDisabled ? "center" : "space-between",
+                  overflow: "hidden",
+                  backgroundColor: meta.ctaPrimary ? c.actionPrimary : c.soft,
+                  borderWidth: meta.ctaPrimary ? 0 : 1,
+                  borderColor: c.line,
+                }}
+              >
+                {meta.ctaPrimary ? <MedalGoldFill radius={999} /> : null}
+                <AppText
+                  role="label"
+                  style={{ color: meta.ctaPrimary ? c.textOnAction : meta.ctaDisabled ? c.muted : c.ink }}
+                  numberOfLines={1}
+                >
+                  {meta.ctaLabel}
+                </AppText>
+                {!meta.ctaDisabled ? (
+                  <AppIcon name="chevron" size={14} color={meta.ctaPrimary ? c.textOnAction : c.muted} />
+                ) : null}
+              </View>
+            </View>
+          </Pressable>
+        );
+      });
+
+      return <View key={category.id} style={{ gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <CompeteIcon name={category.id} size={20} />
+          <AppText role="label">{category.title}</AppText>
+        </View>
+        {multi ? (
+          <ScrollView
+            style={pageCarouselStyles.viewport}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={snapInterval}
+            decelerationRate="fast"
+            contentContainerStyle={[pageCarouselStyles.content, { gap: 12 }]}
+          >
+            {cards}
+          </ScrollView>
+        ) : (
+          <View style={{ alignItems: "flex-start" }}>{cards}</View>
+        )}
+      </View>;
+    })}
   </View>;
 }
 
@@ -99,6 +409,22 @@ export function CompeteResults({ state, onHistory, onRankings }: { state: Compet
       </Pressable>)}
     </View>
   </View>;
+}
+
+function CredentialBannerFill() {
+  const id = useId();
+  return (
+    <Svg pointerEvents="none" accessible={Platform.OS === "web" ? undefined : false} aria-hidden={Platform.OS === "web" ? true : undefined} width="100%" height="100%" style={{ position: "absolute", top: 0, left: 0 }}>
+      <Defs>
+        <LinearGradient id={id} x1="0%" y1="0%" x2="100%" y2="85%">
+          <Stop offset="0" stopColor="#1b222a" />
+          <Stop offset="0.58" stopColor="#23251d" />
+          <Stop offset="1" stopColor="#2e2511" />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </Svg>
+  );
 }
 
 export function CrewEvents({
@@ -134,44 +460,31 @@ export function CrewEvents({
           const phase = specialEventPhase(edition, now);
           if (edition.entry && state) {
             return (
-              <View
+              <Pressable
                 key={edition.id}
-                style={{
+                accessibilityRole="button"
+                accessibilityLabel={`Enter ${edition.title}`}
+                onPress={() => onSelectEdition(edition)}
+                style={({ pressed }) => ({
                   width: registeredCardWidth,
-                  padding: 12,
-                  gap: 12,
-                  borderRadius: 20,
+                  borderRadius: 18,
                   backgroundColor: c.card,
-                  borderWidth: 1,
-                  borderColor: c.line,
-                }}
+                  overflow: "hidden",
+                  opacity: pressed ? 0.92 : 1,
+                })}
               >
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <CompeteSportBadge name={edition.sport} size={22} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <AppText role="label" numberOfLines={1}>{edition.title}</AppText>
-                    <AppText role="support" secondary numberOfLines={1}>
-                      {phase === "registering" ? <WaveCountdown start={edition.startsAt} now={now} inline /> : specialEventFormatLabel(edition.config)}
-                    </AppText>
-                  </View>
-                  <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, backgroundColor: c.actionSoft, borderWidth: 1, borderColor: c.podiumGold }}>
-                    <AppText role="caption">{status}</AppText>
-                  </View>
-                </View>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Open ${edition.title}`} onPress={() => onSelectEdition(edition)}>
-                  <CoursePreview state={state} sport={edition.sport} queued={phase !== "active"} />
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Enter ${edition.title}`}
-                  onPress={() => onSelectEdition(edition)}
-                  hitSlop={{ top: 6, bottom: 6 }}
-                  style={({ pressed }) => ({ minHeight: 32, marginTop: -8, marginBottom: -8, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, opacity: pressed ? 0.6 : 1 })}
-                >
-                  <AppText role="label">See event</AppText>
-                  <AppIcon name="chevron" size={20} />
-                </Pressable>
-              </View>
+                <CoursePreview state={state} sport={edition.sport} queued={phase !== "active"} immersiveCover />
+                <RegisteredCoverFooter
+                  sport={edition.sport}
+                  title={edition.title}
+                  live={phase === "active"}
+                  subtitle={
+                    phase === "registering"
+                      ? <>{status} · <WaveCountdown start={edition.startsAt} now={now} inline /></>
+                      : `${status} · ${specialEventFormatLabel(edition.config)}`
+                  }
+                />
+              </Pressable>
             );
           }
           return (
@@ -187,28 +500,28 @@ export function CrewEvents({
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 14,
-                backgroundColor: c.actionSoft,
+                backgroundColor: "#1b222a",
                 borderWidth: 1,
-                borderColor: c.line,
+                borderColor: "rgba(255, 184, 0, 0.28)",
                 borderRadius: 20,
                 overflow: "hidden",
-                opacity: pressed ? 0.7 : 1,
+                opacity: pressed ? 0.78 : 1,
               })}
             >
-              <MetallicFill />
+              <CredentialBannerFill />
               <EventArt event={edition.sport} feature gold />
-              <View style={{ flexShrink: 0 }}><CompeteIcon name={edition.sport} size={42} gold /></View>
+              <View style={{ flexShrink: 0 }}><CompeteIcon name={edition.sport} size={38} gold /></View>
               <View style={{ flex: 1, gap: 4 }}>
-                <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, backgroundColor: c.actionSoft, borderWidth: 1, borderColor: c.podiumGold }}>
+                <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, backgroundColor: "rgba(255, 184, 0, 0.12)", borderWidth: 1, borderColor: "rgba(255, 184, 0, 0.45)" }}>
                   <CompeteIcon name="special" size={12} gold />
-                  <AppText role="caption">{specialEventFormatLabel(edition.config)}</AppText>
+                  <AppText role="caption" style={{ color: c.podiumGold }}>{specialEventFormatLabel(edition.config)}</AppText>
                 </View>
-                <AppText role="label">{edition.title}</AppText>
-                <AppText role="caption" secondary>{edition.subtitle || `${edition.entrantCount} registered`}</AppText>
+                <AppText role="label" style={{ color: c.white }}>{edition.title}</AppText>
+                <AppText role="caption" style={{ color: "rgba(255, 255, 255, 0.72)" }}>{edition.subtitle || `${edition.entrantCount} registered`}</AppText>
               </View>
-              <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 6, paddingHorizontal: 14, borderRadius: 99, backgroundColor: c.card }}>
-                <AppText role="label">{status}</AppText>
-                <AppIcon name="chevron" size={16} />
+              <View style={{ flexDirection: "row", alignItems: "center", minHeight: 38, gap: 6, paddingHorizontal: 14, borderRadius: 99, backgroundColor: "#12161c", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.16)" }}>
+                <AppText role="label" style={{ color: c.white }}>{status}</AppText>
+                <AppIcon name="chevron" size={16} color={c.white} />
               </View>
             </Pressable>
           );
@@ -217,11 +530,11 @@ export function CrewEvents({
     );
   }
   return <ScrollView style={pageCarouselStyles.viewport} horizontal showsHorizontalScrollIndicator={false} snapToInterval={bannerWidth + 12} decelerationRate="fast" accessibilityLabel="Crew events carousel" contentContainerStyle={[pageCarouselStyles.content, { gap: 12 }]}>
-    {SPORTS.map(sport => <Pressable key={sport.id} accessibilityRole="button" accessibilityLabel={`${sport.name} with your crew`} onPress={() => onChoose(sport.id)} style={({ pressed }) => ({ width: bannerWidth, minHeight: 112, padding: 16, flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: c.actionSoft, borderWidth: 1, borderColor: c.line, borderRadius: 20, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}>
-      <MetallicFill />
+    {SPORTS.map(sport => <Pressable key={sport.id} accessibilityRole="button" accessibilityLabel={`${sport.name} with your crew`} onPress={() => onChoose(sport.id)} style={({ pressed }) => ({ width: bannerWidth, minHeight: 112, padding: 16, flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: "#1b222a", borderWidth: 1, borderColor: "rgba(255, 184, 0, 0.28)", borderRadius: 20, overflow: "hidden", opacity: pressed ? 0.78 : 1 })}>
+      <CredentialBannerFill />
       <EventArt event="running" feature gold />
-      <View style={{ flexShrink: 0 }}><CompeteIcon name="crew" size={42} gold /></View>
-      <View style={{ flex: 1, gap: 4 }}><View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, backgroundColor: c.actionSoft, borderWidth: 1, borderColor: c.podiumGold }}><CompeteIcon name="special" size={12} gold /><AppText role="caption">Special event</AppText></View><AppText role="label">{sport.name} challenge</AppText><AppText role="caption" secondary>Compete with your crew</AppText></View><View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 6, paddingHorizontal: 16, borderRadius: 99, backgroundColor: c.card }}><AppText role="label">Join</AppText><AppIcon name="chevron" size={16} /></View>
+      <View style={{ flexShrink: 0 }}><CompeteIcon name="crew" size={38} gold /></View>
+      <View style={{ flex: 1, gap: 4 }}><View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, backgroundColor: "rgba(255, 184, 0, 0.12)", borderWidth: 1, borderColor: "rgba(255, 184, 0, 0.45)" }}><CompeteIcon name="special" size={12} gold /><AppText role="caption" style={{ color: c.podiumGold }}>Special event</AppText></View><AppText role="label" style={{ color: c.white }}>{sport.name} challenge</AppText><AppText role="caption" style={{ color: "rgba(255, 255, 255, 0.72)" }}>Compete with your crew</AppText></View><View style={{ flexDirection: "row", alignItems: "center", minHeight: 38, gap: 6, paddingHorizontal: 14, borderRadius: 99, backgroundColor: "#12161c", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.16)" }}><AppText role="label" style={{ color: c.white }}>Join</AppText><AppIcon name="chevron" size={16} color={c.white} /></View>
     </Pressable>)}
   </ScrollView>;
 }

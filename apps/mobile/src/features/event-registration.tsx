@@ -17,10 +17,11 @@ import { FocusButton } from "../ui/focus";
 import { WaveCountdown } from "../ui/wave-countdown";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { useThemeColors } from "../theme";
-import { CompeteIcon, EventArt } from "./compete-home-sections";
+import { CompeteIcon, CompeteSportBadge, EventArt } from "./compete-home-sections";
 
 function RuleFlipCard({
   item,
+  accent,
   tint,
   flipped,
   reduced,
@@ -29,6 +30,7 @@ function RuleFlipCard({
   onToggle,
 }: {
   item: RegistrationRuleCard;
+  accent: string;
   tint: string;
   flipped: boolean;
   reduced: boolean;
@@ -81,15 +83,17 @@ function RuleFlipCard({
           flexDirection: "row",
           alignItems: "center",
           gap: 12,
+          overflow: "hidden",
           backfaceVisibility: "hidden",
           opacity: frontOpacity,
           transform: [{ perspective: 1000 }, { rotateY: frontRotate }],
         }}
       >
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 3, backgroundColor: accent }} />
         <View style={{ position: "absolute", top: 12, right: 14 }}>
           <CompeteIcon name="replay" size={14} color={c.muted} />
         </View>
-        <View style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: c.soft }}>
+        <View style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: tint }}>
           <CompeteIcon name={item.icon} size={20} />
         </View>
         <View style={{ flex: 1, gap: 3 }}>
@@ -274,23 +278,21 @@ export function EventRegistration({
         ],
       }}
     >
-      <View style={{ backgroundColor: tint }}>
-        <View style={{ minHeight: ticketOnly ? 96 : 162, padding: ticketOnly ? 14 : 22, justifyContent: "space-between", gap: ticketOnly ? 10 : 18, backgroundColor: c.surfaceInverse, overflow: "hidden" }}>
-          <EventArt event={event} feature />
+      <View style={{ backgroundColor: c.card }}>
+        <View style={{ minHeight: ticketOnly ? 104 : 168, padding: ticketOnly ? 14 : 22, justifyContent: "space-between", gap: ticketOnly ? 10 : 18, backgroundColor: "#182d29", overflow: "hidden" }}>
+          <EventArt event={event} feature credential />
           <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-            <View style={{ width: 46, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: c.card }}>
-              <CompeteIcon name={event} size={24} />
-            </View>
-            <AppText role="field" style={{ color: c.textOnInverse, opacity: 0.78 }}>
+            <CompeteSportBadge name={event} size={22} />
+            <AppText role="field" style={{ color: "rgba(255, 255, 255, 0.8)" }}>
               {back ? "CONFIRMED ENTRY" : eventTag.toUpperCase()}
             </AppText>
           </View>
           <View style={{ gap: 4 }}>
-            <AppText role={ticketOnly ? "heading" : "display"} accessibilityRole="header" style={{ color: c.textOnInverse }}>
+            <AppText role={ticketOnly ? "heading" : "display"} accessibilityRole="header" style={{ color: c.white }}>
               {back ? "You’re on the start list." : "Your spot is ready."}
             </AppText>
             {back ? (
-              <AppText role="body" style={{ color: c.textOnInverse, opacity: 0.82 }}>
+              <AppText role="body" style={{ color: "rgba(255, 255, 255, 0.82)" }}>
                 {detail.headline}
               </AppText>
             ) : null}
@@ -329,7 +331,12 @@ export function EventRegistration({
             </>
           ) : (
             <>
-              <AppText role="heading" accessibilityRole="header">{detail.name}</AppText>
+              <View style={{ gap: 8 }}>
+                <AppText role="heading" accessibilityRole="header">{detail.name}</AppText>
+                <View style={{ alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99, backgroundColor: tint }}>
+                  <AppText role="caption">{crew ? "Crew" : "Individual"}</AppText>
+                </View>
+              </View>
               <View style={{ gap: 10 }}>
                 {ticketRows.map(row => (
                   <View key={row.label} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 16 }}>
@@ -341,7 +348,9 @@ export function EventRegistration({
             </>
           )}
 
-          <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: c.muted, paddingTop: 16, gap: 10 }}>
+          <View style={{ position: "relative", borderTopWidth: 1, borderStyle: "dashed", borderColor: c.line, paddingTop: 16, gap: 10 }}>
+            <View pointerEvents="none" style={{ position: "absolute", top: -7, left: ticketOnly ? -22 : -30, width: 14, height: 14, borderRadius: 7, backgroundColor: c.paper, borderWidth: 1, borderColor: c.line }} />
+            <View pointerEvents="none" style={{ position: "absolute", top: -7, right: ticketOnly ? -22 : -30, width: 14, height: 14, borderRadius: 7, backgroundColor: c.paper, borderWidth: 1, borderColor: c.line }} />
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
               <AppText role="field" secondary>YOUR ENTRY</AppText>
               <AppText role="field" secondary>{back ? "CONFIRMED" : "READY TO CLAIM"}</AppText>
@@ -396,17 +405,17 @@ export function EventRegistration({
             }}
             style={{ gap: 16 }}
           >
-            <View style={{ borderRadius: 24, backgroundColor: c.card, overflow: "hidden" }}>
-              <View style={{ padding: 20, gap: 14, backgroundColor: tint, overflow: "hidden" }}>
-                <EventArt event={event} feature />
-                <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                  <AppText role="display" accessibilityRole="header">{detail.name}</AppText>
-                  <AppText role="caption" secondary>{eventTag}</AppText>
+            <View style={{ borderRadius: 24, backgroundColor: "#182d29", overflow: "hidden" }}>
+              <View style={{ padding: 20, gap: 14, overflow: "hidden" }}>
+                <EventArt event={event} feature credential />
+                <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+                  <CompeteSportBadge name={event} size={22} />
+                  <AppText role="field" style={{ color: "rgba(255, 255, 255, 0.8)" }}>{eventTag.toUpperCase()}</AppText>
                 </View>
-                <AppText role="support" secondary>{detail.description}</AppText>
+                <AppText role="display" accessibilityRole="header" style={{ color: c.white }}>{detail.name}</AppText>
+                <AppText role="support" style={{ color: "rgba(255, 255, 255, 0.82)" }}>{detail.description}</AppText>
 
                 <View style={{ gap: 10, paddingTop: 4 }}>
-                  <AppText role="caption" secondary>You’ll see the other athletes when the event starts.</AppText>
                   <View
                     accessible
                     accessibilityLabel="You and seven mystery athletes"
@@ -427,21 +436,23 @@ export function EventRegistration({
                             maxWidth: 34,
                             aspectRatio: 1,
                             borderRadius: 17,
-                            backgroundColor: c.card,
+                            backgroundColor: isYou ? "rgba(255, 184, 0, 0.16)" : "rgba(255, 255, 255, 0.08)",
                             borderWidth: isYou ? 1.5 : 1,
-                            borderColor: isYou ? c.ink : c.line,
+                            borderColor: isYou ? c.podiumGold : "rgba(255, 255, 255, 0.24)",
                             alignItems: "center",
                             justifyContent: "center",
                           }}
                         >
-                          <AppText role={isYou ? "field" : "caption"}>{isYou ? "You" : "?"}</AppText>
+                          <AppText role={isYou ? "field" : "caption"} style={{ color: isYou ? c.podiumGold : "rgba(255, 255, 255, 0.78)" }}>{isYou ? "You" : "?"}</AppText>
                         </Animated.View>
                       );
                     })}
                   </View>
+                  <AppText role="caption" style={{ color: "rgba(255, 255, 255, 0.76)" }}>You’ll see the other athletes when the event starts.</AppText>
                 </View>
               </View>
             </View>
+            <AppText role="caption" secondary>{crew ? "Crew entry" : "Individual entry"}</AppText>
 
             <View style={{ gap: 10 }}>
               <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
@@ -453,6 +464,7 @@ export function EventRegistration({
                   <RuleFlipCard
                     key={item.id}
                     item={item}
+                    accent={COMPETE_ART_COLORS[event]}
                     tint={tint}
                     flipped={Boolean(flipped[index])}
                     reduced={reduced}
