@@ -59,7 +59,7 @@ function formatCompetitionDateRange(startsAt: Date, endsAt: Date): string {
 }
 
 export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean; onExit?: () => void }) {
-  const { state, dispatch, standingsStale, refresh, saveError } = useCompete();
+  const { state, dispatch, refresh, saveError } = useCompete();
   const { user } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -245,7 +245,6 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
           </div>
           <div className="compete-home-date"><AppText secondary>{dateRangeLabel}</AppText></div>
         </header>
-        {standingsStale && <AppParagraph typographyRole="caption" role="status" className="fb-note">Standings may be out of date until the next refresh.</AppParagraph>}
         <SportingWorld
           state={registrationBackground?.account === account ? registrationBackground.state : state}
           onAllEvents={() => document.getElementById("compete-event-registration")?.scrollIntoView({ behavior: "smooth" })}
@@ -279,12 +278,6 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
           <span>Your effort score is protected through next Monday.</span>
         </div>
       )}
-
-      {standingsStale ? (
-        <AppParagraph typographyRole="caption" className="fb-note" role="status">
-          Standings may be out of date. They'll refresh when the connection returns.
-        </AppParagraph>
-      ) : null}
 
       {selectedSport && selectedSport !== "sleep" ? queue?.queued || queue?.awaitingField ? <QueuedField state={state} event={selectedSport} now={now} onCancel={() => { dispatch({ type: "opt-out", sport: selectedSport }); setImmersiveAccount(null); }} /> : <CompetitionPanel key={`${account}:${selectedSport}:${period.startsAt.toISOString()}`} active={immersive} standings={<FieldStage timelineFraction={metricImmersive ? pointsFraction : undefined} competeEvent={selectedSport} externalAthleteFocus={standingsExternalFocus} onFocusAthlete={id => { setSelectedAthleteId(id); setAthleteFocus(previous => ({ id, request: (previous?.request ?? 0) + 1 })); }} standingsOnly key={`${account}:${selectedSport}:${state.units}`} tabActive={immersive} replayState={state} sportTitle={SPORTS.find(s=>s.id===selectedSport)?.name} model={buildFieldModel(state,selectedSport,track,now)} boardRows={buildSplitBoard(state,selectedSport,track,now).rows} queueOverlay={queue && (queue.queued || queue.awaitingField) ? <QueuedField state={state} event={selectedSport} now={now} onCancel={() => dispatch({ type: "opt-out", sport: selectedSport })} /> : undefined} />} activity={visible => <RaceUpdates state={state} sport={selectedSport} active={visible} />} /> : null}
       {selectedSport === "sleep" && (queue && (queue.queued || queue.awaitingField) ? <QueuedField state={state} event="sleep" now={now} onCancel={() => dispatch({type:"opt-out-health",metric:"sleep"})} /> : <SleepPanel hideChart={immersive} state={state} now={now} onJoin={() => openRegistration("sleep")} onLeave={()=>dispatch({type:sleep.renews?"schedule-leave":"resume-renewal",metric:"sleep"})} leaveLabel={sleep.renews?"Stop after this week":"Keep playing next week"} />)}

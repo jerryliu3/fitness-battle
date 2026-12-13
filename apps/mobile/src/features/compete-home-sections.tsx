@@ -76,9 +76,9 @@ export function EventArt({ event, feature = false, gold = false, credential = fa
 
 function EventTint({ event }: { event: CompeteEvent }) {
   const id = useId();
-  return <View pointerEvents="none" style={{ position: "absolute", top: -24, bottom: -24, left: -24, right: -24 }}><Svg pointerEvents="none" accessible={Platform.OS === "web" ? undefined : false} aria-hidden={Platform.OS === "web" ? true : undefined} width="100%" height="100%">
+  return <View pointerEvents="none" style={{ position: "absolute", top: -24, bottom: -24, left: -24, right: -24 }}><Svg pointerEvents="none" accessible={Platform.OS === "web" ? undefined : false} aria-hidden={Platform.OS === "web" ? true : undefined} width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
     <Defs><LinearGradient id={id} x1="0%" y1="0%" x2="100%" y2="0%"><Stop offset="0" stopColor={COMPETE_ART_COLORS[event]} stopOpacity={0} /><Stop offset="1" stopColor={COMPETE_ART_COLORS[event]} stopOpacity={0.15} /></LinearGradient></Defs>
-    <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    <Rect x="0" y="0" width="100" height="100" fill={`url(#${id})`} />
   </Svg></View>;
 }
 
@@ -103,7 +103,7 @@ export function RegisteredCoverFooter({
         left: 0,
         right: 0,
         bottom: 0,
-        paddingTop: 14,
+        paddingTop: 28,
         paddingHorizontal: 14,
         paddingBottom: 12,
         flexDirection: "row",
@@ -115,17 +115,18 @@ export function RegisteredCoverFooter({
         accessible={false}
         width="100%"
         height="100%"
+        viewBox="0 0 100 100"
         preserveAspectRatio="none"
         style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
       >
         <Defs>
           <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
             <Stop offset="0%" stopColor="#182528" stopOpacity={0} />
-            <Stop offset="45%" stopColor="#182528" stopOpacity={0.52} />
-            <Stop offset="100%" stopColor="#182528" stopOpacity={0.91} />
+            <Stop offset="42%" stopColor="#182528" stopOpacity={0.56} />
+            <Stop offset="100%" stopColor="#182528" stopOpacity={0.92} />
           </LinearGradient>
         </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
+        <Rect x="0" y="0" width="100" height="100" fill={`url(#${scrimId})`} />
       </Svg>
       <CompeteSportBadge name={sport} size={22} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
