@@ -3,6 +3,7 @@ import { freshState } from "./compete/engine";
 import type { Activity, PeriodResult } from "./compete/sports";
 import type { CompetitionReplay } from "./competition-replay";
 import {
+  activityHeartRateZones,
   nonRaceWeekBreakdownTarget, weekRecapBreakdown, weekRecapHeartRateRanges, weekRecapHighlights,
   weekRecapMetrics, weekRecapNextRound, weekRecapPages, weekRecapPodium, weekRecapTraining,
   weekRecapYourOvertakes,
@@ -282,5 +283,28 @@ describe("week recap highlights, breakdown, hr ranges & non-race fallback", () =
     const pages = weekRecapPages([], nonRaceWeekBreakdownTarget(withWorkouts));
     expect(pages).toHaveLength(1);
     expect(pages[0]?.kind).toBe("effort");
+  });
+
+  it("computes honest per-activity HR zones only when granular HR samples exist", () => {
+    expect(activityHeartRateZones(activity("2026-11-01T12:00:00Z", { sport: "strength", avgHr: 148 }))).toBeNull();
+    const withSamples = activity("2026-11-01T12:00:00Z", {
+      sport: "strength",
+      movingSec: 600,
+      routeReplay: [
+        { progress: 0, elapsedSec: 0, heartRate: 132 },
+        { progress: 0.2, elapsedSec: 120, heartRate: 135 },
+        { progress: 0.4, elapsedSec: 240, heartRate: 152 },
+        { progress: 0.6, elapsedSec: 360, heartRate: 158 },
+        { progress: 0.8, elapsedSec: 480, heartRate: 168 },
+      ],
+    });
+    const zones = activityHeartRateZones(withSamples);
+    expect(zones?.coveredSec).toBe(480);
+    expect(zones?.totalSec).toBe(600);
+    expect(zones?.ranges.map((r) => `${r.id}:${r.pct}%`)).toEqual([
+      "160-180:25%",
+      "140-160:50%",
+      "120-140:25%",
+    ]);
   });
 });
