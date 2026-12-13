@@ -434,7 +434,6 @@ export function ActivityFocusedReport({
 
       {comparisons.length > 0 ? (
         <View style={s.sectionCard}>
-          <AppText role="label">Compared with usual</AppText>
           <ActivityComparison activity={activity} state={state} />
         </View>
       ) : null}

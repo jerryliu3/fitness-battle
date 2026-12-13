@@ -31,7 +31,7 @@ export function WeekChart({
       <View style={s.card}>
         <View style={s.header}>
           <AppText role="display" accessibilityRole="header" style={s.title}>
-            This week
+            {range === "week" ? "This week" : "Last 4 weeks"}
           </AppText>
           <View style={s.range}>
             <OpenLineRangeToggle value={range} onChange={changeRange} includeYear={false} />

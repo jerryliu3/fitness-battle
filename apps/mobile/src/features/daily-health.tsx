@@ -290,13 +290,8 @@ const s=useThemedStyles(sThemes);
                   {metric.name}
                 </AppText>
                 <AppText role="value" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={s.value}>
-                  {metric.value}
+                  {metric.value}{unitText ? <AppText role="nav" style={s.secondary}>{` ${unitText}`}</AppText> : null}
                 </AppText>
-                {!!unitText && (
-                  <AppText role="nav" numberOfLines={1} style={s.secondary}>
-                    {unitText}
-                  </AppText>
-                )}
               </View>
               <View style={s.signal}>
                 <ChartSvg width={48} height={48} viewBox="0 0 144 144" accessible={false}>

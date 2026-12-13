@@ -97,6 +97,10 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
     if (!open) controller.current?.pause();
   }, [open]);
 
+  useEffect(() => {
+    if (unavailable) setSnapRequest(prev => ({ index: 2, seq: (prev?.seq ?? 0) + 1 }));
+  }, [unavailable]);
+
   const header = <View style={{ gap: 4 }}>
     <AppText accessibilityRole="header" role="heading">{sportById(activity.sport).name}</AppText>
     {dateLabel && <AppText role="caption" secondary>{dateLabel}</AppText>}
@@ -115,7 +119,10 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
         onPlaybackState={setState} onRouteReplay={setRouteSamples} unavailable={unavailable} onUnavailable={() => setUnavailable(true)} />}
       {sheetIndex < 2 && (
         <View style={{ position: "absolute", top: insets.top + 8, left: 16, zIndex: 40 }}>
-          <MaterialBack onPress={onClose} label={backLabel} />
+          <MaterialBack onPress={() => {
+            if (sheetIndex === 0) onClose();
+            else setSnapRequest(prev => ({ index: 0, seq: (prev?.seq ?? 0) + 1 }));
+          }} label={backLabel} />
         </View>
       )}
       <CompeteSheet

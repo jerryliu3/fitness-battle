@@ -127,7 +127,7 @@ export function CompeteSheet({
     createSheetPan(5),
     Gesture.Tap().enabled(active).maxDistance(5).onEnd((_, success) => {
       "worklet";
-      if (success) snap(target.value === 2 ? 1 : 2, duration);
+      if (success) snap(target.value === 2 ? 1 : target.value + 1, duration);
     }),
   );
   const fullHeaderPan = createSheetPan(5);
