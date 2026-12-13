@@ -600,7 +600,7 @@ const f=useFocusStyles();
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 4 }}>
               <View ref={switcherMenu.anchorRef} collapsable={false} style={{ flex: 1, minWidth: 0 }}>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Switch crew, ${crew.name}`} accessibilityState={{ expanded: switcherMenu.open }} onPress={switcherMenu.toggle} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <AppText accessibilityRole="header" role="heading" numberOfLines={1} style={{ flexShrink: 1 }}>{crew.name}</AppText>
+                  <AppText accessibilityRole="header" role="display" numberOfLines={1} style={{ flexShrink: 1 }}>{crew.name}</AppText>
                   <View style={{ transform: [{ rotate: switcherMenu.open ? "270deg" : "90deg" }] }}><AppIcon name="chevron" size={16} /></View>
                 </Pressable>
               </View>
