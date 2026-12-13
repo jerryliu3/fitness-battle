@@ -1,6 +1,6 @@
 import { WaveCountdown } from "../ui/wave-countdown";
 import { REGISTERED_EVENT_CARD_ASPECT, pageCarouselStyles, registeredEventCardWidth } from "../ui/carousel-styles";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useAuth } from "../lib/auth";
 import { mobileEnv } from "../lib/env";
@@ -323,7 +323,7 @@ export function CoursePreview({
     ) : null}
   </View>;
 }
-function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, immersiveCover = false, aspectRatio = EVENT_CARD_ASPECT, blockingReady = true, fallback, onSettled }: { cacheKey: string; course: ReturnType<typeof useCompetitionCourse>["course"]; courseError?: string; lanes: ArenaSceneLane[]; unit: string; immersiveCover?: boolean; aspectRatio?: number; blockingReady?: boolean; fallback?: React.ReactNode; onSettled?: (ready: boolean) => void }) {
+function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, immersiveCover = false, aspectRatio = EVENT_CARD_ASPECT, blockingReady = true, fallback }: { cacheKey: string; course: ReturnType<typeof useCompetitionCourse>["course"]; courseError?: string; lanes: ArenaSceneLane[]; unit: string; immersiveCover?: boolean; aspectRatio?: number; blockingReady?: boolean; fallback?: React.ReactNode }) {
   const c = useThemeColors();
   const { offlineMode } = useAuth();
   const [shown, setShown] = useState<{ key: string; uri: string } | null>(() => {
@@ -337,11 +337,6 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, imme
   const capturing = !uri && canMapCapture && !timedOut && Boolean(course);
   const ready = Boolean(uri) || !canMapCapture || timedOut;
   useCoursePreviewReady(blockingReady ? ready : true);
-  const reportSettled = useRef(onSettled);
-  reportSettled.current = onSettled;
-  useEffect(() => {
-    reportSettled.current?.(ready);
-  }, [ready]);
   useEffect(() => {
     if (uri || !canMapCapture) {
       setTimedOut(false);
@@ -365,13 +360,12 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, imme
   </View>;
 }
 
-function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds, onStatus }: {
+function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds }: {
   state: CompeteState;
   sport: SportId;
   accountKey: string;
   debugActive: boolean;
   blockedIds: readonly string[];
-  onStatus: (sport: SportId, ready: boolean) => void;
 }) {
   const lightPreset = useLocalLightPreset();
   const now = competeNow(state);
@@ -381,14 +375,7 @@ function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds
   const { course, error } = useCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
   const { previewLanes, unit, cacheKey } = coursePreviewParams(state, sport, queued, blockedIds, accountKey, course);
   const snapKey = `overview:${cacheKey}:${lightPreset}`;
-  const instanceId = useId();
-  const alreadyCached = Boolean(snapshotCache.get(snapKey));
-  const handleSettled = (ready: boolean) => onStatus(sport, ready);
-  useEffect(() => {
-    if (alreadyCached) onStatus(sport, true);
-  }, [alreadyCached, onStatus, sport]);
-  useEffect(() => () => onStatus(sport, true), [onStatus, sport, instanceId]);
-  if (alreadyCached) {
+  if (snapshotCache.get(snapKey)) {
     return null;
   }
   return (
@@ -402,7 +389,6 @@ function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds
       immersiveCover
       aspectRatio={EVENT_CARD_ASPECT}
       blockingReady={false}
-      onSettled={handleSettled}
     />
   );
 }
@@ -413,15 +399,10 @@ export function CoursePreviewPrefetch() {
   const { blocks } = useAthleteBlocks();
   const { offlineMode } = useAuth();
   const { width } = useWindowDimensions();
-  const [pending, setPending] = useState<Record<string, boolean>>({});
   const blockedIds = blocks.map(block => block.id);
   const sports = (state?.ratings ?? [])
     .filter(r => r.optedIn && isGeographicCompete(r.sport))
     .map(r => r.sport);
-
-  const onStatus = useRef((sport: SportId, ready: boolean) => {
-    setPending(prev => (Boolean(prev[sport]) === !ready ? prev : { ...prev, [sport]: !ready }));
-  }).current;
 
   if (!state || !nativeCourseMapAvailable || !mobileEnv.mapboxAccessToken || offlineMode || !sports.length) return null;
   const previewWidth = registeredEventCardWidth(width - 40);
@@ -442,11 +423,9 @@ export function CoursePreviewPrefetch() {
             accountKey={accountKey}
             debugActive={Boolean(debugActive)}
             blockedIds={blockedIds}
-            onStatus={onStatus}
           />
         </View>
       ))}
     </View>
   );
 }
-
