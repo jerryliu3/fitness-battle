@@ -10,6 +10,16 @@ vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: [],
 vi.mock("../features/athlete-profile-sheet", () => ({ AthleteProfileSheet: "AthleteProfileSheet" }));
 vi.mock("./app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("./club-art",()=>({alpineTrail:1}));
+vi.mock("react-native-gesture-handler", () => {
+  const makeGesture = () => {
+    const gesture: Record<string, unknown> = {};
+    for (const method of ["cancelsTouchesInView", "shouldCancelWhenOutside", "manualActivation", "maxPointers", "simultaneousWithExternalGesture", "enabled", "onTouchesDown", "onTouchesMove", "onTouchesUp", "onTouchesCancelled", "onStart", "onUpdate", "onEnd", "onFinalize"]) {
+      gesture[method] = () => gesture;
+    }
+    return gesture;
+  };
+  return { GestureDetector: "GestureDetector", Gesture: { Manual: makeGesture, Pan: makeGesture, Tap: makeGesture, Native: makeGesture } };
+});
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
