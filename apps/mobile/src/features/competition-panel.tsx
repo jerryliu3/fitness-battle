@@ -7,10 +7,11 @@ import { AppIcon } from "../ui/app-icon";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
 /** Swap faces edge-on while retaining standings selection and layout state. */
-export function CompetitionPanel({ active, standings, activity }: { active: boolean; standings: ReactNode; activity(visible: boolean): ReactNode }) {
+export function CompetitionPanel({ active, standings, activity, modeOverride, hideHeader = false }: { active: boolean; standings: ReactNode; activity(visible: boolean): ReactNode; modeOverride?: "standings" | "feed"; hideHeader?: boolean }) {
   const c = useThemeColors();
   const reduced = useReducedMotion();
-  const [feed, setFeed] = useState(false);
+  const [feedState, setFeed] = useState(false);
+  const feed = modeOverride ? modeOverride === "feed" : feedState;
   const [busy, setBusy] = useState(false);
   const setFlipping = useCompeteFlipLayer();
   useLayoutEffect(() => {
@@ -63,10 +64,12 @@ export function CompetitionPanel({ active, standings, activity }: { active: bool
     });
   }
   return <View style={{ gap: 12 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-      <AppText role="heading" accessibilityRole="header">{feed ? "Feed" : "Standings"}</AppText>
-      <Pressable accessibilityRole="button" accessibilityLabel={feed ? "Show standings" : "Show feed"} disabled={busy} onPress={flip} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 99, borderWidth: 1, borderColor: c.line, backgroundColor: c.card }}><AppIcon name="sync" size={18} /><AppText role="label">{feed ? "Standings" : "Feed"}</AppText></Pressable>
-    </View>
+    {!hideHeader && (
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        <AppText role="heading" accessibilityRole="header">{feed ? "Feed" : "Standings"}</AppText>
+        <Pressable accessibilityRole="button" accessibilityLabel={feed ? "Show standings" : "Show feed"} disabled={busy} onPress={flip} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 99, borderWidth: 1, borderColor: c.line, backgroundColor: c.card }}><AppIcon name="sync" size={18} /><AppText role="label">{feed ? "Standings" : "Feed"}</AppText></Pressable>
+      </View>
+    )}
     <Animated.View style={{ backfaceVisibility: "hidden", transform: [{ perspective: 1000 }, { rotateY: angle.interpolate({ inputRange: [-90, 0, 90], outputRange: ["-90deg", "0deg", "90deg"] }) }] }}>
       <View style={{ display: feed ? "none" : "flex" }} accessibilityElementsHidden={feed} importantForAccessibility={feed ? "no-hide-descendants" : "auto"}>{standings}</View>
       <View style={{ display: feed ? "flex" : "none" }} accessibilityElementsHidden={!feed} importantForAccessibility={feed ? "auto" : "no-hide-descendants"}>{activity(active && feed)}</View>
