@@ -79,7 +79,11 @@ export function RaceUpdates({
   if (variant === "overlay") {
     if (loading || !rows.length) return null;
     // Newest entries anchor closest to the bottom controls.
-    const visible = rows.slice(0, maxRows).reverse();
+    const visible = rows.filter(row => {
+      const age = feedReferenceMs - Date.parse(row.at);
+      return age >= 0 && age <= 24 * 60 * 60 * 1000;
+    }).slice(0, maxRows).reverse();
+    if (!visible.length && !onOpenFullFeed) return null;
     const overflowCount = Math.max(0, rows.length - visible.length);
     return (
       <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingTop: 28, paddingBottom: 10, gap: 6 }}>

@@ -152,6 +152,7 @@ function RoundReplayBody({
           <RaceUpdates state={state} sport={selection.sport} active variant="overlay" maxRows={3} onOpenFullFeed={broadcast.openFullFeed} />
         </BroadcastFeedOverlay>
         <CompeteSheet
+          fixedDock
           scrollable
           active
           expandRequest={0}

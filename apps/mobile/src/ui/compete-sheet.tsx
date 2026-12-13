@@ -20,6 +20,7 @@ export function CompeteSheet({
   overview,
   scrollable = true,
   defaultIndex = 0,
+  fixedDock = false,
   bottomInset = 0,
   fullPageTitle,
   backLabel = "Back",
@@ -32,6 +33,7 @@ export function CompeteSheet({
   overview?: ReactNode;
   scrollable?: boolean;
   defaultIndex?: 0 | 1 | 2;
+  fixedDock?: boolean;
   bottomInset?: number;
   fullPageTitle?: string;
   backLabel?: string;
@@ -45,7 +47,7 @@ export function CompeteSheet({
   const safeBottom = hasDock ? 0 : insets.bottom;
   const maximum = Math.max(160, height - insets.top - bottomInset);
   const [controlsHeight, setControlsHeight] = useState(76);
-  const headingHeight = 44 + (overview ? controlsHeight : 0);
+  const headingHeight = (fixedDock ? 0 : 44) + (overview ? controlsHeight : 0);
   const minimum = hasDock ? 0 : Math.min(maximum, headingHeight + safeBottom);
   const { setMinimum } = useCompetitionSheetHeight();
   useEffect(() => { if (active) setMinimum(minimum); }, [active, minimum, setMinimum]);
@@ -135,6 +137,14 @@ export function CompeteSheet({
   const isFullPage = active && index === 2 && height > 260;
   const position = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
   const viewport = useAnimatedStyle(() => ({ height: Math.max(80, maximum - offset.value - headingHeight - 44) }));
+  if (fixedDock) {
+    return <View pointerEvents={active ? "box-none" : "none"} style={{ position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 30, backgroundColor: c.card, paddingBottom: safeBottom }}>
+      {index > 0 ? <Animated.ScrollView style={{ maxHeight: maximum * 0.42 }} contentContainerStyle={{ padding: 16 }}>{children}</Animated.ScrollView> : null}
+      <View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+        {overview}
+      </View>
+    </View>;
+  }
   return <>
     {isFullPage && insets.top > 0 && (
       <View
