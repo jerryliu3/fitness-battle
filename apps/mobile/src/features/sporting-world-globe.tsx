@@ -88,7 +88,7 @@ export default function SportingWorldGlobeNative({
           lastReportedZoomRef.current = nextZoom;
           onZoomChange?.(nextZoom);
         }
-        const userMoved = Boolean(gestures?.isGestureActive || properties?.isUserInteraction);
+        const userMoved = Boolean(gestures?.isGestureActive);
         if (userMoved) programmaticUntilRef.current = 0;
         if (!onAutoSelectPin || Date.now() < programmaticUntilRef.current) return;
         const center = properties?.center;

@@ -250,14 +250,12 @@ export function homeHealthGauge(metric: HomeHealthMetric): HomeHealthGauge {
     };
   }
 
-  const observed = [...priorHistory, ...metric.history].filter((v): v is number => v != null && Number.isFinite(v) && v >= 0);
-  const obsMin = Math.min(corridor.low, ...observed);
-  const obsMax = Math.max(corridor.high, ...observed);
   const corridorSpan = Math.max(2, corridor.high - corridor.low);
   const center = (corridor.low + corridor.high) / 2;
-  const halfRange = Math.max((obsMax - obsMin) * 0.65, corridorSpan * 1.15, 6);
-  const domainMin = Math.min(obsMin, center - halfRange) - 1;
-  const domainMax = Math.max(obsMax, center + halfRange) + 1;
+  // Target ~56% arc span (~1st to 3rd internal notch) while keeping stable day-to-day headroom.
+  const totalSpan = Math.max(corridorSpan / 0.56, corridorSpan + 4);
+  const domainMin = Math.max(0, center - totalSpan / 2);
+  const domainMax = domainMin + totalSpan;
   const span = Math.max(1, domainMax - domainMin);
   const clampFrac = (v: number) => Math.max(0.03, Math.min(0.97, (v - domainMin) / span));
 

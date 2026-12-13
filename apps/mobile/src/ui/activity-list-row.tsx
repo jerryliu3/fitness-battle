@@ -15,6 +15,7 @@ import { createThemedStyles, useThemeColors, useThemedStyles } from "../theme";
 import { ActivityLeadingGraphic, type ActivityGraphicSubject } from "./activity-leading-graphic";
 import { AppIcon } from "./app-icon";
 import { AppText } from "./section";
+import { SportIcon } from "./sport-icon";
 
 function formatActivityDate(iso: string, timeZone: string) {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -70,6 +71,9 @@ export function CompactActivityRow({
         pressed && { opacity: 0.72 },
       ]}
     >
+      <View style={s.sportTile}>
+        <SportIcon sport={activity.sport} size={17} color={c.ink} />
+      </View>
       <View style={s.copy}>
         <AppText role="row" numberOfLines={1}>
           {title}
@@ -83,7 +87,7 @@ export function CompactActivityRow({
           activity={activity}
           routeActivity={routeActivity}
           history={history}
-          size={46}
+          size={44}
         />
         <AppIcon name="chevron" size={12} color={c.muted} />
       </View>
@@ -143,11 +147,20 @@ export function ActivityListRow({
 
 const sThemes = createThemedStyles((c) => ({
   row: {
-    minHeight: 68,
-    paddingVertical: 11,
+    minHeight: 64,
+    paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
+  },
+  sportTile: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: c.soft,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
   },
   cardSurface: {
     paddingHorizontal: 14,

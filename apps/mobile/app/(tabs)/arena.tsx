@@ -38,6 +38,8 @@ import { usePullRefresh } from "../../src/lib/use-activity-sync";
 import { useCompeteStore } from "../../src/lib/compete-store";
 
 import { FocusSheet } from "../../src/ui/focus";
+import { AmbientGoldWash } from "../../src/ui/ambient-gold-wash";
+import { useSharedValue, type SharedValue } from "react-native-reanimated";
 
 export default function ArenaRoute() { return <ArenaScreen />; }
 
@@ -78,6 +80,7 @@ const f=useFocusStyles();
   const [expandRequest, setExpandRequest] = useState(0);
   const [pointsFraction, setPointsFraction] = useState<number | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const globeScrollY = useSharedValue(0);
   const exploreY = useRef(0);
   useEffect(() => { setPointsFraction(null); setAthleteFocus(null); setSelectedAthleteId(null); }, [experience.event?.sport, accountKey]);
   // Leaving an event discards in-event view changes so re-entry matches its preview.
@@ -212,6 +215,7 @@ const f=useFocusStyles();
 
   const content = (
     <SafeAreaView pointerEvents={persistent ? "box-none" : "auto"} style={[f.safe, persistent && { backgroundColor: "transparent" }]} edges={persistent ? [] : ["top"]}>
+      {!persistent && <AmbientGoldWash />}
       {persistent && selectedSport ? (
         <CompetitionField
           key={`${accountKey}:${selectedSport}:${state.units}:${fieldSession}`}
@@ -237,7 +241,7 @@ const f=useFocusStyles();
           <RaceUpdates state={state} sport={selectedSport} active variant="overlay" maxRows={3} onOpenFullFeed={broadcast.openFullFeed} />
         </BroadcastFeedOverlay>
       )}
-      {<ArenaSheet fixedDock={persistent && !queued && !metricImmersive} scrollRef={scrollRef} onRefresh={refreshCompete} scrollable={!queued} persistent={persistent} expandRequest={expandRequest} snapRequest={persistent && !queued && selectedSport !== "sleep" ? broadcast.snapRequest : null} defaultSheetIndex={queued ? 1 : 0} fullPageTitle={broadcast.sheetMode === "feed" ? "Feed" : "Standings"} onIndexChange={broadcast.onSheetIndexChange} active={focused && experience.immersive} overview={persistent && !queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <View style={{ gap: 4 }}><RaceBroadcastToggles feedActive={broadcast.showFeedOverlay} standingsActive={broadcast.standingsOpen} onToggleFeed={broadcast.toggleFeed} onToggleStandings={broadcast.toggleStandings} /><CompetitionTimelineControls /></View> : undefined}>
+      {<ArenaSheet fixedDock={persistent && !queued && !metricImmersive} scrollRef={scrollRef} scrollOffset={globeScrollY} onRefresh={refreshCompete} scrollable={!queued} persistent={persistent} expandRequest={expandRequest} snapRequest={persistent && !queued && selectedSport !== "sleep" ? broadcast.snapRequest : null} defaultSheetIndex={queued ? 1 : 0} fullPageTitle={broadcast.sheetMode === "feed" ? "Feed" : "Standings"} onIndexChange={broadcast.onSheetIndexChange} active={focused && experience.immersive} overview={persistent && !queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <View style={{ gap: 4 }}><RaceBroadcastToggles feedActive={broadcast.showFeedOverlay} standingsActive={broadcast.standingsOpen} onToggleFeed={broadcast.toggleFeed} onToggleStandings={broadcast.toggleStandings} /><CompetitionTimelineControls /></View> : undefined}>
 <SectionStack divided={false}>
         {!persistent && <View style={{ gap: 6 }}><View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}><View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><CompeteIcon name="wreath" size={32} gold /><AppText role="display" accessibilityRole="header">Compete</AppText></View><View style={{ backgroundColor: c.card, borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 }}><AppText role="label">{timeRemaining}</AppText></View></View><AppText role="body" secondary>{dateRange}</AppText></View>}
         {standingsStale ? (
@@ -249,7 +253,7 @@ const f=useFocusStyles();
           <SportingWorld
             state={registrationBackground?.account === accountKey ? registrationBackground.state : state}
             mode={appMode}
-            onAllEvents={() => scrollRef.current?.scrollTo({ y: exploreY.current, animated: true })}
+            scrollY={globeScrollY}
             onOpenEvent={(event, registered) => {
               if (registered) experience.enter(accountKey, event);
               else openRegistration(event);
@@ -414,7 +418,7 @@ function FormatCard({ sport, title, description, format, team, entered, action, 
   </Pressable>;
 }
 
-function ArenaSheet({ persistent, children, defaultSheetIndex, onRefresh, scrollRef, snapRequest, fullPageTitle, onIndexChange, ...props }: { persistent: boolean; children: React.ReactNode; onRefresh: () => Promise<unknown>; expandRequest: number; snapRequest?: { index: 0 | 1 | 2; seq: number } | null; active: boolean; overview?: React.ReactNode; scrollable?: boolean; fixedDock?: boolean; defaultSheetIndex?: 0 | 1 | 2; fullPageTitle?: string; onIndexChange?: (index: 0 | 1 | 2) => void; scrollRef?: React.RefObject<ComponentRef<typeof ScrollView> | null> }) {
+function ArenaSheet({ persistent, children, defaultSheetIndex, onRefresh, scrollRef, scrollOffset, snapRequest, fullPageTitle, onIndexChange, ...props }: { persistent: boolean; children: React.ReactNode; onRefresh: () => Promise<unknown>; expandRequest: number; snapRequest?: { index: 0 | 1 | 2; seq: number } | null; active: boolean; overview?: React.ReactNode; scrollable?: boolean; fixedDock?: boolean; defaultSheetIndex?: 0 | 1 | 2; fullPageTitle?: string; onIndexChange?: (index: 0 | 1 | 2) => void; scrollRef?: React.RefObject<ComponentRef<typeof ScrollView> | null>; scrollOffset?: SharedValue<number> }) {
   const f = useFocusStyles();
-  return persistent ? <CompeteSheet {...props} snapRequest={snapRequest} fullPageTitle={fullPageTitle} onIndexChange={onIndexChange} defaultIndex={defaultSheetIndex}>{children}</CompeteSheet> : <EmberRefreshScroll scrollRef={scrollRef} screen="compete" onRefresh={onRefresh} contentContainerStyle={f.content}>{children}</EmberRefreshScroll>;
+  return persistent ? <CompeteSheet {...props} snapRequest={snapRequest} fullPageTitle={fullPageTitle} onIndexChange={onIndexChange} defaultIndex={defaultSheetIndex}>{children}</CompeteSheet> : <EmberRefreshScroll scrollRef={scrollRef} scrollOffset={scrollOffset} screen="compete" onRefresh={onRefresh} showsVerticalScrollIndicator={false} contentContainerStyle={f.content}>{children}</EmberRefreshScroll>;
 }

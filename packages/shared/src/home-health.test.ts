@@ -180,6 +180,28 @@ it("uses goal-based fills without markers for sleep and steps, and personal corr
   expect(rhrWithHistory.fill).toBeNull();
   expect(rhrWithHistory.marker?.inCorridor).toBe(true);
 
+  const rhrAtLow = homeHealthGauge({
+    ...base[2]!,
+    baselineHistory: [48, 49, 50, 51, 52, 53, 54],
+    history: [48],
+  });
+  const rhrAtHigh = homeHealthGauge({
+    ...base[2]!,
+    baselineHistory: [48, 49, 50, 51, 52, 53, 54],
+    history: [54],
+  });
+  const spanFraction = rhrAtHigh.marker!.fraction - rhrAtLow.marker!.fraction;
+  expect(spanFraction).toBeGreaterThanOrEqual(0.45);
+  expect(spanFraction).toBeLessThanOrEqual(0.65);
+
+  const outlierStable = homeHealthGauge({
+    ...base[2]!,
+    baselineHistory: [48, 49, 50, 51, 52, 53, 54],
+    history: [38, 51, 52, 51, 50, 49, 62],
+  });
+  expect(outlierStable.corridorArc).toBe(rhrWithHistory.corridorArc);
+  expect(outlierStable.marker?.inCorridor).toBe(false);
+
   const insufficient = homeHealthGauge({ ...base[3]!, baselineHistory: [60, 62], history: [64, 65] });
   expect(insufficient.status).toBe("insufficient-history");
   expect(insufficient.hasBaseline).toBe(false);

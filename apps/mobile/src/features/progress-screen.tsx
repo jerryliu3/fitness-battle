@@ -1,4 +1,5 @@
 import { useFocusStyles, FocusSegments } from "../ui/focus";
+import { AmbientGoldWash } from "../ui/ambient-gold-wash";
 import { SectionStack } from "../ui/section";
 import { MotionStep } from "../ui/motion-step";
 import { useEffect, useState } from "react";
@@ -74,6 +75,7 @@ export function ProgressScreen({
 
   return (
     <SafeAreaView style={f.safe} edges={["top"]}>
+      <AmbientGoldWash />
       {space === "health_lab" ? (
         <View style={{ flex: 1 }}>
           <View style={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 }}>{tabs}</View>
@@ -85,7 +87,7 @@ export function ProgressScreen({
           </View>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={f.content}>
+        <ScrollView contentContainerStyle={f.content} showsVerticalScrollIndicator={false}>
           <SectionStack divided={false}>
             {tabs}
             <MotionStep identity={space}>

@@ -348,8 +348,8 @@ const s=useThemedStyles(sThemes);
   );
 }
 
-const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(themeColors);return {
-  panel: { backgroundColor: colors.background, gap: 12 },
+const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(themeColors);const dark=themeColors.paper==="#0b0c10";return {
+  panel: { backgroundColor: "transparent", gap: 12 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   tile: {
     padding: 12,
@@ -362,6 +362,11 @@ const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(t
     borderRadius: 16,
     backgroundColor: colors.tile,
     gap: 8,
+    shadowColor: themeColors.shadow,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: dark ? 0.2 : 0.06,
+    shadowRadius: 10,
+    elevation: dark ? 3 : 2,
   },
   tileBody: { flex: 1, minWidth: 0, gap: 2, justifyContent: "center" },
   metricName: { color: colors.secondary },

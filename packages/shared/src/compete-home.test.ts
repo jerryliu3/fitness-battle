@@ -3,18 +3,29 @@ import { freshState } from "./compete/engine";
 import { COARSE_COURSE_ROUTES, exploreEventPresentation } from "./compete-home";
 
 describe("exploreEventPresentation", () => {
-  it("shows Open and primary View event CTA for unenrolled solo events", () => {
+  it("shows Open, Join event CTA when open, and disabled Already registered when enrolled without team formats", () => {
     const now = new Date("2026-12-10T15:00:00Z");
     const base = freshState(now);
-    const state = {
+    const openState = {
       ...base,
       ratings: base.ratings.map((r) => ({ ...r, optedIn: false })),
       healthRatings: base.healthRatings.map((r) => ({ ...r, optedIn: false })),
     };
-    const meta = exploreEventPresentation(state, "cycling", new Set(), now);
+    const meta = exploreEventPresentation(openState, "cycling", new Set(), now);
     expect(meta.badgeLabel).toBe("Open");
-    expect(meta.ctaLabel).toBe("View event");
+    expect(meta.ctaLabel).toBe("Join event");
     expect(meta.ctaPrimary).toBe(true);
+    expect(meta.ctaDisabled).toBe(false);
+
+    const registeredState = {
+      ...base,
+      ratings: base.ratings.map((r) => (r.sport === "cycling" ? { ...r, optedIn: true } : r)),
+    };
+    const enrolledMeta = exploreEventPresentation(registeredState, "cycling", new Set(), now);
+    expect(enrolledMeta.badgeLabel).toBe("Registered");
+    expect(enrolledMeta.ctaLabel).toBe("Already registered");
+    expect(enrolledMeta.ctaPrimary).toBe(false);
+    expect(enrolledMeta.ctaDisabled).toBe(true);
   });
 
   it("shows Team open and Manage entries CTA when a team option is available", () => {

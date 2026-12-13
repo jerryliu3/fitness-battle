@@ -56,7 +56,7 @@ export function selectNearestVisiblePin(
   pins: readonly SportingWorldPin[],
   center: readonly [number, number] | null | undefined,
   currentSelectedId: string,
-  zoom = SPORTING_WORLD_ZOOM.earth,
+  zoom: number = SPORTING_WORLD_ZOOM.earth,
   hysteresisRatio = 0.85,
 ): string {
   if (!pins.length || !center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) {

@@ -1,8 +1,7 @@
 import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
-import { FocusButton, FocusSegments } from "../ui/focus";
+import { FocusSegments } from "../ui/focus";
 import { ActivityDetailSheet } from "./activity-detail-sheet";
 import { AppText, StatusBadge } from "../ui/section";
-import { AppIcon } from "../ui/app-icon";
 import { OpenLineChart } from "../ui/open-line-chart";
 import { ChartSvg, ChartText } from "../ui/chart-text";
 import { ChartScrubber } from "../ui/chart-scrubber";
@@ -209,10 +208,6 @@ export function PerformanceSpace({
   }, [activeDistanceRows, activeDistance]);
 
   const targetPRId = activePRPoint?.id ?? prSummary?.latest.activityId;
-  const targetPRActivity = useMemo(
-    () => (targetPRId ? state.activities.find((a) => a.id === targetPRId) ?? null : null),
-    [state.activities, targetPRId],
-  );
 
   const radarCx = 140;
   const radarCy = 104;
@@ -680,7 +675,7 @@ export function PerformanceSpace({
                 </View>
               )}
 
-              {/* Recent records list selects the PR attempt; dedicated CTA opens its activity */}
+              {/* Recent records list highlights PR on chart; inline button opens activity */}
               <View style={{ gap: 6, marginTop: 4 }}>
                 <AppText role="caption" secondary>Recent records</AppText>
                 {[...activeDistanceRows].reverse().slice(0, 5).map((attempt) => {
@@ -710,24 +705,41 @@ export function PerformanceSpace({
                           {formatActivityDate(attempt.startedAt)}
                         </AppText>
                       </View>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                        <StatusBadge tone={attempt.verified ? "success" : "neutral"}>
+                      {found ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`View activity from ${formatActivityDate(attempt.startedAt)}`}
+                          hitSlop={6}
+                          onPress={(event) => {
+                            event?.stopPropagation?.();
+                            setScrubbedPRPoint(undefined);
+                            setInspectedPRAttempt(attempt);
+                            setInspectedActivity(found);
+                          }}
+                          style={({ pressed }) => [
+                            s.inlineViewBtn,
+                            isHighlighted && { backgroundColor: c.actionPrimary, borderColor: c.actionPrimary },
+                            pressed && { opacity: 0.78 },
+                          ]}
+                        >
+                          <AppText
+                            role="caption"
+                            style={{
+                              fontWeight: "600",
+                              color: isHighlighted ? c.textOnAction : c.ink,
+                            }}
+                          >
+                            View activity
+                          </AppText>
+                        </Pressable>
+                      ) : (
+                        <StatusBadge tone="neutral">
                           {attempt.verified ? "GPS" : "Manual"}
                         </StatusBadge>
-                        {found ? <AppIcon name="chevron" size={14} color={isHighlighted ? c.tennis : c.muted} /> : null}
-                      </View>
+                      )}
                     </Pressable>
                   );
                 })}
-                {targetPRActivity ? (
-                  <View style={{ marginTop: 6 }}>
-                    <FocusButton
-                      label="View activity"
-                      secondary
-                      onPress={() => setInspectedActivity(targetPRActivity)}
-                    />
-                  </View>
-                ) : null}
               </View>
             </View>
           ) : (
@@ -894,6 +906,18 @@ const sThemes = createThemedStyles((themeColors) => {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
+      gap: 10,
+    },
+    inlineViewBtn: {
+      minHeight: 32,
+      paddingHorizontal: 11,
+      borderRadius: 999,
+      backgroundColor: c.soft,
+      borderWidth: 1,
+      borderColor: c.line,
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: 0,
     },
   };
 });

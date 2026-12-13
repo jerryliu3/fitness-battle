@@ -27,6 +27,7 @@ import { FocusSheet, useFocusStyles } from "../../src/ui/focus";
 import { useBootLoading } from "../../src/ui/boot-readiness";
 import { AppText, SectionStack } from "../../src/ui/section";
 import { AppHeader } from "../../src/ui/app-header";
+import { AmbientGoldWash } from "../../src/ui/ambient-gold-wash";
 import { EmberRefreshScroll } from "../../src/ui/ember-refresh-scroll";
 
 export default function Home() {
@@ -83,6 +84,7 @@ export default function Home() {
 
   return (
     <SafeAreaView style={f.safe} edges={[]}>
+      <AmbientGoldWash />
       <AppHeader />
       <View style={s.homeStage} onLayout={() => setHomeLaidOut(true)}>
         <EmberRefreshScroll

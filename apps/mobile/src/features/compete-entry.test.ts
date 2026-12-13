@@ -9,6 +9,8 @@ vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView",
 vi.mock("expo-router", () => ({ useFocusEffect: () => {}, useGlobalSearchParams: () => ({}), usePathname: () => "/arena", useRouter: () => ({ navigate: vi.fn(), push: vi.fn() }) }));
 vi.mock("../theme", () => ({ useThemeColors: () => ({}) }));
 vi.mock("../ui/focus", () => ({ useFocusStyles: () => ({}), FocusSheet: "FocusSheet", FocusButton: "FocusButton" }));
+vi.mock("react-native-reanimated", () => ({ useSharedValue: (v: number) => ({ value: v }) }));
+vi.mock("../ui/ambient-gold-wash", () => ({ AmbientGoldWash: "AmbientGoldWash" }));
 vi.mock("../ui/section", () => ({ SectionStack: "SectionStack", AppText: "AppText" }));
 vi.mock("../ui/field-course", () => ({ FieldOverview: "FieldOverview" }));
 vi.mock("../ui/material-back", () => ({ MaterialBack: "MaterialBack" }));

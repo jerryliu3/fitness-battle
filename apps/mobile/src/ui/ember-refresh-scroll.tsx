@@ -46,17 +46,18 @@ type Props = Pick<ComponentProps<typeof ScrollView>, "children" | "contentContai
   onRefresh: () => Promise<unknown>;
   screen: "home" | "compete";
   scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
+  scrollOffset?: SharedValue<number>;
 };
 
 export function EmberRefreshScroll(props: Props) {
   if (Platform.OS === "web") {
-    const { onRefresh, screen, scrollRef, ...scrollProps } = props;
+    const { onRefresh, screen, scrollRef, scrollOffset, ...scrollProps } = props;
     return <ScrollView ref={scrollRef} {...scrollProps} />;
   }
   return <NativeRefreshScroll {...props} />;
 }
 
-function NativeRefreshScroll({ onRefresh, screen, scrollRef, ...props }: Props) {
+function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, ...props }: Props) {
   const c = useThemeColors();
   const reduced = useReducedMotion();
   const { accountKey, hasPendingSyncReview, presentSyncReview } = useCompeteStore();
@@ -103,6 +104,7 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, ...props }: Props) 
 
   const onScroll = useAnimatedScrollHandler((event) => {
     offset.value = event.contentOffset.y;
+    if (scrollOffset) scrollOffset.value = event.contentOffset.y;
   });
   const scroll = Gesture.Native();
   const pull = Gesture.Pan()

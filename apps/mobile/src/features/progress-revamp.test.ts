@@ -70,6 +70,7 @@ vi.mock("react-native-svg", () => ({
   Polyline: "Polyline",
   Defs: "Defs",
   LinearGradient: "LinearGradient",
+  RadialGradient: "RadialGradient",
   Stop: "Stop",
   ClipPath: "ClipPath",
 }));
@@ -331,6 +332,20 @@ describe("Revamped Progress Screen & Spaces", () => {
     const afterTapJson = JSON.stringify(renderer.toJSON());
     expect(afterTapJson).toContain("Selected PR");
     expect(oldRow!.props.accessibilityState?.selected).toBe(true);
+
+    // Inline "View activity" button inside a row with an existing activity opens ActivityDetailSheet
+    const latestRow = renderer.root.findAllByType("Pressable" as never).find((node) =>
+      node.findAll((child) => child.children?.includes("31:00")).length > 0,
+    );
+    expect(latestRow).toBeTruthy();
+    const viewActivityBtn = latestRow!.findAllByType("Pressable" as never).find((node) =>
+      node.props.accessibilityLabel?.startsWith("View activity from"),
+    );
+    expect(viewActivityBtn).toBeTruthy();
+    await act(async () => {
+      viewActivityBtn!.props.onPress({ stopPropagation: vi.fn() });
+    });
+    expect(JSON.stringify(renderer.toJSON())).toContain("From Strava");
   });
 
   it("JourneySpace renders calendar strip and recent activities", async () => {

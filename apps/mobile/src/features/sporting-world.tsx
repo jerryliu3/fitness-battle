@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Linking, Pressable, View, useWindowDimensions } from "react-native";
+import Animated, { Extrapolation, interpolate, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import {
   buildSportingWorldModel,
   competeNow,
   competitionCourseWindow,
   resolveSportingWorldFocusSport,
+  SHELL_SPACING,
   SPORTING_WORLD_ZOOM,
   sportingWorldCtaLabel,
   sportingWorldZoomBand,
@@ -17,6 +19,7 @@ import { mobileEnv } from "../lib/env";
 import { useThemeColors } from "../theme";
 import { MedalGoldFill } from "../ui/medal-gold-fill";
 import { AppText } from "../ui/section";
+import { useReducedMotion } from "../ui/use-reduced-motion";
 import { nativeCourseMapAvailable } from "./deferred-course-map";
 import { useCompetitionCourse } from "./use-competition-course";
 
@@ -27,15 +30,17 @@ const NativeGlobeModule = nativeCourseMapAvailable
 export function SportingWorld({
   state,
   mode,
-  onAllEvents,
+  scrollY,
   onOpenEvent,
 }: {
   state: CompeteState;
   mode: "light" | "dark";
-  onAllEvents: () => void;
+  scrollY?: SharedValue<number>;
   onOpenEvent: (sport: SportId, registered: boolean) => void;
 }) {
   const c = useThemeColors();
+  const { width: windowWidth } = useWindowDimensions();
+  const reduced = useReducedMotion();
   const { offlineMode } = useAuth();
   const { debugActive } = useCompeteStore();
   const now = useMemo(() => competeNow(state), [state]);
@@ -88,123 +93,103 @@ export function SportingWorld({
   }
 
   const NativeGlobe = canRenderGlobe ? NativeGlobeModule : null;
+  const stageHeight = Math.round(Math.min(392, Math.max(300, windowWidth * 0.9)));
+  const globeScaleStyle = useAnimatedStyle(() => {
+    "worklet";
+    if (reduced || !scrollY) return { transform: [{ scale: 1 }] };
+    const s = interpolate(scrollY.value, [0, 180], [1, 0.78], Extrapolation.CLAMP);
+    return { transform: [{ scale: s }] };
+  }, [reduced, scrollY]);
 
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 10 }}>
       <View
         style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 12,
-        }}
-      >
-        <AppText role="heading" accessibilityRole="header">
-          This week’s world
-        </AppText>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Jump to all events"
-          hitSlop={8}
-          onPress={onAllEvents}
-          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-        >
-          <AppText role="caption" secondary>
-            All events ›
-          </AppText>
-        </Pressable>
-      </View>
-
-      <View
-        style={{
-          height: 288,
-          borderRadius: 20,
-          overflow: "hidden",
+          marginHorizontal: -SHELL_SPACING.page,
+          height: stageHeight,
           position: "relative",
-          backgroundColor: c.paper,
+          backgroundColor: "transparent",
         }}
       >
-        {NativeGlobe ? (
-          <NativeGlobe
-            pins={model.pins}
-            selectedId={selected.id}
-            zoom={zoom}
-            focusRequest={focusRequest}
-            mode={mode}
-            paperColor={c.paper}
-            onSelectPin={(id) => {
-              setSelectedId(id);
-              setFocusRequest((v) => v + 1);
-            }}
-            onAutoSelectPin={setSelectedId}
-            onZoomChange={setZoom}
-          />
-        ) : (
-          <View
-            style={{
-              flex: 1,
-              borderRadius: 20,
-              borderWidth: 1,
-              borderColor: c.line,
-              backgroundColor: c.card,
-              padding: 16,
-              justifyContent: "center",
-              alignItems: "center",
-              gap: 12,
-            }}
-          >
+        <Animated.View style={[{ flex: 1 }, globeScaleStyle]}>
+          {NativeGlobe ? (
+            <NativeGlobe
+              pins={model.pins}
+              selectedId={selected.id}
+              zoom={zoom}
+              focusRequest={focusRequest}
+              mode={mode}
+              paperColor={c.paper}
+              onSelectPin={(id) => {
+                setSelectedId(id);
+                setFocusRequest((v) => v + 1);
+              }}
+              onAutoSelectPin={setSelectedId}
+              onZoomChange={setZoom}
+            />
+          ) : (
             <View
               style={{
-                width: 120,
-                height: 120,
-                borderRadius: 60,
-                borderWidth: 1.5,
-                borderColor: c.podiumGold,
-                backgroundColor: c.soft,
-                alignItems: "center",
+                flex: 1,
+                padding: 16,
                 justifyContent: "center",
-                paddingHorizontal: 10,
+                alignItems: "center",
+                gap: 12,
               }}
             >
-              <AppText role="label" style={{ textAlign: "center" }}>
-                {selected.shortLabel}
-              </AppText>
-              <AppText role="caption" secondary>
-                {selected.coordinate[1].toFixed(1)}°, {selected.coordinate[0].toFixed(1)}°
-              </AppText>
+              <View
+                style={{
+                  width: 140,
+                  height: 140,
+                  borderRadius: 70,
+                  borderWidth: 1.5,
+                  borderColor: c.podiumGold,
+                  backgroundColor: c.soft,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  paddingHorizontal: 10,
+                }}
+              >
+                <AppText role="label" style={{ textAlign: "center" }}>
+                  {selected.shortLabel}
+                </AppText>
+                <AppText role="caption" secondary>
+                  {selected.coordinate[1].toFixed(1)}°, {selected.coordinate[0].toFixed(1)}°
+                </AppText>
+              </View>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
+                {model.pins.map((pin) => {
+                  const active = pin.id === selected.id;
+                  return (
+                    <Pressable
+                      key={pin.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      onPress={() => setSelectedId(pin.id)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        borderColor: active ? c.podiumGold : c.line,
+                        backgroundColor: active ? c.actionSoft : c.paper,
+                      }}
+                    >
+                      <AppText role="caption">{pin.shortLabel}</AppText>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
-              {model.pins.map((pin) => {
-                const active = pin.id === selected.id;
-                return (
-                  <Pressable
-                    key={pin.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setSelectedId(pin.id)}
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                      borderRadius: 999,
-                      borderWidth: 1,
-                      borderColor: active ? c.podiumGold : c.line,
-                      backgroundColor: active ? c.actionSoft : c.paper,
-                    }}
-                  >
-                    <AppText role="caption">{pin.shortLabel}</AppText>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        )}
+          )}
+        </Animated.View>
 
         <View
           pointerEvents="none"
           style={{
             position: "absolute",
-            left: 10,
-            top: 10,
+            left: 16,
+            top: 8,
           }}
         >
           <AppText role="caption" secondary>
@@ -217,7 +202,7 @@ export function SportingWorld({
             style={{
               position: "absolute",
               bottom: 6,
-              left: 96,
+              left: 98,
               flexDirection: "row",
               gap: 6,
               backgroundColor: mode === "dark" ? "rgba(21,23,29,0.72)" : "rgba(255,255,255,0.76)",
@@ -246,8 +231,8 @@ export function SportingWorld({
         <View
           style={{
             position: "absolute",
-            right: 6,
-            bottom: 8,
+            right: 12,
+            bottom: 10,
             gap: 8,
           }}
         >

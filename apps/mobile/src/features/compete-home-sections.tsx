@@ -120,9 +120,9 @@ export function RegisteredCoverFooter({
       >
         <Defs>
           <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor="#0e1217" stopOpacity={0} />
-            <Stop offset="24%" stopColor="#0e1217" stopOpacity={0.78} />
-            <Stop offset="100%" stopColor="#0e1217" stopOpacity={0.94} />
+            <Stop offset="0%" stopColor="#182528" stopOpacity={0} />
+            <Stop offset="45%" stopColor="#182528" stopOpacity={0.52} />
+            <Stop offset="100%" stopColor="#182528" stopOpacity={0.91} />
           </LinearGradient>
         </Defs>
         <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
@@ -270,116 +270,122 @@ export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(e
   const { mode } = useAppTheme();
   const { width } = useWindowDimensions();
   const categories = COMPETE_CATEGORIES.filter((cat) => cat.events.length > 0);
-  const coverHeight = 132;
-  const horizontalPadding = 40;
+  const coverHeight = 112;
+  const cardWidth = Math.min(240, Math.max(176, Math.round(width * 0.48)));
+  const snapInterval = cardWidth + 12;
 
   return <View style={{ gap: 22 }}>
     <AppText role="heading" accessibilityRole="header">Event registration</AppText>
     {categories.map(category => {
       const multi = category.events.length > 1;
-      const cardWidth = multi
-        ? Math.min(272, Math.max(228, Math.round(width * 0.72)))
-        : Math.max(248, Math.min(440, width - horizontalPadding));
-      const snapInterval = cardWidth + 12;
+      const cards = category.events.map(event => {
+        const name = event === "sleep" ? "Sleep" : sportById(event).name;
+        const meta = exploreEventPresentation(state, event, teamSports, now);
+        const isDistance = category.id === "distance" && event !== "sleep";
+        const isStrength = event === "strength";
+        return (
+          <Pressable
+            key={event}
+            disabled={meta.ctaDisabled}
+            accessibilityRole="button"
+            accessibilityLabel={`${name}, ${meta.ctaLabel}`}
+            accessibilityState={{ disabled: meta.ctaDisabled }}
+            onPress={() => onChoose(event)}
+            style={({ pressed }) => ({
+              width: cardWidth,
+              borderWidth: 1,
+              borderColor: c.line,
+              borderRadius: 18,
+              backgroundColor: c.card,
+              overflow: "hidden",
+              opacity: meta.ctaDisabled ? 0.78 : pressed ? 0.85 : 1,
+            })}
+          >
+            <View style={{ width: cardWidth, height: coverHeight, overflow: "hidden", backgroundColor: c.soft, position: "relative" }}>
+              {isDistance ? (
+                <CoarseCourseCover sport={event as "running" | "cycling" | "walking"} width={cardWidth} height={coverHeight} dark={mode === "dark"} />
+              ) : isStrength ? (
+                <StrengthStadiumCover width={cardWidth} height={coverHeight} dark={mode === "dark"} />
+              ) : (
+                <View style={{ width: "100%", height: "100%", backgroundColor: c.soft }}>
+                  <EventTint event={event} />
+                  <EventArt event={event} />
+                </View>
+              )}
+              <View
+                style={{
+                  position: "absolute",
+                  top: 10,
+                  left: 10,
+                  paddingHorizontal: 9,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  backgroundColor: c.card,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                }}
+              >
+                <AppText role="caption">{meta.badgeLabel}</AppText>
+              </View>
+            </View>
+            <View style={{ padding: 12, gap: 10 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <CompeteIcon name={event} size={20} />
+                <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                  <AppText role="label" numberOfLines={1}>{name}</AppText>
+                  <AppText role="caption" secondary numberOfLines={1}>{meta.subtitle}</AppText>
+                </View>
+              </View>
+              <View
+                style={{
+                  minHeight: 40,
+                  borderRadius: 999,
+                  paddingHorizontal: 14,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: meta.ctaDisabled ? "center" : "space-between",
+                  overflow: "hidden",
+                  backgroundColor: meta.ctaPrimary ? c.actionPrimary : c.soft,
+                  borderWidth: meta.ctaPrimary ? 0 : 1,
+                  borderColor: c.line,
+                }}
+              >
+                {meta.ctaPrimary ? <MedalGoldFill radius={999} /> : null}
+                <AppText
+                  role="label"
+                  style={{ color: meta.ctaPrimary ? c.textOnAction : meta.ctaDisabled ? c.muted : c.ink }}
+                  numberOfLines={1}
+                >
+                  {meta.ctaLabel}
+                </AppText>
+                {!meta.ctaDisabled ? (
+                  <AppIcon name="chevron" size={14} color={meta.ctaPrimary ? c.textOnAction : c.muted} />
+                ) : null}
+              </View>
+            </View>
+          </Pressable>
+        );
+      });
 
       return <View key={category.id} style={{ gap: 10 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <CompeteIcon name={category.id} size={20} />
           <AppText role="label">{category.title}</AppText>
         </View>
-        <ScrollView
-          style={multi ? pageCarouselStyles.viewport : undefined}
-          horizontal={multi}
-          showsHorizontalScrollIndicator={false}
-          snapToInterval={multi ? snapInterval : undefined}
-          decelerationRate={multi ? "fast" : undefined}
-          contentContainerStyle={multi ? [pageCarouselStyles.content, { gap: 12 }] : undefined}
-        >
-          {category.events.map(event => {
-            const name = event === "sleep" ? "Sleep" : sportById(event).name;
-            const meta = exploreEventPresentation(state, event, teamSports, now);
-            const isDistance = category.id === "distance" && event !== "sleep";
-            const isStrength = event === "strength";
-            return (
-              <Pressable
-                key={event}
-                accessibilityRole="button"
-                accessibilityLabel={`${name}, ${meta.ctaLabel}`}
-                onPress={() => onChoose(event)}
-                style={({ pressed }) => ({
-                  width: cardWidth,
-                  borderWidth: 1,
-                  borderColor: c.line,
-                  borderRadius: 18,
-                  backgroundColor: c.card,
-                  overflow: "hidden",
-                  opacity: pressed ? 0.85 : 1,
-                })}
-              >
-                <View style={{ width: cardWidth, height: coverHeight, overflow: "hidden", backgroundColor: c.soft, position: "relative" }}>
-                  {isDistance ? (
-                    <CoarseCourseCover sport={event as "running" | "cycling" | "walking"} width={cardWidth} height={coverHeight} dark={mode === "dark"} />
-                  ) : isStrength ? (
-                    <StrengthStadiumCover width={cardWidth} height={coverHeight} dark={mode === "dark"} />
-                  ) : (
-                    <View style={{ width: "100%", height: "100%", backgroundColor: c.soft }}>
-                      <EventTint event={event} />
-                      <EventArt event={event} />
-                    </View>
-                  )}
-                  <View
-                    style={{
-                      position: "absolute",
-                      top: 10,
-                      left: 10,
-                      paddingHorizontal: 9,
-                      paddingVertical: 4,
-                      borderRadius: 999,
-                      backgroundColor: c.card,
-                      borderWidth: 1,
-                      borderColor: c.line,
-                    }}
-                  >
-                    <AppText role="caption">{meta.badgeLabel}</AppText>
-                  </View>
-                </View>
-                <View style={{ padding: 14, gap: 10 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <CompeteIcon name={event} size={20} />
-                    <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-                      <AppText role="label" numberOfLines={1}>{name}</AppText>
-                      <AppText role="caption" secondary numberOfLines={1}>{meta.subtitle}</AppText>
-                    </View>
-                  </View>
-                  <View
-                    style={{
-                      minHeight: 36,
-                      borderRadius: 999,
-                      paddingHorizontal: 14,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      overflow: "hidden",
-                      backgroundColor: meta.ctaPrimary ? c.actionPrimary : c.soft,
-                      borderWidth: meta.ctaPrimary ? 0 : 1,
-                      borderColor: c.line,
-                    }}
-                  >
-                    {meta.ctaPrimary ? <MedalGoldFill radius={999} /> : null}
-                    <AppText
-                      role="label"
-                      style={{ color: meta.ctaPrimary ? c.textOnAction : c.ink }}
-                      numberOfLines={1}
-                    >
-                      {meta.ctaLabel}
-                    </AppText>
-                    <AppIcon name="chevron" size={14} color={meta.ctaPrimary ? c.textOnAction : c.muted} />
-                  </View>
-                </View>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        {multi ? (
+          <ScrollView
+            style={pageCarouselStyles.viewport}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={snapInterval}
+            decelerationRate="fast"
+            contentContainerStyle={[pageCarouselStyles.content, { gap: 12 }]}
+          >
+            {cards}
+          </ScrollView>
+        ) : (
+          <View style={{ alignItems: "flex-start" }}>{cards}</View>
+        )}
       </View>;
     })}
   </View>;

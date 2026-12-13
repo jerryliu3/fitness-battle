@@ -37,10 +37,11 @@ export function exploreEventPresentation(
     : event === "strength"
       ? "Weekly · Duration"
       : "Weekly · Distance";
-  const badgeLabel = hasTeam ? "Team open" : entered ? "Entered" : "Open";
-  const ctaLabel = hasTeam ? "Manage entries" : entered ? action : "View event";
+  const badgeLabel = hasTeam ? "Team open" : entered ? "Registered" : "Open";
+  const ctaLabel = hasTeam ? "Manage entries" : entered ? "Already registered" : "Join event";
   const ctaPrimary = !entered && !hasTeam;
-  return { entered, hasTeam, action, subtitle, badgeLabel, ctaLabel, ctaPrimary };
+  const ctaDisabled = entered && !hasTeam;
+  return { entered, hasTeam, action, subtitle, badgeLabel, ctaLabel, ctaPrimary, ctaDisabled };
 }
 
 export const COARSE_COURSE_ROUTES: Record<"running" | "cycling" | "walking", {
