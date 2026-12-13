@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState, Platform } from "react-native";
 import { createClient } from "@supabase/supabase-js";
 import { mobileEnv } from "./env";
+import { fetchWithTimeout } from "./fetch-with-timeout";
 
 // Expo statically renders routes in Node, where AsyncStorage's web adapter
 // cannot access localStorage. Native must still persist even without window.
@@ -17,6 +18,18 @@ export const supabase = createClient(
       autoRefreshToken: persistSession,
       persistSession,
       detectSessionInUrl: false,
+    },
+    global: {
+      fetch: (input, init) =>
+        fetchWithTimeout(
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url,
+          init,
+          15_000,
+        ),
     },
   },
 );

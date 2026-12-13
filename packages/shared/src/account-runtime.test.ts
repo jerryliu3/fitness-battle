@@ -6,6 +6,8 @@ it("synthetic provenance is independent of a real backend session", () => {
   expect(accountDataOrigin("ordinary-user")).toBe("recorded");
   expect(isSupabaseConfigured("https://test.supabase.co", "a".repeat(30))).toBe(true);
   expect(isSupabaseConfigured("http://localhost:54621", "public-anon-key")).toBe(false);
+  expect(isSupabaseConfigured("http://192.168.1.121:54621", "eyJ" + "a".repeat(45))).toBe(true);
+  expect(isSupabaseConfigured("http://example.com:54621", "eyJ" + "a".repeat(45))).toBe(false);
 });
 it("archives only the legacy account's known cache keys", () => {
   const keys = legacyDemoKeys("athlete", "web");
