@@ -3,6 +3,7 @@ import { act, create } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
 vi.mock("../theme", () => ({ useThemeColors: () => ({}), useAppTheme: () => ({ mode: "light", colors: {} }) }));
 vi.mock("./material-panel", () => ({ MaterialPanel: "MaterialPanel" }));
+vi.mock("./section", () => ({ textStyle: () => ({}) }));
 vi.mock("./use-reduced-motion", () => ({ useReducedMotion: () => true }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) }));
 vi.mock("react-native", () => ({ View: "View", useWindowDimensions: () => ({ height: 200 }) }));
