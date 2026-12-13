@@ -21,6 +21,50 @@ export function competeRegistrationAction(state: CompeteState, event: CompeteEve
   return queue?.queued || queue?.awaitingField ? "View registration" : "Open event";
 }
 
+export function exploreEventPresentation(
+  state: CompeteState,
+  event: CompeteEvent,
+  teamSports: ReadonlySet<CompeteEvent>,
+  now: Date,
+) {
+  const entered = event === "sleep"
+    ? state.healthRatings.some(rating => rating.metric === event && rating.optedIn)
+    : state.ratings.some(rating => rating.sport === event && rating.optedIn);
+  const hasTeam = teamSports.has(event);
+  const action = competeRegistrationAction(state, event, now);
+  const subtitle = event === "sleep"
+    ? "Weekly · Recovery"
+    : event === "strength"
+      ? "Weekly · Duration"
+      : "Weekly · Distance";
+  const badgeLabel = hasTeam ? "Team open" : entered ? "Entered" : "Open";
+  const ctaLabel = hasTeam ? "Manage entries" : entered ? action : "View event";
+  const ctaPrimary = !entered && !hasTeam;
+  return { entered, hasTeam, action, subtitle, badgeLabel, ctaLabel, ctaPrimary };
+}
+
+export const COARSE_COURSE_ROUTES: Record<"running" | "cycling" | "walking", {
+  path: string;
+  start: readonly [number, number];
+  finish: readonly [number, number];
+}> = {
+  running: {
+    path: "M 22 126 C 64 118, 68 82, 118 74 C 168 66, 144 30, 206 16",
+    start: [22, 126],
+    finish: [206, 16],
+  },
+  cycling: {
+    path: "M 30 116 C 46 66, 98 112, 128 62 C 154 20, 198 44, 214 14",
+    start: [30, 116],
+    finish: [214, 14],
+  },
+  walking: {
+    path: "M 24 110 C 78 122, 108 86, 144 64 C 176 44, 186 24, 212 20",
+    start: [24, 110],
+    finish: [212, 20],
+  },
+};
+
 export const COMPETE_ICONS = {
   special: APP_ICON_PATHS.special,
   wreath: "M10 21C3 18 2 10 6 4m8 17c7-3 8-11 4-17M5 8C1 8 2 4 3 3c3 0 4 2 2 5Zm-1 5c-4-1-4-4-3-5 3 1 4 2 3 5Zm2 5c-4 0-5-3-5-4 3 0 5 1 5 4Zm13-10c4 0 3-4 2-5-3 0-4 2-2 5Zm1 5c4-1 4-4 3-5-3 1-4 2-3 5Zm-2 5c4 0 5-3 5-4-3 0-5 1-5 4Z",

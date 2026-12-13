@@ -211,7 +211,7 @@ it("opens registration from the event home without entering a field", async () =
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mock.state = freshState();
   await act(async () => { renderer = create(createElement(ArenaScreen)); });
-  const register = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Steps, Register")!;
+  const register = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Steps, View event")!;
   await act(async () => register.props.onPress());
   expect(renderer.root.findAllByType("Sheet" as never).some(node => node.props.title === "Steps Registration" && node.props.open)).toBe(true);
   expect(renderer.root.findAllByType("LaneTrack" as never)).toHaveLength(0);
@@ -232,7 +232,7 @@ it("shows both Running formats before mounting Individual registration", async (
   }];
   await act(async () => { renderer = create(createElement(ArenaScreen)); });
   const running = renderer.root.findAllByType("Pressable" as never)
-    .find(node => node.props.accessibilityLabel === "Running, View formats")!;
+    .find(node => node.props.accessibilityLabel === "Running, Manage entries")!;
   await act(async () => running.props.onPress());
   expect(JSON.stringify(renderer.toJSON())).toContain("Enter either format or both.");
   expect(JSON.stringify(renderer.toJSON())).toContain("Pairs Showdown");

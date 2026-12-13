@@ -15,9 +15,8 @@ import { AppText, textStyle } from "../ui/section";
 import { useAppTheme, useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
 import { useEventActivity } from "./use-event-activity";
-import { CompeteIcon, CompeteSportBadge, EventArt } from "./compete-home-sections";
+import { EventArt, RegisteredCoverFooter } from "./compete-home-sections";
 import { CompeteTimeSeriesChart } from "../ui/compete-time-series-chart";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 const TAP_SLOP = 10;
 const PREVIEW_SETTLE_TIMEOUT_MS = 6000;
@@ -47,7 +46,24 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><AppText role="heading" accessibilityRole="header">Your events</AppText><AppText role="caption" secondary>{count} registered</AppText></View>
     <EventCarousel count={count} cardWidth={cardWidth} onPageChange={setPage}>
     {state.ratings.filter(r => r.optedIn).map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} active={active} cardWidth={cardWidth} onEnter={() => { if (!touch.current?.moved) onEnter(accountKey, rating.sport); }} />)}
-    {state.healthRatings.some(r => r.optedIn) ? <Pressable accessibilityRole="button" accessibilityLabel="Open Recovery" onPress={() => { if (!touch.current?.moved) onRecovery(); }} style={{ width: cardWidth, padding: 20, gap: 12, backgroundColor: c.accentSecondarySoft, borderRadius: 20, borderWidth: 1, borderColor: c.line, overflow: "hidden" }}><EventArt event="sleep" feature /><CompeteIcon name="sleep" /><AppText role="heading">Recovery</AppText><AppText role="body" secondary>Sleep competition</AppText><View style={{ flex: 1, minHeight: 120 }} /><AppText role="label">View event →</AppText></Pressable> : null}
+    {state.healthRatings.some(r => r.optedIn) ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Open Recovery"
+        onPress={() => { if (!touch.current?.moved) onRecovery(); }}
+        style={({ pressed }) => ({
+          width: cardWidth,
+          aspectRatio: 1.07,
+          borderRadius: 18,
+          backgroundColor: c.accentSecondarySoft,
+          overflow: "hidden",
+          opacity: pressed ? 0.92 : 1,
+        })}
+      >
+        <EventArt event="sleep" feature />
+        <RegisteredCoverFooter sport="sleep" title="Recovery" subtitle="Sleep competition" />
+      </Pressable>
+    ) : null}
     </EventCarousel>
     {count > 1 && <View accessibilityLabel={`Event ${Math.min(page + 1, count)} of ${count}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6 }}>{Array.from({ length: count }, (_, index) => <View key={index} style={{ width: 14, height: 5, borderRadius: 2.5, backgroundColor: index === Math.min(page, count - 1) ? c.podiumGold : c.line }} />)}</View>}
     {!count ? <AppText role="body" secondary>Explore an event below to join your first field.</AppText> : null}
@@ -63,7 +79,6 @@ function EventCarousel({ count, cardWidth, onPageChange, children }: { count: nu
 
 function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { state: CompeteState; sport: SportId; active: boolean; cardWidth: number; onEnter(): void }) {
   const c = useThemeColors();
-  const scrimId = useId();
 
   const now = competeNow(state);
   const queue = competitionQueue(state, sport, now);
@@ -94,67 +109,12 @@ function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { sta
       })}
     >
       <CoursePreview state={state} sport={sport} queued={Boolean(queued)} immersiveCover />
-        <Svg
-          accessible={false}
-          width="100%"
-          height="100%"
-          preserveAspectRatio="none"
-          style={{ position: "absolute", right: 0, bottom: 0, left: 0, height: 110 }}
-        >
-          <Defs>
-            <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
-              <Stop offset="0%" stopColor="#0e1217" stopOpacity={0} />
-              <Stop offset="48%" stopColor="#0e1217" stopOpacity={0.74} />
-              <Stop offset="100%" stopColor="#0e1217" stopOpacity={0.92} />
-            </LinearGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
-        </Svg>
-      <View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          paddingTop: 42,
-          paddingHorizontal: 14,
-          paddingBottom: 14,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-        }}
-      >
-        <CompeteSportBadge name={sport} size={22} />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <AppText role="row" style={{ color: c.white }} numberOfLines={1}>
-            {sportName}
-          </AppText>
-          {updateText ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {showLiveIndicator ? <LiveIndicator /> : null}
-              <AppText role="support" style={{ color: "rgba(255, 255, 255, 0.78)", flexShrink: 1 }} numberOfLines={1}>
-                {queue?.queued ? <WaveCountdown start={queue.start} now={now} inline /> : updateText}
-              </AppText>
-            </View>
-          ) : null}
-        </View>
-        <View
-          accessible={false}
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: 17,
-            backgroundColor: "rgba(255, 255, 255, 0.16)",
-            borderWidth: 1,
-            borderColor: "rgba(255, 255, 255, 0.24)",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <AppIcon name="chevron" size={18} color={c.white} />
-        </View>
-      </View>
+      <RegisteredCoverFooter
+        sport={sport}
+        title={sportName}
+        live={showLiveIndicator}
+        subtitle={updateText ? (queue?.queued ? <WaveCountdown start={queue.start} now={now} inline /> : updateText) : undefined}
+      />
     </Pressable>
   );
 }
@@ -378,7 +338,3 @@ export function CoursePreviewPrefetch() {
   );
 }
 
-function LiveIndicator() {
-  const c = useThemeColors();
-  return <View accessible={false} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.statusSuccess }} />;
-}

@@ -14,7 +14,7 @@
 .compete-race-card.compete-race-cover{position:relative;display:block;padding:0;overflow:hidden}
 .compete-race-cover-hit{position:absolute;inset:0;z-index:1;border:0;padding:0;background:transparent;cursor:pointer}
 .compete-race-cover-hit:focus-visible{outline:2px solid var(--gold);outline-offset:-3px;border-radius:20px}
-.compete-race-overlay{position:absolute;left:0;right:0;bottom:0;z-index:2;pointer-events:none;display:flex;align-items:center;gap:12px;padding:42px 14px 14px;background:linear-gradient(to bottom,rgba(14,18,23,0) 0%,rgba(14,18,23,0.74) 48%,rgba(14,18,23,0.92) 100%)}
+.compete-race-overlay{position:absolute;left:0;right:0;bottom:0;z-index:2;pointer-events:none;display:flex;align-items:center;gap:12px;padding:14px 14px 12px;background:linear-gradient(to bottom,rgba(14,18,23,0) 0%,rgba(14,18,23,0.78) 26%,rgba(14,18,23,0.94) 100%)}
 .compete-race-overlay-copy{display:grid;gap:2px;flex:1;min-width:0;color:#fff}
 .compete-race-overlay-copy .ui-text,.compete-race-overlay-copy .compete-last-update{color:#fff}
 .compete-race-overlay-copy .compete-last-update .ui-text{color:rgba(255,255,255,0.78)}
@@ -30,8 +30,33 @@
 .compete-recovery-card>span:last-child{margin-top:auto}
 .compete-empty{display:grid;justify-items:center;gap:12px;padding:32px 20px;border:1px dashed var(--line);background:var(--card);color:var(--ink);border-radius:20px;cursor:pointer}
 .compete-category{display:grid;gap:10px}
-.compete-sport-card{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;flex:0 0 158px;min-height:104px;padding:14px;border:1px solid var(--line);border-radius:20px;overflow:hidden;text-align:left;cursor:pointer;color:var(--ink);background:var(--card)}
+.compete-sport-card{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:stretch;flex:0 0 248px;padding:0;border:1px solid var(--line);border-radius:18px;overflow:hidden;text-align:left;cursor:pointer;color:var(--ink);background:var(--card)}
+.compete-sport-cover{position:relative;width:100%;height:132px;overflow:hidden;background:var(--soft)}
+.compete-sport-status{position:absolute;top:10px;left:10px;padding:3px 9px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
+.compete-sport-body{display:grid;gap:10px;padding:14px}
+.compete-sport-head{display:flex;align-items:center;gap:8px;min-width:0}
+.compete-sport-head>div{display:grid;gap:1px;min-width:0}
+.compete-sport-cta{min-height:36px;padding:0 14px;border-radius:99px;display:flex;align-items:center;justify-content:space-between;background:var(--soft);border:1px solid var(--line);color:var(--ink)}
+.compete-sport-cta[data-primary="true"]{background:var(--app-action-primary);border-color:transparent;color:var(--app-text-on-action)}
+.compete-coarse-cover{display:block;width:100%;height:100%}
+.compete-coarse-bg{fill:#cdd9c7}
+.compete-coarse-road{stroke:#eef2ea}
+.compete-coarse-block{fill:#c0ceb9}
+.compete-coarse-park{fill:#78986f;opacity:.8}
+.compete-coarse-casing{stroke:#fafaf6}
+.compete-coarse-core{stroke:#999386}
+.compete-coarse-start{fill:var(--app-podium-gold);stroke:#fafaf6}
+.compete-coarse-finish{fill:#fafaf6;stroke:#999386}
+:is([data-theme="dark"],.dark) .compete-coarse-bg{fill:#19221e}
+:is([data-theme="dark"],.dark) .compete-coarse-road{stroke:#27332e}
+:is([data-theme="dark"],.dark) .compete-coarse-block{fill:#131b17}
+:is([data-theme="dark"],.dark) .compete-coarse-park{fill:#243b2d;opacity:.82}
+:is([data-theme="dark"],.dark) .compete-coarse-casing{stroke:#0f1513}
+:is([data-theme="dark"],.dark) .compete-coarse-core{stroke:var(--app-podium-gold)}
+:is([data-theme="dark"],.dark) .compete-coarse-start{stroke:#0f1513}
+:is([data-theme="dark"],.dark) .compete-coarse-finish{fill:#0f1513;stroke:var(--app-podium-gold)}
 .compete-art{position:absolute;z-index:-1;right:0;bottom:0;width:100%;height:100%;pointer-events:none}
+.compete-sport-cover .compete-art{z-index:0}
 .compete-recovery-card .compete-art{z-index:0;width:240px;height:200px}
 .compete-result-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .compete-result-card{border:1px solid var(--line);border-radius:20px;overflow:hidden;background:var(--card);color:var(--ink);text-decoration:none;display:flex;flex-direction:column}
@@ -81,7 +106,6 @@
 .compete-special-badge{align-self:start;justify-self:start;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:99px;border:1px solid rgba(255,184,0,0.45);background:rgba(255,184,0,0.12);color:var(--app-podium-gold)}
 .compete-special-badge .ui-text{color:var(--app-podium-gold)}
 .compete-sport-card{background:var(--card)}
-.compete-sport-card:before{content:"";position:absolute;inset:-24px;z-index:-1;background:linear-gradient(90deg,var(--card),color-mix(in srgb,var(--event-tint) 15%,var(--card)));pointer-events:none}
 
 .competition-panel{display:grid;gap:12px;min-width:0}
 .competition-panel .race-updates{margin-top:0}
