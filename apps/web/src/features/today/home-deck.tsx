@@ -542,7 +542,7 @@ export function HomeDeck({
         </div>
       ) : (
         <div className="home-deck-caught-up">
-          <AppText typographyRole="caption">You’re all caught up.</AppText>
+          <AppText role="caption" secondary>You’re all caught up.</AppText>
           <button
             type="button"
             className="home-deck-reset"
