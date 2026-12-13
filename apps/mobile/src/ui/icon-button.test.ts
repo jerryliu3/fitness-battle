@@ -25,15 +25,15 @@ it.each(["light", "dark"] as const)("pairs Sync and Add activity surfaces with c
   }
   vi.unstubAllGlobals();
 });
-it.each(["light", "dark"] as const)("uses Clear Glass backdrop in light mode when glass=true (%s)", async mode => {
+it.each(["light", "dark"] as const)("uses MaterialPanel glass backdrop when glass=true (%s)", async mode => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const c = getAppColors(mode);
   let tree!: ReturnType<typeof create>;
   await act(async () => { tree = create(createElement(ScopedThemeProvider, { mode, children: createElement(IconButton, { icon: "back", label: "Back", onPress: vi.fn(), glass: true }) })); });
   const button = tree.root.findByType("Pressable" as never);
-  expect(button.props.style({ pressed: false }).backgroundColor).toBe(mode === "light" ? "transparent" : "rgba(20, 20, 19, 0.72)");
+  expect(button.props.style({ pressed: false }).backgroundColor).toBe("transparent");
   expect(tree.root.findByType("AppIcon" as never).props.color).toBe(mode === "light" ? c.ink : c.white);
-  expect(tree.root.findAllByType("MaterialPanel" as never)).toHaveLength(mode === "light" ? 1 : 0);
+  expect(tree.root.findAllByType("MaterialPanel" as never)).toHaveLength(1);
   await act(async () => tree.unmount());
   vi.unstubAllGlobals();
 });

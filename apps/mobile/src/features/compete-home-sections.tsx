@@ -204,7 +204,7 @@ export function CoarseCourseCover({
         </G>
         <Path d={route.path} fill="none" stroke={courseCasing} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
         <Path d={route.path} fill="none" stroke={courseCore} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-        <Circle cx={route.start[0]} cy={route.start[1]} r="4.5" fill={c.podiumGold} stroke={courseCasing} strokeWidth="1.5" />
+        <Circle cx={route.start[0]} cy={route.start[1]} r="4.5" fill={c.podiumGold} stroke={c.white} strokeWidth="1.5" />
         <Circle cx={route.finish[0]} cy={route.finish[1]} r="4.5" fill={courseCasing} stroke={courseCore} strokeWidth="1.5" />
       </Svg>
     </View>
@@ -252,7 +252,7 @@ export function StrengthStadiumCover({ width, height, dark }: { width: number; h
                 rx={16}
                 ry={6}
                 fill={fill}
-                stroke={dark ? "#15171d" : "#ffffff"}
+                stroke={c.white}
                 strokeWidth={1}
               />
             );

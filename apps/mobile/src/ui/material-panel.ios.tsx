@@ -5,8 +5,8 @@ import { AccessibilityInfo, View, type ViewProps } from "react-native";
 // Named views are absent in older binaries; requiring one does not throw synchronously.
 const anchoredChoice = requireOptionalNativeModule<{ ViewPrototypes?: Record<string, unknown> }>("AnchoredChoice");
 const NativePanel = anchoredChoice?.ViewPrototypes?.AnchoredChoice_MaterialPanel
-  ? requireNativeView<ViewProps & { dark: boolean }>("AnchoredChoice", "MaterialPanel") : null;
-export function MaterialPanel({ style, fallbackColor, ...props }: ViewProps & { fallbackColor?: string }) {
+  ? requireNativeView<ViewProps & { dark: boolean; cornerRadius?: number }>("AnchoredChoice", "MaterialPanel") : null;
+export function MaterialPanel({ style, fallbackColor, cornerRadius, ...props }: ViewProps & { fallbackColor?: string; cornerRadius?: number }) {
   const { mode, colors } = useAppTheme();
   const [reduceTransparency, setReduceTransparency] = useState(true);
   useEffect(() => {
@@ -24,5 +24,5 @@ export function MaterialPanel({ style, fallbackColor, ...props }: ViewProps & { 
       subscription.remove();
     };
   }, [fallbackColor]);
-  return NativePanel && (!fallbackColor || !reduceTransparency) ? <NativePanel {...props} dark={mode === "dark"} style={style} /> : <View {...props} style={[{ backgroundColor: fallbackColor ?? `${colors.card}66` }, style]} />;
+  return NativePanel && (!fallbackColor || !reduceTransparency) ? <NativePanel {...props} dark={mode === "dark"} cornerRadius={cornerRadius} style={style} /> : <View {...props} style={[{ backgroundColor: fallbackColor ?? `${colors.card}66` }, style]} />;
 }

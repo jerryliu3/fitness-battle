@@ -270,6 +270,7 @@ export default function SportingWorldGlobeNative({
           filter={["==", ["get", "selected"], 1]}
           style={{
             circleColor: c.podiumGold,
+            circleEmissiveStrength: 1,
             circleRadius: pulseRadius as unknown as number,
             circleOpacity: pulseOpacity as unknown as number,
           }}
@@ -281,6 +282,7 @@ export default function SportingWorldGlobeNative({
             circleSortKey: ["case", ["==", ["get", "selected"], 1], 2, 1],
             circleRadius: ["case", ["==", ["get", "selected"], 1], 6, 4.5],
             circleColor: c.podiumGold,
+            circleEmissiveStrength: 1,
             circleStrokeColor: c.white,
             circleStrokeWidth: 2,
           }}

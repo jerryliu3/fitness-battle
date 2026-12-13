@@ -47,7 +47,7 @@ const s=useThemedStyles(sThemes);
   }, [live, selected, pulse, reduceMotion, active]);
   const end = chart.points.at(-1);
   const showRangeInHeader = !hideRangeToggle && (range === "week" || range === "fourWeeks" || range === "year");
-  const dotBorderColor = openHero ? c.paper : c.card;
+  const dotBorderColor = c.white;
 
   const renderLines = (keyPrefix: string) => (
     <>
