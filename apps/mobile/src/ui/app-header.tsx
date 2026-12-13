@@ -120,7 +120,7 @@ const insets = useSafeInsets();
 }
 
 const sThemes = createThemedStyles(themeColors=>{const c=themeColors;return {
-  safe: { backgroundColor: c.paper, zIndex: 30 },
+  safe: { backgroundColor: "transparent", zIndex: 30 },
   header: {
     paddingHorizontal: SHELL_SPACING.page,
     paddingTop: 10,

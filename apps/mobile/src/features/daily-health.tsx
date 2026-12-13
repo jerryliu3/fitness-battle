@@ -3,7 +3,7 @@ import { createThemedStyles, useThemedStyles, useHomeHealthColors } from "../the
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Pressable, View, useWindowDimensions } from "react-native";
 import { Circle, G, Line, Path } from "react-native-svg";
-import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, dottedCircleDasharray, homeHealthGauge, homeHealthMetrics, homeHealthUnitText, withColorOpacity, type CompeteState } from "@fitness-battle/shared";
+import { accountTimeZone, cardElevationStyle, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, dottedCircleDasharray, homeHealthGauge, homeHealthMetrics, homeHealthUnitText, type CompeteState } from "@fitness-battle/shared";
 import { ChartScrubber, type ChartDatum } from "../ui/chart-scrubber";
 import { ChartSvg, ChartText } from "../ui/chart-text";
 import { AppText } from "../ui/section";
@@ -308,10 +308,20 @@ const s=useThemedStyles(sThemes);
                     />
                   ))}
                   {gauge.corridorArc && (
-                    <Path d={gauge.corridorArc} fill="none" stroke={withColorOpacity(colors.accent, 0.42)} strokeWidth={11} strokeLinecap="round" />
+                    <Path d={gauge.corridorArc} fill="none" stroke={colors.accent} strokeWidth={11} strokeLinecap="round" />
                   )}
                   {gauge.fill && (
                     <Path d={gauge.fill} fill="none" stroke={colors.accent} strokeWidth={11} strokeLinecap="round" />
+                  )}
+                  {gauge.goalEndpoint && (
+                    <Circle
+                      cx={gauge.goalEndpoint.x}
+                      cy={gauge.goalEndpoint.y}
+                      r={9}
+                      fill={gauge.goalEndpoint.reached ? colors.accent : colors.comparison}
+                      stroke={colors.tile}
+                      strokeWidth={3.5}
+                    />
                   )}
                   {gauge.marker && (
                     <Circle
@@ -348,7 +358,7 @@ const s=useThemedStyles(sThemes);
   );
 }
 
-const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(themeColors);const dark=themeColors.paper==="#0b0c10";return {
+const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(themeColors);const elevation=cardElevationStyle(themeColors);return {
   panel: { backgroundColor: "transparent", gap: 12 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   tile: {
@@ -362,11 +372,7 @@ const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(t
     borderRadius: 16,
     backgroundColor: colors.tile,
     gap: 8,
-    shadowColor: themeColors.shadow,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: dark ? 0.36 : 0.12,
-    shadowRadius: 14,
-    elevation: dark ? 4 : 3,
+    ...elevation,
   },
   tileBody: { flex: 1, minWidth: 0, gap: 2, justifyContent: "center" },
   metricName: { color: colors.secondary },
@@ -380,6 +386,7 @@ const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(t
     borderRadius: 16,
     padding: 14,
     gap: 10,
+    ...elevation,
   },
   detailHeader: {
     flexDirection: "row",

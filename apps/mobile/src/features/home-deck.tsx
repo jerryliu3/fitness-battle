@@ -28,12 +28,12 @@ import {
 } from "react-native";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { playCue } from "../lib/haptics";
-import { createThemedStyles, useAppTheme, useThemedStyles } from "../theme";
+import { cardElevationStyle, createThemedStyles, useAppTheme, useThemedStyles } from "../theme";
 import { useBootLoading } from "../ui/boot-readiness";
 import { AppText, textStyle } from "../ui/section";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
-const CARD_HEIGHT = 204;
+const CARD_HEIGHT = 152;
 const memoryDismissed = new Map<string, HomeDeckCardId[]>();
 
 function CompactRouteStrip({
@@ -353,17 +353,7 @@ function DeckCardContent({
         </Pressable>
       </View>
 
-      <View style={s.cardBody}>
-        <Text
-          style={[s.cardTitle, { color: pal.ink }]}
-          numberOfLines={1}
-          accessibilityRole="header"
-        >
-          {card.title}
-        </Text>
-        <Text style={[s.cardSubtitle, { color: pal.muted }]} numberOfLines={1}>
-          {card.subtitle}
-        </Text>
+      <View style={s.cardVisualRow}>
         {card.routeWeek ? (
           <CompactRouteStrip
             stops={card.routeWeek.stops}
@@ -378,7 +368,13 @@ function DeckCardContent({
       </View>
 
       <View style={s.cardFooter}>
-        <View style={{ flex: 1 }} />
+        <Text
+          style={[s.cardTitle, { color: pal.ink }]}
+          numberOfLines={1}
+          accessibilityRole="header"
+        >
+          {card.title}
+        </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={card.ctaLabel}
@@ -863,12 +859,8 @@ const sThemes = createThemedStyles((c) => ({
     height: CARD_HEIGHT,
     borderRadius: 20,
     borderWidth: 1,
-    padding: 16,
-    shadowColor: c.shadow,
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    padding: 14,
+    ...cardElevationStyle(c),
   },
   cardTop: {
     position: "absolute",
@@ -920,26 +912,26 @@ const sThemes = createThemedStyles((c) => ({
   dismissBtnText: {
     ...textStyle("caption"),
   },
-  cardBody: {
-    gap: 4,
+  cardVisualRow: {
     justifyContent: "center",
   },
   cardTitle: {
     ...textStyle("heading"),
-  },
-  cardSubtitle: {
-    ...textStyle("caption"),
+    flex: 1,
+    minWidth: 0,
   },
   cardFooter: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
+    justifyContent: "space-between",
+    gap: 10,
   },
   ctaBtn: {
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 7,
     minHeight: 32,
+    flexShrink: 0,
     justifyContent: "center",
     alignItems: "center",
   },

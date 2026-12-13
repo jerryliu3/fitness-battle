@@ -38,7 +38,7 @@
 }
 .home-deck-stage {
   position: relative;
-  height: 204px;
+  height: 152px;
   touch-action: pan-y;
   user-select: none;
 }
@@ -47,12 +47,12 @@
 }
 .home-deck-card {
   position: relative;
-  height: 204px;
+  height: 152px;
   box-sizing: border-box;
   border-radius: 20px;
   border: 1px solid transparent;
-  padding: 16px;
-  box-shadow: 0 4px 14px rgba(20, 43, 59, 0.08);
+  padding: 14px;
+  box-shadow: var(--app-card-shadow);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .home-deck-card.depth-0 {
@@ -167,33 +167,28 @@
   display: grid;
   place-items: center;
 }
-.home-deck-card-body {
+.home-deck-card-visual {
   display: grid;
-  gap: 3px;
 }
 .home-deck-title {
   margin: 0;
+  flex: 1;
+  min-width: 0;
   font: var(--type-heading);
   color: var(--deck-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.home-deck-subtitle {
-  margin: 0;
-  font: var(--type-caption);
-  color: var(--deck-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .home-deck-card-footer {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
+  gap: 10px;
 }
 .home-deck-cta {
   border: 0;
+  flex: none;
   border-radius: 999px;
   background: var(--deck-cta-bg);
   color: var(--deck-cta-text);

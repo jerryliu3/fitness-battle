@@ -1,13 +1,13 @@
 .home-health{background:var(--health-background);color:var(--health-text);padding:0;display:grid;gap:12px}
 .home-health-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.home-health-tile{position:relative;min-width:0;min-height:96px;padding:12px;border:1px solid var(--health-border);border-radius:16px;background:var(--health-tile);color:var(--health-text);font-family:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:light-dark(0 6px 14px rgba(20,43,59,0.11),0 6px 16px rgba(0,0,0,0.36))}
+.home-health-tile{position:relative;min-width:0;min-height:96px;padding:12px;border:1px solid var(--health-border);border-radius:16px;background:var(--health-tile);color:var(--health-text);font-family:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:var(--app-card-shadow)}
 .home-health-tile:focus-visible{outline:3px solid var(--health-accent);outline-offset:3px}
 .home-health-tile[aria-expanded=true]{border-color:var(--health-accent)}
 .home-health-reading{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .home-health-name{font:var(--type-caption);color:var(--health-secondary);overflow-wrap:anywhere}
 .home-health-tile strong{font:var(--type-value);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .home-health-unit{font:var(--type-nav);color:var(--health-secondary)}
-.home-health-detail{grid-column:1 / -1;padding:14px;background:var(--health-tile);border:1px solid var(--health-border);border-radius:16px;font:var(--type-body);display:flex;flex-direction:column;gap:10px;box-shadow:light-dark(0 6px 14px rgba(20,43,59,0.11),0 6px 16px rgba(0,0,0,0.36))}
+.home-health-detail{grid-column:1 / -1;padding:14px;background:var(--health-tile);border:1px solid var(--health-border);border-radius:16px;font:var(--type-body);display:flex;flex-direction:column;gap:10px;box-shadow:var(--app-card-shadow)}
 .home-health-chart-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
 .home-health-chart-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .home-health-chart-title b{font:var(--type-label);color:var(--health-text)}

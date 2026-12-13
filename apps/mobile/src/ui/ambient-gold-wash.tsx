@@ -1,5 +1,5 @@
 import { useId } from "react";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useAppTheme } from "../theme";
 
 /** Subtle warm-gold top wash tapering smoothly into screen canvas. */
@@ -7,20 +7,22 @@ export function AmbientGoldWash() {
   const { mode } = useAppTheme();
   const id = `ambient-gold-${useId().replace(/:/g, "")}`;
   const isDark = mode === "dark";
+  const stopColor = isDark ? "#b28b26" : "#ffe7a8";
   return (
     <Svg
       pointerEvents="none"
       accessible={false}
-      style={{ position: "absolute", top: 0, left: 0, right: 0, height: 280 }}
+      style={{ position: "absolute", top: 0, left: 0, right: 0, height: 320 }}
       width="100%"
-      height={280}
+      height={320}
     >
       <Defs>
-        <RadialGradient id={id} cx="50%" cy="-8%" rx="88%" ry="68%">
-          <Stop offset="0%" stopColor={isDark ? "#b28b26" : "#ffe7a8"} stopOpacity={isDark ? 0.14 : 0.44} />
-          <Stop offset="55%" stopColor={isDark ? "#b28b26" : "#ffe7a8"} stopOpacity={isDark ? 0.04 : 0.14} />
-          <Stop offset="100%" stopColor={isDark ? "#b28b26" : "#ffe7a8"} stopOpacity={0} />
-        </RadialGradient>
+        <LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor={stopColor} stopOpacity={isDark ? 0.14 : 0.55} />
+          <Stop offset="38%" stopColor={stopColor} stopOpacity={isDark ? 0.06 : 0.28} />
+          <Stop offset="72%" stopColor={stopColor} stopOpacity={isDark ? 0.015 : 0.08} />
+          <Stop offset="100%" stopColor={stopColor} stopOpacity={0} />
+        </LinearGradient>
       </Defs>
       <Rect width="100%" height="100%" fill={`url(#${id})`} />
     </Svg>

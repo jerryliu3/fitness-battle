@@ -14,10 +14,13 @@ export function appearanceVariables(preference: AppearancePreference): CSSProper
   const brand = `var(${MEDAL_GOLD.cssVar}, var(--overtaek-brand-gold-srgb))`;
   const light = appColorVariables("light", brand);
   const dark = appColorVariables("dark", brand);
+  const lightShadow = "0 5px 14px rgba(20, 43, 59, 0.09)";
+  const darkShadow = "0 6px 16px rgba(0, 0, 0, 0.34)";
   return {
     "--overtaek-brand-gold-srgb": MEDAL_GOLD.srgb,
     "--overtaek-brand-gold-p3": MEDAL_GOLD.displayP3,
     colorScheme: preference === "system" ? "light dark" : preference,
+    "--app-card-shadow": preference === "system" ? `light-dark(${lightShadow}, ${darkShadow})` : preference === "dark" ? darkShadow : lightShadow,
     "--map-hud-clear-surface": light["--app-map-hud-surface"],
     "--map-hud-clear-border": light["--app-map-hud-border"],
     "--map-hud-clear-muted": light["--app-map-hud-muted"],

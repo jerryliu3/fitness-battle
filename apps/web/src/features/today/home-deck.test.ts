@@ -68,6 +68,7 @@ describe("Web HomeDeck", () => {
 
     const text = () => JSON.stringify(renderer.toJSON());
     expect(text()).toContain("RECOVERY-FRIENDLY");
+    expect(text()).not.toContain("Match a normal recent session.");
     expect(text()).not.toContain("4 cards");
 
     expect(text()).toContain("Updates");

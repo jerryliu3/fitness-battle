@@ -1,4 +1,4 @@
-import { getAppColors } from "./appearance";
+import { APP_COLORS, getAppColors, type AppColors, type ColorMode } from "./appearance";
 import { stripWebProductPrefix } from "./product-routes";
 
 /**
@@ -68,20 +68,28 @@ export const SHELL_RADIUS = {
 
 export const SHELL_ELEVATION = {
   light: {
-    shadowColor: "#000000",
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 4 },
+    shadowColor: "#142b3b",
+    shadowOpacity: 0.09,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 5 },
     elevation: 3,
   },
   dark: {
     shadowColor: "#000000",
-    shadowOpacity: 0,
-    shadowRadius: 0,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 0,
+    shadowOpacity: 0.34,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
 } as const;
+
+export function cardElevation(mode: ColorMode = "light") {
+  return SHELL_ELEVATION[mode];
+}
+
+export function cardElevationStyle(colors: Pick<AppColors, "paper">) {
+  return colors.paper === APP_COLORS.dark.paper ? SHELL_ELEVATION.dark : SHELL_ELEVATION.light;
+}
 
 /** Light Home palette shared by the Portfolio chart and daily readings. */
 export const HOME_HEALTH_COLORS = {

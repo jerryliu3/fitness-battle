@@ -1,4 +1,4 @@
-import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
+import { createThemedStyles, useThemedStyles, useThemeColors, cardElevationStyle } from "../theme";
 import { playCue } from "../lib/haptics";
 import { Children, Fragment, useEffect, useState, type ReactNode } from "react";
 import { Pressable, Text, View, type TextProps, type TextStyle, type ViewProps, useWindowDimensions } from "react-native";
@@ -82,7 +82,7 @@ const stylesThemes = createThemedStyles(themeColors=>{const c=themeColors;return
   boundary: { paddingTop: geometry.beforeDivider, paddingBottom: geometry.afterDivider },
   divider: { height: geometry.dividerWidth, backgroundColor: c.divider },
   badge: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, maxWidth: "100%", paddingHorizontal: 9, paddingVertical: 4, borderRadius: SHELL_RADIUS.pill, borderWidth: 1 },
-  surface: { backgroundColor: c.card, borderRadius: SHELL_RADIUS.card, borderWidth: 1, borderColor: c.line, padding: 20 },
+  surface: { backgroundColor: c.card, borderRadius: SHELL_RADIUS.card, borderWidth: 1, borderColor: c.line, padding: 20, ...cardElevationStyle(c) },
   listRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
 };});
 

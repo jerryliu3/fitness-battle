@@ -106,7 +106,9 @@
   height: 100dvh;
   min-height: 0;
   margin: 0;
-  background: var(--paper);
+  background:
+    radial-gradient(110% 300px at 50% 0%, light-dark(rgba(255, 231, 168, 0.48), rgba(178, 139, 38, 0.14)), transparent 75%),
+    var(--paper);
   color: var(--ink);
   display: flex;
   flex-direction: column;

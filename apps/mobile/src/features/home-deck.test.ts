@@ -133,6 +133,7 @@ describe("Mobile HomeDeck", () => {
 
     const jsonText = () => JSON.stringify(renderer.toJSON());
     expect(jsonText()).toContain("RECOVERY-FRIENDLY");
+    expect(jsonText()).not.toContain("Match a normal recent session.");
     expect(jsonText()).not.toContain("4 cards");
 
     expect(jsonText()).toContain("Updates");

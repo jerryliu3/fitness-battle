@@ -3,7 +3,7 @@ import { healthColors as colors } from "@/theme/app-colors";
 
 
 import { Fragment, useState, type CSSProperties } from "react";
-import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, homeHealthGauge, homeHealthMetrics, homeHealthUnitText, withColorOpacity, type CompeteState } from "@fitness-battle/shared";
+import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, homeHealthGauge, homeHealthMetrics, homeHealthUnitText, type CompeteState } from "@fitness-battle/shared";
 import "./daily-health.css";
 
 const palette = Object.fromEntries(
@@ -57,10 +57,20 @@ export function DailyHealth({ state }: { state: CompeteState }) {
                       />
                     ))}
                     {gauge.corridorArc && (
-                      <path d={gauge.corridorArc} fill="none" stroke={withColorOpacity(colors.accent, 0.42)} strokeWidth="11" strokeLinecap="round" />
+                      <path d={gauge.corridorArc} fill="none" stroke={colors.accent} strokeWidth="11" strokeLinecap="round" />
                     )}
                     {gauge.fill && (
                       <path d={gauge.fill} fill="none" stroke={colors.accent} strokeWidth="11" strokeLinecap="round" />
+                    )}
+                    {gauge.goalEndpoint && (
+                      <circle
+                        cx={gauge.goalEndpoint.x}
+                        cy={gauge.goalEndpoint.y}
+                        r={9}
+                        fill={gauge.goalEndpoint.reached ? colors.accent : colors.comparison}
+                        stroke={colors.tile}
+                        strokeWidth="3.5"
+                      />
                     )}
                     {gauge.marker && (
                       <circle

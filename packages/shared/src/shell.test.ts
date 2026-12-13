@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { APP_COLORS } from "./appearance";
 import {
+  cardElevation,
+  cardElevationStyle,
   SHELL_COLORS,
+  SHELL_ELEVATION,
   SHELL_TABS,
   SHELL_TAB_IDS,
   shellTabById,
@@ -34,5 +38,14 @@ describe("phone shell", () => {
     expect(SHELL_COLORS.tennis).toBe("#FFB800");
     expect(SHELL_COLORS.paper).toBe("#f8f9f6");
     expect(SHELL_COLORS.starEmber).toBe("#FFB800");
+  });
+
+  it("provides subtle light and dark card elevation tokens", () => {
+    expect(cardElevation("light")).toEqual(SHELL_ELEVATION.light);
+    expect(cardElevation("dark")).toEqual(SHELL_ELEVATION.dark);
+    expect(SHELL_ELEVATION.light.shadowOpacity).toBeGreaterThan(0);
+    expect(SHELL_ELEVATION.dark.shadowOpacity).toBeGreaterThan(0);
+    expect(cardElevationStyle(APP_COLORS.light)).toEqual(SHELL_ELEVATION.light);
+    expect(cardElevationStyle(APP_COLORS.dark)).toEqual(SHELL_ELEVATION.dark);
   });
 });

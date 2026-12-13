@@ -4,6 +4,7 @@ import {
   distanceUnitLabel,
   formatDistanceM,
   formatTrainingXp,
+  cardElevationStyle,
   SHELL_SECTION,
   sportById,
   type Activity,
@@ -168,6 +169,7 @@ const sThemes = createThemedStyles((c) => ({
     backgroundColor: c.card,
     borderWidth: 1,
     borderColor: c.line,
+    ...cardElevationStyle(c),
   },
   softSurface: {
     paddingHorizontal: 14,
@@ -175,6 +177,7 @@ const sThemes = createThemedStyles((c) => ({
     backgroundColor: c.soft,
     borderWidth: 1,
     borderColor: c.line,
+    ...cardElevationStyle(c),
   },
   divider: {
     borderBottomWidth: SHELL_SECTION.dividerWidth,

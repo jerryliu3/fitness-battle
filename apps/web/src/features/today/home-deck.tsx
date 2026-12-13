@@ -188,11 +188,7 @@ function DeckCardContent({
         </button>
       </div>
 
-      <div className="home-deck-card-body">
-        <AppHeading level={3} role="heading" className="home-deck-title">
-          {card.title}
-        </AppHeading>
-        <p className="home-deck-subtitle">{card.subtitle}</p>
+      <div className="home-deck-card-visual">
         {card.routeWeek ? (
           <CompactRouteStrip
             stops={card.routeWeek.stops}
@@ -205,6 +201,9 @@ function DeckCardContent({
       </div>
 
       <div className="home-deck-card-footer">
+        <AppHeading level={3} role="heading" className="home-deck-title">
+          {card.title}
+        </AppHeading>
         <button
           type="button"
           className="home-deck-cta"

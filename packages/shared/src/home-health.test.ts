@@ -162,11 +162,14 @@ it("uses goal-based fills without markers for sleep and steps, and personal corr
   expect(sleepGauge.fill).toBeTruthy();
   expect(sleepGauge.corridorArc).toBeNull();
   expect(sleepGauge.marker).toBeNull();
+  expect(sleepGauge.goalEndpoint).toMatchObject({ reached: false });
+  expect(sleepGauge.goalEndpoint!.x).toBeGreaterThan(72);
 
   const stepsGauge = homeHealthGauge({ ...base[1]!, history: [5000, 12000] });
   expect(stepsGauge.mode).toBe("goal");
   expect(stepsGauge.fraction).toBe(1); // capped at 10,000 goal
   expect(stepsGauge.marker).toBeNull();
+  expect(stepsGauge.goalEndpoint).toMatchObject({ reached: true });
 
   const rhrWithHistory = homeHealthGauge({
     ...base[2]!,
@@ -179,6 +182,7 @@ it("uses goal-based fills without markers for sleep and steps, and personal corr
   expect(rhrWithHistory.corridorArc).toBeTruthy();
   expect(rhrWithHistory.fill).toBeNull();
   expect(rhrWithHistory.marker?.inCorridor).toBe(true);
+  expect(rhrWithHistory.goalEndpoint).toBeNull();
 
   const rhrAtLow = homeHealthGauge({
     ...base[2]!,
