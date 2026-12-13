@@ -6,7 +6,7 @@ import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { RankAvatar } from "../ui/rank-symbol";
 import { ChartSvg } from "../ui/chart-text";
 import { useReducedMotion } from "../ui/use-reduced-motion";
-import { Pressable, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, competitionReplayTimeMs, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
 import { AppText } from "../ui/section";
 import { useThemeColors } from "../theme";
@@ -93,81 +93,51 @@ export function RaceUpdates({
 
   if (variant === "overlay") {
     if (loading || !rows.length) return null;
-    // Newest entries anchor closest to the bottom controls.
-    const visible = rows.filter(row => {
-      const age = feedReferenceMs - Date.parse(row.at);
-      return age >= 0 && age <= 24 * 60 * 60 * 1000;
-    }).slice(0, maxRows).reverse();
-    if (!visible.length && !onOpenFullFeed) return null;
-    const overflowCount = Math.max(0, rows.length - visible.length);
+    // Newest entries anchor closest to the bottom controls; scroll to read earlier updates.
+    const visible = [...rows].reverse();
     return (
-      <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingTop: 28, paddingBottom: 10, gap: 6 }}>
+      <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingTop: 24, paddingBottom: 8 }}>
         <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
           <ChartSvg width="100%" height="100%" preserveAspectRatio="none">
             <Defs>
               <LinearGradient id={scrimId} x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor="#0b0c10" stopOpacity={0} />
-                <Stop offset="0.45" stopColor="#0b0c10" stopOpacity={0.28} />
-                <Stop offset="1" stopColor="#0b0c10" stopOpacity={0.56} />
+                <Stop offset="0.5" stopColor="#0b0c10" stopOpacity={0.22} />
+                <Stop offset="1" stopColor="#0b0c10" stopOpacity={0.44} />
               </LinearGradient>
             </Defs>
             <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
           </ChartSvg>
         </View>
-        {overflowCount > 0 && onOpenFullFeed ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Show ${overflowCount} earlier race updates`}
-            onPress={onOpenFullFeed}
-            style={({ pressed }) => ({
-              alignSelf: "flex-start",
-              paddingHorizontal: 10,
-              paddingVertical: 5,
-              borderRadius: 999,
-              backgroundColor: `${c.card}eb`,
-              borderWidth: 1,
-              borderColor: c.line,
-              opacity: pressed ? 0.78 : 1,
-            })}
-          >
-            <AppText role="caption">{`+${overflowCount} earlier · Full feed`}</AppText>
-          </Pressable>
-        ) : null}
-        {visible.map((row) => (
-          <Animated.View
-            key={row.id}
-            entering={!reduced && forward && !previous.current?.ids.has(row.id) ? FadeInUp.duration(220) : undefined}
-            layout={reduced ? undefined : LinearTransition.duration(200)}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 9,
-              paddingHorizontal: 11,
-              paddingVertical: 8,
-              borderRadius: 14,
-              backgroundColor: `${c.card}e8`,
-              borderWidth: 1,
-              borderColor: c.line,
-            }}
-          >
-            {!row.movement ? (
-              <RankAvatar rank="beginner" src={row.avatarUrl} name={row.actorName} size={28} />
-            ) : (
-              <View style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: c.actionSoft }}>
-                <AppIcon name="progress" size={16} color={c.actionPrimary} />
-              </View>
-            )}
-            <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <AppText role="label" numberOfLines={1} style={{ flexShrink: 1 }}>{row.title}</AppText>
-                <AppText role="nav" secondary style={{ flexShrink: 0 }}>
-                  {formatCompetitionFeedTimestampForState(state, row.at, feedReferenceMs)}
-                </AppText>
-              </View>
-              <AppText role="caption" secondary numberOfLines={1}>{row.detail}</AppText>
-            </View>
-          </Animated.View>
-        ))}
+        <ScrollView
+          style={{ maxHeight: maxRows * 28 + 12 }}
+          contentContainerStyle={{ gap: 4 }}
+          showsVerticalScrollIndicator={false}
+          nestedScrollEnabled
+        >
+          {visible.map((row) => (
+            <Animated.View
+              key={row.id}
+              entering={!reduced && forward && !previous.current?.ids.has(row.id) ? FadeInUp.duration(220) : undefined}
+              layout={reduced ? undefined : LinearTransition.duration(200)}
+              style={{
+                flexDirection: "row",
+                alignItems: "baseline",
+                justifyContent: "space-between",
+                gap: 10,
+                paddingVertical: 2,
+                backgroundColor: "transparent",
+              }}
+            >
+              <AppText role="label" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {row.title}
+              </AppText>
+              <AppText role="nav" secondary style={{ flexShrink: 0 }}>
+                {formatCompetitionFeedTimestampForState(state, row.at, feedReferenceMs)}
+              </AppText>
+            </Animated.View>
+          ))}
+        </ScrollView>
       </View>
     );
   }

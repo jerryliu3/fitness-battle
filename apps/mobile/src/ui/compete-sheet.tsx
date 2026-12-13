@@ -154,7 +154,7 @@ export function CompeteSheet({
   if (fixedDock) {
     const isFull = index === 2 && height > 260;
     const dockBg = mode === "dark" ? "rgba(18, 22, 28, 0.78)" : "rgba(255, 255, 255, 0.78)";
-    const drawerBg = isFull ? c.paper : (mode === "dark" ? "rgba(18, 22, 28, 0.88)" : "rgba(255, 255, 255, 0.9)");
+    const drawerBg = isFull ? c.paper : "transparent";
     const dockBorder = mode === "dark" ? "rgba(255, 255, 255, 0.16)" : "rgba(20, 43, 59, 0.10)";
     return <View
       pointerEvents={active ? "box-none" : "none"}
@@ -175,7 +175,6 @@ export function CompeteSheet({
     >
       <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
         <MaterialPanel style={StyleSheet.absoluteFill} fallbackColor={dockBg} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: dockBg }]} />
       </View>
       {index > 0 ? (
         <View style={{ backgroundColor: drawerBg, borderBottomWidth: 1, borderBottomColor: c.line }}>
