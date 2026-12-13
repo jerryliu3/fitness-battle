@@ -1,6 +1,6 @@
 import { pageCarouselStyles } from "../ui/carousel-styles";
-import { useId, type ReactNode } from "react";
-import { Platform, ScrollView, Pressable, View, useWindowDimensions } from "react-native";
+import { useId, useState, type ReactNode } from "react";
+import { Platform, ScrollView, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SPORTS, sportById, type SportId, COARSE_COURSE_ROUTES, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, DEFAULT_VENUE_CAMERA, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, competeHomeResult, exploreEventPresentation, projectVenuePoint, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, venueOvalPolygonPoints, type CompeteEvent, type CompeteState, type SpecialEventEdition } from "@fitness-battle/shared";
 import Svg, { Defs, LinearGradient, Stop, Rect, Path, Polygon, Circle, Ellipse, G } from "react-native-svg";
 import { useAppTheme, useThemeColors } from "../theme";
@@ -95,9 +95,15 @@ export function RegisteredCoverFooter({
 }) {
   const c = useThemeColors();
   const scrimId = useId();
+  const [size, setSize] = useState({ width: 0, height: 0 });
   return (
     <View
       pointerEvents="none"
+      onLayout={({ nativeEvent: { layout } }) => {
+        if (layout.width !== size.width || layout.height !== size.height) {
+          setSize({ width: layout.width, height: layout.height });
+        }
+      }}
       style={{
         position: "absolute",
         left: 0,
@@ -111,23 +117,24 @@ export function RegisteredCoverFooter({
         gap: 12,
       }}
     >
-      <Svg
-        accessible={false}
-        width="100%"
-        height="100%"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
-      >
-        <Defs>
-          <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor="#182528" stopOpacity={0} />
-            <Stop offset="42%" stopColor="#182528" stopOpacity={0.56} />
-            <Stop offset="100%" stopColor="#182528" stopOpacity={0.92} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill={`url(#${scrimId})`} />
-      </Svg>
+      {size.width > 0 && size.height > 0 ? (
+        <Svg
+          accessible={false}
+          width={size.width}
+          height={size.height}
+          viewBox={`0 0 ${size.width} ${size.height}`}
+          style={StyleSheet.absoluteFill}
+        >
+          <Defs>
+            <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
+              <Stop offset="0%" stopColor="#182528" stopOpacity={0} />
+              <Stop offset="45%" stopColor="#182528" stopOpacity={0.5} />
+              <Stop offset="100%" stopColor="#182528" stopOpacity={0.86} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width={size.width} height={size.height} fill={`url(#${scrimId})`} />
+        </Svg>
+      ) : null}
       <CompeteSportBadge name={sport} size={22} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <AppText role="row" style={{ color: c.white }} numberOfLines={1}>

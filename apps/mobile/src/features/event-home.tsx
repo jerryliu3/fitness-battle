@@ -9,8 +9,8 @@ import { useCoursePreviewReady } from "./course-preview-ready";
 import { useCompetitionCourse } from "./use-competition-course";
 import { GeographicCourse } from "./geographic-course";
 import { useCompeteStore } from "../lib/compete-store";
-import { type GestureResponderEvent, Image, Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { buildArenaModel, competeEventCarouselPageIndex, formatActivityAge, competitionCourseWindow, coursePreviewLanes, initialsFromName, isGeographicCourseMapUnit, type ArenaSceneLane, competitionQueue, competitionTrack, competeNow, isGeographicCompete, isMetricCompete, SPORTS, type CompeteState, type SportId } from "@fitness-battle/shared";
+import { Animated, type GestureResponderEvent, Image, Linking, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { buildArenaModel, competeEventCarouselPageIndex, formatActivityAge, competitionCourseWindow, coursePreviewLanes, HOME_DECK_INDICATOR, initialsFromName, isGeographicCourseMapUnit, type ArenaSceneLane, competitionQueue, competitionTrack, competeNow, isGeographicCompete, isMetricCompete, SPORTS, type CompeteState, type SportId } from "@fitness-battle/shared";
 import { AppText, textStyle } from "../ui/section";
 import { useAppTheme, useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
@@ -21,13 +21,21 @@ import { CompeteTimeSeriesChart } from "../ui/compete-time-series-chart";
 
 const TAP_SLOP = 10;
 const PREVIEW_SETTLE_TIMEOUT_MS = 6000;
+const EVENT_CARD_ASPECT = 1.15;
 const snapshotCache = new Map<string, string>();
+
+function registeredEventCardWidth(availableWidth: number, count: number): number {
+  const safeAvailable = Math.max(220, availableWidth);
+  if (count === 1) return Math.min(safeAvailable, 296);
+  return Math.round(Math.min(268, Math.max(216, safeAvailable * 0.68)));
+}
 
 /** Read-only event previews; entering is an explicit presentation action. */
 export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { active: boolean; state: CompeteState; accountKey: string; onEnter(account: string, sport: SportId): void; onRecovery(): void }) {
   const c = useThemeColors();
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
+  const scrollX = useRef(new Animated.Value(0)).current;
   const touch = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const startTap = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
     touch.current = { x: pageX, y: pageY, moved: false };
@@ -42,10 +50,11 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
     requestAnimationFrame(() => { if (touch.current === ended) touch.current = null; });
   };
   const count = state.ratings.filter(r => r.optedIn).length + Number(state.healthRatings.some(r => r.optedIn));
-  const cardWidth = count === 1 ? availableWidth : Math.min(360, availableWidth - 24);
+  const cardWidth = registeredEventCardWidth(availableWidth, count);
+  const maxScrollX = Math.max(1, count * cardWidth + Math.max(0, count - 1) * 12 - availableWidth);
   return <View onTouchStart={startTap} onTouchMove={checkTap} onTouchEnd={clearTap} onTouchCancel={clearTap} onLayout={event => setAvailableWidth(event.nativeEvent.layout.width)} style={{ gap: 14 }}>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><AppText role="heading" accessibilityRole="header">Your events</AppText><AppText role="caption" secondary>{count} registered</AppText></View>
-    <EventCarousel count={count} cardWidth={cardWidth} onPageChange={setPage}>
+    <EventCarousel count={count} cardWidth={cardWidth} scrollX={scrollX} onPageChange={setPage}>
     {state.ratings.filter(r => r.optedIn).map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} active={active} cardWidth={cardWidth} onEnter={() => { if (!touch.current?.moved) onEnter(accountKey, rating.sport); }} />)}
     {state.healthRatings.some(r => r.optedIn) ? (
       <Pressable
@@ -54,7 +63,7 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
         onPress={() => { if (!touch.current?.moved) onRecovery(); }}
         style={({ pressed }) => ({
           width: cardWidth,
-          aspectRatio: 1.07,
+          aspectRatio: EVENT_CARD_ASPECT,
           borderRadius: 18,
           backgroundColor: c.accentSecondarySoft,
           overflow: "hidden",
@@ -66,16 +75,84 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
       </Pressable>
     ) : null}
     </EventCarousel>
-    {count > 1 && <View accessibilityLabel={`Event ${Math.min(page + 1, count)} of ${count}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6 }}>{Array.from({ length: count }, (_, index) => <View key={index} style={{ width: 14, height: 5, borderRadius: 2.5, backgroundColor: index === Math.min(page, count - 1) ? c.podiumGold : c.line }} />)}</View>}
+    {count > 1 && (
+      <View
+        accessibilityLabel={`Event ${Math.min(page + 1, count)} of ${count}`}
+        style={{ justifyContent: "center", alignItems: "center", height: 18 }}
+      >
+        <View
+          style={{
+            position: "relative",
+            height: HOME_DECK_INDICATOR.dotSize,
+            width: HOME_DECK_INDICATOR.pillWidth + (count - 1) * HOME_DECK_INDICATOR.step,
+          }}
+        >
+          {Array.from({ length: count }, (_, index) => (
+            <View
+              key={index}
+              style={{
+                position: "absolute",
+                top: 0,
+                left: (HOME_DECK_INDICATOR.pillWidth - HOME_DECK_INDICATOR.dotSize) / 2 + index * HOME_DECK_INDICATOR.step,
+                width: HOME_DECK_INDICATOR.dotSize,
+                height: HOME_DECK_INDICATOR.dotSize,
+                borderRadius: HOME_DECK_INDICATOR.dotSize / 2,
+                backgroundColor: c.brandSilver,
+                opacity: 0.65,
+              }}
+            />
+          ))}
+          <Animated.View
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              width: HOME_DECK_INDICATOR.pillWidth,
+              height: HOME_DECK_INDICATOR.dotSize,
+              borderRadius: HOME_DECK_INDICATOR.dotSize / 2,
+              backgroundColor: c.gold,
+              transform: [
+                {
+                  translateX: scrollX.interpolate({
+                    inputRange: [0, maxScrollX],
+                    outputRange: [0, Math.max(0, count - 1) * HOME_DECK_INDICATOR.step],
+                    extrapolate: "clamp",
+                  }),
+                },
+              ],
+            }}
+          />
+        </View>
+      </View>
+    )}
     {!count ? <AppText role="body" secondary>Explore an event below to join your first field.</AppText> : null}
   </View>;
 }
 
-function EventCarousel({ count, cardWidth, onPageChange, children }: { count: number; cardWidth: number; onPageChange(page: number): void; children: React.ReactNode }) {
+function EventCarousel({ count, cardWidth, scrollX, onPageChange, children }: { count: number; cardWidth: number; scrollX: Animated.Value; onPageChange(page: number): void; children: React.ReactNode }) {
   if (count <= 1) return count === 1 ? <View>{children}</View> : null;
-  return <ScrollView style={pageCarouselStyles.viewport} horizontal showsHorizontalScrollIndicator={false} snapToInterval={cardWidth + 12} decelerationRate="fast" onScroll={event => onPageChange(competeEventCarouselPageIndex(event.nativeEvent.contentOffset.x, cardWidth + 12, count))} scrollEventThrottle={100} contentContainerStyle={[pageCarouselStyles.content, { gap: 12 }]}>
-    {children}
-  </ScrollView>;
+  return (
+    <Animated.ScrollView
+      style={pageCarouselStyles.viewport}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={cardWidth + 12}
+      decelerationRate="fast"
+      scrollEventThrottle={16}
+      onScroll={Animated.event(
+        [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+        {
+          useNativeDriver: true,
+          listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+            onPageChange(competeEventCarouselPageIndex(event.nativeEvent.contentOffset.x, cardWidth + 12, count));
+          },
+        },
+      )}
+      contentContainerStyle={[pageCarouselStyles.content, { gap: 12 }]}
+    >
+      {children}
+    </Animated.ScrollView>
+  );
 }
 
 function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { state: CompeteState; sport: SportId; active: boolean; cardWidth: number; onEnter(): void }) {
@@ -166,7 +243,7 @@ export function CoursePreview({
   sport,
   queued,
   immersiveCover = false,
-  aspectRatio = 1.07,
+  aspectRatio = EVENT_CARD_ASPECT,
   blockingReady = true,
   discovery = false,
   fallback,
@@ -193,7 +270,7 @@ export function CoursePreview({
       <View
         style={{
           width: "100%",
-          aspectRatio: 1.07,
+          aspectRatio,
           borderRadius: immersiveCover ? 0 : 18,
           overflow: "hidden",
           backgroundColor: c.paper,
@@ -217,7 +294,7 @@ export function CoursePreview({
     </View> : null}
   </View>;
 }
-function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, immersiveCover = false, aspectRatio = 1.07, blockingReady = true, fallback, onSettled }: { cacheKey: string; course: ReturnType<typeof useCompetitionCourse>["course"]; courseError?: string; lanes: ArenaSceneLane[]; unit: string; immersiveCover?: boolean; aspectRatio?: number; blockingReady?: boolean; fallback?: React.ReactNode; onSettled?: (ready: boolean) => void }) {
+function SnapshotPreview({ cacheKey, course, courseError = "", lanes, unit, immersiveCover = false, aspectRatio = EVENT_CARD_ASPECT, blockingReady = true, fallback, onSettled }: { cacheKey: string; course: ReturnType<typeof useCompetitionCourse>["course"]; courseError?: string; lanes: ArenaSceneLane[]; unit: string; immersiveCover?: boolean; aspectRatio?: number; blockingReady?: boolean; fallback?: React.ReactNode; onSettled?: (ready: boolean) => void }) {
   const c = useThemeColors();
   const { offlineMode } = useAuth();
   const [shown, setShown] = useState<{ key: string; uri: string } | null>(() => {
@@ -267,14 +344,14 @@ function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds
   blockedIds: readonly string[];
   onStatus: (sport: SportId, ready: boolean) => void;
 }) {
-  const { mode } = useAppTheme();
+  const lightPreset = useLocalLightPreset();
   const now = competeNow(state);
   const queue = competitionQueue(state, sport, now);
   const queued = Boolean(queue?.queued || queue?.awaitingField);
   const period = competitionCourseWindow(state, now, sport);
   const { course, error } = useCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
   const { previewLanes, unit, cacheKey } = coursePreviewParams(state, sport, queued, blockedIds, accountKey, course);
-  const snapKey = `overview:${cacheKey}:${mode}`;
+  const snapKey = `overview:${cacheKey}:${lightPreset}`;
   const instanceId = useId();
   const alreadyCached = Boolean(snapshotCache.get(snapKey));
   const handleSettled = (ready: boolean) => onStatus(sport, ready);
@@ -287,12 +364,15 @@ function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds
   }
   return (
     <SnapshotPreview
-      key={`${accountKey}:${sport}:${state.units}:${mode}`}
+      key={`${accountKey}:${sport}:${state.units}:${lightPreset}`}
       cacheKey={snapKey}
       course={course}
       courseError={error}
       lanes={previewLanes}
       unit={unit}
+      immersiveCover
+      aspectRatio={EVENT_CARD_ASPECT}
+      blockingReady={false}
       onSettled={handleSettled}
     />
   );
@@ -315,17 +395,18 @@ export function CoursePreviewPrefetch() {
   }).current;
 
   if (!state || !nativeCourseMapAvailable || !mobileEnv.mapboxAccessToken || offlineMode || !sports.length) return null;
-  const previewSize = Math.max(240, Math.min(360, width - 40));
+  const previewWidth = registeredEventCardWidth(width - 40, sports.length);
+  const previewHeight = Math.round(previewWidth / EVENT_CARD_ASPECT);
 
   return (
     <View
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ position: "absolute", top: 0, left: 0, width: previewSize, height: previewSize, zIndex: -1 }}
+      style={{ position: "absolute", top: 0, left: 0, width: previewWidth, height: previewHeight, zIndex: -1 }}
     >
       {sports.map(sport => (
-        <View key={`${accountKey}:${sport}`} style={{ position: "absolute", top: 0, left: 0, width: previewSize, height: previewSize }}>
+        <View key={`${accountKey}:${sport}`} style={{ position: "absolute", top: 0, left: 0, width: previewWidth, height: previewHeight }}>
           <CoursePreviewWarmup
             state={state}
             sport={sport}

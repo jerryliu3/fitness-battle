@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useId, useState, type CSSProperties } from "react";
-import { competeEventCarouselPageIndex, formatActivityAge, COARSE_COURSE_ROUTES, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, SPORTS, sportById, competitionQueue, competeNow, competeHomeResult, exploreEventPresentation, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition, type SportId } from "@fitness-battle/shared";
+import { competeEventCarouselPageIndex, formatActivityAge, COARSE_COURSE_ROUTES, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, competeHomeRank, COMPETE_ICONS, HOME_DECK_INDICATOR, SPORT_ICON_PATHS, APP_ICON_PATHS, SPORTS, sportById, competitionQueue, competeNow, competeHomeResult, exploreEventPresentation, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition, type SportId } from "@fitness-battle/shared";
 import { AppHeading, AppText } from "@/ui/section";
 import { useEventActivity } from "./use-event-activity";
 import { CoursePreview } from "./course-preview";
@@ -42,17 +42,59 @@ export function EventArt({ event, gold = false, credential = false }: { event: C
 
 export function EventHome({ state, onEnter, onRecovery, onRegister, active: enabled }: { active: boolean; state: CompeteState; onEnter(sport: SportId): void; onRecovery(): void; onRegister(): void }) {
   const [page, setPage] = useState(0);
+  const [pillSlot, setPillSlot] = useState(0);
   const active = state.ratings.filter(r => r.optedIn);
   const sleep = state.healthRatings.some(r => r.optedIn);
   const count = active.length + Number(sleep);
   return <>
     <section className="compete-home-section" aria-label="Your events">
       <div className="compete-section-heading"><AppHeading>Your events</AppHeading><AppText role="caption" secondary>{active.length + Number(sleep)} registered</AppText></div>
-      <div className={`compete-carousel compete-races${count === 1 ? " is-single" : ""}`} tabIndex={0} aria-label="Registered events carousel" onScroll={event => { const el = event.currentTarget; const width = el.firstElementChild?.getBoundingClientRect().width ?? 0; setPage(competeEventCarouselPageIndex(el.scrollLeft, width + 12, count)); }}>
+      <div
+        className={`compete-carousel compete-races${count === 1 ? " is-single" : ""}`}
+        tabIndex={0}
+        aria-label="Registered events carousel"
+        onScroll={event => {
+          const el = event.currentTarget;
+          const width = el.firstElementChild?.getBoundingClientRect().width ?? 0;
+          setPage(competeEventCarouselPageIndex(el.scrollLeft, width + 12, count));
+          const maxScroll = Math.max(1, el.scrollWidth - el.clientWidth);
+          setPillSlot(Math.max(0, Math.min(count - 1, (el.scrollLeft / maxScroll) * Math.max(0, count - 1))));
+        }}
+      >
         {active.map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} active={enabled} onEnter={() => onEnter(rating.sport)} />)}
         {sleep && <button type="button" className="compete-recovery-card" onClick={onRecovery}><EventArt event="sleep" /><CompeteIcon name="sleep" /><AppHeading>Recovery</AppHeading><AppText secondary>Sleep competition</AppText><AppText role="label">View event →</AppText></button>}
       </div>
-      {count > 1 && <div className="compete-carousel-dots" aria-label={`Event ${Math.min(page + 1, count)} of ${count}`}>{Array.from({ length: count }, (_, index) => <span key={index} data-active={index === Math.min(page, count - 1)} />)}</div>}
+      {count > 1 && (
+        <div className="compete-carousel-dots" aria-label={`Event ${Math.min(page + 1, count)} of ${count}`}>
+          <div
+            className="compete-carousel-dots-track"
+            style={{
+              width: HOME_DECK_INDICATOR.pillWidth + (count - 1) * HOME_DECK_INDICATOR.step,
+              height: HOME_DECK_INDICATOR.dotSize,
+            }}
+          >
+            {Array.from({ length: count }, (_, index) => (
+              <span
+                key={index}
+                className="compete-carousel-dot"
+                style={{
+                  left: (HOME_DECK_INDICATOR.pillWidth - HOME_DECK_INDICATOR.dotSize) / 2 + index * HOME_DECK_INDICATOR.step,
+                  width: HOME_DECK_INDICATOR.dotSize,
+                  height: HOME_DECK_INDICATOR.dotSize,
+                }}
+              />
+            ))}
+            <span
+              className="compete-carousel-pill"
+              style={{
+                width: HOME_DECK_INDICATOR.pillWidth,
+                height: HOME_DECK_INDICATOR.dotSize,
+                transform: `translateX(${(pillSlot * HOME_DECK_INDICATOR.step).toFixed(2)}px)`,
+              }}
+            />
+          </div>
+        </div>
+      )}
       {!active.length && !sleep && <button className="compete-empty" onClick={() => onRegister()}><CompeteIcon name="wreath" /><AppText role="label">Join your first event</AppText><AppText role="caption" secondary>Choose a sport below to find your field.</AppText></button>}
     </section>
   </>;
