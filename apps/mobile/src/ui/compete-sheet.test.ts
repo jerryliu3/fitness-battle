@@ -17,7 +17,7 @@ vi.mock("react-native-gesture-handler", () => {
     return gesture;
   };
   return { GestureDetector: "GestureDetector", GestureHandlerRootView: "GestureRoot",
-    Gesture: { Pan: makeGesture, Tap: makeGesture, Race: (...gestures: unknown[]) => gestures } };
+    Gesture: { Pan: makeGesture, Tap: makeGesture, Race: (...gestures: unknown[]) => gestures, Simultaneous: (...gestures: unknown[]) => gestures, Native: () => ({}) } };
 });
 const animation = vi.hoisted(() => ({
   frame: null as number | null,

@@ -31,6 +31,66 @@ export const SPORTING_WORLD_ZOOM = {
   ctaThreshold: 5.5,
 } as const;
 
+const DEG_TO_RAD = Math.PI / 180;
+
+/** Great-circle angular distance in radians (naturally handles dateline wraparound). */
+export function sportingWorldAngularDistanceRad(
+  a: readonly [number, number],
+  b: readonly [number, number],
+): number {
+  const lat1 = a[1] * DEG_TO_RAD;
+  const lat2 = b[1] * DEG_TO_RAD;
+  const dLat = lat2 - lat1;
+  const dLng = (b[0] - a[0]) * DEG_TO_RAD;
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLng = Math.sin(dLng / 2);
+  const h = sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLng * sinDLng;
+  return 2 * Math.atan2(Math.sqrt(Math.min(1, h)), Math.sqrt(Math.max(0, 1 - h)));
+}
+
+/**
+ * Nearest visible destination to the viewport center, ignoring backside/off-screen pins.
+ * Preserves current selection if nothing eligible is visible and applies hysteresis to prevent flicker.
+ */
+export function selectNearestVisiblePin(
+  pins: readonly SportingWorldPin[],
+  center: readonly [number, number] | null | undefined,
+  currentSelectedId: string,
+  zoom = SPORTING_WORLD_ZOOM.earth,
+  hysteresisRatio = 0.85,
+): string {
+  if (!pins.length || !center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) {
+    return currentSelectedId;
+  }
+  // Full visible hemisphere at Earth view; narrows with zoom while keeping nearby destinations reachable.
+  const maxVisibleRad = Math.min(
+    Math.PI / 2,
+    Math.max(0.035, (Math.PI * 1.35) / Math.pow(2, Math.max(0, zoom - 0.5))),
+  );
+  const visible = pins
+    .map((pin) => ({
+      pin,
+      distance: sportingWorldAngularDistanceRad(center, pin.coordinate),
+    }))
+    .filter((entry) => entry.distance <= maxVisibleRad);
+  if (!visible.length) return currentSelectedId;
+
+  visible.sort((a, b) => {
+    const diff = a.distance - b.distance;
+    if (Math.abs(diff) > 0.001) return diff;
+    if (a.pin.activeWeek !== b.pin.activeWeek) return a.pin.activeWeek ? -1 : 1;
+    if (a.pin.registered !== b.pin.registered) return a.pin.registered ? -1 : 1;
+    return a.pin.id.localeCompare(b.pin.id);
+  });
+
+  const nearest = visible[0]!;
+  const current = visible.find((entry) => entry.pin.id === currentSelectedId);
+  if (current && nearest.pin.id !== current.pin.id && nearest.distance >= current.distance * hysteresisRatio) {
+    return current.pin.id;
+  }
+  return nearest.pin.id;
+}
+
 export function sportingWorldZoomBand(zoom: number): SportingWorldZoomBand {
   if (zoom >= 7) return "LOCAL VIEW";
   if (zoom >= 3) return "REGIONAL VIEW";

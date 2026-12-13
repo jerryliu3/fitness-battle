@@ -11,7 +11,6 @@ import { useCompeteExperience } from "../../src/features/compete-experience";
 import { RaceUpdates } from "../../src/features/race-updates";
 import { EventHome } from "../../src/features/event-home";
 import { SportingWorld } from "../../src/features/sporting-world";
-import { CoursePreviewReadyProvider } from "../../src/features/course-preview-ready";
 import { CompeteIcon, EventArt, CrewEvents, ExploreEvents, CompeteResults } from "../../src/features/compete-home-sections";
 import { CompeteSheet } from "../../src/ui/compete-sheet";
 import { SectionStack, AppText } from "../../src/ui/section";
@@ -25,7 +24,7 @@ import {
 } from "@fitness-battle/shared";
 import { useGlobalSearchParams, usePathname, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { BackHandler, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
 import { CompetitionField } from "../../src/features/competition-field";
 import { forgetCourseCameras } from "../../src/features/deferred-course-map";
@@ -78,7 +77,6 @@ const f=useFocusStyles();
   const [courseOptions, setCourseOptions] = useState<React.ReactNode>(null);
   const [expandRequest, setExpandRequest] = useState(0);
   const [pointsFraction, setPointsFraction] = useState<number | null>(null);
-  const [previewsReady, setPreviewsReady] = useState(true);
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const exploreY = useRef(0);
   useEffect(() => { setPointsFraction(null); setAthleteFocus(null); setSelectedAthleteId(null); }, [experience.event?.sport, accountKey]);
@@ -240,7 +238,6 @@ const f=useFocusStyles();
         </BroadcastFeedOverlay>
       )}
       {<ArenaSheet fixedDock={persistent && !queued && !metricImmersive} scrollRef={scrollRef} onRefresh={refreshCompete} scrollable={!queued} persistent={persistent} expandRequest={expandRequest} snapRequest={persistent && !queued && selectedSport !== "sleep" ? broadcast.snapRequest : null} defaultSheetIndex={queued ? 1 : 0} fullPageTitle={broadcast.sheetMode === "feed" ? "Feed" : "Standings"} onIndexChange={broadcast.onSheetIndexChange} active={focused && experience.immersive} overview={persistent && !queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <View style={{ gap: 4 }}><RaceBroadcastToggles feedActive={broadcast.showFeedOverlay} standingsActive={broadcast.standingsOpen} onToggleFeed={broadcast.toggleFeed} onToggleStandings={broadcast.toggleStandings} /><CompetitionTimelineControls /></View> : undefined}>
-<CoursePreviewReadyProvider onReadyChange={setPreviewsReady}>
 <SectionStack divided={false}>
         {!persistent && <View style={{ gap: 6 }}><View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}><View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><CompeteIcon name="wreath" size={32} gold /><AppText role="display" accessibilityRole="header">Compete</AppText></View><View style={{ backgroundColor: c.card, borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 }}><AppText role="label">{timeRemaining}</AppText></View></View><AppText role="body" secondary>{dateRange}</AppText></View>}
         {standingsStale ? (
@@ -270,18 +267,7 @@ const f=useFocusStyles();
         }} /></View>}
         {!persistent && <CompeteResults state={state} onHistory={() => router.push("/progress-history")} onRankings={() => router.push("/benchmarks")} />}
       </SectionStack>
-</CoursePreviewReadyProvider>
 </ArenaSheet>}
-      {!persistent && !previewsReady ? (
-        <View
-          accessibilityRole="progressbar"
-          accessibilityLabel="Loading Compete previews"
-          style={[StyleSheet.absoluteFill, { backgroundColor: c.paper, alignItems: "center", justifyContent: "center", gap: 12, zIndex: 10 }]}
-        >
-          <ActivityIndicator size="large" color={c.tennis} />
-          <AppText role="body" secondary>Loading Compete…</AppText>
-        </View>
-      ) : null}
       <FocusSheet open={register} hideTitle={Boolean(sport)} title={registrationCrew ? "Crew Derby" : sport ? `${eventRegistration(state, sport, now).name} Registration` : "Choose an event"} onClose={() => { joinFlight.current = null; setRegister(false); }} onClosed={() => {
         setRegistrationBackground(null);
         const teamView = pendingTeamView.current;

@@ -60,6 +60,7 @@ export function CompeteSheet({
   const stops = useSharedValue(initialStops);
   const target = useSharedValue<number>(defaultIndex);
   const offset = useSharedValue(initialStops[defaultIndex]);
+  const scrollY = useSharedValue(0);
   const drag = useSharedValue<{ origin: number; y: number; limit: number; threshold: number } | null>(null);
   const deferredSnap = useSharedValue(false);
   const duration = useReducedMotion() ? 0 : 280;
@@ -95,16 +96,17 @@ export function CompeteSheet({
     if (snapRequest && active) scheduleOnUI(snap, snapRequest.index, duration);
   }, [snapRequest?.seq, active]);
 
-  const createSheetPan = (threshold: number) => Gesture.Pan()
+  const createSheetPan = (threshold: number, fromTopOnly = false) => Gesture.Pan()
     .enabled(active)
     .maxPointers(1)
-    .activeOffsetY([-threshold, threshold])
+    .activeOffsetY(fromTopOnly ? [threshold, threshold] : [-threshold, threshold])
     .failOffsetX([-threshold, threshold])
     .onStart(event => {
       "worklet";
       // The snap and drag share a UI-thread value. Taking over never writes a
       // fallback position, and absoluteY stays stable as the handle moves.
       if (drag.value) return;
+      if (fromTopOnly && target.value === 2 && scrollY.value > 2) return;
       cancelAnimation(offset);
       const origin = offset.value;
       drag.value = { origin, y: event.absoluteY, limit: Math.max(origin, stops.value[0]), threshold };
@@ -112,7 +114,9 @@ export function CompeteSheet({
     .onUpdate(event => {
       "worklet";
       const start = drag.value;
-      if (start?.threshold === threshold) offset.value = Math.max(0, Math.min(start.limit, start.origin + event.absoluteY - start.y));
+      if (start?.threshold !== threshold) return;
+      if (fromTopOnly && target.value === 2 && event.translationY <= 0 && offset.value <= 0) return;
+      offset.value = Math.max(0, Math.min(start.limit, start.origin + event.absoluteY - start.y));
     })
     .onEnd((event, success) => {
       "worklet";
@@ -135,9 +139,14 @@ export function CompeteSheet({
   );
   const fullHeaderPan = createSheetPan(5);
   const overviewPan = createSheetPan(8);
+  const bodyPullPan = createSheetPan(10, index === 2);
+  const nativeScroll = typeof Gesture.Native === "function" ? Gesture.Native() : null;
+  const bodyGesture = nativeScroll && typeof Gesture.Simultaneous === "function"
+    ? Gesture.Simultaneous(bodyPullPan, nativeScroll)
+    : bodyPullPan;
   const isFullPage = active && index === 2 && height > 260;
   const position = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
-  const viewport = useAnimatedStyle(() => ({ height: Math.max(80, maximum - offset.value - headingHeight - 44) }));
+  const viewport = useAnimatedStyle(() => ({ height: Math.max(80, maximum - offset.value - (isFullPage ? 49 : headingHeight)) }));
   if (fixedDock) {
     return <View pointerEvents={active ? "box-none" : "none"} style={{ position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 30, backgroundColor: c.card, paddingBottom: safeBottom }}>
       {index > 0 && !dockHidden ? <Animated.ScrollView style={{ maxHeight: maximum * 0.42 }} contentContainerStyle={{ padding: 16 }}>{children}</Animated.ScrollView> : null}
@@ -223,15 +232,21 @@ export function CompeteSheet({
             </View>
           </GestureDetector>
         )}
-        <Animated.ScrollView
-          removeClippedSubviews={false}
-          style={[{ overflow: flipping ? "visible" : "hidden", zIndex: flipping ? 1 : 0 }, viewport]}
-          nestedScrollEnabled
-          scrollEnabled={scrollable && !flipping && index > 0}
-          contentContainerStyle={{ padding: 20, paddingTop: isFullPage ? 16 : 4, paddingBottom: scrollPaddingBottom, minHeight: bodyHeight }}
-        >
-          <FlipLayer.Provider value={setFlipping}>{children}</FlipLayer.Provider>
-        </Animated.ScrollView>
+        <GestureDetector gesture={bodyGesture}>
+          <Animated.ScrollView
+            removeClippedSubviews={false}
+            style={[{ overflow: flipping ? "visible" : "hidden", zIndex: flipping ? 1 : 0 }, viewport]}
+            nestedScrollEnabled
+            scrollEnabled={scrollable && !flipping && index === 2}
+            scrollEventThrottle={16}
+            onScroll={(event) => {
+              scrollY.value = event.nativeEvent.contentOffset.y;
+            }}
+            contentContainerStyle={{ padding: 20, paddingTop: isFullPage ? 16 : 4, paddingBottom: scrollPaddingBottom, minHeight: bodyHeight }}
+          >
+            <FlipLayer.Provider value={setFlipping}>{children}</FlipLayer.Provider>
+          </Animated.ScrollView>
+        </GestureDetector>
       </GestureHandlerRootView>
     </Animated.View>
   </>;

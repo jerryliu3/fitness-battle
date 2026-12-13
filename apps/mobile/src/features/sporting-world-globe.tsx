@@ -7,7 +7,7 @@ import Mapbox, {
   MarkerView,
   StyleImport,
 } from "@rnmapbox/maps";
-import type { SportingWorldPin } from "@fitness-battle/shared";
+import { selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { useThemeColors } from "../theme";
 import { AppText } from "../ui/section";
@@ -18,34 +18,43 @@ export default function SportingWorldGlobeNative({
   pins,
   selectedId,
   zoom,
+  focusRequest = 0,
   mode,
   paperColor,
   onSelectPin,
+  onAutoSelectPin,
   onZoomChange,
 }: {
   pins: readonly SportingWorldPin[];
   selectedId: string;
   zoom: number;
+  focusRequest?: number;
   mode: "light" | "dark";
   paperColor: string;
   onSelectPin: (id: string) => void;
+  onAutoSelectPin?: (id: string) => void;
   onZoomChange?: (zoom: number) => void;
 }) {
   const c = useThemeColors();
   const cameraRef = useRef<ComponentRef<typeof Camera>>(null);
   const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
-  const lastCenteredIdRef = useRef<string | null>(null);
+  const lastCenteredIdRef = useRef<string | null>(selected?.id ?? null);
+  const lastFocusRequestRef = useRef(focusRequest);
   const lastReportedZoomRef = useRef(zoom);
+  const programmaticUntilRef = useRef(0);
 
   useEffect(() => {
     if (!selected) return;
     const pinChanged = lastCenteredIdRef.current !== selected.id;
+    const explicitFocus = lastFocusRequestRef.current !== focusRequest;
     const programmaticZoom = Math.abs(lastReportedZoomRef.current - zoom) >= 0.05;
-    if (!pinChanged && !programmaticZoom) {
+    if (!pinChanged && !explicitFocus && !programmaticZoom) {
       return;
     }
     lastCenteredIdRef.current = selected.id;
+    lastFocusRequestRef.current = focusRequest;
     lastReportedZoomRef.current = zoom;
+    programmaticUntilRef.current = Date.now() + 420;
     cameraRef.current?.setCamera({
       centerCoordinate: selected.coordinate,
       zoomLevel: zoom,
@@ -54,7 +63,7 @@ export default function SportingWorldGlobeNative({
       animationMode: "easeTo",
       animationDuration: 360,
     });
-  }, [selected?.id, selected?.coordinate[0], selected?.coordinate[1], zoom]);
+  }, [selected?.id, selected?.coordinate[0], selected?.coordinate[1], zoom, focusRequest]);
 
   if (!selected) return null;
 
@@ -67,11 +76,30 @@ export default function SportingWorldGlobeNative({
       attributionEnabled={false}
       scaleBarEnabled={false}
       pitchEnabled={false}
-      onCameraChanged={({ properties }) => {
+      onCameraChanged={({ properties, gestures }) => {
         const nextZoom = properties?.zoom;
+        const resolvedZoom = typeof nextZoom === "number" && Number.isFinite(nextZoom)
+          ? nextZoom
+          : lastReportedZoomRef.current;
         if (typeof nextZoom === "number" && Number.isFinite(nextZoom)) {
           lastReportedZoomRef.current = nextZoom;
           onZoomChange?.(nextZoom);
+        }
+        const userMoved = Boolean(gestures?.isGestureActive || properties?.isUserInteraction);
+        if (userMoved) programmaticUntilRef.current = 0;
+        if (!onAutoSelectPin || Date.now() < programmaticUntilRef.current) return;
+        const center = properties?.center;
+        if (
+          Array.isArray(center) &&
+          center.length >= 2 &&
+          typeof center[0] === "number" &&
+          typeof center[1] === "number"
+        ) {
+          const nearestId = selectNearestVisiblePin(pins, [center[0], center[1]], selected.id, resolvedZoom);
+          if (nearestId !== selected.id) {
+            lastCenteredIdRef.current = nearestId;
+            onAutoSelectPin(nearestId);
+          }
         }
       }}
     >

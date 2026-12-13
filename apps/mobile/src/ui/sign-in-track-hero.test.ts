@@ -64,7 +64,7 @@ it("renders 6 stadium lanes, overtaking racers, crest tile, and live indicator w
     .findAllByType("Text" as never)
     .map((node) => [node.props.children].flat().join(""))
     .join(" ");
-  expect(heroText).toContain("Chase rivals · Race your level");
+  expect(heroText).toContain("Compete on effort");
   expect(heroText.toLowerCase()).not.toContain("overtaek");
 
   await act(async () => {

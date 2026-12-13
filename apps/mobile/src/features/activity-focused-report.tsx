@@ -169,8 +169,10 @@ function PerformanceChart({
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => Boolean(seekRef.current),
-        onMoveShouldSetPanResponder: () => Boolean(seekRef.current),
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: (_e, g) =>
+          Boolean(seekRef.current) && Math.abs(g.dx) > Math.abs(g.dy) && Math.abs(g.dx) > 4,
+        onPanResponderTerminationRequest: (_e, g) => Math.abs(g.dy) > Math.abs(g.dx),
         onPanResponderGrant: (e) => {
           if (!series) return;
           const p = (e.nativeEvent.locationX / Math.max(1, widthRef.current)) * series.width;

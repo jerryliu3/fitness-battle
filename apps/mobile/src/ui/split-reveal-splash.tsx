@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, AppState, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, AppState, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -108,7 +108,8 @@ function useCurtainStyle(time: SharedValue<number>, cx: number, side: -1 | 1) {
 
 export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onComplete: () => void }) {
   const { mode, colors } = useAppTheme();
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const window = useWindowDimensions();
+  const [size, setSize] = useState({ width: window.width ?? 0, height: window.height ?? 0 });
   const [waiting, setWaiting] = useState(false);
   const time = useSharedValue(0);
   const latest = useRef({ ready, onComplete });
@@ -384,7 +385,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
             <Animated.View
               pointerEvents="none"
               style={[
-                { position: "absolute", left: cx - RING_HALF, top: cy - RING_HALF, width: RING_BOX, height: RING_BOX },
+                { position: "absolute", left: cx - RING_HALF, top: cy - RING_HALF, width: RING_BOX, height: RING_BOX, overflow: "visible" },
                 ringBoxStyle,
               ]}
             >

@@ -55,6 +55,7 @@ export function SportingWorld({
     [state, now, course],
   );
   const [selectedId, setSelectedId] = useState(model.defaultSelectedId);
+  const [focusRequest, setFocusRequest] = useState(0);
   const prevDefaultIdRef = useRef(model.defaultSelectedId);
   useEffect(() => {
     if (model.defaultSelectedId !== prevDefaultIdRef.current) {
@@ -80,6 +81,7 @@ export function SportingWorld({
   function handlePrimaryAction() {
     if (zoom < SPORTING_WORLD_ZOOM.ctaThreshold) {
       setZoom(SPORTING_WORLD_ZOOM.zoomInTarget);
+      setFocusRequest((v) => v + 1);
       return;
     }
     onOpenEvent(selected.sport, selected.registered);
@@ -127,9 +129,14 @@ export function SportingWorld({
             pins={model.pins}
             selectedId={selected.id}
             zoom={zoom}
+            focusRequest={focusRequest}
             mode={mode}
             paperColor={c.paper}
-            onSelectPin={setSelectedId}
+            onSelectPin={(id) => {
+              setSelectedId(id);
+              setFocusRequest((v) => v + 1);
+            }}
+            onAutoSelectPin={setSelectedId}
             onZoomChange={setZoom}
           />
         ) : (

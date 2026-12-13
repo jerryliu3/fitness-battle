@@ -4,6 +4,8 @@ import { createRaceCourse } from "./race-course";
 import {
   buildSportingWorldModel,
   resolveSportingWorldFocusSport,
+  selectNearestVisiblePin,
+  sportingWorldAngularDistanceRad,
   sportingWorldCtaLabel,
   sportingWorldZoomBand,
 } from "./sporting-world";
@@ -56,5 +58,40 @@ describe("sporting-world shared model", () => {
     expect(model.pins[1]!.registered).toBe(false);
     expect(sportingWorldCtaLabel(1.5, model.pins[1]!)).toBe("Zoom in ›");
     expect(sportingWorldCtaLabel(6.2, model.pins[1]!)).toBe("Register ›");
+  });
+
+  it("auto-selects nearest visible destination with hysteresis, hemisphere culling, and dateline wrap", () => {
+    const now = new Date("2026-10-21T14:00:00.000Z");
+    const model = buildSportingWorldModel(freshState(now), now);
+    const chicago = {
+      ...model.pins[0]!,
+      id: "world:chicago",
+      shortLabel: "Chicago",
+      coordinate: [-87.6298, 41.8781] as [number, number],
+    };
+    const tokyo = {
+      ...model.pins[1]!,
+      id: "world:tokyo",
+      shortLabel: "Tokyo",
+      coordinate: [139.6917, 35.6895] as [number, number],
+    };
+    const sydney = {
+      ...model.pins[1]!,
+      id: "world:sydney",
+      shortLabel: "Sydney",
+      coordinate: [151.2093, -33.8688] as [number, number],
+    };
+    const pins = [chicago, tokyo, sydney];
+
+    // Dateline crossing: camera at -175 lng should see Tokyo (35° away across 180°) as closer than Chicago.
+    expect(sportingWorldAngularDistanceRad([-175, 35], tokyo.coordinate)).toBeLessThan(Math.PI / 3);
+    expect(selectNearestVisiblePin(pins, [-175, 35], chicago.id, 0.65)).toBe(tokyo.id);
+
+    // Hysteresis keeps current selection when competitor is nearly equidistant.
+    expect(selectNearestVisiblePin([tokyo, sydney], [144, 0], tokyo.id, 0.65)).toBe(tokyo.id);
+
+    // Opposite hemisphere preserves current selection when no eligible pin is visible.
+    expect(selectNearestVisiblePin([tokyo], [-40, 0], chicago.id, 0.65)).toBe(chicago.id);
+    expect(selectNearestVisiblePin([], [0, 0], chicago.id, 0.65)).toBe(chicago.id);
   });
 });

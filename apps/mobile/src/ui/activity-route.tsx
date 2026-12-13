@@ -3,6 +3,8 @@ import { useReducedMotion } from "./use-reduced-motion";
 import { AppText, textStyle } from "./section";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
 import { activityRoute, formatClockTime, normalizeRouteReplay, routeReplayAt, sportById, syncReviewMetrics, type CompeteState, type SyncReviewMetric, type RouteReplaySample, type Activity } from "@fitness-battle/shared";
 import { ActivityFocusedReport, formatSpeedOrPace } from "../features/activity-focused-report";
 import { AnchoredMenu, useAnchoredMenu } from "./anchored-menu";
@@ -106,6 +108,32 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
     if (unavailable || sheetIndex === 0) onClose();
     else setSnapRequest(prev => ({ index: sheetIndex === 2 ? 1 : 0, seq: (prev?.seq ?? 0) + 1 }));
   };
+  const snapSheet = (nextIndex: 0 | 1 | 2) => {
+    setSnapRequest((prev) => ({ index: nextIndex, seq: (prev?.seq ?? 0) + 1 }));
+  };
+  const dockGesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .maxPointers(1)
+      .activeOffsetY([-8, 8])
+      .failOffsetX([-12, 12])
+      .onEnd((event) => {
+        "worklet";
+        if (event.translationY < -14 || event.velocityY < -450) {
+          const next = sheetIndex === 0 && event.velocityY > -700 ? 1 : 2;
+          scheduleOnRN(snapSheet, next as 0 | 1 | 2);
+        } else if (event.translationY > 14 || event.velocityY > 450) {
+          const next = sheetIndex === 2 ? 1 : 0;
+          scheduleOnRN(snapSheet, next as 0 | 1 | 2);
+        }
+      });
+    const tap = Gesture.Tap()
+      .maxDistance(8)
+      .onEnd((_, success) => {
+        "worklet";
+        if (success) scheduleOnRN(snapSheet, sheetIndex > 0 ? 0 : 1);
+      });
+    return Gesture.Race(pan, tap);
+  }, [sheetIndex]);
   useEffect(() => {
     if (!backAction) return;
     backAction.current = stepBack;
@@ -164,15 +192,18 @@ export function ActivityReplay({ activity, state: stateProp, units, open = true,
         {!hasRoute && <AppText role="caption" secondary>No GPS route recorded</AppText>}
       </CompeteSheet>
       {canPlay && <View style={[styles.playbackDock, { height: dockHeight, paddingBottom: insets.bottom, backgroundColor: c.card }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={sheetIndex > 0 ? "Collapse activity details" : "Show activity details"}
-          onPress={() => setSnapRequest((prev) => ({ index: sheetIndex > 0 ? 0 : 1, seq: (prev?.seq ?? 0) + 1 }))}
-          style={styles.dockHandle}
-        >
-          <View style={[styles.grip, { backgroundColor: c.muted }]} />
-        </Pressable>
-        <DockTelemetryBar activity={activity} state={state} sample={liveSample} units={units} />
+        <GestureDetector gesture={dockGesture}>
+          <View
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={sheetIndex > 0 ? "Collapse activity details" : "Show activity details"}
+          >
+            <View style={styles.dockHandle}>
+              <View style={[styles.grip, { backgroundColor: c.muted }]} />
+            </View>
+            <DockTelemetryBar activity={activity} state={state} sample={liveSample} units={units} />
+          </View>
+        </GestureDetector>
         <SheetReplayBar
           state={state}
           units={units}

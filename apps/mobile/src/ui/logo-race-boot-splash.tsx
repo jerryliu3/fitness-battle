@@ -228,7 +228,7 @@ export function LogoRaceBootSplash({ waiting = false, onAnimationComplete }: {
 
   return (
     <View style={s.root} accessibilityRole="progressbar" accessibilityLabel="Loading Overtaek">
-      <View style={{ width: markWidth, height: markHeight, overflow: "hidden" }} accessible={false}>
+      <View style={{ width: markWidth, height: markHeight, overflow: "visible" }} accessible={false}>
         {FINAL_WORDS.map((word, i) => (
           <LogoRaceWordLayer
             key={i}

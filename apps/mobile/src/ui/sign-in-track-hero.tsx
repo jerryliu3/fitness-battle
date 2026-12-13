@@ -396,7 +396,7 @@ export const SignInTrackHero = memo(function SignInTrackHero() {
           />
         </View>
         <AppText role="caption">
-          Chase rivals · Race your level
+          Compete on effort
         </AppText>
       </View>
     </View>
