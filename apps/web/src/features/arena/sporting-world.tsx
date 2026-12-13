@@ -125,7 +125,7 @@ export function SportingWorld({
 
       <div className="sporting-world-card">
         <div className="sporting-world-card-copy">
-          <AppText role="caption" secondary>{`${selected.sportName} · ${selected.status}`}</AppText>
+          <AppText role="caption" secondary>{selected.status ? `${selected.sportName} · ${selected.status}` : selected.sportName}</AppText>
           <AppText role="row">{selected.location}</AppText>
         </div>
         <button type="button" className="sporting-world-cta" onClick={handlePrimaryAction}>

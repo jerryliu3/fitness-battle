@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
-import Animated, { Extrapolation, interpolate, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
+import { type SharedValue } from "react-native-reanimated";
 import {
   buildSportingWorldModel,
   competeNow,
@@ -69,7 +69,7 @@ export function SportingWorld({
     }
   }, [model.defaultSelectedId, selectedId]);
 
-  const earthZoom = sportingWorldEarthZoom(Math.round(windowWidth * 0.98));
+  const earthZoom = sportingWorldEarthZoom(Math.round(windowWidth * 0.92));
   const [zoom, setZoom] = useState<number>(earthZoom);
   const userInteractedZoomRef = useRef(false);
   useEffect(() => {
@@ -96,13 +96,7 @@ export function SportingWorld({
   }
 
   const NativeGlobe = canRenderGlobe ? NativeGlobeModule : null;
-  const stageHeight = Math.round(Math.min(440, Math.max(330, windowWidth * 0.98)));
-  const globeScaleStyle = useAnimatedStyle(() => {
-    "worklet";
-    if (reduced || !scrollY) return { transform: [{ scale: 1 }] };
-    const s = interpolate(scrollY.value, [0, 180], [1, 0.78], Extrapolation.CLAMP);
-    return { transform: [{ scale: s }] };
-  }, [reduced, scrollY]);
+  const stageHeight = Math.round(Math.min(420, Math.max(320, windowWidth * 0.96)));
 
   return (
     <View style={{ gap: 10 }}>
@@ -114,20 +108,22 @@ export function SportingWorld({
           backgroundColor: "transparent",
         }}
       >
-        <Animated.View style={[{ flex: 1, backgroundColor: "transparent" }, globeScaleStyle]}>
+        <View style={{ flex: 1, backgroundColor: "transparent" }}>
           {NativeGlobe ? (
             <NativeGlobe
               pins={model.pins}
               selectedId={selected.id}
               zoom={zoom}
+              earthZoom={earthZoom}
+              scrollY={reduced ? undefined : scrollY}
               focusRequest={focusRequest}
               onSelectPin={(id) => {
                 setSelectedId(id);
                 setFocusRequest((v) => v + 1);
               }}
               onAutoSelectPin={setSelectedId}
-              onZoomChange={(nextZoom) => {
-                if (Math.abs(nextZoom - earthZoom) >= 0.08) userInteractedZoomRef.current = true;
+              onZoomChange={(nextZoom, fromUserGesture) => {
+                if (fromUserGesture) userInteractedZoomRef.current = true;
                 setZoom(nextZoom);
               }}
             />
@@ -186,7 +182,7 @@ export function SportingWorld({
               </View>
             </View>
           )}
-        </Animated.View>
+        </View>
       </View>
 
       <View
@@ -206,7 +202,7 @@ export function SportingWorld({
       >
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <AppText role="caption" secondary numberOfLines={1}>
-            {`${selected.sportName} · ${selected.status}`}
+            {selected.status ? `${selected.sportName} · ${selected.status}` : selected.sportName}
           </AppText>
           <AppText role="row" numberOfLines={1}>
             {selected.location}

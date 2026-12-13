@@ -12,7 +12,7 @@ export type SportingWorldPin = {
   shortLabel: string;
   location: string;
   coordinate: [number, number];
-  status: "Registered" | "Upcoming wave" | "Open this week" | "Route catalog";
+  status: "Registered" | "Upcoming wave" | "Open this week" | null;
   activeWeek: boolean;
   registered: boolean;
 };
@@ -24,7 +24,7 @@ export type SportingWorldModel = {
 };
 
 export const SPORTING_WORLD_ZOOM = {
-  earth: 1.22,
+  earth: 1.13,
   zoomInTarget: 6.2,
   ctaThreshold: 5.5,
 } as const;
@@ -123,14 +123,24 @@ function shortCityLabel(location: string, fallbackName: string): string {
   return trimmed.length > 18 ? `${trimmed.slice(0, 17)}…` : trimmed || "Course";
 }
 
-function catalogLocationForCourse(courseName: string): MarathonRaceRouteRecord | undefined {
+function catalogLocationForCourse(
+  courseName: string,
+  coordinate?: readonly [number, number],
+): MarathonRaceRouteRecord | undefined {
   const normalized = courseName.trim().toLowerCase();
-  return MARATHON_RACE_ROUTE_CATALOG.find(
+  const byName = MARATHON_RACE_ROUTE_CATALOG.find(
     (entry) => entry.name.toLowerCase() === normalized,
+  );
+  if (byName) return byName;
+  if (!coordinate) return undefined;
+  return MARATHON_RACE_ROUTE_CATALOG.find(
+    (entry) =>
+      entry.coordinates[0] &&
+      sportingWorldAngularDistanceRad(coordinate, entry.coordinates[0]) < 0.008,
   );
 }
 
-/** Build the Compete landing globe pins from real competition state and catalog courses. */
+/** Build the Compete landing globe pins from real active weekly competition state. */
 export function buildSportingWorldModel(
   state: CompeteState,
   now: Date,
@@ -143,14 +153,16 @@ export function buildSportingWorldModel(
   const isQueued = Boolean(queue?.queued || queue?.awaitingField);
 
   const weekRoute = marathonRaceRouteAt(now.getTime());
-  const matchedCourseRecord = loadedCourse ? catalogLocationForCourse(loadedCourse.name) : undefined;
-  const activeCoordinate: [number, number] =
-    loadedCourse?.coordinates[0]
-      ? [loadedCourse.coordinates[0][0], loadedCourse.coordinates[0][1]]
-      : weekRoute.coordinates[0]!;
-  const activeLocation = matchedCourseRecord?.location ?? weekRoute.location;
+  const loadedCoord: [number, number] | undefined = loadedCourse?.coordinates[0]
+    ? [loadedCourse.coordinates[0][0], loadedCourse.coordinates[0][1]]
+    : undefined;
+  const matchedCourseRecord = loadedCourse
+    ? catalogLocationForCourse(loadedCourse.name, loadedCoord)
+    : undefined;
+  const activeCoordinate: [number, number] = loadedCoord ?? weekRoute.coordinates[0]!;
+  const activeLocation = matchedCourseRecord?.location ?? (loadedCourse ? loadedCourse.name : weekRoute.location);
   const activeTitle = loadedCourse?.name ?? weekRoute.name;
-  const activeId = matchedCourseRecord?.id ?? weekRoute.id;
+  const activeId = matchedCourseRecord?.id ?? (loadedCourse ? loadedCourse.name : weekRoute.id);
   const activeStatus: SportingWorldPin["status"] = !isOptedIn
     ? "Open this week"
     : isQueued
@@ -170,24 +182,9 @@ export function buildSportingWorldModel(
     registered: isOptedIn,
   };
 
-  const catalogPins: SportingWorldPin[] = MARATHON_RACE_ROUTE_CATALOG.filter(
-    (route) => route.id !== activeId && route.coordinates.length > 0,
-  ).map((route) => ({
-    id: `world:${route.id}`,
-    sport: focusSport,
-    sportName,
-    title: route.name,
-    shortLabel: shortCityLabel(route.location, route.name),
-    location: route.location,
-    coordinate: [route.coordinates[0]![0], route.coordinates[0]![1]],
-    status: "Route catalog",
-    activeWeek: false,
-    registered: false,
-  }));
-
   return {
     focusSport,
-    pins: [activePin, ...catalogPins],
+    pins: [activePin],
     defaultSelectedId: activePin.id,
   };
 }

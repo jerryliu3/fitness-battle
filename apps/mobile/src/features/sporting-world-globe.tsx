@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, type ComponentRef } from "react";
 import { Animated, Easing } from "react-native";
+import { runOnJS, useAnimatedReaction, type SharedValue } from "react-native-reanimated";
 import Mapbox, {
   Atmosphere,
   Camera,
@@ -22,6 +23,8 @@ export default function SportingWorldGlobeNative({
   pins,
   selectedId,
   zoom,
+  earthZoom,
+  scrollY,
   focusRequest = 0,
   onSelectPin,
   onAutoSelectPin,
@@ -30,10 +33,12 @@ export default function SportingWorldGlobeNative({
   pins: readonly SportingWorldPin[];
   selectedId: string;
   zoom: number;
+  earthZoom: number;
+  scrollY?: SharedValue<number>;
   focusRequest?: number;
   onSelectPin: (id: string) => void;
   onAutoSelectPin?: (id: string) => void;
-  onZoomChange?: (zoom: number) => void;
+  onZoomChange?: (zoom: number, fromUserGesture: boolean) => void;
 }) {
   const c = useThemeColors();
   const lightPreset = useLocalLightPreset();
@@ -45,6 +50,44 @@ export default function SportingWorldGlobeNative({
   const lastReportedZoomRef = useRef(zoom);
   const autoSelectedIdRef = useRef<string | null>(null);
   const userGestureActiveRef = useRef(false);
+  const earthZoomRef = useRef(earthZoom);
+  const prevEarthZoomRef = useRef(earthZoom);
+  earthZoomRef.current = earthZoom;
+  const pendingScrollYRef = useRef(0);
+  const lastScrollZoomOffsetRef = useRef(0);
+  const rafIdRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (rafIdRef.current !== null) cancelAnimationFrame(rafIdRef.current);
+  }, []);
+
+  const applyScrollShrink = (y: number) => {
+    const baseZoom = earthZoomRef.current;
+    if (lastReportedZoomRef.current >= baseZoom + 0.35) return;
+    pendingScrollYRef.current = Math.max(0, Math.min(200, y));
+    if (rafIdRef.current !== null) return;
+    rafIdRef.current = requestAnimationFrame(() => {
+      rafIdRef.current = null;
+      const clamped = pendingScrollYRef.current;
+      if (Math.abs(clamped - lastScrollZoomOffsetRef.current) < 2 && clamped !== 0) return;
+      lastScrollZoomOffsetRef.current = clamped;
+      const targetZoom = Number((earthZoomRef.current - (clamped / 200) * 0.36).toFixed(2));
+      lastReportedZoomRef.current = targetZoom;
+      cameraRef.current?.setCamera({
+        zoomLevel: targetZoom,
+        animationMode: "none",
+        animationDuration: 0,
+      });
+    });
+  };
+
+  useAnimatedReaction(
+    () => (scrollY ? scrollY.value : 0),
+    (next, prev) => {
+      if (next !== prev) runOnJS(applyScrollShrink)(next);
+    },
+    [scrollY],
+  );
 
   const pulse = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -89,8 +132,12 @@ export default function SportingWorldGlobeNative({
     const explicitFocus = lastFocusRequestRef.current !== focusRequest;
     const wasAutoSelected = selected.id === autoSelectedIdRef.current;
     const externalPinChange = !wasAutoSelected && lastCenteredIdRef.current !== selected.id;
-    const programmaticZoom = !userGestureActiveRef.current && Math.abs(lastReportedZoomRef.current - zoom) >= 0.08;
-    if (!explicitFocus && !externalPinChange && !programmaticZoom) {
+    const earthZoomChanged =
+      prevEarthZoomRef.current !== earthZoom &&
+      !userGestureActiveRef.current &&
+      lastReportedZoomRef.current < earthZoom + 0.35;
+    prevEarthZoomRef.current = earthZoom;
+    if (!explicitFocus && !externalPinChange && !earthZoomChanged) {
       return;
     }
     autoSelectedIdRef.current = null;
@@ -106,7 +153,7 @@ export default function SportingWorldGlobeNative({
       animationMode: "easeTo",
       animationDuration: 360,
     });
-  }, [selected?.id, selected?.coordinate[0], selected?.coordinate[1], zoom, focusRequest]);
+  }, [selected?.id, selected?.coordinate[0], selected?.coordinate[1], zoom, earthZoom, focusRequest]);
 
   const pinShape = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
     () => ({
@@ -148,7 +195,7 @@ export default function SportingWorldGlobeNative({
             : lastReportedZoomRef.current;
         if (typeof nextZoom === "number" && Number.isFinite(nextZoom)) {
           lastReportedZoomRef.current = nextZoom;
-          onZoomChange?.(nextZoom);
+          onZoomChange?.(nextZoom, isUserGesture);
         }
         if (!onAutoSelectPin || !userGestureActiveRef.current) return;
         const center = properties?.center;

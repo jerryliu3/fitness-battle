@@ -18,7 +18,7 @@ describe("sporting-world shared model", () => {
     const openState = freshState(now);
     const openModel = buildSportingWorldModel(openState, now);
 
-    expect(openModel.pins.length).toBeGreaterThanOrEqual(2);
+    expect(openModel.pins.length).toBe(1);
     const activeOpen = openModel.pins.find((p) => p.id === openModel.defaultSelectedId)!;
     expect(activeOpen.activeWeek).toBe(true);
     expect(activeOpen.status).toBe("Open this week");
@@ -41,18 +41,22 @@ describe("sporting-world shared model", () => {
     const model = buildSportingWorldModel(state, now, loaded);
     const primary = model.pins[0]!;
     expect(primary.title).toBe("Custom Lake Loop");
+    expect(primary.location).toBe("Chicago, IL");
     expect(primary.coordinate[0]).toBeCloseTo(-87.620677, 4);
   });
 
-  it("resolves cycling focus sport and catalog CTA state from registration", () => {
+  it("resolves cycling focus sport and active CTA state from registration", () => {
     const now = new Date("2026-10-21T14:00:00.000Z");
+    const openModel = buildSportingWorldModel(freshState(now), now);
+    expect(sportingWorldCtaLabel(1.5, openModel.pins[0]!)).toBe("Zoom in ›");
+    expect(sportingWorldCtaLabel(6.2, openModel.pins[0]!)).toBe("Register ›");
+
     const cyclingState = reduceCompete(freshState(now), { type: "opt-in", sport: "cycling", now: "2026-10-21T09:00:00.000Z" });
     expect(resolveSportingWorldFocusSport(cyclingState)).toBe("cycling");
     const model = buildSportingWorldModel(cyclingState, now);
     expect(model.focusSport).toBe("cycling");
-    expect(model.pins[1]!.registered).toBe(false);
-    expect(sportingWorldCtaLabel(1.5, model.pins[1]!)).toBe("Zoom in ›");
-    expect(sportingWorldCtaLabel(6.2, model.pins[1]!)).toBe("Register ›");
+    expect(model.pins[0]!.registered).toBe(true);
+    expect(sportingWorldCtaLabel(6.2, model.pins[0]!)).toBe("See race ›");
   });
 
   it("auto-selects nearest visible destination with hysteresis, hemisphere culling, and dateline wrap", () => {
