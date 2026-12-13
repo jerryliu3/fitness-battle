@@ -59,6 +59,7 @@ export default function SportingWorldGlobeNative({
   const earthZoomRef = useRef(earthZoom);
   const prevEarthZoomRef = useRef(earthZoom);
   earthZoomRef.current = earthZoom;
+  const scrollAnchorZoomRef = useRef(zoom);
   const pendingScrollYRef = useRef(0);
   const lastScrollZoomOffsetRef = useRef(0);
   const rafIdRef = useRef<number | null>(null);
@@ -68,16 +69,22 @@ export default function SportingWorldGlobeNative({
   }, []);
 
   const applyScrollShrink = (y: number) => {
-    const baseZoom = earthZoomRef.current;
-    if (lastReportedZoomRef.current >= baseZoom + 0.35) return;
-    pendingScrollYRef.current = Math.max(0, Math.min(200, y));
+    const clamped = Math.max(0, Math.min(200, y));
+    if (lastScrollZoomOffsetRef.current <= 2 && clamped > 2) {
+      scrollAnchorZoomRef.current = lastReportedZoomRef.current;
+    }
+    if (scrollAnchorZoomRef.current >= 4.5) return;
+    pendingScrollYRef.current = clamped;
     if (rafIdRef.current !== null) return;
     rafIdRef.current = requestAnimationFrame(() => {
       rafIdRef.current = null;
-      const clamped = pendingScrollYRef.current;
-      if (Math.abs(clamped - lastScrollZoomOffsetRef.current) < 2 && clamped !== 0) return;
-      lastScrollZoomOffsetRef.current = clamped;
-      const targetZoom = Number((earthZoomRef.current - (clamped / 200) * 0.36).toFixed(2));
+      const nextOffset = pendingScrollYRef.current;
+      if (Math.abs(nextOffset - lastScrollZoomOffsetRef.current) < 2 && nextOffset !== 0) return;
+      lastScrollZoomOffsetRef.current = nextOffset;
+      const targetZoom = Math.max(
+        0.2,
+        Number((scrollAnchorZoomRef.current - (nextOffset / 200) * 0.36).toFixed(2)),
+      );
       lastReportedZoomRef.current = targetZoom;
       cameraRef.current?.setCamera({
         zoomLevel: targetZoom,
@@ -105,8 +112,8 @@ export default function SportingWorldGlobeNative({
     const loop = Animated.loop(
       Animated.timing(pulse, {
         toValue: 1,
-        duration: 1600,
-        easing: Easing.out(Easing.cubic),
+        duration: 1800,
+        easing: Easing.inOut(Easing.ease),
         useNativeDriver: false,
       }),
     );
@@ -117,8 +124,8 @@ export default function SportingWorldGlobeNative({
   const pulseRadius = useMemo(
     () =>
       pulse.interpolate({
-        inputRange: [0, 1],
-        outputRange: [7, 22],
+        inputRange: [0, 0.75, 1],
+        outputRange: [4, 20, 20],
       }),
     [pulse],
   );
@@ -127,8 +134,8 @@ export default function SportingWorldGlobeNative({
       reduced
         ? 0.35
         : pulse.interpolate({
-            inputRange: [0, 0.7, 1],
-            outputRange: [0.55, 0.2, 0],
+            inputRange: [0, 0.65, 0.9, 1],
+            outputRange: [0.5, 0.18, 0, 0],
           }),
     [pulse, reduced],
   );
@@ -151,6 +158,7 @@ export default function SportingWorldGlobeNative({
     lastCenteredIdRef.current = selected.id;
     lastFocusRequestRef.current = focusRequest;
     lastReportedZoomRef.current = zoom;
+    scrollAnchorZoomRef.current = zoom;
     cameraRef.current?.setCamera({
       centerCoordinate: selected.coordinate,
       zoomLevel: zoom,
@@ -210,6 +218,9 @@ export default function SportingWorldGlobeNative({
             : lastReportedZoomRef.current;
         if (typeof nextZoom === "number" && Number.isFinite(nextZoom)) {
           lastReportedZoomRef.current = nextZoom;
+          if (isUserGesture && lastScrollZoomOffsetRef.current <= 2) {
+            scrollAnchorZoomRef.current = nextZoom;
+          }
           onZoomChange?.(nextZoom, isUserGesture);
         }
         if (!onAutoSelectPin || !userGestureActiveRef.current) return;

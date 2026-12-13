@@ -51,17 +51,18 @@ type Props = Pick<ComponentProps<typeof ScrollView>, "children" | "contentContai
   scrollOffset?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
   gestureBlocked?: SharedValue<boolean>;
+  blockedBounds?: SharedValue<{ baseTop: number; height: number }>;
 };
 
 export function EmberRefreshScroll(props: Props) {
   if (Platform.OS === "web") {
-    const { onRefresh, screen, scrollRef, scrollOffset, pullOffset, gestureBlocked, ...scrollProps } = props;
+    const { onRefresh, screen, scrollRef, scrollOffset, pullOffset, gestureBlocked, blockedBounds, ...scrollProps } = props;
     return <ScrollView ref={scrollRef} {...scrollProps} />;
   }
   return <NativeRefreshScroll {...props} />;
 }
 
-function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullOffset, gestureBlocked, ...props }: Props) {
+function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullOffset, gestureBlocked, blockedBounds, ...props }: Props) {
   const c = useThemeColors();
   const reduced = useReducedMotion();
   const animatedScrollRef = useAnimatedRef<Animated.ScrollView>();
@@ -129,11 +130,18 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
     .maxPointers(1)
     .simultaneousWithExternalGesture(scroll)
     .onTouchesDown((event, manager) => {
+      const touch = event.allTouches[0];
+      if (gestureBlocked && blockedBounds && blockedBounds.value.height > 0 && touch) {
+        const liveTop = blockedBounds.value.baseTop - offset.value;
+        const liveBottom = liveTop + blockedBounds.value.height;
+        if (touch.absoluteY < liveTop || touch.absoluteY > liveBottom) {
+          gestureBlocked.value = false;
+        }
+      }
       if (gestureBlocked?.value || offset.value > 1 || busy.value || event.numberOfTouches !== 1) {
         manager.fail();
         return;
       }
-      const touch = event.allTouches[0];
       start.value = { x: touch.absoluteX, y: touch.absoluteY };
     })
     .onTouchesMove((event, manager) => {

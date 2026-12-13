@@ -43,6 +43,10 @@ describe("sporting-world shared model", () => {
     expect(primary.title).toBe("Custom Lake Loop");
     expect(primary.location).toBe("Chicago, IL");
     expect(primary.coordinate[0]).toBeCloseTo(-87.620677, 4);
+
+    const boston = createRaceCourse("Boston Marathon 2026", [[-71.51809, 42.2298], [-71.51, 42.23]]);
+    const multi = buildSportingWorldModel(state, now, { running: boston, cycling: loaded, walking: boston });
+    expect(multi.pins.map((p) => p.shortLabel)).toEqual(["Boston", "Chicago"]);
   });
 
   it("resolves cycling focus sport and active CTA state from registration", () => {

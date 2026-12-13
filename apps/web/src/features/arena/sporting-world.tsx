@@ -6,7 +6,6 @@ import {
   buildSportingWorldModel,
   competeNow,
   competitionCourseWindow,
-  resolveSportingWorldFocusSport,
   SPORTING_WORLD_ZOOM,
   sportingWorldCtaLabel,
   type CompeteState,
@@ -35,20 +34,17 @@ export function SportingWorld({
   const { debugActive } = useCompete();
   const dark = useAppearanceMode() === "dark";
   const now = useMemo(() => competeNow(state), [state]);
-  const focusSport = resolveSportingWorldFocusSport(state);
 
-  const previewPeriod = competitionCourseWindow(state, now, focusSport);
-  const { course } = useCompetitionCourse(
-    focusSport,
-    previewPeriod.startsAt.toISOString(),
-    previewPeriod.endsAt.toISOString(),
-    debugActive,
-    true,
-  );
+  const runWindow = competitionCourseWindow(state, now, "running");
+  const cycleWindow = competitionCourseWindow(state, now, "cycling");
+  const walkWindow = competitionCourseWindow(state, now, "walking");
+  const { course: runCourse } = useCompetitionCourse("running", runWindow.startsAt.toISOString(), runWindow.endsAt.toISOString(), debugActive, true);
+  const { course: cycleCourse } = useCompetitionCourse("cycling", cycleWindow.startsAt.toISOString(), cycleWindow.endsAt.toISOString(), debugActive, true);
+  const { course: walkCourse } = useCompetitionCourse("walking", walkWindow.startsAt.toISOString(), walkWindow.endsAt.toISOString(), debugActive, true);
 
   const model = useMemo(
-    () => buildSportingWorldModel(state, now, course),
-    [state, now, course],
+    () => buildSportingWorldModel(state, now, { running: runCourse, cycling: cycleCourse, walking: walkCourse }),
+    [state, now, runCourse, cycleCourse, walkCourse],
   );
   const [selectedId, setSelectedId] = useState(model.defaultSelectedId);
   const prevDefaultIdRef = useRef(model.defaultSelectedId);

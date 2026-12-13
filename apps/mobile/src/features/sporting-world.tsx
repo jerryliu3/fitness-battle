@@ -6,7 +6,6 @@ import {
   buildSportingWorldModel,
   competeNow,
   competitionCourseWindow,
-  resolveSportingWorldFocusSport,
   SHELL_SPACING,
   SPORTING_WORLD_ZOOM,
   sportingWorldCtaLabel,
@@ -32,22 +31,32 @@ export function SportingWorld({
   state,
   scrollY,
   gestureBlocked,
+  blockedBounds,
   onOpenEvent,
 }: {
   state: CompeteState;
   scrollY?: SharedValue<number>;
   gestureBlocked?: SharedValue<boolean>;
+  blockedBounds?: SharedValue<{ baseTop: number; height: number }>;
   onOpenEvent: (sport: SportId, registered: boolean) => void;
 }) {
   const c = useThemeColors();
   const { width: windowWidth } = useWindowDimensions();
   const reduced = useReducedMotion();
   const mapGestureActive = useSharedValue(false);
+  const stageRef = useRef<View | null>(null);
   const cancelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gestureIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearCancelTimer = () => {
     if (cancelTimerRef.current) {
       clearTimeout(cancelTimerRef.current);
       cancelTimerRef.current = null;
+    }
+  };
+  const clearGestureIdleTimer = () => {
+    if (gestureIdleTimerRef.current) {
+      clearTimeout(gestureIdleTimerRef.current);
+      gestureIdleTimerRef.current = null;
     }
   };
   const scheduleCancelUnlock = () => {
@@ -55,10 +64,21 @@ export function SportingWorld({
     cancelTimerRef.current = setTimeout(() => {
       cancelTimerRef.current = null;
       if (!mapGestureActive.value && gestureBlocked) gestureBlocked.value = false;
-    }, 180);
+    }, 140);
+  };
+  const handleMapGestureActive = (active: boolean) => {
+    clearCancelTimer();
+    clearGestureIdleTimer();
+    if (!active) return;
+    gestureIdleTimerRef.current = setTimeout(() => {
+      gestureIdleTimerRef.current = null;
+      mapGestureActive.value = false;
+      if (gestureBlocked) gestureBlocked.value = false;
+    }, 110);
   };
   useEffect(() => () => {
     clearCancelTimer();
+    clearGestureIdleTimer();
     mapGestureActive.value = false;
     if (gestureBlocked) gestureBlocked.value = false;
   }, [gestureBlocked, mapGestureActive]);
@@ -89,20 +109,17 @@ export function SportingWorld({
   const { offlineMode } = useAuth();
   const { debugActive } = useCompeteStore();
   const now = useMemo(() => competeNow(state), [state]);
-  const focusSport = resolveSportingWorldFocusSport(state);
 
-  const previewPeriod = competitionCourseWindow(state, now, focusSport);
-  const { course } = useCompetitionCourse(
-    focusSport,
-    previewPeriod.startsAt.toISOString(),
-    previewPeriod.endsAt.toISOString(),
-    Boolean(debugActive),
-    true,
-  );
+  const runWindow = competitionCourseWindow(state, now, "running");
+  const cycleWindow = competitionCourseWindow(state, now, "cycling");
+  const walkWindow = competitionCourseWindow(state, now, "walking");
+  const { course: runCourse } = useCompetitionCourse("running", runWindow.startsAt.toISOString(), runWindow.endsAt.toISOString(), Boolean(debugActive), true);
+  const { course: cycleCourse } = useCompetitionCourse("cycling", cycleWindow.startsAt.toISOString(), cycleWindow.endsAt.toISOString(), Boolean(debugActive), true);
+  const { course: walkCourse } = useCompetitionCourse("walking", walkWindow.startsAt.toISOString(), walkWindow.endsAt.toISOString(), Boolean(debugActive), true);
 
   const model = useMemo(
-    () => buildSportingWorldModel(state, now, course),
-    [state, now, course],
+    () => buildSportingWorldModel(state, now, { running: runCourse, cycling: cycleCourse, walking: walkCourse }),
+    [state, now, runCourse, cycleCourse, walkCourse],
   );
   const [selectedId, setSelectedId] = useState(model.defaultSelectedId);
   const [focusRequest, setFocusRequest] = useState(0);
@@ -148,6 +165,14 @@ export function SportingWorld({
   return (
     <View style={{ gap: 10 }}>
       <View
+        ref={stageRef}
+        onLayout={() => {
+          stageRef.current?.measureInWindow((_x, y, _w, h) => {
+            if (blockedBounds && h > 0) {
+              blockedBounds.value = { baseTop: y + (scrollY?.value ?? 0), height: h };
+            }
+          });
+        }}
         style={{
           marginHorizontal: -SHELL_SPACING.page,
           height: stageHeight,
@@ -166,9 +191,7 @@ export function SportingWorld({
                 scrollY={reduced ? undefined : scrollY}
                 gestureBlocked={gestureBlocked}
                 mapGestureActive={mapGestureActive}
-                onMapGestureActive={(active) => {
-                  if (active) clearCancelTimer();
-                }}
+                onMapGestureActive={handleMapGestureActive}
                 focusRequest={focusRequest}
                 onSelectPin={(id) => {
                   setSelectedId(id);
