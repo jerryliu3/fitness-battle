@@ -1,4 +1,12 @@
-vi.mock("react-native-reanimated", () => ({ default: { View: "AnimatedRow" }, LinearTransition: { duration: () => ({}) } }));
+vi.mock("react-native-reanimated", () => ({
+  default: { View: "AnimatedRow" },
+  LinearTransition: { duration: () => ({}) },
+  useSharedValue: (v: number) => ({ value: v }),
+  useAnimatedStyle: (fn: () => unknown) => fn(),
+  interpolate: (v: number) => v,
+  Extrapolation: { CLAMP: "clamp" },
+}));
+vi.mock("./ambient-gold-wash", () => ({ AmbientGoldWash: "AmbientGoldWash" }));
 vi.mock("../features/use-competition-course", () => ({ useCompetitionCourse: () => ({ course: null, error: "" }) }));
 vi.mock("../lib/env", () => ({ mobileEnv: { mapboxAccessToken: "", apiUrl: "" } }));
 vi.mock("./compete-sheet", () => ({ CompeteSheet: "CompeteSheet" }));
@@ -10,6 +18,16 @@ vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: [],
 vi.mock("../features/athlete-profile-sheet", () => ({ AthleteProfileSheet: "AthleteProfileSheet" }));
 vi.mock("./app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("./club-art",()=>({alpineTrail:1}));
+vi.mock("react-native-gesture-handler", () => {
+  const makeGesture = () => {
+    const gesture: Record<string, unknown> = {};
+    for (const method of ["cancelsTouchesInView", "shouldCancelWhenOutside", "manualActivation", "maxPointers", "simultaneousWithExternalGesture", "enabled", "onTouchesDown", "onTouchesMove", "onTouchesUp", "onTouchesCancelled", "onStart", "onUpdate", "onEnd", "onFinalize"]) {
+      gesture[method] = () => gesture;
+    }
+    return gesture;
+  };
+  return { GestureDetector: "GestureDetector", Gesture: { Manual: makeGesture, Pan: makeGesture, Tap: makeGesture, Native: makeGesture } };
+});
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,7 +66,7 @@ vi.mock("react-native", async () => {
     View,
     Image: "Image",
     Modal: "Modal",
-    Animated: { View: "View", Value: class { constructor(public value: number) {} setValue(value: number) { this.value = value; } interpolate(config: unknown) { return config; } }, timing: () => ({ start() {}, stop() {} }), createAnimatedComponent: () => "AnimatedGroup" },
+    Animated: { View: "View", ScrollView: "ScrollView", Value: class { constructor(public value: number) {} setValue(value: number) { this.value = value; } interpolate(config: unknown) { return config; } }, event: () => () => {}, timing: () => ({ start() {}, stop() {} }), createAnimatedComponent: () => "AnimatedGroup" },
     Easing: { out: (fn: unknown) => fn, cubic: (x: number) => x },
     AppState: { addEventListener: () => ({ remove() {} }) },
     ActivityIndicator: "ActivityIndicator",
@@ -113,7 +131,7 @@ vi.mock("../features/use-competition-course", () => ({ useCompetitionCourse: () 
 vi.mock("./icon-button", () => ({ IconButton: "IconButton" }));
 vi.mock("./arena-3d", () => ({ Arena3D: () => null }));
 vi.mock("./award-shelf", () => ({ AwardShelf: () => null }));
-vi.mock("react-native-svg", () => ({ default: "Svg", G: "SvgG", Path: "SvgPath", Defs: "SvgDefs", LinearGradient: "SvgGradient", Stop: "SvgStop", Rect: "SvgRect" }));
+vi.mock("react-native-svg", () => ({ default: "Svg", G: "SvgG", Path: "SvgPath", Defs: "SvgDefs", LinearGradient: "SvgGradient", Stop: "SvgStop", Rect: "SvgRect", Polygon: "SvgPolygon", Circle: "SvgCircle", Ellipse: "SvgEllipse" }));
 vi.mock("./polished-racer", () => ({ PolishedRacer: "PolishedRacer" }));
 vi.mock("./field-view-switcher", () => ({ FieldViewSwitcher: "FieldViewSwitcher" }));
 vi.mock("./zoom-control", () => ({ ZoomControl: "ZoomControl" }));
@@ -211,7 +229,7 @@ it("opens registration from the event home without entering a field", async () =
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mock.state = freshState();
   await act(async () => { renderer = create(createElement(ArenaScreen)); });
-  const register = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Steps, Register")!;
+  const register = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Steps, Join event")!;
   await act(async () => register.props.onPress());
   expect(renderer.root.findAllByType("Sheet" as never).some(node => node.props.title === "Steps Registration" && node.props.open)).toBe(true);
   expect(renderer.root.findAllByType("LaneTrack" as never)).toHaveLength(0);
@@ -232,7 +250,7 @@ it("shows both Running formats before mounting Individual registration", async (
   }];
   await act(async () => { renderer = create(createElement(ArenaScreen)); });
   const running = renderer.root.findAllByType("Pressable" as never)
-    .find(node => node.props.accessibilityLabel === "Running, View formats")!;
+    .find(node => node.props.accessibilityLabel === "Running, Manage entries")!;
   await act(async () => running.props.onPress());
   expect(JSON.stringify(renderer.toJSON())).toContain("Enter either format or both.");
   expect(JSON.stringify(renderer.toJSON())).toContain("Pairs Showdown");
@@ -251,7 +269,7 @@ it("keeps queued event previews honest and offers Recovery on the home", async (
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mock.state = reduceCompete(freshState(), { type: "opt-in", sport: "running", now: new Date().toISOString() });
   await act(async () => { renderer = create(createElement(ArenaScreen)); });
-  expect(renderer.root.findAllByType("Pressable" as never).some(node => node.props.accessibilityLabel === "Running, View registration")).toBe(true);
+  expect(renderer.root.findAllByType("Pressable" as never).some(node => node.props.accessibilityLabel === "Running, Already registered" && node.props.disabled === true)).toBe(true);
   expect(JSON.stringify(renderer.toJSON())).toContain("Upcoming wave");
   expect(JSON.stringify(renderer.toJSON())).not.toContain("ahead of");
   expect(JSON.stringify(renderer.toJSON())).not.toContain("Place 1");

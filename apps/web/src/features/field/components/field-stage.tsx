@@ -55,6 +55,7 @@ export function FieldStage({
   backgroundMode = false,
   externalAthleteFocus,
   onFocusAthlete,
+  onSelectChange,
   externalCourseTarget,
   onOptionsChange,
   presentationVisible = true,
@@ -77,6 +78,7 @@ export function FieldStage({
   onOptionsChange?: (options: ReactNode | null) => void;
   externalAthleteFocus?: { id: string; request: number } | null;
   onFocusAthlete?: (id: string) => void;
+  onSelectChange?: (id: string) => void;
   externalCourseTarget?: CourseDistanceTarget | null;
   presentationVisible?: boolean;
   onDetails?: () => void;
@@ -191,6 +193,7 @@ export function FieldStage({
     setCourseTarget(null);
     setStandingsOpen(false);
     setSelected(id);
+    onSelectChange?.(id);
     setFocusRequest(value => value + 1);
     if (viewDimension !== "4d" && viewDimension !== "graph") tweenCenterTo(valueAt(runner, time));
   };

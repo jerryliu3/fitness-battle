@@ -4,11 +4,24 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { freshState, reduceCompete, type CompeteState, type CompeteEvent } from "@fitness-battle/shared";
 const mock = vi.hoisted(() => ({ state: null as CompeteState | null, dispatch: vi.fn(), close: vi.fn(), enter: vi.fn(), immersive: false, event: "walking" as CompeteEvent }));
 vi.mock("react-native", () => ({ useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1, scale: 3 }), Platform: { OS: "ios" }, StyleSheet: { create: (s: unknown) => s }, View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView", BackHandler: { addEventListener: () => ({ remove() {} }) }, AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) } }));
+vi.mock("react-native-gesture-handler", () => {
+  const makeGesture = () => {
+    const gesture: Record<string, unknown> = {};
+    for (const method of ["cancelsTouchesInView", "shouldCancelWhenOutside", "manualActivation", "maxPointers", "simultaneousWithExternalGesture", "enabled", "onTouchesDown", "onTouchesMove", "onTouchesUp", "onTouchesCancelled", "onStart", "onUpdate", "onEnd", "onFinalize"]) {
+      gesture[method] = () => gesture;
+    }
+    return gesture;
+  };
+  return { GestureDetector: "GestureDetector", Gesture: { Manual: makeGesture, Pan: makeGesture, Tap: makeGesture, Native: makeGesture } };
+});
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "https://test.local" } }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView", useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("expo-router", () => ({ useFocusEffect: () => {}, useGlobalSearchParams: () => ({}), usePathname: () => "/arena", useRouter: () => ({ navigate: vi.fn(), push: vi.fn() }) }));
-vi.mock("../theme", () => ({ useThemeColors: () => ({}) }));
+vi.mock("../theme", () => ({ useThemeColors: () => ({}), useAppTheme: () => ({ mode: "light", colors: {} }) }));
+vi.mock("../ui/ambient-gold-wash", () => ({ AmbientGoldWash: "AmbientGoldWash" }));
 vi.mock("../ui/focus", () => ({ useFocusStyles: () => ({}), FocusSheet: "FocusSheet", FocusButton: "FocusButton" }));
+vi.mock("react-native-reanimated", () => ({ useSharedValue: (v: number) => ({ value: v }) }));
+vi.mock("../ui/ambient-gold-wash", () => ({ AmbientGoldWash: "AmbientGoldWash" }));
 vi.mock("../ui/section", () => ({ SectionStack: "SectionStack", AppText: "AppText" }));
 vi.mock("../ui/field-course", () => ({ FieldOverview: "FieldOverview" }));
 vi.mock("../ui/material-back", () => ({ MaterialBack: "MaterialBack" }));
@@ -25,8 +38,9 @@ vi.mock("./compete-experience", () => ({ useCompeteExperience: () => ({ event: {
 vi.mock("../ui/compete-time-series-chart", () => ({ CompeteTimeSeriesChart: "CompeteTimeSeriesChart" }));
 vi.mock("./points-timeline", () => ({ PointsTimeline: "PointsTimeline" }));
 vi.mock("./competition-field", () => ({ CompetitionField: () => null }));
-vi.mock("./deferred-course-map", () => ({ forgetCourseCameras() {} }));
+vi.mock("./deferred-course-map", () => ({ nativeCourseMapAvailable: false, forgetCourseCameras() {} }));
 vi.mock("./event-home", () => ({ EventHome: "EventHome", CoursePreview: "CoursePreview" }));
+vi.mock("./sporting-world", () => ({ SportingWorld: "SportingWorld" }));
 vi.mock("./event-registration", () => ({ EventRegistration: "EventRegistration" }));
 vi.mock("./compete-home-sections", () => ({ CompeteIcon: "CompeteIcon", CrewEvents: "CrewEvents", ExploreEvents: "ExploreEvents", CompeteResults: "CompeteResults" }));
 vi.mock("./round-takeover", () => ({ RoundTakeover: () => null }));

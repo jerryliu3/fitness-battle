@@ -6,6 +6,8 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   Extrapolation,
+  setNativeProps,
+  useAnimatedRef,
   withRepeat,
   interpolate,
   type SharedValue,
@@ -48,19 +50,22 @@ type Props = Pick<ComponentProps<typeof ScrollView>, "children" | "contentContai
   scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
   scrollOffset?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
+  gestureBlocked?: SharedValue<boolean>;
+  blockedBounds?: SharedValue<{ baseTop: number; height: number }>;
 };
 
 export function EmberRefreshScroll(props: Props) {
   if (Platform.OS === "web") {
-    const { onRefresh, screen, scrollRef, scrollOffset, pullOffset, ...scrollProps } = props;
+    const { onRefresh, screen, scrollRef, scrollOffset, pullOffset, gestureBlocked, blockedBounds, ...scrollProps } = props;
     return <ScrollView ref={scrollRef} {...scrollProps} />;
   }
   return <NativeRefreshScroll {...props} />;
 }
 
-function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullOffset, ...props }: Props) {
+function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullOffset, gestureBlocked, blockedBounds, ...props }: Props) {
   const c = useThemeColors();
   const reduced = useReducedMotion();
+  const animatedScrollRef = useAnimatedRef<Animated.ScrollView>();
   const { accountKey, hasPendingSyncReview, presentSyncReview } = useCompeteStore();
   const education = useRefreshEducation(screen, accountKey, hasPendingSyncReview);
   const refresh = useRef({ onRefresh, recordPull: education.recordPull });
@@ -103,6 +108,16 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
     }
   }, [accountKey, bob, busy, exit, launch, presentSyncReview, reduced, reveal]);
 
+  useAnimatedReaction(
+    () => Boolean(gestureBlocked?.value),
+    (next, prev) => {
+      if (next !== prev) {
+        setNativeProps(animatedScrollRef, { scrollEnabled: !next } as never);
+      }
+    },
+    [animatedScrollRef, gestureBlocked],
+  );
+
   const onScroll = useAnimatedScrollHandler((event) => {
     offset.value = event.contentOffset.y;
     if (scrollOffset) scrollOffset.value = event.contentOffset.y;
@@ -113,14 +128,32 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
     .maxPointers(1)
     .simultaneousWithExternalGesture(scroll)
     .onTouchesDown((event, manager) => {
-      if (offset.value > 1 || busy.value || event.numberOfTouches !== 1) {
+      const touch = event.allTouches[0];
+      const insideBlocked = Boolean(
+        blockedBounds &&
+        blockedBounds.value.height > 0 &&
+        touch &&
+        touch.absoluteY >= blockedBounds.value.baseTop - offset.value &&
+        touch.absoluteY <= blockedBounds.value.baseTop - offset.value + blockedBounds.value.height,
+      );
+      if (insideBlocked) {
         manager.fail();
         return;
       }
-      const touch = event.allTouches[0];
+      if (gestureBlocked?.value) {
+        gestureBlocked.value = false;
+      }
+      if (!touch || offset.value > 1 || busy.value || event.numberOfTouches !== 1) {
+        manager.fail();
+        return;
+      }
       start.value = { x: touch.absoluteX, y: touch.absoluteY };
     })
     .onTouchesMove((event, manager) => {
+      if (gestureBlocked?.value) {
+        if (!pulling.value) manager.fail();
+        return;
+      }
       // Once pulling, let the user reverse direction to disarm before release.
       if (pulling.value) return;
       const touch = event.allTouches[0];
@@ -196,7 +229,12 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
         <GestureDetector gesture={scroll}>
           <Animated.ScrollView
             {...props}
-            ref={scrollRef as never}
+            ref={(node) => {
+              (animatedScrollRef as unknown as (instance: ComponentRef<typeof ScrollView> | null) => void)(
+                node as ComponentRef<typeof ScrollView> | null,
+              );
+              if (scrollRef) scrollRef.current = node as ComponentRef<typeof ScrollView> | null;
+            }}
             style={[styles.scroll, { backgroundColor: "transparent" }, content]}
             onScroll={onScroll}
             scrollEventThrottle={16}
