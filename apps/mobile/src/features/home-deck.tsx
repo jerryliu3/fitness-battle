@@ -396,13 +396,11 @@ export function HomeDeck({
   state,
   onOpenTodaySession,
   onOpenActivities,
-  onVisibleCardsChange,
 }: {
   accountKey: string;
   state: CompeteState;
   onOpenTodaySession: () => void;
   onOpenActivities: (activities: Activity[], title?: string) => void;
-  onVisibleCardsChange?: (cards: HomeDeckCard[]) => void;
 }) {
   const router = useRouter();
   const { mode } = useAppTheme();
@@ -465,14 +463,6 @@ export function HomeDeck({
     () => visibleHomeDeckCards(allCards, dismissedIds),
     [allCards, dismissedIds],
   );
-
-  const lastReportedDeckKey = useRef<string | null>(null);
-  const visibleDeckKey = visibleCards.map((card) => card.id).join("|");
-  useEffect(() => {
-    if (lastReportedDeckKey.current === visibleDeckKey) return;
-    lastReportedDeckKey.current = visibleDeckKey;
-    onVisibleCardsChange?.(visibleCards);
-  }, [onVisibleCardsChange, visibleCards, visibleDeckKey]);
 
   const safeIndex = visibleCards.length > 0 ? activeIndex % visibleCards.length : 0;
   const activeCard = visibleCards[safeIndex] ?? null;

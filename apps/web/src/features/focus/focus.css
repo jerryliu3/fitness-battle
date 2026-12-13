@@ -587,6 +587,7 @@
   border-radius: 22px;
   padding: 25px;
   margin: 20px 0;
+  box-shadow: var(--app-card-shadow);
 }
 .focus-suggestion {
   border: 1px solid var(--line);
