@@ -16,34 +16,54 @@
   display: grid;
   gap: 10px;
 }
+.home-deck-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+.home-deck-dots > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--app-brand-silver);
+  opacity: 0.55;
+}
+.home-deck-dots > span.is-active {
+  background: var(--app-action-primary);
+  opacity: 1;
+}
 .home-deck-stage {
   position: relative;
-  height: 188px;
+  height: 204px;
   touch-action: pan-y;
   user-select: none;
 }
 .home-deck-stage.has-back {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .home-deck-card {
   position: relative;
-  height: 188px;
+  height: 204px;
   box-sizing: border-box;
-  border-radius: 22px;
+  border-radius: 20px;
   border: 1px solid transparent;
   padding: 16px;
-  box-shadow: 0 4px 12px rgba(20, 43, 59, 0.08);
+  box-shadow: 0 4px 14px rgba(20, 43, 59, 0.08);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .home-deck-card.depth-0 {
-  position: relative;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
   z-index: 3;
 }
 .home-deck-card.depth-1 {
   position: absolute;
   left: 0;
   right: 0;
-  top: 7px;
+  top: 6px;
   z-index: 2;
   opacity: 0.95;
   transition: transform 280ms cubic-bezier(0.25, 1, 0.5, 1), opacity 280ms ease, top 280ms cubic-bezier(0.25, 1, 0.5, 1);
@@ -52,7 +72,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 14px;
+  top: 12px;
   z-index: 1;
   opacity: 0.7;
   transition: transform 280ms cubic-bezier(0.25, 1, 0.5, 1), opacity 280ms ease, top 280ms cubic-bezier(0.25, 1, 0.5, 1);
@@ -62,7 +82,7 @@
   opacity: 1;
 }
 .home-deck-stage.is-dismissing .home-deck-card.depth-2 {
-  top: 7px;
+  top: 6px;
   opacity: 0.95;
 }
 .home-deck-card.tone-coral {

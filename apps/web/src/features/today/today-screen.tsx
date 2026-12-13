@@ -13,6 +13,7 @@ import {
   shellTabFromPath,
   sportById,
   type Activity,
+  type HomeDeckCard,
 } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
@@ -23,6 +24,7 @@ import { Sheet } from "@/ui/sheet";
 import { ActivityActions } from "./activity-actions";
 import { DailyHealth } from "./daily-health";
 import { HomeDeck } from "./home-deck";
+import { HomeSecondaryEvent } from "./home-secondary-event";
 import { SessionStage } from "./session-stage";
 import { WeekChart } from "./week-chart";
 
@@ -36,6 +38,7 @@ export function TodayScreen() {
   const { user } = useAuth();
   const { state, dispatch, lastDebugEvent, loadStatus } = useCompete();
   const [removed, setRemoved] = useState<Activity | null>(null);
+  const [visibleDeckCards, setVisibleDeckCards] = useState<readonly HomeDeckCard[] | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [session, setSession] = useState<SessionSheetState>({ kind: "closed" });
   const lastSyncNonceRef = useRef<number>(0);
@@ -212,14 +215,17 @@ export function TodayScreen() {
         <WeekChart state={state} ready={ready} />
       </div>
 
+      {ready && <DailyHealth state={state} />}
+
       <HomeDeck
         accountKey={accountKey}
         state={state}
+        onVisibleCardsChange={setVisibleDeckCards}
         onOpenTodaySession={openTodaySession}
         onOpenActivities={openActivities}
       />
 
-      {ready && <DailyHealth state={state} />}
+      <HomeSecondaryEvent state={state} visibleCards={visibleDeckCards} />
 
       <LatestActivity
         state={state}

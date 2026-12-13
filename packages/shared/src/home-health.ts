@@ -25,6 +25,12 @@ export function formatHealthNumber(value: number): string {
     : rounded.toLocaleString("en-US");
 }
 
+/** Display unit label for a Home health metric tile, preserving "hrs" when sleep is empty. */
+export function homeHealthUnitText(metric: Pick<HomeHealthMetric, "id" | "unit" | "value">): string {
+  if (metric.value === "—") return "";
+  return metric.unit;
+}
+
 /** Known preview readings must not be presented as connected tracker data. */
 export function isSampleSleepNight(state: CompeteState, night: SleepNight): boolean {
   return night.source === "history" || night.id === `sleep-${night.source}-${night.day}` ||
@@ -148,19 +154,137 @@ export function healthSparkline(history: readonly (number | null)[]) {
   return { segments, dots };
 }
 
+export const SLEEP_GOAL_MINUTES = 480;
+export const STEPS_GOAL_COUNT = 10000;
+
+export type HomeHealthGaugeStatus = "goal" | "corridor" | "insufficient-history" | "missing";
+
+export interface HomeHealthGauge {
+  mode: "goal" | "corridor";
+  status: HomeHealthGaugeStatus;
+  available: boolean;
+  hasBaseline: boolean;
+  fraction: number;
+  goal?: number;
+  track: string;
+  fill: string | null;
+  corridorArc: string | null;
+  corridorLow?: number;
+  corridorHigh?: number;
+  marker: { x: number; y: number; fraction: number; inCorridor: boolean } | null;
+  ticks: { outer: { x: number; y: number }; inner: { x: number; y: number } }[];
+}
+
+function gaugeGeometry() {
+  const point = (angle: number, radius = 54) => ({
+    x: 72 + Math.cos(angle * Math.PI / 180) * radius,
+    y: 72 + Math.sin(angle * Math.PI / 180) * radius,
+  });
+  const arc = (start: number, end: number) => {
+    const from = point(start), to = point(end);
+    return `M${from.x},${from.y} A54,54 0 ${end - start > 180 ? 1 : 0} 1 ${to.x},${to.y}`;
+  };
+  return {
+    point,
+    arc,
+    track: arc(135, 405),
+    ticks: [0, .25, .5, .75, 1].map(position => ({
+      outer: point(135 + position * 270, 65),
+      inner: point(135 + position * 270, 61),
+    })),
+  };
+}
+
 /** Zero-based visual magnitude; the observed seven-day maximum is not a goal. */
 export function healthSignal(history: readonly (number | null)[]) {
   const reading = history.at(-1);
   const available = reading != null && Number.isFinite(reading) && reading >= 0;
   const maximum = Math.max(0, ...history.filter((value): value is number => value != null && Number.isFinite(value) && value >= 0));
   const fraction = available && maximum > 0 ? reading / maximum : 0;
-  const point = (angle: number, radius = 54) => ({ x: 72 + Math.cos(angle * Math.PI / 180) * radius, y: 72 + Math.sin(angle * Math.PI / 180) * radius });
-  const arc = (end: number) => {
-    const from = point(135), to = point(end);
-    return `M${from.x},${from.y} A54,54 0 ${end - 135 > 180 ? 1 : 0} 1 ${to.x},${to.y}`;
+  const { arc, track, ticks } = gaugeGeometry();
+  return { available, maximum, fraction, track, fill: fraction > 0 ? arc(135, 135 + fraction * 270) : null, ticks };
+}
+
+/** Goal-fill gauges for volume metrics (sleep/steps) and personal-corridor gauges for vitals (RHR/HRV). */
+export function homeHealthGauge(metric: HomeHealthMetric): HomeHealthGauge {
+  const { point, arc, track, ticks } = gaugeGeometry();
+  const reading = metric.history.at(-1);
+  const available = reading != null && Number.isFinite(reading) && reading >= 0;
+
+  if (metric.id === "sleep" || metric.id === "steps") {
+    const goal = metric.id === "sleep" ? SLEEP_GOAL_MINUTES : STEPS_GOAL_COUNT;
+    const fraction = available ? Math.max(0, Math.min(1, reading / goal)) : 0;
+    return {
+      mode: "goal",
+      status: available ? "goal" : "missing",
+      available,
+      hasBaseline: false,
+      fraction,
+      goal,
+      track,
+      fill: fraction > 0 ? arc(135, 135 + fraction * 270) : null,
+      corridorArc: null,
+      marker: null,
+      ticks,
+    };
+  }
+
+  const baseReadings = (metric.baselineHistory ?? []).filter((v): v is number => v != null && Number.isFinite(v) && v >= 0);
+  const priorHistory = baseReadings.length >= 7
+    ? metric.baselineHistory ?? []
+    : [...(metric.baselineHistory ?? []), ...metric.history.slice(0, -1)];
+  const corridor = getHealthMetricCorridor(metric.id, priorHistory);
+
+  if (!corridor) {
+    return {
+      mode: "corridor",
+      status: available ? "insufficient-history" : "missing",
+      available,
+      hasBaseline: false,
+      fraction: 0,
+      track,
+      fill: null,
+      corridorArc: null,
+      marker: null,
+      ticks,
+    };
+  }
+
+  const corridorSpan = Math.max(2, corridor.high - corridor.low);
+  const center = (corridor.low + corridor.high) / 2;
+  // Target ~56% arc span (~1st to 3rd internal notch) while keeping stable day-to-day headroom.
+  const totalSpan = Math.max(corridorSpan / 0.56, corridorSpan + 4);
+  const domainMin = Math.max(0, center - totalSpan / 2);
+  const domainMax = domainMin + totalSpan;
+  const span = Math.max(1, domainMax - domainMin);
+  const clampFrac = (v: number) => Math.max(0.03, Math.min(0.97, (v - domainMin) / span));
+
+  let cStart = clampFrac(corridor.low);
+  let cEnd = clampFrac(corridor.high);
+  if (cEnd - cStart < 0.04) {
+    cEnd = Math.min(0.97, cStart + 0.04);
+    cStart = Math.max(0.03, cEnd - 0.04);
+  }
+
+  const readingFraction = available ? clampFrac(reading) : 0;
+  const markerPos = available ? point(135 + readingFraction * 270) : null;
+
+  return {
+    mode: "corridor",
+    status: available ? "corridor" : "missing",
+    available,
+    hasBaseline: true,
+    fraction: readingFraction,
+    track,
+    fill: null,
+    corridorArc: arc(135 + cStart * 270, 135 + cEnd * 270),
+    corridorLow: corridor.low,
+    corridorHigh: corridor.high,
+    marker: markerPos && reading != null
+      ? { ...markerPos, fraction: readingFraction, inCorridor: reading >= corridor.low && reading <= corridor.high }
+      : null,
+    ticks,
   };
-  return { available, maximum, fraction, track: arc(405), fill: fraction > 0 ? arc(135 + fraction * 270) : null,
-    ticks: [0, .25, .5, .75, 1].map(position => ({ outer: point(135 + position * 270, 65), inner: point(135 + position * 270, 61) })) };
 }
 
 function formatHealthMetricReading(id: HomeHealthMetric["id"], value: number): string {

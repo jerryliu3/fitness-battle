@@ -1,5 +1,6 @@
 import {
   activityRoute,
+  SHELL_RADIUS,
   workoutSizeSummary,
   type Activity,
   type SportId,
@@ -39,7 +40,7 @@ export function ActivityLeadingGraphic({
         strokeWidth={3}
         showMarkers={false}
         showPlayBadge={false}
-        style={{ width: size, height: size, borderRadius: 12 }}
+        style={{ width: size, height: size, borderRadius: SHELL_RADIUS.thumbnail }}
       />
     );
   }

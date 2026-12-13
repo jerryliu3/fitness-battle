@@ -5,15 +5,19 @@ import {
   countsOnTrack,
   dayKey,
   primaryFreezePeriodStart,
+  SHELL_SPACING,
   type Activity,
+  type HomeDeckCard,
 } from "@fitness-battle/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LatestActivity } from "../../src/features/club-latest-activity";
+import { ActivityDetailSheet } from "../../src/features/activity-detail-sheet";
 import { DailyHealth } from "../../src/features/daily-health";
 import { HomeDeck } from "../../src/features/home-deck";
+import { HomeSecondaryEvent } from "../../src/features/home-secondary-event";
 import { SessionStage } from "../../src/features/session-stage";
 import { WeekChart } from "../../src/features/week-chart";
 import { useCompeteStore } from "../../src/lib/compete-store";
@@ -23,6 +27,7 @@ import { FocusSheet, useFocusStyles } from "../../src/ui/focus";
 import { useBootLoading } from "../../src/ui/boot-readiness";
 import { AppText, SectionStack } from "../../src/ui/section";
 import { AppHeader } from "../../src/ui/app-header";
+import { AmbientGoldWash } from "../../src/ui/ambient-gold-wash";
 import { EmberRefreshScroll } from "../../src/ui/ember-refresh-scroll";
 
 export default function Home() {
@@ -33,6 +38,7 @@ export default function Home() {
   const { state, dispatch, accountKey } = useCompeteStore();
   const pullRefresh = usePullRefresh();
   const [removed, setRemoved] = useState<Activity | null>(null);
+  const [visibleDeckCards, setVisibleDeckCards] = useState<readonly HomeDeckCard[] | null>(null);
   const [homeLaidOut, setHomeLaidOut] = useState(false);
   useBootLoading(!state || !homeLaidOut);
   const [sheet, setSheet] = useState<{
@@ -40,6 +46,7 @@ export default function Home() {
     title: string;
     isTodaySuggestion?: boolean;
   } | null>(null);
+  const [inspectedActivity, setInspectedActivity] = useState<Activity | null>(null);
 
   useEffect(() => {
     setSheet(null);
@@ -77,6 +84,7 @@ export default function Home() {
 
   return (
     <SafeAreaView style={f.safe} edges={[]}>
+      <AmbientGoldWash />
       <AppHeader />
       <View style={s.homeStage} onLayout={() => setHomeLaidOut(true)}>
         <EmberRefreshScroll
@@ -119,9 +127,12 @@ export default function Home() {
           <SectionStack divided={false}>
             <WeekChart state={state} />
 
+            <DailyHealth state={state} />
+
             <HomeDeck
               accountKey={accountKey}
               state={state}
+              onVisibleCardsChange={setVisibleDeckCards}
               onOpenTodaySession={() =>
                 setSheet({
                   items: todayActivities,
@@ -130,21 +141,17 @@ export default function Home() {
                 })
               }
               onOpenActivities={(items, title = "Your activity") =>
-                setSheet({ items, title, isTodaySuggestion: false })
+                items.length === 1
+                  ? setInspectedActivity(items[0]!)
+                  : setSheet({ items, title, isTodaySuggestion: false })
               }
             />
 
-            <DailyHealth state={state} />
+            <HomeSecondaryEvent state={state} visibleCards={visibleDeckCards} />
 
             <LatestActivity
               state={state}
-              onOpen={(activity) =>
-                setSheet({
-                  items: [activity],
-                  title: "Your activity",
-                  isTodaySuggestion: false,
-                })
-              }
+              onOpen={(activity) => setInspectedActivity(activity)}
             />
           </SectionStack>
         </EmberRefreshScroll>
@@ -181,6 +188,21 @@ export default function Home() {
           />
         ) : null}
       </FocusSheet>
+      <ActivityDetailSheet
+        activity={inspectedActivity}
+        state={state}
+        units={state.units}
+        onRemove={(id) => {
+          setRemoved(inspectedActivity);
+          dispatch({
+            type: "set-disposition",
+            activityId: id,
+            disposition: "excluded",
+          });
+          setInspectedActivity(null);
+        }}
+        onClose={() => setInspectedActivity(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -191,8 +213,8 @@ const sThemes = createThemedStyles((c) => ({
     position: "relative",
   },
   homeOverlayContent: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
+    paddingHorizontal: SHELL_SPACING.page,
+    paddingTop: 12,
     paddingBottom: 140,
     gap: 24,
     maxWidth: 880,

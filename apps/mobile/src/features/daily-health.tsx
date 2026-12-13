@@ -1,9 +1,9 @@
 import { homeHealthColors } from "@fitness-battle/shared";
 import { createThemedStyles, useThemedStyles, useHomeHealthColors } from "../theme";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, Pressable, View, useWindowDimensions } from "react-native";
 import { Circle, G, Line, Path } from "react-native-svg";
-import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, dottedCircleDasharray, healthSignal, healthSignalBounds, homeHealthMetrics, type CompeteState } from "@fitness-battle/shared";
+import { accountTimeZone, formatHealthNumber, buildHealth7DayCorridorModel, competeNow, dottedCircleDasharray, homeHealthGauge, homeHealthMetrics, homeHealthUnitText, withColorOpacity, type CompeteState } from "@fitness-battle/shared";
 import { ChartScrubber, type ChartDatum } from "../ui/chart-scrubber";
 import { ChartSvg, ChartText } from "../ui/chart-text";
 import { AppText } from "../ui/section";
@@ -260,22 +260,18 @@ const s=useThemedStyles(sThemes);
   }, [expanded, reduceMotion, detailAnim]);
 
   return (
-    <View style={s.panel}>
-      <View style={s.header}>
-        <AppText role="heading" accessibilityRole="header" style={{ color: colors.text }}>
-          Today’s health
-        </AppText>
-      </View>
+    <View style={s.panel} accessibilityLabel="Today’s health">
       <View>
       <View style={s.grid}>
         {metrics.map((metric) => {
-          const signal = healthSignal(metric.history);
-          const bounds = healthSignalBounds(metric);
+          const gauge = homeHealthGauge(metric);
+          const unitText = homeHealthUnitText(metric);
+          const contextLabel = gauge.status === "insufficient-history" ? `${metric.context}, building personal range` : metric.context;
           return (
             <Pressable
               key={metric.id}
               accessibilityRole="button"
-              accessibilityLabel={`${metric.name}, ${metric.value}${metric.unit ? ` ${metric.unit}` : ""}, ${metric.context}`}
+              accessibilityLabel={`${metric.name}, ${metric.value}${unitText ? ` ${unitText}` : ""}, ${contextLabel}`}
               accessibilityHint="Show reading details"
               accessibilityState={{ expanded: metric.id === expanded }}
               onPress={() => {
@@ -285,17 +281,22 @@ const s=useThemedStyles(sThemes);
               }}
               style={[
                 s.tile,
-                { width: fontScale > 1.2 ? "100%" : "47%", flexGrow: 1, padding: width < 360 ? 8 : 14 },
+                { width: fontScale > 1.2 ? "100%" : "47%", flexGrow: 1, padding: width < 360 ? 10 : 12 },
                 expanded === metric.id && { borderColor: colors.accent },
               ]}
             >
-              <AppText role="label" style={{ color: colors.text }}>
-                {metric.name}
-              </AppText>
-              <View style={[s.signal, { maxWidth: 160 * fontScale }]}>
-                <ChartSvg width="100%" height="100%" viewBox="0 0 144 144" accessible={false} style={StyleSheet.absoluteFill}>
-                  <Path d={signal.track} fill="none" stroke={colors.border} strokeWidth={7} strokeLinecap="round" />
-                  {signal.ticks.map((tick, i) => (
+              <View style={s.tileBody}>
+                <AppText role="caption" numberOfLines={1} style={s.metricName}>
+                  {metric.name}
+                </AppText>
+                <AppText role="value" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={s.value}>
+                  {metric.value}{unitText ? <AppText role="nav" style={s.secondary}>{` ${unitText}`}</AppText> : null}
+                </AppText>
+              </View>
+              <View style={s.signal}>
+                <ChartSvg width={48} height={48} viewBox="0 0 144 144" accessible={false}>
+                  <Path d={gauge.track} fill="none" stroke={colors.border} strokeWidth={11} strokeLinecap="round" />
+                  {gauge.ticks.map((tick, i) => (
                     <Line
                       key={i}
                       x1={tick.outer.x}
@@ -303,28 +304,26 @@ const s=useThemedStyles(sThemes);
                       x2={tick.inner.x}
                       y2={tick.inner.y}
                       stroke={colors.comparison}
+                      strokeWidth={2.5}
                     />
                   ))}
-                  {signal.fill && (
-                    <Path d={signal.fill} fill="none" stroke={colors.accent} strokeWidth={7} strokeLinecap="round" />
+                  {gauge.corridorArc && (
+                    <Path d={gauge.corridorArc} fill="none" stroke={withColorOpacity(colors.accent, 0.42)} strokeWidth={11} strokeLinecap="round" />
                   )}
-                  {bounds && (
-                    <G>
-                      <ChartText x={34} y={135} textAnchor="middle" fill={colors.secondary}>
-                        {bounds.min}
-                      </ChartText>
-                      <ChartText x={110} y={135} textAnchor="middle" fill={colors.secondary}>
-                        {bounds.max}
-                      </ChartText>
-                    </G>
+                  {gauge.fill && (
+                    <Path d={gauge.fill} fill="none" stroke={colors.accent} strokeWidth={11} strokeLinecap="round" />
+                  )}
+                  {gauge.marker && (
+                    <Circle
+                      cx={gauge.marker.x}
+                      cy={gauge.marker.y}
+                      r={13}
+                      fill={colors.accent}
+                      stroke="#ffffff"
+                      strokeWidth={5.5}
+                    />
                   )}
                 </ChartSvg>
-                <View style={s.reading}>
-                  <AppText role={fontScale > 1.2 || width >= 360 ? "value" : "body"} style={s.value}>
-                    {metric.value}
-                  </AppText>
-                  {!!metric.unit && <AppText role="caption" style={s.secondary}>{metric.unit}</AppText>}
-                </View>
               </View>
             </Pressable>
           );
@@ -349,23 +348,30 @@ const s=useThemedStyles(sThemes);
   );
 }
 
-const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(themeColors);return {
-  panel: { backgroundColor: colors.background, gap: 16 },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 },
+const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(themeColors);const dark=themeColors.paper==="#0b0c10";return {
+  panel: { backgroundColor: "transparent", gap: 12 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   tile: {
-    padding: 14,
-    minHeight: 176,
+    padding: 12,
+    minHeight: 96,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 20,
+    borderRadius: 16,
     backgroundColor: colors.tile,
     gap: 8,
+    shadowColor: themeColors.shadow,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: dark ? 0.2 : 0.06,
+    shadowRadius: 10,
+    elevation: dark ? 3 : 2,
   },
-  value: { textAlign: "center", color: colors.text, fontVariant: ["tabular-nums"] },
-  signal: { width: "100%", aspectRatio: 1 },
-  reading: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 4 },
+  tileBody: { flex: 1, minWidth: 0, gap: 2, justifyContent: "center" },
+  metricName: { color: colors.secondary },
+  value: { color: colors.text, fontVariant: ["tabular-nums"] },
+  signal: { width: 48, height: 48, flexShrink: 0, alignItems: "center", justifyContent: "center" },
   secondary: { color: colors.secondary },
   detail: {
     backgroundColor: colors.tile,

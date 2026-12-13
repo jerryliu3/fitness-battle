@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { homeTrainingLine, type CompeteState, type OpenLineRange } from "@fitness-battle/shared";
 import { View } from "react-native";
 import { useAuth } from "../lib/auth";
@@ -22,13 +22,16 @@ export function WeekChart({
   function changeRange(next: OpenLineRange) {
     if (next === "week" || next === "fourWeeks") setRange(next);
   }
-  const chart = homeTrainingLine(state, range, undefined, user?.createdAt);
+  const chart = useMemo(
+    () => homeTrainingLine(state, range, undefined, user?.createdAt),
+    [state, range, user?.createdAt],
+  );
   return (
     <ChartFrame ready={ready}>
       <View style={s.card}>
         <View style={s.header}>
           <AppText role="display" accessibilityRole="header" style={s.title}>
-            This week
+            {range === "week" ? "This week" : "Last 4 weeks"}
           </AppText>
           <View style={s.range}>
             <OpenLineRangeToggle value={range} onChange={changeRange} includeYear={false} />
