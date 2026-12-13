@@ -327,7 +327,7 @@ export function CoursePreview({
             hitSlop={8}
             onPress={event => { event.stopPropagation(); void Linking.openURL(link.url); }}
           >
-            <Text style={{ ...textStyle("nav"), fontSize: 9, lineHeight: 11, fontWeight: "500", color: c.muted }}>
+            <Text style={[textStyle("nav"), { color: c.muted }]}>
               {link.label}
             </Text>
           </Pressable>
