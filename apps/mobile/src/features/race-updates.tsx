@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Animated, { FadeIn, FadeInUp, LinearTransition } from "react-native-reanimated";
 import { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useCompetitionTimeline } from "./competition-timeline-context";
@@ -90,7 +90,7 @@ export function RaceUpdates({
   const previous = useRef<{ cursor: number; ready: boolean; ids: Set<string> } | null>(null);
   const forward = active && previous.current?.ready === true && (cursor > previous.current.cursor || animateSteps);
   useLayoutEffect(() => { previous.current = { cursor, ready: active && (timeline ? timeline.ready : !fallback.loading), ids: new Set(visibleRows.map(row => row.id)) }; }, [active, visibleRows, cursor, timeline?.ready, fallback.loading]);
-  const overlayScrollRef = useRef<ScrollView>(null);
+  const overlayScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (variant !== "overlay" || !active || !rows.length) return;
     overlayScrollRef.current?.scrollToEnd?.({ animated: false });
