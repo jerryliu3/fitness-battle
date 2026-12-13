@@ -220,7 +220,7 @@ function PerformanceChart({
                 onPress={() => setSelectedMetric(m.key)}
                 style={[s.metricPill, active && s.metricPillActive]}
               >
-                <AppText role="caption" style={active ? { color: c.textOnAction, fontWeight: "600" } : { color: c.muted }}>
+                <AppText role={active ? "label" : "caption"} style={{ color: active ? c.textOnAction : c.muted }}>
                   {m.label}
                 </AppText>
               </Pressable>

@@ -7,6 +7,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppTheme, useThemeColors } from "../theme";
 import { MaterialPanel } from "./material-panel";
+import { textStyle } from "./section";
 import { useReducedMotion } from "./use-reduced-motion";
 
 const FlipLayer = createContext<(flipping: boolean) => void>(() => {});
@@ -185,10 +186,10 @@ export function CompeteSheet({
                 onPress={() => scheduleOnUI(snap, 0, duration)}
                 style={({ pressed }) => ({ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 12, opacity: pressed ? 0.65 : 1 })}
               >
-                <Text style={{ fontSize: 15, fontWeight: "600", color: c.ink }}>← {backLabel}</Text>
+                <Text style={[textStyle("row"), { color: c.ink }]}>← {backLabel}</Text>
               </Pressable>
               {fullPageTitle ? (
-                <Text numberOfLines={1} style={{ flex: 1, textAlign: "right", fontSize: 15, fontWeight: "600", color: c.ink }}>
+                <Text numberOfLines={1} style={[textStyle("label"), { flex: 1, textAlign: "right", color: c.ink }]}>
                   {fullPageTitle}
                 </Text>
               ) : null}
@@ -244,10 +245,10 @@ export function CompeteSheet({
                 onPress={() => scheduleOnUI(snap, 1, duration)}
                 style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 12, opacity: pressed ? 0.65 : 1 })}
               >
-                <Text style={{ fontSize: 16, fontWeight: "600", color: c.ink }}>← {backLabel}</Text>
+                <Text style={[textStyle("row"), { color: c.ink }]}>← {backLabel}</Text>
               </Pressable>
               {fullPageTitle ? (
-                <Text numberOfLines={1} style={{ flex: 1, textAlign: "right", fontSize: 15, fontWeight: "600", color: c.ink }}>
+                <Text numberOfLines={1} style={[textStyle("label"), { flex: 1, textAlign: "right", color: c.ink }]}>
                   {fullPageTitle}
                 </Text>
               ) : null}
