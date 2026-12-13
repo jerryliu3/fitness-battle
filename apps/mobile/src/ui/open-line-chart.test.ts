@@ -8,7 +8,7 @@ vi.mock("react-native", () => ({useColorScheme: () => "light",
   Animated: { View: "NativeHalo", Value: class { setValue() {} interpolate() { return 1; } },
     timing: state.timing, loop: () => ({ start: state.start, stop: state.stop }) },
 }));
-vi.mock("react-native-svg", () => ({ Circle: "Circle", ClipPath: "ClipPath", Defs: "Defs", Polyline: "Polyline", Line: "Line", G: "G", Rect: "Rect" }));
+vi.mock("react-native-svg", () => ({ Circle: "Circle", ClipPath: "ClipPath", Defs: "Defs", LinearGradient: "LinearGradient", Path: "Path", Polyline: "Polyline", Line: "Line", G: "G", Rect: "Rect", Stop: "Stop" }));
 vi.mock("./use-scene-active", () => ({ useSceneActive: () => state.active }));
 vi.mock("./use-reduced-motion", () => ({ useReducedMotion: () => state.reduced }));
 vi.mock("./chart-text", () => ({ ChartSvg: "Svg", ChartText: "ChartText" }));

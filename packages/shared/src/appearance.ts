@@ -10,6 +10,9 @@ export const MEDAL_GOLD = Object.freeze({
   cssValue: `var(--overtaek-brand-gold, ${medalGold.srgb})`,
 });
 
+/** Canonical cool silver shared across light and dark modes (≥3:1 non-text contrast on all neutral surfaces). */
+export const BRAND_SILVER = "#868f9a";
+
 /** Derive an alpha-tinted color string that works in both native sRGB and web CSS var/P3 modes. */
 export function withColorOpacity(color: string, opacity: number): string {
   const clamped = Math.max(0, Math.min(1, opacity));
@@ -22,6 +25,16 @@ export function withColorOpacity(color: string, opacity: number): string {
 /** Platform-independent semantic color contract. Components never select palette names. */
 export type ColorMode = "light" | "dark";
 export type AppearancePreference = ColorMode | "system";
+export type MapboxLightPreset = "dawn" | "day" | "dusk" | "night";
+
+/** Device-local clock light preset for Mapbox Standard (independent of UI theme). */
+export function mapboxLightPresetForDate(now: Date = new Date()): MapboxLightPreset {
+  const hour = now.getHours();
+  if (hour >= 5 && hour < 7) return "dawn";
+  if (hour >= 7 && hour < 17) return "day";
+  if (hour >= 17 && hour < 19) return "dusk";
+  return "night";
+}
 
 function medalGoldRoles(gold: string) {
   return {
@@ -68,6 +81,8 @@ const dark: SemanticColors = {
 
 function withCompatibility(c: SemanticColors) {
   return Object.freeze({ ...c,
+    brandGold: c.actionPrimary, brandSilver: BRAND_SILVER,
+    participantPrimary: c.actionPrimary, participantComparison: BRAND_SILVER,
     podiumGold: MEDAL_GOLD.srgb, podiumSilver: "#9fa5af", podiumBronze: "#cd7f32",
     ink: c.textPrimary, muted: c.textSecondary, paper: c.surfaceCanvas, card: c.surfaceCard,
     line: c.borderSubtle, soft: c.accentSecondarySoft, secondary: c.chartComparison,
