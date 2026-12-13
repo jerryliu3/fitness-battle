@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { runOnJS, useSharedValue, type SharedValue } from "react-native-reanimated";
+import { useSharedValue, type SharedValue } from "react-native-reanimated";
 import {
   buildSportingWorldModel,
   competeNow,
@@ -45,22 +45,7 @@ export function SportingWorld({
   const { width: windowWidth } = useWindowDimensions();
   const reduced = useReducedMotion();
   const stageRef = useRef<View | null>(null);
-  const cancelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clearCancelTimer = () => {
-    if (cancelTimerRef.current) {
-      clearTimeout(cancelTimerRef.current);
-      cancelTimerRef.current = null;
-    }
-  };
-  const scheduleCancelUnlock = () => {
-    clearCancelTimer();
-    cancelTimerRef.current = setTimeout(() => {
-      cancelTimerRef.current = null;
-      if (gestureBlocked) gestureBlocked.value = false;
-    }, 50);
-  };
   useEffect(() => () => {
-    clearCancelTimer();
     if (gestureBlocked) gestureBlocked.value = false;
   }, [gestureBlocked]);
   const globeTouchGuard = useMemo(
@@ -71,18 +56,20 @@ export function SportingWorld({
         .onTouchesDown(() => {
           "worklet";
           if (gestureBlocked) gestureBlocked.value = true;
-          runOnJS(clearCancelTimer)();
         })
         .onTouchesUp((event) => {
           "worklet";
           if (gestureBlocked && event.numberOfTouches === 0) {
             gestureBlocked.value = false;
-            runOnJS(clearCancelTimer)();
           }
         })
         .onTouchesCancelled(() => {
           "worklet";
-          if (gestureBlocked) runOnJS(scheduleCancelUnlock)();
+          if (gestureBlocked) gestureBlocked.value = false;
+        })
+        .onFinalize(() => {
+          "worklet";
+          if (gestureBlocked) gestureBlocked.value = false;
         }),
     [gestureBlocked],
   );
@@ -173,7 +160,15 @@ export function SportingWorld({
       >
         {NativeGlobe ? (
           <GestureDetector gesture={globeTouchGuard}>
-            <View style={{ flex: 1, backgroundColor: "transparent" }}>
+            <View
+              onTouchEnd={() => {
+                if (gestureBlocked) gestureBlocked.value = false;
+              }}
+              onTouchCancel={() => {
+                if (gestureBlocked) gestureBlocked.value = false;
+              }}
+              style={{ flex: 1, backgroundColor: "transparent" }}
+            >
               <NativeGlobe
                 pins={model.pins}
                 selectedId={selected.id}
@@ -181,6 +176,9 @@ export function SportingWorld({
                 earthZoom={earthZoom}
                 scrollY={reduced ? undefined : scrollY}
                 focusRequest={focusRequest}
+                onMapGestureBegin={() => {
+                  if (gestureBlocked) gestureBlocked.value = false;
+                }}
                 onSelectPin={(id) => {
                   handleSelectCity(id);
                   setFocusRequest((v) => v + 1);

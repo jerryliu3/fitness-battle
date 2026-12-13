@@ -8,6 +8,7 @@ import Mapbox, {
   MapView,
   ShapeSource,
   StyleImport,
+  SymbolLayer,
 } from "@rnmapbox/maps";
 import { selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
@@ -25,6 +26,7 @@ export default function SportingWorldGlobeNative({
   earthZoom,
   scrollY,
   focusRequest = 0,
+  onMapGestureBegin,
   onSelectPin,
   onAutoSelectPin,
   onZoomChange,
@@ -35,6 +37,7 @@ export default function SportingWorldGlobeNative({
   earthZoom: number;
   scrollY?: SharedValue<number>;
   focusRequest?: number;
+  onMapGestureBegin?: () => void;
   onSelectPin: (id: string) => void;
   onAutoSelectPin?: (id: string) => void;
   onZoomChange?: (zoom: number, fromUserGesture: boolean) => void;
@@ -49,6 +52,7 @@ export default function SportingWorldGlobeNative({
   const lastReportedZoomRef = useRef(zoom);
   const autoSelectedIdRef = useRef<string | null>(null);
   const userGestureActiveRef = useRef(false);
+  const prevGestureActiveRef = useRef(false);
   const earthZoomRef = useRef(earthZoom);
   const prevEarthZoomRef = useRef(earthZoom);
   earthZoomRef.current = earthZoom;
@@ -171,6 +175,7 @@ export default function SportingWorldGlobeNative({
         geometry: { type: "Point", coordinates: pin.coordinate },
         properties: {
           id: pin.id,
+          shortLabel: pin.shortLabel,
           selected: pin.id === selected?.id ? 1 : 0,
         },
       })),
@@ -193,6 +198,10 @@ export default function SportingWorldGlobeNative({
       pitchEnabled={false}
       onCameraChanged={({ properties, gestures }) => {
         const isUserGesture = Boolean(gestures?.isGestureActive);
+        if (isUserGesture && !prevGestureActiveRef.current) {
+          onMapGestureBegin?.();
+        }
+        prevGestureActiveRef.current = isUserGesture;
         if (isUserGesture) {
           userGestureActiveRef.current = true;
         }
@@ -274,6 +283,23 @@ export default function SportingWorldGlobeNative({
             circleColor: c.podiumGold,
             circleStrokeColor: c.white,
             circleStrokeWidth: 2,
+          }}
+        />
+        <SymbolLayer
+          id="sporting-world-label"
+          slot="top"
+          filter={["==", ["get", "selected"], 1]}
+          style={{
+            textField: ["get", "shortLabel"],
+            textSize: 12.5,
+            textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
+            textColor: c.white,
+            textHaloColor: "#142b3b",
+            textHaloWidth: 2.5,
+            textAnchor: "bottom",
+            textOffset: [0, -1.35],
+            textAllowOverlap: true,
+            textIgnorePlacement: true,
           }}
         />
       </ShapeSource>

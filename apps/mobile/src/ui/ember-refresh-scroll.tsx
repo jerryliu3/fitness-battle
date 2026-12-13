@@ -66,7 +66,6 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
   const c = useThemeColors();
   const reduced = useReducedMotion();
   const animatedScrollRef = useAnimatedRef<Animated.ScrollView>();
-  const [scrollEnabled, setScrollEnabled] = useState(true);
   const { accountKey, hasPendingSyncReview, presentSyncReview } = useCompeteStore();
   const education = useRefreshEducation(screen, accountKey, hasPendingSyncReview);
   const refresh = useRef({ onRefresh, recordPull: education.recordPull });
@@ -114,7 +113,6 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
     (next, prev) => {
       if (next !== prev) {
         setNativeProps(animatedScrollRef, { scrollEnabled: !next } as never);
-        scheduleOnRN(setScrollEnabled, !next);
       }
     },
     [animatedScrollRef, gestureBlocked],
@@ -131,14 +129,21 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
     .simultaneousWithExternalGesture(scroll)
     .onTouchesDown((event, manager) => {
       const touch = event.allTouches[0];
-      if (gestureBlocked && blockedBounds && blockedBounds.value.height > 0 && touch) {
-        const liveTop = blockedBounds.value.baseTop - offset.value;
-        const liveBottom = liveTop + blockedBounds.value.height;
-        if (touch.absoluteY < liveTop || touch.absoluteY > liveBottom) {
-          gestureBlocked.value = false;
-        }
+      const insideBlocked = Boolean(
+        blockedBounds &&
+        blockedBounds.value.height > 0 &&
+        touch &&
+        touch.absoluteY >= blockedBounds.value.baseTop - offset.value &&
+        touch.absoluteY <= blockedBounds.value.baseTop - offset.value + blockedBounds.value.height,
+      );
+      if (insideBlocked) {
+        manager.fail();
+        return;
       }
-      if (gestureBlocked?.value || offset.value > 1 || busy.value || event.numberOfTouches !== 1) {
+      if (gestureBlocked?.value) {
+        gestureBlocked.value = false;
+      }
+      if (!touch || offset.value > 1 || busy.value || event.numberOfTouches !== 1) {
         manager.fail();
         return;
       }
@@ -230,7 +235,6 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
               );
               if (scrollRef) scrollRef.current = node as ComponentRef<typeof ScrollView> | null;
             }}
-            scrollEnabled={scrollEnabled}
             style={[styles.scroll, { backgroundColor: "transparent" }, content]}
             onScroll={onScroll}
             scrollEventThrottle={16}
