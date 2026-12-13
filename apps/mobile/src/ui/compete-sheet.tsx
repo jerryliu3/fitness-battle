@@ -1,19 +1,47 @@
 import { useCompetitionSheetHeight } from "./competition-sheet-height";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useThemeColors } from "../theme";
+import { useAppTheme, useThemeColors } from "../theme";
+import { MaterialPanel } from "./material-panel";
 import { useReducedMotion } from "./use-reduced-motion";
 
 const FlipLayer = createContext<(flipping: boolean) => void>(() => {});
 export const useCompeteFlipLayer = () => useContext(FlipLayer);
 
 /** Moving the sheet changes coverage without resizing the retained field. */
-export function CompeteSheet({ children, expandRequest, active, overview, scrollable = true, defaultIndex = 0, bottomInset = 0 }: { children: ReactNode; expandRequest: number; active: boolean; overview?: ReactNode; scrollable?: boolean; defaultIndex?: 0 | 1 | 2; bottomInset?: number }) {
+export function CompeteSheet({
+  children,
+  expandRequest,
+  snapRequest,
+  active,
+  overview,
+  scrollable = true,
+  defaultIndex = 0,
+  fixedDock = false,
+  bottomInset = 0,
+  fullPageTitle,
+  backLabel = "Back",
+  onIndexChange,
+}: {
+  children: ReactNode;
+  expandRequest: number;
+  snapRequest?: { index: 0 | 1 | 2; seq: number } | null;
+  active: boolean;
+  overview?: ReactNode;
+  scrollable?: boolean;
+  defaultIndex?: 0 | 1 | 2;
+  fixedDock?: boolean;
+  bottomInset?: number;
+  fullPageTitle?: string;
+  backLabel?: string;
+  onIndexChange?: (index: 0 | 1 | 2) => void;
+}) {
   const [flipping, setFlipping] = useState(false);
+  const { mode } = useAppTheme();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -21,21 +49,28 @@ export function CompeteSheet({ children, expandRequest, active, overview, scroll
   const safeBottom = hasDock ? 0 : insets.bottom;
   const maximum = Math.max(160, height - insets.top - bottomInset);
   const [controlsHeight, setControlsHeight] = useState(76);
-  const headingHeight = 44 + (overview ? controlsHeight : 0);
+  const headingHeight = (fixedDock ? 0 : 44) + (overview ? controlsHeight : 0);
   const minimum = hasDock ? 0 : Math.min(maximum, headingHeight + safeBottom);
   const { setMinimum } = useCompetitionSheetHeight();
   useEffect(() => { if (active) setMinimum(minimum); }, [active, minimum, setMinimum]);
   const middle = Math.max(minimum, maximum * .42);
   const bodyHeight = Math.max(120, maximum - headingHeight - 44);
   const scrollPaddingBottom = safeBottom + 48;
-  const [index, setIndex] = useState<number>(defaultIndex);
+  const [index, setIndex] = useState<0 | 1 | 2>(defaultIndex);
   const initialStops = [maximum - minimum, maximum - middle, 0];
   const stops = useSharedValue(initialStops);
   const target = useSharedValue<number>(defaultIndex);
   const offset = useSharedValue(initialStops[defaultIndex]);
+  const scrollY = useSharedValue(0);
   const drag = useSharedValue<{ origin: number; y: number; limit: number; threshold: number } | null>(null);
   const deferredSnap = useSharedValue(false);
   const duration = useReducedMotion() ? 0 : 280;
+
+  const commitIndex = (next: number) => {
+    const clamped = (next === 0 || next === 1 || next === 2 ? next : 0) as 0 | 1 | 2;
+    setIndex(clamped);
+    onIndexChange?.(clamped);
+  };
 
   const snap = (next: number, duration: number) => {
     "worklet";
@@ -45,7 +80,7 @@ export function CompeteSheet({ children, expandRequest, active, overview, scroll
       return;
     }
     offset.value = withTiming(stops.value[next], { duration });
-    scheduleOnRN(setIndex, next);
+    scheduleOnRN(commitIndex, next);
   };
   // Refresh the stops without stealing the position from an in-progress drag.
   useEffect(() => {
@@ -58,17 +93,21 @@ export function CompeteSheet({ children, expandRequest, active, overview, scroll
   }, [maximum, minimum, middle, stops, drag, offset, target, duration]);
   useEffect(() => { if (active) scheduleOnUI(snap, defaultIndex, duration); }, [active, defaultIndex]);
   useEffect(() => { if (expandRequest) scheduleOnUI(snap, 2, duration); }, [expandRequest]);
+  useEffect(() => {
+    if (snapRequest && active) scheduleOnUI(snap, snapRequest.index, duration);
+  }, [snapRequest?.seq, active]);
 
-  const createSheetPan = (threshold: number) => Gesture.Pan()
+  const createSheetPan = (threshold: number, fromTopOnly = false) => Gesture.Pan()
     .enabled(active)
     .maxPointers(1)
-    .activeOffsetY([-threshold, threshold])
+    .activeOffsetY(fromTopOnly ? [threshold, threshold] : [-threshold, threshold])
     .failOffsetX([-threshold, threshold])
     .onStart(event => {
       "worklet";
       // The snap and drag share a UI-thread value. Taking over never writes a
       // fallback position, and absoluteY stays stable as the handle moves.
       if (drag.value) return;
+      if (fromTopOnly && target.value === 2 && scrollY.value > 2) return;
       cancelAnimation(offset);
       const origin = offset.value;
       drag.value = { origin, y: event.absoluteY, limit: Math.max(origin, stops.value[0]), threshold };
@@ -76,7 +115,9 @@ export function CompeteSheet({ children, expandRequest, active, overview, scroll
     .onUpdate(event => {
       "worklet";
       const start = drag.value;
-      if (start?.threshold === threshold) offset.value = Math.max(0, Math.min(start.limit, start.origin + event.absoluteY - start.y));
+      if (start?.threshold !== threshold) return;
+      if (fromTopOnly && target.value === 2 && event.translationY <= 0 && offset.value <= 0) return;
+      offset.value = Math.max(0, Math.min(start.limit, start.origin + event.absoluteY - start.y));
     })
     .onEnd((event, success) => {
       "worklet";
@@ -94,21 +135,165 @@ export function CompeteSheet({ children, expandRequest, active, overview, scroll
     createSheetPan(5),
     Gesture.Tap().enabled(active).maxDistance(5).onEnd((_, success) => {
       "worklet";
-      if (success) snap(target.value === 2 ? 1 : 2, duration);
+      if (success) snap(target.value === 2 ? 1 : target.value + 1, duration);
     }),
   );
+  const fullHeaderPan = createSheetPan(5);
   const overviewPan = createSheetPan(8);
+  const bodyPullPan = createSheetPan(10, index === 2);
+  const nativeScroll = typeof Gesture.Native === "function" ? Gesture.Native() : null;
+  const bodyGesture = nativeScroll && typeof Gesture.Simultaneous === "function"
+    ? Gesture.Simultaneous(bodyPullPan, nativeScroll)
+    : bodyPullPan;
+  const isFullPage = active && index === 2 && height > 260;
   const position = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
-  const viewport = useAnimatedStyle(() => ({ height: Math.max(0, maximum - offset.value - headingHeight) }));
-  return <Animated.View pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active} style={[{ position: "absolute", left: 0, right: 0, bottom: bottomInset, height: maximum, zIndex: flipping ? 100 : 30, backgroundColor: c.card, borderTopWidth: 1, borderColor: c.line, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: flipping ? "visible" : "hidden" }, position]}>
-    {/* A local root also supports callers rendered inside Android modals. */}
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      {(!hasDock || index !== 0) && <GestureDetector gesture={grip}><View accessible accessibilityRole="adjustable" accessibilityLabel="Competition sheet height" accessibilityValue={{ text: ["Minimized", "Partially expanded", "Fully expanded"][index] }} accessibilityActions={[{ name: "increment", label: "Expand" }, { name: "decrement", label: "Minimize" }]} onAccessibilityAction={event => scheduleOnUI((step) => {
-        "worklet";
-        snap(Math.max(0, Math.min(2, target.value + step)), duration);
-      }, event.nativeEvent.actionName === "increment" ? 1 : -1)} style={{ height: 44, alignItems: "center", justifyContent: "center" }}><View style={{ width: 40, height: 4, borderRadius: 4, backgroundColor: c.muted }} /></View></GestureDetector>}
-      {overview && <GestureDetector gesture={overviewPan}><View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>{overview}</View></GestureDetector>}
-      <Animated.ScrollView removeClippedSubviews={false} style={[{ overflow: flipping ? "visible" : "hidden", zIndex: flipping ? 1 : 0, flexGrow: 0, flexShrink: 0 }, viewport]} nestedScrollEnabled scrollEnabled={active && scrollable && !flipping} contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: scrollPaddingBottom, minHeight: bodyHeight }}><FlipLayer.Provider value={setFlipping}>{children}</FlipLayer.Provider></Animated.ScrollView>
-    </GestureHandlerRootView>
-  </Animated.View>;
+  const viewport = useAnimatedStyle(() => ({ height: Math.max(height > 260 ? 80 : 0, maximum - offset.value - (isFullPage ? 49 : headingHeight)) }));
+  if (fixedDock) {
+    const isFull = index === 2 && height > 260;
+    const dockBg = mode === "dark" ? "rgba(18, 22, 28, 0.78)" : "rgba(255, 255, 255, 0.78)";
+    const drawerBg = isFull ? c.paper : (mode === "dark" ? "rgba(18, 22, 28, 0.88)" : "rgba(255, 255, 255, 0.9)");
+    const dockBorder = mode === "dark" ? "rgba(255, 255, 255, 0.16)" : "rgba(20, 43, 59, 0.10)";
+    return <View
+      pointerEvents={active ? "box-none" : "none"}
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 30,
+        backgroundColor: "transparent",
+        paddingBottom: safeBottom,
+        borderTopLeftRadius: isFull ? 0 : 22,
+        borderTopRightRadius: isFull ? 0 : 22,
+        borderTopWidth: 1,
+        borderColor: dockBorder,
+        overflow: "hidden",
+      }}
+    >
+      <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
+        <MaterialPanel style={StyleSheet.absoluteFill} fallbackColor={dockBg} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: dockBg }]} />
+      </View>
+      {index > 0 ? (
+        <View style={{ backgroundColor: drawerBg, borderBottomWidth: 1, borderBottomColor: c.line }}>
+          {isFull ? (
+            <View style={{ minHeight: 46, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: c.line, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={backLabel}
+                hitSlop={8}
+                onPress={() => scheduleOnUI(snap, 0, duration)}
+                style={({ pressed }) => ({ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 12, opacity: pressed ? 0.65 : 1 })}
+              >
+                <Text style={{ fontSize: 15, fontWeight: "600", color: c.ink }}>← {backLabel}</Text>
+              </Pressable>
+              {fullPageTitle ? (
+                <Text numberOfLines={1} style={{ flex: 1, textAlign: "right", fontSize: 15, fontWeight: "600", color: c.ink }}>
+                  {fullPageTitle}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+          <Animated.ScrollView style={{ maxHeight: isFull ? maximum * 0.72 : maximum * 0.42 }} contentContainerStyle={{ padding: 16 }}>
+            {children}
+          </Animated.ScrollView>
+        </View>
+      ) : null}
+      <View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6 }}>
+        {overview}
+      </View>
+    </View>;
+  }
+  return <>
+    {isFullPage && insets.top > 0 && (
+      <View
+        pointerEvents="none"
+        style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top + 2, backgroundColor: c.paper, zIndex: 29 }}
+      />
+    )}
+    <Animated.View
+      pointerEvents={active ? "auto" : "none"}
+      accessibilityElementsHidden={!active}
+      style={[
+        {
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: bottomInset,
+          height: maximum,
+          zIndex: flipping ? 100 : 30,
+          backgroundColor: isFullPage ? c.paper : c.card,
+          borderTopWidth: isFullPage ? 0 : 1,
+          borderColor: c.line,
+          borderTopLeftRadius: isFullPage ? 0 : 24,
+          borderTopRightRadius: isFullPage ? 0 : 24,
+          overflow: flipping ? "visible" : "hidden",
+        },
+        position,
+      ]}
+    >
+      {/* A local root also supports callers rendered inside Android modals. */}
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        {isFullPage ? (
+          <GestureDetector gesture={fullHeaderPan}>
+            <View style={{ minHeight: 48, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: c.line, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={backLabel}
+                hitSlop={8}
+                onPress={() => scheduleOnUI(snap, 1, duration)}
+                style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 12, opacity: pressed ? 0.65 : 1 })}
+              >
+                <Text style={{ fontSize: 16, fontWeight: "600", color: c.ink }}>← {backLabel}</Text>
+              </Pressable>
+              {fullPageTitle ? (
+                <Text numberOfLines={1} style={{ flex: 1, textAlign: "right", fontSize: 15, fontWeight: "600", color: c.ink }}>
+                  {fullPageTitle}
+                </Text>
+              ) : null}
+            </View>
+          </GestureDetector>
+        ) : (!hasDock || index !== 0) ? (
+          <GestureDetector gesture={grip}>
+            <View
+              accessible
+              accessibilityRole="adjustable"
+              accessibilityLabel="Competition sheet height"
+              accessibilityValue={{ text: ["Minimized", "Partially expanded", "Fully expanded"][index] }}
+              accessibilityActions={[{ name: "increment", label: "Expand" }, { name: "decrement", label: "Minimize" }]}
+              onAccessibilityAction={event => scheduleOnUI((step) => {
+                "worklet";
+                snap(Math.max(0, Math.min(2, target.value + step)), duration);
+              }, event.nativeEvent.actionName === "increment" ? 1 : -1)}
+              style={{ height: 44, alignItems: "center", justifyContent: "center" }}
+            >
+              <View style={{ width: 40, height: 4, borderRadius: 4, backgroundColor: c.muted }} />
+            </View>
+          </GestureDetector>
+        ) : null}
+        {overview && !isFullPage && (
+          <GestureDetector gesture={overviewPan}>
+            <View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+              {overview}
+            </View>
+          </GestureDetector>
+        )}
+        <GestureDetector gesture={bodyGesture}>
+          <Animated.ScrollView
+            removeClippedSubviews={false}
+            style={[{ overflow: flipping ? "visible" : "hidden", zIndex: flipping ? 1 : 0, flexGrow: 0, flexShrink: 0 }, viewport]}
+            nestedScrollEnabled
+            scrollEnabled={active && scrollable && !flipping && (height <= 260 || index === 2)}
+            scrollEventThrottle={16}
+            onScroll={height > 260 ? (event) => {
+              scrollY.value = event.nativeEvent.contentOffset.y;
+            } : undefined}
+            contentContainerStyle={{ padding: 20, paddingTop: isFullPage ? 16 : 4, paddingBottom: scrollPaddingBottom, minHeight: bodyHeight }}
+          >
+            <FlipLayer.Provider value={setFlipping}>{children}</FlipLayer.Provider>
+          </Animated.ScrollView>
+        </GestureDetector>
+      </GestureHandlerRootView>
+    </Animated.View>
+  </>;
 }

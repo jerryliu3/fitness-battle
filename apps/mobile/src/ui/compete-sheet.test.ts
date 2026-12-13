@@ -1,7 +1,8 @@
 import { createElement, useRef } from "react";
 import { act, create } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
-vi.mock("../theme", () => ({ useThemeColors: () => ({}) }));
+vi.mock("../theme", () => ({ useThemeColors: () => ({}), useAppTheme: () => ({ mode: "light", colors: {} }) }));
+vi.mock("./material-panel", () => ({ MaterialPanel: "MaterialPanel" }));
 vi.mock("./use-reduced-motion", () => ({ useReducedMotion: () => true }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) }));
 vi.mock("react-native", () => ({ View: "View", useWindowDimensions: () => ({ height: 200 }) }));
@@ -17,7 +18,7 @@ vi.mock("react-native-gesture-handler", () => {
     return gesture;
   };
   return { GestureDetector: "GestureDetector", GestureHandlerRootView: "GestureRoot",
-    Gesture: { Pan: makeGesture, Tap: makeGesture, Race: (...gestures: unknown[]) => gestures } };
+    Gesture: { Pan: makeGesture, Tap: makeGesture, Race: (...gestures: unknown[]) => gestures, Simultaneous: (...gestures: unknown[]) => gestures, Native: () => ({}) } };
 });
 const animation = vi.hoisted(() => ({
   frame: null as number | null,
