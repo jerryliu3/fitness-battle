@@ -199,3 +199,50 @@ import confirmed on or after cutover takes precedence. The transaction preserves
 locked entry ratings and completed results, and the existing score history
 trigger records rating changes. If a save conflicts, rerun with the same
 cutover during the same week. Committed accounts are skipped on subsequent runs.
+
+### Physical iOS Device Testing & Metro (`No script URL provided` prevention)
+
+Debug iOS builds set `SKIP_BUNDLING=1` (`main.jsbundle` is omitted) and bake the Mac's LAN IP into `Overtaek.app/ip.txt`. By default React Native's `RCTBundleURLProvider` runs a blocking synchronous `/status` check at launch; on a freshly installed app, iOS holds local-network traffic until the user approves the **Local Network** prompt, causing `/status` to time out and `bundleURL()` to return `nil` (`"No script URL provided"`).
+
+`apps/mobile/plugins/withLocalMetroFallback.js` patches `AppDelegate.swift` so `#if DEBUG && !targetEnvironment(simulator)` reads `RCT_jsLocation` / `ip.txt` + `RCTMetroPort` directly into `RCTBundleURLProvider.jsBundleURL(...)` asynchronously without blocking on `/status`.
+
+To build and run reliably onto a physical iPhone (especially from a git worktree):
+
+1. **Refresh LAN `.env.local` in the active worktree**:
+   ```bash
+   LAN_IP="$(ipconfig getifaddr en0)"
+   echo "Using LAN IP: $LAN_IP"
+   # Ensure apps/mobile/.env.local sets EXPO_PUBLIC_API_URL=http://$LAN_IP:3000
+   # and EXPO_PUBLIC_SUPABASE_URL=http://$LAN_IP:54621, then copy into your worktree.
+   ```
+2. **Install dependencies and prebuild native iOS cleanly** (so `ios/Overtaek/AppDelegate.swift` includes `withLocalMetroFallback` and `Pods/` resolves against the active worktree):
+   ```bash
+   pnpm install --prefer-offline
+   cd apps/mobile
+   npx expo prebuild --platform ios --clean --no-install
+   cd ios && LANG=en_US.UTF-8 pod install && cd ..
+   ```
+   Confirm `DEVELOPMENT_TEAM = TWW9APFVF2` is set in `ios/Overtaek.xcodeproj/project.pbxproj` if signing complains after `--clean`.
+3. **Start Metro from the exact same worktree BEFORE launching the app** (kill any stale process on `:8081` first):
+   ```bash
+   lsof -ti :8081 | xargs kill 2>/dev/null || true
+   RCT_METRO_PORT=8081 npx expo start --host lan --port 8081 --clear
+   ```
+   Verify `curl http://$LAN_IP:8081/status` returns `packager-status:running`.
+4. **Build and install via `xcodebuild` + `devicectl`** (`expo run:ios --device` can stall at `Connecting to:` on CoreDevice; `xcodebuild` + `xcrun devicectl` is reliable):
+   ```bash
+   RCT_METRO_PORT=8081 xcodebuild \
+     -workspace ios/Overtaek.xcworkspace \
+     -scheme Overtaek \
+     -configuration Debug \
+     -destination "id=<DEVICE_UDID>" \
+     -allowProvisioningUpdates \
+     DEVELOPMENT_TEAM=TWW9APFVF2 \
+     build
+   APP="$(ls -td ~/Library/Developer/Xcode/DerivedData/Overtaek-*/Build/Products/Debug-iphoneos/Overtaek.app | head -n 1)"
+   xcrun devicectl device install app --device <DEVICE_UDID> "$APP"
+   xcrun devicectl device process launch --device <DEVICE_UDID> com.overtaek.app
+   ```
+5. **First launch after uninstall/reinstall**:
+   - Unlock the iPhone and tap **Allow** on the **Local Network** prompt.
+   - Verify the Mac and iPhone share the same Wi-Fi SSID (disable VPN / Private Relay / guest-network AP isolation if Metro or `:54621`/`:3000` are unreachable). If the first fetch timed out while you tapped **Allow**, shake / tap **Reload** once.

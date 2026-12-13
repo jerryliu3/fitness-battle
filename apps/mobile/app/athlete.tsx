@@ -41,6 +41,7 @@ import { FitnessHistoryImport } from "../src/features/fitness-history-import";
 import { DataSyncActions } from "../src/features/data-sync-actions";
 import { mobileEnv, publicProfileOrigin } from "../src/lib/env";
 import { useAuth } from "../src/lib/auth";
+import { isTransportError } from "../src/lib/network";
 import { GUEST_OAUTH_SIGNUP_PENDING, GUEST_SIGNUP_PENDING_KEY, readGuestIntroDraft } from "../src/lib/guest-intro";
 import { useCompeteStore } from "../src/lib/compete-store";
 import {
@@ -247,7 +248,7 @@ const styles=useThemedStyles(stylesThemes);
           : "/today");
         return;
       }
-      if (offlineMode) {
+      if (offlineMode || isTransportError(new Error(signInResult.error))) {
         setAuthNote(signInResult.error);
         return;
       }

@@ -1,5 +1,10 @@
 /** Keep the normal static export. The optional study preview runs only in the browser,
  * avoiding server evaluation of native account/storage modules during design review. */
+const fs = require("fs");
+const path = require("path");
+
+const localMetroFallbackPlugin = path.resolve(__dirname, "plugins/withLocalMetroFallback.js");
+
 module.exports = ({ config }) => {
   const mapboxAccessToken = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN?.trim();
   if (process.env.EAS_BUILD === "true") {
@@ -12,6 +17,7 @@ module.exports = ({ config }) => {
     ...(config.plugins ?? []),
     "./plugins/withOptionalPortraitAndroid.js",
     "./plugins/withMedalGold.js",
+    ...(fs.existsSync(localMetroFallbackPlugin) ? [localMetroFallbackPlugin] : []),
     "expo-localization",
     [
       "@sentry/react-native/expo",
