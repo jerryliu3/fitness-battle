@@ -19,6 +19,7 @@ vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView",
 vi.mock("expo-router", () => ({ useFocusEffect: () => {}, useGlobalSearchParams: () => ({}), usePathname: () => "/arena", useRouter: () => ({ navigate: vi.fn(), push: vi.fn() }) }));
 vi.mock("../theme", () => ({ useThemeColors: () => ({}) }));
 vi.mock("../ui/focus", () => ({ useFocusStyles: () => ({}), FocusSheet: "FocusSheet", FocusButton: "FocusButton" }));
+vi.mock("react-native-reanimated", () => ({ useSharedValue: (v: number) => ({ value: v }) }));
 vi.mock("../ui/section", () => ({ SectionStack: "SectionStack", AppText: "AppText" }));
 vi.mock("../ui/field-course", () => ({ FieldOverview: "FieldOverview" }));
 vi.mock("../ui/material-back", () => ({ MaterialBack: "MaterialBack" }));
@@ -35,7 +36,8 @@ vi.mock("./compete-experience", () => ({ useCompeteExperience: () => ({ event: {
 vi.mock("../ui/compete-time-series-chart", () => ({ CompeteTimeSeriesChart: "CompeteTimeSeriesChart" }));
 vi.mock("./points-timeline", () => ({ PointsTimeline: "PointsTimeline" }));
 vi.mock("./competition-field", () => ({ CompetitionField: () => null }));
-vi.mock("./deferred-course-map", () => ({ forgetCourseCameras() {} }));
+vi.mock("./deferred-course-map", () => ({ nativeCourseMapAvailable: false, forgetCourseCameras() {} }));
+vi.mock("./sporting-world", () => ({ SportingWorld: "SportingWorld" }));
 vi.mock("./event-home", () => ({ EventHome: "EventHome", CoursePreview: "CoursePreview" }));
 vi.mock("./event-registration", () => ({ EventRegistration: "EventRegistration" }));
 vi.mock("./compete-home-sections", () => ({ CompeteIcon: "CompeteIcon", CrewEvents: "CrewEvents", ExploreEvents: "ExploreEvents", CompeteResults: "CompeteResults" }));
