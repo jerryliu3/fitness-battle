@@ -1446,7 +1446,7 @@
 .club-achievements-catalog { display: grid; gap: 18px; }
 .club-icon-button { display: inline-flex; width: 44px; height: 44px; flex: none; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--app-surface-card) 85.1%, transparent); color: var(--ink); text-decoration: none; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); letter-spacing: normal; text-transform: none; font: var(--type-label); }
 .club-icon-button-primary { background: var(--app-action-primary); color: var(--app-text-on-action); }
-.club-icon-button-dotted { position: relative; display: inline-flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: 50%; border: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; font-weight: 500; cursor: pointer; }
+.club-icon-button-dotted { position: relative; display: inline-flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: 50%; border: 0; background: transparent; color: var(--muted); font: var(--type-label); cursor: pointer; }
 .club-icon-button-dotted:disabled,
 .club-icon-button:disabled { opacity: .4; }
 .club-preferences { display: grid; gap: 0; }
