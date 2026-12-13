@@ -321,6 +321,7 @@ export function CompetitionMoment({
               hiddenIds={hiddenIds}
               onReady={() => { if (!localMapFallback || progressRef.current < MAP_REVEAL_PROGRESS_LIMIT) setSceneReady(true); }}
               replay={frame}
+              replayPlaying={playing && !frame.done}
               optionsTop={null}
               onMapChromeChange={embedded ? undefined : setMapChrome}
               mapFollowing={embedded ? undefined : following}

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, CircleLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, courseAthleteSubdetailLive, createCourseCamera, raceCourseRacerPosition, raceCourseStartCoordinate, raceEffortMetres, raceCourseScene, courseInitialZoom, coursePortraitRadius, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, courseAthleteSubdetailLive, createCourseCamera, raceCoursePosition, raceCourseRacerPosition, raceCourseStartCoordinate, raceEffortMetres, raceCourseScene, courseInitialZoom, coursePortraitRadius, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { CourseOptions } from "./course-options";
 import { FieldFollowChip } from "./field-follow-chip";
@@ -23,6 +23,10 @@ import { useCourseReplayMotion } from "./use-course-replay-motion";
 import { useSceneActive } from "./use-scene-active";
 
 const CENTERED_PADDING = { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 };
+
+function shortestHeadingDelta(from: number, to: number) {
+  return (((to - from) % 360 + 540) % 360) - 180;
+}
 const START_NODE_RADIUS = 14;
 const START_FIELD_METRES = 20;
 // Mapbox uses a 512-point Mercator world at zoom zero.
@@ -40,12 +44,12 @@ const isValidPose = (p?: CourseCameraPose | null): p is CourseCameraPose =>
   Boolean(p && p.center && Array.isArray(p.center) && (Math.abs(p.center[0]) >= 1e-6 || Math.abs(p.center[1]) >= 1e-6) && !Number.isNaN(p.center[0]) && !Number.isNaN(p.center[1]) && typeof p.zoom === "number" && p.zoom > 1);
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget }: {
+export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget }: {
   presentationActive?: boolean;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   mapFollowing?: boolean; onFollowChipPress?: () => void; followAthleteName?: string;
-  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; scrubbing?: boolean; distanceTarget?: CourseDistanceTarget | null;
+  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; replayPlaying?: boolean; scrubbing?: boolean; distanceTarget?: CourseDistanceTarget | null;
   hiddenIds?: readonly string[]; course: RaceCourse; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; optionsTop?: number | null;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
   overlaysHidden?: boolean;
@@ -301,6 +305,68 @@ const { colors: appearanceColors, mode } = useAppTheme();
     athlete: selectedId && scene.selected?.id !== selectedId ? undefined : scene.selected,
     request: focusRequest,
   };
+  const canAlignReplayHeading = active && ready && replayActive && positionLock && followAthlete;
+  const alignmentRequest = useRef<{ course: RaceCourse; session: typeof cardSessionKey; id: string; request: number; playing: boolean } | null>(null);
+  const autoHeading = useRef(false);
+  const headingFrame = useRef<number | null>(null);
+  const headingTarget = useRef(0);
+  const cancelHeadingFrame = useCallback(() => {
+    if (headingFrame.current !== null) cancelAnimationFrame(headingFrame.current);
+    headingFrame.current = null;
+  }, []);
+  useLayoutEffect(() => cancelHeadingFrame, [cancelHeadingFrame]);
+  const followedMetres = replayFocus.current.athlete?.metres;
+  useLayoutEffect(() => {
+    if (!canAlignReplayHeading || followedMetres === undefined) {
+      alignmentRequest.current = null;
+      autoHeading.current = false;
+      cancelHeadingFrame();
+      return;
+    }
+    const previous = alignmentRequest.current;
+    alignmentRequest.current = { course, session: cardSessionKey, id: selectedId, request: focusRequest, playing: replayPlaying };
+    const reset = !previous || previous.course !== course || previous.session !== cardSessionKey ||
+      previous.id !== selectedId || previous.request !== focusRequest || (!previous.playing && replayPlaying);
+    if (reset) {
+      autoHeading.current = true;
+      cancelHeadingFrame();
+    }
+    if (scrubbing) {
+      cancelHeadingFrame();
+      return;
+    }
+    if (!autoHeading.current || (!reset && !replayPlaying)) return;
+    const heading = raceCoursePosition(course, followedMetres).heading;
+    if (syncReplayFollow) {
+      if (reset || heading !== headingTarget.current) {
+        // The patched iOS camera treats a zero-duration bearing-only ease as
+        // an explicit re-arm, and a linear update as a new target.
+        headingTarget.current = heading;
+        ref.current?.setCamera({ heading, animationMode: reset ? "easeTo" : "linearTo", animationDuration: 0 });
+      }
+      return;
+    }
+    headingTarget.current = heading;
+    if (headingFrame.current !== null || mapTouching.current) return;
+
+    // Retarget from the last commanded bearing and cross north on the shorter arc.
+    let bearing = pose.current.bearing;
+    let previousFrame = performance.now();
+    const turn = (now: number) => {
+      headingFrame.current = null;
+      if (!autoHeading.current || mapTouching.current) return;
+      const delta = shortestHeadingDelta(bearing, headingTarget.current);
+      if (delta === 0) return;
+      const elapsed = Math.min(64, Math.max(1, now - previousFrame));
+      previousFrame = now;
+      const settled = reduced || Math.abs(delta) < 0.25;
+      bearing = settled ? headingTarget.current : bearing + delta * (1 - Math.exp(-elapsed / 140));
+      pose.current = { ...pose.current, bearing };
+      ref.current?.setCamera({ heading: bearing, animationMode: "none", animationDuration: 0 });
+      if (!settled) headingFrame.current = requestAnimationFrame(turn);
+    };
+    headingFrame.current = requestAnimationFrame(turn);
+  }, [canAlignReplayHeading, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, syncReplayFollow, cancelHeadingFrame]);
   const updateReplayFollow = useRef<(() => void) | null>(null);
   const wasNativeScrubbing = useRef(false);
   const [followLongitude, followLatitude] = replayFocus.current.athlete?.coordinate ?? [];
@@ -393,7 +459,7 @@ const { colors: appearanceColors, mode } = useAppTheme();
       const now = Date.now();
       const blend = reduced ? 1 : 1 - Math.exp(-Math.min(64, Math.max(1, now - previous)) / 120);
       previous = now;
-      const angle = (from: number, to: number) => from + (((to - from) % 360 + 540) % 360 - 180) * blend;
+      const angle = (from: number, to: number) => from + shortestHeadingDelta(from, to) * blend;
       current = {
         center: [angle(current.center[0], target.center[0]), current.center[1] + (target.center[1] - current.center[1]) * blend],
         zoom: current.zoom + ((replayZoom.current ?? target.zoom) - current.zoom) * blend,
@@ -582,10 +648,15 @@ const { colors: appearanceColors, mode } = useAppTheme();
         if (!p || !p.center || !Array.isArray(p.center)) return;
         if ((Math.abs(p.center[0]) < 1e-6 && Math.abs(p.center[1]) < 1e-6) || Number.isNaN(p.center[0]) || Number.isNaN(p.center[1])) return;
         if (!Number.isFinite(p.zoom) || p.zoom < 0) return;
-        if (p.isUserInteraction && (Math.abs(p.zoom - pose.current.zoom) > 0.001 ||
-            Math.abs(p.pitch - pose.current.pitch) > 0.1 || Math.abs(p.heading - pose.current.bearing) > 0.1)) {
+        const changedOrientation = Math.abs(p.pitch - pose.current.pitch) > 0.1 ||
+          Math.abs(shortestHeadingDelta(pose.current.bearing, p.heading)) > 0.1;
+        if (p.isUserInteraction && (Math.abs(p.zoom - pose.current.zoom) > 0.001 || changedOrientation)) {
           multipleTouches.current = true;
           cancelPanConfirmation();
+          if (!syncReplayFollow && changedOrientation && mapUserGesture.current) {
+            autoHeading.current = false;
+            cancelHeadingFrame();
+          }
         }
         pose.current = { center: [p.center[0], p.center[1]], zoom: p.zoom, pitch: p.pitch, bearing: p.heading };
         setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
