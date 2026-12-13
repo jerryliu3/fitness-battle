@@ -62,16 +62,6 @@ export function DailyHealth({ state }: { state: CompeteState }) {
                     {gauge.fill && (
                       <path d={gauge.fill} fill="none" stroke={colors.accent} strokeWidth="11" strokeLinecap="round" />
                     )}
-                    {gauge.goalEndpoint && (
-                      <circle
-                        cx={gauge.goalEndpoint.x}
-                        cy={gauge.goalEndpoint.y}
-                        r={9}
-                        fill={gauge.goalEndpoint.reached ? colors.accent : colors.comparison}
-                        stroke={colors.tile}
-                        strokeWidth="3.5"
-                      />
-                    )}
                     {gauge.marker && (
                       <circle
                         cx={gauge.marker.x}

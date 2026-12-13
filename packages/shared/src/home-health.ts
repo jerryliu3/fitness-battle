@@ -172,7 +172,6 @@ export interface HomeHealthGauge {
   corridorLow?: number;
   corridorHigh?: number;
   marker: { x: number; y: number; fraction: number; inCorridor: boolean } | null;
-  goalEndpoint: { x: number; y: number; reached: boolean } | null;
   ticks: { outer: { x: number; y: number }; inner: { x: number; y: number } }[];
 }
 
@@ -225,8 +224,7 @@ export function homeHealthGauge(metric: HomeHealthMetric): HomeHealthGauge {
       track,
       fill: fraction > 0 ? arc(135, 135 + fraction * 270) : null,
       corridorArc: null,
-      marker: null,
-      goalEndpoint: { ...point(405), reached: fraction >= 1 },
+      marker: available ? { ...point(135 + fraction * 270), fraction, inCorridor: true } : null,
       ticks,
     };
   }
@@ -248,7 +246,6 @@ export function homeHealthGauge(metric: HomeHealthMetric): HomeHealthGauge {
       fill: null,
       corridorArc: null,
       marker: null,
-      goalEndpoint: null,
       ticks,
     };
   }
@@ -286,7 +283,6 @@ export function homeHealthGauge(metric: HomeHealthMetric): HomeHealthGauge {
     marker: markerPos && reading != null
       ? { ...markerPos, fraction: readingFraction, inCorridor: reading >= corridor.low && reading <= corridor.high }
       : null,
-    goalEndpoint: null,
     ticks,
   };
 }

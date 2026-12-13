@@ -1,12 +1,12 @@
 .home-health{background:var(--health-background);color:var(--health-text);padding:0;display:grid;gap:12px}
 .home-health-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.home-health-tile{position:relative;min-width:0;min-height:96px;padding:12px;border:1px solid var(--health-border);border-radius:16px;background:var(--health-tile);color:var(--health-text);font-family:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:var(--app-card-shadow)}
+.home-health-tile{position:relative;min-width:0;min-height:92px;padding:12px 14px;border:1px solid var(--health-border);border-radius:16px;background:var(--health-tile);color:var(--health-text);font-family:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:var(--app-card-shadow)}
 .home-health-tile:focus-visible{outline:3px solid var(--health-accent);outline-offset:3px}
 .home-health-tile[aria-expanded=true]{border-color:var(--health-accent)}
 .home-health-reading{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.home-health-name{font:var(--type-caption);color:var(--health-secondary);overflow-wrap:anywhere}
-.home-health-tile strong{font:var(--type-value);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.home-health-unit{font:var(--type-nav);color:var(--health-secondary)}
+.home-health-name{font:var(--type-body);color:var(--health-secondary);overflow-wrap:anywhere}
+.home-health-tile strong{font:var(--type-metric);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.home-health-unit{font:var(--type-caption);color:var(--health-secondary)}
 .home-health-detail{grid-column:1 / -1;padding:14px;background:var(--health-tile);border:1px solid var(--health-border);border-radius:16px;font:var(--type-body);display:flex;flex-direction:column;gap:10px;box-shadow:var(--app-card-shadow)}
 .home-health-chart-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
 .home-health-chart-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
@@ -21,5 +21,5 @@
 .home-health-day-label{font:var(--type-caption);fill:var(--health-secondary)}
 .home-health-day-label-active{font:var(--type-caption);font-weight:var(--type-label-weight);fill:var(--health-text)}
 @media(max-width:360px){.home-health{padding:0}.home-health-tile{padding:10px}.home-health-tile strong{font:var(--type-heading)}}
-.home-health-signal{position:relative;width:48px;height:48px;flex:none}
+.home-health-signal{position:relative;width:64px;height:64px;flex:none}
 .home-health-signal>svg{display:block;width:100%;height:100%}

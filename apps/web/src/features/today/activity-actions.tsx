@@ -88,10 +88,21 @@ export function ActivityActions({ compact = false, includeSync = true }: { compa
         disabled={!ready || busy}
         onClick={() => {
           setFormError("");
+          setSport("");
+          setMiles("");
           setOpen(true);
         }}
       >
-        {compact ? "+" : "Add activity"}
+        {compact ? (
+          <>
+            <svg viewBox="0 0 28 28" aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
+              <circle cx="14" cy="14" r="12.75" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3.2 4.8" strokeLinecap="round" />
+            </svg>
+            +
+          </>
+        ) : (
+          "Add activity"
+        )}
       </button>
       {!user && !compact && (
           <Link href="/login?next=/today">Sign in to add or sync</Link>

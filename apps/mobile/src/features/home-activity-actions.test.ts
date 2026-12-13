@@ -52,14 +52,12 @@ afterEach(async () => { await act(async () => renderer.unmount()); vi.unstubAllG
 describe("native Home actions", () => {
  it("shows validation errors inside the open sheet, then saves picker values", async () => {
   await act(async () => button("Add activity").props.onPress());
-  const menu = renderer.root.findByType("AnchoredMenu" as any);
-  expect(menu.props.variant).toBe("glass");
-  expect(menu.props.dimBackdrop).toBe(false);
-  const onDismiss = menu.props.onDismiss;
-  const runningItem = renderer.root.findAllByType("MenuItem" as any).find((node) => node.props.label === "Running")!;
-  await act(async () => runningItem.props.onPress());
-  await act(async () => onDismiss());
+  const sheet = () => renderer.root.findByType("Sheet" as any);
+  expect(sheet().props.title).toBe("Add manual activity");
+  expect(renderer.root.findByType("ChoicePicker" as any).props.value).toBe("");
+  await act(async () => renderer.root.findByType("ChoicePicker" as any).props.onChange("running"));
   expect(renderer.root.findByType("ChoicePicker" as any).props.value).toBe("running");
+  expect(sheet().props.title).toBe("Add manual activity");
   const input = (name: string) => renderer.root.findAllByType("NumberPicker" as any).find((node) => node.props.label === name)!;
   await act(async () => input("Duration").props.onChange("30"));
   await act(async () => button("Save activity").props.onPress());

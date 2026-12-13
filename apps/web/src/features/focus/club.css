@@ -23,9 +23,19 @@
   --field-teal: var(--app-chart-series);
   --fb-radius: 20px;
 }
-.phone-frame,
-.phone-shell {
+.phone-frame {
   background: var(--paper);
+}
+.phone-shell {
+  background:
+    linear-gradient(
+      180deg,
+      light-dark(rgba(255, 231, 168, 0.48), rgba(178, 139, 38, 0.20)) 0px,
+      light-dark(rgba(255, 231, 168, 0.34), rgba(178, 139, 38, 0.14)) 180px,
+      light-dark(rgba(255, 231, 168, 0.16), rgba(178, 139, 38, 0.07)) 420px,
+      transparent 720px
+    ),
+    var(--paper);
 }
 .phone-shell .phone-main {
   max-width: 1080px;
@@ -35,7 +45,7 @@
 .focus-shell-header {
   height: 72px;
   padding: 0 max(24px, calc((100vw - 1032px) / 2));
-  background: var(--paper);
+  background: transparent;
   border: 0;
 }
 .focus-shell-brand > a {
@@ -1441,7 +1451,7 @@
 .club-achievements-catalog { display: grid; gap: 18px; }
 .club-icon-button { display: inline-flex; width: 44px; height: 44px; flex: none; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--app-surface-card) 85.1%, transparent); color: var(--ink); text-decoration: none; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); letter-spacing: normal; text-transform: none; font: var(--type-label); }
 .club-icon-button-primary { background: var(--app-action-primary); color: var(--app-text-on-action); }
-.club-icon-button-dotted { display: inline-flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: 50%; border: 1.5px dotted var(--muted); background: transparent; color: var(--muted); font-size: 16px; line-height: 1; font-weight: 500; cursor: pointer; }
+.club-icon-button-dotted { position: relative; display: inline-flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: 50%; border: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; font-weight: 500; cursor: pointer; }
 .club-icon-button-dotted:disabled,
 .club-icon-button:disabled { opacity: .4; }
 .club-preferences { display: grid; gap: 0; }

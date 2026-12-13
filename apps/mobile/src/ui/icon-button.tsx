@@ -1,6 +1,7 @@
 import { MedalGoldFill } from "./medal-gold-fill";
 import { useThemeColors } from "../theme";
-import { Pressable } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
+import Svg, { Circle } from "react-native-svg";
 import { playCue } from "../lib/haptics";
 import { AppIcon } from "./app-icon";
 import { MapHudBackdrop, useMapHud } from "./map-hud";
@@ -16,12 +17,16 @@ const size = dotted ? 28 : 44;
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled}
     accessibilityState={{ disabled }} hitSlop={dotted ? 8 : undefined}
     onPress={() => { if (disabled) return; if (haptic) void playCue("light"); onPress(); }}
-    style={({ pressed }) => ({ width: size, height: size, borderRadius: size / 2, borderWidth: dotted ? 1.5 : 1,
-      borderStyle: dotted ? "dotted" : "solid",
-      borderColor: dotted ? c.muted : glass ? (hud.chrome?.borderColor ?? "rgba(255, 255, 255, 0.16)") : c.line,
+    style={({ pressed }) => ({ width: size, height: size, borderRadius: size / 2, borderWidth: dotted ? 0 : 1,
+      borderColor: glass ? (hud.chrome?.borderColor ?? "rgba(255, 255, 255, 0.16)") : c.line,
       backgroundColor: dotted ? "transparent" : primary ? undefined : glass ? (hud.chrome?.backgroundColor ?? "rgba(20, 20, 19, 0.72)") : c.card,
       alignItems: "center", justifyContent: "center",
       opacity: disabled ? 0.4 : pressed ? 0.65 : 1 })}>
+    {dotted && (
+      <Svg width={size} height={size} viewBox="0 0 28 28" style={StyleSheet.absoluteFill} accessible={false}>
+        <Circle cx={14} cy={14} r={12.75} fill="none" stroke={c.muted} strokeWidth={1.5} strokeDasharray="3.2 4.8" strokeLinecap="round" />
+      </Svg>
+    )}
     {primary && !dotted && <MedalGoldFill radius={22} />}
     {glass && !primary && !dotted && <MapHudBackdrop radius={22} />}
     <AppIcon name={icon} size={dotted ? 14 : 22} color={dotted ? c.muted : primary ? c.textOnAction : glass ? hud.ink : c.ink} />

@@ -281,20 +281,20 @@ const s=useThemedStyles(sThemes);
               }}
               style={[
                 s.tile,
-                { width: fontScale > 1.2 ? "100%" : "47%", flexGrow: 1, padding: width < 360 ? 10 : 12 },
+                { width: fontScale > 1.2 ? "100%" : "47%", flexGrow: 1, paddingHorizontal: width < 360 ? 10 : 14 },
                 expanded === metric.id && { borderColor: colors.accent },
               ]}
             >
               <View style={s.tileBody}>
-                <AppText role="caption" numberOfLines={1} style={s.metricName}>
+                <AppText role="body" numberOfLines={1} style={s.metricName}>
                   {metric.name}
                 </AppText>
-                <AppText role="value" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={s.value}>
-                  {metric.value}{unitText ? <AppText role="nav" style={s.secondary}>{` ${unitText}`}</AppText> : null}
+                <AppText role="metric" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={s.value}>
+                  {metric.value}{unitText ? <AppText role="caption" style={s.secondary}>{` ${unitText}`}</AppText> : null}
                 </AppText>
               </View>
               <View style={s.signal}>
-                <ChartSvg width={48} height={48} viewBox="0 0 144 144" accessible={false}>
+                <ChartSvg width={64} height={64} viewBox="0 0 144 144" accessible={false}>
                   <Path d={gauge.track} fill="none" stroke={colors.border} strokeWidth={11} strokeLinecap="round" />
                   {gauge.ticks.map((tick, i) => (
                     <Line
@@ -312,16 +312,6 @@ const s=useThemedStyles(sThemes);
                   )}
                   {gauge.fill && (
                     <Path d={gauge.fill} fill="none" stroke={colors.accent} strokeWidth={11} strokeLinecap="round" />
-                  )}
-                  {gauge.goalEndpoint && (
-                    <Circle
-                      cx={gauge.goalEndpoint.x}
-                      cy={gauge.goalEndpoint.y}
-                      r={9}
-                      fill={gauge.goalEndpoint.reached ? colors.accent : colors.comparison}
-                      stroke={colors.tile}
-                      strokeWidth={3.5}
-                    />
                   )}
                   {gauge.marker && (
                     <Circle
@@ -362,8 +352,9 @@ const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(t
   panel: { backgroundColor: "transparent", gap: 12 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   tile: {
-    padding: 12,
-    minHeight: 96,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    minHeight: 92,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -377,7 +368,7 @@ const sThemes = createThemedStyles(themeColors=>{const colors=homeHealthColors(t
   tileBody: { flex: 1, minWidth: 0, gap: 2, justifyContent: "center" },
   metricName: { color: colors.secondary },
   value: { color: colors.text, fontVariant: ["tabular-nums"] },
-  signal: { width: 48, height: 48, flexShrink: 0, alignItems: "center", justifyContent: "center" },
+  signal: { width: 64, height: 64, flexShrink: 0, alignItems: "center", justifyContent: "center" },
   secondary: { color: colors.secondary },
   detail: {
     backgroundColor: colors.tile,

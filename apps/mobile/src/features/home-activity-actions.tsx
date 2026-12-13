@@ -15,13 +15,11 @@ import {
   type SportId,
 } from "@fitness-battle/shared";
 import { Link } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
 import { FocusButton, FocusSheet } from "../ui/focus";
-import { AnchoredMenu, AnchoredMenuItem, useAnchoredMenu } from "../ui/anchored-menu";
-import { SportIcon } from "../ui/sport-icon";
 
 export function HomeActivityActions({
   compact = false,
@@ -33,7 +31,6 @@ export function HomeActivityActions({
   const { user } = useAuth();
   const [open, setOpen] = useState(false),
     [note, setNote] = useState("");
-  const sportMenu = useAnchoredMenu({ minWidth: 196, estimatedHeight: SPORTS.length * 46 + 12 });
   const [formError, setFormError] = useState("");
   const [sport, setSport] = useState<SportId | "">("");
   const [date, setDate] = useState("");
@@ -41,56 +38,30 @@ export function HomeActivityActions({
   const [miles, setMiles] = useState(""),
     [minutes, setMinutes] = useState("");
   useEffect(() => setNote(""), [user?.id]);
-  const pendingSheetOpen = useRef(false);
   if (!state) return null;
+
+  function openManualSheet() {
+    setSport("");
+    setMiles("");
+    setFormError("");
+    setOpen(true);
+  }
+
   return (
     <View style={{ gap: 10 }}>
-      <View ref={sportMenu.anchorRef} collapsable={false}>
+      <View collapsable={false}>
         {compact ? (
-          <IconButton dotted icon="plus" label="Add activity" disabled={!user || !canLogLocal} onPress={sportMenu.toggle} />
+          <IconButton dotted icon="plus" label="Add activity" disabled={!user || !canLogLocal} onPress={openManualSheet} />
         ) : (
-          <FocusButton secondary label="Add activity" disabled={!user || !canLogLocal} onPress={sportMenu.toggle} />
+          <FocusButton secondary label="Add activity" disabled={!user || !canLogLocal} onPress={openManualSheet} />
         )}
       </View>
       {!user && !compact && <Link href="/athlete">Sign in to add activities</Link>}
       <Toast message={note} onDismiss={() => setNote("")} />
-      <AnchoredMenu
-        open={sportMenu.open}
-        onClose={() => {
-          pendingSheetOpen.current = false;
-          sportMenu.close();
-        }}
-        onDismiss={() => {
-          if (!pendingSheetOpen.current) return;
-          pendingSheetOpen.current = false;
-          setOpen(true);
-        }}
-        menuLayout={sportMenu.menuLayout}
-        accessibilityLabel="Close sport menu"
-        variant="glass"
-        dimBackdrop={false}
-      >
-        {SPORTS.map(item => (
-          <AnchoredMenuItem
-            key={item.id}
-            label={item.name}
-            left={<SportIcon sport={item.id} size={18} />}
-
-            onPress={() => {
-              void playCue("selection");
-              setSport(item.id);
-              setMiles("");
-              setFormError("");
-              pendingSheetOpen.current = true;
-              sportMenu.close();
-            }}
-          />
-        ))}
-      </AnchoredMenu>
       <FocusSheet
         open={open}
         onClose={() => setOpen(false)}
-        title={sport ? `Add ${sportById(sport).name} activity` : "Add manual activity"}
+        title="Add manual activity"
         minimal
       >
         <ChoicePicker systemMenu label="Sport" placeholder="Choose a sport" value={sport} options={SPORTS.map(item => ({ value: item.id, label: item.name }))} onChange={value => { setSport(value); setMiles(""); }} />

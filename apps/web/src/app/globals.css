@@ -30,7 +30,13 @@ body {
   margin: 0;
   min-height: 100%;
   background:
-    radial-gradient(110% 300px at 50% 0%, light-dark(rgba(255, 231, 168, 0.42), rgba(178, 139, 38, 0.14)), transparent 75%),
+    linear-gradient(
+      180deg,
+      light-dark(rgba(255, 231, 168, 0.48), rgba(178, 139, 38, 0.20)) 0px,
+      light-dark(rgba(255, 231, 168, 0.34), rgba(178, 139, 38, 0.14)) 180px,
+      light-dark(rgba(255, 231, 168, 0.16), rgba(178, 139, 38, 0.07)) 420px,
+      transparent 720px
+    ),
     var(--paper);
   color: var(--ink);
   letter-spacing: normal;

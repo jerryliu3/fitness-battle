@@ -153,7 +153,7 @@ it("withholds the baseline without seven prior readings", () => {
   expect(getHealthMetricCorridor("hrv",[20,21,22,23,24,25,26])?.high).toBe(26);
 });
 
-it("uses goal-based fills without markers for sleep and steps, and personal corridors with markers for RHR and HRV", () => {
+it("places identical edge markers on sleep and steps arcs and corridor markers on RHR and HRV", () => {
   const base = homeHealthMetrics(freshState(now), now);
   const sleepGauge = homeHealthGauge({ ...base[0]!, history: [360, 420, 480, 420, 390, 450, 240] });
   expect(sleepGauge.mode).toBe("goal");
@@ -161,15 +161,18 @@ it("uses goal-based fills without markers for sleep and steps, and personal corr
   expect(sleepGauge.fraction).toBe(0.5); // 240 / 480
   expect(sleepGauge.fill).toBeTruthy();
   expect(sleepGauge.corridorArc).toBeNull();
-  expect(sleepGauge.marker).toBeNull();
-  expect(sleepGauge.goalEndpoint).toMatchObject({ reached: false });
-  expect(sleepGauge.goalEndpoint!.x).toBeGreaterThan(72);
+  expect(sleepGauge.marker).toMatchObject({ fraction: 0.5, inCorridor: true });
+  expect(sleepGauge.marker!.x).toBeCloseTo(72, 1);
+  expect(sleepGauge.marker!.y).toBeLessThan(30);
 
   const stepsGauge = homeHealthGauge({ ...base[1]!, history: [5000, 12000] });
   expect(stepsGauge.mode).toBe("goal");
   expect(stepsGauge.fraction).toBe(1); // capped at 10,000 goal
-  expect(stepsGauge.marker).toBeNull();
-  expect(stepsGauge.goalEndpoint).toMatchObject({ reached: true });
+  expect(stepsGauge.marker).toMatchObject({ fraction: 1, inCorridor: true });
+  expect(stepsGauge.marker!.x).toBeGreaterThan(72);
+
+  const missingSleepGauge = homeHealthGauge({ ...base[0]!, history: [] });
+  expect(missingSleepGauge.marker).toBeNull();
 
   const rhrWithHistory = homeHealthGauge({
     ...base[2]!,
@@ -182,7 +185,6 @@ it("uses goal-based fills without markers for sleep and steps, and personal corr
   expect(rhrWithHistory.corridorArc).toBeTruthy();
   expect(rhrWithHistory.fill).toBeNull();
   expect(rhrWithHistory.marker?.inCorridor).toBe(true);
-  expect(rhrWithHistory.goalEndpoint).toBeNull();
 
   const rhrAtLow = homeHealthGauge({
     ...base[2]!,
