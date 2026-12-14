@@ -101,6 +101,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   const f = useFocusStyles();
   const reduced = useReducedMotion();
   const { user, accessToken, offlineMode } = useAuth();
+  const [lanes, setLanes] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [venueUnavailable, setVenueUnavailable] = useState(false);
   const [replayEntries, setReplayEntries] = useState<CrewOverviewInput["entries"]>();
@@ -167,12 +168,23 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   );
   const selectFrame = (value: number) => { if (!events.length) return; setPlaying(false); setFrame(Math.max(0, Math.min(1, value))); };
   const scrubTrack = (locationX: number) => selectFrame(locationX / Math.max(1, trackWidth));
-  const selectMember = (id: string) => {
-    setSelectedMemberId(id);
-    onSelectMember(id);
-  };
-  const activeCount = contract ? contract.contributors : full.contributors;
-  const rosterSize = contract ? contract.roster_size : input.members.length;
+  const selectMember = (id: string) => setSelectedMemberId(current => current === id ? null : id);
+  const members = input.members
+    .filter(member => !hiddenIds.includes(member.user_id))
+    .sort((a, b) => a.user_id.localeCompare(b.user_id))
+    .map(member => {
+      const contribution = view.relay.model.segments.find(segment => segment.id === member.user_id);
+      const value = contribution?.value ?? 0;
+      return {
+        id: member.user_id,
+        name: member.display_name,
+        label: `${member.display_name}, ${view.volume(value)}`,
+        fraction: contribution?.fraction ?? 0,
+        value,
+        share: contribution?.share ?? 0,
+      };
+    });
+  const selected = members.find(member => member.id === selectedMemberId);
   return <><View style={{ gap: 22 }}>
   {invitePreview ? (
     <View style={[f.card, { gap: 8, paddingVertical: 16, paddingHorizontal: 18 }]}>
@@ -194,7 +206,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
       </View>}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
-          <AppText role="heading">Weekly contract</AppText>
+          <AppText role="heading" numberOfLines={2} style={{ flexShrink: 1 }}>{contract?.title ?? "Exercise"}</AppText>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Change weekly contract"
@@ -207,15 +219,19 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
             </Svg>
           </Pressable>
         </View>
-        <AppText role="caption" secondary>
-          {activeCount}/{rosterSize} active{view.complete ? " · Reached" : ""}
-        </AppText>
+        {!venueUnavailable && <View accessibilityLabel="Track layout" style={{ flexDirection: "row", borderRadius: 22, padding: 2, backgroundColor: c.soft }}>
+          {(["Team", "Lanes"] as const).map((label, index) => {
+            const current = lanes === Boolean(index);
+            return <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: current }}
+              onPress={() => setLanes(Boolean(index))}
+              style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 12, borderRadius: 20, backgroundColor: current ? c.card : "transparent" }}>
+              <AppText role="caption" secondary={!current}>{label}</AppText>
+            </Pressable>;
+          })}
+        </View>}
       </View>
 
-      <View style={{ gap: 2 }}>
-        <AppText role="caption" secondary>
-          {contract ? contract.title : "Exercise"}
-        </AppText>
+      <View>
         <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
             <AppText role="hero">{view.reading}</AppText>
@@ -238,25 +254,27 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         <CrewVenue
           model={{
             type: "crew-scene",
+            lanes,
             progress: view.relay.model.segments.reduce((sum, segment) => sum + segment.fraction, 0),
             finish: view.relay.model.finish,
             selected: selectedMemberId,
             reducedMotion: reduced,
-            members: view.relay.model.segments.filter(segment => !hiddenIds.includes(segment.id)).map(segment => ({
-              id: segment.id,
-              name: segment.name,
-              label: `${segment.name}, ${view.volume(segment.value)}`,
-              fraction: segment.fraction,
-            })),
+            members,
           }}
           onSelect={selectMember}
           onUnavailable={() => setVenueUnavailable(true)}
         />
       </View>}
-      {!venueUnavailable && <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <AppText role="caption" secondary>Drag to explore</AppText>
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={onViewMembers}>
-          <AppText role="caption">All {rosterSize} members ›</AppText>
+      {selected && <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View accessibilityLiveRegion="polite" style={{ flex: 1 }}>
+          <AppText role="label">{selected.name}</AppText>
+          <AppText role="caption" secondary>
+            {view.volume(selected.value)} · {Math.round(selected.share * 100)}% of crew total
+          </AppText>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={`View profile for ${selected.name}`} onPress={() => onSelectMember(selected.id)}
+          style={{ minHeight: 44, justifyContent: "center" }}>
+          <AppText role="label">View profile</AppText>
         </Pressable>
       </View>}
 

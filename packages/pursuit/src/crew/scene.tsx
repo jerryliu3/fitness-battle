@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { AmbientLight, CircleGeometry, DirectionalLight, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createCrewClubhouse, createCrewLandscape } from "./clubhouse";
@@ -11,6 +11,7 @@ export interface CrewSceneModel {
   selected: string | null;
   members: { id: string; name: string; label: string; fraction: number }[];
   reducedMotion: boolean;
+  lanes: boolean;
 }
 
 export function CrewScene({ model, onSelect, onUnavailable }: {
@@ -23,11 +24,7 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
   latest.current = model;
   const fail = useRef(onUnavailable);
   fail.current = onUnavailable;
-  const [lanes, setLanes] = useState(false);
-  const target = useRef(false);
-  target.current = lanes;
   const redraw = useRef<() => void>(() => {});
-  const zoom = useRef<(delta: number) => void>(() => {});
 
   useEffect(() => {
     const element = root.current!;
@@ -54,7 +51,6 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
     orbit.minZoom = 0.82;
     orbit.maxZoom = 1.75;
     orbit.update();
-    orbit.saveState();
     const sun = new DirectionalLight(0xffefd4, 2.2);
     sun.position.set(-6, 12, 7);
     sun.castShadow = true;
@@ -69,7 +65,8 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
     scene.add(new AmbientLight(0xf0faf6, 2.35), sun, shadow, createCrewClubhouse(), createCrewLandscape(), createCrewTrackBase());
     let track: ReturnType<typeof createCrewTrack> | undefined;
     let trackKey = "";
-    let blend = 0;
+    let blend = Number(latest.current.lanes);
+    let destination = blend;
     let renderedAt = 0;
     let raf = 0;
 
@@ -80,8 +77,12 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
     function draw(now: number) {
       raf = 0;
       const data = latest.current;
-      const end = target.current ? 1 : 0;
-      const step = Math.min(40, now - renderedAt) / 290;
+      const end = Number(data.lanes);
+      if (end !== destination) {
+        renderedAt = now;
+        destination = end;
+      }
+      const step = (now - renderedAt) / 290;
       blend = data.reducedMotion ? end : blend + Math.sign(end - blend) * Math.min(step, Math.abs(end - blend));
       renderedAt = now;
       const lap = (fraction: number) => Math.min(1, fraction / (data.finish || 1));
@@ -107,11 +108,6 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
       const width = 0.78 / Math.max(1, data.members.length);
       const bounds = element!.getBoundingClientRect();
       const occupied: MarkerBounds[] = [];
-      const reserve = (node: HTMLElement) => {
-        const rect = node.getBoundingClientRect();
-        occupied.push({ x: rect.x - bounds.x, y: rect.y - bounds.y, width: rect.width, height: rect.height });
-      };
-      element!.querySelectorAll<HTMLElement>(".crew-mode, .crew-camera").forEach(reserve);
       const pins = element!.querySelectorAll<HTMLElement>("[data-member]");
       pins.forEach((pin, index) => {
         const fraction = fractions[index];
@@ -150,15 +146,8 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
     });
     resize.observe(element);
     redraw.current = schedule;
-    zoom.current = delta => {
-      if (delta === 0) orbit.reset();
-      else camera.zoom = Math.max(orbit.minZoom, Math.min(orbit.maxZoom, camera.zoom + delta));
-      camera.updateProjectionMatrix();
-      schedule();
-    };
     return () => {
       redraw.current = () => {};
-      zoom.current = () => {};
       cancelAnimationFrame(raf);
       resize.disconnect();
       orbit.dispose();
@@ -169,32 +158,17 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
       renderer.domElement.remove();
     };
   }, []);
-  useEffect(() => { redraw.current(); }, [model, lanes]);
+  useEffect(() => { redraw.current(); }, [model]);
 
   return <div ref={root} className="crew-venue">
     <style>{`
       .crew-venue{height:310px;position:relative;overflow:hidden;color:#203932;font-family:system-ui,sans-serif}
       .crew-venue button{font:inherit;color:inherit;cursor:pointer;border:0}
-      .crew-venue .crew-mode,.crew-venue .crew-camera{position:absolute;z-index:2;top:8px;display:flex;gap:3px}
-      .crew-venue .crew-mode{left:8px;border-radius:24px;background:#eff4edc7;padding:2px;font-size:12px}
-      .crew-venue .crew-mode button{padding:7px 12px;border-radius:20px;background:transparent}
-      .crew-venue .crew-mode [aria-pressed=true]{background:white}
-      .crew-venue .crew-camera{right:8px;flex-direction:column}
-      .crew-venue .crew-camera button{width:34px;height:34px;border-radius:50%;background:#f4f8f0e8}
       .crew-venue .crew-pin{transform:translate(-50%,-50%);position:absolute}
       .crew-venue .crew-pin{z-index:1;width:27px;height:27px;padding:0;box-sizing:border-box;border:1px solid #e4ebe0;border-radius:50%;background:#294840;color:white;font-size:9px;font-weight:750;box-shadow:0 2px 4px #304a4050}
       .crew-venue .crew-pin[aria-pressed=true]{border:2px solid #f1c54f}
       .crew-venue button:focus-visible{outline:2px solid #805b12;outline-offset:2px}
     `}</style>
-    <div className="crew-mode" aria-label="Track layout">
-      <button type="button" aria-pressed={!lanes} onClick={() => setLanes(false)}>Team</button>
-      <button type="button" aria-pressed={lanes} onClick={() => setLanes(true)}>Lanes</button>
-    </div>
-    <div className="crew-camera">
-      <button type="button" aria-label="Zoom out" onClick={() => zoom.current(-0.16)}>−</button>
-      <button type="button" aria-label="Zoom in" onClick={() => zoom.current(0.16)}>+</button>
-      <button type="button" aria-label="Reset camera" onClick={() => zoom.current(0)}>⌂</button>
-    </div>
     {model.members.map(member => <button key={member.id} type="button" data-member className="crew-pin"
       aria-label={member.label} aria-pressed={member.id === model.selected} onClick={() => onSelect(member.id)}>
       {member.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}

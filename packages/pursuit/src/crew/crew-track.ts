@@ -24,8 +24,8 @@ function perimeter(offset: number) {
   return shape;
 }
 
-function band(outer: number, inner: number, from = 0, to = 1) {
-  if (from === 0 && to === 1) {
+function band(outer: number, inner: number, fraction = 1) {
+  if (fraction >= 1) {
     const shape = perimeter(outer);
     const hole = new Path();
     trace(hole, HALF_X + inner, HALF_Z + inner, CORNER + inner);
@@ -33,16 +33,18 @@ function band(outer: number, inner: number, from = 0, to = 1) {
     return shape;
   }
   const shape = new Shape();
-  const sections = Math.max(3, Math.ceil((to - from) * 120));
+  const sections = Math.max(3, Math.ceil(fraction * 120));
   const outside = perimeter(outer);
   const inside = perimeter(inner);
+  const outerGate = frontGate(outside);
+  const innerGate = frontGate(inside);
   for (let i = 0; i <= sections; i++) {
-    const point = outside.getPointAt(from + (to - from) * i / sections);
+    const point = outside.getPointAt((outerGate + fraction * i / sections) % 1);
     if (i === 0) shape.moveTo(point.x, point.y);
     else shape.lineTo(point.x, point.y);
   }
   for (let i = sections; i >= 0; i--) {
-    const point = inside.getPointAt(from + (to - from) * i / sections);
+    const point = inside.getPointAt((innerGate + fraction * i / sections) % 1);
     shape.lineTo(point.x, point.y);
   }
   shape.closePath();
@@ -55,7 +57,7 @@ function frontGate(path: Shape) {
 
 export function crewTrackPoint(fraction: number, offset = 0) {
   const path = perimeter(offset);
-  const point = path.getPointAt((frontGate(path) - fraction + 1) % 1);
+  const point = path.getPointAt((frontGate(path) + fraction) % 1);
   return new Vector3(point.x, 0.055, -point.y);
 }
 
@@ -74,11 +76,11 @@ export function createCrewTrackBase() {
   surface(world, band(0.35, -0.48), 0x82978d, 0.018);
   surface(world, band(0.375, 0.34), 0xcbd3bd, 0.022);
   surface(world, band(-0.47, -0.505), 0xcbd3bd, 0.022);
-  surface(world, stripe(FRONT_GATE_X - 0.11, -0.48, 0.35, 0.085), 0xf3f5ed, 0.045);
+  surface(world, stripe(FRONT_GATE_X + 0.025, -0.48, 0.35, 0.085), 0xf3f5ed, 0.045);
   const checks: [Shape[], Shape[]] = [[], []];
   for (let column = 0; column < 2; column++) {
     for (let row = 0; row < 8; row++) {
-      checks[(row + column) % 2]!.push(stripe(FRONT_GATE_X + 0.075 + column * 0.10, -0.48 + row * 0.104, -0.48 + (row + 1) * 0.104, 0.10));
+      checks[(row + column) % 2]!.push(stripe(FRONT_GATE_X - 0.275 + column * 0.10, -0.48 + row * 0.104, -0.48 + (row + 1) * 0.104, 0.10));
     }
   }
   surface(world, checks[0], 0xf3f5ed, 0.045);
@@ -107,9 +109,7 @@ function surface(world: Group, shape: Shape | Shape[], color: number, y: number)
 export function createCrewTrack(progress: number, lanes: readonly number[], blend: number) {
   const world = new Group();
   function paint(fraction: number, outer: number, inner: number, color: number, y: number) {
-    const gate = frontGate(perimeter((outer + inner) / 2));
-    if (fraction > 0) surface(world, band(outer, inner, Math.max(0, gate - fraction), gate), color, y);
-    if (fraction > gate) surface(world, band(outer, inner, 1 + gate - fraction, 1), color, y);
+    if (fraction > 0) surface(world, band(outer, inner, fraction), color, y);
   }
   if (blend < 1) {
     const width = 0.43 * (1 - blend);
