@@ -7,7 +7,8 @@ import Svg, { Defs, LinearGradient, Path, Polygon, Rect, Stop } from "react-nati
 import {
   WEEK_RECAP_COLORS, formatTrainingXp, formatAccountPeriodDateRange, sportById,
   weekRecapBreakdown, weekRecapCopy, weekRecapHeartRateRanges, weekRecapHighlights,
-  weekRecapPages, weekRecapPodium, weekRecapTraining, weekRecapFeaturedActivity,
+  isGeographicCompete,
+  weekRecapPages, weekRecapPodium, weekRecapTraining,
   type Action, type CompeteState, type CompetitionReplay, type PeriodResult, type SportId, type WeekRecapTarget,
 } from "@fitness-battle/shared";
 import { AppText } from "../ui/section";
@@ -21,12 +22,12 @@ import type { ChartDatum } from "../ui/chart-scrubber";
 import { UserAvatar } from "../ui/user-avatar";
 import { playCue, playPattern } from "../lib/haptics";
 import { AthletePreferencesFields } from "./athlete-preferences";
-import { ActivityRoute } from "../ui/activity-route";
 import { CompetitionReplayButton } from "./competition-replay";
 import { NotificationOptInStrip } from "./notification-opt-in";
 import { ResultCard } from "./result-card";
 import { WeekRecapBackground } from "./week-recap-background";
 import { WeekRecapFit } from "./week-recap-fit";
+import { CoursePreview } from "./event-home";
 
 const MUTED_LIGHT = "rgba(249, 247, 236, 0.72)";
 const GLASS_BG = "rgba(255, 255, 255, 0.08)";
@@ -202,14 +203,14 @@ function ResultsView({ state, result, replay, hiddenIds, reduced }: {
   state: CompeteState; result: PeriodResult; replay: CompetitionReplay | null; hiddenIds: readonly string[]; reduced: boolean;
 }) {
   const highlights = useMemo(() => weekRecapHighlights(replay, state, result, hiddenIds), [replay, state, result, hiddenIds]);
-  const featuredActivity = useMemo(() => weekRecapFeaturedActivity(state, result), [state, result]);
+  const showEventOverview = result.track === "verified" && isGeographicCompete(result.sport);
   return (
     <View style={s.resultsWrap}>
       <PodiumHero replay={replay} state={state} result={result} hiddenIds={hiddenIds} reduced={reduced} />
-      {featuredActivity ? (
-        <View style={[s.glassCard, { gap: 8, padding: 12 }]}>
-          <AppText role="label" style={s.light}>Race week route</AppText>
-          <ActivityRoute activity={featuredActivity} state={state} units={state.units} />
+      {showEventOverview ? (
+        <View style={[s.glassCard, { gap: 8, padding: 12, overflow: "hidden" }]}>
+          <AppText role="label" style={s.light}>Race week</AppText>
+          <CoursePreview state={state} sport={result.sport} queued={false} periodStart={result.periodStart} periodEnd={result.periodEnd} aspectRatio={1.45} />
         </View>
       ) : null}
       <View style={s.highlightsList}>

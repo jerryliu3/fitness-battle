@@ -13,15 +13,16 @@ import { CompetitionReplayButton } from "@/features/replay/competition-replay";
 import { AthletePreferencesFields } from "@/features/you/athlete-preferences";
 import {
   APP_ICON_PATHS, WEEK_RECAP_COLORS, formatTrainingXp, formatAccountPeriodDateRange,
+  isGeographicCompete,
   sportById, weekRecapBreakdown, weekRecapCopy, weekRecapHeartRateRanges, weekRecapHighlights,
-  weekRecapPages, weekRecapPodium, weekRecapTraining, weekRecapFeaturedActivity,
+  weekRecapPages, weekRecapPodium, weekRecapTraining,
   type Action, type CompeteState, type CompetitionReplay, type PeriodResult, type SportId, type WeekRecapTarget,
 } from "@fitness-battle/shared";
 import { colors } from "@/theme/app-colors";
-import { ActivityRoute } from "@/components/routes/activity-route";
 import { ResultCard } from "./result-card";
 import { WeeklySocialActions } from "./weekly-social";
 import { WeekRecapFit } from "./week-recap-fit";
+import { CoursePreview } from "@/features/arena/course-preview";
 import "./week-reveal.css";
 
 const atmosphere = {
@@ -209,14 +210,16 @@ function ResultsView({ state, result, replay, hiddenIds, reduced }: {
   state: CompeteState; result: PeriodResult; replay: CompetitionReplay | null; hiddenIds: readonly string[]; reduced: boolean;
 }) {
   const highlights = useMemo(() => weekRecapHighlights(replay, state, result, hiddenIds), [replay, state, result, hiddenIds]);
-  const featuredActivity = useMemo(() => weekRecapFeaturedActivity(state, result), [state, result]);
+  const showEventOverview = result.track === "verified" && isGeographicCompete(result.sport);
   return (
     <div className="week-recap-results-wrap">
       <PodiumHero replay={replay} state={state} result={result} hiddenIds={hiddenIds} reduced={reduced} />
-      {featuredActivity ? (
+      {showEventOverview ? (
         <div className="week-recap-glass week-recap-chart-card" style={{ padding: 12, display: "grid", gap: 8 }}>
-          <AppText role="label">Race week route</AppText>
-          <ActivityRoute activity={featuredActivity} units={state.units} />
+          <AppText role="label">Race week</AppText>
+          <div style={{ borderRadius: 12, overflow: "hidden", minHeight: 200 }}>
+            <CoursePreview sport={result.sport} queued={false} state={state} periodStart={result.periodStart} periodEnd={result.periodEnd} />
+          </div>
         </div>
       ) : null}
       <div className="week-recap-highlights">

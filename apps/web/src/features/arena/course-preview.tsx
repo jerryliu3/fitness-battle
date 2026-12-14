@@ -8,10 +8,16 @@ import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
 import { CompeteTimeSeriesChart } from "@/features/field/components/compete-time-series-chart";
 const snapshotCache = new Map<string, string>();
-export function CoursePreview({ sport, queued, state, immersiveCover = false, discovery = false }: { sport: SportId; queued: boolean; state: CompeteState; immersiveCover?: boolean; discovery?: boolean }) {
+export function CoursePreview({ sport, queued, state, immersiveCover = false, discovery = false, periodStart, periodEnd }: {
+  sport: SportId; queued: boolean; state: CompeteState; immersiveCover?: boolean; discovery?: boolean;
+  /** Settled week bounds (e.g. week recap); defaults to the live competition course window. */
+  periodStart?: string; periodEnd?: string;
+}) {
   const { user } = useAuth();
   const { debugActive } = useCompete();
-  const period = competitionCourseWindow(state, competeNow(state), sport);
+  const period = periodStart && periodEnd
+    ? { startsAt: new Date(periodStart), endsAt: new Date(periodEnd) }
+    : competitionCourseWindow(state, competeNow(state), sport);
   const { course } = useCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
   const model = buildArenaModel(state, undefined, competitionTrack(sport), sport), lane = model?.lanes.find(lane => lane.you);
 
