@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { View } from "react-native";
-import WebView from "react-native-webview";
+import WebView, { type WebViewMessageEvent } from "react-native-webview";
 import type { CrewSceneModel } from "@fitness-battle/pursuit/crew-scene";
 import { mobileEnv } from "../lib/env";
 import { useSceneActive } from "../ui/use-scene-active";
@@ -12,7 +12,7 @@ export type CrewVenueProps = {
 };
 
 export function CrewVenue({ model, onSelect, onUnavailable }: CrewVenueProps) {
-  const ref = useRef<WebView>(null);
+  const ref = useRef<WebView<object>>(null);
   const ready = useRef(false);
   const active = useSceneActive();
   const latest = useRef({ model, onUnavailable, active });
@@ -41,13 +41,13 @@ export function CrewVenue({ model, onSelect, onUnavailable }: CrewVenueProps) {
       source={{ uri }}
       style={{ backgroundColor: "transparent" }}
       originWhitelist={[new URL(uri).origin]}
-      onShouldStartLoadWithRequest={({ url }) => url === uri || url === "about:blank"}
+      onShouldStartLoadWithRequest={({ url }: { url: string }) => url === uri || url === "about:blank"}
       scrollEnabled={false}
       onError={onUnavailable}
       onHttpError={onUnavailable}
       onContentProcessDidTerminate={onUnavailable}
       onLoadStart={() => { ready.current = false; }}
-      onMessage={({ nativeEvent }) => {
+      onMessage={({ nativeEvent }: WebViewMessageEvent) => {
         let message: { type?: string; id?: string };
         try { message = JSON.parse(nativeEvent.data); } catch { return; }
         if (message?.type === "crew-ready") {
