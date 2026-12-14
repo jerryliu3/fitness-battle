@@ -62,17 +62,22 @@ export function EmberRefreshScroll(props: Props) {
   return <NativeRefreshScroll {...props} />;
 }
 
-function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullOffset, gestureBlocked, blockedBounds, ...props }: Props) {
-  const c = useThemeColors();
+export function useEmberRefresh({
+  onRefresh,
+  screen,
+  pullOffset,
+}: {
+  onRefresh: () => Promise<unknown>;
+  screen: "home" | "compete";
+  pullOffset?: SharedValue<number>;
+}) {
   const reduced = useReducedMotion();
-  const animatedScrollRef = useAnimatedRef<Animated.ScrollView>();
   const { accountKey, hasPendingSyncReview, presentSyncReview } = useCompeteStore();
   const education = useRefreshEducation(screen, accountKey, hasPendingSyncReview);
   const refresh = useRef({ onRefresh, recordPull: education.recordPull });
   refresh.current = { onRefresh, recordPull: education.recordPull };
 
   const width = useSharedValue(0);
-  const offset = useSharedValue(0);
   const reveal = useSharedValue(0);
   const launch = useSharedValue(0);
   const impact = useSharedValue(1);
@@ -80,8 +85,6 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
   const exit = useSharedValue(0);
   const busy = useSharedValue(false);
   const armed = useSharedValue(false);
-  const pulling = useSharedValue(false);
-  const start = useSharedValue({ x: 0, y: 0 });
 
   const runRefresh = useCallback(async () => {
     const { onRefresh: perform, recordPull } = refresh.current;
@@ -107,6 +110,87 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
       });
     }
   }, [accountKey, bob, busy, exit, launch, presentSyncReview, reduced, reveal]);
+
+  const applyPull = useCallback((distance: number) => {
+    "worklet";
+    if (busy.value) return;
+    const clamped = Math.max(0, distance);
+    reveal.value = STAGE_HEIGHT * (1 - Math.exp(-clamped / 75));
+    const nextArmed = reveal.value >= ARM_DISTANCE;
+    if (nextArmed && !armed.value) {
+      if (!reduced) {
+        impact.value = 0;
+        impact.value = withTiming(1, { duration: 350, easing: Easing.out(Easing.cubic) });
+      }
+      scheduleOnRN(playCue, "selection");
+    } else if (!nextArmed && armed.value) {
+      impact.value = 1;
+    }
+    armed.value = nextArmed;
+  }, [armed, busy, impact, reduced, reveal]);
+
+  const endPull = useCallback((commit: boolean) => {
+    "worklet";
+    if (busy.value) return;
+    if (commit && armed.value) {
+      busy.value = true;
+      reveal.value = withTiming(STAGE_HEIGHT, { duration: 160 });
+      if (!reduced) {
+        launch.value = withTiming(1, { duration: TAKEOFF_MS, easing: Easing.out(Easing.cubic) });
+        bob.value = withRepeat(withTiming(1, { duration: 520, easing: Easing.inOut(Easing.sin) }), -1, true);
+      }
+      scheduleOnRN(runRefresh);
+    } else if (reveal.value > 0) {
+      impact.value = 1;
+      reveal.value = withTiming(0, REST);
+    }
+    armed.value = false;
+  }, [armed, bob, busy, impact, launch, reduced, reveal, runRefresh]);
+
+  const aperture = useAnimatedStyle(() => ({ height: reveal.value }));
+  useAnimatedReaction(
+    () => reveal.value,
+    (value) => {
+      if (pullOffset) pullOffset.value = value;
+    },
+  );
+
+  return {
+    reduced,
+    education,
+    width,
+    reveal,
+    launch,
+    impact,
+    bob,
+    exit,
+    busy,
+    armed,
+    applyPull,
+    endPull,
+    aperture,
+  };
+}
+
+function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullOffset, gestureBlocked, blockedBounds, ...props }: Props) {
+  const animatedScrollRef = useAnimatedRef<Animated.ScrollView>();
+  const offset = useSharedValue(0);
+  const pulling = useSharedValue(false);
+  const start = useSharedValue({ x: 0, y: 0 });
+  const {
+    reduced,
+    education,
+    width,
+    reveal,
+    launch,
+    impact,
+    bob,
+    exit,
+    busy,
+    applyPull,
+    endPull,
+    aperture,
+  } = useEmberRefresh({ onRefresh, screen, pullOffset });
 
   useAnimatedReaction(
     () => Boolean(gestureBlocked?.value),
@@ -165,46 +249,15 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
     })
     .onStart(() => { pulling.value = true; })
     .onUpdate((event) => {
-      const distance = Math.max(0, event.absoluteY - start.value.y);
-      reveal.value = STAGE_HEIGHT * (1 - Math.exp(-distance / 75));
-      const nextArmed = reveal.value >= ARM_DISTANCE;
-      if (nextArmed && !armed.value) {
-        if (!reduced) {
-          impact.value = 0;
-          impact.value = withTiming(1, { duration: 350, easing: Easing.out(Easing.cubic) });
-        }
-        scheduleOnRN(playCue, "selection");
-      } else if (!nextArmed && armed.value) {
-        impact.value = 1;
-      }
-      armed.value = nextArmed;
+      applyPull(event.absoluteY - start.value.y);
     })
     .onFinalize((_event, success) => {
       if (!pulling.value) return;
       pulling.value = false;
-      if (success && armed.value) {
-        busy.value = true;
-        reveal.value = withTiming(STAGE_HEIGHT, { duration: 160 });
-        if (!reduced) {
-          launch.value = withTiming(1, { duration: TAKEOFF_MS, easing: Easing.out(Easing.cubic) });
-          bob.value = withRepeat(withTiming(1, { duration: 520, easing: Easing.inOut(Easing.sin) }), -1, true);
-        }
-        scheduleOnRN(runRefresh);
-      } else if (reveal.value > 0) {
-        impact.value = 1;
-        reveal.value = withTiming(0, REST);
-      }
-      armed.value = false;
+      endPull(success);
     });
 
-  const aperture = useAnimatedStyle(() => ({ height: reveal.value }));
   const content = useAnimatedStyle(() => ({ transform: [{ translateY: reveal.value }] }));
-  useAnimatedReaction(
-    () => reveal.value,
-    (value) => {
-      if (pullOffset) pullOffset.value = value;
-    },
-  );
 
   return (
     <GestureDetector gesture={pull}>
@@ -216,7 +269,7 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
           importantForAccessibility="no-hide-descendants"
           style={[styles.aperture, aperture]}
         >
-          <LaunchStage
+          <EmberLaunchStage
             reveal={reveal}
             launch={launch}
             impact={impact}
@@ -274,7 +327,7 @@ function RefreshHint({ offset, reveal, reduced }: {
   );
 }
 
-function LaunchStage({ reveal, launch, impact, bob, exit, width, reduced }: {
+export function EmberLaunchStage({ reveal, launch, impact, bob, exit, width, reduced }: {
   reveal: SharedValue<number>;
   launch: SharedValue<number>;
   impact: SharedValue<number>;

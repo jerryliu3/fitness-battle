@@ -1,16 +1,39 @@
 vi.mock("react-native-reanimated", () => ({
   default: { View: "AnimatedRow" },
   LinearTransition: { duration: () => ({}) },
+  cancelAnimation: () => {},
   useSharedValue: (v: number) => ({ value: v }),
+  useAnimatedReaction: () => {},
   useAnimatedStyle: (fn: () => unknown) => fn(),
   interpolate: (v: number) => v,
   Extrapolation: { CLAMP: "clamp" },
+  withDecay: () => 0,
+  withTiming: (v: number) => v,
+}));
+vi.mock("react-native-worklets", () => ({
+  scheduleOnRN: (fn: (...args: unknown[]) => unknown, ...args: unknown[]) => fn(...args),
 }));
 vi.mock("./ambient-gold-wash", () => ({ AmbientGoldWash: "AmbientGoldWash" }));
 vi.mock("../features/use-competition-course", () => ({ useCompetitionCourse: () => ({ course: null, error: "" }) }));
 vi.mock("../lib/env", () => ({ mobileEnv: { mapboxAccessToken: "", apiUrl: "" } }));
 vi.mock("./compete-sheet", () => ({ CompeteSheet: "CompeteSheet" }));
-vi.mock("./ember-refresh-scroll", () => ({ EmberRefreshScroll: "EmberRefreshScroll" }));
+vi.mock("./ember-refresh-scroll", () => ({
+  EmberRefreshScroll: "EmberRefreshScroll",
+  EmberLaunchStage: "EmberLaunchStage",
+  useEmberRefresh: () => ({
+    reduced: true,
+    width: { value: 390 },
+    reveal: { value: 0 },
+    launch: { value: 0 },
+    impact: { value: 1 },
+    bob: { value: 0 },
+    exit: { value: 0 },
+    busy: { value: false },
+    applyPull: () => {},
+    endPull: () => {},
+    aperture: {},
+  }),
+}));
 vi.mock("../lib/use-activity-sync", () => ({ usePullRefresh: () => vi.fn() }));
 vi.mock("../features/field-timeline", () => ({ FieldTimeline: "FieldTimeline" }));
 vi.mock("../lib/api", () => ({ requestApi: vi.fn() }));
@@ -21,7 +44,7 @@ vi.mock("./club-art",()=>({alpineTrail:1}));
 vi.mock("react-native-gesture-handler", () => {
   const makeGesture = () => {
     const gesture: Record<string, unknown> = {};
-    for (const method of ["cancelsTouchesInView", "shouldCancelWhenOutside", "manualActivation", "maxPointers", "simultaneousWithExternalGesture", "enabled", "onTouchesDown", "onTouchesMove", "onTouchesUp", "onTouchesCancelled", "onStart", "onUpdate", "onEnd", "onFinalize"]) {
+    for (const method of ["cancelsTouchesInView", "shouldCancelWhenOutside", "manualActivation", "maxPointers", "simultaneousWithExternalGesture", "enabled", "activeOffsetY", "failOffsetX", "onTouchesDown", "onTouchesMove", "onTouchesUp", "onTouchesCancelled", "onStart", "onUpdate", "onEnd", "onFinalize"]) {
       gesture[method] = () => gesture;
     }
     return gesture;
@@ -217,8 +240,8 @@ it("offers event management on the home base and only enters a field on explicit
   await act(async () => { renderer = create(createElement(CompeteExperienceProvider, { value: { immersive: false, event: null, enter, close() {} }, children: createElement(ArenaScreen) })); });
   expect(renderer.root.findAllByType("LaneTrack" as never)).toHaveLength(0);
   expect(renderer.root.findAllByType("FieldViewSwitcher" as never)).toHaveLength(0);
-  const running = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Enter Running field")!;
-  const cycling = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Enter Cycling field")!;
+  const running = renderer.root.findAllByType("Pressable" as never).find(node => typeof node.props.accessibilityLabel === "string" && node.props.accessibilityLabel.startsWith("Running, "))!;
+  const cycling = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Cycling, Already registered")!;
   expect(running).toBeDefined(); expect(cycling).toBeDefined();
   expect(enter).not.toHaveBeenCalled();
   await act(async () => cycling.props.onPress());

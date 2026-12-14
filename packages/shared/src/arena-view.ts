@@ -23,6 +23,27 @@ export function ordinalPlace(place: number): string {
   const lastTwo=place%100;
   return `${place}${lastTwo>=11&&lastTwo<=13?"th":place%10===1?"st":place%10===2?"nd":place%10===3?"rd":"th"}`;
 }
+
+export type CompeteCountdown =
+  | { mode: "ended"; label: string }
+  | { mode: "days"; days: number; label: string }
+  | { mode: "clock"; hours: string; minutes: string; seconds: string; label: string };
+
+/** Format competition remaining time; switches to an HH:MM:SS alarm-clock readout under 24h. */
+export function formatCompeteCountdown(remainingMs: number): CompeteCountdown {
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return { mode: "ended", label: "Ended" };
+  }
+  const days = Math.floor(remainingMs / 86_400_000);
+  if (days >= 1) {
+    return { mode: "days", days, label: `${days} day${days === 1 ? "" : "s"} left` };
+  }
+  const totalSeconds = Math.max(1, Math.ceil(remainingMs / 1000));
+  const hours = String(Math.min(23, Math.floor(totalSeconds / 3600))).padStart(2, "0");
+  const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, "0");
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return { mode: "clock", hours, minutes, seconds, label: `${hours}:${minutes}:${seconds}` };
+}
 /** Keep the selected rival's nameplate opposite yours when the two positions are close. */
 export function athletePennantOffset(y:number,selfY:number,you:boolean,height:number):number {
   const own=selfY<112?24:-64;

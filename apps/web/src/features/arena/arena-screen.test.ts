@@ -22,6 +22,8 @@ vi.mock("./race-updates", () => ({ RaceUpdates: () => null }));
 vi.mock("@/features/health/sleep-panel",()=>({SleepPanel:()=>createElement("div",{"data-sleep-field":true})}));
 vi.mock("@/features/split/components/week-reveal",()=>({WeekReveal:()=>null}));
 vi.mock("@/ui/sheet",()=>({Sheet:({ open, fullScreen, children, onClose }: { open: boolean; fullScreen?: boolean; children: import("react").ReactNode; onClose(): void }) => open ? createElement("section", { "data-event-page": fullScreen }, createElement("button", { "aria-label": "Back to events", onClick: onClose }, "Back"), children) : null}));
+vi.mock("@/features/course/use-competition-course",()=>({useCompetitionCourse:()=>({course:null,error:""})}));
+vi.mock("./sporting-world",()=>({SportingWorld:"SportingWorld"}));
 vi.mock("@/components/auth-gate",()=>({AuthPrompt:()=>null}));
 import { ArenaScreen } from "./arena-screen";
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-21T12:00:00Z")); });
@@ -68,13 +70,14 @@ it("enters a selected event and returns home without replacing its prepared fiel
   await act(async () => { renderer = create(createElement(ArenaScreen)); });
   try {
     const map = renderer.root.findByProps({ "data-active-field": "Running" });
+    const enterRunning = () => renderer.root.findByProps({ "aria-label": "Enter Running field" });
     expect(map.props["data-visible"]).toBe(false);
-    await act(async () => renderer.root.findByProps({ "aria-label": "Enter Running field" }).props.onClick());
+    await act(async () => enterRunning().props.onClick());
     expect(renderer.root.findByProps({ "data-active-field": "Running" })).toBe(map);
     expect(map.props["data-visible"]).toBe(true);
     await act(async () => map.props.onDoubleClick());
     expect(map.props["data-visible"]).toBe(false);
-    expect(renderer.root.findByProps({ "aria-label": "Enter Running field" })).toBeDefined();
+    expect(enterRunning()).toBeDefined();
     expect(renderer.root.findByProps({ "data-active-field": "Running" })).toBe(map);
   } finally { await act(async () => renderer.unmount()); vi.unstubAllGlobals(); }
 });
@@ -88,8 +91,9 @@ it("enters a queued race before exposing its countdown and cancellation", async 
   let renderer!: ReactTestRenderer;
   await act(async () => { renderer = create(createElement(ArenaScreen)); });
   try {
+    const enterRunning = () => renderer.root.findByProps({ "aria-label": "Enter Running field" });
     expect(renderer.root.findAllByProps({ "data-event-page": true })).toHaveLength(0);
-    await act(async () => renderer.root.findByProps({ "aria-label": "Enter Running field" }).props.onClick());
+    await act(async () => enterRunning().props.onClick());
     const page = renderer.root.findByProps({ className: "compete-sheet" });
     expect(page.props["data-active"]).toBe(true);
     const cancel = page.findAllByType("button").find(node => node.children.includes("Cancel registration"));
@@ -99,7 +103,7 @@ it("enters a queued race before exposing its countdown and cancellation", async 
     await act(async () => cancel!.props.onClick());
     expect(mock.dispatch).toHaveBeenCalledWith({ type: "opt-out", sport: "running" });
     expect(renderer.root.findAllByProps({ "data-event-page": true })).toHaveLength(0);
-    expect(renderer.root.findByProps({ "aria-label": "Enter Running field" })).toBeDefined();
+    expect(enterRunning()).toBeDefined();
   } finally { await act(async () => renderer.unmount()); vi.unstubAllGlobals(); }
 });
 
@@ -118,6 +122,26 @@ it("keeps queued metric fields behind the waiting sheet", async () => {
     expect(cancel).toBeDefined();
     await act(async () => cancel!.props.onClick());
     expect(mock.dispatch).toHaveBeenCalledWith({ type: "opt-out", sport: "walking" });
+  } finally {
+    await act(async () => renderer.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("syncs globe pin selection to Compete sections and renders plain sub-24h countdown text", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.setSystemTime(new Date("2026-10-26T00:15:30Z"));
+  mock.state = reduceCompete(freshState(new Date("2026-10-25T12:00:00Z")), { type: "opt-in", sport: "running", now: "2026-10-25T09:00:00Z" });
+  let renderer!: ReactTestRenderer;
+  await act(async () => { renderer = create(createElement(ArenaScreen)); });
+  try {
+    const countdown = renderer.root.findByProps({ className: "compete-countdown-text" });
+    expect(String(countdown.props["aria-label"] ?? "")).toMatch(/^Ends in \d{2}:\d{2}:\d{2}$/);
+    const globe = renderer.root.findByType("SportingWorld" as never);
+    const strengthPin = globe.props.model.pins.find((p: { sport: string }) => p.sport === "strength");
+    await act(async () => globe.props.onSelectPin(strengthPin, "tap"));
+    const selectedStrength = renderer.root.findAllByProps({ className: "compete-sport-card", "data-selected": true });
+    expect(selectedStrength).toHaveLength(1);
   } finally {
     await act(async () => renderer.unmount());
     vi.unstubAllGlobals();

@@ -3,13 +3,16 @@ import { freshState, reduceCompete } from "./compete";
 import { createRaceCourse } from "./race-course";
 import {
   buildSportingWorldModel,
+  resolveSportingWorldEventForPin,
   resolveSportingWorldFocusSport,
+  resolveSportingWorldTarget,
   selectNearestVisiblePin,
   SPORTING_WORLD_ZOOM,
   sportingWorldAngularDistanceRad,
   sportingWorldCtaLabel,
   sportingWorldEarthZoom,
 } from "./sporting-world";
+import { buildSpecialEventPreset, formatCompeteCountdown, type SpecialEventEdition } from "./index";
 
 describe("sporting-world shared model", () => {
 
@@ -18,7 +21,7 @@ describe("sporting-world shared model", () => {
     const openState = freshState(now);
     const openModel = buildSportingWorldModel(openState, now);
 
-    expect(openModel.pins.length).toBe(1);
+    expect(openModel.pins.length).toBe(5);
     const activeOpen = openModel.pins.find((p) => p.id === openModel.defaultSelectedId)!;
     expect(activeOpen.activeWeek).toBe(true);
     expect(activeOpen.status).toBe("Open this week");
@@ -46,7 +49,7 @@ describe("sporting-world shared model", () => {
 
     const boston = createRaceCourse("Boston Marathon 2026", [[-71.51809, 42.2298], [-71.51, 42.23]]);
     const multi = buildSportingWorldModel(state, now, { running: boston, cycling: loaded, walking: boston });
-    expect(multi.pins.map((p) => p.shortLabel)).toEqual(["Boston", "Chicago"]);
+    expect(multi.pins.slice(0, 2).map((p) => p.shortLabel)).toEqual(["Boston", "Chicago"]);
   });
 
   it("resolves cycling focus sport and active CTA state from registration", () => {
@@ -60,7 +63,7 @@ describe("sporting-world shared model", () => {
     const model = buildSportingWorldModel(cyclingState, now);
     expect(model.focusSport).toBe("cycling");
     expect(model.pins[0]!.registered).toBe(true);
-    expect(sportingWorldCtaLabel(6.2, model.pins[0]!)).toBe("See race ›");
+    expect(sportingWorldCtaLabel(6.2, model.pins[0]!)).toBe("Enter ›");
   });
 
   it("auto-selects nearest visible destination with hysteresis, hemisphere culling, and dateline wrap", () => {
@@ -98,5 +101,77 @@ describe("sporting-world shared model", () => {
     expect(selectNearestVisiblePin([], [0, 0], chicago.id, 0.65)).toBe(chicago.id);
     expect(SPORTING_WORLD_ZOOM.earth).toBeGreaterThan(1);
     expect(sportingWorldEarthZoom(390)).toBeGreaterThan(sportingWorldEarthZoom(260));
+  });
+
+  it("assigns weekly geography and section targets to all events including strength, sleep, and special events", () => {
+    const now = new Date("2026-10-21T14:00:00.000Z");
+    const joined = reduceCompete(freshState(now), { type: "opt-in", sport: "cycling", now: "2026-10-21T09:00:00.000Z" });
+    const boston = createRaceCourse("Boston Marathon 2026", [[-71.51809, 42.2298], [-71.51, 42.23]]);
+    const chicago = createRaceCourse("Chicago Loop", [[-87.620677, 41.880905], [-87.619, 41.885]]);
+    const special: SpecialEventEdition = {
+      ...buildSpecialEventPreset("invited_pairs_2v2", "running"),
+      id: "special-1",
+      rulesVersion: 1,
+      finalizedAt: null,
+      settledAt: null,
+      startsAt: "2026-10-19T04:00:00.000Z",
+      endsAt: "2026-10-26T04:00:00.000Z",
+      entrantCount: 4,
+      entry: null,
+      receipts: [],
+    };
+
+    const model = buildSportingWorldModel(
+      joined,
+      now,
+      { running: boston, cycling: chicago, walking: boston },
+      { specialEvents: [special] },
+    );
+    expect(model.events.map((e) => e.id)).toEqual(["running", "cycling", "walking", "strength", "sleep"]);
+    expect(model.defaultSelectedEventId).toBe("cycling");
+
+    const cycling = model.events.find((e) => e.id === "cycling")!;
+    expect(cycling.registered).toBe(true);
+    expect(cycling.geographic).toBe(true);
+    expect(cycling.pinId).toBeTruthy();
+
+    const running = model.events.find((e) => e.id === "running")!;
+    const walking = model.events.find((e) => e.id === "walking")!;
+    expect(running.pinId).toBe(walking.pinId);
+    expect(running.registered).toBe(false);
+    expect(running.placeValue).toBeNull();
+
+    const strength = model.events.find((e) => e.id === "strength")!;
+    const sleep = model.events.find((e) => e.id === "sleep")!;
+    expect(strength.pinId).toBeTruthy();
+    expect(strength.location).not.toBe(sleep.location);
+    expect(sleep.pinId).toBeTruthy();
+
+    const specialPin = model.pins.find((p) => p.kind === "special")!;
+    expect(specialPin.targetSection).toBe("special");
+    expect(specialPin.targetKey).toBe("special-1");
+    expect(resolveSportingWorldTarget(model.pins, cycling.pinId)).toMatchObject({
+      section: "enrolled",
+      targetKey: "cycling",
+    });
+    expect(resolveSportingWorldTarget(model.pins, strength.pinId)).toMatchObject({
+      section: "registration",
+      targetKey: "strength",
+      categoryId: "time",
+    });
+
+    // Pin resolution keeps current event when multiple events share a destination.
+    expect(resolveSportingWorldEventForPin(model.events, running.pinId, "walking")).toBe("walking");
+    expect(resolveSportingWorldEventForPin(model.events, running.pinId, "cycling")).toBe("running");
+
+    expect(formatCompeteCountdown(2 * 86_400_000 + 5000)).toEqual({ mode: "days", days: 2, label: "2 days left" });
+    expect(formatCompeteCountdown(3 * 3_600_000 + 4 * 60_000 + 5_000)).toEqual({
+      mode: "clock",
+      hours: "03",
+      minutes: "04",
+      seconds: "05",
+      label: "03:04:05",
+    });
+    expect(formatCompeteCountdown(0)).toEqual({ mode: "ended", label: "Ended" });
   });
 });

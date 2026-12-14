@@ -10,11 +10,13 @@ import { useSpecialEvents } from "../../src/features/use-special-events";
 import { useCompeteExperience } from "../../src/features/compete-experience";
 import { RaceUpdates } from "../../src/features/race-updates";
 import { EventHome } from "../../src/features/event-home";
-import { SportingWorld } from "../../src/features/sporting-world";
+import { SportingWorld, sportingWorldStageHeight } from "../../src/features/sporting-world";
+import { useCompetitionCourse } from "../../src/features/use-competition-course";
 import { CompeteIcon, EventArt, CrewEvents, ExploreEvents, CompeteResults } from "../../src/features/compete-home-sections";
+import { CompeteHomeScroll } from "../../src/ui/compete-home-scroll";
 import { CompeteSheet } from "../../src/ui/compete-sheet";
 import { SectionStack, AppText } from "../../src/ui/section";
-import { APP_TIMEZONE, competePeriodWindow, weeklyCompetitionLastDay, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, getAppColors, isMetricCompete, type CompeteState, type CrewBoardPin, type CompeteEvent } from "@fitness-battle/shared";
+import { APP_TIMEZONE, buildSportingWorldModel, COMPETE_CATEGORIES, competitionCourseWindow, competePeriodWindow, formatCompeteCountdown, resolveSportingWorldTarget, SHELL_SPACING, sortSpecialEvents, weeklyCompetitionLastDay, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, getAppColors, isMetricCompete, type CompeteCategory, type CompeteCountdown, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportingWorldPin } from "@fitness-battle/shared";
 import { ScopedThemeProvider, useAppTheme } from "../../src/appearance";
 import { useThemeColors } from "../../src/theme";
 import { useFocusStyles } from "../../src/ui/focus";
@@ -23,8 +25,8 @@ import {
   type SportId,
 } from "@fitness-battle/shared";
 import { useGlobalSearchParams, usePathname, useRouter } from "expo-router";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { BackHandler, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { BackHandler, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
 import { CompetitionField } from "../../src/features/competition-field";
 import { forgetCourseCameras } from "../../src/features/deferred-course-map";
@@ -33,20 +35,19 @@ import { SleepPanel } from "../../src/features/sleep-panel";
 import { useAuth } from "../../src/lib/auth";
 import { requestApi } from "../../src/lib/api";
 import { mobileEnv } from "../../src/lib/env";
-import { EmberRefreshScroll } from "../../src/ui/ember-refresh-scroll";
 import { usePullRefresh } from "../../src/lib/use-activity-sync";
 import { useCompeteStore } from "../../src/lib/compete-store";
 
 import { FocusSheet } from "../../src/ui/focus";
 import { AmbientGoldWash } from "../../src/ui/ambient-gold-wash";
-import { useSharedValue, type SharedValue } from "react-native-reanimated";
+import Reanimated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 export default function ArenaRoute() { return <ArenaScreen />; }
 
 export function ArenaScreen({ persistent = false }: { persistent?: boolean }) {
 const f=useFocusStyles();
   const c = useThemeColors();
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const {
     state,
     accountKey,
@@ -78,12 +79,49 @@ const f=useFocusStyles();
   const [courseOptions, setCourseOptions] = useState<React.ReactNode>(null);
   const [expandRequest, setExpandRequest] = useState(0);
   const [pointsFraction, setPointsFraction] = useState<number | null>(null);
-  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const globeScrollY = useSharedValue(0);
   const pullOffset = useSharedValue(0);
-  const globeGestureBlocked = useSharedValue(false);
-  const globeBounds = useSharedValue({ baseTop: 0, height: 0 });
-  const exploreY = useRef(0);
+  const eventsBrowseOffset = useSharedValue(0);
+  const scrolledDownForUnwind = useSharedValue(false);
+  const stageHeight = sportingWorldStageHeight(width);
+  const [headerHeight, setHeaderHeight] = useState(72);
+  const [eventsFullHeight, setEventsFullHeight] = useState(0);
+  const eventsFullHeightRef = useRef(0);
+  const minPaneHeight = Math.min(eventsFullHeight || 360, Math.max(260, height - stageHeight - 210));
+  const enrolledYRef = useRef(0);
+  const specialYRef = useRef(0);
+  const exploreYRef = useRef(0);
+  const categoryYRef = useRef<Partial<Record<CompeteCategory, number>>>({});
+  const scrollSeqRef = useRef(0);
+  const [selectedPinState, setSelectedPinState] = useState<{ account: string; pinId: string; targetKey: string | null }>({ account: "", pinId: "", targetKey: null });
+  const [globeFocusRequest, setGlobeFocusRequest] = useState(0);
+  const [enrolledScrollReq, setEnrolledScrollReq] = useState<{ index: number; seq: number } | null>(null);
+  const [specialScrollReq, setSpecialScrollReq] = useState<{ index: number; seq: number } | null>(null);
+  const [categoryScrollReq, setCategoryScrollReq] = useState<{ categoryId: CompeteCategory; index: number; seq: number } | null>(null);
+  useAnimatedReaction(
+    () => ({ y: globeScrollY.value, pull: pullOffset.value }),
+    ({ y, pull }) => {
+      if (y > 48) {
+        scrolledDownForUnwind.value = true;
+      } else if (scrolledDownForUnwind.value && y <= 2) {
+        scrolledDownForUnwind.value = false;
+        if (eventsBrowseOffset.value > 0) eventsBrowseOffset.value = withTiming(0, { duration: 220 });
+      }
+      if (pull > 24 && eventsBrowseOffset.value > 0) {
+        eventsBrowseOffset.value = withTiming(0, { duration: 220 });
+      }
+    },
+  );
+  const eventsOuterStyle = useAnimatedStyle(() => {
+    if (eventsFullHeight <= 0) return { overflow: "hidden" as const };
+    return {
+      overflow: "hidden" as const,
+      height: Math.max(minPaneHeight, eventsFullHeight - eventsBrowseOffset.value),
+    };
+  }, [eventsFullHeight, minPaneHeight]);
+  const eventsInnerStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -eventsBrowseOffset.value }],
+  }));
   useEffect(() => { setPointsFraction(null); setAthleteFocus(null); setSelectedAthleteId(null); }, [experience.event?.sport, accountKey]);
   // Leaving an event discards in-event view changes so re-entry matches its preview.
   const [fieldSession, setFieldSession] = useState(0);
@@ -129,11 +167,31 @@ const f=useFocusStyles();
     }
     router.setParams({ crewId: undefined });
   }, [focused, state, requestedCrew, requestedEvent, router]);
+  const weekCourseNow = state ? competeNow(state) : new Date();
+  const weekCoursePeriod = weeklyPeriodBounds(weekCourseNow);
+  const runCourseWindow = state ? competitionCourseWindow(state, weekCourseNow, "running") : null;
+  const cycleCourseWindow = state ? competitionCourseWindow(state, weekCourseNow, "cycling") : null;
+  const walkCourseWindow = state ? competitionCourseWindow(state, weekCourseNow, "walking") : null;
+  const weekCoursesEnabled = !persistent && Boolean(state);
+  const runCourse = useCompetitionCourse("running", runCourseWindow?.startsAt.toISOString() ?? "", runCourseWindow?.endsAt.toISOString() ?? "", false, weekCoursesEnabled);
+  const cycleCourse = useCompetitionCourse("cycling", cycleCourseWindow?.startsAt.toISOString() ?? "", cycleCourseWindow?.endsAt.toISOString() ?? "", false, weekCoursesEnabled);
+  const walkCourse = useCompetitionCourse("walking", walkCourseWindow?.startsAt.toISOString() ?? "", walkCourseWindow?.endsAt.toISOString() ?? "", false, weekCoursesEnabled);
   const [, updateClock] = useState(0);
+  const requestedPreCheck = persistent && experience.event?.account === accountKey ? experience.event.sport : selection?.account === accountKey ? selection.sport : null;
+  const liveHeaderRemainingMs = state
+    ? Math.max(
+        0,
+        (requestedPreCheck && requestedPreCheck !== "sleep"
+          ? competePeriodWindow(state, weekCourseNow, requestedPreCheck)
+          : weekCoursePeriod
+        ).endsAt.getTime() - weekCourseNow.getTime(),
+      )
+    : 0;
+  const underDayClock = !persistent && liveHeaderRemainingMs > 0 && liveHeaderRemainingMs < 86_400_000;
   useEffect(() => {
-    const timer = setInterval(() => updateClock(value => value + 1), 30_000);
+    const timer = setInterval(() => updateClock(value => value + 1), underDayClock ? 1_000 : 30_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [underDayClock]);
   useEffect(() => {
     if (!state || state.demoNow) return;
     const starts = [...state.enrollments.map(e => Date.parse(e.waveStart)), ...state.healthRatings.filter(r => r.optedIn).map(r => Date.parse(r.lockPeriod))].filter(at => at > Date.now());
@@ -167,8 +225,73 @@ const f=useFocusStyles();
   const dateOptions: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: APP_TIMEZONE };
   const dateRange = `${headerPeriod.startsAt.toLocaleDateString("en-US", dateOptions)} – ${weeklyCompetitionLastDay(headerPeriod.endsAt).toLocaleDateString("en-US", dateOptions)}`;
   const remainingMs = Math.max(0, headerPeriod.endsAt.getTime() - now.getTime());
-  const remainingDays = Math.floor(remainingMs / 86400000), remainingHours = Math.ceil(remainingMs / 3600000);
-  const timeRemaining = remainingMs === 0 ? "Ended" : remainingDays >= 1 ? `${remainingDays} day${remainingDays === 1 ? "" : "s"} left` : `${remainingHours} hour${remainingHours === 1 ? "" : "s"} left`;
+  const countdown = formatCompeteCountdown(remainingMs);
+  const globeSourceState = registrationBackground?.account === accountKey ? registrationBackground.state : state;
+  const worldModel = buildSportingWorldModel(
+    globeSourceState,
+    now,
+    { running: runCourse.course, cycling: cycleCourse.course, walking: walkCourse.course },
+    { specialEvents: featuredEditions },
+  );
+  const activePinId =
+    selectedPinState.account === accountKey && worldModel.pins.some(pin => pin.id === selectedPinState.pinId)
+      ? selectedPinState.pinId
+      : worldModel.defaultSelectedId;
+  const preferredTargetKey = selectedPinState.account === accountKey ? selectedPinState.targetKey : null;
+  const selectedTarget = resolveSportingWorldTarget(worldModel.pins, activePinId, preferredTargetKey);
+  const cityByEvent = Object.fromEntries(worldModel.events.map(item => [item.id, item.shortLabel])) as Partial<Record<CompeteEvent, string>>;
+  const cityByEdition = Object.fromEntries(worldModel.specialPins.map(item => [item.editionId, item.shortLabel])) as Record<string, string>;
+  const orderedEnrolledKeys: CompeteEvent[] = [
+    ...globeSourceState.ratings.filter(r => r.optedIn).map(r => r.sport),
+    ...(globeSourceState.healthRatings.some(r => r.optedIn) ? (["sleep"] as const) : []),
+  ];
+  const orderedSpecials = sortSpecialEvents(featuredEditions);
+  const scrollEventsContainerTo = (rawSectionY: number) => {
+    const maxBrowse = Math.max(0, eventsFullHeightRef.current - minPaneHeight);
+    const clamped = Math.max(0, Math.min(rawSectionY, maxBrowse));
+    eventsBrowseOffset.value = withTiming(clamped, { duration: 280 });
+  };
+  const handleSelectPin = (pin: SportingWorldPin, source: "tap" | "auto") => {
+    const nextTarget = resolveSportingWorldTarget(worldModel.pins, pin.id, source === "tap" ? pin.targetKey : preferredTargetKey) ?? {
+      pinId: pin.id,
+      section: pin.targetSection,
+      targetKey: pin.targetKey,
+      categoryId: pin.categoryId,
+    };
+    setSelectedPinState({ account: accountKey, pinId: pin.id, targetKey: nextTarget.targetKey });
+    if (nextTarget.section === "enrolled") {
+      const idx = orderedEnrolledKeys.indexOf(nextTarget.targetKey as CompeteEvent);
+      if (idx >= 0) {
+        scrollSeqRef.current += 1;
+        setEnrolledScrollReq({ index: idx, seq: scrollSeqRef.current });
+      }
+      scrollEventsContainerTo(enrolledYRef.current);
+      return;
+    }
+    if (nextTarget.section === "special") {
+      const idx = orderedSpecials.findIndex(edition => edition.id === nextTarget.targetKey);
+      if (idx >= 0) {
+        scrollSeqRef.current += 1;
+        setSpecialScrollReq({ index: idx, seq: scrollSeqRef.current });
+      }
+      scrollEventsContainerTo(specialYRef.current);
+      return;
+    }
+    if (nextTarget.categoryId) {
+      const category = COMPETE_CATEGORIES.find(cat => cat.id === nextTarget.categoryId);
+      const idx = category ? (category.events as readonly CompeteEvent[]).indexOf(nextTarget.targetKey as CompeteEvent) : -1;
+      if (idx >= 0) {
+        scrollSeqRef.current += 1;
+        setCategoryScrollReq({ categoryId: nextTarget.categoryId, index: idx, seq: scrollSeqRef.current });
+      }
+      scrollEventsContainerTo(exploreYRef.current + (categoryYRef.current[nextTarget.categoryId] ?? 0));
+    }
+  };
+  const focusGlobeFromCarousel = (pin: SportingWorldPin | undefined) => {
+    if (!pin) return;
+    setSelectedPinState({ account: accountKey, pinId: pin.id, targetKey: pin.targetKey });
+    setGlobeFocusRequest(req => req + 1);
+  };
   const queue = selectedSport ? competitionQueue(state, selectedSport, now) : null;
   const queued = Boolean(queue?.queued || queue?.awaitingField);
   const metricImmersive = selectedSport ? isMetricCompete(selectedSport) : false;
@@ -243,33 +366,121 @@ const f=useFocusStyles();
           <RaceUpdates state={state} sport={selectedSport} active variant="overlay" maxRows={3} />
         </BroadcastFeedOverlay>
       )}
-      {<ArenaSheet fixedDock={persistent && !queued && !metricImmersive} scrollRef={scrollRef} scrollOffset={globeScrollY} pullOffset={pullOffset} gestureBlocked={globeGestureBlocked} blockedBounds={globeBounds} onRefresh={refreshCompete} scrollable={!queued} persistent={persistent} expandRequest={expandRequest} snapRequest={persistent && !queued && selectedSport !== "sleep" ? broadcast.snapRequest : null} defaultSheetIndex={queued ? 1 : 0} fullPageTitle="Standings" onIndexChange={broadcast.onSheetIndexChange} active={focused && experience.immersive} overview={persistent && !queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <View style={{ gap: 4 }}><RaceBroadcastToggles feedActive={broadcast.showFeedOverlay} standingsActive={broadcast.standingsOpen} onToggleFeed={broadcast.toggleFeed} onToggleStandings={broadcast.toggleStandings} /><CompetitionTimelineControls /></View> : undefined}>
-<SectionStack divided={false}>
-        {!persistent && <View style={{ gap: 6 }}><View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}><View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><CompeteIcon name="wreath" size={32} gold /><AppText role="display" accessibilityRole="header">Compete</AppText></View><View style={{ backgroundColor: c.card, borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 }}><AppText role="label">{timeRemaining}</AppText></View></View><AppText role="body" secondary>{dateRange}</AppText></View>}
-        {persistent ? selectedSport && selectedSport !== "sleep" ? queue?.queued || queue?.awaitingField ? <View style={{ gap: 16 }}><QueuedField state={state} event={selectedSport} now={now} onCancel={() => { dispatch({ type: "opt-out", sport: selectedSport }); }} /></View> : <CompetitionPanel key={`${accountKey}:${selectedSport}:${headerPeriod.startsAt.toISOString()}`} active={focused && experience.immersive} modeOverride="standings" hideHeader standings={<CompetitionField sport={selectedSport} track={track} timelineFraction={metricImmersive ? pointsFraction : undefined} standingsOnly standingsSelectedId={selectedAthleteId} onFocusAthlete={id => { setSelectedAthleteId(id); setAthleteFocus(previous => ({ id, request: (previous?.request ?? 0) + 1 })); }} />} activity={visible => <RaceUpdates state={state} sport={selectedSport} active={visible} />} /> : selectedSport === "sleep" ? queue?.queued || queue?.awaitingField ? <QueuedField state={state} event="sleep" now={now} onCancel={() => { dispatch({ type: "opt-out-health", metric: "sleep" }); }} /> : <SleepPanel state={state} dispatch={dispatch} hideChart /> : null : <>
+      {!persistent ? (
+        <>
           <SportingWorld
-            state={registrationBackground?.account === accountKey ? registrationBackground.state : state}
+            model={worldModel}
+            selectedPinId={activePinId}
+            focusRequest={globeFocusRequest}
+            headerOffsetTop={SHELL_SPACING.md + headerHeight + SHELL_SPACING.section}
             scrollY={globeScrollY}
-            gestureBlocked={globeGestureBlocked}
-            blockedBounds={globeBounds}
-            onOpenEvent={(event, registered) => {
-              if (registered) experience.enter(accountKey, event);
-              else openRegistration(event);
-            }}
+            pullOffset={pullOffset}
+            onSelectPin={handleSelectPin}
           />
-          <EventHome active={focused && !experience.immersive} state={registrationBackground?.account === accountKey ? registrationBackground.state : state} accountKey={accountKey} onEnter={experience.enter} onRecovery={() => experience.enter(accountKey, "sleep")} />
-
-        </>}
-        {!persistent && <CrewEvents state={state} editions={featuredEditions} now={now} onChoose={() => router.navigate("/field")} onSelectEdition={edition => { setSpecialError(""); setSpecialView({ id: edition.id, mode: edition.entry ? "fullscreen" : "register" }); }} />}
-        {!persistent && <View onLayout={event => { exploreY.current = event.nativeEvent.layout.y; }}><ExploreEvents teamSports={teamSports} now={now} state={registrationBackground?.account === accountKey ? registrationBackground.state : state} onChoose={event => {
-          if (event !== "sleep" && teamSports.has(event)) openRegistration(event);
-          else if (event === "sleep" && sleepOptedIn) experience.enter(accountKey, "sleep");
-          else if (event !== "sleep" && active.some(r => r.sport === event)) experience.enter(accountKey, event);
-          else openRegistration(event);
-        }} /></View>}
-        {!persistent && <CompeteResults state={state} onHistory={() => router.push("/progress-history")} onRankings={() => router.push("/benchmarks")} />}
-      </SectionStack>
-</ArenaSheet>}
+          <CompeteHomeScroll
+            scrollOffset={globeScrollY}
+            pullOffset={pullOffset}
+            globeWindowHeight={stageHeight}
+            onHeaderHeightChange={setHeaderHeight}
+            onRefresh={refreshCompete}
+            header={(
+              <View pointerEvents="none" style={{ gap: 6, backgroundColor: "transparent" }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "nowrap", gap: 8 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flexShrink: 1 }}>
+                    <CompeteIcon name="wreath" size={32} gold />
+                    <AppText role="display" accessibilityRole="header">Compete</AppText>
+                  </View>
+                  <CompeteHeaderCountdown countdown={countdown} />
+                </View>
+                <AppText role="body" secondary>{dateRange}</AppText>
+              </View>
+            )}
+          >
+            <View style={{ gap: SHELL_SPACING.section }}>
+              <Reanimated.View style={[{ marginHorizontal: -SHELL_SPACING.page, paddingHorizontal: SHELL_SPACING.page, backgroundColor: c.paper }, eventsOuterStyle]}>
+                <Reanimated.View style={eventsInnerStyle}>
+                  <View
+                    onLayout={event => {
+                      const nextHeight = event.nativeEvent.layout.height;
+                      eventsFullHeightRef.current = nextHeight;
+                      setEventsFullHeight(prev => (Math.abs(prev - nextHeight) > 1 ? nextHeight : prev));
+                    }}
+                    style={{ gap: SHELL_SPACING.section }}
+                  >
+                    <View onLayout={event => { enrolledYRef.current = event.nativeEvent.layout.y; }}>
+                      <EventHome
+                        active={focused && !experience.immersive}
+                        state={globeSourceState}
+                        accountKey={accountKey}
+                        selectedEventKey={selectedTarget?.section === "enrolled" ? (selectedTarget.targetKey as CompeteEvent) : null}
+                        cityByEvent={cityByEvent}
+                        scrollRequest={enrolledScrollReq}
+                        onFocusEvent={event => {
+                          const pin = worldModel.pins.find(item => item.targetSection === "enrolled" && item.targetKey === event)
+                            ?? worldModel.pins.find(item => item.targetKey === event);
+                          focusGlobeFromCarousel(pin);
+                        }}
+                        onEnter={experience.enter}
+                        onRecovery={() => experience.enter(accountKey, "sleep")}
+                      />
+                    </View>
+                    <View onLayout={event => { specialYRef.current = event.nativeEvent.layout.y; }}>
+                      <CrewEvents
+                        state={state}
+                        editions={featuredEditions}
+                        now={now}
+                        selectedEditionId={selectedTarget?.section === "special" ? selectedTarget.targetKey : null}
+                        cityByEdition={cityByEdition}
+                        scrollRequest={specialScrollReq}
+                        onFocusEdition={editionId => {
+                          const pin = worldModel.pins.find(item => item.targetSection === "special" && item.targetKey === editionId);
+                          focusGlobeFromCarousel(pin);
+                        }}
+                        onChoose={() => router.navigate("/field")}
+                        onSelectEdition={edition => { setSpecialError(""); setSpecialView({ id: edition.id, mode: edition.entry ? "fullscreen" : "register" }); }}
+                      />
+                    </View>
+                    <View onLayout={event => { exploreYRef.current = event.nativeEvent.layout.y; }}>
+                      <ExploreEvents
+                        teamSports={teamSports}
+                        now={now}
+                        state={globeSourceState}
+                        selectedEventKey={selectedTarget?.section === "registration" ? (selectedTarget.targetKey as CompeteEvent) : null}
+                        cityByEvent={cityByEvent}
+                        categoryScrollRequest={categoryScrollReq}
+                        onCategoryLayout={(catId, y) => { categoryYRef.current[catId] = y; }}
+                        onChoose={event => {
+                          if (event !== "sleep" && teamSports.has(event)) openRegistration(event);
+                          else if (event === "sleep" && sleepOptedIn) experience.enter(accountKey, "sleep");
+                          else if (event !== "sleep" && active.some(r => r.sport === event)) experience.enter(accountKey, event);
+                          else openRegistration(event);
+                        }}
+                      />
+                    </View>
+                  </View>
+                </Reanimated.View>
+              </Reanimated.View>
+              <CompeteResults state={state} onHistory={() => router.push("/progress-history")} onRankings={() => router.push("/benchmarks")} />
+            </View>
+          </CompeteHomeScroll>
+        </>
+      ) : (
+        <CompeteSheet
+          fixedDock={persistent && !queued && !metricImmersive}
+          scrollable={!queued}
+          expandRequest={expandRequest}
+          snapRequest={persistent && !queued && selectedSport !== "sleep" ? broadcast.snapRequest : null}
+          defaultIndex={queued ? 1 : 0}
+          fullPageTitle="Standings"
+          onIndexChange={broadcast.onSheetIndexChange}
+          active={focused && experience.immersive}
+          overview={persistent && !queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <View style={{ gap: 4 }}><RaceBroadcastToggles feedActive={broadcast.showFeedOverlay} standingsActive={broadcast.standingsOpen} onToggleFeed={broadcast.toggleFeed} onToggleStandings={broadcast.toggleStandings} /><CompetitionTimelineControls /></View> : undefined}
+        >
+          <SectionStack divided={false}>
+            {selectedSport && selectedSport !== "sleep" ? queue?.queued || queue?.awaitingField ? <View style={{ gap: 16 }}><QueuedField state={state} event={selectedSport} now={now} onCancel={() => { dispatch({ type: "opt-out", sport: selectedSport }); }} /></View> : <CompetitionPanel key={`${accountKey}:${selectedSport}:${headerPeriod.startsAt.toISOString()}`} active={focused && experience.immersive} modeOverride="standings" hideHeader standings={<CompetitionField sport={selectedSport} track={track} timelineFraction={metricImmersive ? pointsFraction : undefined} standingsOnly standingsSelectedId={selectedAthleteId} onFocusAthlete={id => { setSelectedAthleteId(id); setAthleteFocus(previous => ({ id, request: (previous?.request ?? 0) + 1 })); }} />} activity={visible => <RaceUpdates state={state} sport={selectedSport} active={visible} />} /> : selectedSport === "sleep" ? queue?.queued || queue?.awaitingField ? <QueuedField state={state} event="sleep" now={now} onCancel={() => { dispatch({ type: "opt-out-health", metric: "sleep" }); }} /> : <SleepPanel state={state} dispatch={dispatch} hideChart /> : null}
+          </SectionStack>
+        </CompeteSheet>
+      )}
       <FocusSheet open={register} hideTitle={Boolean(sport)} title={registrationCrew ? "Crew Derby" : sport ? `${eventRegistration(state, sport, now).name} Registration` : "Choose an event"} onClose={() => { joinFlight.current = null; setRegister(false); }} onClosed={() => {
         setRegistrationBackground(null);
         const teamView = pendingTeamView.current;
@@ -392,6 +603,19 @@ const f=useFocusStyles();
   );
 }
 
+function CompeteHeaderCountdown({ countdown }: { countdown: CompeteCountdown }) {
+  return (
+    <AppText
+      role="heading"
+      numberOfLines={1}
+      accessibilityLabel={countdown.mode === "clock" ? `Ends in ${countdown.label}` : undefined}
+      style={{ fontVariant: ["tabular-nums"], flexShrink: 0 }}
+    >
+      {countdown.mode === "clock" ? `${countdown.label} left` : countdown.label}
+    </AppText>
+  );
+}
+
 function FormatCard({ sport, title, description, format, team, entered, action, onPress }: {
   sport: CompeteEvent;
   title: string;
@@ -414,9 +638,4 @@ function FormatCard({ sport, title, description, format, team, entered, action, 
       <AppText role="caption" style={{ color: entered ? c.ink : c.textOnAction }}>{label}</AppText>
     </View>
   </Pressable>;
-}
-
-function ArenaSheet({ persistent, children, defaultSheetIndex, onRefresh, scrollRef, scrollOffset, pullOffset, gestureBlocked, blockedBounds, snapRequest, fullPageTitle, onIndexChange, ...props }: { persistent: boolean; children: React.ReactNode; onRefresh: () => Promise<unknown>; expandRequest: number; snapRequest?: { index: 0 | 1 | 2; seq: number } | null; active: boolean; overview?: React.ReactNode; scrollable?: boolean; fixedDock?: boolean; defaultSheetIndex?: 0 | 1 | 2; fullPageTitle?: string; onIndexChange?: (index: 0 | 1 | 2) => void; scrollRef?: React.RefObject<ComponentRef<typeof ScrollView> | null>; scrollOffset?: SharedValue<number>; pullOffset?: SharedValue<number>; gestureBlocked?: SharedValue<boolean>; blockedBounds?: SharedValue<{ baseTop: number; height: number }> }) {
-  const f = useFocusStyles();
-  return persistent ? <CompeteSheet {...props} snapRequest={snapRequest} fullPageTitle={fullPageTitle} onIndexChange={onIndexChange} defaultIndex={defaultSheetIndex}>{children}</CompeteSheet> : <EmberRefreshScroll scrollRef={scrollRef} scrollOffset={scrollOffset} pullOffset={pullOffset} gestureBlocked={gestureBlocked} blockedBounds={blockedBounds} screen="compete" onRefresh={onRefresh} showsVerticalScrollIndicator={false} contentContainerStyle={f.content}>{children}</EmberRefreshScroll>;
 }
