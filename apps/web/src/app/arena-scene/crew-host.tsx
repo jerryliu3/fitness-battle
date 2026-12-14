@@ -22,6 +22,6 @@ export function CrewHost() {
 
   return <div style={{ position: "fixed", inset: 0, background: "transparent" }}>
     <style>{`html:has(.crew-host),body:has(.crew-host){background:transparent!important;overflow:hidden}`}</style>
-    <div className="crew-host">{model && <CrewScene model={model} onSelect={id => send({ type: "crew-selected", id })} onUnavailable={() => send({ type: "crew-unavailable" })} />}</div>
+    <div className="crew-host">{model && <CrewScene model={model} onSelect={id => send({ type: "crew-selected", id })} onViewProfile={id => send({ type: "crew-profile", id })} onUnavailable={() => send({ type: "crew-unavailable" })} />}</div>
   </div>;
 }

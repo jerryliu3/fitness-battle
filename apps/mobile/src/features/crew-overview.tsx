@@ -255,6 +255,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
           model={{
             type: "crew-scene",
             lanes,
+            profileAction: true,
             progress: view.relay.model.segments.reduce((sum, segment) => sum + segment.fraction, 0),
             finish: view.relay.model.finish,
             selected: selectedMemberId,
@@ -262,6 +263,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
             members,
           }}
           onSelect={selectMember}
+          onViewProfile={onSelectMember}
           onUnavailable={() => setVenueUnavailable(true)}
         />
       </View>}
@@ -272,10 +274,10 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
             {view.volume(selected.value)} · {Math.round(selected.share * 100)}% of crew total
           </AppText>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={`View profile for ${selected.name}`} onPress={() => onSelectMember(selected.id)}
+        {venueUnavailable && <Pressable accessibilityRole="button" accessibilityLabel={`View profile for ${selected.name}`} onPress={() => onSelectMember(selected.id)}
           style={{ minHeight: 44, justifyContent: "center" }}>
           <AppText role="label">View profile</AppText>
-        </Pressable>
+        </Pressable>}
       </View>}
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>

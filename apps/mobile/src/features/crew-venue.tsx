@@ -8,10 +8,11 @@ import { useSceneActive } from "../ui/use-scene-active";
 export type CrewVenueProps = {
   model: CrewSceneModel;
   onSelect: (id: string) => void;
+  onViewProfile: (id: string) => void;
   onUnavailable: () => void;
 };
 
-export function CrewVenue({ model, onSelect, onUnavailable }: CrewVenueProps) {
+export function CrewVenue({ model, onSelect, onViewProfile, onUnavailable }: CrewVenueProps) {
   const ref = useRef<WebView<object>>(null);
   const ready = useRef(false);
   const active = useSceneActive();
@@ -56,6 +57,8 @@ export function CrewVenue({ model, onSelect, onUnavailable }: CrewVenueProps) {
         } else if (message?.type === "crew-unavailable") onUnavailable();
         else if (message?.type === "crew-selected" && model.members.some(member => member.id === message.id)) {
           onSelect(message.id!);
+        } else if (message?.type === "crew-profile" && typeof message.id === "string" && message.id === model.selected) {
+          onViewProfile(message.id);
         }
       }}
     />

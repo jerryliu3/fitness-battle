@@ -12,14 +12,18 @@ export interface CrewSceneModel {
   members: { id: string; name: string; label: string; fraction: number }[];
   reducedMotion: boolean;
   lanes?: boolean;
+  profileAction?: boolean;
 }
 
-export function CrewScene({ model, onSelect, onUnavailable }: {
+export function CrewScene({ model, onSelect, onViewProfile, onUnavailable }: {
   model: CrewSceneModel;
   onSelect: (id: string) => void;
+  onViewProfile: (id: string) => void;
   onUnavailable: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const profileButton = useRef<HTMLButtonElement>(null);
+  const selected = model.profileAction ? model.members.find(member => member.id === model.selected) : undefined;
   const latest = useRef(model);
   latest.current = model;
   const fail = useRef(onUnavailable);
@@ -105,11 +109,19 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
       }
 
       renderer.render(scene, camera);
-      const width = 0.78 / Math.max(1, data.members.length);
+      const laneWidth = 0.78 / Math.max(1, data.members.length);
       const bounds = element!.getBoundingClientRect();
       const occupied: MarkerBounds[] = [];
-      const pins = element!.querySelectorAll<HTMLElement>("[data-member]");
-      pins.forEach((pin, index) => {
+      const pins = Array.from(element!.querySelectorAll<HTMLElement>("[data-member]"));
+      const selectedIndex = data.profileAction ? data.members.findIndex(member => member.id === data.selected) : -1;
+      const order = pins.map((_, index) => index);
+      if (selectedIndex >= 0) {
+        order.splice(selectedIndex, 1);
+        order.unshift(selectedIndex);
+      }
+      order.forEach(index => {
+        const pin = pins[index];
+        if (!pin) return;
         const fraction = fractions[index];
         if (fraction == null) return;
         const twoRows = data.members.length > 5;
@@ -123,11 +135,22 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
           twoRows && !front ? 1.5 : 0.68 + (column % 2) * 0.24,
           front ? 3.04 : twoRows ? 2.15 : 2.68,
         );
-        const lane = crewTrackPoint(fraction, 0.3 - (index + 0.5) * width).setY(0.6);
+        const lane = crewTrackPoint(fraction, 0.3 - (index + 0.5) * laneWidth).setY(0.6);
         const point = project(fraction > 0 ? team.lerp(lane, blend * blend * (3 - 2 * blend)) : team);
         const slot = markerSlot(point, occupied, bounds.width, bounds.height);
         occupied.push(slot);
-        positionMarker(pin, slot.x + slot.width / 2, slot.y + slot.height / 2);
+        const center = slot.x + slot.width / 2;
+        positionMarker(pin, center, slot.y + slot.height / 2);
+        const profile = profileButton.current;
+        if (index !== selectedIndex || !profile) return;
+        const width = profile.offsetWidth;
+        const height = profile.offsetHeight;
+        const x = Math.max(3, Math.min(bounds.width - width - 3, center - width / 2));
+        const below = slot.y + slot.height + 5;
+        const y = below + height <= bounds.height ? below : slot.y - height - 5;
+        occupied.push({ x, y, width, height });
+        positionMarker(profile, x + width / 2, y + height / 2);
+        profile.style.visibility = "visible";
       });
       if (blend !== end) schedule();
     }
@@ -164,15 +187,20 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
     <style>{`
       .crew-venue{height:310px;position:relative;overflow:hidden;color:#203932;font-family:system-ui,sans-serif}
       .crew-venue button{font:inherit;color:inherit;cursor:pointer;border:0}
-      .crew-venue .crew-pin{transform:translate(-50%,-50%);position:absolute}
+      .crew-venue .crew-pin,.crew-venue .crew-profile{transform:translate(-50%,-50%);position:absolute}
       .crew-venue .crew-pin{z-index:1;width:27px;height:27px;padding:0;box-sizing:border-box;border:1px solid #e4ebe0;border-radius:50%;background:#294840;color:white;font-size:9px;font-weight:750;box-shadow:0 2px 4px #304a4050}
       .crew-venue .crew-pin[aria-pressed=true]{border:2px solid #f1c54f}
+      .crew-venue .crew-profile{z-index:2;visibility:hidden;padding:8px 10px;border-radius:16px;background:#f4f8f0;color:#203932;font-size:11px;font-weight:650;white-space:nowrap;box-shadow:0 2px 6px #304a4038}
       .crew-venue button:focus-visible{outline:2px solid #805b12;outline-offset:2px}
     `}</style>
     {model.members.map(member => <button key={member.id} type="button" data-member className="crew-pin"
       aria-label={member.label} aria-pressed={member.id === model.selected} onClick={() => onSelect(member.id)}>
       {member.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}
     </button>)}
+    {selected && <button type="button" ref={profileButton} className="crew-profile"
+      aria-label={`View profile for ${selected.name}`} onClick={() => onViewProfile(selected.id)}>
+      View profile
+    </button>}
   </div>;
 }
 

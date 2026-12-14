@@ -243,7 +243,8 @@ it("keeps empty-week replay available and lets a selected member open their prof
   expect(venue.props.model.selected).toBe(member.id);
   const profile = renderer.root.findByType("AthleteProfileSheet" as never);
   expect(profile.props.athlete).toBeNull();
-  await act(async () => renderer.root.findByProps({ accessibilityLabel: `View profile for ${member.name}` }).props.onPress());
+  expect(venue.props.model.profileAction).toBe(true);
+  await act(async () => venue.props.onViewProfile(member.id));
   expect(profile.props.athlete.id).toBe(member.id);
 });
 
