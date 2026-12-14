@@ -500,7 +500,7 @@ function effortScoreTimelineRows(
     }
   }
   rows.push({ id: "current", date: now.toISOString(), value: current, breakBefore: !!rows.length && rows.at(-1)!.value !== current });
-  return { rows, effectiveStart, timelineStart, timelineEnd, displayTz };
+  return { rows, effectiveStart, timelineStart, timelineEnd };
 }
 
 /** Committed score changes plus the provisional trajectory in the open week. */
@@ -512,11 +512,11 @@ export function effortScoreLine(
   createdAt?: string | null,
   sport: EffortScoreSportFilter = state.primary,
 ) {
+  const displayTz = accountTimeZone(state);
   const sports = sport === "all" ? [...SPORT_IDS] : [sport];
   const built = sports.map((id) =>
     effortScoreTimelineRows(state, id, track, range, now, createdAt),
   );
-  const displayTz = built[0]!.displayTz;
   const timelineStart = built.reduce(
     (min, item) => (item.timelineStart.getTime() < min.getTime() ? item.timelineStart : min),
     built[0]!.timelineStart,
