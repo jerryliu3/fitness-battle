@@ -78,3 +78,14 @@ it("renders athlete relay segments as one continuous shape without white divider
   const secondFaceX = String(scene.segments[1]!.nodes[1]!.attrs.d).match(/M([\d.]+) /)!;
   expect(Number(secondFaceX[1])).toBeLessThanOrEqual(Number(firstFaceX[2]));
 });
+
+it("renders collective gold fill and dark-mode unfilled track material when requested", () => {
+  const model = crewRelay(
+    [{ id: "a", name: "A", value: 40, sessions: 1 }, { id: "b", name: "B", value: 20, sessions: 1 }],
+    100,
+  );
+  const scene = crewRelayScene(model, 320, "gold", true, { collectiveGold: true, dark: true });
+  expect(scene.ground[0]!.attrs.fill).toBe("#2a313c");
+  expect(scene.segments[0]!.nodes[1]!.attrs.fill).toBe("#d4a62a");
+  expect(scene.segments[1]!.nodes[1]!.attrs.fill).toBe("#d4a62a");
+});

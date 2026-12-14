@@ -1,0 +1,69 @@
+import { useEffect, useRef } from "react";
+import { View } from "react-native";
+import WebView, { type WebViewMessageEvent } from "react-native-webview";
+import type { CrewSceneModel } from "@fitness-battle/pursuit/crew-scene";
+import { mobileEnv } from "../lib/env";
+import { useSceneActive } from "../ui/use-scene-active";
+
+export type CrewVenueProps = {
+  model: CrewSceneModel;
+  onSelect: (id: string | null) => void;
+  onViewProfile: (id: string) => void;
+  onToggleComparison: () => void;
+  onUnavailable: () => void;
+};
+
+export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, onUnavailable }: CrewVenueProps) {
+  const ref = useRef<WebView<object>>(null);
+  const ready = useRef(false);
+  const active = useSceneActive();
+  const latest = useRef({ model, onUnavailable, active });
+  latest.current = { model, onUnavailable, active };
+  const uri = new URL("/arena-scene?scene=crew", mobileEnv.apiUrl).href;
+
+  function inject() {
+    if (!ready.current || !latest.current.active) return;
+    ref.current?.injectJavaScript(
+      `window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(latest.current.model)}}));true;`,
+    );
+  }
+
+  useEffect(() => {
+    if (!active) return;
+    const timeout = setTimeout(() => {
+      if (!ready.current) latest.current.onUnavailable();
+    }, 8000);
+    return () => clearTimeout(timeout);
+  }, [active]);
+  useEffect(() => { inject(); }, [model, active]);
+
+  return <View style={{ height: 310 }}>
+    <WebView
+      ref={ref}
+      source={{ uri }}
+      style={{ backgroundColor: "transparent" }}
+      originWhitelist={[new URL(uri).origin]}
+      onShouldStartLoadWithRequest={({ url }: { url: string }) => url === uri || url === "about:blank"}
+      scrollEnabled={false}
+      onError={onUnavailable}
+      onHttpError={onUnavailable}
+      onContentProcessDidTerminate={onUnavailable}
+      onLoadStart={() => { ready.current = false; }}
+      onMessage={({ nativeEvent }: WebViewMessageEvent) => {
+        let message: { type?: string; id?: string | null };
+        try { message = JSON.parse(nativeEvent.data); } catch { return; }
+        if (message?.type === "crew-ready") {
+          ready.current = true;
+          inject();
+        } else if (message?.type === "crew-unavailable") onUnavailable();
+        else if (message?.type === "crew-comparison") onToggleComparison();
+        else if (message?.type === "crew-selected") {
+          const id = message.id;
+          if (id === null || (typeof id === "string" && model.members.some(member => member.id === id))) onSelect(id);
+        } else if (message?.type === "crew-profile" && typeof message.id === "string" && message.id === model.selected) {
+          onViewProfile(message.id);
+        }
+      }}
+    />
+  </View>;
+}

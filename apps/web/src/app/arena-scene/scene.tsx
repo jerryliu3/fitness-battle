@@ -14,6 +14,14 @@ const Scene = dynamic(
   { ssr: false },
 );
 
+const CrewHost = dynamic(() => import("./crew-host").then(m => m.CrewHost), { ssr: false });
+
+export function EmbeddedArenaScene() {
+  const [crew, setCrew] = useState<boolean | null>(null);
+  useEffect(() => { setCrew(new URLSearchParams(window.location.search).get("scene") === "crew"); }, []);
+  return crew == null ? null : crew ? <CrewHost /> : <ArenaScene />;
+}
+
 /**
  * Native-only host page for Arena 3D.
  *

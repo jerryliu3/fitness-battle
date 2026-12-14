@@ -28,12 +28,14 @@ export * from "./haptics";
 export * from "./activity-age";
 export * from "./activity-comparison";
 export * from "./member-count";
+export * from "./crew-relay-oval";
 export * from "./field-appearance";
 export * from "./field-course";
 export * from "./training-types";
 export * from "./training-view";
 export * from "./training-chart-controls";
 export * from "./crew-relay-scene";
+export * from "./clubhouse-art";
 export * from "./crew-relay-presentation";
 export * from "./club-summary";
 

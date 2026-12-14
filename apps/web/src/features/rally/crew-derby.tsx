@@ -1,11 +1,14 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { crewDerbyOpponent, crewDerbyScore, findCrewRelayEdition, specialEventPhase, specialEventStatusBadge, weeklyCompetitionLastDay, APP_TIMEZONE, type CrewDerby, type SpecialEventEdition, type UnitSystem } from "@fitness-battle/shared";
+import { crewDerbyOpponent, crewDerbyScore, findCrewRelayEdition, specialEventPhase, specialEventStatusBadge, weeklyCompetitionLastDay, APP_ICON_PATHS, APP_TIMEZONE, type CrewDerby, type SpecialEventEdition, type UnitSystem } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
+import { CompeteIcon } from "@/features/arena/event-home";
+import { CoursePreview } from "@/features/arena/course-preview";
 import { SpecialEventFullscreen } from "@/features/arena/special-event-fullscreen";
 import { SpecialEventRelayPanel } from "@/features/arena/special-event-relay-panel";
+import "@/features/arena/event-home.css";
 import { AppHeading, AppText } from "@/ui/section";
 import { Sheet } from "@/ui/sheet";
 
@@ -42,11 +45,27 @@ export function CrewDerbyCard({ crewId, sport, units }: { crewId: string; sport?
   }, [user?.id, offlineMode, reload, crewId, sport]);
   const own = derby?.teams.find(team => team.crew_id === crewId);
   const opponent = derby && crewDerbyOpponent(derby, crewId);
+  const now = new Date();
+  const relayPhase = relay ? specialEventPhase(relay, now) : "registering";
+  const relayStatus = relay ? specialEventStatusBadge(relay, now) : "";
   const relayCard = relay ? <>
-    <button type="button" className="crew-derby-card" onClick={() => setRelayOpen(true)}>
-      <AppText role="caption">{relay.title} · {specialEventStatusBadge(relay, new Date())}</AppText>
-      <AppText role="row">{relay.subtitle || "Daily crew baton relay"}</AppText>
-    </button>
+    <article className="compete-race-card compete-race-cover" style={{ width: "100%", maxWidth: "none" }}>
+      {state ? <CoursePreview sport={relay.sport} queued={relayPhase !== "active"} state={state} immersiveCover /> : null}
+      <button type="button" className="compete-race-cover-hit" aria-label={`Open ${relay.title}`} onClick={() => setRelayOpen(true)} />
+      <div className="compete-race-overlay">
+        <span className="compete-sport-icon"><CompeteIcon name={relay.sport} size={22} /></span>
+        <div className="compete-race-overlay-copy">
+          <AppText role="label">{relay.title}</AppText>
+          <div className="compete-last-update">
+            {relayPhase === "active" && <span aria-hidden="true" className="compete-live-dot" />}
+            <AppText role="support">{relayStatus} · {relay.subtitle || "Daily crew baton relay"}</AppText>
+          </div>
+        </div>
+        <span className="compete-race-overlay-chevron" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d={APP_ICON_PATHS.chevron} /></svg>
+        </span>
+      </div>
+    </article>
     <Sheet open={relayOpen} title={relay.title} body="" minimal onClose={() => setRelayOpen(false)}>
       <div className="crew-editor">
         <SpecialEventRelayPanel edition={relay} crewId={crewId} units={units ?? "us"} />

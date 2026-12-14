@@ -1,3 +1,4 @@
+vi.mock("./crew-venue", () => ({ CrewVenue: "CrewVenue" }));
 vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: [], ready: true, setBlocked: vi.fn() }) }));
 vi.mock("./athlete-profile-sheet", () => ({ AthleteProfileSheet: "AthleteProfileSheet" }));
 vi.mock("./special-event-ceremony", () => ({ SpecialEventCeremonyModal: "SpecialEventCeremonyModal" }));
@@ -32,7 +33,11 @@ vi.mock("react-native-svg", () => ({
   Circle: "Circle",
   ClipPath: "ClipPath",
   Defs: "Defs",
+  Ellipse: "Ellipse",
   G: "G",
+  Line: "Line",
+  LinearGradient: "LinearGradient",
+  Mask: "Mask",
   Path: "Path",
   Pattern: "Pattern",
   RadialGradient: "RadialGradient",
@@ -204,7 +209,7 @@ it("opens crew settings with leave crew button and minimal sheet", async () => {
   ).toBe(true);
 });
 
-it("keeps the weekly contract replay button constantly enabled when crew activities are empty", async () => {
+it("keeps empty-week replay available and lets a selected member open their profile", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const crewId = "00000000-0000-4000-8000-000000000001";
   mock.live = true;
@@ -225,6 +230,30 @@ it("keeps the weekly contract replay button constantly enabled when crew activit
   const playBtn = renderer.root.findByProps({ accessibilityLabel: "Replay this week" });
   expect(playBtn.props.disabled).toBeFalsy();
   expect(playBtn.props.style?.opacity).toBeUndefined();
+
+  const venue = renderer.root.findByType("CrewVenue" as never);
+  expect(venue.props.model.lanes).toBe(false);
+  const individual = renderer.root.findAllByType("Pressable" as never)
+    .find(button => button.findAllByType("Text" as never).some(text => text.props.children === "Individual"))!;
+  await act(async () => individual.props.onPress());
+  expect(venue.props.model.lanes).toBe(true);
+  const member = venue.props.model.members.find((row: { id: string }) => row.id === "audit");
+  expect(member).toBeDefined();
+  await act(async () => venue.props.onSelect(member.id));
+  expect(venue.props.model.selected).toBe(member.id);
+  const profile = renderer.root.findByType("AthleteProfileSheet" as never);
+  expect(profile.props.athlete).toBeNull();
+  expect(venue.props.model.profileAction).toBe(true);
+  await act(async () => venue.props.onViewProfile(member.id));
+  expect(profile.props.athlete.id).toBe(member.id);
+  await act(async () => venue.props.onSelect(null));
+  expect(venue.props.model.selected).toBeNull();
+  expect(venue.props.model.comparisonOpen).toBe(false);
+  await act(async () => venue.props.onToggleComparison());
+  expect(venue.props.model.comparisonOpen).toBe(true);
+  const contribution = renderer.root.findByProps({ accessibilityLabel: `${member.name}, 0 h this week` });
+  await act(async () => contribution.props.onPress());
+  expect(venue.props.model.selected).toBe(member.id);
 });
 
 it("does not inject a fake demo crew when running offline", async () => {

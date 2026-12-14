@@ -1,17 +1,21 @@
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { crewDerbyOpponent, crewDerbyScore, findCrewRelayEdition, specialEventPhase, specialEventStatusBadge, weeklyCompetitionLastDay, APP_TIMEZONE, type CrewDerby, type SpecialEventEdition, type UnitSystem } from "@fitness-battle/shared";
 import { useCachedApi } from "../lib/use-cached-api";
 import { useCompeteStore } from "../lib/compete-store";
-import { useThemeColors } from "../theme";
+import { useAppTheme, useThemeColors } from "../theme";
 import { AppText } from "../ui/section";
 import { FocusSheet, FocusButton, useFocusStyles } from "../ui/focus";
+import { CoarseCourseCover, RegisteredCoverFooter, StrengthStadiumCover } from "./compete-home-sections";
+import { CoursePreview } from "./event-home";
 import { SpecialEventFullscreen } from "./special-event-fullscreen";
 import { SpecialEventRelayPanel } from "./special-event-relay-panel";
 
 export function CrewDerbyCard({ crewId, sport, units }: { crewId: string; sport?: string; units?: UnitSystem }) {
   const c = useThemeColors(), f = useFocusStyles(), router = useRouter();
+  const { mode } = useAppTheme();
+  const { width } = useWindowDimensions();
   const { state } = useCompeteStore();
   const api = useCachedApi<{ derby: CrewDerby | null }>(`/api/crews/derby?crewId=${encodeURIComponent(crewId)}`);
   const specialApi = useCachedApi<{ editions: SpecialEventEdition[] }>("/api/special-events");
@@ -24,10 +28,34 @@ export function CrewDerbyCard({ crewId, sport, units }: { crewId: string; sport?
   const opponent = derby && crewDerbyOpponent(derby, crewId);
   const now = new Date();
   const relay = findCrewRelayEdition(specialApi.data?.editions ?? [], crewId, sport, now);
+  const coverWidth = Math.max(240, width - 40);
+  const relayPhase = relay ? specialEventPhase(relay, now) : "registering";
+  const relayStatus = relay ? specialEventStatusBadge(relay, now) : "";
   const relayCard = relay ? <>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${relay.title}`} onPress={() => setRelayOpen(true)} style={[f.card, { backgroundColor: c.surfaceInverse, gap: 8 }]}>
-      <AppText role="caption" style={{ color: c.tennis }}>{relay.title} · {specialEventStatusBadge(relay, now)}</AppText>
-      <AppText role="row" style={{ color: c.textOnInverse }}>{relay.subtitle || "Daily crew baton relay"}</AppText>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${relay.title}`}
+      onPress={() => setRelayOpen(true)}
+      style={({ pressed }) => ({
+        borderRadius: 18,
+        overflow: "hidden",
+        backgroundColor: c.card,
+        opacity: pressed ? 0.92 : 1,
+      })}
+    >
+      {state && relay.entry ? (
+        <CoursePreview state={state} sport={relay.sport} queued={relayPhase !== "active"} immersiveCover aspectRatio={1.55} />
+      ) : relay.sport === "strength" ? (
+        <StrengthStadiumCover width={coverWidth} height={180} dark={mode === "dark"} />
+      ) : (
+        <CoarseCourseCover sport={relay.sport as "running" | "cycling" | "walking"} width={coverWidth} height={180} dark={mode === "dark"} />
+      )}
+      <RegisteredCoverFooter
+        sport={relay.sport}
+        title={relay.title}
+        live={relayPhase === "active"}
+        subtitle={`${relayStatus} · ${relay.subtitle || "Daily crew baton relay"}`}
+      />
     </Pressable>
     {relayOpen ? (
       <FocusSheet open title={relay.title} minimal onClose={() => setRelayOpen(false)}>
