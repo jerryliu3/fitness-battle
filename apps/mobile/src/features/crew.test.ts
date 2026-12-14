@@ -233,9 +233,9 @@ it("keeps empty-week replay available and lets a selected member open their prof
 
   const venue = renderer.root.findByType("CrewVenue" as never);
   expect(venue.props.model.lanes).toBe(false);
-  const lanes = renderer.root.findAllByType("Pressable" as never)
-    .find(button => button.findAllByType("Text" as never).some(text => text.props.children === "Lanes"))!;
-  await act(async () => lanes.props.onPress());
+  const individual = renderer.root.findAllByType("Pressable" as never)
+    .find(button => button.findAllByType("Text" as never).some(text => text.props.children === "Individual"))!;
+  await act(async () => individual.props.onPress());
   expect(venue.props.model.lanes).toBe(true);
   const member = venue.props.model.members.find((row: { id: string }) => row.id === "audit");
   expect(member).toBeDefined();

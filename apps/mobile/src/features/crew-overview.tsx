@@ -229,7 +229,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
           </Pressable>
         </View>
         {!venueUnavailable && <View accessibilityLabel="Track layout" style={{ flexDirection: "row", borderRadius: 22, padding: 2, backgroundColor: c.soft }}>
-          {(["Team", "Lanes"] as const).map((label, index) => {
+          {(["Group", "Individual"] as const).map((label, index) => {
             const current = lanes === Boolean(index);
             return <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: current }}
               onPress={() => setLanes(Boolean(index))}
