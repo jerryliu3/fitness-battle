@@ -10,7 +10,6 @@ import {
   personalRecordHistory,
   recordAttemptValue,
   recordAttemptsForActivity,
-  recordStepPath,
   weeklyTraining,
 } from "./progress";
 import type { Activity } from "./sports";
@@ -46,9 +45,7 @@ describe("progress history", () => {
     };
     const fiveKs = personalRecordHistory(s, now).filter((r) => r.distanceId === "5k");
     expect(fiveKs.map((r) => r.activityId)).toEqual(["a", "c"]);
-    expect(recordStepPath(fiveKs)).toMatch(/^M /);
-    expect(recordStepPath(fiveKs)).toContain("H ");
-    expect(recordStepPath(fiveKs)).toContain("V ");
+    expect(personalRecordChart(fiveKs, now)?.path).toMatch(/^M .* C /);
   });
 
   it("retains durable old receipts beyond the loaded activity window", () => {

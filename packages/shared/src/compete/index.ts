@@ -311,7 +311,6 @@ export {
   recordAttemptsForActivity,
   personalRecordHistory,
   weeklyTraining,
-  recordStepPath,
   type RecordAttempt,
   type RecordKind,
   type RecordSpec,

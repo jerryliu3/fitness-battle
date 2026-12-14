@@ -58,6 +58,7 @@ vi.mock("react-native", () => ({
 
 vi.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: { children: unknown }) => children,
+  SafeAreaProvider: ({ children }: { children: unknown }) => children,
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
@@ -384,7 +385,8 @@ describe("Revamped Progress Screen & Spaces", () => {
     await act(async () => {
       viewActivityBtn!.props.onPress({ stopPropagation: vi.fn() });
     });
-    expect(JSON.stringify(renderer.toJSON())).toContain("From Strava");
+    const report = renderer.root.findByType("ActivityFocusedReport" as never);
+    expect(report.props.activity).toMatchObject({ sport: "running", source: "strava" });
   });
 
   it("opens the Atlas from Journey and drills from country to recorded races", async () => {
@@ -412,8 +414,7 @@ describe("Revamped Progress Screen & Spaces", () => {
 
     const json = JSON.stringify(renderer.toJSON());
     expect(json).toContain("Week");
-    expect(json).toContain("Month");
-    expect(json).toContain("Year");
+    expect(json).toContain("Open calendar");
     expect(json).toContain("Recent Activities");
     expect(json).not.toContain("Past Competition Results");
   });

@@ -269,40 +269,10 @@ export function weeklyTraining(
     };
   });
 }
-/** Staircase preserves the standing record between actual improvement dates. */
-export function recordStepPath(
-  rows: RecordAttempt[],
-  width = 300,
-  height = 100,
-): string {
-  if (!rows.length) return "";
-  const values = rows.map(recordAttemptValue);
-  const low = Math.min(...values),
-    high = Math.max(...values);
-  const start = Date.parse(rows[0]!.startedAt),
-    span = Math.max(1, Date.parse(rows.at(-1)!.startedAt) - start);
-  const x = (r: RecordAttempt) =>
-    8 + ((Date.parse(r.startedAt) - start) / span) * (width - 16);
-  const y = (r: RecordAttempt) =>
-    8 + ((recordAttemptValue(r) - low) / Math.max(1, high - low)) * (height - 16);
-  return rows
-    .map((r, i) => (i === 0 ? `M ${x(r)} ${y(r)}` : `H ${x(r)} V ${y(r)}`))
-    .join(" ");
-}
-
 /** Fritsch–Carlson monotone cubic Hermite spline path so intermediate segments never overshoot. */
-export function monotoneCubicPath(points: readonly { x: number; y: number }[]): string {
+function monotoneCubicPath(points: readonly { x: number; y: number }[]): string {
   const n = points.length;
   if (n <= 1) return "";
-  if (n === 2) {
-    const p0 = points[0]!;
-    const p1 = points[1]!;
-    const cp1x = p0.x + (p1.x - p0.x) / 3;
-    const cp2x = p0.x + ((p1.x - p0.x) * 2) / 3;
-    const cp1y = p0.y + (p1.y - p0.y) / 3;
-    const cp2y = p0.y + ((p1.y - p0.y) * 2) / 3;
-    return `M ${p0.x} ${p0.y} C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${p1.x} ${p1.y}`;
-  }
   const dx: number[] = [];
   const slopes: number[] = [];
   for (let i = 0; i < n - 1; i++) {
@@ -354,7 +324,7 @@ export function monotoneCubicPath(points: readonly { x: number; y: number }[]): 
   return commands.join(" ");
 }
 
-/** Hold each best record until the next achievement; no extension to today. */
+/** Plot the dated record improvements without extending past the last record. */
 export function personalRecordChart(
   rows: readonly RecordAttempt[],
   now: Date,
