@@ -136,3 +136,7 @@ retains Nunito Sans Black. See the current design guide for exact values.
 ## Mobile action refinement, October 29
 
 Native primary and secondary action buttons use fully rounded pill corners with a 48px minimum height. Compact filters use stable label typography and at least 44px touch regions; selection uses a stronger border and pale fill. Picker triggers share the pill silhouette. Secondary destinations use quiet chevron rows. Keep 12px control geometry for text fields and settings rows, 20px cards and 24px sheets. Preserve the selected chart designs, palette and typography.
+
+## Segmented controls — neutral soft-inset surface
+
+Multi-option segmented toggles reuse `FocusSegments` on native (`apps/mobile/src/ui/focus.tsx`) and `FocusSegments` on web (`apps/web/src/ui/focus-segments.tsx`) with identical semantic tokens (`segmentTrack`, `segmentSelected`, `segmentSelectedBorder`, `segmentSelectedText`, `segmentInactiveText`) across light and dark appearances and both standard and compact sizes. Underline section tabs (`variant="tabs"`), binary switches, filter chips, and action buttons keep their existing styling.

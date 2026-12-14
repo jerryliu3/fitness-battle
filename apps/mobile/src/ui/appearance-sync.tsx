@@ -15,7 +15,7 @@ function controlVariables(c: AppColors) {
     "--field-background": c.card, "--field-foreground": c.ink,
     "--field-placeholder": c.muted, "--field-border": c.line,
     "--success": c.statusSuccess, "--warning": "#f7c948", "--warning-foreground": c.textOnAction,
-    "--danger": c.statusError, "--danger-foreground": c.textOnError, "--segment": c.card, "--segment-foreground": c.ink,
+    "--danger": c.statusError, "--danger-foreground": c.textOnError, "--segment": c.segmentSelected, "--segment-foreground": c.segmentSelectedText,
     "--border": c.line, "--separator": c.line, "--focus": c.focusRing, "--link": c.ink };
 }
 export function AppearanceSync() {

@@ -1393,3 +1393,24 @@ scrollable events sheet across mobile and web:
   keeping the globe stationary. Non-GPS `Strength` discovery cards use generic
   bar artwork (`<EventTint /><EventArt />`).
 
+### Segmented controls — neutral soft-inset surface
+
+All multi-option segmented controls on native (`FocusSegments`) and web
+(`FocusSegments` / `.focus-segments` / `.ovt-seg` / `.open-line-ranges`) share a
+single neutral soft-inset surface contract backed by semantic tokens in
+`packages/shared/src/appearance.ts` rather than solid dark ink or accent-yellow
+active pills:
+
+- **Light**: Outer track `#E9EEF0` (`segmentTrack`), active thumb fill `#FFFFFF`
+  (`segmentSelected`), selected hairline border `#DFE5E7` (`segmentSelectedBorder`),
+  selected text `#142B3B` (`segmentSelectedText`), inactive text `#53636F`
+  (`segmentInactiveText`).
+- **Dark**: Outer track `#2A3842` (`segmentTrack`), active thumb fill `#43535E`
+  (`segmentSelected`), selected hairline border `#52616B` (`segmentSelectedBorder`),
+  selected text `#F4F6F7` (`segmentSelectedText`), inactive text `#B3BFC6`
+  (`segmentInactiveText`).
+- **Scope exclusions**: Underline tab strips (`FocusSegments variant="tabs"`,
+  e.g. Progress sub-spaces), binary switches, filter chips, action buttons, and
+  bottom tab chrome retain their dedicated styling.
+
+

@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { getAppColors, resolveColorMode, type AppearancePreference } from "@fitness-battle/shared";
 import { APPEARANCE_COOKIE, appearanceVariables, parseAppearance } from "./app-colors";
+import { FocusSegments } from "@/ui/focus-segments";
 
 const AppearanceContext = createContext<{ preference: AppearancePreference; setPreference: (value: AppearancePreference) => void }>({preference:"system",setPreference(){}});
 
@@ -72,12 +73,19 @@ export function useAppearanceMode() {
 /** Reusable control for screens adopting the appearance contract. */
 export function AppearanceControl() {
   const { preference, setPreference } = useAppearance();
-  return <div className="club-preference-row"><strong>Appearance</strong>
-    <div className="focus-segments" role="group" aria-label="Appearance">
-      {(["system", "light", "dark"] as const).map(value => <button key={value} type="button"
-        aria-pressed={preference === value} onClick={() => setPreference(value)}>
-        {value === "system" ? "System" : value === "light" ? "Light" : "Dark"}
-      </button>)}
+  return (
+    <div className="club-preference-row">
+      <strong>Appearance</strong>
+      <FocusSegments
+        label="Appearance"
+        value={preference}
+        options={[
+          { value: "system", label: "System" },
+          { value: "light", label: "Light" },
+          { value: "dark", label: "Dark" },
+        ]}
+        onChange={setPreference}
+      />
     </div>
-  </div>;
+  );
 }

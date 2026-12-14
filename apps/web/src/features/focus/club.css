@@ -154,11 +154,6 @@
   text-align: left;
   margin: 4px 0 20px;
 }
-.focus-segments button[aria-pressed="true"],
-.focus-elo-track-toggle button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--card);
-}
 .focus-sheet {
   color: var(--ink);
   background: var(--paper);
@@ -547,10 +542,6 @@
   letter-spacing: normal;
   text-transform: none;
   font: var(--type-caption);
-}
-.phone-shell .focus-segments > button[aria-selected="true"] {
-  background: var(--ink);
-  color: var(--card);
 }
 .club-dimension {
   display: flex;

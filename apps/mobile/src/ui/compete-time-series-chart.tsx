@@ -22,8 +22,8 @@ import {
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { playCue } from "../lib/haptics";
 import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
-import { AppIcon } from "./app-icon";
 import { AthleteNode } from "./athlete-node";
+import { FocusSegments } from "./focus";
 import { chartTextProps, textStyle } from "./section";
 import { UserAvatar } from "./user-avatar";
 function svgTag<K extends keyof typeof SvgModule>(
@@ -609,33 +609,19 @@ export function CompeteTimeSeriesChart({
 
       {/* Graph View Switcher: Trajectory vs Event (non-immersive; immersive uses layers menu) */}
       {!immersive && (
-        <View style={s.viewToggleTrack} accessibilityRole="tablist">
-          {GRAPH_VIEWS.map((option) => {
-            const selected = activeView === option.id;
-            return (
-              <Pressable
-                key={option.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                accessibilityLabel={`${option.label} graph view`}
-                onPress={() => {
-                  if (selected) return;
-                  void playCue("selection");
-                  setActiveView(option.id);
-                }}
-                style={[s.viewToggleTab, selected && s.viewToggleTabSelected]}
-              >
-                <AppIcon
-                  name={option.icon}
-                  size={15}
-                  color={selected ? c.ink : c.muted}
-                />
-                <Text style={[s.viewToggleLabel, selected && s.viewToggleLabelSelected]}>
-                  {option.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+        <View style={{ alignSelf: "center", minWidth: 216 }}>
+          <FocusSegments
+            compact
+            label="Graph view"
+            value={activeView}
+            options={GRAPH_VIEWS.map((option) => ({
+              value: option.id,
+              label: option.label,
+              icon: option.icon,
+              accessibilityLabel: `${option.label} graph view`,
+            }))}
+            onChange={setActiveView}
+          />
         </View>
       )}
 
@@ -750,38 +736,6 @@ const sThemes = createThemedStyles((themeColors) => {
     ...textStyle("label"),
     color: c.muted,
     fontVariant: ["tabular-nums"],
-  },
-  viewToggleTrack: {
-    alignSelf: "center",
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 4,
-    borderRadius: 999,
-    backgroundColor: c.card,
-    borderWidth: 1,
-    borderColor: c.line,
-    gap: 4,
-  },
-  viewToggleTab: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    minHeight: 36,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  viewToggleTabSelected: dark
-    ? { backgroundColor: c.actionSoft, borderColor: c.podiumGold }
-    : { backgroundColor: c.soft, borderColor: c.line },
-  viewToggleLabel: {
-    ...textStyle("label"),
-    color: c.muted,
-  },
-  viewToggleLabelSelected: {
-    color: c.ink,
   },
   headerRow: {
     flexDirection: "row",

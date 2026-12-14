@@ -942,18 +942,19 @@
 }
 .focus-elo-track-toggle {
   display: inline-flex;
-  background: var(--accent-soft);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 2px;
+  background: var(--app-segment-track, #e9eef0);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 3px;
   gap: 2px;
 }
 .focus-elo-track-toggle button {
-  border: 0;
+  border: 1px solid transparent;
   background: transparent;
+  min-height: 32px;
   padding: 4px 10px;
-  border-radius: 5px;
-  color: var(--muted);
+  border-radius: 999px;
+  color: var(--app-segment-inactive-text, #53636f);
   cursor: pointer;
   transition: all 0.15s ease;
   letter-spacing: normal;
@@ -961,9 +962,10 @@
   font: var(--type-label);
 }
 .focus-elo-track-toggle button[aria-pressed="true"] {
-  background: var(--app-surface-card);
-  color: var(--ink);
-  box-shadow: 0 1px 3px rgba(38, 56, 45, 0.08);
+  background: var(--app-segment-selected, #ffffff);
+  border-color: var(--app-segment-selected-border, #dfe5e7);
+  color: var(--app-segment-selected-text, #142b3b);
+  box-shadow: 0 1px 2px rgba(20, 43, 59, 0.08);
 }
 .focus-elo-rank-pill {
   color: #2f6f4e;
@@ -1896,31 +1898,39 @@
   font: var(--type-caption);
 }
 .focus-segments {
-  display: flex;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   padding: 4px;
-  border: 1px solid var(--line);
-  background: var(--accent-soft);
+  border: 1px solid transparent;
+  background: var(--app-segment-track, #e9eef0);
   border-radius: 999px;
   gap: 4px;
 }
 .focus-segments > button {
+  position: relative;
+  z-index: 1;
   flex: 1;
-  border: 0;
+  border: 1px solid transparent;
   background: transparent;
   min-height: 44px;
   padding: 9px 16px;
   border-radius: 999px;
   cursor: pointer;
-  color: var(--muted);
+  color: var(--app-segment-inactive-text, #53636f);
   letter-spacing: normal;
   text-transform: none;
   font: var(--type-label);
 }
 .focus-segments > button[aria-selected="true"],
 .focus-segments > button[aria-pressed="true"] {
-  background: var(--app-surface-card);
-  color: var(--ink);
-  box-shadow: 0 1px 4px #282f2c0c;
+  color: var(--app-segment-selected-text, #142b3b);
+}
+.focus-segments:not(.has-thumb) > button[aria-selected="true"],
+.focus-segments:not(.has-thumb) > button[aria-pressed="true"] {
+  background: var(--app-segment-selected, #ffffff);
+  border-color: var(--app-segment-selected-border, #dfe5e7);
+  box-shadow: 0 1px 2px rgba(20, 43, 59, 0.08);
 }
 .focus-segments.focus-competition-tracks > .focus-score-track-button[aria-pressed="true"] {
   background: transparent;

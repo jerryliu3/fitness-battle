@@ -41,6 +41,7 @@ vi.mock("react-native-svg", () => ({
   Text: "SvgText",
 }));
 vi.mock("./section", () => ({ chartTextProps: () => ({}), textStyle: () => ({}) }));
+vi.mock("./focus", () => ({ FocusSegments: "FocusSegments" }));
 vi.mock("./athlete-node", () => ({ AthleteNode: "AthleteNode" }));
 vi.mock("./use-reduced-motion", () => ({ useReducedMotion: () => false }));
 vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: [] }) }));
