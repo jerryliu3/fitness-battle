@@ -1,13 +1,12 @@
-import { type ComponentRef, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Animated, { FadeIn, FadeInUp, LinearTransition } from "react-native-reanimated";
-import { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useCompetitionTimeline } from "./competition-timeline-context";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { RankAvatar } from "../ui/rank-symbol";
-import { ChartSvg } from "../ui/chart-text";
+import { UserAvatar } from "../ui/user-avatar";
 import { FadeMask } from "../ui/fade-mask";
 import { useReducedMotion } from "../ui/use-reduced-motion";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, competitionReplayTimeMs, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
 import { AppText } from "../ui/section";
 import { useThemeColors } from "../theme";
@@ -34,7 +33,6 @@ export function RaceUpdates({
   onOpenFullFeed?: () => void;
 }) {
   const c = useThemeColors();
-  const scrimId = useId();
   const timeline = useCompetitionTimeline();
   const { blocks } = useAthleteBlocks();
   const fallback = useEventActivity(state, sport, active && !timeline);
@@ -102,19 +100,7 @@ export function RaceUpdates({
     // Newest entries anchor closest to the bottom controls; scroll up to read earlier updates.
     const visible = [...rows].reverse();
     return (
-      <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
-        <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
-          <ChartSvg width="100%" height="100%" preserveAspectRatio="none">
-            <Defs>
-              <LinearGradient id={scrimId} x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#0b0c10" stopOpacity={0} />
-                <Stop offset="0.55" stopColor="#0b0c10" stopOpacity={0.12} />
-                <Stop offset="1" stopColor="#0b0c10" stopOpacity={0.28} />
-              </LinearGradient>
-            </Defs>
-            <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
-          </ChartSvg>
-        </View>
+      <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
         <FadeMask fadeHeight={56} style={{ maxHeight: maxRows * 38 + 20 }}>
           <ScrollView
             ref={overlayScrollRef}
@@ -142,11 +128,9 @@ export function RaceUpdates({
                   }}
                 >
                   {!row.movement ? (
-                    <View style={{ borderRadius: 15, borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.42)", overflow: "hidden" }}>
-                      <RankAvatar rank="beginner" src={row.avatarUrl} name={row.actorName} size={28} />
-                    </View>
+                    <UserAvatar src={row.avatarUrl} name={row.actorName} size={28} highlight={row.actorId === "you" ? "gold" : false} />
                   ) : (
-                    <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.35)", alignItems: "center", justifyContent: "center", backgroundColor: c.actionSoft }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: c.actionSoft }}>
                       <AppIcon name="progress" size={15} color={c.actionPrimary} />
                     </View>
                   )}

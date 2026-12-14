@@ -1,6 +1,7 @@
 vi.mock("../ui/arena-3d", () => ({ Arena3D: "Arena3D" }));
 vi.mock("react-native-reanimated", () => ({ default: { View: "AnimatedRow" }, LinearTransition: { duration: () => ({}) } }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
+vi.mock("../ui/user-avatar", () => ({ UserAvatar: "UserAvatar" }));
 import { ReplayTimeline } from "./replay-timeline";
 import { CompetitionTimelineProvider, CompetitionTimelineControls } from "./competition-timeline-context";
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: null, offlineMode: true }) }));

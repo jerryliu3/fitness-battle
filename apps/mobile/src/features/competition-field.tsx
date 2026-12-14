@@ -3,7 +3,7 @@ import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
 import { useCompetitionTimeline } from "./competition-timeline-context";
 import { CoursePositionRail } from "../ui/course-position-rail";
 import { MaterialBack } from "../ui/material-back";
-import { RankAvatar } from "../ui/rank-symbol";
+import { UserAvatar } from "../ui/user-avatar";
 import { useFocusStyles } from "../ui/focus";
 import { useThemeColors } from "../theme";
 import { AthleteProfileSheet, type AthleteProfileSelection } from "./athlete-profile-sheet";
@@ -669,7 +669,7 @@ const f=useFocusStyles();
                   >
                     <MapHudBackdrop radius={999} />
                     {selectedName ? (
-                      <RankAvatar rank="beginner" src={selectedAvatarUrl} name={selectedName} size={28} />
+                      <UserAvatar src={selectedAvatarUrl} name={selectedName} size={28} highlight={headerSummary.isSelectedYou ? "gold" : false} />
                     ) : null}
                     <View style={{ minWidth: 0, flexShrink: 1 }}>
                       <Text numberOfLines={1} style={{ ...textStyle("label"), color: hud.ink }}>

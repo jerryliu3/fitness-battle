@@ -19,6 +19,7 @@ vi.mock("./use-event-activity", () => ({ useEventActivity: () => ({ rows: [], lo
 vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: mocks.blocks }) }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => false }));
 vi.mock("../ui/rank-symbol", () => ({ RankAvatar: "Avatar" }));
+vi.mock("../ui/user-avatar", () => ({ UserAvatar: "UserAvatar" }));
 vi.mock("../ui/section", () => ({ AppText: "AppText" }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("../theme", () => ({ useThemeColors: () => ({}) }));
@@ -126,7 +127,7 @@ it("renders overlay updates inside FadeMask with avatars, 2-line captions, no ti
     const rows = renderer.root.findAllByType("AnimatedRow" as never);
     expect(rows).toHaveLength(4);
     expect(rows[0]!.props.style.backgroundColor).toBe("transparent");
-    expect(rows[0]!.findByType("Avatar" as never).props.size).toBe(28);
+    expect(rows[0]!.findByType("UserAvatar" as never).props.size).toBe(28);
     const bodyText = rows[0]!.findAllByType("AppText" as never).find((node) => node.props.role === "body" && node.props.numberOfLines === 2)!;
     expect(bodyText.props.numberOfLines).toBe(2);
   } finally {

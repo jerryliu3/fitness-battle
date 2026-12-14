@@ -95,7 +95,7 @@ export function ReplayMap({course,features,focused,tracked,followId,tilted,overl
     onCameraChanged={event=>{if(event.gestures?.isGestureActive) setGesturing(true);}}
     onMapIdle={()=>{setGesturing(false);}}
     onDidFinishLoadingMap={()=>setReady(true)}
-    onDidFinishLoadingStyle={()=>setReady(true)} styleURL="mapbox://styles/mapbox/standard" attributionEnabled={false} logoEnabled logoPosition={{right:12,top:Math.max(12,overlayTop-42)}} onMapLoadingError={()=>{setFailed(true);onError();}}>
+    onDidFinishLoadingStyle={()=>setReady(true)} styleURL="mapbox://styles/mapbox/standard" attributionEnabled={false} logoEnabled logoPosition={{right:12,top:Math.max(4,overlayTop-60)}} onMapLoadingError={()=>{setFailed(true);onError();}}>
     <Camera ref={camera} defaultSettings={{bounds,animationDuration:0}} />
     <ReplayCameraAndPins camera={camera} course={course} features={features} bounds={bounds}
       followId={followId} focused={focused} tracked={tracked} ready={ready} gesturing={gesturing}
