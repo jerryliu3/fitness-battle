@@ -11,7 +11,7 @@ export interface CrewSceneModel {
   selected: string | null;
   members: { id: string; name: string; label: string; fraction: number }[];
   reducedMotion: boolean;
-  lanes: boolean;
+  lanes?: boolean;
 }
 
 export function CrewScene({ model, onSelect, onUnavailable }: {
@@ -65,7 +65,7 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
     scene.add(new AmbientLight(0xf0faf6, 2.35), sun, shadow, createCrewClubhouse(), createCrewLandscape(), createCrewTrackBase());
     let track: ReturnType<typeof createCrewTrack> | undefined;
     let trackKey = "";
-    let blend = Number(latest.current.lanes);
+    let blend = Number(latest.current.lanes === true);
     let destination = blend;
     let renderedAt = 0;
     let raf = 0;
@@ -77,7 +77,7 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
     function draw(now: number) {
       raf = 0;
       const data = latest.current;
-      const end = Number(data.lanes);
+      const end = Number(data.lanes === true);
       if (end !== destination) {
         renderedAt = now;
         destination = end;
