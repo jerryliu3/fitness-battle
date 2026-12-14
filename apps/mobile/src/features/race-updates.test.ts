@@ -94,7 +94,7 @@ it("reveals Steps rows one at a time during playback and preserves their actual 
   }
 });
 
-it("renders overlay updates inside FadeMask with left-aligned timestamps and transparent rows", async () => {
+it("renders overlay updates inside FadeMask with avatars, 2-line captions, no timestamps, and transparent rows", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const index = indexCompetitionReplay({
     sport: "running", track: "open", scope: "field",
@@ -120,15 +120,15 @@ it("renders overlay updates inside FadeMask with left-aligned timestamps and tra
   });
   try {
     const fadeMask = renderer.root.findByType("FadeMask" as never);
-    expect(fadeMask.props.fadeHeight).toBe(34);
+    expect(fadeMask.props.fadeHeight).toBe(48);
     const scroll = renderer.root.findByType("ScrollView" as never);
     expect(scroll.props.showsVerticalScrollIndicator).toBe(false);
     const rows = renderer.root.findAllByType("AnimatedRow" as never);
     expect(rows).toHaveLength(4);
     expect(rows[0]!.props.style.backgroundColor).toBe("transparent");
-    const texts = rows[0]!.findAllByType("AppText" as never);
-    expect(texts[0]!.props.role).toBe("caption");
-    expect(texts[1]!.props.role).toBe("row");
+    expect(rows[0]!.findByType("Avatar" as never).props.size).toBe(22);
+    const caption = rows[0]!.findAllByType("AppText" as never).find((node) => node.props.role === "caption")!;
+    expect(caption.props.numberOfLines).toBe(2);
   } finally {
     await act(async () => renderer.unmount());
     vi.unstubAllGlobals();

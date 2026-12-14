@@ -649,10 +649,10 @@ const { colors: appearanceColors } = useAppTheme();
       onTouchMove={updateMapUserGesture}
       onTouchEnd={endMapUserGesture}
       onTouchCancel={event => endMapUserGesture(event, true)}
-      logoPosition={{ top: Math.max(insets.top, 0) + 104, right: 12 }}
-      attributionPosition={{ top: Math.max(insets.top, 0) + 104, right: 96 }}
+      logoPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 8, right: 34 }}
+      attributionPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 8, right: 112 }}
       scaleBarEnabled={!onSnapshot}
-      scaleBarPosition={{ top: Math.max(insets.top, 0) + 56, left: 60 }}
+      scaleBarPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 34, right: 12 }}
       onDidFinishLoadingStyle={unit === "steps" ? () => {
         cameraReady.current = true;
         setReady(true);
@@ -685,6 +685,8 @@ const { colors: appearanceColors } = useAppTheme();
           show3dFacades: !onSnapshot,
           show3dTrees: !onSnapshot,
           showHdRoads: !onSnapshot,
+          showIndoor: !onSnapshot,
+          showLandmarkIcons: !onSnapshot,
         }}
       />
       <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing }} />

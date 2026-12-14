@@ -102,71 +102,74 @@ export function RaceUpdates({
     // Newest entries anchor closest to the bottom controls; scroll up to read earlier updates.
     const visible = [...rows].reverse();
     return (
-      <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 8 }}>
+      <View pointerEvents="box-none" style={{ paddingLeft: 16, paddingRight: 104, paddingTop: 14, paddingBottom: 6 }}>
         <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
           <ChartSvg width="100%" height="100%" preserveAspectRatio="none">
             <Defs>
               <LinearGradient id={scrimId} x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor="#0b0c10" stopOpacity={0} />
-                <Stop offset="0.55" stopColor="#0b0c10" stopOpacity={0.14} />
-                <Stop offset="1" stopColor="#0b0c10" stopOpacity={0.32} />
+                <Stop offset="0.55" stopColor="#0b0c10" stopOpacity={0.12} />
+                <Stop offset="1" stopColor="#0b0c10" stopOpacity={0.28} />
               </LinearGradient>
             </Defs>
             <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
           </ChartSvg>
         </View>
-        <FadeMask fadeHeight={34} style={{ maxHeight: maxRows * 32 + 4 }}>
+        <FadeMask fadeHeight={48} style={{ maxHeight: maxRows * 30 + 6 }}>
           <ScrollView
             ref={overlayScrollRef}
-            style={{ maxHeight: maxRows * 32 + 4 }}
-            contentContainerStyle={{ gap: 6, justifyContent: "flex-end", flexGrow: 1, paddingTop: 18 }}
+            style={{ maxHeight: maxRows * 30 + 6 }}
+            contentContainerStyle={{ gap: 6, justifyContent: "flex-end", flexGrow: 1, paddingTop: 22 }}
             showsVerticalScrollIndicator={false}
             nestedScrollEnabled
             onContentSizeChange={() => overlayScrollRef.current?.scrollToEnd?.({ animated: false })}
           >
-            {visible.map((row) => (
-              <Animated.View
-                key={row.id}
-                entering={!reduced && forward && !previous.current?.ids.has(row.id) ? FadeInUp.duration(220) : undefined}
-                layout={reduced ? undefined : LinearTransition.duration(200)}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "baseline",
-                  gap: 10,
-                  paddingVertical: 1,
-                  backgroundColor: "transparent",
-                }}
-              >
-                <AppText
-                  role="caption"
+            {visible.map((row) => {
+              const prefix = `${row.actorName} `;
+              const action = row.title.startsWith(prefix) ? row.title.slice(prefix.length) : row.title;
+              const showActorPrefix = row.title.startsWith(prefix);
+              return (
+                <Animated.View
+                  key={row.id}
+                  entering={!reduced && forward && !previous.current?.ids.has(row.id) ? FadeInUp.duration(220) : undefined}
+                  layout={reduced ? undefined : LinearTransition.duration(200)}
                   style={{
-                    color: "rgba(255, 255, 255, 0.72)",
-                    fontVariant: ["tabular-nums"],
-                    minWidth: 54,
-                    flexShrink: 0,
-                    textShadowColor: "rgba(0, 0, 0, 0.7)",
-                    textShadowRadius: 4,
-                    textShadowOffset: { width: 0, height: 1 },
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    paddingVertical: 1,
+                    backgroundColor: "transparent",
                   }}
                 >
-                  {formatCompetitionFeedTimestampForState(state, row.at, feedReferenceMs)}
-                </AppText>
-                <AppText
-                  role="row"
-                  numberOfLines={1}
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    color: "#ffffff",
-                    textShadowColor: "rgba(0, 0, 0, 0.7)",
-                    textShadowRadius: 4,
-                    textShadowOffset: { width: 0, height: 1 },
-                  }}
-                >
-                  {row.title}
-                </AppText>
-              </Animated.View>
-            ))}
+                  {!row.movement ? (
+                    <RankAvatar rank="beginner" src={row.avatarUrl} name={row.actorName} size={22} />
+                  ) : (
+                    <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: c.actionSoft }}>
+                      <AppIcon name="progress" size={13} color={c.actionPrimary} />
+                    </View>
+                  )}
+                  <AppText
+                    role="caption"
+                    numberOfLines={2}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      color: "#ffffff",
+                      textShadowColor: "rgba(0, 0, 0, 0.72)",
+                      textShadowRadius: 4,
+                      textShadowOffset: { width: 0, height: 1 },
+                    }}
+                  >
+                    {showActorPrefix ? (
+                      <>
+                        <AppText role="label" style={{ color: "rgba(255, 255, 255, 0.78)" }}>{row.actorName}</AppText>
+                        {`  ${action}`}
+                      </>
+                    ) : row.title}
+                  </AppText>
+                </Animated.View>
+              );
+            })}
           </ScrollView>
         </FadeMask>
       </View>
