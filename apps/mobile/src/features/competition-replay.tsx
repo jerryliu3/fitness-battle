@@ -1,5 +1,5 @@
 import { StatusBar } from "expo-status-bar";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { WEEK_RECAP_COLORS, type CompeteState, type CompetitionReplaySelection } from "@fitness-battle/shared";
@@ -8,12 +8,14 @@ import { useAuth } from "../lib/auth";
 import { playCue } from "../lib/haptics";
 import { AppIcon } from "../ui/app-icon";
 import { CompeteSheet } from "../ui/compete-sheet";
+import { CompetitionSheetHeight } from "../ui/competition-sheet-height";
 import { FocusButton, useFocusStyles } from "../ui/focus";
 import { AppText } from "../ui/section";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { CompetitionField } from "./competition-field";
 import { CompetitionPanel } from "./competition-panel";
 import { CompetitionTimelineControls, CompetitionTimelineProvider } from "./competition-timeline-context";
+import { BroadcastFeedOverlay, RaceBroadcastToggles, useRaceBroadcastState } from "./race-broadcast";
 import { RaceUpdates } from "./race-updates";
 
 export function CompetitionReplayButton({
@@ -117,13 +119,18 @@ function RoundReplayBody({
   const [courseOptions, setCourseOptions] = useState<ReactNode>(null);
   const [selectedAthleteId, setSelectedAthleteId] = useState<string | null>(null);
   const [athleteFocus, setAthleteFocus] = useState<{ id: string; request: number } | null>(null);
+  const standingsExternalFocus = useMemo(
+    () => (selectedAthleteId ? { id: selectedAthleteId, request: 0 } : athleteFocus),
+    [selectedAthleteId, athleteFocus],
+  );
   const periodOverride = {
     startsAt: new Date(selection.periodStart),
     endsAt: new Date(selection.periodEnd),
   };
+  const broadcast = useRaceBroadcastState(`${selection.sport}:${selection.periodStart}`);
 
   return (
-    <CompetitionTimelineProvider state={state} selection={selection} enabled active replay>
+    <CompetitionSheetHeight><CompetitionTimelineProvider state={state} selection={selection} enabled active replay>
       <SafeAreaView pointerEvents="box-none" style={[f.safe, { backgroundColor: "transparent" }]} edges={[]}>
         <CompetitionField
           sport={selection.sport}
@@ -141,15 +148,39 @@ function RoundReplayBody({
         <View style={{ position: "absolute", top: insets.top + 54, right: 16, zIndex: 20 }}>
           {courseOptions}
         </View>
+        <BroadcastFeedOverlay visible={broadcast.showFeedOverlay}>
+          <RaceUpdates state={state} sport={selection.sport} active variant="overlay" maxRows={4} />
+        </BroadcastFeedOverlay>
         <CompeteSheet
+          fixedDock
           scrollable
           active
           expandRequest={0}
+          snapRequest={broadcast.snapRequest}
           defaultIndex={0}
-          overview={<CompetitionTimelineControls floating />}
+          fullPageTitle="Standings"
+          onIndexChange={broadcast.onSheetIndexChange}
+          overview={
+            <View style={{ gap: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <RaceBroadcastToggles
+                  feedActive={broadcast.showFeedOverlay}
+                  standingsActive={broadcast.standingsOpen}
+                  onToggleFeed={broadcast.toggleFeed}
+                  onToggleStandings={broadcast.toggleStandings}
+                />
+                <Pressable accessibilityRole="button" accessibilityLabel="Done" onPress={onClose} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+                  <AppText role="label">Done</AppText>
+                </Pressable>
+              </View>
+              <CompetitionTimelineControls floating />
+            </View>
+          }
         >
           <CompetitionPanel
             active
+            modeOverride="standings"
+            hideHeader
             standings={
               <CompetitionField
                 sport={selection.sport}
@@ -158,7 +189,9 @@ function RoundReplayBody({
                 focusedOverride
                 standingsOnly
                 standingsSelectedId={selectedAthleteId}
+                externalAthleteFocus={standingsExternalFocus}
                 onFocusAthlete={(id) => {
+                  setSelectedAthleteId(id);
                   setAthleteFocus((previous) => ({ id, request: (previous?.request ?? 0) + 1 }));
                 }}
               />
@@ -167,6 +200,6 @@ function RoundReplayBody({
           />
         </CompeteSheet>
       </SafeAreaView>
-    </CompetitionTimelineProvider>
+    </CompetitionTimelineProvider></CompetitionSheetHeight>
   );
 }

@@ -1,6 +1,13 @@
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { Pressable, Text, View } from "react-native";
-import { arenaValueDecimals, formatArenaSteps, standingsBar, rankSymbolForScore } from "@fitness-battle/shared";
+import {
+  PARTICIPANT_SELECTED_GOLD,
+  PARTICIPANT_UNSELECTED_SILVER,
+  arenaValueDecimals,
+  formatImmersiveScore,
+  rankSymbolForScore,
+  standingsBar,
+} from "@fitness-battle/shared";
 import { useThemeColors } from "../theme";
 import { useFocusStyles } from "../ui/focus";
 import { RankAvatar } from "../ui/rank-symbol";
@@ -41,22 +48,22 @@ export function StandingsList<T extends StandingsRowItem>({
   const decimals = arenaValueDecimals(unit);
 
   return (
-    <View style={{ gap: 10 }}>
+    <View>
       {ranked.map((lane) => {
         if (hiddenIds.includes(lane.id)) {
           return (
             <View
               key={lane.id}
-              style={{ minHeight: 72 }}
+              style={{ minHeight: 60 }}
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             />
           );
         }
-        const selected = lane.id === selectedId;
         const rank = place(lane.value);
         const bar = standingsBar(lane.value, leaderValue, rank);
         const elo = scores.find((row) => row.id === lane.id)?.elo;
+        const isSelected = Boolean(selectedId && lane.id === selectedId);
         return (
           <Animated.View
             key={lane.id}
@@ -64,71 +71,82 @@ export function StandingsList<T extends StandingsRowItem>({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ selected }}
               accessibilityLabel={`${lane.name}, place ${rank}, ${lane.value.toFixed(decimals)} ${unit}`}
+              accessibilityState={{ selected: isSelected }}
               onPress={() => onSelectAthlete?.(lane)}
-              style={[
-                f.row,
-                {
-                  paddingVertical: 10,
-                  paddingHorizontal: 10,
-                  borderRadius: 12,
-                  backgroundColor: selected ? c.soft : "transparent",
-                },
-              ]}
+              style={{
+                paddingVertical: 10,
+                paddingHorizontal: 8,
+                gap: 8,
+                borderRadius: 12,
+                backgroundColor: isSelected ? c.soft : "transparent",
+              }}
             >
-              <Text style={[textStyle("label"), { width: 22, color: c.ink }]}>{rank}</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${lane.name}'s profile`}
-                onPress={(event) => {
-                  event.stopPropagation();
-                  onOpenProfile?.(lane, rank);
-                }}
-                hitSlop={4}
-                style={{ overflow: "visible" }}
-              >
-                <RankAvatar
-                  rank={rankSymbolForScore(elo)}
-                  src={lane.avatarUrl}
-                  name={lane.name}
-                  size={56}
-                />
-              </Pressable>
-              <View style={[f.grow, { gap: 6 }]}>
-                <View style={[f.row, { alignItems: "center", justifyContent: "space-between" }]}>
-                  <View style={{ flex: 1, gap: 2, marginRight: 12 }}>
-                    <AppText role="label" numberOfLines={1}>
-                      {lane.name}
-                    </AppText>
-                    <Text style={[textStyle("caption"), { color: c.muted }]}>
-                      {elo ?? "—"} effort score
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: "flex-end" }}>
-                    <Text style={{ ...textStyle("heading"), color: c.ink }}>
-                      {unit === "steps" ? formatArenaSteps(lane.value) : lane.value.toFixed(decimals)} {unit}
-                    </Text>
-                  </View>
-                </View>
-                <View
-                  style={{
-                    height: 6,
-                    borderRadius: 999,
-                    backgroundColor: c.line,
-                    overflow: "hidden",
-                  }}
+              <View style={[f.row, { alignItems: "center", gap: 10 }]}>
+                <Text
+                  style={[
+                    textStyle("label"),
+                    { width: 20, color: c.muted, fontVariant: ["tabular-nums"] },
+                  ]}
                 >
-                  <Animated.View
-                    layout={reduceMotion ? undefined : LinearTransition.duration(180)}
-                    style={{
-                      width: `${bar.percent}%`,
-                      height: "100%",
-                      borderRadius: 999,
-                      backgroundColor: bar.color,
-                    }}
+                  {rank}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${lane.name}'s profile`}
+                  onPress={(event) => {
+                    event.stopPropagation();
+                    onOpenProfile?.(lane, rank);
+                  }}
+                  hitSlop={4}
+                  style={{ overflow: "visible" }}
+                >
+                  <RankAvatar
+                    rank={rankSymbolForScore(elo)}
+                    src={lane.avatarUrl}
+                    name={lane.name}
+                    size={36}
                   />
+                </Pressable>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <AppText role="label" numberOfLines={1}>
+                    {lane.name}
+                  </AppText>
+                  <Text style={[textStyle("caption"), { color: c.muted }]}>
+                    {elo ?? "—"} Effort Score
+                  </Text>
                 </View>
+                <View style={{ alignItems: "flex-end" }}>
+                  <Text
+                    style={{
+                      ...textStyle("label"),
+                      color: c.ink,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
+                    {formatImmersiveScore(lane.value, unit)}
+                  </Text>
+                </View>
+              </View>
+              <View
+                style={{
+                  height: 4,
+                  borderRadius: 999,
+                  backgroundColor: c.line,
+                  overflow: "hidden",
+                }}
+              >
+                <Animated.View
+                  layout={reduceMotion ? undefined : LinearTransition.duration(180)}
+                  style={{
+                    width: `${bar.percent}%`,
+                    height: "100%",
+                    borderRadius: 999,
+                    backgroundColor: isSelected
+                      ? PARTICIPANT_SELECTED_GOLD
+                      : PARTICIPANT_UNSELECTED_SILVER,
+                  }}
+                />
               </View>
             </Pressable>
           </Animated.View>

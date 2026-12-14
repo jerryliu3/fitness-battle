@@ -5,7 +5,8 @@ import { freshState, indexCompetitionReplay } from "@fitness-battle/shared";
 import { RaceUpdates } from "./race-updates";
 
 const mocks = vi.hoisted(() => ({ timeline: {} as Record<string, unknown>, blocks: [] }));
-vi.mock("react-native", () => ({ View: "View", Pressable: "Pressable" }));
+vi.mock("react-native", () => ({ View: "View", Pressable: "Pressable", ScrollView: "ScrollView", StyleSheet: { absoluteFill: {} } }));
+vi.mock("../ui/fade-mask", () => ({ FadeMask: "FadeMask" }));
 vi.mock("react-native-reanimated", () => ({
   default: { View: "AnimatedRow" },
   FadeIn: { duration: () => "fade" },
@@ -16,6 +17,7 @@ vi.mock("./use-event-activity", () => ({ useEventActivity: () => ({ rows: [], lo
 vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: mocks.blocks }) }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => false }));
 vi.mock("../ui/rank-symbol", () => ({ RankAvatar: "Avatar" }));
+vi.mock("../ui/user-avatar", () => ({ UserAvatar: "UserAvatar" }));
 vi.mock("../ui/section", () => ({ AppText: "AppText" }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("../theme", () => ({ useThemeColors: () => ({}) }));
@@ -88,5 +90,46 @@ it("reveals Steps rows one at a time during playback and preserves their actual 
     await act(async () => renderer.unmount());
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  }
+});
+
+it("renders overlay updates inside FadeMask with avatars, 2-line captions, no timestamps, and transparent rows", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const index = indexCompetitionReplay({
+    sport: "running", track: "open", scope: "field",
+    periodStart: "2026-12-07T05:00:00Z", periodEnd: "2026-12-14T05:00:00Z", through: "2026-12-08T05:00:00Z",
+    athletes: [{ id: "you", name: "You", you: true }],
+    events: [
+      { id: "one", athleteId: "you", at: "2026-12-07T06:00:00Z", distanceM: 1000, movingSec: 400, effort: 1 },
+      { id: "two", athleteId: "you", at: "2026-12-07T07:00:00Z", distanceM: 1000, movingSec: 400, effort: 1 },
+      { id: "three", athleteId: "you", at: "2026-12-07T08:00:00Z", distanceM: 1000, movingSec: 400, effort: 1 },
+      { id: "four", athleteId: "you", at: "2026-12-07T09:00:00Z", distanceM: 1000, movingSec: 400, effort: 1 },
+    ],
+  }, "metric");
+  mocks.timeline = { index, cursor: 4, ready: true, timeMs: Date.parse("2026-12-07T15:45:00Z") };
+  let renderer!: ReactTestRenderer;
+  await act(async () => {
+    renderer = create(createElement(RaceUpdates, {
+      state: freshState(new Date(index.replay.through)),
+      sport: "running",
+      active: true,
+      variant: "overlay",
+      maxRows: 3,
+    }));
+  });
+  try {
+    const fadeMask = renderer.root.findByType("FadeMask" as never);
+    expect(fadeMask.props.fadeHeight).toBe(92);
+    const scroll = renderer.root.findByType("ScrollView" as never);
+    expect(scroll.props.showsVerticalScrollIndicator).toBe(false);
+    const rows = renderer.root.findAllByType("AnimatedRow" as never);
+    expect(rows).toHaveLength(4);
+    expect(rows[0]!.props.style.backgroundColor).toBe("transparent");
+    expect(rows[0]!.findByType("UserAvatar" as never).props.size).toBe(28);
+    const bodyText = rows[0]!.findAllByType("AppText" as never).find((node) => node.props.role === "body" && node.props.numberOfLines === 2)!;
+    expect(bodyText.props.numberOfLines).toBe(2);
+  } finally {
+    await act(async () => renderer.unmount());
+    vi.unstubAllGlobals();
   }
 });

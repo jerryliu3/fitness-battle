@@ -64,8 +64,13 @@ export function CompeteSheet({
   const stops = useSharedValue(initialStops);
   const target = useSharedValue<number>(defaultIndex);
   const offset = useSharedValue(initialStops[defaultIndex]);
+  const partialDrawerH = Math.round(maximum * 0.42);
+  const fullDrawerH = Math.max(220, height - safeBottom - controlsHeight);
+  const initialDockStops = [0, partialDrawerH, fullDrawerH];
+  const dockStops = useSharedValue(initialDockStops);
+  const drawerHeight = useSharedValue(initialDockStops[defaultIndex]);
   const scrollY = useSharedValue(0);
-  const drag = useSharedValue<{ origin: number; y: number; limit: number; threshold: number } | null>(null);
+  const drag = useSharedValue<{ origin: number; y: number; limit: number; threshold: number; dock: boolean } | null>(null);
   const deferredSnap = useSharedValue(false);
   const duration = useReducedMotion() ? 0 : 280;
 
@@ -82,25 +87,34 @@ export function CompeteSheet({
       deferredSnap.value = true;
       return;
     }
-    offset.value = withTiming(stops.value[next], { duration });
+    if (fixedDock) {
+      drawerHeight.value = withTiming(dockStops.value[next], { duration });
+    } else {
+      offset.value = withTiming(stops.value[next], { duration });
+    }
     scheduleOnRN(commitIndex, next);
   };
   // Refresh the stops without stealing the position from an in-progress drag.
   useEffect(() => {
-    scheduleOnUI((collapsed, partial) => {
+    scheduleOnUI((collapsed, partial, nextPartialH, nextFullH) => {
       "worklet";
+      dockStops.value = [0, nextPartialH, nextFullH];
+      if (fixedDock && !drag.value?.dock) {
+        drawerHeight.value = withTiming(dockStops.value[target.value], { duration });
+      }
       if (stops.value[0] === collapsed && stops.value[1] === partial) return;
       stops.value = [collapsed, partial, 0];
-      if (!drag.value) offset.value = withTiming(stops.value[target.value], { duration });
-    }, maximum - minimum, maximum - middle);
-  }, [maximum, minimum, middle, stops, drag, offset, target, duration]);
+      if (!drag.value || drag.value.dock) offset.value = withTiming(stops.value[target.value], { duration });
+    }, maximum - minimum, maximum - middle, partialDrawerH, fullDrawerH);
+  }, [maximum, minimum, middle, partialDrawerH, fullDrawerH, fixedDock, stops, dockStops, drag, offset, drawerHeight, target, duration]);
   useEffect(() => { if (active) scheduleOnUI(snap, defaultIndex, duration); }, [active, defaultIndex]);
   useEffect(() => { if (expandRequest) scheduleOnUI(snap, 2, duration); }, [expandRequest]);
   useEffect(() => {
     if (snapRequest && active) scheduleOnUI(snap, snapRequest.index, duration);
   }, [snapRequest?.seq, active]);
 
-  const createSheetPan = (threshold: number, fromTopOnly = false) => Gesture.Pan()
+  const isFullPage = active && index === 2 && height > 260;
+  const createPan = (threshold: number, fromTopOnly = false) => Gesture.Pan()
     .enabled(active)
     .maxPointers(1)
     .activeOffsetY(fromTopOnly ? threshold : [-threshold, threshold])
@@ -111,23 +125,36 @@ export function CompeteSheet({
       // fallback position, and absoluteY stays stable as the handle moves.
       if (drag.value) return;
       if (fromTopOnly && target.value === 2 && scrollY.value > 2) return;
+      if (fixedDock) {
+        cancelAnimation(drawerHeight);
+        drag.value = { origin: drawerHeight.value, y: event.absoluteY, limit: dockStops.value[2], threshold, dock: true };
+        return;
+      }
       cancelAnimation(offset);
       const origin = offset.value;
-      drag.value = { origin, y: event.absoluteY, limit: Math.max(origin, stops.value[0]), threshold };
+      drag.value = { origin, y: event.absoluteY, limit: Math.max(origin, stops.value[0]), threshold, dock: false };
     })
     .onUpdate(event => {
       "worklet";
       const start = drag.value;
       if (start?.threshold !== threshold) return;
+      if (start.dock) {
+        const dockMax = dockStops.value[2];
+        if (fromTopOnly && target.value === 2 && event.translationY <= 0 && drawerHeight.value >= dockMax) return;
+        drawerHeight.value = Math.max(0, Math.min(dockMax, start.origin + start.y - event.absoluteY));
+        return;
+      }
       if (fromTopOnly && target.value === 2 && event.translationY <= 0 && offset.value <= 0) return;
       offset.value = Math.max(0, Math.min(start.limit, start.origin + event.absoluteY - start.y));
     })
     .onEnd((event, success) => {
       "worklet";
-      if (drag.value?.threshold !== threshold) return;
+      const start = drag.value;
+      if (start?.threshold !== threshold) return;
       drag.value = null;
-      const projected = offset.value + event.velocityY * .1;
-      const points = stops.value;
+      const current = start.dock ? drawerHeight.value : offset.value;
+      const projected = current + event.velocityY * (start.dock ? -0.12 : 0.1);
+      const points = start.dock ? dockStops.value : stops.value;
       const next = success && !deferredSnap.value
         ? points.reduce((best, value, i) => Math.abs(value - projected) < Math.abs(points[best] - projected) ? i : best, 0)
         : target.value;
@@ -135,76 +162,107 @@ export function CompeteSheet({
       snap(next, duration);
     });
   const grip = Gesture.Race(
-    createSheetPan(5),
+    createPan(5),
     Gesture.Tap().enabled(active).maxDistance(5).onEnd((_, success) => {
       "worklet";
       if (success) snap(target.value === 2 ? 1 : target.value + 1, duration);
     }),
   );
-  const fullHeaderPan = createSheetPan(5);
-  const overviewPan = createSheetPan(8);
-  const bodyPullPan = createSheetPan(10, index === 2);
+  const fullHeaderPan = createPan(5);
+  const overviewPan = createPan(8);
+  const bodyPullPan = createPan(!fixedDock || isFullPage ? 10 : 8, fixedDock ? isFullPage : index === 2);
   const nativeScroll = typeof Gesture.Native === "function" ? Gesture.Native() : null;
-  const bodyGesture = nativeScroll && typeof Gesture.Simultaneous === "function"
+  const bodyGesture = (!fixedDock || isFullPage) && nativeScroll && typeof Gesture.Simultaneous === "function"
     ? Gesture.Simultaneous(bodyPullPan, nativeScroll)
     : bodyPullPan;
-  const isFullPage = active && index === 2 && height > 260;
+  const renderFullHeader = (topPadding = 0) => (
+    <GestureDetector gesture={fullHeaderPan}>
+      <View style={{ minHeight: (topPadding ? 46 + topPadding : 48), paddingTop: topPadding, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: c.line, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={backLabel}
+          hitSlop={8}
+          onPress={onFullPageBack ?? (() => scheduleOnUI(snap, 1, duration))}
+          style={({ pressed }) => ({ minHeight: topPadding ? 40 : 44, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 12, opacity: pressed ? 0.65 : 1 })}
+        >
+          <Text style={[textStyle("row"), { color: c.ink }]}>← {backLabel}</Text>
+        </Pressable>
+        {fullPageTitle ? (
+          <Text numberOfLines={1} style={[textStyle("label"), { flex: 1, textAlign: "right", color: c.ink }]}>
+            {fullPageTitle}
+          </Text>
+        ) : null}
+      </View>
+    </GestureDetector>
+  );
+  const renderGrip = (barHeight: number) => (
+    <GestureDetector gesture={grip}>
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="Competition sheet height"
+        accessibilityValue={{ text: ["Minimized", "Partially expanded", "Fully expanded"][index] }}
+        accessibilityActions={[{ name: "increment", label: "Expand" }, { name: "decrement", label: "Minimize" }]}
+        onAccessibilityAction={event => scheduleOnUI((step) => {
+          "worklet";
+          snap(Math.max(0, Math.min(2, target.value + step)), duration);
+        }, event.nativeEvent.actionName === "increment" ? 1 : -1)}
+        style={{ height: barHeight, alignItems: "center", justifyContent: "center" }}
+      >
+        <View style={{ width: 40, height: 4, borderRadius: 4, backgroundColor: c.muted }} />
+      </View>
+    </GestureDetector>
+  );
   const position = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
   const viewport = useAnimatedStyle(() => ({ height: Math.max(height > 260 ? 80 : 0, maximum - offset.value - (isFullPage ? 49 : headingHeight)) }));
+  const dockDrawerStyle = useAnimatedStyle(() => ({ height: drawerHeight.value, overflow: "hidden" }));
   if (fixedDock) {
-    const isFull = index === 2 && height > 260;
-    const dockBg = mode === "dark" ? "rgba(18, 22, 28, 0.78)" : "rgba(255, 255, 255, 0.78)";
-    const drawerBg = isFull ? c.paper : (mode === "dark" ? "rgba(18, 22, 28, 0.88)" : "rgba(255, 255, 255, 0.9)");
-    const dockBorder = mode === "dark" ? "rgba(255, 255, 255, 0.16)" : "rgba(20, 43, 59, 0.10)";
+    const dockRadius = isFullPage ? 0 : 26;
+    const dockBg = mode === "dark" ? "rgba(18, 22, 28, 0.52)" : "rgba(255, 255, 255, 0.72)";
+    const drawerBg = isFullPage ? c.paper : "transparent";
+    const dockBorder = mode === "dark" ? "rgba(255, 255, 255, 0.18)" : "rgba(20, 43, 59, 0.10)";
+    const collapsedBottom = Math.max(safeBottom, 8);
     return <View
       pointerEvents={active ? "box-none" : "none"}
       style={{
         position: "absolute",
-        left: 0,
-        right: 0,
-        bottom: 0,
+        left: isFullPage ? 0 : 10,
+        right: isFullPage ? 0 : 10,
+        bottom: isFullPage ? 0 : collapsedBottom,
         zIndex: 30,
-        backgroundColor: "transparent",
-        paddingBottom: safeBottom,
-        borderTopLeftRadius: isFull ? 0 : 22,
-        borderTopRightRadius: isFull ? 0 : 22,
-        borderTopWidth: 1,
+        backgroundColor: isFullPage ? c.paper : "transparent",
+        paddingBottom: isFullPage ? safeBottom : 0,
+        borderRadius: dockRadius,
+        borderWidth: isFullPage ? 0 : 1,
         borderColor: dockBorder,
         overflow: "hidden",
       }}
     >
-      <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
-        <MaterialPanel style={StyleSheet.absoluteFill} fallbackColor={dockBg} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: dockBg }]} />
-      </View>
-      {index > 0 ? (
-        <View style={{ backgroundColor: drawerBg, borderBottomWidth: 1, borderBottomColor: c.line }}>
-          {isFull ? (
-            <View style={{ minHeight: 46, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: c.line, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={backLabel}
-                hitSlop={8}
-                onPress={() => scheduleOnUI(snap, 0, duration)}
-                style={({ pressed }) => ({ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 12, opacity: pressed ? 0.65 : 1 })}
-              >
-                <Text style={[textStyle("row"), { color: c.ink }]}>← {backLabel}</Text>
-              </Pressable>
-              {fullPageTitle ? (
-                <Text numberOfLines={1} style={[textStyle("label"), { flex: 1, textAlign: "right", color: c.ink }]}>
-                  {fullPageTitle}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
-          <Animated.ScrollView style={{ maxHeight: isFull ? maximum * 0.72 : maximum * 0.42 }} contentContainerStyle={{ padding: 16 }}>
-            {children}
-          </Animated.ScrollView>
+      {!isFullPage ? (
+        <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
+          <MaterialPanel style={StyleSheet.absoluteFill} fallbackColor={dockBg} cornerRadius={dockRadius} />
         </View>
       ) : null}
-      <View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6 }}>
-        {overview}
-      </View>
+      <Animated.View style={[{ backgroundColor: drawerBg }, dockDrawerStyle]}>
+        {isFullPage ? renderFullHeader(insets.top) : renderGrip(32)}
+        <GestureDetector gesture={bodyGesture}>
+          <Animated.ScrollView
+            showsVerticalScrollIndicator={false}
+            scrollEnabled={isFullPage || height <= 260}
+            scrollEventThrottle={16}
+            onScroll={isFullPage ? (event) => { scrollY.value = event.nativeEvent.contentOffset.y; } : undefined}
+            style={{ flex: 1 }}
+            contentContainerStyle={{ padding: 16, paddingTop: isFullPage ? 16 : 6 }}
+          >
+            {children}
+          </Animated.ScrollView>
+        </GestureDetector>
+      </Animated.View>
+      <GestureDetector gesture={overviewPan}>
+        <View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6 }}>
+          {overview}
+        </View>
+      </GestureDetector>
     </View>;
   }
   return <>
@@ -237,43 +295,7 @@ export function CompeteSheet({
     >
       {/* A local root also supports callers rendered inside Android modals. */}
       <GestureHandlerRootView style={{ flex: 1 }}>
-        {isFullPage ? (
-          <GestureDetector gesture={fullHeaderPan}>
-            <View style={{ minHeight: 48, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: c.line, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={backLabel}
-                hitSlop={8}
-                onPress={onFullPageBack ?? (() => scheduleOnUI(snap, 1, duration))}
-                style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 12, opacity: pressed ? 0.65 : 1 })}
-              >
-                <Text style={[textStyle("row"), { color: c.ink }]}>← {backLabel}</Text>
-              </Pressable>
-              {fullPageTitle ? (
-                <Text numberOfLines={1} style={[textStyle("label"), { flex: 1, textAlign: "right", color: c.ink }]}>
-                  {fullPageTitle}
-                </Text>
-              ) : null}
-            </View>
-          </GestureDetector>
-        ) : (!hasDock || index !== 0) ? (
-          <GestureDetector gesture={grip}>
-            <View
-              accessible
-              accessibilityRole="adjustable"
-              accessibilityLabel="Competition sheet height"
-              accessibilityValue={{ text: ["Minimized", "Partially expanded", "Fully expanded"][index] }}
-              accessibilityActions={[{ name: "increment", label: "Expand" }, { name: "decrement", label: "Minimize" }]}
-              onAccessibilityAction={event => scheduleOnUI((step) => {
-                "worklet";
-                snap(Math.max(0, Math.min(2, target.value + step)), duration);
-              }, event.nativeEvent.actionName === "increment" ? 1 : -1)}
-              style={{ height: 44, alignItems: "center", justifyContent: "center" }}
-            >
-              <View style={{ width: 40, height: 4, borderRadius: 4, backgroundColor: c.muted }} />
-            </View>
-          </GestureDetector>
-        ) : null}
+        {isFullPage ? renderFullHeader() : (!hasDock || index !== 0) ? renderGrip(44) : null}
         {overview && !isFullPage && (
           <GestureDetector gesture={overviewPan}>
             <View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
@@ -283,6 +305,7 @@ export function CompeteSheet({
         )}
         <GestureDetector gesture={bodyGesture}>
           <Animated.ScrollView
+            showsVerticalScrollIndicator={false}
             removeClippedSubviews={false}
             style={[{ overflow: flipping ? "visible" : "hidden", zIndex: flipping ? 1 : 0, flexGrow: 0, flexShrink: 0 }, viewport]}
             nestedScrollEnabled

@@ -68,9 +68,9 @@ it("delegates native camera frames, pauses following on gestures, and flies from
   expect(renderer.root.findAllByType("ShapeSource" as never).some(node => node.props.id === "course")).toBe(false);
   calls.setCamera.mockClear();
   const map = renderer.root.findByType("Map" as never);
-  expect(renderer.root.findByType("StyleImport" as never).props).toMatchObject({ id: "basemap", existing: true, config: { lightPreset: "day" } });
+  expect(renderer.root.findByType("StyleImport" as never).props).toMatchObject({ id: "basemap", existing: true, config: { lightPreset: expect.stringMatching(/^(dawn|day|dusk|night)$/) } });
   expect(map.props.scaleBarEnabled).toBe(true);
-  expect(map.props.scaleBarPosition).toEqual({ bottom: 42, left: 8 });
+  expect(map.props.scaleBarPosition).toEqual({ bottom: 10, left: 194 });
   await act(async () => { map.props.onTouchStart(); renderer.root.findByType("Observer" as never).props.onCameraChanged({ nativeEvent: { properties: { center: [.005, 0], zoom: 15, pitch: 30, heading: 20, isUserInteraction: true } } }); });
   expect(calls.setCamera).not.toHaveBeenCalled();
   calls.setCamera.mockClear();
@@ -266,9 +266,9 @@ it("frames both racers during slow motion and pulses only visible passed athlete
   expect(calls.setCamera.mock.lastCall![0].animationDuration).toBe(0);
   const markers = renderer.root.findAllByType("MarkerView" as never);
   expect(markers).toHaveLength(3);
-  const callouts = markers.filter(marker => marker.props.anchor.x !== .5);
+  const callouts = markers.filter(marker => marker.props.anchor.y !== .5);
   expect(callouts).toHaveLength(2);
-  expect(renderer.root.findAllByType("AthleteNode" as never).filter(node => node.props.expanded).map(node => node.props.lane.id)).toEqual(["you", "peer"]);
+  expect(renderer.root.findAllByType("AthleteNode" as never).filter(node => node.props.expanded).map(node => node.props.lane.id).sort()).toEqual(["peer", "you"]);
   await act(async () => renderer.update(createElement(CourseMap, {...props,hiddenIds:["peer"]})));
   expect(renderer.root.findAllByType("MarkerView" as never)).toHaveLength(1);
   await act(async () => renderer.update(createElement(CourseMap, {...props,replay:{...props.replay,focus:0,passEffects:[]}})));
@@ -458,7 +458,7 @@ it("shrinks active course bubbles when zoomed out and caps them at max size when
   expect(radiusFor("you")).toBe(10);
 });
 
-it("keeps the shared-lane athlete bubble visible when dismissing its card and restores on tap", async () => {
+it("renders shared-lane shadow-only athlete pins without floating metric cards and preserves tap focus", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const course = createRaceCourse("City", [[0, 0], [.02, 0]]);
   const onSelect = vi.fn();
@@ -475,21 +475,18 @@ it("keeps the shared-lane athlete bubble visible when dismissing its card and re
   });
   await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
 
-  const closeCard = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Close Alice card")!;
-  expect(closeCard).toBeDefined();
-  await act(async () => closeCard.props.onPress());
+  const closeCard = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Close Alice card");
+  expect(closeCard).toBeUndefined();
 
-  // Bubble stays rendered while card is collapsed.
   const nodes = renderer.root.findAllByType("AthleteNode" as never);
   expect(nodes).toHaveLength(1);
-  expect(nodes[0]!.props.expanded).toBe(false);
-  expect(nodes[0]!.props.selected).toBe(false);
+  expect(nodes[0]!.props.anchorMode).toBe("shadow");
+  expect(nodes[0]!.props.hideCard).toBe(true);
+  expect(nodes[0]!.props.gold).toBe(true);
 
-  // Tapping the bubble restores the card even without a focusRequest increment.
   const focusBubble = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel?.startsWith("Focus Alice"))!;
   await act(async () => focusBubble.props.onPress());
   expect(onSelect).toHaveBeenCalledWith("alice");
-  expect(renderer.root.findByType("AthleteNode" as never).props.expanded).toBe(true);
 });
 
 it("locks replay position to the selected athlete while leaving orientation and zoom to the map", async () => {

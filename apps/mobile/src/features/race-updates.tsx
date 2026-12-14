@@ -1,17 +1,35 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
+import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Animated, { FadeIn, FadeInUp, LinearTransition } from "react-native-reanimated";
 import { useCompetitionTimeline } from "./competition-timeline-context";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { RankAvatar } from "../ui/rank-symbol";
+import { UserAvatar } from "../ui/user-avatar";
+import { FadeMask } from "../ui/fade-mask";
 import { useReducedMotion } from "../ui/use-reduced-motion";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
 import { AppText } from "../ui/section";
 import { useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
 import { useEventActivity } from "./use-event-activity";
 
-export function RaceUpdates({ state, sport, active, moment, revealCount }: { state: CompeteState; sport: SportId; active: boolean; moment?: CompetitionMoment; revealCount?: number }) {
+export function RaceUpdates({
+  state,
+  sport,
+  active,
+  moment,
+  revealCount,
+  variant = "sheet",
+  maxRows = 3,
+}: {
+  state: CompeteState;
+  sport: SportId;
+  active: boolean;
+  moment?: CompetitionMoment;
+  revealCount?: number;
+  variant?: "sheet" | "overlay";
+  maxRows?: number;
+}) {
   const c = useThemeColors();
   const timeline = useCompetitionTimeline();
   const { blocks } = useAthleteBlocks();
@@ -68,7 +86,81 @@ export function RaceUpdates({ state, sport, active, moment, revealCount }: { sta
   const previous = useRef<{ cursor: number; ready: boolean; ids: Set<string> } | null>(null);
   const forward = active && previous.current?.ready === true && (cursor > previous.current.cursor || animateSteps);
   useLayoutEffect(() => { previous.current = { cursor, ready: active && (timeline ? timeline.ready : !fallback.loading), ids: new Set(visibleRows.map(row => row.id)) }; }, [active, visibleRows, cursor, timeline?.ready, fallback.loading]);
+  const overlayScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (variant !== "overlay" || !active || !visibleRows.length) return;
+    overlayScrollRef.current?.scrollToEnd?.({ animated: false });
+  }, [variant, active, visibleRows.length]);
   if (!active) return null;
+
+  if (variant === "overlay") {
+    if (loading || !visibleRows.length) return null;
+    // Newest entries anchor closest to the bottom controls; scroll up to read earlier updates.
+    const visible = [...visibleRows].reverse();
+    const overlayHeight = maxRows * 38 + 56;
+    return (
+      <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
+        <FadeMask fadeHeight={92} style={{ maxHeight: overlayHeight }}>
+          <ScrollView
+            ref={overlayScrollRef}
+            style={{ maxHeight: overlayHeight }}
+            contentContainerStyle={{ gap: 8, justifyContent: "flex-end", flexGrow: 1, paddingTop: 56 }}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled
+            onContentSizeChange={() => overlayScrollRef.current?.scrollToEnd?.({ animated: false })}
+          >
+            {visible.map((row) => {
+              const prefix = `${row.actorName} `;
+              const action = row.title.startsWith(prefix) ? row.title.slice(prefix.length) : row.title;
+              const showActorPrefix = row.title.startsWith(prefix);
+              return (
+                <Animated.View
+                  key={row.id}
+                  entering={!reduced && forward && !previous.current?.ids.has(row.id) ? FadeInUp.duration(220) : undefined}
+                  layout={reduced ? undefined : LinearTransition.duration(200)}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 10,
+                    paddingVertical: 1,
+                    backgroundColor: "transparent",
+                  }}
+                >
+                  {!row.movement ? (
+                    <UserAvatar src={row.avatarUrl} name={row.actorName} size={28} highlight={row.actorId === "you" ? "gold" : false} />
+                  ) : (
+                    <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: c.actionSoft }}>
+                      <AppIcon name="progress" size={15} color={c.actionPrimary} />
+                    </View>
+                  )}
+                  <AppText
+                    role="body"
+                    numberOfLines={2}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      color: "#ffffff",
+                      textShadowColor: "rgba(0, 0, 0, 0.72)",
+                      textShadowRadius: 4,
+                      textShadowOffset: { width: 0, height: 1 },
+                    }}
+                  >
+                    {showActorPrefix ? (
+                      <>
+                        <AppText role="body" style={{ color: "rgba(255, 255, 255, 0.76)" }}>{row.actorName}</AppText>
+                        {`  ${action}`}
+                      </>
+                    ) : row.title}
+                  </AppText>
+                </Animated.View>
+              );
+            })}
+          </ScrollView>
+        </FadeMask>
+      </View>
+    );
+  }
+
   return <View style={{ gap: 14 }}>
     {loading ? <AppText role="caption" secondary>Loading race updates…</AppText> : <>
       {!visibleRows.length && <AppText secondary>No activity at this point in the race.</AppText>}

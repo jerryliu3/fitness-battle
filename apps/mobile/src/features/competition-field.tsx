@@ -3,6 +3,7 @@ import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
 import { useCompetitionTimeline } from "./competition-timeline-context";
 import { CoursePositionRail } from "../ui/course-position-rail";
 import { MaterialBack } from "../ui/material-back";
+import { UserAvatar } from "../ui/user-avatar";
 import { useFocusStyles } from "../ui/focus";
 import { useThemeColors } from "../theme";
 import { AthleteProfileSheet, type AthleteProfileSelection } from "./athlete-profile-sheet";
@@ -12,17 +13,23 @@ import { FieldArenaChromeStack } from "../ui/field-arena-chrome-stack";
 import type { FieldMapChromeSlot } from "@fitness-battle/shared";
 import { FieldGroundSwitcher } from "../ui/field-ground-switcher";
 import { CompeteTimeSeriesChart } from "../ui/compete-time-series-chart";
+import { Arena3D } from "../ui/arena-3d";
 import { GeographicCourse } from "./geographic-course";
 import { useCompetitionCourse } from "./use-competition-course";
 import { useFieldTimeline } from "./use-field-timeline";
 import { FieldTimeline } from "./field-timeline";
 import { StandingsList } from "./standings-list";
-import { AppText, textStyle } from "../ui/section";
+import { textStyle } from "../ui/section";
 import { useFieldFlight } from "../ui/use-field-flight";
-import { FieldOverlayView, SlidingFieldPanel } from "../ui/field-overlay-motion";
+import { FieldOverlayView } from "../ui/field-overlay-motion";
 import { GraphOptions } from "../ui/course-options";
 import {
-  coursePositionLeaders,
+  SPORTS,
+  buildImmersiveHeaderSummary,
+  buildSleepTimeSeriesModel,
+  buildSleepVenueRanked,
+  buildSleepView,
+  resolveImmersiveFocusId,
   competitionQueue,
   createFieldOverlayHold,
   arenaFieldHigh,
@@ -40,7 +47,6 @@ import {
   isGeographicCompete,
   normalizeCompeteFieldView,
   arenaValueDecimals,
-  formatArenaSteps,
   formatArenaVolume,
   shellTabFromPath,
   weeklyBoard,
@@ -67,7 +73,6 @@ import { FieldOverview, useFieldAppearance } from "../ui/field-course";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
 const rememberedFieldViews = new Map<string, FieldViewDimension>();
-const LIVE_STANDINGS_PANEL_WIDTH = 156;
 export function forgetFieldViews() { rememberedFieldViews.clear(); }
 
 const historicalCourseReplay = { focus: 0, passEffects: [] };
@@ -129,7 +134,7 @@ const f=useFocusStyles();
   const { state, accountKey, debugActive, dispatch } = useCompeteStore();
   const { blocks } = useAthleteBlocks();
   const hiddenIds = useMemo(() => blocks.map(block => block.id), [blocks]);
-  const now = useMemo(() => state ? competeNow(state) : new Date(), [state]);
+  const now = useMemo(() => (state ? competeNow(state) : new Date()), [state]);
   const queue = !periodOverride && state ? competitionQueue(state, sport, now) : null;
   const queued = Boolean(queue && (queue.queued || queue.awaitingField));
   const queueOverlay = queued && state && !backgroundMode ? <QueuedField overlay state={state} event={sport} now={now} onCancel={() => dispatch({ type: "opt-out", sport })} /> : null;
@@ -139,16 +144,22 @@ const f=useFocusStyles();
   const viewSessionKey = `${accountKey}:${presentationEvent}`;
   const [sceneDimension, setSceneDimension] = useState<"2d" | "3d" | "4d" | "graph">(() =>
     normalizeCompeteFieldView(presentationEvent, (persistent ? rememberedFieldViews.get(viewSessionKey) : undefined) ?? defaultCompeteFieldView(presentationEvent)));
+  const [metricSurface, setMetricSurface] = useState<"venue" | "graph">("venue");
   const [courseTarget, setCourseTarget] = useState<CourseDistanceTarget | null>(null);
 
   useEffect(() => {
     setSceneDimension(normalizeCompeteFieldView(presentationEvent, (persistent ? rememberedFieldViews.get(viewSessionKey) : undefined) ?? defaultCompeteFieldView(presentationEvent)));
+    setMetricSurface("venue");
   }, [presentationEvent, sport, track, accountKey, viewSessionKey]);
+
+  const strengthVenue = presentationEvent === "strength";
+  const showingVenue = backgroundMode && strengthVenue && sceneDimension === "graph" && metricSurface === "venue";
 
   const chooseView = (value: "2d" | "3d" | "4d" | "graph") => {
     flight.cancel();
     const next = normalizeCompeteFieldView(presentationEvent, value);
     if (persistent) rememberedFieldViews.set(viewSessionKey, next);
+    if (next === "graph" && backgroundMode && !geographic) setMetricSurface("graph");
     setSceneDimension(next);
   };
   const chooseViewRef = useRef(chooseView); chooseViewRef.current = chooseView;
@@ -158,8 +169,35 @@ const f=useFocusStyles();
     onOptionsChange(
       <FieldArenaChromeStack
         slots={{
-          view: <FieldViewSwitcher value={sceneDimension} event={presentationEvent} onChange={value => chooseViewRef.current(value)} />,
-          options: sceneDimension === "graph" && onChartViewChange
+          view: backgroundMode && strengthVenue ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={showingVenue ? "Show time series chart" : "Show 3D venue"}
+              onPress={() => {
+                void playCue("selection");
+                if (sceneDimension !== "graph") setSceneDimension("graph");
+                setMetricSurface((prev) => (prev === "venue" ? "graph" : "venue"));
+              }}
+              style={{
+                minHeight: 38,
+                paddingHorizontal: 12,
+                borderRadius: 19,
+                backgroundColor: "rgba(20, 20, 19, 0.72)",
+                borderWidth: 1,
+                borderColor: "rgba(255, 255, 255, 0.2)",
+                justifyContent: "center",
+                ...hud.chrome,
+              }}
+            >
+              <MapHudBackdrop radius={19} />
+              <Text style={{ ...textStyle("caption"), color: hud.ink }}>
+                {showingVenue ? "Timeline" : "Stadium"}
+              </Text>
+            </Pressable>
+          ) : (
+            <FieldViewSwitcher value={sceneDimension} event={presentationEvent} onChange={value => chooseViewRef.current(value)} />
+          ),
+          options: sceneDimension === "graph" && !showingVenue && onChartViewChange
             ? <GraphOptions eventView={(chartView ?? "event") === "event"} onToggleEventView={() => onChartViewChange((chartView ?? "event") === "event" ? "trajectory" : "event")} />
             : sceneDimension === "4d" ? mapChromeRef.current.options
               : null,
@@ -168,7 +206,7 @@ const f=useFocusStyles();
         }}
       />,
     );
-  }, [onOptionsChange, sceneDimension, presentationEvent, chartView, onChartViewChange, appearance, setAppearance]);
+  }, [onOptionsChange, sceneDimension, presentationEvent, chartView, onChartViewChange, appearance, setAppearance, backgroundMode, geographic, showingVenue, strengthVenue, hud.chrome, hud.ink]);
   useEffect(() => {
     if (!onOptionsChange) return;
     publishArenaOptions();
@@ -183,12 +221,12 @@ const f=useFocusStyles();
   );
   const [courseFlat, setCourseFlat] = useState(false);
   const [expanded, setExpanded] = useState(persistent);
-  const [leadersHeight, setLeadersHeight] = useState(0);
-  const measureLeaders = useCallback((height: number) => { if (height > 0) setLeadersHeight(height); }, []);
-  const [leadersCollapsed, setLeadersCollapsed] = useState(false);
   const [overlaysHidden, setOverlaysHidden] = useState(false);
   const hold = useRef<ReturnType<typeof createFieldOverlayHold> | null>(null);
   if (!hold.current) hold.current = createFieldOverlayHold(setOverlaysHidden);
+  useEffect(() => {
+    if (backgroundMode) hold.current?.reset();
+  }, [backgroundMode]);
   useEffect(() => {
     hold.current?.reset();
     if (!expanded || !isFocused) return;
@@ -274,19 +312,6 @@ const f=useFocusStyles();
       }),
     };
   }, [arenaBase, timeline.index, timeline.frame, timeline.count, state?.units]);
-  const appliedAthleteFocus = useRef<typeof externalAthleteFocus>(null);
-  useEffect(() => {
-    if (!externalAthleteFocus || hiddenIds.includes(externalAthleteFocus.id)) return;
-    if (appliedAthleteFocus.current?.id === externalAthleteFocus.id &&
-        appliedAthleteFocus.current.request === externalAthleteFocus.request) return;
-    const lane = arena?.lanes.find(item => item.id === externalAthleteFocus.id && !item.mystery);
-    if (!lane) return;
-    appliedAthleteFocus.current = externalAthleteFocus;
-    setSelectedId(lane.id);
-    setCenter(lane.values[2]);
-    setCourseTarget(null);
-    focus();
-  }, [externalAthleteFocus, hiddenIds, arena]);
   const defaultSpan = fieldDefaultSpan(arena?.unit ?? "km");
   const viewSpan = span ?? defaultSpan;
   useEffect(() => { if (!isFocused && !persistent) setExpanded(false); }, [isFocused, persistent]);
@@ -314,8 +339,7 @@ const f=useFocusStyles();
 
   const visibleLanes = useMemo(() => fieldLanes.filter(lane => !hiddenIds.includes(lane.id)), [fieldLanes, hiddenIds]);
   const earnedDistance = visibleLanes.reduce((maximum, lane) => Math.max(maximum, lane.value), 0);
-  const leadersTop = Math.max(insets.top, 0) + 62;
-  const leadersFootprint = leadersCollapsed ? 64 : leadersHeight;
+  const railTop = Math.max(insets.top, 0) + 66;
 
   const courseReplay = timeline.frame ? historicalCourseReplay : undefined;
 
@@ -329,15 +353,15 @@ const f=useFocusStyles();
   const directZoom = (value: number) => applyView({ ...view, span: value });
   const zoomTo = (value: number) => flight.fly({ ...view, span: value });
   if (!state || !arena || !period) return null;
-  const displayTotal = total;
   const selectAthlete = (id: string) => {
     const lane = arena.lanes.find((item) => item.id === id);
-    if (!lane || lane.mystery || hiddenIds.includes(id)) return;
+    const inSleep = chartSleepMode && sleepRanked.some((item) => item.id === id);
+    if ((!lane && !inSleep) || lane?.mystery || hiddenIds.includes(id)) return;
     void playCue("selection");
     setCourseTarget(null);
     setSelectedId(id);
     focus();
-    if (sceneDimension !== "4d" && sceneDimension !== "graph") flight.fly({ ...view, center: clampCourseCenter(lane.values[2], view.span, arenaFieldHigh(fieldLanes), arena.unit, appearance.ground) });
+    if (lane && sceneDimension !== "4d" && sceneDimension !== "graph") flight.fly({ ...view, center: clampCourseCenter(lane.values[2], view.span, arenaFieldHigh(fieldLanes), arena.unit, appearance.ground) });
   };
 
   const ranked = arena.lanes
@@ -359,14 +383,97 @@ const f=useFocusStyles();
       contextDetail: `Place ${place(lane.values[2])} · ${sport}`,
     });
   };
-  const leader = ranked[0];
-  const leadersTied = leader ? ranked.filter(lane => lane.values[2] === leader.values[2]).length > 1 : false;
-  const leaderValue = Math.max(leader?.values[2] ?? 0, 0.0001);
-  const myRankIndex = ranked.findIndex((lane) => lane.you);
+  const sleepRating = state?.healthRatings.find((item) => item.metric === "sleep");
+  const sleepView = useMemo(
+    () =>
+      chartSleepMode && state && sleepRating
+        ? buildSleepView({
+            name: state.name,
+            nights: state.sleepNights,
+            rating: sleepRating,
+            results: state.healthResults,
+            now,
+          })
+        : null,
+    [chartSleepMode, state, sleepRating, now],
+  );
+  const sleepFrame = useMemo(
+    () =>
+      chartSleepMode && state && timelineFraction != null
+        ? buildSleepTimeSeriesModel(state, now, { scrubFraction: timelineFraction })
+        : null,
+    [chartSleepMode, state, timelineFraction, now],
+  );
+  const sleepRanked = useMemo(
+    () => buildSleepVenueRanked(sleepView, sleepFrame, timelineFraction, initialsFromName),
+    [sleepView, sleepFrame, timelineFraction],
+  );
+  const appliedAthleteFocus = useRef<typeof externalAthleteFocus>(null);
+  useEffect(() => {
+    if (!externalAthleteFocus || hiddenIds.includes(externalAthleteFocus.id)) return;
+    if (appliedAthleteFocus.current?.id === externalAthleteFocus.id &&
+        appliedAthleteFocus.current.request === externalAthleteFocus.request) return;
+    const lane = chartSleepMode
+      ? sleepRanked.find(item => item.id === externalAthleteFocus.id)
+      : arena?.lanes.find(item => item.id === externalAthleteFocus.id && !item.mystery);
+    if (!lane) return;
+    appliedAthleteFocus.current = externalAthleteFocus;
+    setSelectedId(lane.id);
+    if (!chartSleepMode && "values" in lane) {
+      setCenter(lane.values[2]);
+    }
+    setCourseTarget(null);
+    focus();
+  }, [externalAthleteFocus, hiddenIds, arena, chartSleepMode, sleepRanked]);
+
+  const activeSelectedId = chartSleepMode
+    ? resolveImmersiveFocusId(
+        sleepRanked.filter((row) => !hiddenIds.includes(row.id)),
+        selectedId,
+      )
+    : resolveImmersiveFocusId(
+        ranked
+          .filter((lane) => !hiddenIds.includes(lane.id))
+          .map((lane) => ({
+            id: lane.id,
+            value: lane.values[2],
+            you: lane.you,
+            ghost: lane.ghost,
+            mystery: lane.mystery,
+          })),
+        selectedId,
+      );
+  const focusedSleep = chartSleepMode ? sleepRanked.find((row) => row.id === activeSelectedId) ?? sleepRanked[0] : null;
   const focusedLane =
-    ranked.find((lane) => !hiddenIds.includes(lane.id) && lane.id === (selectedId ?? me?.id)) ??
+    ranked.find((lane) => lane.id === activeSelectedId) ??
     me ??
     ranked[0];
+  const eventTitle =
+    presentationEvent === "sleep"
+      ? "Recovery"
+      : SPORTS.find((item) => item.id === presentationEvent)?.name ??
+        `${sport.charAt(0).toUpperCase()}${sport.slice(1)}`;
+  const strengthReferenceMax = Math.max(0, ...(liveArena?.lanes ?? [])
+    .filter(lane => !lane.ghost && !lane.mystery && !hiddenIds.includes(lane.id))
+    .map(lane => lane.values[2]));
+  // The bridge accepts a bounded roster. Larger fields retain the timeline.
+  const canEmbedStadium = visibleLanes.length > 0 && visibleLanes.length <= 32;
+  const headerSummary = buildImmersiveHeaderSummary({
+    eventTitle,
+    isReplay: chartSleepMode ? timelineFraction != null : Boolean(timeline.frame || timelineFraction != null),
+    isQueued: queued,
+    selectedLane: chartSleepMode
+      ? focusedSleep
+        ? { id: focusedSleep.id, name: focusedSleep.name, you: focusedSleep.you, value: focusedSleep.nullableValue ?? Number.NaN }
+        : null
+      : focusedLane
+        ? { id: focusedLane.id, name: focusedLane.name, you: focusedLane.you, value: focusedLane.values[2] }
+        : null,
+    ranked: chartSleepMode
+      ? sleepRanked.map((row) => ({ id: row.id, value: row.value }))
+      : ranked.map((lane) => ({ id: lane.id, value: lane.values[2] })),
+    unit: chartSleepMode ? "pts" : arena.unit,
+  });
   const fieldContent = (
     <View
       onTouchStart={event => {
@@ -381,7 +488,23 @@ const f=useFocusStyles();
       onTouchEnd={() => hold.current?.end()}
       onTouchCancel={() => hold.current?.end()}
     >
-      {sceneDimension === "graph" ? (
+      {showingVenue && canEmbedStadium ? (
+        <View style={{ height: sceneHeight }}>
+          <Arena3D
+            model={{
+              type: "arena-view",
+              lanes: visibleLanes,
+              view: { center: 0, span: viewSpan },
+              unit: "hrs",
+              selected: activeSelectedId ?? "",
+              strength: { roundSeed: `strength:${period.startsAt.toISOString()}`, referenceMax: strengthReferenceMax, controlsBottom: safeBottom + 144 },
+            }}
+            onSelect={selectAthlete}
+            onPan={() => {}}
+            onUnavailable={() => setMetricSurface("graph")}
+          />
+        </View>
+      ) : sceneDimension === "graph" ? (
         <CompeteTimeSeriesChart
           state={state}
           sport={chartSleepMode ? undefined : sport}
@@ -489,165 +612,128 @@ const f=useFocusStyles();
           <View onTouchStartCapture={() => hold.current?.reset()} style={[f.safe, { flex: sceneDimension === "graph" && backgroundMode ? 1 : undefined, backgroundColor: sceneDimension === "graph" && backgroundMode ? c.paper : "#0b242c", position: "relative" }]}>
             {fieldContent}
             {queueOverlay}
-            {/* Top Bar HUD */}
-            <FieldOverlayView
-              hidden={overlaysHidden}
+            {/* Top Bar HUD — back stays visible while map chrome is hidden */}
+            <View
               pointerEvents="box-none"
-              style={[
-                f.row,
-                {
-                  position: "absolute",
-                  top: Math.max(insets.top, 0) + 6,
-                  left: 12,
-                  right: 12,
-                  justifyContent: "space-between",
-                },
-              ]}
+              style={{
+                position: "absolute",
+                top: Math.max(insets.top, 0) + 6,
+                left: 12,
+                right: 12,
+                minHeight: 44,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                zIndex: 30,
+              }}
             >
-              {backgroundMode ? <MaterialBack onPress={() => onExit?.()} /> : (
+              {backgroundMode ? <MaterialBack onPress={() => onExit?.()} /> : null}
+              <FieldOverlayView
+                hidden={overlaysHidden}
+                pointerEvents="box-none"
+                style={backgroundMode
+                  ? { position: "absolute", left: 52, right: 52, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }
+                  : { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}
+              >
+              {!backgroundMode ? (
                 <IconButton
                   glass
                   icon="back"
                   label="Close full screen field"
                   onPress={() => persistent ? onExit?.() : setExpanded(false)}
                 />
-              )}
-              {!backgroundMode && onDetails ? <Pressable accessibilityRole="button" accessibilityLabel={backgroundMode ? "Expand standings" : "Events & standings"} onPress={onDetails} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: "rgba(20, 20, 19, 0.72)", ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>{backgroundMode ? `${sport.charAt(0).toUpperCase()}${sport.slice(1)}` : "Events & standings"}</Text></Pressable> : null}
-              {!onOptionsChange && !(backgroundMode && sceneDimension === "4d") && viewControls}
-            </FieldOverlayView>
-
-            {!queued && sceneDimension !== "graph" && (sceneDimension !== "4d" || course) ? <>
-            {/* Broadcast HUD: Left Current Positions Tower */}
-            <SlidingFieldPanel
-              label="live standings"
-              collapsible
-              onHeightChange={measureLeaders}
-              collapsed={leadersCollapsed}
-              onToggle={() => setLeadersCollapsed(false)}
-              overlaysHidden={overlaysHidden}
-              style={{
-                position: "absolute",
-                top: leadersTop,
-                left: 12,
-                width: LIVE_STANDINGS_PANEL_WIDTH,
-                minHeight: leadersCollapsed ? leadersFootprint : undefined,
-                alignSelf: "flex-start",
-              }}
-              surfaceStyle={{
-                backgroundColor: "rgba(20, 20, 19, 0.72)",
-                borderRadius: 14,
-                paddingVertical: 8,
-                paddingHorizontal: 10,
-                borderWidth: 1,
-                borderColor: "rgba(255, 255, 255, 0.14)",
-                ...hud.chrome,
-                gap: 5,
-                width: LIVE_STANDINGS_PANEL_WIDTH,
-              }}
-            >
-              <MapHudBackdrop radius={14} />
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <Text style={{ ...textStyle("label"), color: (hud.light ? hud.muted : "rgba(255,255,255,0.65)") }}>
-                  Live standings
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Collapse live standings"
-                  hitSlop={8}
-                  onPress={() => setLeadersCollapsed(true)}
-                  style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center" }}
-                >
-                  <AppText role="caption" style={{ color: hud.ink }}>×</AppText>
-                </Pressable>
-              </View>
-              {coursePositionLeaders(ranked).map((peer, idx) => {
-                if (hiddenIds.includes(peer.id)) return <View key={peer.id} style={{ height: 24 }} />;
-                const delta = peer.values[2] - leaderValue;
-                const isSelected = selectedId === peer.id;
-                const leads = place(peer.values[2]) === 1;
+              ) : null}
+              {backgroundMode ? (() => {
+                const selectedName = chartSleepMode ? focusedSleep?.name : focusedLane?.name;
+                const selectedAvatarUrl = chartSleepMode ? undefined : focusedLane?.avatarUrl;
                 return (
-                  <View key={peer.id}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Focus ${peer.name}`}
-                    onPress={() => {
-                      selectAthlete(peer.id);
-                    }}
+                  <View
+                    accessibilityRole="header"
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
-                      gap: 6,
-                      paddingVertical: 2,
-                      paddingHorizontal: 4,
-                      borderRadius: 6,
-                      backgroundColor: isSelected
-                        ? (hud.light ? "rgba(247, 201, 72, 0.28)" : "rgba(200, 245, 59, 0.2)")
-                        : "transparent",
+                      gap: 10,
+                      maxWidth: "100%",
+                      minHeight: 40,
+                      paddingVertical: 5,
+                      paddingHorizontal: 12,
+                      borderRadius: 999,
+                      backgroundColor: "rgba(20, 20, 19, 0.72)",
+                      borderWidth: 1,
+                      borderColor: "rgba(255, 255, 255, 0.16)",
+                      ...hud.chrome,
                     }}
                   >
-                    <Text
-                      style={{
-                        ...textStyle("caption"),
-                        width: 18,
-                        textAlign: "center",
-                        borderRadius: 9,
-                        overflow: "hidden",
-                        backgroundColor: hud.light && leads ? c.tennis : undefined,
-                        color: leads ? hud.accent : (hud.light ? hud.muted : "rgba(255,255,255,0.7)"),
-                        fontVariant: ["tabular-nums"],
-                      }}
-                    >
-                      {place(peer.values[2])}
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        ...textStyle("caption"),
-                        color: leads ? hud.accent : hud.ink,
-                        flex: 1,
-                        minWidth: 0,
-                      }}
-                    >
-                      {peer.name.split(" ")[0]}
-                    </Text>
-                    <Text
-                      style={{
-                        ...textStyle("caption"),
-                        width: 52,
-                        textAlign: "right",
-                        color: leads ? hud.accent : (hud.light ? hud.muted : "rgba(255,255,255,0.8)"),
-                        fontVariant: ["tabular-nums"],
-                      }}
-                    >
-                      {leads ? "Leader" : arena.unit === "steps" ? formatArenaSteps(delta) : delta.toFixed(1)}
-                    </Text>
-                  </Pressable>
+                    <MapHudBackdrop radius={999} />
+                    {selectedName ? (
+                      <UserAvatar src={selectedAvatarUrl} name={selectedName} size={28} highlight={headerSummary.isSelectedYou ? "gold" : false} />
+                    ) : null}
+                    <View style={{ minWidth: 0, flexShrink: 1 }}>
+                      <Text numberOfLines={1} style={{ ...textStyle("label"), color: hud.ink }}>
+                        {selectedName || eventTitle}
+                      </Text>
+                      <Text numberOfLines={1} style={{ ...textStyle("caption"), color: hud.muted }}>
+                        {queued ? `${eventTitle} · Upcoming` : eventTitle}
+                      </Text>
+                    </View>
+                    {!queued ? (
+                      <>
+                        <View style={{ width: 1, height: 22, backgroundColor: hud.light ? "rgba(20, 43, 59, 0.14)" : "rgba(255, 255, 255, 0.18)" }} />
+                        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 5, flexShrink: 0 }}>
+                          <Text
+                            style={{
+                              ...textStyle("heading"),
+                              color: hud.ink,
+                              fontVariant: ["tabular-nums"],
+                            }}
+                          >
+                            {headerSummary.rankText}
+                          </Text>
+                          <Text
+                            style={{
+                              ...textStyle("label"),
+                              color: hud.ink,
+                              fontVariant: ["tabular-nums"],
+                            }}
+                          >
+                            {headerSummary.valueText}
+                          </Text>
+                        </View>
+                      </>
+                    ) : null}
                   </View>
                 );
-              })}
-            </SlidingFieldPanel>
+              })() : null}
+              {!backgroundMode && onDetails ? <Pressable accessibilityRole="button" accessibilityLabel="Events & standings" onPress={onDetails} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: "rgba(20, 20, 19, 0.72)", ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Events & standings</Text></Pressable> : null}
+              {!onOptionsChange && !(backgroundMode && sceneDimension === "4d") && viewControls}
+              </FieldOverlayView>
+            </View>
 
-            {backgroundMode && <FieldOverlayView
-              hidden={overlaysHidden || leadersFootprint === 0}
-              style={{ position: "absolute", left: 12, top: leadersTop + leadersFootprint + 12 }}
-            >
-              <CoursePositionRail
-                markers={visibleLanes}
-                height={Math.max(44, Math.min(140, dimensions.height * .58 - leadersTop - leadersFootprint - 68))}
-                value={sceneDimension === "4d" ? courseTarget?.value ?? focusedLane?.values[2] ?? total : view.center}
-                maximum={earnedDistance}
-                unit={arena.unit}
-                onChange={value => {
-                  if (sceneDimension !== "4d") {
-                    panTo(value);
-                    return;
-                  }
-                  setFollowing(false);
-                  setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 }));
-                }}
-              />
-            </FieldOverlayView>}
-          </> : null}
+            {!queued && sceneDimension !== "graph" && (sceneDimension !== "4d" || course) ? (
+              backgroundMode ? (
+                <FieldOverlayView
+                  hidden={overlaysHidden}
+                  style={{ position: "absolute", left: 12, top: railTop }}
+                >
+                  <CoursePositionRail
+                    markers={visibleLanes}
+                    selectedId={activeSelectedId}
+                    height={Math.max(72, Math.min(180, dimensions.height * 0.42 - railTop))}
+                    value={sceneDimension === "4d" ? courseTarget?.value ?? focusedLane?.values[2] ?? total : view.center}
+                    maximum={earnedDistance}
+                    unit={arena.unit}
+                    onChange={value => {
+                      if (sceneDimension !== "4d") {
+                        panTo(value);
+                        return;
+                      }
+                      setFollowing(false);
+                      setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 }));
+                    }}
+                  />
+                </FieldOverlayView>
+              ) : null
+            ) : null}
           {!backgroundMode && !queued && <FieldOverlayView hidden={overlaysHidden} style={{ position: "absolute", left: 12, right: 12, bottom: safeBottom + 8 }}><FieldTimeline timeline={timeline} floating /></FieldOverlayView>}
           <AthleteProfileSheet athlete={profileAthlete} onClose={() => setProfileAthlete(null)} />
           </View>

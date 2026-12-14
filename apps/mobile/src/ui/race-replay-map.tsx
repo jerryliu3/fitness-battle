@@ -6,6 +6,7 @@ import {useAppTheme} from "../appearance";
 import {mobileEnv} from "../lib/env";
 import {AppText} from "./section";
 import {MapAttribution} from "./map-attribution";
+import {useLocalLightPreset} from "./use-local-light-preset";
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
 type RunnerFeature = ReturnType<typeof replayFeatures>["features"][number];
 export type ReplayMapMotion = {
@@ -80,6 +81,7 @@ function ReplayCameraAndPins({ camera, course, features, bounds, focused, tracke
 
 export function ReplayMap({course,features,focused,tracked,followId,tilted,overlayTop,overlayBottom,motion,onSelect,onError}:{course:ReplayCourse;features:ReturnType<typeof replayFeatures>;focused:number|null;tracked:number[];followId:number|null;tilted:boolean;overlayTop:number;overlayBottom:number;motion?:ReplayMapMotion;onSelect:(id:number)=>void;onError:()=>void}) {
   const {mode,colors}=useAppTheme();
+  const lightPreset=useLocalLightPreset();
   const [gesturing,setGesturing]=useState(false);
   const [layoutSize,setLayoutSize]=useState<{w:number;h:number}|null>(null);
   const [failed,setFailed]=useState(false),[ready,setReady]=useState(false);
@@ -93,12 +95,12 @@ export function ReplayMap({course,features,focused,tracked,followId,tilted,overl
     onCameraChanged={event=>{if(event.gestures?.isGestureActive) setGesturing(true);}}
     onMapIdle={()=>{setGesturing(false);}}
     onDidFinishLoadingMap={()=>setReady(true)}
-    onDidFinishLoadingStyle={()=>setReady(true)} styleURL="mapbox://styles/mapbox/standard" attributionEnabled={false} logoEnabled logoPosition={{left:12,bottom:overlayBottom+8}} onMapLoadingError={()=>{setFailed(true);onError();}}>
+    onDidFinishLoadingStyle={()=>setReady(true)} styleURL="mapbox://styles/mapbox/standard" attributionEnabled={false} logoEnabled logoPosition={{right:12,top:Math.max(4,overlayTop-60)}} onMapLoadingError={()=>{setFailed(true);onError();}}>
     <Camera ref={camera} defaultSettings={{bounds,animationDuration:0}} />
     <ReplayCameraAndPins camera={camera} course={course} features={features} bounds={bounds}
       followId={followId} focused={focused} tracked={tracked} ready={ready} gesturing={gesturing}
       tilted={tilted} motion={motion} onSelect={onSelect} colors={colors} />
-    <StyleImport id="basemap" existing config={{lightPreset:mode==="dark" ? "night" : "day"}} />
+    <StyleImport id="basemap" existing config={{lightPreset, show3dObjects: true, show3dBuildings: true, show3dLandmarks: true, show3dFacades: true, show3dTrees: true, showHdRoads: true, showIndoor: true, showLandmarkIcons: true}} />
     <ShapeSource id="race-course" shape={route}><LineLayer id="race-course-outline" slot="top" style={{lineColor:mode==="dark" ? colors.textOnAction : colors.white,lineWidth:6,lineEmissiveStrength:1}} /><LineLayer id="race-course-line" slot="top" style={{lineColor:mode==="dark" ? colors.actionPrimary : colors.textOnAction,lineWidth:3,lineEmissiveStrength:1}} /></ShapeSource>
     <ShapeSource id="race-runners" shape={features} hitbox={{width:44,height:44}} onPress={event=>{const id=Number(event.features[0]?.properties?.id);if(Number.isSafeInteger(id)) onSelect(id);}}><CircleLayer id="race-runner-points" slot="top" filter={motion ? ["!", ["in", ["get", "id"], ["literal", [...tracked, focused ?? -1]]]] : undefined} style={{circleEmissiveStrength:1,
       circleRadius:["interpolate",["linear"],["zoom"],
@@ -112,5 +114,5 @@ export function ReplayMap({course,features,focused,tracked,followId,tilted,overl
       circleOpacity:["case",["==",["get","id"],focused ?? -1],1,["in",["get","id"],["literal",tracked]],1,0.5],
       circleStrokeColor:"#ffffff",
       circleStrokeWidth:["case",["==",["get","id"],focused ?? -1],2.4,["in",["get","id"],["literal",tracked]],2,0]}} /></ShapeSource>
-  </MapView> : null}<MapAttribution top={overlayTop+8} />{failed && <AppText role="caption">Some map data could not load. Check your connection and Mapbox access.</AppText>}</View>;
+  </MapView> : null}<MapAttribution bottom={overlayBottom+10} />{failed && <AppText role="caption">Some map data could not load. Check your connection and Mapbox access.</AppText>}</View>;
 }
