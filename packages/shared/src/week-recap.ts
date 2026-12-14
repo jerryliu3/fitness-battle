@@ -5,7 +5,7 @@ import { arenaValueDecimals, competeChartUnit, competeVolumeFromTotals } from ".
 import { competeNow, formatVolume } from "./compete/engine";
 import { countsOnTrack } from "./compete/ledger";
 import { roundEnrollment } from "./compete/round-reveal";
-import { SPORT_IDS, sportById, type CompeteState, type PeriodResult, type SportId, type UnitSystem } from "./compete/sports";
+import { SPORT_IDS, sportById, type Activity, type CompeteState, type PeriodResult, type SportId, type UnitSystem } from "./compete/sports";
 import { competitionReplayFrame, indexCompetitionReplay, type CompetitionReplay } from "./competition-replay";
 
 export type WeekRecapPage =
@@ -158,6 +158,56 @@ const HR_RANGES = [
   { id: "<120", label: "<120 bpm", min: 0, max: 120, tone: "cool" as const },
 ] as const;
 
+function accumulateSampleHrBuckets(
+  samples: readonly { elapsedSec: number; heartRate?: number }[],
+  secondsByBucket: Map<string, number>,
+): number {
+  let covered = 0;
+  for (let i = 1; i < samples.length; i++) {
+    const dt = Math.min(120, Math.max(0, samples[i]!.elapsedSec - samples[i - 1]!.elapsedSec));
+    const hr = samples[i]!.heartRate!;
+    const bucket = HR_RANGES.find(r => hr >= r.min && hr < r.max);
+    if (bucket && dt > 0) {
+      secondsByBucket.set(bucket.id, (secondsByBucket.get(bucket.id) ?? 0) + dt);
+      covered += dt;
+    }
+  }
+  return covered;
+}
+
+/** Recorded HR distribution for a single activity when granular heart-rate samples exist. */
+export function activityHeartRateZones(
+  activity: Activity,
+  replaySamples: Readonly<NonNullable<Activity["routeReplay"]>> | null | undefined = activity.routeReplay,
+): {
+  coveredSec: number;
+  totalSec: number;
+  ranges: (WeekRecapHrRange & { seconds: number })[];
+} | null {
+  const samples = replaySamples?.filter(
+    (s): s is { elapsedSec: number; heartRate: number; progress: number } =>
+      typeof s.heartRate === "number" && Number.isFinite(s.heartRate) && s.heartRate > 0,
+  );
+  if (!samples || samples.length < 2) return null;
+  const secondsByBucket = new Map<string, number>();
+  const coveredSec = accumulateSampleHrBuckets(samples, secondsByBucket);
+  if (coveredSec <= 0) return null;
+  const ranges = HR_RANGES.flatMap(r => {
+    const secs = secondsByBucket.get(r.id) ?? 0;
+    if (secs <= 0) return [];
+    return [{
+      id: r.id,
+      label: r.label,
+      seconds: secs,
+      minutes: Math.max(1, Math.round(secs / 60)),
+      pct: Math.round((secs / coveredSec) * 100),
+      tone: r.tone,
+    }];
+  });
+  if (!ranges.length) return null;
+  return { coveredSec, totalSec: Math.max(coveredSec, activity.movingSec), ranges };
+}
+
 export function weekRecapHeartRateRanges(state: CompeteState, target: WeekRecapTarget) {
   const activities = breakdownActivities(state, target);
   const secondsByBucket = new Map<string, number>();
@@ -166,12 +216,7 @@ export function weekRecapHeartRateRanges(state: CompeteState, target: WeekRecapT
     const samples = activity.routeReplay?.filter(s => typeof s.heartRate === "number" && Number.isFinite(s.heartRate));
     if (samples && samples.length >= 2) {
       hasGranular = true;
-      for (let i = 1; i < samples.length; i++) {
-        const dt = Math.min(120, Math.max(0, samples[i]!.elapsedSec - samples[i - 1]!.elapsedSec));
-        const hr = samples[i]!.heartRate!;
-        const bucket = HR_RANGES.find(r => hr >= r.min && hr < r.max);
-        if (bucket && dt > 0) secondsByBucket.set(bucket.id, (secondsByBucket.get(bucket.id) ?? 0) + dt);
-      }
+      accumulateSampleHrBuckets(samples, secondsByBucket);
     } else if (activity.avgHr != null && Number.isFinite(activity.avgHr) && activity.avgHr > 0 && activity.movingSec > 0) {
       const bucket = HR_RANGES.find(r => activity.avgHr! >= r.min && activity.avgHr! < r.max);
       if (bucket) secondsByBucket.set(bucket.id, (secondsByBucket.get(bucket.id) ?? 0) + activity.movingSec);

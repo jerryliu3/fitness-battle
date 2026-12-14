@@ -1,10 +1,12 @@
 import { createElement, useRef } from "react";
 import { act, create } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
-vi.mock("../theme", () => ({ useThemeColors: () => ({}) }));
+vi.mock("../theme", () => ({ useThemeColors: () => ({}), useAppTheme: () => ({ mode: "light", colors: {} }) }));
+vi.mock("./material-panel", () => ({ MaterialPanel: "MaterialPanel" }));
+vi.mock("./section", () => ({ textStyle: () => ({}) }));
 vi.mock("./use-reduced-motion", () => ({ useReducedMotion: () => true }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) }));
-vi.mock("react-native", () => ({ View: "View", useWindowDimensions: () => ({ height: 200 }) }));
+vi.mock("react-native", () => ({ View: "View", Pressable: "Pressable", Text: "Text", useWindowDimensions: () => ({ height: animation.height }) }));
 vi.mock("react-native-gesture-handler", () => {
   const makeGesture = () => {
     const gesture: Record<string, unknown> = {};
@@ -17,9 +19,10 @@ vi.mock("react-native-gesture-handler", () => {
     return gesture;
   };
   return { GestureDetector: "GestureDetector", GestureHandlerRootView: "GestureRoot",
-    Gesture: { Pan: makeGesture, Tap: makeGesture, Race: (...gestures: unknown[]) => gestures } };
+    Gesture: { Pan: makeGesture, Tap: makeGesture, Race: (...gestures: unknown[]) => gestures, Simultaneous: (...gestures: unknown[]) => gestures, Native: () => ({}) } };
 });
 const animation = vi.hoisted(() => ({
+  height: 200,
   frame: null as number | null,
   destination: 0,
 }));
@@ -109,6 +112,34 @@ it("starts an interrupted drag at the live position and ignores layout retargets
   } finally {
     animation.frame = null;
     if (tree) await act(async () => tree.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("expands an activity report from its grip and returns to partial on Back", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  animation.height = 844;
+  let tree!: ReturnType<typeof create>;
+  try {
+    const onIndexChange = vi.fn();
+    await act(async () => {
+      tree = create(createElement(CompeteSheet, {
+        active: true, expandRequest: 0, bottomInset: 162, defaultIndex: 1,
+        fullPageTitle: "Running", onIndexChange, children: "Activity report",
+      }));
+    });
+    const [pan] = tree.root.findAllByType("GestureDetector" as never)[0].props.gesture;
+    await act(async () => {
+      pan.onStart({ absoluteY: 480 });
+      pan.onUpdate({ absoluteY: 100 });
+      pan.onEnd({ velocityY: -600 }, true);
+    });
+    expect(onIndexChange).toHaveBeenLastCalledWith(2);
+    await act(async () => tree.root.findByProps({ accessibilityLabel: "Back" }).props.onPress());
+    expect(onIndexChange).toHaveBeenLastCalledWith(1);
+  } finally {
+    if (tree) await act(async () => tree.unmount());
+    animation.height = 200;
     vi.unstubAllGlobals();
   }
 });
