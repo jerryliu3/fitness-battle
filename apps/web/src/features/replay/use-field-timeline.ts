@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  nextCompetitionReplaySpeed, competitionReplayFrame, competitionReplayDateForState, indexCompetitionReplay, localCompetitionReplay,
+  nextCompetitionReplaySpeed, competitionReplayFrame, competitionReplayDateForState, competitionReplayScrubberMarkers, indexCompetitionReplay, localCompetitionReplay,
   competitionReplayTimeMs, competitionReplayCursorFromTimeMs, REPLAY_MINUTES_PER_REAL_SECOND_1X,
   type CompeteState, type CompetitionReplay, type CompetitionReplaySelection,
 } from "@fitness-battle/shared";
@@ -90,8 +90,15 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     setPlaying(value => !value);
   };
   const frame = useMemo(() => index && position !== null ? competitionReplayFrame(index, bounded) : null, [index, position, bounded]);
+  const scrubberMarkers = useMemo(
+    () => index ? competitionReplayScrubberMarkers(index).map(marker => ({
+      fraction: count ? marker.cursor / count : marker.timeFraction,
+      kind: marker.kind,
+    })) : [],
+    [index, count],
+  );
   return {
-    frame, index,
+    frame, index, scrubberMarkers,
     cursor: bounded, count, playing, seek, live, toggle, error, speed,
     changeSpeed: () => setSpeed(nextCompetitionReplaySpeed),
     ready: Boolean(index) && !error, retry: () => setAttempt(value => value + 1),

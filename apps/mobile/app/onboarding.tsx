@@ -21,6 +21,7 @@ import { OnboardingCanvas } from "../src/ui/onboarding-canvas";
 import { MotionStep } from "../src/ui/motion-step";
 import { FocusButton, FocusSegments, useFocusStyles } from "../src/ui/focus";
 import { EventRegistration } from "../src/features/event-registration";
+import { NotificationOptInStrip } from "../src/features/notification-opt-in";
 import { decodePhoto } from "../src/lib/profile-photo";
 import { uploadNativeProfileAvatar } from "../src/lib/avatar-upload";
 import { useReducedMotion } from "../src/ui/use-reduced-motion";
@@ -157,6 +158,7 @@ export default function Onboarding() {
             <View style={{ gap: 6 }}>
               <AppText role="label">Country</AppText>
               <CountryPicker value={countryCode} onChange={setCountryCode} />
+              <AppText role="caption" secondary>Country is required for regional standings.</AppText>
             </View>
             <TextField label="City (optional)" accessibilityLabel="City" value={city} onChangeText={setCity} maxLength={80} />
             <View style={{ gap: 6 }}>
@@ -176,6 +178,7 @@ export default function Onboarding() {
           {step === 2 && <>
             <AppText secondary>Your chosen event registers for the next wave. You can register for more events in the app.</AppText>
             <EventRegistration state={state} event={sport} registered={registered} ticketOnly busy={saving || (!preview && !canWrite)} error={saveError ?? undefined} onBack={back} onClaim={finish} onView={finish} />
+            {registered && !preview ? <NotificationOptInStrip surface="onboarding_registration" /> : null}
           </>}
           {step < 2 && <View style={{ flexDirection: "row", gap: 12 }}>
             {step > 0 && <IconButton icon="back" label="Back" disabled={saving} onPress={back} />}

@@ -23,6 +23,15 @@ it("gives each real racer a covered trail ending at its dot, without exposing fu
   expect(lanes[0].value).toBe(.5);
 });
 
+it("adds a shared baseline to the finish and frames overview inside it while racers are short", () => {
+  const course = createRaceCourse("Street", [[0, 0], [0.05, 0], [0.1, 0]]);
+  const lanes = [{ id: "you", name: "You", initials: "Y", you: true, value: 0.5 }];
+  const scene = raceCourseScene(course, lanes, "km", "you", true, false, 500);
+  expect(scene.courseBaseline.features).toHaveLength(1);
+  expect(scene.finishRouteMetres).toBe(500);
+  expect(scene.overviewCoordinates[1][0]).toBeLessThanOrEqual(raceCoursePosition(course, 500).coordinate[0] + 0.0001);
+});
+
 it.each([false, true])("fans shared-lane markers equally at live and queued starts (mystery=%s)", (mystery) => {
   const course = createRaceCourse("Street", [[0, 0], [.01, 0]]);
   const lanes = [

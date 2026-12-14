@@ -43,6 +43,7 @@ import {
   isGeographicCompete,
   normalizeCompeteFieldView,
   type CompeteArenaEvent,
+  weeklyFieldFinishRouteMetres,
 } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
@@ -266,6 +267,13 @@ export function FieldStage({
     [runners, time, model.runners, timeline.frame],
   );
   const fieldHigh = useMemo(() => arenaFieldHigh(fieldLanes), [fieldLanes]);
+  const finishRouteMetres = useMemo(() => {
+    if (!course || !geographic) return null;
+    const elos = (boardRows ?? [])
+      .filter((row) => fieldLanes.some((lane) => lane.id === row.id && !lane.mystery))
+      .map((row) => row.elo);
+    return weeklyFieldFinishRouteMetres(model.sport, elos, course);
+  }, [course, geographic, boardRows, fieldLanes, model.sport]);
   const clampViewCenter = useCallback(
     (value: number, viewSpan: number) =>
       timeline.frame ? value : clampCourseCenter(value, viewSpan, fieldHigh, unit, appearance.ground),
@@ -757,7 +765,7 @@ export function FieldStage({
             />
           ) : null}
           {viewDimension === "4d" && (persistent || tabActive) ? <div className="focus-geographic-host" style={{ position: "relative", height: persistent || lanesImmersive ? "100%" : 460 }}>
-            <GeographicCourse cardSessionKey={lanesImmersive} initialFlat={courseFlat} onFlatChange={setCourseFlat} lanes={fieldLanes} unit={unit} selectedId={lanesImmersive ? (backgroundMode ? activeSelectedId ?? "" : tappedId) : ""} focusRequest={lanesImmersive ? focusRequest : 0} onSelect={toggleSelect} course={course} error={courseError} onRetry={retryCourse} distanceTarget={lanesImmersive ? courseTarget : null} onResumeFollow={() => setCourseTarget(null)} controlsBottom={lanesImmersive ? (backgroundMode ? 0 : spotlightCollapsed ? 136 : 236) + (replayState && !backgroundMode ? 128 : 0) : 8} />
+            <GeographicCourse cardSessionKey={lanesImmersive} initialFlat={courseFlat} onFlatChange={setCourseFlat} lanes={fieldLanes} unit={unit} selectedId={lanesImmersive ? (backgroundMode ? activeSelectedId ?? "" : tappedId) : ""} focusRequest={lanesImmersive ? focusRequest : 0} onSelect={toggleSelect} course={course} error={courseError} onRetry={retryCourse} distanceTarget={lanesImmersive ? courseTarget : null} finishRouteMetres={finishRouteMetres} onResumeFollow={() => setCourseTarget(null)} controlsBottom={lanesImmersive ? (backgroundMode ? 0 : spotlightCollapsed ? 136 : 236) + (replayState && !backgroundMode ? 128 : 0) : 8} />
             {!lanesImmersive ? <button type="button" className="focus-portal-pill is-accent" style={{ position: "absolute", top: 12, right: 12 }} aria-label="Expand 3D course to full screen" onClick={() => setLanesImmersive(true)}>Full Arena ⤢</button> : null}
           </div> : null}
           {viewDimension === "2d" ? (

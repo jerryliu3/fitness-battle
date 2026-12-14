@@ -2,17 +2,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, courseInitialZoom, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCoordinate, courseInitialZoom, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { CourseCallout } from "./course-callout";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
 import { useAppearanceMode } from "@/theme/appearance-provider";
 import { webEnv } from "@/lib/env";
 
-export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow }: {
+export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null }: {
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; distanceTarget?: CourseDistanceTarget | null; onResumeFollow?: () => void;
   course: RaceCourse; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; extraControls?: ReactNode;
+  finishRouteMetres?: number | null;
 }) {
   const [dismissed, setDismissed] = useState<string[]>([]);
   useEffect(() => { setDismissed([]); }, [course, cardSessionKey]);
@@ -27,7 +28,10 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   const [sharedLane, setSharedLane] = useState(true);
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
-  const scene = useMemo(() => raceCourseScene(course, lanes, unit, selectedId, sharedLane), [course, lanes, unit, selectedId, sharedLane]);
+  const scene = useMemo(
+    () => raceCourseScene(course, lanes, unit, selectedId, sharedLane, Boolean(replay), finishRouteMetres),
+    [course, lanes, unit, selectedId, sharedLane, replay, finishRouteMetres],
+  );
   const latest = useRef({ scene, onSelect, onFollowChange, onReady, onSnapshot }); latest.current = { scene, onSelect, onFollowChange, onReady, onSnapshot };
   const reduced = useRef(false);
   const camera = useRef<ReturnType<typeof createCourseCamera> | null>(null);
@@ -59,8 +63,10 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     instance.on("idle", () => setError(""));
     instance.on("load", () => {
       const s = latest.current.scene;
+      instance.addSource("course-baseline", { type: "geojson", data: s.courseBaseline });
       instance.addSource("completed", { type: "geojson", data: s.trails });
       instance.addSource("athletes", { type: "geojson", data: s.markers });
+      instance.addLayer({ id: "course-baseline-line", type: "line", source: "course-baseline", slot: "middle", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": mode === "dark" ? "#e8edf0" : "#142b3b", "line-opacity": 0.25, "line-width": sharedLane ? RACE_OVERLAY_WIDTH_PIXELS + 2 : RACE_SEPARATE_WIDTH_PIXELS + 2 } });
       instance.addLayer({ id: "completed-line", type: "line", source: "completed", slot: "middle", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "priority"] }, paint: { "line-color": ["get", "color"], "line-emissive-strength": 1, "line-width": sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS } });
       instance.addLayer({ id: "athlete-dots", type: "circle", source: "athletes", slot: "top", filter: ["!=", ["get", "mystery"], true], layout: { "circle-sort-key": ["case", ["get", "selected"], 2, ["get", "you"], 1, 0], visibility: sharedLane ? "none" : "visible" }, paint: { "circle-radius": ["case", ["get", "selected"], RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS], "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1 } });
       instance.on("click", "athlete-dots", event => { const id = event.features?.[0]?.properties?.id; if (typeof id === "string") latest.current.onSelect(id); });
@@ -78,6 +84,27 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     }); observer.observe(container.current);
     return () => { observer.disconnect(); preference.removeEventListener("change", preferenceChanged); camera.current?.interrupt(false); instance.remove(); map.current = null; camera.current = null; };
   }, [course]);
+  useEffect(() => {
+    const instance = map.current;
+    const baseline = instance?.getSource("course-baseline") as mapboxgl.GeoJSONSource | undefined;
+    if (!ready || !baseline) return;
+    baseline.setData(scene.courseBaseline);
+  }, [ready, scene.courseBaseline]);
+  const finishMarker = useRef<mapboxgl.Marker | null>(null);
+  useEffect(() => {
+    const instance = map.current;
+    if (!ready || !instance) return;
+    finishMarker.current?.remove();
+    finishMarker.current = null;
+    if (finishRouteMetres == null) return;
+    const coordinate = raceCourseFinishCoordinate(course, finishRouteMetres);
+    if (!coordinate) return;
+    const element = document.createElement("div");
+    element.setAttribute("aria-hidden", "true");
+    element.style.cssText = "width:12px;height:12px;border-radius:999px;background:#f5c642;border:2px solid #fff;box-shadow:0 0 0 1px #142b3b55";
+    finishMarker.current = new mapboxgl.Marker({ element, anchor: "center" }).setLngLat(coordinate).addTo(instance);
+    return () => { finishMarker.current?.remove(); finishMarker.current = null; };
+  }, [ready, course, finishRouteMetres]);
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance?.getSource("completed")) return;
