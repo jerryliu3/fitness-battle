@@ -343,6 +343,53 @@ export function nextCompetitionReplaySpeed(speed: number) {
 }
 
 /** Last fully-counted replay event for one athlete at the scrub cursor. */
+export interface CompetitionReplayScrubberMarker {
+  id: string;
+  /** Event cursor after the place change (0..events.length). */
+  cursor: number;
+  /** Share of replay wall time from period start through `through`. */
+  timeFraction: number;
+  kind: "gain" | "loss";
+  athleteId: string;
+  places: number;
+}
+
+/** Highlight ticks for field replay scrubbers (position changes for the focused athlete). */
+export function competitionReplayScrubberMarkers(
+  index: CompetitionReplayIndex,
+  athleteId?: string,
+): CompetitionReplayScrubberMarker[] {
+  const focus =
+    athleteId ?? index.replay.athletes.find((athlete) => athlete.you)?.id ?? index.replay.athletes[0]?.id;
+  if (!focus) return [];
+  const count = index.replay.events.length;
+  if (!count) return [];
+  const periodStart = Date.parse(index.replay.periodStart);
+  const through = Date.parse(index.replay.through);
+  const span = through - periodStart;
+  const markers: CompetitionReplayScrubberMarker[] = [];
+  let previousPlace: number | null = null;
+  const walking = index.replay.sport === "walking";
+  for (let step = 0; step <= count; step++) {
+    const timeMs = walking ? competitionReplayTimeMs(index, step) : undefined;
+    const row = competitionReplayFrame(index, step, timeMs).rows.find((entry) => entry.id === focus);
+    const place = row?.place ?? null;
+    if (place !== null && previousPlace !== null && place !== previousPlace && step > 0) {
+      const markerTimeMs = competitionReplayTimeMs(index, step);
+      markers.push({
+        id: `${focus}:${step}:${place}`,
+        cursor: step,
+        timeFraction: span > 0 ? Math.max(0, Math.min(1, (markerTimeMs - periodStart) / span)) : 0,
+        kind: place < previousPlace ? "gain" : "loss",
+        athleteId: focus,
+        places: Math.abs(previousPlace - place),
+      });
+    }
+    if (place !== null) previousPlace = place;
+  }
+  return markers;
+}
+
 export function athleteLatestReplayContribution(
   index: CompetitionReplayIndex,
   athleteId: string,

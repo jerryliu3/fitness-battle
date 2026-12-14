@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   COMPETITION_REPLAY_SPEEDS, accountTimeZone, formatAppDateTime,
-  competitionReplayFrame, competitionReplayDateForState, indexCompetitionReplay, localCompetitionReplay,
+  competitionReplayFrame, competitionReplayDateForState, competitionReplayScrubberMarkers, indexCompetitionReplay, localCompetitionReplay,
   competitionReplayTimeMs, competitionReplayCursorFromTimeMs, REPLAY_MINUTES_PER_REAL_SECOND_1X,
   type CompeteState, type CompetitionReplay, type CompetitionReplaySelection,
 } from "@fitness-battle/shared";
@@ -134,8 +134,15 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   const stepsTimeMs = index?.replay.sport === "walking" ? timeMs : undefined;
   const frame = useMemo(() => index && historical
     ? competitionReplayFrame(index, framePosition, stepsTimeMs) : null, [index, historical, framePosition, stepsTimeMs]);
+  const scrubberMarkers = useMemo(
+  () => index ? competitionReplayScrubberMarkers(index).map(marker => ({
+      fraction: marker.timeFraction,
+      kind: marker.kind,
+    })) : [],
+    [index],
+  );
   return {
-    frame, index, playbackBlocked, setPlaybackBlocked,
+    frame, index, playbackBlocked, setPlaybackBlocked, scrubberMarkers,
     cursor: framePosition, count, playing, live, toggle, error, speed,
     elapsedMinutes, duration, seekTime, timeMs, scrubbing,
     speeds: COMPETITION_REPLAY_SPEEDS,
