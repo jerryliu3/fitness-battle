@@ -29,6 +29,10 @@ import { useCompeteStore } from "../lib/compete-store";
 const STAGE_HEIGHT = 88;
 const ARM_DISTANCE = 68;
 const TAKEOFF_MS = 220;
+/** Pull-to-sync launch chrome — scaled up from prior 22px bolt / 50px mascot. */
+const LAUNCH_BOLT_SIZE = 33;
+const LAUNCH_EMBER_SIZE = 75;
+const LAUNCH_PULSE_SIZE = 66;
 const MIN_HOVER_MS = 620;
 const EXIT_MS = 370;
 const FLIGHT_STEPS = 8;
@@ -382,7 +386,7 @@ export function EmberLaunchStage({ reveal, launch, impact, bob, exit, width, red
   return (
     <View style={styles.stage}>
       <Animated.View style={[styles.bolt, bolt]}>
-        <IconBoltFilled size={22} color={c.gold} />
+        <IconBoltFilled size={LAUNCH_BOLT_SIZE} color={c.gold} />
       </Animated.View>
       <Animated.View style={[styles.pulse, { borderColor: c.actionPressed }, pulse]} />
       <Animated.View style={[styles.flyer, flyer]}>
@@ -391,7 +395,7 @@ export function EmberLaunchStage({ reveal, launch, impact, bob, exit, width, red
           <View style={[styles.shortStreak, { backgroundColor: c.actionPressed }]} />
         </Animated.View>
         <Ember
-          size={50}
+          size={LAUNCH_EMBER_SIZE}
           shadow={false}
           morphConcept="crest-launch"
           launchCrouch={1 - flight}
@@ -437,7 +441,13 @@ const styles = StyleSheet.create({
   },
   hint: { position: "absolute", top: 0, alignSelf: "center", paddingHorizontal: 6 },
   bolt: { position: "absolute" },
-  pulse: { position: "absolute", width: 44, height: 44, borderRadius: 22, borderWidth: 1.5 },
+  pulse: {
+    position: "absolute",
+    width: LAUNCH_PULSE_SIZE,
+    height: LAUNCH_PULSE_SIZE,
+    borderRadius: LAUNCH_PULSE_SIZE / 2,
+    borderWidth: 1.5,
+  },
   flyer: { justifyContent: "center", alignItems: "center", marginTop: -17 },
   trail: { position: "absolute", right: 38, top: 39, alignItems: "flex-end", gap: 5 },
   longStreak: { width: 31, height: 2, borderRadius: 1 },
