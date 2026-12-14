@@ -39,6 +39,11 @@ export function studioSceneObscured(deckTopY: number, cover: number, headerHeigh
 }
 
 /** Adjust deck overlap so the sheet pager center rests at `viewportHeight * anchor` at scroll zero. */
+/** Downward shift (px) so the fixed header band sits on ceiling plaster instead of upper wall. */
+export function studioSceneTopInset(headerSpacer: number, renderHeight: number): number {
+  return Math.round(Math.min(headerSpacer * 0.18, renderHeight * 0.028));
+}
+
 export function studioDeckOverlap({
   viewportHeight,
   visibleHeroHeight,

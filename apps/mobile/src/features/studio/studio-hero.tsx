@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { StudioScene } from "./studio-scene";
 import type { FloorColor, StudioFrame } from "./studio-frame";
+import { studioSceneTopInset } from "./studio-scroll";
 import { studioPanels, type StudioVisualState } from "./studio-state";
 
 export function StudioHero({ width, renderHeight, visibleHeight, headerSpacer, index, visual, onSelect, onFloor }: {
@@ -31,9 +32,9 @@ export function StudioHero({ width, renderHeight, visibleHeight, headerSpacer, i
     onFloor(next.floor);
   }, [onFloor]);
 
-  const height = renderHeight;
+  const sceneInset = studioSceneTopInset(headerSpacer, renderHeight);
   return <View style={{ height: visibleHeight, overflow: "hidden", zIndex: 1 }} testID="studio-hero">
-    <View style={{ height: renderHeight, marginTop: -headerSpacer }}>
+    <View style={{ height: renderHeight, marginTop: sceneInset }}>
       <StudioScene visual={visual} onFrame={receive} />
     </View>
     {frame?.mode !== "loading" && frame?.anchors.map(([x,y], page) => {
@@ -46,7 +47,7 @@ export function StudioHero({ width, renderHeight, visibleHeight, headerSpacer, i
       const color = selected ? "#172b30" : night ? "#fff" : "#23342e";
       return <Pressable key={page} testID={`studio-hotspot-${page}`} accessibilityRole="button"
         accessibilityLabel={studioPanels[page]} accessibilityState={{ selected }} onPress={() => onSelect(page)}
-        style={[styles.pin, { left: x * width / 100 - 22, top: headerSpacer + y * renderHeight / 100 - 22 }, page === 0 && styles.clockPin]}>
+        style={[styles.pin, { left: x * width / 100 - 22, top: sceneInset + y * renderHeight / 100 - 22 }, page === 0 && styles.clockPin]}>
         <View style={[styles.mark, webGlass, { backgroundColor, borderColor }, selected && styles.selected, page === 0 && styles.clockMark]}>
           <Text style={[styles.plus, { color }]}>+</Text>
         </View>

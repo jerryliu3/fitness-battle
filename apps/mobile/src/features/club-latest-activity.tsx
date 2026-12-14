@@ -13,7 +13,7 @@ import { useAuth } from "../lib/auth";
 import { HomeActivityActions } from "./home-activity-actions";
 import { useCrewActivities } from "./use-crew-activities";
 
-export function LatestActivity({ state, onOpen }: { state: CompeteState; onOpen: (activity: Activity) => void }) {
+export function LatestActivity({ state, onOpen, embedded = false }: { state: CompeteState; onOpen: (activity: Activity) => void; embedded?: boolean }) {
   const f = useFocusStyles();
   const s = useThemedStyles(sThemes);
 
@@ -26,24 +26,31 @@ export function LatestActivity({ state, onOpen }: { state: CompeteState; onOpen:
   const detail = selected ? rows.find(row => !row.ownActivity && row.userId === selected.userId && row.id === selected.id) ?? null : null;
   const detailRoute = detail ? activityRoute(detail) : null;
   return <>
-    <View style={s.sectionWrap}>
-      <SectionHeader
-        title={
-          <View style={s.titleRow}>
-            <AppText role="heading" accessibilityRole="header">Latest activity</AppText>
-            <HomeActivityActions compact />
-          </View>
-        }
-        action={
-          <View style={s.viewAll}>
-            <TextAction
-              label="View all ›"
-              accessibilityLabel="View all activities"
-              onPress={() => router.push("/progress-history?tab=activities")}
-            />
-          </View>
-        }
-      />
+    <View style={[s.sectionWrap, embedded && { marginTop: 10 }]}>
+      {embedded ? (
+        <View style={[s.titleRow, { justifyContent: "space-between", marginBottom: 4 }]}>
+          <AppText role="label">Latest activity</AppText>
+          <TextAction label="View all ›" accessibilityLabel="View all activities" onPress={() => router.push("/progress-history?tab=activities")} />
+        </View>
+      ) : (
+        <SectionHeader
+          title={
+            <View style={s.titleRow}>
+              <AppText role="heading" accessibilityRole="header">Latest activity</AppText>
+              <HomeActivityActions compact />
+            </View>
+          }
+          action={
+            <View style={s.viewAll}>
+              <TextAction
+                label="View all ›"
+                accessibilityLabel="View all activities"
+                onPress={() => router.push("/progress-history?tab=activities")}
+              />
+            </View>
+          }
+        />
+      )}
       <View>
         {rows.length > 0 ? (
           rows.map((row, index) => {

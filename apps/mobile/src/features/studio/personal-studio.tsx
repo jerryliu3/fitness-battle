@@ -1,22 +1,26 @@
 import {
-  clubDuration, formatAccountDateTime, homeHealthGauge, homeHealthMetrics,
-  SHELL_SPACING, sportById, type Activity, type CompeteState,
+  accountTimeZone, buildTodayRoute, competeNow, countsOnTrack, dayKey,
+  homeHealthGauge, homeHealthMetrics, SHELL_SPACING, type Activity, type CompeteState,
 } from "@fitness-battle/shared";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewProps } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedReaction, useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { useAuth } from "../../lib/auth";
+import { useCompeteStore } from "../../lib/compete-store";
 import { useAppTheme } from "../../theme";
-import { CompactActivityRow } from "../../ui/activity-list-row";
+import { FocusSheet } from "../../ui/focus";
 import { AppText, TextAction } from "../../ui/section";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
+import { LatestActivity } from "../club-latest-activity";
 import { DailyHealth } from "../daily-health";
-import { HomeActivityActions } from "../home-activity-actions";
+import { HomeDeck } from "../home-deck";
+import { SessionStage } from "../session-stage";
 import { useSpecialEvents } from "../use-special-events";
+import { WeekChart } from "../week-chart";
 import { DailyRhythm } from "./daily-rhythm";
+import { StudioCompetition } from "./studio-competition";
 import { StudioDeckBacking, StudioTint, useStudioCover } from "./studio-backdrop";
 import type { FloorColor } from "./studio-frame";
 import { StudioHero } from "./studio-hero";
@@ -25,7 +29,8 @@ import {
   studioDeckOverlap, studioDrift, studioHandoff, studioSceneObscured,
 } from "./studio-scroll";
 import { studioEquipment, studioPanels, studioTraining } from "./studio-state";
-import { WeeklyTraining } from "./weekly-training";
+
+const panelShowsTitle = (page: number) => page === 0 || page === 2 || page === 4;
 
 function StudioPagination({ index, active, opacity, onSelect, webControls }: {
   index: number; active: boolean; opacity: SharedValue<number>;
@@ -48,10 +53,11 @@ function StudioPagination({ index, active, opacity, onSelect, webControls }: {
   );
 }
 
-export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInset, headerSpacer, deckRestOut, deckGesture, onStatusBar, onOpen }: {
-  state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number; bottomInset: number;
+export function PersonalStudio({ accountKey, state, scrollOffset, viewportHeight, bottomInset, headerSpacer, deckRestOut, deckGesture, onStatusBar, onOpen, onActivityRemoved }: {
+  accountKey: string; state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number; bottomInset: number;
   headerSpacer: number; deckRestOut: SharedValue<number>; onStatusBar?: (lightContent: boolean) => void;
   deckGesture: ReturnType<typeof Gesture.Native>; onOpen: (activity: Activity) => void;
+  onActivityRemoved?: (activity: Activity) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const width = Math.min(windowWidth, 520);
@@ -96,8 +102,9 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     return () => setFocused(false);
   }, []));
   const router = useRouter();
+  const { dispatch } = useCompeteStore();
   const specialEvents = useSpecialEvents(focused);
-  const { accessToken } = useAuth();
+  const [sheet, setSheet] = useState<{ items: Activity[]; title: string; isTodaySuggestion?: boolean } | null>(null);
   const [foreground, setForeground] = useState(AppState.currentState !== "background");
   const [now, setNow] = useState(() => new Date());
   const [selection, setSelection] = useState<{ index: number; focus: number | null }>({ index: 0, focus: null });
@@ -174,12 +181,19 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
   }
 
   const sessions = studioTraining(state, now);
-  const latest = sessions[0];
+  const route = useMemo(() => buildTodayRoute(state), [state]);
+  const displayTz = accountTimeZone(state);
+  const clock = competeNow(state);
+  const counted = useMemo(() => state.activities.filter(
+    activity => countsOnTrack(activity, "open") && new Date(activity.startedAt) <= clock,
+  ), [state, clock]);
+  const todayActivities = useMemo(() => counted.filter(
+    activity => dayKey(new Date(activity.startedAt), displayTz) === dayKey(clock, displayTz),
+  ), [counted, displayTz, clock]);
   const edition = specialEvents.editions.find(event =>
     (event.entry?.status === "registered" || event.entry?.status === "active") && Date.parse(event.endsAt) > now.getTime(),
   );
-  const { primary, secondary, featured } = studioEquipment(state, sessions, edition?.sport);
-  const result = state.periodResults.find(row => row.sport === featured?.sport) ?? (featured ? undefined : state.periodResults[0]);
+  const { primary, secondary } = studioEquipment(state, sessions, edition?.sport);
   const progress = () => router.navigate("/(tabs)/you");
   const hrv = homeHealthMetrics(state, now).find(metric => metric.id === "hrv")!;
   const gauge = homeHealthGauge(hrv);
@@ -189,31 +203,27 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
   const inRange = low != null && high != null && readings.length
     ? readings.filter(value => value >= low && value <= high).length : null;
   const pages: ReactNode[] = [
-    <DailyRhythm now={now} sessions={sessions} onOpen={onOpen} />,
-    <WeeklyTraining state={state} now={now} sessions={sessions} onProgress={progress} />,
+    <View style={styles.stack}>
+      <DailyRhythm now={now} sessions={sessions} onOpen={onOpen} />
+      <LatestActivity state={state} onOpen={onOpen} embedded />
+    </View>,
+    <View style={styles.stack}>
+      <WeekChart state={state} />
+      <HomeDeck
+        accountKey={accountKey}
+        state={state}
+        onOpenTodaySession={() => setSheet({ items: todayActivities, title: "Today", isTodaySuggestion: true })}
+        onOpenActivities={(items, title = "Your activity") =>
+          items.length === 1 ? onOpen(items[0]!) : setSheet({ items, title, isTodaySuggestion: false })}
+      />
+    </View>,
     <View style={styles.stack}>
       <DailyHealth state={state} />
       {inRange !== null && <AppText role="caption" secondary>HRV in your usual range on {inRange} of {readings.length} recorded days this week.</AppText>}
       <TextAction label="View progress" accessibilityLabel="View recovery in Progress" onPress={progress} />
     </View>,
-    <View style={styles.stack}>
-      {latest ? <>
-        <CompactActivityRow title={sportById(latest.sport).name}
-          metadata={`${formatAccountDateTime(state, latest.startedAt)} · ${clubDuration(latest.movingSec)}`}
-          activity={latest} routeActivity={latest} history={state.activities} prefetchActivity={latest}
-          accessToken={accessToken ?? null} surface="card" onPress={() => onOpen(latest)} />
-        <TextAction label="View activity" accessibilityLabel="View latest activity report" onPress={() => onOpen(latest)} />
-      </> : <AppText secondary>No completed sessions yet.</AppText>}
-      <TextAction label="Activity history" accessibilityLabel="View activity history" onPress={() => router.push("/progress-history?tab=activities")} />
-    </View>,
-    <View style={styles.stack}>
-      {edition ? <AppText role="row">{edition.title} · Registered</AppText> :
-        featured ? <AppText role="row">{sportById(featured.sport).name} · Registered</AppText> : null}
-      {result && <AppText secondary>Latest result · {sportById(result.sport).name} · Place {result.place} of {result.fieldSize}</AppText>}
-      {!edition && !featured && !result && <AppText secondary>{specialEvents.busy
-        ? "Loading competition updates…" : specialEvents.error ? "Competition updates are unavailable." : "Your competition updates will appear here."}</AppText>}
-      <TextAction label="Open Compete" accessibilityLabel="Open Compete" onPress={() => router.navigate("/(tabs)/arena")} />
-    </View>,
+    <LatestActivity state={state} onOpen={onOpen} />,
+    <StudioCompetition state={state} focused={focused} />,
   ];
 
   const webControls: ViewProps = Platform.OS === "web" ? {
@@ -263,10 +273,11 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
           importantForAccessibility={page === index ? "auto" : "no-hide-descendants"}
           pointerEvents={page === index ? "auto" : "none"}
           style={[styles.panel, { width }]}>
-          <View style={styles.panelTitle}>
-            <AppText role="heading" accessibilityRole="header">{studioPanels[page]}</AppText>
-            {page === 3 && page === index && <HomeActivityActions compact />}
-          </View>
+          {panelShowsTitle(page) ? (
+            <View style={styles.panelTitle}>
+              <AppText role="heading" accessibilityRole="header">{studioPanels[page]}</AppText>
+            </View>
+          ) : null}
           {content}
         </View>
       ))}
@@ -298,6 +309,22 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
         {Platform.OS === "web" ? pager : <GestureDetector gesture={deckGesture}>{pager}</GestureDetector>}
       </View>
     </View>
+    <FocusSheet fastOpen open={Boolean(sheet)} title={sheet?.title ?? "Your activity"} onClose={() => setSheet(null)}>
+      {sheet ? (
+        <SessionStage
+          state={state}
+          activities={sheet.items}
+          suggestion={sheet.isTodaySuggestion ? route.suggestion : undefined}
+          onRemove={id => {
+            const target = sheet.items.find(activity => activity.id === id) ?? null;
+            if (target) onActivityRemoved?.(target);
+            dispatch({ type: "set-disposition", activityId: id, disposition: "excluded" });
+            if (sheet.items.length <= 1) setSheet(null);
+            else setSheet({ ...sheet, items: sheet.items.filter(activity => activity.id !== id) });
+          }}
+        />
+      ) : null}
+    </FocusSheet>
   </>;
 }
 

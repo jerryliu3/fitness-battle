@@ -48,9 +48,10 @@ export default function Home() {
       <View style={{ flex: 1 }} onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}>
         <EmberRefreshScroll screen="home" scrollOffset={scrollOffset} nestedScrollGesture={deckGesture} onRefresh={pullRefresh}
           stickyHeaderIndices={[0]} contentContainerStyle={{ paddingBottom: bottomInset }} showsVerticalScrollIndicator={false}>
-          <PersonalStudio key={accountKey} state={state} viewportHeight={viewportHeight} bottomInset={bottomInset}
+          <PersonalStudio key={accountKey} accountKey={accountKey} state={state} viewportHeight={viewportHeight} bottomInset={bottomInset}
             headerSpacer={headerSpacer} deckRestOut={deckRest} deckGesture={deckGesture} scrollOffset={scrollOffset}
-            onStatusBar={setStatusBarLight} onOpen={setInspectedActivity} />
+            onStatusBar={setStatusBarLight} onOpen={setInspectedActivity}
+            onActivityRemoved={activity => setRemoved(activity)} />
           <View style={{ paddingHorizontal: SHELL_SPACING.page }}>
             {state.frozenPeriods.includes(primaryFreezePeriodStart(state)) && (
               <AppText role="body" secondary>❄ Week frozen · Your effort score is protected through next Monday.</AppText>
