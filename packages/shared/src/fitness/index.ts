@@ -14,6 +14,11 @@ export {
   type StravaStore,
   type StravaTokenSet,
 } from "./strava-provider";
+export {
+  stravaAthleteId,
+  stravaIdFromWebhookJson,
+  stravaObjectId,
+} from "./strava-ids";
 export { createWhoopProvider, mapWhoopRecovery, mapWhoopWorkout } from "./whoop-provider";
 export { createOuraProvider, mapOuraReadiness, mapOuraWorkout } from "./oura-provider";
 export {
