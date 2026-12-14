@@ -446,7 +446,11 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
           disabled={busy || !status || !live || !providers.length}
           onPress={() => { setDays("90"); setLookback("all"); setError(""); setProvider(providers[0].id); }}
         />
-        {!providers.length && <AppText secondary>Connect Apple Health, Health Connect, Strava, WHOOP or Oura to import history.</AppText>}
+        {!providers.length && (
+          <AppText secondary>
+            Connect Apple Health, Health Connect, Strava, WHOOP or Oura to import history. Demo and offline accounts have no linked tracker, so import stays unavailable until you connect on Athlete.
+          </AppText>
+        )}
         {error && !provider && !highlightReview ? <>
           <AppText secondary>{error}</AppText>
           <FocusButton secondary label="Retry" onPress={() => {

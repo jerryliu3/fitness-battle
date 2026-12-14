@@ -3,7 +3,7 @@ import type { NotificationCategoryId, NotificationPreferences } from "./types";
 export const NOTIFICATION_OPT_IN_STORAGE_KEY = "fb-notification-opt-in-v1";
 export const NOTIFICATION_MAYBE_LATER_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
-export type NotificationPromptSurface = "competition_moment" | "week_recap";
+export type NotificationPromptSurface = "competition_moment" | "week_recap" | "onboarding_registration";
 
 export interface NotificationPromptState {
   maybeLaterAt: string | null;
@@ -86,6 +86,13 @@ export function notificationOptInCopy(
       ctaLabel: "Notify me when the week settles",
       dismissLabel: "Maybe later",
       category: "week_summary",
+    };
+  }
+  if (surface === "onboarding_registration") {
+    return {
+      ctaLabel: "Notify me when the wave starts",
+      dismissLabel: "Maybe later",
+      category: "rival_moves",
     };
   }
   return {
