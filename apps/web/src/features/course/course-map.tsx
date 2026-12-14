@@ -100,15 +100,15 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     if (!ready || !instance) return;
     finishMarker.current?.remove();
     finishMarker.current = null;
-    if (finishRouteMetres == null) return;
-    const coordinate = raceCourseFinishCoordinate(course, finishRouteMetres);
+    if (scene.finishRouteMetres == null || scene.finishRouteMetres <= 0) return;
+    const coordinate = raceCourseFinishCoordinate(course, scene.finishRouteMetres);
     if (!coordinate) return;
     const element = document.createElement("div");
     element.setAttribute("aria-hidden", "true");
     element.style.cssText = "width:12px;height:12px;border-radius:999px;background:#f5c642;border:2px solid #fff;box-shadow:0 0 0 1px #142b3b55";
     finishMarker.current = new mapboxgl.Marker({ element, anchor: "center" }).setLngLat(coordinate).addTo(instance);
     return () => { finishMarker.current?.remove(); finishMarker.current = null; };
-  }, [ready, course, finishRouteMetres]);
+  }, [ready, course, scene.finishRouteMetres]);
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance?.getSource("completed")) return;
