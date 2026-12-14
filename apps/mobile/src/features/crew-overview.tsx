@@ -101,6 +101,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   const f = useFocusStyles();
   const reduced = useReducedMotion();
   const { user, accessToken, offlineMode } = useAuth();
+  const [compareOpen, setCompareOpen] = useState(false);
   const [lanes, setLanes] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [venueUnavailable, setVenueUnavailable] = useState(false);
@@ -185,6 +186,15 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
       };
     });
   const selected = members.find(member => member.id === selectedMemberId);
+  const weeklyContributions = new Map(full.relay.model.segments.map(segment => [segment.id, segment.value]));
+  const comparison = full.lineup
+    .filter(member => !hiddenIds.includes(member.user_id))
+    .map(member => ({
+      id: member.user_id,
+      name: member.display_name,
+      value: weeklyContributions.get(member.user_id) ?? 0,
+    }));
+  const comparisonMax = Math.max(1, ...comparison.map(member => member.value));
   return <><View style={{ gap: 22 }}>
   {invitePreview ? (
     <View style={[f.card, { gap: 8, paddingVertical: 16, paddingHorizontal: 18 }]}>
@@ -292,6 +302,32 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         </View>
         <AppText role="caption" secondary>{view.replayLabel}</AppText>
       </View>
+
+      {comparison.length > 0 && <View style={{ borderTopWidth: 1, borderTopColor: c.line }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Compare this week"
+          accessibilityState={{ expanded: compareOpen }} onPress={() => setCompareOpen(open => !open)}
+          style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <AppText role="label">Compare this week</AppText>
+          <View style={{ transform: [{ rotate: compareOpen ? "270deg" : "90deg" }] }}>
+            <AppIcon name="chevron" size={15} color={c.muted} />
+          </View>
+        </Pressable>
+        {compareOpen && comparison.map(member => {
+          const label = full.volume(member.value);
+          const isSelected = selectedMemberId === member.id;
+          return <Pressable key={member.id} accessibilityRole="button"
+            accessibilityLabel={`${member.name}, ${label} this week`}
+            accessibilityState={{ selected: isSelected }} onPress={() => selectMember(member.id)}
+            style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <AppText role="caption" numberOfLines={1} style={{ width: "37%" }}>{member.name}</AppText>
+            <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: c.line }}>
+              <View style={{ width: `${member.value / comparisonMax * 100}%`, height: 5, borderRadius: 3,
+                backgroundColor: isSelected ? PARTICIPANT_SELECTED_GOLD : c.muted }} />
+            </View>
+            <AppText role={isSelected ? "label" : "caption"} style={{ minWidth: 53, textAlign: "right" }}>{label}</AppText>
+          </Pressable>;
+        })}
+      </View>}
 
       {!contract ? (
         <View style={{ paddingTop: 4, gap: 8 }}>
