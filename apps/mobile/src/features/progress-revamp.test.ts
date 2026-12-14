@@ -35,6 +35,9 @@ vi.mock("react-native", () => ({
   View: "View",
   Image: "Image",
   StyleSheet: { create: (value: unknown) => value },
+  findNodeHandle: vi.fn(),
+  TurboModuleRegistry: { get: vi.fn(), getEnforcing: vi.fn(() => ({})) },
+  UIManager: { getViewManagerConfig: vi.fn() },
   Animated: {
     View: "AnimatedView",
     createAnimatedComponent: (c: unknown) => c,
@@ -55,6 +58,10 @@ vi.mock("react-native", () => ({
 vi.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: { children: unknown }) => children,
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+vi.mock("react-native-gesture-handler", () => ({
+  GestureHandlerRootView: "GestureHandlerRootView",
 }));
 
 vi.mock("react-native-svg", () => ({
@@ -112,6 +119,15 @@ vi.mock("../lib/score-track-lens", () => ({
   useScoreTrackLens: () => ["open", vi.fn()],
 }));
 
+vi.mock("../lib/haptics", () => ({
+  playCue: vi.fn(),
+  playPattern: vi.fn(() => vi.fn()),
+}));
+
+vi.mock("expo-router/react-navigation", () => ({
+  useHeaderHeight: () => 100,
+}));
+
 vi.mock("../ui/use-reduced-motion", () => ({
   useReducedMotion: () => false,
 }));
@@ -126,6 +142,10 @@ vi.mock("./competition-replay", () => ({
 
 vi.mock("../ui/activity-route", () => ({
   ActivityRoute: "ActivityRoute",
+}));
+
+vi.mock("./activity-focused-report", () => ({
+  ActivityFocusedReport: "ActivityFocusedReport",
 }));
 
 vi.mock("../ui/award-shelf", () => ({
