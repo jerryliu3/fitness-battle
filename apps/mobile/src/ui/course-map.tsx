@@ -26,6 +26,7 @@ import {
   createCourseCamera,
   raceCoursePosition,
   raceCourseRacerPosition,
+  raceCourseFinishCoordinate,
   raceCourseStartCoordinate,
   raceEffortMetres,
   raceCourseScene,
@@ -73,7 +74,7 @@ const isValidPose = (p?: CourseCameraPose | null): p is CourseCameraPose =>
   Boolean(p && p.center && Array.isArray(p.center) && (Math.abs(p.center[0]) >= 1e-6 || Math.abs(p.center[1]) >= 1e-6) && !Number.isNaN(p.center[0]) && !Number.isNaN(p.center[1]) && typeof p.zoom === "number" && p.zoom > 1);
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget }: {
+export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget, finishRouteMetres = null }: {
   presentationActive?: boolean;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
@@ -82,6 +83,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   hiddenIds?: readonly string[]; course: RaceCourse; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; optionsTop?: number | null;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
   overlaysHidden?: boolean;
+  finishRouteMetres?: number | null;
 }) {
 const { colors: appearanceColors } = useAppTheme();
   const lightPreset = useLocalLightPreset();
@@ -120,7 +122,14 @@ const { colors: appearanceColors } = useAppTheme();
     ...(Platform.OS === "ios" ? { syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing } : {}),
   } : undefined;
   const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay);
-  const scene = useMemo(() => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, Boolean(replay)), [course, displayLanes, unit, selectedId, sharedLane, Boolean(replay)]);
+  const scene = useMemo(
+    () => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, Boolean(replay), finishRouteMetres),
+    [course, displayLanes, unit, selectedId, sharedLane, Boolean(replay), finishRouteMetres],
+  );
+  const baselineShape = useMemo(
+    () => ({ type: "FeatureCollection" as const, features: [...scene.courseBaseline.features] }),
+    [scene.courseBaseline],
+  );
   const replayRoute = useMemo(() => ({
     type: "Feature" as const, properties: {},
     geometry: { type: "LineString" as const, coordinates: course.coordinates },
@@ -721,7 +730,37 @@ const { colors: appearanceColors } = useAppTheme();
         }
       }} />
       {replayActive ? <ShapeSource id="replay-course" shape={replayRoute}><LineLayer id="replay-course-line" slot="top" style={{ lineColor: "#637985", lineOpacity: 0.72, lineWidth: 3, lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round" }} /></ShapeSource> : null}
+      {scene.courseBaseline.features.length ? (
+        <ShapeSource id="course-baseline" shape={baselineShape}>
+          <LineLayer id="course-baseline-line" slot="middle" style={{
+            lineColor: appearanceColors.ink,
+            lineOpacity: replayActive ? 0.16 : 0.28,
+            lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS + 1 : RACE_SEPARATE_WIDTH_PIXELS + 2,
+            lineEmissiveStrength: 1,
+            lineCap: "round",
+            lineJoin: "round",
+          }} />
+        </ShapeSource>
+      ) : null}
       <ShapeSource id="completed" shape={visibleTrails}><LineLayer id="completed-line" slot="middle" style={{ lineColor: ["get", "color"], lineEmissiveStrength: 1, lineSortKey: ["get", "priority"], lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS, lineCap: "round", lineJoin: "round" }} /></ShapeSource>
+      {scene.finishRouteMetres != null && scene.finishRouteMetres > 0 && !onSnapshot ? (
+        <MarkerView
+          coordinate={raceCourseFinishCoordinate(course, scene.finishRouteMetres)}
+          anchor={{ x: 0.5, y: 0.5 }}
+          allowOverlap
+          allowOverlapWithPuck
+        >
+          <View pointerEvents="none" accessibilityLabel="Finish line" style={{
+            width: 36,
+            height: 10,
+            borderRadius: 2,
+            backgroundColor: appearanceColors.podiumGold,
+            borderWidth: 1,
+            borderColor: appearanceColors.white,
+            opacity: 0.92,
+          }} />
+        </MarkerView>
+      ) : null}
       {!sharedLane && !queuedStart && !onSnapshot && syncReplayMarkers ? [...visibleMarkers.features].sort((a, b) => a.properties.id.localeCompare(b.properties.id)).map(feature => {
         const { id, selected, color } = feature.properties;
         const diameter = 2 * (selected ? RACE_SELECTED_RADIUS_PIXELS : RACE_ATHLETE_RADIUS_PIXELS);
