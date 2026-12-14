@@ -18,7 +18,7 @@ describe("sporting-world shared model", () => {
     const openState = freshState(now);
     const openModel = buildSportingWorldModel(openState, now);
 
-    expect(openModel.pins.length).toBe(1);
+    expect(openModel.pins.length).toBe(5);
     const activeOpen = openModel.pins.find((p) => p.id === openModel.defaultSelectedId)!;
     expect(activeOpen.activeWeek).toBe(true);
     expect(activeOpen.status).toBe("Open this week");
@@ -46,7 +46,8 @@ describe("sporting-world shared model", () => {
 
     const boston = createRaceCourse("Boston Marathon 2026", [[-71.51809, 42.2298], [-71.51, 42.23]]);
     const multi = buildSportingWorldModel(state, now, { running: boston, cycling: loaded, walking: boston });
-    expect(multi.pins.map((p) => p.shortLabel)).toEqual(["Boston", "Chicago"]);
+    expect(multi.pins.map((p) => p.shortLabel).slice(0, 2)).toEqual(["Boston", "Chicago"]);
+    expect(new Set(multi.pins.map((p) => p.shortLabel)).size).toBeGreaterThanOrEqual(2);
   });
 
   it("resolves cycling focus sport and active CTA state from registration", () => {

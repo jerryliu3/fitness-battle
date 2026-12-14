@@ -8,8 +8,10 @@ import {
   competitionCourseWindow,
   SPORTING_WORLD_ZOOM,
   sportingWorldCtaLabel,
+  weeklyPeriodBounds,
+  weeklyEventOptedIn,
+  type CompeteEvent,
   type CompeteState,
-  type SportId,
 } from "@fitness-battle/shared";
 import { useCompete } from "@/components/compete-context";
 import { useCompetitionCourse } from "@/features/course/use-competition-course";
@@ -29,7 +31,7 @@ export function SportingWorld({
 }: {
   state: CompeteState;
   onAllEvents: () => void;
-  onOpenEvent: (sport: SportId, registered: boolean) => void;
+  onOpenEvent: (event: CompeteEvent, registered: boolean) => void;
 }) {
   const { debugActive } = useCompete();
   const dark = useAppearanceMode() === "dark";
@@ -38,13 +40,25 @@ export function SportingWorld({
   const runWindow = competitionCourseWindow(state, now, "running");
   const cycleWindow = competitionCourseWindow(state, now, "cycling");
   const walkWindow = competitionCourseWindow(state, now, "walking");
-  const { course: runCourse } = useCompetitionCourse("running", runWindow.startsAt.toISOString(), runWindow.endsAt.toISOString(), debugActive, true);
-  const { course: cycleCourse } = useCompetitionCourse("cycling", cycleWindow.startsAt.toISOString(), cycleWindow.endsAt.toISOString(), debugActive, true);
-  const { course: walkCourse } = useCompetitionCourse("walking", walkWindow.startsAt.toISOString(), walkWindow.endsAt.toISOString(), debugActive, true);
+  const strengthWindow = competitionCourseWindow(state, now, "strength");
+  const sleepWindow = weeklyPeriodBounds(now);
+  const sleepStart = sleepWindow.startsAt.toISOString();
+  const sleepEnd = sleepWindow.endsAt.toISOString();
+  const { course: runCourse } = useCompetitionCourse("running", runWindow.startsAt.toISOString(), runWindow.endsAt.toISOString(), debugActive, weeklyEventOptedIn(state, "running"));
+  const { course: cycleCourse } = useCompetitionCourse("cycling", cycleWindow.startsAt.toISOString(), cycleWindow.endsAt.toISOString(), debugActive, weeklyEventOptedIn(state, "cycling"));
+  const { course: walkCourse } = useCompetitionCourse("walking", walkWindow.startsAt.toISOString(), walkWindow.endsAt.toISOString(), debugActive, weeklyEventOptedIn(state, "walking"));
+  const { course: strengthCourse } = useCompetitionCourse("strength", strengthWindow.startsAt.toISOString(), strengthWindow.endsAt.toISOString(), debugActive, weeklyEventOptedIn(state, "strength"));
+  const { course: sleepCourse } = useCompetitionCourse("sleep", sleepStart, sleepEnd, debugActive, weeklyEventOptedIn(state, "sleep"));
 
   const model = useMemo(
-    () => buildSportingWorldModel(state, now, { running: runCourse, cycling: cycleCourse, walking: walkCourse }),
-    [state, now, runCourse, cycleCourse, walkCourse],
+    () => buildSportingWorldModel(state, now, {
+      running: runCourse,
+      cycling: cycleCourse,
+      walking: walkCourse,
+      strength: strengthCourse,
+      sleep: sleepCourse,
+    }),
+    [state, now, runCourse, cycleCourse, walkCourse, strengthCourse, sleepCourse],
   );
   const [selectedId, setSelectedId] = useState(model.defaultSelectedId);
   const prevDefaultIdRef = useRef(model.defaultSelectedId);

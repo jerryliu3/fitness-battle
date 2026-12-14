@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { raceCourseFromAssignment, DEMO_RACE_COURSE, type RaceCourse } from "@fitness-battle/shared";
+import {
+  raceCourseFromAssignment,
+  DEMO_RACE_COURSE,
+  isWeeklyCompeteEventKey,
+  type RaceCourse,
+} from "@fitness-battle/shared";
 import { useAuth } from "../lib/auth";
 import { mobileEnv } from "../lib/env";
 import { requestApi } from "../lib/api";
@@ -47,9 +52,9 @@ export function useCompetitionCourse(sport: string, periodStart: string, periodE
   const key = `${user?.id ?? ""}:${sport}:${periodStart}:${periodEnd}:${attempt}`;
   const [result, setResult] = useState<{ key: string; course: RaceCourse | null; error: string } | null>(null);
   const demo = user?.mode === "demo" || debug;
-  const geographic = ["running", "cycling", "walking"].includes(sport);
+  const weeklyEvent = isWeeklyCompeteEventKey(sport);
   useEffect(() => {
-    if (!enabled || demo || !geographic || !user || offlineMode || !online.current || !accessToken || !periodStart || !periodEnd) return;
+    if (!enabled || demo || !weeklyEvent || !user || offlineMode || !online.current || !accessToken || !periodStart || !periodEnd) return;
     if (attempt === 0 && courseCache.has(cacheKey)) return;
     let cancelled = false;
     const query = `sport=${encodeURIComponent(sport)}&start=${encodeURIComponent(periodStart)}&end=${encodeURIComponent(periodEnd)}`;
@@ -61,8 +66,8 @@ export function useCompetitionCourse(sport: string, periodStart: string, periodE
       })
       .catch(() => { if (!cancelled) setResult({ key, course: null, error: "Course unavailable." }); });
     return () => { cancelled = true; };
-  }, [key, cacheKey, attempt, sport, periodStart, periodEnd, demo, geographic, enabled, user?.id, accessToken, offlineMode, connectionRevision]);
-  if (!enabled || !geographic || !periodStart || !periodEnd) return { course: null, error: "", retry: () => setAttempt(value => value + 1) };
+  }, [key, cacheKey, attempt, sport, periodStart, periodEnd, demo, weeklyEvent, enabled, user?.id, accessToken, offlineMode, connectionRevision]);
+  if (!enabled || !weeklyEvent || !periodStart || !periodEnd) return { course: null, error: "", retry: () => setAttempt(value => value + 1) };
   if (demo) return { course: DEMO_RACE_COURSE, error: "", retry: () => setAttempt(value => value + 1) };
   const currentCourse = result?.key === key ? result.course : (attempt === 0 ? courseCache.get(cacheKey) ?? null : null);
   return { course: currentCourse, error: offlineMode ? "Weekly course needs a connection." : result?.key === key ? result.error : "", retry: () => setAttempt(value => value + 1) };

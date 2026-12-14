@@ -1,13 +1,23 @@
 import type { CompeteState, SportId } from "./compete/sports";
 import { competitionQueue } from "./compete/participation";
 import { SPORTS } from "./compete/sports";
-import { marathonRaceRouteAt, MARATHON_RACE_ROUTE_CATALOG, type MarathonRaceRouteRecord } from "./marathon-race-routes";
+import {
+  marathonRaceRouteForEvent,
+  MARATHON_RACE_ROUTE_CATALOG,
+  type MarathonRaceRouteRecord,
+} from "./marathon-race-routes";
 import { competitionCourseWindow } from "./phone-views";
+import { weeklyPeriodBounds } from "./period";
 import type { RaceCourse } from "./race-course";
+import {
+  competitionEasternWeekStartIso,
+  WEEKLY_COMPETE_EVENT_KEYS,
+  type WeeklyCompeteEventKey,
+} from "./weekly-event-venues";
 
 export type SportingWorldPin = {
   id: string;
-  sport: SportId;
+  sport: SportId | "sleep";
   sportName: string;
   title: string;
   shortLabel: string;
@@ -67,7 +77,6 @@ export function selectNearestVisiblePin(
   if (!pins.length || !center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) {
     return currentSelectedId;
   }
-  // Stay well inside the visible globe face (~75° max) so limb pins never flicker.
   const maxVisibleRad = Math.min(
     Math.PI * 0.42,
     Math.max(0.035, (Math.PI * 1.15) / Math.pow(2, Math.max(0, zoom))),
@@ -141,53 +150,68 @@ function catalogLocationForCourse(
   );
 }
 
-const GEOGRAPHIC_WORLD_SPORTS: readonly SportId[] = ["running", "cycling", "walking"];
-
 function isRaceCourseObject(value: unknown): value is RaceCourse {
   return Boolean(value && typeof value === "object" && "name" in value && "coordinates" in value);
 }
+
+function sportingWorldEventOrder(focusSport: SportId): WeeklyCompeteEventKey[] {
+  const focus = focusSport as WeeklyCompeteEventKey;
+  return [focus, ...WEEKLY_COMPETE_EVENT_KEYS.filter((key) => key !== focus)];
+}
+
+function weekAnchorForEvent(state: CompeteState, now: Date, event: WeeklyCompeteEventKey): Date {
+  if (event === "sleep") return weeklyPeriodBounds(now).startsAt;
+  return competitionCourseWindow(state, now, event).startsAt;
+}
+
+export function weeklyEventOptedIn(state: CompeteState, event: WeeklyCompeteEventKey): boolean {
+  if (event === "sleep") {
+    return state.healthRatings.some((rating) => rating.metric === "sleep" && rating.optedIn);
+  }
+  return state.ratings.some((rating) => rating.sport === event && rating.optedIn);
+}
+
+function eventSportName(event: WeeklyCompeteEventKey): string {
+  if (event === "sleep") return "Sleep & recovery";
+  return SPORTS.find((sport) => sport.id === event)?.name ?? "Running";
+}
+
+export type SportingWorldVenueMap = Partial<Record<WeeklyCompeteEventKey, RaceCourse | null>>;
 
 /** Build the Compete landing globe pins from real active weekly competition state. */
 export function buildSportingWorldModel(
   state: CompeteState,
   now: Date,
-  courseOrMap?: RaceCourse | Partial<Record<SportId, RaceCourse | null>> | null,
+  courseOrMap?: RaceCourse | SportingWorldVenueMap | null,
 ): SportingWorldModel {
   const focusSport: SportId = resolveSportingWorldFocusSport(state);
-  const orderedSports: SportId[] = [
-    focusSport,
-    ...GEOGRAPHIC_WORLD_SPORTS.filter((sport) => sport !== focusSport),
-  ];
-
   const pins: SportingWorldPin[] = [];
-  const seenIds = new Set<string>();
 
-  for (const sport of orderedSports) {
-    const sportName = SPORTS.find((s) => s.id === sport)?.name ?? "Running";
-    const isOptedIn = state.ratings.some((r) => r.sport === sport && r.optedIn);
-    const queue = isOptedIn ? competitionQueue(state, sport, now) : null;
+  for (const event of sportingWorldEventOrder(focusSport)) {
+    const sportName = eventSportName(event);
+    const isOptedIn = weeklyEventOptedIn(state, event);
+    const queue = event === "sleep" ? null : competitionQueue(state, event, now);
     const isQueued = Boolean(queue?.queued || queue?.awaitingField);
 
     const loadedCourse = isRaceCourseObject(courseOrMap)
-      ? sport === focusSport
+      ? event === focusSport
         ? courseOrMap
         : null
-      : courseOrMap?.[sport] ?? null;
-    const periodStartMs = competitionCourseWindow(state, now, sport).startsAt.getTime();
-    const weekRoute = marathonRaceRouteAt(periodStartMs);
+      : courseOrMap?.[event] ?? null;
+    const periodStartIso = competitionEasternWeekStartIso(weekAnchorForEvent(state, now, event));
+    const fallbackRoute = marathonRaceRouteForEvent(periodStartIso, event);
     const loadedCoord: [number, number] | undefined = loadedCourse?.coordinates[0]
       ? [loadedCourse.coordinates[0][0], loadedCourse.coordinates[0][1]]
       : undefined;
     const matchedCourseRecord = loadedCourse
       ? catalogLocationForCourse(loadedCourse.name, loadedCoord)
       : undefined;
-    const activeCoordinate: [number, number] = loadedCoord ?? weekRoute.coordinates[0]!;
-    const activeLocation = matchedCourseRecord?.location ?? (loadedCourse ? loadedCourse.name : weekRoute.location);
-    const activeTitle = loadedCourse?.name ?? weekRoute.name;
-    const activeId = matchedCourseRecord?.id ?? (loadedCourse ? loadedCourse.name : weekRoute.id);
-    const pinId = `world:${activeId}`;
-    if (seenIds.has(pinId)) continue;
-    seenIds.add(pinId);
+    const activeCoordinate: [number, number] = loadedCoord ?? fallbackRoute.coordinates[0]!;
+    const activeLocation = matchedCourseRecord?.location
+      ?? (loadedCourse ? loadedCourse.name : fallbackRoute.location);
+    const activeTitle = loadedCourse?.name ?? fallbackRoute.name;
+    const activeId = matchedCourseRecord?.id ?? (loadedCourse ? loadedCourse.name : fallbackRoute.id);
+    const pinId = `world:${event}:${activeId}`;
 
     const status: SportingWorldPin["status"] = !isOptedIn
       ? "Open this week"
@@ -197,7 +221,7 @@ export function buildSportingWorldModel(
 
     pins.push({
       id: pinId,
-      sport,
+      sport: event,
       sportName,
       title: activeTitle,
       shortLabel: shortCityLabel(activeLocation, activeTitle),

@@ -1,34 +1,99 @@
 import "server-only";
-import { raceCourseFromAssignment } from "@fitness-battle/shared";
+import {
+  competitionEasternWeekStartIso,
+  raceCourseFromAssignment,
+  weeklyEventRouteId,
+  type RaceCourse,
+  type WeeklyCompeteEventKey,
+} from "@fitness-battle/shared";
 import { competitionAuthorityDatabase } from "./competition-authority";
 
+export type RegisteredCompetitionVenue = {
+  course: RaceCourse;
+  location: string;
+  routeId: string;
+};
+
+type VenueDatabase = ReturnType<typeof competitionAuthorityDatabase>;
+
+/** Matches `/api/compete/course` registration checks before authority writes. */
+export async function hasRegisteredVenueAccess(
+  db: Pick<VenueDatabase, "from">,
+  userId: string,
+  eventKey: WeeklyCompeteEventKey,
+  waveStart: string,
+  waveEnd: string,
+): Promise<boolean> {
+  if (eventKey === "sleep") {
+    const health = await db.from("health_ratings").select("user_id")
+      .eq("user_id", userId).eq("metric", "sleep").eq("opted_in", true).maybeSingle();
+    if (health.error) throw health.error;
+    return Boolean(health.data);
+  }
+  const registration = await db.from("wave_enrollments").select("user_id")
+    .eq("user_id", userId).eq("sport", eventKey).eq("wave_start", waveStart).eq("week_end", waveEnd).maybeSingle();
+  if (registration.error) throw registration.error;
+  return Boolean(registration.data);
+}
+
 /** Call only after verifying the caller's registration for these exact bounds. */
-export async function registeredCompetitionCourse(start: string, end: string) {
+export async function registeredCompetitionVenue(
+  eventKey: WeeklyCompeteEventKey,
+  waveStart: string,
+  waveEnd: string,
+): Promise<RegisteredCompetitionVenue> {
+  // Must match `period_bounds('weekly', waveStart, …, 'America/New_York')` used in `competition_route`.
+  const periodStart = competitionEasternWeekStartIso(waveStart);
   const db = competitionAuthorityDatabase();
-  const readSnapshot = () => db.from("weekly_race_routes")
-    .select("route_name,coordinates").eq("wave_start", start).maybeSingle();
+  const readSnapshot = () => db.from("weekly_event_venues")
+    .select("route_id,route_name,route_location,coordinates")
+    .eq("period_start", periodStart)
+    .eq("event_key", eventKey)
+    .maybeSingle();
   let snapshot = await readSnapshot();
   if (snapshot.error) throw snapshot.error;
   if (!snapshot.data) {
-    // Match the legacy RPC's rotation, without requiring or assigning a roster.
     const catalog = await db.from("race_routes").select("id").eq("is_active", true).order("id");
     if (catalog.error) throw catalog.error;
     if (!catalog.data?.length) throw new Error("competition_route_unavailable");
-    const index = Math.floor(Date.parse(start) / 604_800_000) % catalog.data.length;
-    const selected = await db.from("race_routes").select("id,name,coordinates")
-      .eq("id", catalog.data[index]!.id).eq("is_active", true).single();
+    const routeId = weeklyEventRouteId(
+      periodStart,
+      eventKey,
+      catalog.data.map((row) => row.id),
+    );
+    if (!routeId) throw new Error("competition_route_unavailable");
+    const selected = await db.from("race_routes").select("id,name,location,coordinates")
+      .eq("id", routeId).eq("is_active", true).single();
     if (selected.error) throw selected.error;
     const route = selected.data;
-    // Validate before freezing. Another API call or the legacy RPC can win;
-    // never update its snapshot, and always return the persisted winner.
-    raceCourseFromAssignment({ name: route.name, coordinates: route.coordinates, periodStart: start, periodEnd: end }, start, end);
-    const saved = await db.from("weekly_race_routes").upsert({
-      wave_start: start, route_id: route.id, route_name: route.name, coordinates: route.coordinates,
-    }, { onConflict: "wave_start", ignoreDuplicates: true });
+    raceCourseFromAssignment({
+      name: route.name,
+      coordinates: route.coordinates,
+      periodStart: waveStart,
+      periodEnd: waveEnd,
+    }, waveStart, waveEnd);
+    const saved = await db.from("weekly_event_venues").upsert({
+      period_start: periodStart,
+      event_key: eventKey,
+      route_id: route.id,
+      route_name: route.name,
+      route_location: route.location ?? "",
+      coordinates: route.coordinates,
+    }, { onConflict: "period_start,event_key", ignoreDuplicates: true });
     if (saved.error) throw saved.error;
     snapshot = await readSnapshot();
     if (snapshot.error) throw snapshot.error;
   }
   if (!snapshot.data) throw new Error("competition_route_unavailable");
-  return raceCourseFromAssignment({ name: snapshot.data.route_name, coordinates: snapshot.data.coordinates, periodStart: start, periodEnd: end }, start, end);
+  const row = snapshot.data;
+  return {
+    routeId: row.route_id,
+    location: row.route_location || row.route_name,
+    course: raceCourseFromAssignment({
+      name: row.route_name,
+      coordinates: row.coordinates,
+      periodStart: waveStart,
+      periodEnd: waveEnd,
+    }, waveStart, waveEnd),
+  };
 }
