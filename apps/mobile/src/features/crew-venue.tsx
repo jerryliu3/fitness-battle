@@ -35,7 +35,7 @@ export function CrewVenue({ model, onSelect, onUnavailable }: CrewVenueProps) {
   }, [active]);
   useEffect(() => { inject(); }, [model, active]);
 
-  return <View style={{ height: 240 }}>
+  return <View style={{ height: 310 }}>
     <WebView
       ref={ref}
       source={{ uri }}

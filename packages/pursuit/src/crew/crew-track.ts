@@ -3,8 +3,7 @@ import { Color, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Path, Shape,
 const HALF_X = 5.31;
 const HALF_Z = 3.65;
 const CORNER = 1.18;
-const START = 0.10;
-const TRACK_LENGTH = 0.88;
+const FRONT_GATE_X = 0;
 
 function trace(path: Path, x: number, z: number, r: number) {
   path.moveTo(-x + r, -z);
@@ -50,8 +49,13 @@ function band(outer: number, inner: number, from = 0, to = 1) {
   return shape;
 }
 
+function frontGate(path: Shape) {
+  return (HALF_X - CORNER + FRONT_GATE_X) / path.getLength();
+}
+
 export function crewTrackPoint(fraction: number, offset = 0) {
-  const point = perimeter(offset).getPointAt(1 - START - Math.min(1 - START, Math.max(0, fraction * TRACK_LENGTH)));
+  const path = perimeter(offset);
+  const point = path.getPointAt((frontGate(path) - fraction + 1) % 1);
   return new Vector3(point.x, 0.055, -point.y);
 }
 
@@ -70,10 +74,29 @@ export function createCrewTrackBase() {
   surface(world, band(0.35, -0.48), 0x82978d, 0.018);
   surface(world, band(0.375, 0.34), 0xcbd3bd, 0.022);
   surface(world, band(-0.47, -0.505), 0xcbd3bd, 0.022);
+  surface(world, stripe(FRONT_GATE_X - 0.11, -0.48, 0.35, 0.085), 0xf3f5ed, 0.045);
+  const checks: [Shape[], Shape[]] = [[], []];
+  for (let column = 0; column < 2; column++) {
+    for (let row = 0; row < 8; row++) {
+      checks[(row + column) % 2]!.push(stripe(FRONT_GATE_X + 0.075 + column * 0.10, -0.48 + row * 0.104, -0.48 + (row + 1) * 0.104, 0.10));
+    }
+  }
+  surface(world, checks[0], 0xf3f5ed, 0.045);
+  surface(world, checks[1], 0x304a41, 0.045);
   return world;
 }
 
-function surface(world: Group, shape: Shape, color: number, y: number) {
+function stripe(x: number, inner: number, outer: number, width: number) {
+  const shape = new Shape();
+  shape.moveTo(x, -HALF_Z - inner);
+  shape.lineTo(x + width, -HALF_Z - inner);
+  shape.lineTo(x + width, -HALF_Z - outer);
+  shape.lineTo(x, -HALF_Z - outer);
+  shape.closePath();
+  return shape;
+}
+
+function surface(world: Group, shape: Shape | Shape[], color: number, y: number) {
   const mesh = new Mesh(new ShapeGeometry(shape, 24), new MeshStandardMaterial({ color, roughness: 0.93 }));
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = y;
@@ -81,10 +104,12 @@ function surface(world: Group, shape: Shape, color: number, y: number) {
   world.add(mesh);
 }
 
-export function createCrewTrack(progress: number, lanes: readonly number[], finish: number | null, blend: number) {
+export function createCrewTrack(progress: number, lanes: readonly number[], blend: number) {
   const world = new Group();
   function paint(fraction: number, outer: number, inner: number, color: number, y: number) {
-    if (fraction > 0) surface(world, band(outer, inner, Math.max(0, 1 - START - fraction * TRACK_LENGTH), 1 - START), color, y);
+    const gate = frontGate(perimeter((outer + inner) / 2));
+    if (fraction > 0) surface(world, band(outer, inner, Math.max(0, gate - fraction), gate), color, y);
+    if (fraction > gate) surface(world, band(outer, inner, 1 + gate - fraction, 1), color, y);
   }
   if (blend < 1) {
     const width = 0.43 * (1 - blend);
@@ -98,10 +123,6 @@ export function createCrewTrack(progress: number, lanes: readonly number[], fini
       const color = new Color(0x82978d).lerp(new Color(index === 0 ? 0xe5ae42 : 0xb2c9b7), blend).getHex();
       paint(fraction, edge - 0.015 * blend, edge - (width - 0.018) * blend, color, 0.034);
     });
-  }
-  for (const fraction of finish == null ? [0] : [0, finish]) {
-    const angle = 1 - START - Math.min(1 - START, fraction * TRACK_LENGTH);
-    surface(world, band(0.35, -0.48, Math.max(0, angle - 0.0025), Math.min(1, angle + 0.0025)), fraction === 0 ? 0xf2f5e8 : 0x304d44, 0.04);
   }
   return world;
 }

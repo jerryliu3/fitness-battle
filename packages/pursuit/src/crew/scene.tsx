@@ -39,7 +39,8 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
       return;
     }
     const scene = new Scene();
-    const camera = new OrthographicCamera(-7.25, 7.25, 5, -5, 0.1, 100);
+    const cameraSpan = 6.95;
+    const camera = new OrthographicCamera(-cameraSpan, cameraSpan, 5, -5, 0.1, 100);
     camera.position.set(-7, 12, 18);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
@@ -83,11 +84,13 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
       const step = Math.min(40, now - renderedAt) / 290;
       blend = data.reducedMotion ? end : blend + Math.sign(end - blend) * Math.min(step, Math.abs(end - blend));
       renderedAt = now;
-      const fractions = data.members.map(member => member.fraction);
-      const key = JSON.stringify([data.progress, data.finish, fractions, blend]);
+      const lap = (fraction: number) => Math.min(1, fraction / (data.finish || 1));
+      const progress = lap(data.progress);
+      const fractions = data.members.map(member => lap(member.fraction));
+      const key = JSON.stringify([progress, fractions, blend]);
       if (key !== trackKey) {
         if (track) { scene.remove(track); dispose(track); }
-        track = createCrewTrack(data.progress, fractions, data.finish, blend);
+        track = createCrewTrack(progress, fractions, blend);
         scene.add(track);
         trackKey = key;
       }
@@ -109,19 +112,23 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
         occupied.push({ x: rect.x - bounds.x, y: rect.y - bounds.y, width: rect.width, height: rect.height });
       };
       element!.querySelectorAll<HTMLElement>(".crew-mode, .crew-camera").forEach(reserve);
-      element!.querySelectorAll<HTMLElement>("[data-gate]").forEach(marker => {
-        const point = project(crewTrackPoint(marker.dataset.gate === "start" ? 0 : data.finish ?? 0).setY(0.01));
-        positionMarker(marker, point.x, point.y + 12);
-        reserve(marker);
-      });
       const pins = element!.querySelectorAll<HTMLElement>("[data-member]");
       pins.forEach((pin, index) => {
-        const member = data.members[index];
-        if (!member) return;
-        const spread = Math.min(1.72, 7 / Math.max(1, data.members.length - 1));
-        const team = new Vector3((index - (data.members.length - 1) / 2) * spread, 0.68 + (index % 3) * 0.32, 2.63 + (index % 2) * 0.46);
-        const lane = crewTrackPoint(member.fraction, 0.3 - (index + 0.5) * width).setY(0.6);
-        const point = project(team.lerp(lane, blend * blend * (3 - 2 * blend)));
+        const fraction = fractions[index];
+        if (fraction == null) return;
+        const twoRows = data.members.length > 5;
+        const rowSize = twoRows ? Math.ceil(data.members.length / 2) : data.members.length;
+        const front = index >= rowSize;
+        const columns = front ? data.members.length - rowSize : rowSize;
+        const column = index % rowSize;
+        const spread = Math.min(1.72, 7 / Math.max(1, columns - 1));
+        const team = new Vector3(
+          (column - (columns - 1) / 2) * spread + (twoRows ? front ? 0.28 : -0.28 : 0),
+          twoRows && !front ? 1.5 : 0.68 + (column % 2) * 0.24,
+          front ? 3.04 : twoRows ? 2.15 : 2.68,
+        );
+        const lane = crewTrackPoint(fraction, 0.3 - (index + 0.5) * width).setY(0.6);
+        const point = project(fraction > 0 ? team.lerp(lane, blend * blend * (3 - 2 * blend)) : team);
         const slot = markerSlot(point, occupied, bounds.width, bounds.height);
         occupied.push(slot);
         positionMarker(pin, slot.x + slot.width / 2, slot.y + slot.height / 2);
@@ -135,7 +142,7 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
     const resize = new ResizeObserver(() => {
       const { clientWidth, clientHeight } = element;
       if (!clientWidth || !clientHeight) return;
-      camera.top = 7.25 * clientHeight / clientWidth;
+      camera.top = cameraSpan * clientHeight / clientWidth;
       camera.bottom = -camera.top;
       camera.updateProjectionMatrix();
       renderer.setSize(clientWidth, clientHeight);
@@ -166,7 +173,7 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
 
   return <div ref={root} className="crew-venue">
     <style>{`
-      .crew-venue{height:240px;position:relative;overflow:hidden;color:#203932;font-family:system-ui,sans-serif}
+      .crew-venue{height:310px;position:relative;overflow:hidden;color:#203932;font-family:system-ui,sans-serif}
       .crew-venue button{font:inherit;color:inherit;cursor:pointer;border:0}
       .crew-venue .crew-mode,.crew-venue .crew-camera{position:absolute;z-index:2;top:8px;display:flex;gap:3px}
       .crew-venue .crew-mode{left:8px;border-radius:24px;background:#eff4edc7;padding:2px;font-size:12px}
@@ -174,10 +181,9 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
       .crew-venue .crew-mode [aria-pressed=true]{background:white}
       .crew-venue .crew-camera{right:8px;flex-direction:column}
       .crew-venue .crew-camera button{width:34px;height:34px;border-radius:50%;background:#f4f8f0e8}
-      .crew-venue .crew-pin,.crew-venue .crew-gate{transform:translate(-50%,-50%);position:absolute}
+      .crew-venue .crew-pin{transform:translate(-50%,-50%);position:absolute}
       .crew-venue .crew-pin{z-index:1;width:27px;height:27px;padding:0;box-sizing:border-box;border:1px solid #e4ebe0;border-radius:50%;background:#294840;color:white;font-size:9px;font-weight:750;box-shadow:0 2px 4px #304a4050}
       .crew-venue .crew-pin[aria-pressed=true]{border:2px solid #f1c54f}
-      .crew-venue .crew-gate{pointer-events:none;border-radius:4px;background:#f5f7ee;color:#294840;padding:2px 4px;font-size:9px;font-weight:700;white-space:nowrap}
       .crew-venue button:focus-visible{outline:2px solid #805b12;outline-offset:2px}
     `}</style>
     <div className="crew-mode" aria-label="Track layout">
@@ -189,8 +195,6 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
       <button type="button" aria-label="Zoom in" onClick={() => zoom.current(0.16)}>+</button>
       <button type="button" aria-label="Reset camera" onClick={() => zoom.current(0)}>⌂</button>
     </div>
-    <span className="crew-gate" data-gate="start">Start</span>
-    {model.finish != null && <span className="crew-gate" data-gate="finish">Finish</span>}
     {model.members.map(member => <button key={member.id} type="button" data-member className="crew-pin"
       aria-label={member.label} aria-pressed={member.id === model.selected} onClick={() => onSelect(member.id)}>
       {member.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}
