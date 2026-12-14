@@ -1,4 +1,3 @@
-export type VenueKind = "stadium" | "recovery";
 
 export interface VenueAthleteInput {
   id: string;
@@ -11,7 +10,6 @@ export interface VenueAthleteInput {
   value: number | null;
 }
 
-export const STADIUM_LIGHTNING_PATH = "M 2 -11 L -7 1 L 0 1 L -2 11 L 7 -1 L 0 -1 Z";
 
 export function venuePointsAttr(pts: readonly { sx: number; sy: number }[]): string {
   return pts.map((p) => `${p.sx.toFixed(1)},${p.sy.toFixed(1)}`).join(" ");
@@ -220,17 +218,6 @@ export function computeStrengthPlateStack(
     maxUnits: clampedMaxUnits,
     heightFraction: Math.max(0, Math.min(1, totalUnits / clampedMaxUnits)),
   };
-}
-
-/** Common recovery battery fill fraction without caps when values are cumulative or > 100. */
-export function computeRecoveryFillFraction(
-  score: number | null,
-  sharedCeiling: number,
-): number | null {
-  if (score === null || !Number.isFinite(score)) return null;
-  if (score <= 0) return 0;
-  const ceiling = Number.isFinite(sharedCeiling) ? Math.max(100, sharedCeiling) : 100;
-  return Math.max(0, Math.min(1, score / ceiling));
 }
 
 export function buildSleepVenueRanked(

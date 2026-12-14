@@ -24,3 +24,5 @@ export {
   worldZ,
   type SceneRunner,
 } from "./geometry";
+
+export { StrengthStadium } from "./strength/strength-stadium";
