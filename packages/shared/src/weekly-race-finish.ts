@@ -17,8 +17,15 @@ export function weeklyFieldFinishVolume(sport: SportId, entryElos: readonly numb
   if (median === null) return SPORT_CONFIG[sport].referenceVolume;
   const rankIndex = Math.min(8, Math.max(0, Math.floor(median / POINTS_PER_RANK)));
   const anchors = SPORT_CONFIG[sport]?.anchors;
-  if (!anchors?.length) return 0;
-  return anchors[rankIndex] ?? SPORT_CONFIG[sport].referenceVolume;
+  const referenceVolume = SPORT_CONFIG[sport]?.referenceVolume ?? 0;
+  if (!anchors?.length) return referenceVolume;
+  let volume = anchors[rankIndex] ?? referenceVolume;
+  // Beginner-tier anchor volume is 0 by design; finish line still needs a positive course target.
+  if (volume <= 0) {
+    const elevated = anchors[Math.min(rankIndex + 1, anchors.length - 1)] ?? 0;
+    volume = elevated > 0 ? elevated : referenceVolume;
+  }
+  return volume;
 }
 
 /** Entry Elos for visible, non-mystery field members (shared by mobile field + web field stage). */

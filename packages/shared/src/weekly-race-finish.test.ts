@@ -21,6 +21,12 @@ it("falls back to reference volume when no entry Elos are available", () => {
   expect(weeklyFieldFinishVolume("running", [])).toBe(SPORT_CONFIG.running.referenceVolume);
 });
 
+it("uses the next anchor tier when beginner anchor volume is zero", () => {
+  expect(weeklyFieldFinishVolume("running", [1000, 1100, 1120])).toBe(
+    SPORT_CONFIG.running.anchors[1],
+  );
+});
+
 it("collects entry Elos for visible non-mystery lanes only", () => {
   expect(
     weeklyFieldFinishEntryElos(
