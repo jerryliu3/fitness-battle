@@ -1,6 +1,6 @@
-# Personal Studio Home
+# Personal Studio Home v22
 
-The Expo Home tab now has a persistent, real-time studio above five synchronized panels. The existing Effort Score, athlete profile, streak, recovery cards, activity report, activity history, manual logging, Compete and Progress destinations still use their app components and data.
+The Expo Home tab renders the approved v22 studio above the same five-panel deck. It keeps the existing Effort Score, streak, profile, health cards, activity reports, competition reads and destinations. Daily Rhythm loads first, with the room in its wide overview.
 
 ## Run locally
 
@@ -12,13 +12,16 @@ pnpm install --frozen-lockfile
 pnpm --filter @fitness-battle/mobile exec expo start --web --localhost --port 8766
 ```
 
-Open [Expo Home](http://localhost:8766/today). The guest flow may open its existing sign-up sheet. Choose **Keep browsing** to see the empty athlete state, or sign in with a configured local account for live integrations.
+Open [Expo Home](http://localhost:8766/today). The guest flow may show its existing sign-up sheet. Choose **Keep browsing** to inspect the empty state, or use the configured local account for live data.
 
-For a local iOS simulator with the repo’s existing Expo, Xcode, CocoaPods and Mapbox configuration, run from the same worktree:
+For a local iOS simulator, use the repo’s Expo, Xcode, CocoaPods and Mapbox configuration:
 
 ```sh
+cd /Users/jerryliu/.codex/worktrees/ec2e/fitness-battle
 pnpm --filter @fitness-battle/mobile exec expo run:ios
 ```
+
+The validated simulator build used the embedded JS bundle, the local API at `127.0.0.1:3000`, and OTA updates disabled in the generated local iOS project.
 
 ### Rendering QA preview
 
@@ -27,21 +30,11 @@ cd /Users/jerryliu/.codex/worktrees/ec2e/fitness-battle
 python3 -m http.server 8094 --bind 127.0.0.1
 ```
 
-Open [Studio rendering QA](http://localhost:8094/apps/mobile/studio-host/preview.html). The preview uses the same bundled renderer as Home. It offers wall and floor equipment, time scrubbing, presets, a one-minute day cycle, local time, optional motion, page color and forced compatibility. The diagnostics report which rendering path is active.
+Open [Studio rendering QA](http://localhost:8094/apps/mobile/studio-host/preview.html). It uses the same bundled renderer as Home. Its QA-only controls select equipment, wide or focused framing, time, theme backdrop, motion and forced compatibility. The diagnostics identify live WebGL2 or the overscan preview. The native renderer bridge exchanges only visual settings, projected anchors and a floor color.
 
-### Build the bundled scene
+### Build the bundled room
 
-- [Renderer](../apps/mobile/studio-host/renderer.js) contains the geometry, materials, projection, lighting and shadows. It is derived from the user-supplied v15 handoff. The new equipment is procedural and includes no external models or textures.
-- [Scene controller](../apps/mobile/studio-host/scene.js) handles render mode, local clock, lifecycle and fallback interpolation. [Scene styles](../apps/mobile/studio-host/scene.css) contain the single floor alpha ramp used by both paths.
-- [Expo feature](../apps/mobile/src/features/studio/personal-studio.tsx) owns navigation between panels, accessibility and data. The renderer bridge receives only equipment, time and lifecycle values.
-
-For a CSS or scene controller change:
-
-```sh
-node apps/mobile/scripts/build-studio.mjs
-```
-
-For a geometry, material, projection or lighting change, launch a local Chromium or Chrome instance in a separate profile, with WebGL2 available. This is the macOS command:
+After changing the controller or styling, run `node apps/mobile/scripts/build-studio.mjs`. A renderer change requires newly rendered overscan frames:
 
 ```sh
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
@@ -50,33 +43,42 @@ For a geometry, material, projection or lighting change, launch a local Chromium
   --enable-unsafe-swiftshader --use-angle=swiftshader about:blank
 ```
 
-Then regenerate the asset and anchor coordinates from the worktree root:
+In the worktree root, run `node apps/mobile/scripts/build-studio.mjs --render`. The builder renders 103 images at 864 × 768, including the archived v22 sample schedule and the extra equipment combinations admitted by the app’s real profile rules. The normal build checks renderer identity and frame coverage before reusing frames. Existing bike, shoe and other equipment geometry is retained, so the bundle uses newly rendered assets.
 
-```sh
-node apps/mobile/scripts/build-studio.mjs --render
-```
+## v15 to v22 mapping
 
-The generator captures each of 16 equipment combinations at 13 times from the live renderer. It stores 480 × 600 WebP frames inside the bundled HTML, alongside the 800 × 1000 live render path. Start and end lighting frames blend across midnight. The normal build checks the renderer hash and frame coverage before reusing compatibility frames.
+| Change | Implementation |
+| --- | --- |
+| Approved floor | [Renderer](../apps/mobile/studio-host/renderer.js) uses the exact v22 wood shader and `#E0C9A7` floor albedo, with 34 cm planks and the existing physical floor geometry. |
+| Extended room and focus | The renderer preserves the upper reference projection in an 800 × 1280 frame. Focus uses fixed pitch, 0.82-unit clock or 1.95-unit object dolly, yaw toward the anchor, and a 650 ms interruptible transition. The [host controller](../apps/mobile/studio-host/scene.js) uses corresponding 1.17× and 1.42× crops for the compatibility frames. |
+| Background takeover | The host applies the scene-only quintic dissolve from 65% to 100%. [Studio backdrop](../apps/mobile/src/features/studio/studio-backdrop.tsx) blends sampled floor color into the current app canvas and withdraws the tint as the deck’s canvas backing becomes opaque. |
+| Deck | [Personal Studio](../apps/mobile/src/features/studio/personal-studio.tsx) overlaps the 160%-width hero by 30% of width. Native pagination and the existing pager share the camera selection. The page height allows takeover while preserving the status-bar safe area at the end of a short panel. |
+| Markers and clock | [Studio Hero](../apps/mobile/src/features/studio/studio-hero.tsx) gives the projected anchors native hit targets and selected semantics. The clock uses local hands and the v22 world point. Markers are translucent with contrast adaptation. Web adds the reference backdrop blur. |
+| Window motion | [Ambient events](../apps/mobile/studio-host/ambient.js) retain the approved clipped bird, cloud, reflection, aircraft, haze and window-light keyframes. Starts use 5.7–9.4 second spacing. The events and camera respect Reduce Motion. Rendering pauses when the scene is inactive, out of view or backgrounded. |
 
-## Changes and decisions
+## Validation
 
-- Preserved v13’s oak pattern and v15’s overscan projection. Both rendering paths fade the same projected oak geometry into the active page color.
-- Kept the projected raised clock and updated its hands from local time. The scene lighting follows local time independently of the page theme.
-- Refined the road bike’s wall mount, cockpit and wheels. Rebuilt the shoe collar as an opening with lining and updated placement. Running shoes stay on the floor. The new-athlete scene uses a yoga mat and wall art.
-- Featured registered competition can supply wall equipment. Otherwise the wall follows a registered sport, the athlete’s preference, or recent training. The floor follows recent training, with a yoga mat when no sport equipment applies.
-- Preserved the activity-removal Undo action through the app’s existing toast. Weekly volume counts completed eligible training and uses the athlete’s saved training calendar, while the daily dial and room clock use device-local time.
+The [v22 screenshot and recording folder](/Users/jerryliu/.codex/visualizations/2026/12/14/01a27389-2d1c-79b0-ab47-2a59a916cea4/studio-v22) includes current renderer captures and the archived v15/v22 browser baselines.
 
-## Validation and remaining work
-
-The mobile TypeScript check passed. The complete mobile Vitest suite passed all 547 tests, including six studio cases.
-
-- **Browser baseline** — opened v11–v15 from the supplied archive in Chromium and inspected the v13 and v15 comparison captures, the rejected v14 transition and the Soft Contemporary reference.
-- **Scene** — captured live and forced compatibility at 320, 390 and 430 px across day/night with both page colors, plus dawn, dusk and midnight. Captured the runner, strength, multi-sport and neutral/yoga configurations, the shoe and bike close-up, and the floor fade. In the captures, the floor seams continue into the fade and the raised clock shares the same position in both renderer modes. At 390 px wide its center is 123.8 px from the art top, compared with 140.4 px in the reproduced v13 browser baseline.
-- **Reliability** — forced WebGL context loss switched to compatibility. All 208 frame entries were generated. Headless Chromium 151 with ANGLE/SwiftShader took 259–293 ms per frame (267 ms median, 7 captures). That includes the 800 × 1000 render, pixel readback, downsampling and WebP encoding. WebGL reported no errors during that capture benchmark. Phone GPU performance, power use and thermal behavior remain unmeasured.
-- **Home** — the Expo web build rendered the five panels and the existing bottom navigation. Pagination, gold hotspot and visible heading agreed on all five pages. Tapping the clock returned to Daily Rhythm. Keyboard arrows, mouse drag and an emulated touch swipe changed panels in Chromium. The capture used the local empty-athlete state. Expo’s development logs included existing dependency and React web warnings.
-- **Data** — the dial uses recorded route heart-rate timestamps where available and keeps other intervals neutral. Session averages are labeled as averages. The current model supplies daily sleep summaries and does not provide full-day heart-rate, timestamped sleep phases or a complete intraday Crew/achievement timeline. Activity detail remains the destination for its full report.
-- **Fidelity** — the result still has a procedural appearance next to the supplied Soft Contemporary concept, especially the bedding and city façades. Compatibility WebP frames soften fine detail compared with live rendering.
-- **Coverage** — CoreSimulator was inaccessible from this session. Native rendering, VoiceOver/TalkBack, authenticated tracker and competition flows, and mobile performance remain unverified. The separate Next.js Home was outside this Expo Home change.
+- iPhone 17 Pro simulator, iOS 26.5. Verified the existing account, native Home, all panel selections, the existing activity report route and return, vertical scroll takeover, and Reduce Motion. The native recording shows the room as selections change and the deck moves into place.
+- The v22 room still uses procedural geometry. Compatibility is a 2D crop and has no 3D parallax. Native markers use translucent fills, borders and shadows.
+- Physical-device GPU timing, battery and thermal results are unmeasured. The running simulator and browser do not substitute for those acceptance checks. Some lighting and athlete combinations use controlled renderer inputs, with real data remaining the source of production panel content.
 
 
-[Rendered captures and original browser baseline crops](/Users/jerryliu/.codex/visualizations/2026/12/14/01a27389-2d1c-79b0-ab47-2a59a916cea4/studio)
+At the 390 px reference viewport the integrated hero measured 624 px and the deck overlapped it by 117 px. The browser scroll check measured 160 px at the intermediate position, 507 px at the end of a short panel, and 0 px on return. The same light-theme foreground CSS values were observed with day and night lighting.
+
+| World anchor | Wide x | Live focus x | Compatibility focus x |
+| --- | ---: | ---: | ---: |
+| Clock | 42.18% | 50.00% | 50.00% |
+| Feature wall | 23.19% | 50.00% | 50.00% |
+| Bed | 87.72% | 50.00% | 50.00% |
+| Floor gear | 15.40% | 50.00% | 50.00% |
+| Window | 77.56% | 50.00% | 50.00% |
+
+Coordinates are the rendered projection points at 390 px width. The matching captures show that the room geometry follows the pins. Native camera control also kept the room wide while selecting Competition with Reduce Motion enabled.
+
+The integrated web layout was also measured at 320, 350, 430 and 768 px. At 768 px the studio uses the app’s 520 px content cap. The native accessibility tree exposed the five labeled controls and their selected state. Full VoiceOver and TalkBack sessions remain unverified.
+
+The host scheduled six observed ambient events at 5.70–9.40 second start intervals. A forced context loss switched to compatibility and restoration returned to live. The browser harness captured an accelerated day cycle from actual rendered frames. Under concurrent local builds, software Chromium took 3.57–5.42 seconds end to end to render and capture a JPEG over CDP. That includes software rasterization, IPC and the screenshot, and is separate from native frame timing.
+
+Mobile TypeScript and the 553-test mobile suite passed, including six projection regressions and six profile/gear cases.

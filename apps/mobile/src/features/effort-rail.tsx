@@ -67,8 +67,8 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
   const openProgress = () => router.navigate("/you?view=effort");
   const progressLabel = `${sportById(model.sport).name} ${competitionTrackLabel(model.sport)} Effort Score ${model.score}. ${remaining} to next point. Open Progress`;
   const trackEl = (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel="Progress to next rank" accessibilityValue={{min:0,max:100,now:Math.round(model.fraction*100)}} style={[compact ? s.trackCompact : s.track, onStudio && { backgroundColor: "#ffffff55" }]}>
-      <Animated.View style={[s.fill,{width:fill.interpolate({inputRange:[0,1],outputRange:["0%","100%"]})}]}><MedalGoldFill radius={8} /></Animated.View>
+    <View accessible accessibilityRole="progressbar" accessibilityLabel="Progress to next rank" accessibilityValue={{min:0,max:100,now:Math.round(model.fraction*100)}} style={[compact ? s.trackCompact : s.track, onStudio && { backgroundColor: "#ffffff55", height: 7 }]}>
+      <Animated.View style={[s.fill, onStudio && { minHeight: 7 }, {width:fill.interpolate({inputRange:[0,1],outputRange:["0%","100%"]})}]}><MedalGoldFill radius={8} /></Animated.View>
     </View>
   );
   const gainEl = gain>0?<Animated.View accessibilityLiveRegion="polite" style={[s.gain,{opacity:reduced?1:burst.interpolate({inputRange:[0,.2,.8,1],outputRange:[0,1,1,0]}),transform:[{translateY:reduced?0:burst.interpolate({inputRange:[0,1],outputRange:[4,-18]})}]}]}><MedalGoldFill radius={8} /><Text style={s.gainText}>+{gain}{reduced?"":"  ✦ ✧ ✦"}</Text></Animated.View>:null;

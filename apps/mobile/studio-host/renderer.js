@@ -42,7 +42,7 @@ function makeRoom() {
     const wall = '#ded6c9', oak = '#b38d64', dark = '#44423c';
     // Distinct materials and continuous architectural envelope, full-height glazing.
     const H = 4.84;
-    b(0, -2.7, -.09, 8.6, 12.4, .18, '#b88f68', M.wood);
+    b(0, -2.7, -.09, 8.6, 12.4, .18, '#e0c9a7', M.wood);
     b(-4.22, -2.7, H / 2, .20, 12.4, H, '#dfd2c0');
     b(4.22, -2.7, H / 2, .20, 12.4, H, '#e4d9ca');
     b(0, -2.7, H + .09, 8.6, 12.4, .18, '#f7f4ed', M.ceiling);
@@ -337,7 +337,7 @@ const frag = `#version 300 es
 precision highp float;in vec3 vP,vN,vC;in vec4 vL;flat in float vM;uniform sampler2D uShadow;uniform vec3 uSun,uSunColor,uAmbient,uEye,uSky;uniform float uDay,uLamp,uDirect,uMotion;out vec4 outColor;
 float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float shadow(vec3 n){vec3 q=vL.xyz/vL.w*.5+.5;if(q.x<0.||q.x>1.||q.y<0.||q.y>1.||q.z>1.)return 1.;float bias=max(.0006,.0022*(1.-dot(n,uSun)));float s=0.;for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){float d=texture(uShadow,q.xy+vec2(float(x),float(y))*.00105).r;s+=q.z-bias<d?1.:0.;}return s/25.;}
-void main(){vec3 n=normalize(vN),base=vC;float rough=.83;float tex=1.;if(vM==1.){vec2 p=vec2(vP.x,vP.y);if(abs(n.z)<.5)p=vec2(vP.x+vP.y,vP.z);float row=floor(p.x/.22);float seam=smoothstep(.003,.008,abs(fract(p.x/.22)-.5)*.22);float end=smoothstep(.003,.007,abs(fract((p.y+hash(vec3(row,0,0))*2.4)/2.4)-.5)*2.4);tex=(.92+.105*noise(vec3(p.x*43.+1.3*noise(vec3(p*2.,0.)),p.y*2.1,0.))+.013*sin(p.x*260.+noise(vec3(p*3.,0.))*9.))*mix(.72,1.,vP.z<.04?seam*end:1.);tex*=.89+.20*hash(vec3(row,floor((p.y+hash(vec3(row,0,0))*2.4)/2.4),2.));rough=.65;}else if(vM==2.){tex=.94+.09*noise(vP*110.)+.025*sin(vP.x*800.)*sin(vP.y*800.);rough=.94;}else if(vM==0.){tex=.94+.095*noise(vP*3.5)+.045*noise(vP*28.)+.016*noise(vP*90.);rough=.91;}else if(vM==10.){tex=.985+.025*noise(vP*25.);rough=.96;}else if(vM==3.)rough=.32;else if(vM==4.)rough=.86;
+void main(){vec3 n=normalize(vN),base=vC;float rough=.83;float tex=1.;if(vM==1.){vec2 p=vec2(vP.x,vP.y);if(abs(n.z)<.5)p=vec2(vP.x+vP.y,vP.z);float width=vP.z<.04?.34:.22;float row=floor(p.x/width);float seam=smoothstep(.002,.006,abs(fract(p.x/width)-.5)*width);float end=smoothstep(.003,.007,abs(fract((p.y+hash(vec3(row,0,0))*2.4)/2.4)-.5)*2.4);tex=(.92+.105*noise(vec3(p.x*43.+1.3*noise(vec3(p*2.,0.)),p.y*2.1,0.))+.013*sin(p.x*260.+noise(vec3(p*3.,0.))*9.))*mix(.83,1.,vP.z<.04?seam*end:1.);tex*=.94+.11*hash(vec3(row,floor((p.y+hash(vec3(row,0,0))*2.4)/2.4),2.));rough=.65;}else if(vM==2.){tex=.94+.09*noise(vP*110.)+.025*sin(vP.x*800.)*sin(vP.y*800.);rough=.94;}else if(vM==0.){tex=.94+.095*noise(vP*3.5)+.045*noise(vP*28.)+.016*noise(vP*90.);rough=.91;}else if(vM==10.){tex=.985+.025*noise(vP*25.);rough=.96;}else if(vM==3.)rough=.32;else if(vM==4.)rough=.86;
 base*=tex;float nd=max(0.,dot(n,uSun)),sh=shadow(n);vec3 light=uAmbient*(.77+.23*max(n.z,0.))+uSunColor*nd*sh*uDirect;vec3 lp=vec3(.59,2.49,1.04)-vP;float ld=length(lp);light+=vec3(1.,.60,.29)*uLamp*max(.17,dot(n,normalize(lp)))/(1.+ld*ld*2.8);float wall=min(abs(vP.y-3.2),min(abs(vP.x+4.1),abs(vP.x-4.1)));float ao=.76+.24*smoothstep(0.,.65,wall);ao*=.88+.12*smoothstep(0.,.50,abs(vP.z-4.84));ao*=.79+.21*smoothstep(0.,.35,max(vP.z,0.));if(vP.z<.03&&abs(n.z)>.8){vec2 bp=abs(vP.xy-vec2(2.46,1.42))-vec2(1.40,1.60);float bd=length(max(bp,0.));ao*=mix(.52,1.,smoothstep(0.,.55,bd));vec2 bn=abs(vP.xy-vec2(-2.24,2.83))-vec2(.95,.25);ao*=mix(.65,1.,smoothstep(0.,.37,length(max(bn,0.))));}vec3 col=base*light*ao;vec3 h=normalize(uSun+normalize(uEye-vP));col+=vec3(.14)*pow(max(dot(n,h),0.),mix(110.,8.,rough))*sh*uDirect*(1.-rough);
 if(vM==5.)col=base*(.86+uLamp*.95)+vec3(.08,.035,.008)*uLamp;if(vM>=11.&&vM<=13.){
  // Reflections and a fine-scaled curtain-wall pattern, with warm scattered office lights at night.
@@ -367,7 +367,6 @@ if(vM==5.)col=base*(.86+uLamp*.95)+vec3(.08,.035,.008)*uLamp;if(vM>=11.&&vM<=13.
  col=mix(horizon,uSky,h);
  float clouds=smoothstep(.58,.81,noise(vec3((vP.x-uMotion*.14)*.055,vP.z*.12,1.))* .75+noise(vec3((vP.x-uMotion*.14)*.13,vP.z*.21,3.))*.25);
  col=mix(col,vec3(.85,.86,.82),clouds*.20*uDay*smoothstep(3.,14.,vP.z));
-   float flight=mod(uMotion,95.); if(flight>15.&&flight<39.&&uDay>.42){ for(int i=0;i<3;i++){float j=float(i);vec2 q=vec2(vP.x-(8.+(flight-15.)*1.45-j*1.45),vP.z-(7.8+j*.42+.25*sin(flight*.65+j))); float wing=.11+.08*sin(flight*4.+j);float bird=1.-smoothstep(.018,.075,abs(q.y-wing*abs(q.x)) );bird*=1.-smoothstep(.19,.36,abs(q.x));col=mix(col,vec3(.14,.19,.22),bird*.57*uDay);}}
  }
 col=col/(vec3(1.)+col*.28);outColor=vec4(pow(max(col,vec3(0.)),vec3(1./2.2)),1.);}`;
 const dv = `#version 300 es
@@ -384,6 +383,28 @@ function program(gl, v, f) { let p = gl.createProgram(); for (let [type, src] of
 } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS))
     throw Error(gl.getProgramInfoLog(p)); return p; }
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t), smooth = (a, b, x) => { let t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const baseEye = [-.95, -7.8, 3];
+const direction = sub([.02, 2.6, 2.52], baseEye);
+const distance = Math.hypot(direction[0], direction[1]);
+const studioPoints = [
+    [-.54, 3.20, 4.26], [-1.98, 2.73, 2.45], [2.34, .94, .91],
+    [-2.45, 1.91, .38], [2.28, 3.10, 3.20],
+];
+function focusPose(index, anchors) {
+    if (index === null) return [0, 0, 1, 0];
+    const dolly = index === 0 ? .82 : 1.95;
+    const [dx, dy] = direction;
+    const eyeX = baseEye[0] + dx / distance * dolly;
+    const eyeY = baseEye[1] + dy / distance * dolly;
+    const [x,y] = studioPoints[index];
+    const yaw = Math.atan2(x - eyeX, y - eyeY) - Math.atan2(dx, dy);
+    const zoom = index === 0 ? 1.17 : 1.42;
+    return [yaw, dolly, zoom, (50 - anchors[index][0]) * zoom];
+}
+function glazing(vp) {
+    return [[.17, 1.985], [2.075, 3.975]].map(([l,r]) =>
+        [[l,3.22,4.74],[r,3.22,4.74],[r,3.22,2.12],[l,3.22,2.12]].map(p => project(vp,p)));
+}
 class Studio {
     constructor(canvas) {
         this.canvas = canvas;
@@ -411,14 +432,21 @@ class Studio {
             throw Error('Shadow buffer unavailable');
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.enable(gl.DEPTH_TEST);
-        this.eye = [-.95, -7.8, 3.0];
-        this.target = [.02, 2.6, 2.52]; // Extend the original framing DOWN by 100 render pixels; do not zoom or move the camera.
-        this.originalVP = matmul(perspective(44 * Math.PI / 180, 800 / 900, .1, 110), look(this.eye, this.target));
-        this.vp = this.originalVP.slice();
-        const scale = 900 / 1000, shift = 1 - scale;
-        for (let j = 0; j < 4; j++)
-            this.vp[j * 4 + 1] = this.originalVP[j * 4 + 1] * scale + this.originalVP[j * 4 + 3] * shift;
+        this.setFocus([0, 0]);
     }
+    setFocus([yaw, dolly], overscan = false) {
+        const [dx, dy, dz] = direction;
+        const forward = Math.atan2(dx, dy) + yaw;
+        this.eye = [baseEye[0] + dolly * dx / distance, baseEye[1] + dolly * dy / distance, baseEye[2]];
+        const target = add(this.eye, [Math.sin(forward) * distance, Math.cos(forward) * distance, dz]);
+        this.vp = matmul(perspective(44 * Math.PI / 180, 800 / 900, .1, 110), look(this.eye, target));
+        for (let i = 0; i < 16; i += 4) {
+            this.vp[i + 1] = this.vp[i + 1] * (900 / 1280) + this.vp[i + 3] * (1 - 900 / 1280);
+            if (overscan) this.vp[i] *= 5 / 9;
+        }
+    }
+    windowPanes() { return glazing(this.vp); }
+
     upload(m) { let g = this.gl, v = g.createVertexArray(); g.bindVertexArray(v); let b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, new Float32Array(m.a), g.STATIC_DRAW); for (let [i, n, off] of [[0, 3, 0], [1, 3, 12], [2, 3, 24], [3, 1, 36]]) {
         g.enableVertexAttribArray(i);
         g.vertexAttribPointer(i, n, g.FLOAT, false, 40, off);
@@ -426,9 +454,14 @@ class Studio {
     mod(group, sport) { let k = group + sport; if (!this.mods[k])
         this.mods[k] = this.upload(modules(group, sport)); return this.mods[k]; }
     draw(m) { let g = this.gl; g.bindVertexArray(m.v); g.drawArrays(g.TRIANGLES, 0, m.n); }
-    render(minutes, primary, secondary, motion = 0) { let g = this.gl, t = minutes / 60, angle = (t - 6) / 12 * Math.PI, day = smooth(-.16, .22, Math.sin(angle)), sunPower = Math.max(0, Math.sin(angle)), sun = norm([Math.cos(angle) * 1.30, .95, .12 + sunPower * .78]); let warm = 1 - smooth(.05, .65, sunPower), sunC = mix([1.52, 1.31, 1.02], [1.6, .79, .32], warm), ambient = mix([.17, .23, .37], [.93, .89, .83], day), sky = mix([.016, .034, .076], [.45, .65, .79], day); sky = mix(sky, [.83, .48, .27], warm * day * .38); let lamp = (1 - day) * 1.6 + .08; let lvp = matmul(ortho(-8, 8, -8, 8, .1, 35), look(add([0, 1, 1.7], mul(sun, 13)), [0, 1, 1.7])); let ms = [this.room, this.mod('primary', primary), this.mod('secondary', secondary)]; const uniform = (p, k) => g.getUniformLocation(p, k); g.bindFramebuffer(g.FRAMEBUFFER, this.fbo); g.viewport(0, 0, 2048, 2048); g.clear(g.DEPTH_BUFFER_BIT); g.useProgram(this.d); g.uniformMatrix4fv(uniform(this.d, 'uVP'), false, lvp); g.enable(g.POLYGON_OFFSET_FILL); g.polygonOffset(1.5, 2); ms.forEach(m => this.draw(m)); g.disable(g.POLYGON_OFFSET_FILL); g.bindFramebuffer(g.FRAMEBUFFER, null); g.viewport(0, 0, this.canvas.width, this.canvas.height); g.clearColor(...sky.map(v => Math.pow(v, 1 / 2.2)), 1); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); g.useProgram(this.p); for (let [k, v] of [['uVP', this.vp], ['uLightVP', lvp]])
+    render(minutes, primary, secondary, motion = 0) { let g = this.gl, t = minutes / 60, angle = (t - 6) / 12 * Math.PI, day = smooth(-.16, .22, Math.sin(angle)), sunPower = Math.max(0, Math.sin(angle)), sun = norm([Math.cos(angle) * 1.30, .95, .12 + sunPower * .78]); let warm = 1 - smooth(.05, .65, sunPower), sunC = mix([1.52, 1.31, 1.02], [1.6, .79, .32], warm), ambient = mix([.17, .23, .37], [.93, .89, .83], day), sky = mix([.016, .034, .076], [.45, .65, .79], day); sky = mix(sky, [.83, .48, .27], warm * day * .38); let lamp = (1 - day) * 1.6 + .08; let lvp = matmul(ortho(-8, 8, -8, 8, .1, 35), look(add([0, 1, 1.7], mul(sun, 13)), [0, 1, 1.7])); let ms = [this.room, this.mod('primary', primary), this.mod('secondary', secondary)]; const uniform = (p, k) => g.getUniformLocation(p, k); const shadowKey = [Math.floor(minutes), primary, secondary].join("/");
+    if (shadowKey !== this.shadowKey) {
+      this.shadowKey = shadowKey;
+      g.bindFramebuffer(g.FRAMEBUFFER, this.fbo); g.viewport(0, 0, 2048, 2048); g.clear(g.DEPTH_BUFFER_BIT); g.useProgram(this.d); g.uniformMatrix4fv(uniform(this.d, 'uVP'), false, lvp); g.enable(g.POLYGON_OFFSET_FILL); g.polygonOffset(1.5, 2); ms.forEach(m => this.draw(m)); g.disable(g.POLYGON_OFFSET_FILL); g.bindFramebuffer(g.FRAMEBUFFER, null);
+    }
+    g.viewport(0, 0, this.canvas.width, this.canvas.height); g.clearColor(...sky.map(v => Math.pow(v, 1 / 2.2)), 1); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); g.useProgram(this.p); for (let [k, v] of [['uVP', this.vp], ['uLightVP', lvp]])
         g.uniformMatrix4fv(uniform(this.p, k), false, v); for (let [k, v] of [['uSun', sun], ['uSunColor', sunC], ['uAmbient', ambient], ['uEye', this.eye], ['uSky', sky]])
         g.uniform3fv(uniform(this.p, k), v); for (let [k, v] of [['uDay', day], ['uLamp', lamp], ['uDirect', sunPower * 1.35], ['uMotion', motion]])
-        g.uniform1f(uniform(this.p, k), v); g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, this.tex); g.uniform1i(uniform(this.p, 'uShadow'), 0); this.draw(this.city); ms.forEach(m => this.draw(m)); return { primary: project(this.vp, [-1.98, 2.73, 2.45]), secondary: project(this.vp, [-2.45, 1.91, .38]), recovery: project(this.vp, [2.34, .94, .91]), window: project(this.vp, [2.28, 3.10, 3.2]), clock: project(this.vp, [-.38, 3.20, 4.42]) }; }
+        g.uniform1f(uniform(this.p, k), v); g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, this.tex); g.uniform1i(uniform(this.p, 'uShadow'), 0); this.draw(this.city); ms.forEach(m => this.draw(m)); return studioPoints.map(point => project(this.vp, point)); }
 }
 window.LiveStudio = Studio;

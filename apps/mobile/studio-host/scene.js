@@ -1,69 +1,185 @@
-/* The bridge accepts visual state only: equipment, time and rendering lifecycle. */
+/* The host exchanges only visual state and projected geometry with Home. */
 const canvas = document.querySelector("canvas");
 const frames = [...document.querySelectorAll(".frame")];
+const clock = document.querySelector(".clock");
 const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
 const query = new URLSearchParams(location.search);
+const ambient = studioAmbient();
+const wide = [0, 0, 1, 0];
+const rawWide = matmul(perspective(44 * Math.PI / 180, 800 / 900, .1, 110), look(baseEye, add(baseEye, direction)));
+for (let i = 0; i < 16; i += 4) rawWide[i + 1] = rawWide[i + 1] * (900 / 1280) + rawWide[i + 3] * (1 - 900 / 1280);
+const wideAnchors = studioPoints.map(point => project(rawWide, point));
+const widePanes = glazing(rawWide);
+const maskStops = Array.from({ length: 17 }, (_, i) => {
+  const t = i / 16;
+  const alpha = 1 - t*t*t*(t*(6*t-15)+10);
+  return `rgba(0,0,0,${alpha.toFixed(5)}) ${65+35*t}%`;
+});
+document.querySelector(".art").style.setProperty("--floor-mask", `linear-gradient(to bottom,#000 0%,${maskStops.join(",")})`);
+const sampleCanvas = document.createElement("canvas");
+sampleCanvas.width = 48;
+sampleCanvas.height = 60;
+const sampler = sampleCanvas.getContext("2d", { willReadFrequently: true });
+let floor = [174, 140, 103];
+let sampled = "";
+let paletteTime = -Infinity;
 let studio;
 let lost = false;
 let visible = true;
-let state = { primary: "cycling", secondary: "running", active: true, reduced: false, minutes: null };
-let displayed = 0;
-let frameRequest = 0;
-let lastFrame = "";
+let released = false;
+let displayed = -1;
+let animationFrame = 0;
+let pose = wide;
+let move = null;
+let requestId = 0;
+let pendingPair;
+let currentPair;
+let published;
+let state = { primary: "cycling", secondary: "running", active: false, reduced: false, minutes: null, focus: null };
 const allowed = new Set(["cycling", "running", "strength", "none"]);
 
-function report(mode) {
+function currentMinutes() {
+  const now = new Date();
+  return state.minutes ?? (now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60);
+}
+const nightScene = minutes => minutes < 300 || minutes >= 1050;
+const isActive = () => !released && state.active && visible && !document.hidden;
+const canMove = () => !state.reduced && !motionPreference.matches;
+
+function clockAndGeometry(anchors, panes, mode, minutes) {
+  const [x, y] = anchors[0];
+  clock.style.left = x + "%";
+  clock.style.top = y + "%";
+  clock.style.visibility = x > 3 && x < 97 && y > 3 && y < 81 ? "visible" : "hidden";
+  clock.querySelector("#hour").style.rotate = (minutes / 2 % 360) + "deg";
+  clock.querySelector("#minute").style.rotate = (minutes * 6 % 360) + "deg";
+  ambient.project(panes);
   document.documentElement.dataset.renderer = mode;
+  const next = { anchors, floor, night: nightScene(minutes), mode };
+  const message = JSON.stringify(next);
+  if (published === message) return;
+  published = message;
+  window.ReactNativeWebView?.postMessage(message);
+  if (window.parent !== window) window.parent.postMessage({ studioFrame: next }, "*");
+  if (query.has("qa")) window.studioFrame = next;
 }
 
-async function showCompatibility(minutes) {
-  const upperIndex = studioTimes.findIndex(time => time > minutes);
-  const index = upperIndex < 0 ? studioTimes.length - 1 : upperIndex - 1;
-  const start = studioTimes[index];
-  const end = studioTimes[index + 1] ?? 1440;
-  const prefix = state.primary + "_" + state.secondary + "_";
-  const sources = [studioFrames[prefix + start], studioFrames[prefix + (end % 1440)]];
-  if (!sources.every(Boolean)) { report("unavailable"); return; }
-  const request = ++frameRequest;
-  const pair = sources.join("|");
-  if (pair !== lastFrame) {
-    const images = sources.map(src => Object.assign(new Image(), { src }));
-    try { await Promise.all(images.map(image => image.decode())); }
-    catch { if (request === frameRequest) report("unavailable"); return; }
-    if (request !== frameRequest) return;
-    frames.forEach((image, i) => { image.src = images[i].src; });
-    lastFrame = pair;
+function sampleFloor(mode, minutes) {
+  const key = [mode, state.primary, state.secondary, Math.floor(minutes)].join("/");
+  if (key === sampled || performance.now() - paletteTime < 900 || !sampler) return;
+  try {
+    if (mode === "live") sampler.drawImage(canvas, 0, 0, 48, 60);
+    else {
+      frames.forEach((img, index) => {
+        sampler.globalAlpha = index ? Number(img.style.opacity) : 1;
+        sampler.drawImage(img, img.naturalWidth * 2/9, 0, img.naturalWidth * 5/9, img.naturalHeight, 0, 0, 48, 60);
+      });
+      sampler.globalAlpha = 1;
+    }
+    const data = sampler.getImageData(0, 48, 48, 10).data;
+    const channels = [[], [], []];
+    for (let i = 0; i < data.length; i += 4) {
+      for (let channel = 0; channel < 3; channel++) channels[channel].push(data[i + channel]);
+    }
+    floor = channels.map(channel => channel.sort((a,b) => a-b)[channel.length >> 1]);
+    sampled = key;
+    paletteTime = performance.now();
+  } catch {
+    sampler.globalAlpha = 1;
   }
-  frames[1].style.opacity = (minutes - start) / (end - start);
-  report("compatibility");
+}
+
+function compatibility(minutes, camera) {
+  const prefix = state.primary + "_" + state.secondary + "_";
+  const times = state.primary === "cycling" && state.secondary === "running" ? studioTimes.featured : studioTimes.standard;
+  const next = times.findIndex(time => time > minutes);
+  const start = times[(next < 0 ? times.length : next) - 1];
+  const end = times[next] ?? 1440;
+  const pair = prefix + start;
+  if (pair !== currentPair && pair !== pendingPair) {
+    const request = ++requestId;
+    pendingPair = pair;
+    const images = [start, end % 1440].map(time =>
+      Object.assign(new Image(), { src: studioFrames[prefix + time] }));
+    Promise.all(images.map(image => image.decode())).then(() => {
+      if (request !== requestId) return;
+      frames.forEach((frame, i) => { frame.src = images[i].src; });
+      currentPair = pair;
+      pendingPair = undefined;
+      draw(true);
+    }).catch(() => {
+      if (request !== requestId) return;
+      pendingPair = undefined;
+      document.documentElement.dataset.renderer = "unavailable";
+    });
+  }
+  if (pair === currentPair) frames[1].style.opacity = (minutes - start) / (end - start);
+  const [, , scale, dx] = camera;
+  for (const frame of frames) frame.style.transform = `translateX(${dx/1.8}%) scale(${scale})`;
+  const point = ([x,y]) => [(x-50)*scale+50+dx, (y-15.625)*scale+15.625];
+  if (pair === currentPair) sampleFloor("compatibility", minutes);
+  clockAndGeometry(wideAnchors.map(point), widePanes.map(pane => pane.map(point)),
+    currentPair ? "compatibility" : "loading", minutes);
+}
+
+function cameraAt(now) {
+  if (!move) return pose;
+  const t = Math.min(1, (now - move.start) / 650);
+  pose = mix(move.from, move.to, t*t*(3-2*t));
+  if (t === 1) move = null;
+  return pose;
 }
 
 function draw(force = false) {
-  if (!state.active || !visible || document.hidden) return;
-  const now = new Date();
-  const minutes = state.minutes ?? (now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60);
-  updateClock(minutes);
-  const animate = !state.reduced && !motionPreference.matches;
-  if (!force && !animate && displayed === Math.floor(minutes)) return;
+  if (!isActive()) return;
+  const now = performance.now();
+  const minutes = currentMinutes();
+  const animated = canMove();
+  if (!force && !animated && displayed === Math.floor(minutes)) return;
   displayed = Math.floor(minutes);
-  if (query.has("compat") || lost) { void showCompatibility(minutes); return; }
-  try {
+  const camera = cameraAt(now);
+  if (query.has("compat") || lost) compatibility(minutes, camera);
+  else try {
     studio ??= new LiveStudio(canvas);
-    studio.render(minutes, state.primary, state.secondary, animate ? performance.now() / 1000 : 0);
-    report("live");
+    studio.setFocus(camera);
+    const anchors = studio.render(minutes, state.primary, state.secondary, animated ? now / 1000 : 0);
+    if (!move) sampleFloor("live", minutes);
+    clockAndGeometry(anchors, studio.windowPanes(), "live", minutes);
   } catch (error) {
-    console.error(error);
+    console.warn("Personal Studio switched to compatibility rendering", error);
     lost = true;
-    void showCompatibility(minutes);
+    compatibility(minutes, camera);
+  }
+  if (move && !animationFrame) {
+    animationFrame = requestAnimationFrame(() => {
+      animationFrame = 0;
+      draw(true);
+    });
   }
 }
 
-function updateClock(minutes) {
-  document.querySelector("#hour").style.rotate = (minutes / 2 % 360) + "deg";
-  document.querySelector("#minute").style.rotate = (minutes * 6 % 360) + "deg";
+function refreshLifecycle() {
+  ambient.setRunning(isActive() && canMove());
+  if (!isActive()) {
+    cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
+  } else draw(true);
+}
+
+function updateFocus(animate) {
+  const now = performance.now();
+  const target = focusPose(canMove() ? state.focus : null, wideAnchors);
+  const current = cameraAt(now);
+  if (animate && canMove() && isActive() && current.some((value,i) => value !== target[i])) {
+    move = { from: current, to: target, start: now };
+  } else {
+    pose = target;
+    move = null;
+  }
 }
 
 window.setStudio = next => {
+  const previous = state;
   state = {
     primary: allowed.has(next.primary) ? next.primary : state.primary,
     secondary: allowed.has(next.secondary) ? next.secondary : state.secondary,
@@ -71,8 +187,10 @@ window.setStudio = next => {
     reduced: next.reduced ?? state.reduced,
     minutes: next.minutes === null ? null : Number.isFinite(next.minutes)
       ? ((next.minutes % 1440) + 1440) % 1440 : state.minutes,
+    focus: next.focus === null || (Number.isInteger(next.focus) && next.focus >= 0 && next.focus < 5) ? next.focus : state.focus,
   };
-  draw(true);
+  if (previous.focus !== state.focus || previous.reduced !== state.reduced) updateFocus(previous.focus !== state.focus);
+  refreshLifecycle();
 };
 
 canvas.addEventListener("webglcontextlost", event => {
@@ -81,41 +199,44 @@ canvas.addEventListener("webglcontextlost", event => {
   draw(true);
 });
 canvas.addEventListener("webglcontextrestored", () => {
-  ++frameRequest;
+  ++requestId;
+  pendingPair = undefined;
   studio = undefined;
   lost = false;
   draw(true);
 });
-document.addEventListener("visibilitychange", () => draw(true));
-motionPreference.addEventListener("change", () => draw(true));
-if (window.IntersectionObserver) {
-  new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    if (visible) draw(true);
-  }).observe(canvas);
-}
-const interval = setInterval(draw, 900);
+document.addEventListener("visibilitychange", refreshLifecycle);
+motionPreference.addEventListener("change", () => { updateFocus(false); refreshLifecycle(); });
+const observer = new IntersectionObserver(([entry]) => {
+  visible = entry.isIntersecting;
+  refreshLifecycle();
+});
+observer.observe(canvas);
+const interval = setInterval(() => { if (!move) draw(); }, 1400);
 window.addEventListener("pagehide", event => {
   if (event.persisted) return;
+  released = true;
+  refreshLifecycle();
+  observer.disconnect();
   clearInterval(interval);
   studio?.gl.getExtension("WEBGL_lose_context")?.loseContext();
 }, { once: true });
 
 if (query.has("qa")) {
   window.captureStudioFrame = (minutes, primary, secondary) => {
+    canvas.width = 1440;
+    canvas.height = 1280;
     studio ??= new LiveStudio(canvas);
-    const start = performance.now();
-    const anchors = studio.render(minutes, primary, secondary);
-    studio.gl.finish();
-    const wallMs = performance.now() - start;
+    studio.setFocus(wide, true);
+    studio.render(minutes, primary, secondary);
     const output = document.createElement("canvas");
-    output.width = 480;
-    output.height = 600;
-    output.getContext("2d").drawImage(canvas, 0, 0, 480, 600);
-    return { anchors, wallMs, url: output.toDataURL("image/webp", .78) };
+    output.width = 864;
+    output.height = 768;
+    output.getContext("2d").drawImage(canvas, 0, 0, 864, 768);
+    return output.toDataURL("image/webp", .82);
   };
 }
-if (!query.has("generate") && location.hash !== "#native" && window.parent === window) draw(true);
+if (!query.has("generate") && location.hash !== "#native" && window.parent === window) window.setStudio({ active: true });
 window.addEventListener("message", event => {
   if (event.source === window.parent && event.data?.studio) window.setStudio(event.data.studio);
 });

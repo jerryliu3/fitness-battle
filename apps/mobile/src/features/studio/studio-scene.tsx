@@ -1,10 +1,10 @@
 import { Asset } from "expo-asset";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import WebView from "react-native-webview";
-import type { StudioVisualState } from "./studio-state";
+import { isStudioFrame, type StudioSceneProps } from "./studio-frame";
 
-export function StudioScene({ visual }: { visual: StudioVisualState }) {
+export function StudioScene({ visual, onFrame }: StudioSceneProps) {
   const [uri, setUri] = useState<string>();
   const ref = useRef<WebView<object>>(null);
   const script = `window.setStudio?.(${JSON.stringify(visual)});true;`;
@@ -18,7 +18,8 @@ export function StudioScene({ visual }: { visual: StudioVisualState }) {
   useEffect(() => {
     ref.current?.injectJavaScript(script);
   }, [script]);
-  if (!uri) return null;
+  const source = useMemo(() => uri ? { uri: uri + "#native" } : null, [uri]);
+  if (!source) return null;
 
   return (
     <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
@@ -26,9 +27,18 @@ export function StudioScene({ visual }: { visual: StudioVisualState }) {
         ref={ref}
         accessible={false}
         accessibilityElementsHidden
-        source={{ uri: uri + "#native" }}
+        source={source}
         style={styles.transparent}
         containerStyle={styles.transparent}
+        onMessage={event => {
+          if (event.nativeEvent.url.split("#")[0] !== uri) return;
+          try {
+            const frame: unknown = JSON.parse(event.nativeEvent.data);
+            if (isStudioFrame(frame)) onFrame(frame);
+          } catch {
+            // A malformed host event must not affect the surrounding Home screen.
+          }
+        }}
         onLoad={() => ref.current?.injectJavaScript(script)}
         originWhitelist={["file://*", "http://localhost:*", "http://127.0.0.1:*"]}
         onShouldStartLoadWithRequest={request => request.url.split("#")[0] === uri || request.url === "about:blank"}

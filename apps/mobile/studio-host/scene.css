@@ -1,8 +1,11 @@
 * { box-sizing: border-box }
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent }
-.art { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(#000 81%, rgba(0,0,0,.98) 84%, rgba(0,0,0,.88) 87%, rgba(0,0,0,.63) 91%, rgba(0,0,0,.32) 95%, rgba(0,0,0,.08) 98%, transparent); mask-image: linear-gradient(#000 81%, rgba(0,0,0,.98) 84%, rgba(0,0,0,.88) 87%, rgba(0,0,0,.63) 91%, rgba(0,0,0,.32) 95%, rgba(0,0,0,.08) 98%, transparent); }
+.art { position: absolute; inset: 0; -webkit-mask-image: var(--floor-mask); mask-image: var(--floor-mask); }
 .art canvas, .frame { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden }
+.frame { width: 180%; left: -40%; right: auto; transform-origin: 50% 15.625%; }
 [data-renderer="live"] canvas, [data-renderer="compatibility"] .frame { visibility: visible }
-.ceiling { position: absolute; inset: 0 0 auto; height: 18%; background: linear-gradient(rgba(20,18,16,.57), rgba(20,18,16,.38) 76%, transparent); }
-.clock { position: absolute; translate: -50% -50%; width: clamp(25px,8.2vw,36px); aspect-ratio: 1; filter: drop-shadow(1px 2px 2px #18171380); }
+.ceiling { position: absolute; inset: 0 0 auto; height: 19%; background: linear-gradient(rgba(20,18,16,.51), rgba(20,18,16,.30) 72%, transparent); }
+.clock { position: absolute; translate: -50% -50%; width: clamp(25px,8.2vw,36px); aspect-ratio: 1; filter: drop-shadow(1px 2px 2px #18171380); visibility: hidden; }
 #hour, #minute { transform-origin: 20px 20px; }
+.ambient-window { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.event-drawing { opacity: 0; }

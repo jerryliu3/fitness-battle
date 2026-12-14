@@ -1,6 +1,7 @@
 import { primaryFreezePeriodStart, SHELL_SPACING, type Activity } from "@fitness-battle/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
+import { Gesture } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActivityDetailSheet } from "../../src/features/activity-detail-sheet";
@@ -18,10 +19,12 @@ export default function Home() {
   const { state, dispatch, accountKey } = useCompeteStore();
   const pullRefresh = usePullRefresh();
   const scrollOffset = useSharedValue(0);
+  const deckGesture = useMemo(() => Gesture.Native(), []);
   const [removed, setRemoved] = useState<Activity | null>(null);
-  const [homeLaidOut, setHomeLaidOut] = useState(false);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const bottomInset = 140;
   const [inspectedActivity, setInspectedActivity] = useState<Activity | null>(null);
-  useBootLoading(!state || !homeLaidOut);
+  useBootLoading(!state || !viewportHeight);
 
   useEffect(() => {
     setRemoved(null);
@@ -36,10 +39,10 @@ export default function Home() {
 
   return (
     <SafeAreaView style={f.safe} edges={[]}>
-      <View style={{ flex: 1 }} onLayout={() => setHomeLaidOut(true)}>
-        <EmberRefreshScroll screen="home" scrollOffset={scrollOffset} onRefresh={pullRefresh}
-          contentContainerStyle={{ paddingBottom: 140 }} showsVerticalScrollIndicator={false}>
-          <PersonalStudio key={accountKey} state={state} scrollOffset={scrollOffset} onOpen={setInspectedActivity} />
+      <View style={{ flex: 1 }} onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}>
+        <EmberRefreshScroll screen="home" scrollOffset={scrollOffset} nestedScrollGesture={deckGesture} onRefresh={pullRefresh}
+          contentContainerStyle={{ paddingBottom: bottomInset }} showsVerticalScrollIndicator={false}>
+          <PersonalStudio key={accountKey} state={state} viewportHeight={viewportHeight} bottomInset={bottomInset} deckGesture={deckGesture} scrollOffset={scrollOffset} onOpen={setInspectedActivity} />
           <View style={{ paddingHorizontal: SHELL_SPACING.page }}>
             {state.frozenPeriods.includes(primaryFreezePeriodStart(state)) && (
               <AppText role="body" secondary>❄ Week frozen · Your effort score is protected through next Monday.</AppText>

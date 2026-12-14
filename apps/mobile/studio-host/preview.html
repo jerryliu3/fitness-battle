@@ -9,7 +9,7 @@
   body { margin: 20px auto; padding: 0 12px; max-width: 650px; }
   h1 { font-size: 1.2rem; }
   #preview { margin: 20px auto; width: min(390px, 100%); background: #f4f5f2; }
-  iframe { width: 100%; aspect-ratio: 4/5; display: block; border: 0; }
+  iframe { width: 100%; aspect-ratio: 5/8; display: block; border: 0; }
   #preview.dark { background: #181a1a; }
   #controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
   button, select, label { min-height: 44px; }
@@ -26,6 +26,7 @@
   <label>Floor
     <select id="floor"><option value="running">Running shoes</option><option value="cycling">Cycling</option><option value="strength">Strength</option><option value="none">Yoga mat</option></select>
   </label>
+  <label>Camera <select id="focus"><option value="">Wide overview</option><option value="0">Clock</option><option value="1">Weekly training</option><option value="2">Bed</option><option value="3">Floor gear</option><option value="4">Window</option></select></label>
   <label>Time <input id="time" type="range" min="0" max="1439" value="764"> <output id="clock" for="time"></output></label>
   <label><input id="dark" type="checkbox"> Dark page</label>
   <label><input id="reduced" type="checkbox"> Pause ambient motion</label>
@@ -49,7 +50,7 @@
     el("preview").classList.toggle("dark", el("dark").checked);
     frame.contentWindow.postMessage({ studio: {
       primary: el("wall").value, secondary: el("floor").value, minutes: local.checked ? null : minutes,
-      reduced: el("reduced").checked,
+      reduced: el("reduced").checked, active: true, focus: el("focus").value === "" ? null : Number(el("focus").value),
     } }, "*");
   }
   function stop() {

@@ -4,34 +4,42 @@ import {
 } from "@fitness-battle/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewProps } from "react-native";
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ViewProps } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useAnimatedReaction, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { StatusBar } from "expo-status-bar";
-import anchors from "../../../studio-host/anchors.json";
 import { useAuth } from "../../lib/auth";
-import { useThemeColors } from "../../theme";
+import { useAppTheme } from "../../theme";
 import { CompactActivityRow } from "../../ui/activity-list-row";
-import { AppHeader } from "../../ui/app-header";
+import { useSafeInsets } from "../../ui/safe-insets";
 import { AppText, TextAction } from "../../ui/section";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import { DailyHealth } from "../daily-health";
 import { HomeActivityActions } from "../home-activity-actions";
 import { useSpecialEvents } from "../use-special-events";
 import { DailyRhythm } from "./daily-rhythm";
-import { StudioScene } from "./studio-scene";
+import { StudioDeckBacking, StudioTint, useStudioCover } from "./studio-backdrop";
+import type { FloorColor } from "./studio-frame";
+import { StudioHero } from "./studio-hero";
 import { studioEquipment, studioPanels, studioTraining } from "./studio-state";
 import { WeeklyTraining } from "./weekly-training";
 
-const pins = [anchors.clock, anchors.primary, anchors.recovery, anchors.secondary, anchors.window];
-
-export function PersonalStudio({ state, scrollOffset, onOpen }: {
-  state: CompeteState; scrollOffset: SharedValue<number>; onOpen: (activity: Activity) => void;
+export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInset, deckGesture, onOpen }: {
+  state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number; bottomInset: number; deckGesture: ReturnType<typeof Gesture.Native>; onOpen: (activity: Activity) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const width = Math.min(windowWidth, 520);
-  const sceneHeight = width * 1.25;
-  const c = useThemeColors();
+  const sceneHeight = width * 1.6;
+  const overlap = width * .3;
+  const cover = useStudioCover(scrollOffset, sceneHeight - overlap);
+  const { colors: c, mode } = useAppTheme();
+  const { top: topInset } = useSafeInsets();
+  const [headerInView, setHeaderInView] = useState(true);
+  const [floor, setFloor] = useState<FloorColor>([174,140,103]);
+  const onFloor = useCallback((next: FloorColor) => {
+    setFloor(current => current.every((channel, i) => channel === next[i]) ? current : next);
+  }, []);
   const [focused, setFocused] = useState(false);
   useFocusEffect(useCallback(() => {
     setFocused(true);
@@ -44,11 +52,12 @@ export function PersonalStudio({ state, scrollOffset, onOpen }: {
   const [visible, setVisible] = useState(true);
   const [foreground, setForeground] = useState(AppState.currentState !== "background");
   const [now, setNow] = useState(() => new Date());
-  const [index, setIndex] = useState(0);
+  const [selection, setSelection] = useState<{ index: number; focus: number | null }>({ index: 0, focus: null });
+  const { index } = selection;
   const deck = useRef<ComponentRef<typeof ScrollView>>(null);
   const pending = useRef<number | null>(null);
   const scrollEnd = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mouseStart = useRef<number | undefined>(undefined);
+  const mouseStart = useRef<{ x: number; y: number } | undefined>(undefined);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", value => setForeground(value === "active"));
@@ -68,23 +77,34 @@ export function PersonalStudio({ state, scrollOffset, onOpen }: {
   }, [width]);
 
   useAnimatedReaction(
-    () => scrollOffset.value < sceneHeight,
+    () => scrollOffset.value < sceneHeight * .88,
     (next, previous) => { if (next !== previous) scheduleOnRN(setVisible, next); },
     [sceneHeight],
   );
 
+  useAnimatedReaction(
+    () => scrollOffset.value < Math.max(1, sceneHeight - overlap - topInset),
+    (next, previous) => { if (next !== previous) scheduleOnRN(setHeaderInView, next); },
+    [sceneHeight, overlap, topInset],
+  );
+
   function select(next: number) {
-    if (next < 0 || next >= studioPanels.length || next === index) return;
+    if (next < 0 || next >= studioPanels.length) return;
+    if (next === index) {
+      if (selection.focus !== next) setSelection({ index: next, focus: next });
+      return;
+    }
     pending.current = next;
     if (scrollEnd.current !== null) clearTimeout(scrollEnd.current);
-    setIndex(next);
+    setSelection({ index: next, focus: next });
     deck.current?.scrollTo({ x: next * width, animated: !reduced });
   }
 
   function settle(offset: number) {
-    pending.current = null;
     const next = Math.max(0, Math.min(studioPanels.length - 1, Math.round(offset / width)));
-    setIndex(next);
+    if (pending.current !== null && next !== pending.current) return;
+    pending.current = null;
+    setSelection(current => current.index === next ? current : { index: next, focus: next });
   }
 
   const sessions = studioTraining(state, now);
@@ -139,80 +159,79 @@ export function PersonalStudio({ state, scrollOffset, onOpen }: {
       }
     },
     onPointerDown: event => {
-      if (event.nativeEvent.pointerType === "mouse") mouseStart.current = event.nativeEvent.clientX;
+      if (event.nativeEvent.pointerType === "mouse") mouseStart.current = { x: event.nativeEvent.clientX, y: event.nativeEvent.clientY };
     },
     onPointerUp: event => {
       if (mouseStart.current === undefined) return;
-      const distance = event.nativeEvent.clientX - mouseStart.current;
+      const distance = event.nativeEvent.clientX - mouseStart.current.x;
+      const vertical = event.nativeEvent.clientY - mouseStart.current.y;
       mouseStart.current = undefined;
-      if (Math.abs(distance) > 44) select(index - Math.sign(distance));
+      if (Math.abs(distance) > 44 && Math.abs(distance) > 1.3 * Math.abs(vertical)) select(index - Math.sign(distance));
     },
     onPointerLeave: () => { mouseStart.current = undefined; },
   } : {};
 
+  const pager = (
+    <ScrollView ref={deck} horizontal pagingEnabled directionalLockEnabled nestedScrollEnabled showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => { pending.current = null; }} scrollEventThrottle={32}
+      onScroll={event => {
+        if (Platform.OS !== "web") return;
+        const x = event.nativeEvent.contentOffset.x;
+        if (scrollEnd.current !== null) clearTimeout(scrollEnd.current);
+        scrollEnd.current = setTimeout(() => {
+          if (pending.current === null || Math.abs(x - pending.current * width) < 2) settle(x);
+        }, 100);
+      }}
+      onScrollEndDrag={event => {
+        if (Platform.OS === "web") return;
+        const { contentOffset, targetContentOffset, velocity } = event.nativeEvent;
+        if (targetContentOffset ? Math.abs(targetContentOffset.x - contentOffset.x) < 2 : !velocity?.x) settle(contentOffset.x);
+      }}
+      onMomentumScrollEnd={event => settle(event.nativeEvent.contentOffset.x)}>
+      {pages.map((content, page) => (
+        <View key={studioPanels[page]}
+          ref={Platform.OS === "web" ? node => {
+            (node as unknown as HTMLElement | null)?.toggleAttribute("inert", page !== index);
+          } : undefined}
+          aria-hidden={page !== index} accessibilityElementsHidden={Platform.OS === "web" ? undefined : page !== index}
+          importantForAccessibility={page === index ? "auto" : "no-hide-descendants"}
+          pointerEvents={page === index ? "auto" : "none"}
+          style={[styles.panel, { width }]}>
+          <View style={styles.panelTitle}>
+            <AppText role="heading" accessibilityRole="header">{studioPanels[page]}</AppText>
+            {page === 3 && page === index && <HomeActivityActions compact />}
+          </View>
+          {content}
+        </View>
+      ))}
+    </ScrollView>
+  );
+
   return <View style={{ width, alignSelf: "center" }}>
-    {focused && <StatusBar style="light" />}
-    <View style={{ height: sceneHeight }}>
-      <StudioScene visual={{ primary, secondary, active: foreground && focused && visible, reduced }} />
-      <AppHeader onStudio />
-      {pins.map(([x, y], page) => (
-        <Pressable key={page} testID={`studio-hotspot-${page}`} accessibilityRole="button" accessibilityLabel={studioPanels[page]}
-          accessibilityState={{ selected: page === index }} onPress={() => select(page)}
-          style={[styles.pin, { left: x! / 100 * width - 22, top: y! / 100 * sceneHeight - 22 }, page === 0 && styles.clockPin]}>
-          <View style={[styles.pinMark, { backgroundColor: page === index ? c.tennis : "#fffaf0" }, page === 0 && styles.clockMark]}>
-            <Text style={styles.plus}>{page === index ? "•" : "+"}</Text>
-          </View>
-        </Pressable>
-      ))}
-    </View>
-    <View style={styles.pagination} {...webControls}>
-      {studioPanels.map((name, page) => (
-        <Pressable key={name} testID={`studio-page-${page}`} accessibilityRole="tab" accessibilityLabel={name}
-          aria-selected={index === page} accessibilityState={{ selected: index === page }} onPress={() => select(page)} style={styles.dotTarget}>
-          <View style={{ width: index === page ? 17 : 5, height: 5, borderRadius: 4, backgroundColor: index === page ? c.ink : c.muted }} />
-        </Pressable>
-      ))}
-    </View>
-    <View {...webControls}>
-      <ScrollView ref={deck} horizontal pagingEnabled directionalLockEnabled showsHorizontalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => { pending.current = null; }} scrollEventThrottle={32}
-        onScroll={event => {
-          if (Platform.OS !== "web") return;
-          const x = event.nativeEvent.contentOffset.x;
-          if (scrollEnd.current !== null) clearTimeout(scrollEnd.current);
-          scrollEnd.current = setTimeout(() => {
-            if (pending.current === null || Math.abs(x - pending.current * width) < 2) settle(x);
-          }, 100);
-        }}
-        onMomentumScrollEnd={event => settle(event.nativeEvent.contentOffset.x)}>
-        {pages.map((content, page) => (
-          <View key={studioPanels[page]}
-            ref={Platform.OS === "web" ? node => {
-              (node as unknown as HTMLElement | null)?.toggleAttribute("inert", page !== index);
-            } : undefined}
-            aria-hidden={page !== index} accessibilityElementsHidden={Platform.OS === "web" ? undefined : page !== index}
-            importantForAccessibility={page === index ? "auto" : "no-hide-descendants"}
-            pointerEvents={page === index ? "auto" : "none"}
-            style={[styles.panel, { width }]}>
-            <View style={styles.panelTitle}>
-              <AppText role="heading" accessibilityRole="header">{studioPanels[page]}</AppText>
-              {page === 3 && page === index && <HomeActivityActions compact />}
-            </View>
-            {content}
-          </View>
+    {focused && <StatusBar style={headerInView || mode === "dark" ? "light" : "dark"} />}
+    <StudioTint cover={cover} floor={floor} base={c.paper} dark={mode === "dark"} height={sceneHeight} />
+    <StudioHero width={width} height={sceneHeight} index={index} onSelect={select} onFloor={onFloor}
+      visual={{ primary, secondary, active: foreground && focused && visible, reduced, focus: selection.focus }} />
+    <View pointerEvents="box-none" testID="studio-deck"
+      style={{ marginTop: -overlap, zIndex: 2, minHeight: Math.max(370, viewportHeight - bottomInset - topInset) }}>
+      <StudioDeckBacking cover={cover} base={c.paper} topInset={topInset} />
+      <View style={styles.pagination} {...webControls}>
+        {studioPanels.map((name, page) => (
+          <Pressable key={name} testID={`studio-page-${page}`} accessibilityRole="tab" accessibilityLabel={name}
+            aria-selected={index === page} accessibilityState={{ selected: index === page }} onPress={() => select(page)} style={styles.dotTarget}>
+            <View style={{ width: index === page ? 19 : 6, height: 6, borderRadius: 4, backgroundColor: index === page ? c.ink : c.muted, opacity: index === page ? 1 : .55 }} />
+          </Pressable>
         ))}
-      </ScrollView>
+      </View>
+      <View {...webControls}>
+        {Platform.OS === "web" ? pager : <GestureDetector gesture={deckGesture}>{pager}</GestureDetector>}
+      </View>
     </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
-  pin: { width: 44, height: 44, position: "absolute", alignItems: "center", justifyContent: "center", zIndex: 5 },
-  pinMark: { borderRadius: 15, width: 25, height: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#463e303f" },
-  clockPin: { alignItems: "flex-end", justifyContent: "flex-end" },
-  clockMark: { width: 18, height: 18 },
-  plus: { color: "#252c27", fontSize: 15, fontWeight: "700", lineHeight: 17 },
-  pagination: { flexDirection: "row", justifyContent: "center", marginTop: -21 },
+  pagination: { flexDirection: "row", justifyContent: "center", height: 44 },
   dotTarget: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   panel: { minHeight: 326, gap: 8, paddingHorizontal: SHELL_SPACING.page, paddingBottom: 10 },
   panelTitle: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 32 },
