@@ -65,6 +65,17 @@ export function trainingSportFilterLabel(sports: readonly SportId[]): string {
   return `${sports.length} sports`;
 }
 
+/** Single-select sport filter choices for progress charts and history. */
+export function trainingSportSingleChoiceOptions(): readonly {
+  value: SportId | "all";
+  label: string;
+}[] {
+  return [
+    { value: "all", label: "All sports" },
+    ...SPORT_IDS.map((id) => ({ value: id, label: sportById(id).name })),
+  ];
+}
+
 function sportMatches(sport: SportId, filter: TrainingSportFilter): boolean {
   if (filter === "all") return true;
   if (typeof filter === "string") return sport === filter;

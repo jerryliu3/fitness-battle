@@ -1,4 +1,4 @@
-import { createThemedStyles, useThemedStyles, useThemeColors } from "../src/theme";
+import { createThemedStyles, useThemedStyles } from "../src/theme";
 import { useFocusStyles, FocusSegments } from "../src/ui/focus";
 import { AppText, SectionStack } from "../src/ui/section";
 import { ActivityDetailSheet } from "../src/features/activity-detail-sheet";
@@ -11,7 +11,9 @@ import { useCompeteStore } from "../src/lib/compete-store";
 import { awardCards } from "@fitness-battle/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { ChoicePicker } from "../src/ui/choice-picker";
+import { TRAINING_SPORT_CHOICES } from "../src/features/progress-filters";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   accountTimeZone,
@@ -19,7 +21,6 @@ import {
   competeNow,
   countsForTraining,
   formatTrainingXp,
-  sportById,
   type Activity,
   type SportId,
 } from "@fitness-battle/shared";
@@ -32,7 +33,6 @@ const TAB_OPTIONS: readonly { value: HistoryTab; label: string }[] = [
 ];
 
 export default function ProgressHistoryScreen() {
-  const c = useThemeColors();
   const f = useFocusStyles();
   const s = useThemedStyles(sThemes);
   const router = useRouter();
@@ -98,28 +98,13 @@ export default function ProgressHistoryScreen() {
           </SectionStack>
         ) : (
           <View style={{ gap: 16 }}>
-            {/* Sport Filter Chips */}
-            <View style={s.sportRow}>
-              {(["all", "running", "cycling"] as const).map((sport) => {
-                const active = selectedSport === sport;
-                return (
-                  <Pressable
-                    key={sport}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setSelectedSport(sport)}
-                    style={[s.sportPill, active && s.sportPillActive]}
-                  >
-                    <AppText
-                      role="caption"
-                      style={{ color: active ? c.card : c.ink }}
-                    >
-                      {sport === "all" ? "All Sports" : sportById(sport).name}
-                    </AppText>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <ChoicePicker
+              systemMenu
+              label="Activity sport"
+              value={selectedSport}
+              options={TRAINING_SPORT_CHOICES}
+              onChange={setSelectedSport}
+            />
 
             {/* Summary Statistics */}
             <View style={s.summaryCard}>
@@ -189,22 +174,6 @@ const sThemes = createThemedStyles((themeColors) => {
       paddingTop: 0,
       gap: 16,
       paddingBottom: 40,
-    },
-    sportRow: {
-      flexDirection: "row",
-      gap: 8,
-    },
-    sportPill: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 16,
-      backgroundColor: c.soft,
-      borderWidth: 1,
-      borderColor: c.line,
-    },
-    sportPillActive: {
-      backgroundColor: c.ink,
-      borderColor: c.ink,
     },
     summaryCard: {
       padding: 16,

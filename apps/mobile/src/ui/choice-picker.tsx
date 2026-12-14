@@ -3,6 +3,7 @@ import { createThemedStyles, useThemedStyles, useThemeColors, useAppTheme } from
 import { SystemChoice } from "./system-choice";
 import { textStyle } from "./section";
 import { useAnchoredMenu, AnchoredMenu, AnchoredMenuItem } from "./anchored-menu";
+import { MapHudBackdrop, useMapHud } from "./map-hud";
 import {
   Pressable,
   ScrollView,
@@ -34,6 +35,7 @@ export function ChoicePicker<T extends string>({
   placeholder = "Choose…",
   systemMenu = true,
   compact = false,
+  glass = true,
 }: {
   label: string;
   value: T | "";
@@ -42,10 +44,23 @@ export function ChoicePicker<T extends string>({
   placeholder?: string;
   systemMenu?: boolean;
   compact?: boolean;
+  /** Frosted trigger and anchored menu (native choice menu on iOS when available). */
+  glass?: boolean;
 }) {
 const { mode, colors: c } = useAppTheme();
+const hud = useMapHud();
 const f=useFocusStyles();
 const s=useThemedStyles(sThemes);
+const triggerStyle = glass
+  ? [
+      s.trigger,
+      s.triggerGlass,
+      {
+        borderColor: hud.chrome?.borderColor ?? c.line,
+        backgroundColor: hud.chrome?.backgroundColor ?? c.card,
+      },
+    ]
+  : s.trigger;
 
   const { open, close, toggle, anchorRef, menuLayout } = useAnchoredMenu({
     minWidth: 180,
@@ -54,7 +69,8 @@ const s=useThemedStyles(sThemes);
   const selected = options.findIndex((option) => option.value === value);
 
   if (systemMenu && SystemChoice) {
-    return <View style={[s.trigger, { position: "relative", flexShrink: 1 }]}>
+    return <View style={[triggerStyle, { position: "relative", flexShrink: 1, overflow: "hidden" }]}>
+      {glass ? <MapHudBackdrop radius={12} /> : null}
       <View
         pointerEvents="none"
         accessibilityElementsHidden
@@ -84,8 +100,9 @@ const s=useThemedStyles(sThemes);
           accessibilityLabel={`${label}: ${options[selected]?.label ?? placeholder}`}
           accessibilityState={{ expanded: open }}
           onPress={toggle}
-          style={({ pressed }) => [s.trigger, open && s.triggerOpen, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [triggerStyle, open && s.triggerOpen, pressed && { opacity: 0.7 }, { overflow: "hidden" }]}
         >
+          {glass ? <MapHudBackdrop radius={12} /> : null}
           <Text numberOfLines={1} style={[textStyle("body"), { flexShrink: 1, color: c.ink }]}>
             {options[selected]?.label ?? placeholder}
           </Text>
@@ -97,6 +114,8 @@ const s=useThemedStyles(sThemes);
         onClose={close}
         menuLayout={menuLayout}
         accessibilityLabel={`Close ${label} dropdown`}
+        variant={glass ? "glass" : "card"}
+        dimBackdrop={!glass}
       >
         <ScrollView
           style={{ maxHeight: 280 }}
@@ -136,5 +155,8 @@ const sThemes = createThemedStyles(themeColors=>{const c=themeColors;return {
   },
   triggerOpen: {
     borderColor: c.ink,
+  },
+  triggerGlass: {
+    backgroundColor: "transparent",
   },
 };});
