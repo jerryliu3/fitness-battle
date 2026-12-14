@@ -137,7 +137,8 @@ describe("sporting-world shared model", () => {
 
     const running = model.events.find((e) => e.id === "running")!;
     const walking = model.events.find((e) => e.id === "walking")!;
-    expect(running.pinId).toBe(walking.pinId);
+    expect(running.pinId).not.toBe(walking.pinId);
+    expect(running.shortLabel).toBe(walking.shortLabel);
     expect(running.registered).toBe(false);
     expect(running.placeValue).toBeNull();
 
@@ -160,8 +161,7 @@ describe("sporting-world shared model", () => {
       categoryId: "time",
     });
 
-    // Pin resolution keeps current event when multiple events share a destination.
-    expect(resolveSportingWorldEventForPin(model.events, running.pinId, "walking")).toBe("walking");
+    expect(resolveSportingWorldEventForPin(model.events, walking.pinId, "walking")).toBe("walking");
     expect(resolveSportingWorldEventForPin(model.events, running.pinId, "cycling")).toBe("running");
 
     expect(formatCompeteCountdown(2 * 86_400_000 + 5000)).toEqual({ mode: "days", days: 2, label: "2 days left" });

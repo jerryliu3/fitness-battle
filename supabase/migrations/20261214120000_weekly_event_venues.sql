@@ -56,7 +56,8 @@ begin
   if n = 0 then return '{}'; end if;
   i := n;
   while i > 1 loop
-    j := 1 + floor(private.seeded_unit_interval(seed, i) * i)::int;
+    -- Round index matches `shuffledRaceRouteIds` (0-based Fisher–Yates loop variable).
+    j := 1 + floor(private.seeded_unit_interval(seed, i - 1) * i)::int;
     tmp := ids[i];
     ids[i] := ids[j];
     ids[j] := tmp;
@@ -149,3 +150,5 @@ begin
   );
 end;
 $$;
+revoke all on function public.competition_route(text, timestamptz, timestamptz) from public, anon;
+grant execute on function public.competition_route(text, timestamptz, timestamptz) to authenticated;

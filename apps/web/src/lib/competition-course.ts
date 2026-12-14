@@ -66,12 +66,6 @@ export async function registeredCompetitionVenue(
       .eq("id", routeId).eq("is_active", true).single();
     if (selected.error) throw selected.error;
     const route = selected.data;
-    raceCourseFromAssignment({
-      name: route.name,
-      coordinates: route.coordinates,
-      periodStart: waveStart,
-      periodEnd: waveEnd,
-    }, waveStart, waveEnd);
     const saved = await db.from("weekly_event_venues").upsert({
       period_start: periodStart,
       event_key: eventKey,
