@@ -66,7 +66,7 @@ vi.mock("react-native", async () => {
     View,
     Image: "Image",
     Modal: "Modal",
-    Animated: { View: "View", Value: class { constructor(public value: number) {} setValue(value: number) { this.value = value; } interpolate(config: unknown) { return config; } }, timing: () => ({ start() {}, stop() {} }), createAnimatedComponent: () => "AnimatedGroup" },
+    Animated: { View: "View", ScrollView: "ScrollView", Value: class { constructor(public value: number) {} setValue(value: number) { this.value = value; } interpolate(config: unknown) { return config; } }, event: () => () => {}, timing: () => ({ start() {}, stop() {} }), createAnimatedComponent: () => "AnimatedGroup" },
     Easing: { out: (fn: unknown) => fn, cubic: (x: number) => x },
     AppState: { addEventListener: () => ({ remove() {} }) },
     ActivityIndicator: "ActivityIndicator",
