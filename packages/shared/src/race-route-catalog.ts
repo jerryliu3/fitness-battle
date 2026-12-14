@@ -1,4 +1,4 @@
-/** Matches `competition_route` / server assignment: active catalog rows ordered by id. */
+/** Legacy wave rotation index for admin previews; live venues use `weeklyEventRouteId`. */
 export function raceRouteCatalogIndex(periodStartIso: string, activeRouteCount: number) {
   if (activeRouteCount < 1) return null;
   return Math.floor(Date.parse(periodStartIso) / 604_800_000) % activeRouteCount;
