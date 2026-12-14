@@ -1,8 +1,8 @@
 import { pageCarouselStyles } from "../ui/carousel-styles";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import {
   CREW_INVITE_WEEKLY_PLACEHOLDER,
   crewOverview,
@@ -14,12 +14,13 @@ import {
   type CrewActivityPage,
   type CrewOverviewInput,
 } from "@fitness-battle/shared";
-import { useThemeColors } from "../theme";
+import { useAppTheme, useThemeColors } from "../theme";
 import { FocusButton, useFocusStyles } from "../ui/focus";
 import { AppText } from "../ui/section";
 import { AppIcon } from "../ui/app-icon";
 import { UserAvatar } from "../ui/user-avatar";
 import { useReducedMotion } from "../ui/use-reduced-motion";
+import { CrewVenue } from "./crew-venue";
 import { CrewRelay } from "./crew-relay";
 import { useCrewContractModal } from "./crew-passport";
 import { CrewBadgeCard } from "./crew-badge-card";
@@ -95,10 +96,13 @@ type Props = CrewOverviewInput & {
 };
 export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, hiddenIds, invitePreview = false, ...input }: Props) {
   const c = useThemeColors();
+  const { mode } = useAppTheme();
+  const gradientId = useId().replace(/[^a-z0-9]/gi, "");
   const f = useFocusStyles();
   const reduced = useReducedMotion();
   const { user, accessToken, offlineMode } = useAuth();
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [venueUnavailable, setVenueUnavailable] = useState(false);
   const [replayEntries, setReplayEntries] = useState<CrewOverviewInput["entries"]>();
   const [replayError, setReplayError] = useState("");
   const contractUi = useCrewContractModal(crewId, input);
@@ -163,6 +167,10 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   );
   const selectFrame = (value: number) => { if (!events.length) return; setPlaying(false); setFrame(Math.max(0, Math.min(1, value))); };
   const scrubTrack = (locationX: number) => selectFrame(locationX / Math.max(1, trackWidth));
+  const selectMember = (id: string) => {
+    setSelectedMemberId(id);
+    onSelectMember(id);
+  };
   const activeCount = contract ? contract.contributors : full.contributors;
   const rosterSize = contract ? contract.roster_size : input.members.length;
   return <><View style={{ gap: 22 }}>
@@ -174,7 +182,16 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
       </AppText>
     </View>
   ) : (
-    <View style={[f.card, { gap: 12, padding: 18, borderRadius: 22 }]}>
+    <View style={[f.card, { gap: 8, padding: 14, borderRadius: 22, overflow: "hidden" }]}>
+      {!venueUnavailable && <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+        <Svg width="100%" height="100%">
+          <Defs><LinearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0%" stopColor={mode === "dark" ? "#34443d" : "#e0e8dc"} />
+            <Stop offset="100%" stopColor={mode === "dark" ? "#233831" : "#c4d2c4"} />
+          </LinearGradient></Defs>
+          <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
+        </Svg>
+      </View>}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
           <AppText role="heading">Weekly contract</AppText>
@@ -208,7 +225,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         </View>
       </View>
 
-      <CrewRelay
+      {venueUnavailable ? <CrewRelay
         {...overviewInput}
         entries={view.entries}
         model={view.relay.model}
@@ -216,15 +233,36 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         collectiveGold
         selectedMemberId={selectedMemberId}
         hiddenIds={hiddenIds}
-        onSelectMember={(id) => {
-          setSelectedMemberId(id);
-          onSelectMember(id);
-        }}
-      />
+        onSelectMember={selectMember}
+      /> : <View style={{ marginHorizontal: -12 }}>
+        <CrewVenue
+          model={{
+            type: "crew-scene",
+            progress: view.relay.model.segments.reduce((sum, segment) => sum + segment.fraction, 0),
+            finish: view.relay.model.finish,
+            selected: selectedMemberId,
+            reducedMotion: reduced,
+            members: view.relay.model.segments.filter(segment => !hiddenIds.includes(segment.id)).map(segment => ({
+              id: segment.id,
+              name: segment.name,
+              label: `${segment.name}, ${view.volume(segment.value)}`,
+              fraction: segment.fraction,
+            })),
+          }}
+          onSelect={selectMember}
+          onUnavailable={() => setVenueUnavailable(true)}
+        />
+      </View>}
+      {!venueUnavailable && <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <AppText role="caption" secondary>Drag to explore</AppText>
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={onViewMembers}>
+          <AppText role="caption">All {rosterSize} members ›</AppText>
+        </Pressable>
+      </View>}
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause replay" : "Replay this week"} accessibilityState={{ selected: playing }} onPress={() => { if (!events.length) return; if (!playing && frame === 1) setFrame(0); setPlaying(!playing); }} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.soft, alignItems: "center", justifyContent: "center" }}>
-          <AppIcon name={playing ? "pause" : "play"} size={16} color={c.ink} />
+        <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause replay" : "Replay this week"} accessibilityState={{ selected: playing }} onPress={() => { if (!events.length) return; if (!playing && frame === 1) setFrame(0); setPlaying(!playing); }} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: PARTICIPANT_SELECTED_GOLD, alignItems: "center", justifyContent: "center" }}>
+          <AppIcon name={playing ? "pause" : "play"} size={16} color="#223730" />
         </Pressable>
         <View accessible accessibilityRole="adjustable" accessibilityLabel="Weekly replay timeline" accessibilityState={{ disabled: !events.length }} accessibilityValue={{ min: 0, max: 100, now: Math.round(frame * 100), text: view.replayLabel }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={e => selectFrame(frame + (e.nativeEvent.actionName === "increment" ? 0.05 : -0.05))} onLayout={e => setTrackWidth(e.nativeEvent.layout.width)} onStartShouldSetResponder={() => events.length > 0} onResponderTerminationRequest={() => false} onResponderGrant={e => scrubTrack(e.nativeEvent.locationX)} onResponderMove={e => scrubTrack(e.nativeEvent.locationX)} style={{ flex: 1, height: 44, justifyContent: "center" }}>
           <View pointerEvents="none" style={{ height: 4, borderRadius: 4, backgroundColor: c.line }}>
@@ -249,7 +287,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
       {replayError ? <AppText role="caption" secondary>{replayError}</AppText> : null}
     </View>
   )}
-    <View style={{ gap: 12 }} onLayout={e => setLineupWidth(e.nativeEvent.layout.width)}>
+    {(invitePreview || venueUnavailable) && <View style={{ gap: 12 }} onLayout={e => setLineupWidth(e.nativeEvent.layout.width)}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <AppText role="heading" accessibilityRole="header">Crew mates</AppText>
         <Pressable accessibilityRole="button" onPress={onViewMembers} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -306,7 +344,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
             );
         })}
       </ScrollView>
-    </View>
+    </View>}
     <CrewBadgeCard crewName={crewName} badges={passport.data?.badges} units={input.units} />
 
     <CrewDerbyCard crewId={crewId} sport={input.sport} units={input.units} />

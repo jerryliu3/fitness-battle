@@ -1,3 +1,4 @@
+vi.mock("./crew-venue", () => ({ CrewVenue: "CrewVenue" }));
 vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: [], ready: true, setBlocked: vi.fn() }) }));
 vi.mock("./athlete-profile-sheet", () => ({ AthleteProfileSheet: "AthleteProfileSheet" }));
 vi.mock("./special-event-ceremony", () => ({ SpecialEventCeremonyModal: "SpecialEventCeremonyModal" }));
