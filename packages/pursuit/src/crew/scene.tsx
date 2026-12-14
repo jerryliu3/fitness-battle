@@ -102,7 +102,18 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
 
       renderer.render(scene, camera);
       const width = 0.78 / Math.max(1, data.members.length);
-      const occupied: { x: number; y: number }[] = [];
+      const bounds = element!.getBoundingClientRect();
+      const occupied: MarkerBounds[] = [];
+      const reserve = (node: HTMLElement) => {
+        const rect = node.getBoundingClientRect();
+        occupied.push({ x: rect.x - bounds.x, y: rect.y - bounds.y, width: rect.width, height: rect.height });
+      };
+      element!.querySelectorAll<HTMLElement>(".crew-mode, .crew-camera").forEach(reserve);
+      element!.querySelectorAll<HTMLElement>("[data-gate]").forEach(marker => {
+        const point = project(crewTrackPoint(marker.dataset.gate === "start" ? 0 : data.finish ?? 0).setY(0.01));
+        positionMarker(marker, point.x, point.y + 12);
+        reserve(marker);
+      });
       const pins = element!.querySelectorAll<HTMLElement>("[data-member]");
       pins.forEach((pin, index) => {
         const member = data.members[index];
@@ -111,18 +122,9 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
         const team = new Vector3((index - (data.members.length - 1) / 2) * spread, 0.68 + (index % 3) * 0.32, 2.63 + (index % 2) * 0.46);
         const lane = crewTrackPoint(member.fraction, 0.3 - (index + 0.5) * width).setY(0.6);
         const point = project(team.lerp(lane, blend * blend * (3 - 2 * blend)));
-        const anchorY = point.y;
-        for (let row = 1; row <= 3 && occupied.some(other => Math.hypot(point.x - other.x, point.y - other.y) < 26); row++) {
-          point.y = anchorY - 24 * row * blend;
-        }
-        occupied.push(point);
-        pin.style.left = point.x + "px";
-        pin.style.top = point.y + "px";
-      });
-      element!.querySelectorAll<HTMLElement>("[data-gate]").forEach(marker => {
-        const point = project(crewTrackPoint(marker.dataset.gate === "start" ? 0 : data.finish ?? 0).setY(0.01));
-        marker.style.left = point.x + "px";
-        marker.style.top = point.y + 12 + "px";
+        const slot = markerSlot(point, occupied, bounds.width, bounds.height);
+        occupied.push(slot);
+        positionMarker(pin, slot.x + slot.width / 2, slot.y + slot.height / 2);
       });
       if (blend !== end) schedule();
     }
@@ -173,7 +175,7 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
       .crew-venue .crew-camera{right:8px;flex-direction:column}
       .crew-venue .crew-camera button{width:34px;height:34px;border-radius:50%;background:#f4f8f0e8}
       .crew-venue .crew-pin,.crew-venue .crew-gate{transform:translate(-50%,-50%);position:absolute}
-      .crew-venue .crew-pin{z-index:1;width:25px;height:25px;padding:0;border:1px solid #e4ebe0;border-radius:50%;background:#294840;color:white;font-size:9px;font-weight:750;box-shadow:0 2px 4px #304a4050}
+      .crew-venue .crew-pin{z-index:1;width:27px;height:27px;padding:0;box-sizing:border-box;border:1px solid #e4ebe0;border-radius:50%;background:#294840;color:white;font-size:9px;font-weight:750;box-shadow:0 2px 4px #304a4050}
       .crew-venue .crew-pin[aria-pressed=true]{border:2px solid #f1c54f}
       .crew-venue .crew-gate{pointer-events:none;border-radius:4px;background:#f5f7ee;color:#294840;padding:2px 4px;font-size:9px;font-weight:700;white-space:nowrap}
       .crew-venue button:focus-visible{outline:2px solid #805b12;outline-offset:2px}
@@ -194,6 +196,41 @@ export function CrewScene({ model, onSelect, onUnavailable }: {
       {member.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}
     </button>)}
   </div>;
+}
+
+type MarkerBounds = { x: number; y: number; width: number; height: number };
+const MARKER_SIZE = 27;
+const MARKER_GAP = 3;
+const MARKER_STEP = MARKER_SIZE + MARKER_GAP;
+
+function positionMarker(node: HTMLElement, x: number, y: number) {
+  node.style.left = x + "px";
+  node.style.top = y + "px";
+}
+
+function markerSlot(point: { x: number; y: number }, occupied: MarkerBounds[], width: number, height: number): MarkerBounds {
+  const x = Math.max(0, Math.min(width - MARKER_SIZE, point.x - MARKER_SIZE / 2));
+  const y = Math.max(0, Math.min(height - MARKER_SIZE, point.y - MARKER_SIZE / 2));
+  const fits = (left: number, top: number) =>
+    left >= 0 && top >= 0 && left + MARKER_SIZE <= width && top + MARKER_SIZE <= height &&
+    occupied.every(rect => left + MARKER_STEP <= rect.x || left >= rect.x + rect.width + MARKER_GAP ||
+      top + MARKER_STEP <= rect.y || top >= rect.y + rect.height + MARKER_GAP);
+  if (fits(x, y)) return { x, y, width: MARKER_SIZE, height: MARKER_SIZE };
+
+  // A crowded start can put all eight lane anchors in the same few pixels.
+  // Find the nearest free slot while keeping the controls and gates clear.
+  let nearest = { x, y, width: MARKER_SIZE, height: MARKER_SIZE };
+  let distance = Infinity;
+  for (let top = MARKER_GAP; top + MARKER_SIZE <= height; top += MARKER_STEP) {
+    for (let left = MARKER_GAP; left + MARKER_SIZE <= width; left += MARKER_STEP) {
+      const offset = (left - x) ** 2 + (top - y) ** 2;
+      if (offset < distance && fits(left, top)) {
+        nearest = { x: left, y: top, width: MARKER_SIZE, height: MARKER_SIZE };
+        distance = offset;
+      }
+    }
+  }
+  return nearest;
 }
 
 function dispose(root: Scene | ReturnType<typeof createCrewTrack>) {
