@@ -21,7 +21,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it.each(["light", "dark"] as const)("resolves Clear Glass tokens only in light mode (%s)", async (mode) => {
+it.each(["light", "dark"] as const)("resolves glass HUD tokens and MaterialPanel backdrop in both modes (%s)", async (mode) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const c = getAppColors(mode);
   let renderer!: ReactTestRenderer;
@@ -35,31 +35,21 @@ it.each(["light", "dark"] as const)("resolves Clear Glass tokens only in light m
   });
 
   const hud = renderer.root.findByType("hud" as never).props.value as ReturnType<typeof useMapHud>;
-  if (mode === "light") {
-    expect(hud.light).toBe(true);
-    expect(hud.surface).toEqual({
-      backgroundColor: c.mapHudSurface,
-      borderColor: c.mapHudBorder,
-      borderWidth: 1,
-    });
-    expect(hud.chrome).toEqual({
-      backgroundColor: "transparent",
-      borderColor: c.mapHudBorder,
-      borderWidth: 1,
-    });
-    expect(hud.ink).toBe(c.ink);
-    expect(hud.muted).toBe(c.mapHudMuted);
-    expect(hud.accent).toBe(c.ink);
-    expect(renderer.root.findByType("MaterialPanel" as never).props.fallbackColor).toBe(c.card);
-  } else {
-    expect(hud.light).toBe(false);
-    expect(hud.surface).toBeUndefined();
-    expect(hud.chrome).toBeUndefined();
-    expect(hud.ink).toBe(c.white);
-    expect(hud.muted).toBe(c.mapHudMuted);
-    expect(hud.accent).toBe(c.tennis);
-    expect(renderer.root.findAllByType("MaterialPanel" as never)).toHaveLength(0);
-  }
+  expect(hud.light).toBe(mode === "light");
+  expect(hud.surface).toEqual({
+    backgroundColor: c.mapHudSurface,
+    borderColor: c.mapHudBorder,
+    borderWidth: 1,
+  });
+  expect(hud.chrome).toEqual({
+    backgroundColor: "transparent",
+    borderColor: c.mapHudBorder,
+    borderWidth: 1,
+  });
+  expect(hud.ink).toBe(mode === "light" ? c.ink : c.white);
+  expect(hud.muted).toBe(c.mapHudMuted);
+  expect(hud.accent).toBe(mode === "light" ? c.ink : c.tennis);
+  expect(renderer.root.findByType("MaterialPanel" as never).props).toMatchObject({ fallbackColor: c.card, cornerRadius: 14 });
 
   await act(async () => renderer.unmount());
 });

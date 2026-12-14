@@ -29,6 +29,14 @@ public class AnchoredChoiceModule: Module {
       Prop("dark") { (view: MaterialPanel, dark: Bool) in
         view.overrideUserInterfaceStyle = dark ? .dark : .light
       }
+      Prop("cornerRadius") { (view: MaterialPanel, radius: Double) in
+        view.setCornerRadius(radius)
+      }
+    }
+    View(FadeMaskView.self) {
+      Prop("fadeHeight") { (view: FadeMaskView, height: Double) in
+        view.fadeHeight = CGFloat(height)
+      }
     }
   }
 }
@@ -84,13 +92,52 @@ final class AnchoredChoiceView: ExpoView {
 }
 
 final class MaterialPanel: ExpoView {
+  private let visualEffectView: UIVisualEffectView
+
+  required init(appContext: AppContext? = nil) {
+    if #available(iOS 26.0, *) {
+      visualEffectView = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+    } else {
+      visualEffectView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+    }
+    super.init(appContext: appContext)
+    backgroundColor = .clear
+    visualEffectView.frame = bounds
+    visualEffectView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    visualEffectView.isUserInteractionEnabled = false
+    addSubview(visualEffectView)
+  }
+
+  func setCornerRadius(_ radius: Double) {
+    let clamped = max(0, CGFloat(radius))
+    visualEffectView.layer.cornerRadius = clamped
+    visualEffectView.layer.cornerCurve = .continuous
+    visualEffectView.clipsToBounds = clamped > 0
+  }
+}
+
+final class FadeMaskView: ExpoView {
+  private let maskLayer = CAGradientLayer()
+  var fadeHeight: CGFloat = 34 { didSet { updateMask() } }
+
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     backgroundColor = .clear
-    let material = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
-    material.frame = bounds
-    material.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    material.isUserInteractionEnabled = false
-    addSubview(material)
+    maskLayer.colors = [UIColor.clear.cgColor, UIColor.white.cgColor, UIColor.white.cgColor]
+    maskLayer.startPoint = CGPoint(x: 0.5, y: 0)
+    maskLayer.endPoint = CGPoint(x: 0.5, y: 1)
+    layer.mask = maskLayer
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    maskLayer.frame = bounds
+    updateMask()
+  }
+
+  private func updateMask() {
+    let h = bounds.height
+    let stop = h > 0 ? NSNumber(value: Double(min(0.45, fadeHeight / h))) : NSNumber(value: 0.25)
+    maskLayer.locations = [0, stop, 1]
   }
 }

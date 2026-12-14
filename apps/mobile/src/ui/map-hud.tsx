@@ -13,8 +13,12 @@ export function useMapHud() {
   return useMemo(
     () => ({
       light,
-      surface: light ? { backgroundColor: palette?.mapHudSurface, borderColor: palette?.mapHudBorder, borderWidth: 1 } : undefined,
-      chrome: light ? { backgroundColor: "transparent", borderColor: palette?.mapHudBorder, borderWidth: 1 } : undefined,
+      surface: { backgroundColor: palette?.mapHudSurface, borderColor: palette?.mapHudBorder, borderWidth: 1 } as
+        | { backgroundColor: string; borderColor: string; borderWidth: number }
+        | undefined,
+      chrome: { backgroundColor: "transparent", borderColor: palette?.mapHudBorder, borderWidth: 1 } as
+        | { backgroundColor: string; borderColor: string; borderWidth: number }
+        | undefined,
       ink: light ? palette?.ink : palette?.white,
       muted: palette?.mapHudMuted,
       accent: light ? palette?.ink : palette?.tennis,
@@ -27,11 +31,10 @@ export function MapHudBackdrop({ radius }: { radius: number }) {
   const { mode, colors } = useAppTheme();
   const fallback = useThemeColors();
   const palette = colors ?? fallback;
-  if (mode !== "light") return null;
   return (
     <View pointerEvents="none" accessible={false} style={[FILL, { borderRadius: radius, overflow: "hidden" }]}>
-      <MaterialPanel style={FILL} fallbackColor={palette?.card} />
-      <View style={[FILL, { backgroundColor: palette?.mapHudSurface }]} />
+      <MaterialPanel style={FILL} fallbackColor={palette?.card} cornerRadius={radius} />
+      {mode === "light" ? <View style={[FILL, { backgroundColor: palette?.mapHudSurface }]} /> : null}
     </View>
   );
 }
