@@ -160,6 +160,15 @@ vi.mock("../ui/compete-sheet", () => ({
   CompeteSheet: ({ children }: any) => createElement("View", null, children),
 }));
 
+vi.mock("../ui/choice-picker", () => ({
+  ChoicePicker: ({ label, value, options }: any) =>
+    createElement(
+      "Text",
+      { accessibilityLabel: label },
+      options?.find((o: any) => o.value === value)?.label ?? String(value),
+    ),
+}));
+
 vi.mock("../ui/focus", () => ({
   useFocusStyles: () => ({ safe: {}, content: {}, chip: {}, chipActive: {}, row: {} }),
   FocusSegments: ({ options, value, onChange }: any) =>
@@ -326,8 +335,8 @@ describe("Revamped Progress Screen & Spaces", () => {
 
     const json = JSON.stringify(renderer.toJSON());
     // Both charts rendered simultaneously
-    expect(json).toContain("Effort Score");
-    expect(json).toContain("GPS");
+    expect(json).toMatch(/effort score/i);
+    expect(json).toContain("Open");
     expect(json).toContain("Training Volume");
 
     // PR Progression rendered in Performance
@@ -345,8 +354,6 @@ describe("Revamped Progress Screen & Spaces", () => {
 
     const json = JSON.stringify(renderer.toJSON());
     expect(json).toContain("Week");
-    expect(json).toContain("Month");
-    expect(json).toContain("Year");
     expect(json).toContain("Recent Activities");
     expect(json).not.toContain("Past Competition Results");
   });

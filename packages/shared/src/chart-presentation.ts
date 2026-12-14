@@ -5,13 +5,15 @@ import { readAccountEffort } from './compete/effort-account';
 import { liveEffortFromActivities } from "./compete/effort-volume";
 import { countsForTraining } from "./compete/journal";
 import { competeNow } from "./compete/engine";
-import type { CompeteState } from "./compete/sports";
+import type { CompeteState, SportId } from "./compete/sports";
+import { SPORT_IDS } from "./compete/sports";
 import { APP_TIMEZONE, accountTimeZone, dayKey, shiftAppDay, shiftZonedDay, startOfZonedDay, weeklyPeriodBounds } from "./period";
 import type { ChartDatum } from "./chart-scrubber";
 import { earliestDataDate, type TrainingBucket } from "./training-view";
 
 export type OpenLineRange = "week" | "fourWeeks" | "year";
 export type EffortHistoryRange = OpenLineRange | "twelveWeeks" | "twentyFourWeeks";
+export type EffortScoreSportFilter = SportId | "all";
 export const OPEN_LINE_RANGES: readonly { value: OpenLineRange; label: string; ariaLabel: string }[] = [
   { value: "week", label: "1W", ariaLabel: "One week" },
   { value: "fourWeeks", label: "1M", ariaLabel: "One month" },
@@ -268,32 +270,60 @@ function effortScoreAt(
   return next ? next.scoreBefore : fallback;
 }
 
+function liveEffortScore(
+  state: CompeteState,
+  sport: SportId,
+  track: "open" | "verified",
+  at: Date,
+) {
+  const rating = state.ratings.find((r) => r.sport === sport);
+  return (
+    readAccountEffort(state, sport, at)?.liveScore ??
+    (track === "verified" ? rating?.verifiedElo : rating?.openElo) ??
+    0
+  );
+}
+
 /** Current score versus the score at the start of the selected account-calendar window. */
 export function effortScoreComparison(
   state: CompeteState,
   track: "open" | "verified",
   range: EffortHistoryRange,
   now = competeNow(state),
+  sport: EffortScoreSportFilter = state.primary,
 ): { current: number; prior: number; pct: number } | null {
   const displayTz = accountTimeZone(state);
-  const chartEvents = effortScoreEvents(state, track, now);
-  if (!chartEvents.length) return null;
   const start = shiftZonedDay(now, -effortScoreLookbackDays(range), displayTz);
+  if (sport === "all") {
+    let current = 0;
+    let prior = 0;
+    let any = false;
+    for (const id of SPORT_IDS) {
+      const next = effortScoreComparison(state, track, range, now, id);
+      if (!next) continue;
+      any = true;
+      current = Math.max(current, next.current);
+      prior = Math.max(prior, next.prior);
+    }
+    if (!any || !Number.isFinite(prior) || prior === 0) return null;
+    return { current, prior, pct: ((current - prior) / prior) * 100 };
+  }
+  const chartEvents = effortScoreEvents(state, sport, track, now);
+  if (!chartEvents.length) return null;
   const inWindow = chartEvents.some(event => Date.parse(event.occurredAt) >= start.getTime());
   if (!inWindow) return null;
-  const rating = state.ratings.find(r => r.sport === state.primary);
-  const current = readAccountEffort(state,state.primary,now)?.liveScore ?? (track === "verified" ? rating?.verifiedElo : rating?.openElo) ?? 0;
+  const current = liveEffortScore(state, sport, track, now);
   const prior = effortScoreAt(chartEvents, start, current);
   if (!Number.isFinite(prior) || prior === 0) return null;
   return { current, prior, pct: ((current - prior) / prior) * 100 };
 }
 
-function effortScoreEvents(state: CompeteState, track: "open" | "verified", now: Date) {
-  const recorded = (state.effortScoreEvents ?? []).filter(event => event.sport === state.primary && event.track === track
+function effortScoreEvents(state: CompeteState, sport: SportId, track: "open" | "verified", now: Date) {
+  const recorded = (state.effortScoreEvents ?? []).filter(event => event.sport === sport && event.track === track
     && Number.isFinite(Date.parse(event.occurredAt)) && Date.parse(event.occurredAt) <= now.getTime()
     && Number.isFinite(event.scoreBefore) && Number.isFinite(event.scoreAfter))
     .slice().sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || a.id.localeCompare(b.id, "en", { numeric: true }));
-  const anchor = state.effortAccounts?.[state.primary]?.historyAnchor;
+  const anchor = state.effortAccounts?.[sport]?.historyAnchor;
   if (anchor && Date.parse(anchor.occurredAt) <= now.getTime()) {
     return [
       { id: "effort-start", occurredAt: anchor.displayAt ?? anchor.occurredAt, scoreBefore: 0, scoreAfter: anchor.score },
@@ -301,7 +331,7 @@ function effortScoreEvents(state: CompeteState, track: "open" | "verified", now:
     ];
   }
   const firstRecordedAt = recorded[0] ? Date.parse(recorded[0].occurredAt) : Infinity;
-  const legacy = state.periodResults.filter(result => result.sport === state.primary && result.track === track
+  const legacy = state.periodResults.filter(result => result.sport === sport && result.track === track
     && Number.isFinite(Date.parse(result.periodEnd)) && Date.parse(result.periodEnd) < firstRecordedAt
     && Date.parse(result.periodEnd) <= now.getTime() && result.eloBefore !== result.eloAfter)
     .map(result => ({ id: `settlement:${result.id}`, occurredAt: result.periodEnd, scoreBefore: result.eloBefore, scoreAfter: result.eloAfter }));
@@ -309,8 +339,7 @@ function effortScoreEvents(state: CompeteState, track: "open" | "verified", now:
 }
 
 /** Reconstruct the open week's provisional changes from workout timestamps. */
-function liveWorkoutScoreRows(state: CompeteState, now: Date) {
-  const sport = state.primary;
+function liveWorkoutScoreRows(state: CompeteState, sport: SportId, now: Date) {
   const account = state.effortAccounts?.[sport];
   const start = weeklyPeriodBounds(now).startsAt;
   if (!account || sport === "walking" || account.nextWeek !== dayKey(start)) return [];
@@ -341,8 +370,8 @@ function liveWorkoutScoreRows(state: CompeteState, now: Date) {
 }
 
 /** The rollout week can be replayed after its opening state has settled. */
-function backfillProjectionRows(state: CompeteState, now: Date, beginning: Date) {
-  const anchor = state.effortAccounts?.[state.primary]?.historyAnchor;
+function backfillProjectionRows(state: CompeteState, sport: SportId, now: Date, beginning: Date) {
+  const anchor = state.effortAccounts?.[sport]?.historyAnchor;
   if (!anchor?.replay) return [];
   const { state: opening, starter } = anchor.replay;
   const start = Date.parse(starter.startsAt);
@@ -356,35 +385,62 @@ function backfillProjectionRows(state: CompeteState, now: Date, beginning: Date)
   if (appliedAt >= lower && appliedAt < last && !dates.includes(appliedAt)) dates.push(appliedAt);
   return dates.map(at => {
     const date = new Date(at);
-    const { liveScore } = liveEffortFromActivities(state, state.primary, opening, date, starter, starter.startsAt);
+    const { liveScore } = liveEffortFromActivities(state, sport, opening, date, starter, starter.startsAt);
     return { id: `backfill-projection:${at}`, date: date.toISOString(), value: liveScore };
   });
 }
 
-/** Committed score changes plus the provisional trajectory in the open week. */
-export function effortScoreLine(state: CompeteState, track: "open" | "verified", range: EffortHistoryRange, now = competeNow(state), createdAt?: string | null) {
+type EffortTimelineRow = {
+  id: string;
+  date: string;
+  value: number;
+  breakBefore?: boolean;
+  inspectable?: boolean;
+};
+
+function mergeEffortTimelineRowsMax(rowSets: EffortTimelineRow[][]): EffortTimelineRow[] {
+  const merged = new Map<string, EffortTimelineRow>();
+  for (const rows of rowSets) {
+    for (const row of rows) {
+      const key = row.date;
+      const existing = merged.get(key);
+      if (!existing || row.value > existing.value) {
+        merged.set(key, { ...row, id: existing ? `max:${key}` : row.id });
+      }
+    }
+  }
+  return [...merged.values()].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+}
+
+function effortScoreTimelineRows(
+  state: CompeteState,
+  sport: SportId,
+  track: "open" | "verified",
+  range: EffortHistoryRange,
+  now: Date,
+  createdAt?: string | null,
+): { rows: EffortTimelineRow[]; effectiveStart: Date; timelineStart: Date; timelineEnd: Date } {
   const displayTz = accountTimeZone(state);
   const start = shiftZonedDay(now, -effortScoreLookbackDays(range), displayTz);
-  const anchor = state.effortAccounts?.[state.primary]?.historyAnchor;
+  const anchor = state.effortAccounts?.[sport]?.historyAnchor;
   const available = earliestDataDate(state, now, createdAt) ?? now;
   const anchorDate = anchor && Date.parse(anchor.displayAt ?? anchor.occurredAt);
   const firstDate = anchorDate !== undefined && Number.isFinite(anchorDate) ? new Date(Math.min(available.getTime(), anchorDate)) : available;
   const effectiveStart = new Date(Math.max(start.getTime(), startOfZonedDay(firstDate, displayTz).getTime()));
   const timelineStart = effectiveStart;
   const timelineEnd = shiftZonedDay(timelineStart, effortScoreLookbackDays(range) + 1, displayTz);
-  const events = effortScoreEvents(state, track, now);
-  const rows: { id: string; date: string; value: number; breakBefore?: boolean; inspectable?: boolean }[] = [];
-  const rating = state.ratings.find(r => r.sport === state.primary);
-  const current = readAccountEffort(state,state.primary,now)?.liveScore ?? (track === "verified" ? rating?.verifiedElo : rating?.openElo) ?? 0;
+  const events = effortScoreEvents(state, sport, track, now);
+  const rows: EffortTimelineRow[] = [];
+  const current = liveEffortScore(state, sport, track, now);
   const scoreAt = (at: Date) => {
     if (anchor && at.getTime() < Date.parse(anchor.occurredAt)) {
       return at.getTime() < Date.parse(anchor.displayAt ?? anchor.occurredAt) ? 0 : anchor.score;
     }
-    return readAccountEffort(state, state.primary, at)?.liveScore ?? effortScoreAt(events, at, current);
+    return readAccountEffort(state, sport, at)?.liveScore ?? effortScoreAt(events, at, current);
   };
   const eventsInWindow = events.filter(event => Date.parse(event.occurredAt) >= effectiveStart.getTime());
-  const workouts = liveWorkoutScoreRows(state, now).filter(row => Date.parse(row.date) >= effectiveStart.getTime());
-  const replay = backfillProjectionRows(state, now, effectiveStart);
+  const workouts = liveWorkoutScoreRows(state, sport, now).filter(row => Date.parse(row.date) >= effectiveStart.getTime());
+  const replay = backfillProjectionRows(state, sport, now, effectiveStart);
   const eventDays = new Set([
     ...eventsInWindow.map(event => dayKey(new Date(event.occurredAt), displayTz)),
     ...workouts.map(row => dayKey(new Date(row.date), displayTz)),
@@ -444,7 +500,39 @@ export function effortScoreLine(state: CompeteState, track: "open" | "verified",
     }
   }
   rows.push({ id: "current", date: now.toISOString(), value: current, breakBefore: !!rows.length && rows.at(-1)!.value !== current });
-  const chart = openLineModel(rows, value => String(Math.round(value)), 7, { start: timelineStart, end: timelineEnd, showTime: range === "week", step: false, clampYToZero: true, timeZone: displayTz });
+  return { rows, effectiveStart, timelineStart, timelineEnd, displayTz };
+}
+
+/** Committed score changes plus the provisional trajectory in the open week. */
+export function effortScoreLine(
+  state: CompeteState,
+  track: "open" | "verified",
+  range: EffortHistoryRange,
+  now = competeNow(state),
+  createdAt?: string | null,
+  sport: EffortScoreSportFilter = state.primary,
+) {
+  const sports = sport === "all" ? [...SPORT_IDS] : [sport];
+  const built = sports.map((id) =>
+    effortScoreTimelineRows(state, id, track, range, now, createdAt),
+  );
+  const displayTz = built[0]!.displayTz;
+  const timelineStart = built.reduce(
+    (min, item) => (item.timelineStart.getTime() < min.getTime() ? item.timelineStart : min),
+    built[0]!.timelineStart,
+  );
+  const timelineEnd = built[0]!.timelineEnd;
+  const rows = sport === "all"
+    ? mergeEffortTimelineRowsMax(built.map((item) => item.rows))
+    : built[0]!.rows;
+  const chart = openLineModel(rows, value => String(Math.round(value)), 7, {
+    start: timelineStart,
+    end: timelineEnd,
+    showTime: range === "week",
+    step: false,
+    clampYToZero: true,
+    timeZone: displayTz,
+  });
   const startDayPosition = calendarPosition(timelineStart, displayTz);
   const totalDays = calendarPosition(timelineEnd, displayTz) - startDayPosition;
   const bucketDays = Math.max(1, Math.ceil(totalDays / 28));
@@ -452,6 +540,7 @@ export function effortScoreLine(state: CompeteState, track: "open" | "verified",
   for (const activity of state.activities) {
     const at = new Date(activity.startedAt);
     if (at < timelineStart || at > now || !countsForTraining(activity)) continue;
+    if (sport !== "all" && activity.sport !== sport) continue;
     const day = calendarPosition(at, displayTz) - startDayPosition;
     const bucket = Math.floor(day / bucketDays) * bucketDays;
     hoursByBucket.set(bucket, (hoursByBucket.get(bucket) ?? 0) + activity.movingSec / 3600);
@@ -463,9 +552,12 @@ export function effortScoreLine(state: CompeteState, track: "open" | "verified",
   }));
   // Unknown award times remain gaps in the data. Dashed bridges connect the
   // known readings visually without asserting an award time in that interval.
-  return { ...chart, volume, bridges: chart.segments.slice(1).map((line, index) =>
-    `${chart.segments[index]!.split(" ").at(-1)} ${line.split(" ")[0]}`) };
-
+  return {
+    ...chart,
+    volume,
+    bridges: chart.segments.slice(1).map((line, index) =>
+      `${chart.segments[index]!.split(" ").at(-1)} ${line.split(" ")[0]}`),
+  };
 }
 
 export type BenchmarkBarsModel = ReturnType<typeof benchmarkBars>;

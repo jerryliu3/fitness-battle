@@ -1,7 +1,8 @@
 import { IconButton } from "../ui/icon-button";
 import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
 import { useAuth } from "../lib/auth";
-import { FocusSegments } from "../ui/focus";
+import { ChoicePicker } from "../ui/choice-picker";
+import { JOURNEY_HORIZON_CHOICES } from "./progress-filters";
 import { ActivityDetailSheet } from "./activity-detail-sheet";
 import { AppText } from "../ui/section";
 import { ActivityListRow } from "../ui/activity-list-row";
@@ -231,15 +232,16 @@ export function JourneySpace({
     <View style={s.container}>
       {/* 1. Horizon Toggle */}
       <View style={s.horizonRow}>
-        <FocusSegments
+        <ChoicePicker
+          systemMenu
+          compact
           label="Time horizon"
           value={horizon}
-          options={[
-            { value: "week", label: "Week" },
-            { value: "month", label: "Month" },
-            { value: "year", label: "Year" },
-          ]}
-          onChange={(next) => { setHorizon(next); setSelectedDayKey(null); }}
+          options={JOURNEY_HORIZON_CHOICES}
+          onChange={(next) => {
+            setHorizon(next);
+            setSelectedDayKey(null);
+          }}
         />
       </View>
 

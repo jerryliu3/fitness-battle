@@ -1,15 +1,15 @@
 import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
-import { FocusSegments } from "../ui/focus";
 import { ActivityDetailSheet } from "./activity-detail-sheet";
 import { AppText, StatusBadge } from "../ui/section";
 import { OpenLineChart } from "../ui/open-line-chart";
 import { BenchmarkChart } from "../ui/benchmark-chart";
 import { ChartSvg, ChartText } from "../ui/chart-text";
 import { ChartScrubber } from "../ui/chart-scrubber";
+import { ChoicePicker } from "../ui/choice-picker";
 import { useScoreTrackLens } from "../lib/score-track-lens";
 import { useAuth } from "../lib/auth";
 import { useId, useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { ClipPath, Defs, G, Line, Path, Rect, Circle } from "react-native-svg";
 import {
   accountTimeZone,
@@ -24,10 +24,8 @@ import {
   personalRecordChart,
   personalRecordHistory,
   recordAttemptValue,
-  recordChipLabel,
   recordSpecsForSport,
-  sportById,
-  SPORTS,
+  SPORT_IDS,
   trainingBuckets,
   trainingComparison,
   type Activity,
@@ -37,21 +35,16 @@ import {
   type RecordAttempt,
   type ScoreTrack,
   type SportId,
+  type EffortScoreSportFilter,
   type TrainingRange,
 } from "@fitness-battle/shared";
-
-const EFFORT_RANGES: readonly { value: EffortHistoryRange; label: string }[] = [
-  { value: "fourWeeks", label: "1M" },
-  { value: "twelveWeeks", label: "3M" },
-  { value: "twentyFourWeeks", label: "6M" },
-  { value: "year", label: "1Y" },
-];
-
-const VOLUME_RANGES: readonly { value: TrainingRange; label: string }[] = [
-  { value: "week", label: "1W" },
-  { value: "month", label: "1M" },
-  { value: "year", label: "1Y" },
-];
+import {
+  EFFORT_RANGE_CHOICES,
+  SCORE_TRACK_CHOICES,
+  TRAINING_SPORT_CHOICES,
+  VOLUME_RANGE_CHOICES,
+  type TrainingSportChoice,
+} from "./progress-filters";
 
 export function PerformanceSpace({
   state,
@@ -65,11 +58,12 @@ export function PerformanceSpace({
 
   const [effortRange, setEffortRange] = useState<EffortHistoryRange>("fourWeeks");
   const [volumeRange, setVolumeRange] = useState<TrainingRange>("week");
-  const [selectedSport, setSelectedSport] = useState<SportId | "all">("all");
+  const [effortSport, setEffortSport] = useState<EffortScoreSportFilter>("all");
+  const [volumeSport, setVolumeSport] = useState<TrainingSportChoice>("all");
 
   const prClipId = useId();
-  // Selected PR distance and inspected PR attempt
-  const [selectedPRKey, setSelectedPRKey] = useState<string>("running:5k");
+  const [selectedPrSport, setSelectedPrSport] = useState<SportId | "">("");
+  const [selectedPrSpecId, setSelectedPrSpecId] = useState<string>("");
   const [inspectedPRAttempt, setInspectedPRAttempt] = useState<RecordAttempt | null>(null);
   const [scrubbedPRPoint, setScrubbedPRPoint] = useState<ChartDatum | undefined>();
   const [inspectedActivity, setInspectedActivity] = useState<Activity | null>(null);
@@ -84,14 +78,14 @@ export function PerformanceSpace({
 
   // Chart models
   const effortChart = useMemo(
-    () => effortScoreLine(state, track, effortRange, now, user?.createdAt),
-    [state, track, effortRange, now, user?.createdAt],
+    () => effortScoreLine(state, track, effortRange, now, user?.createdAt, effortSport),
+    [state, track, effortRange, now, user?.createdAt, effortSport],
   );
 
   const sportsFilter = useMemo<SportId[]>(() => {
-    if (selectedSport === "all") return defaultTrainingSports();
-    return [selectedSport];
-  }, [selectedSport]);
+    if (volumeSport === "all") return defaultTrainingSports();
+    return [volumeSport];
+  }, [volumeSport]);
 
   const volumeBuckets = useMemo(
     () => trainingBuckets(state.activities, sportsFilter, volumeRange, now, now, "open", displayTz),
@@ -103,8 +97,8 @@ export function PerformanceSpace({
   );
 
   const scoreComparison = useMemo(
-    () => effortScoreComparison(state, track, effortRange, now),
-    [state, track, effortRange, now],
+    () => effortScoreComparison(state, track, effortRange, now, effortSport),
+    [state, track, effortRange, now, effortSport],
   );
   const volumeComparison = useMemo(
     () => trainingComparison(state.activities, sportsFilter, volumeRange, now, now, displayTz),
@@ -117,31 +111,44 @@ export function PerformanceSpace({
     [state, now],
   );
 
-  const availableDistances = useMemo(() => {
-    return SPORTS.flatMap((sportSpec) =>
-      recordSpecsForSport(sportSpec.id)
-        .filter((d) =>
-          allRecords.some(
-            (r) => r.sport === sportSpec.id && r.distanceId === d.id,
-          ),
-        )
-        .map((d) => ({
-          key: `${sportSpec.id}:${d.id}`,
-          label: d.label,
-          sport: sportSpec.id,
-          distanceId: d.id,
-        })),
-    );
+  const prSports = useMemo(() => {
+    const withRecords = new Set(allRecords.map((r) => r.sport));
+    return SPORT_IDS.filter((id) => withRecords.has(id));
   }, [allRecords]);
 
-  const activeDistance = useMemo(() => {
-    if (availableDistances.length === 0) return null;
-    return (
-      availableDistances.find((d) => d.key === selectedPRKey) ??
-      availableDistances[0] ??
-      null
+  const resolvedPrSport = useMemo(() => {
+    if (!prSports.length) return "";
+    if (selectedPrSport && prSports.includes(selectedPrSport)) return selectedPrSport;
+    return prSports[0]!;
+  }, [prSports, selectedPrSport]);
+
+  const prSpecChoices = useMemo(() => {
+    if (!resolvedPrSport) return [];
+    return recordSpecsForSport(resolvedPrSport).filter((spec) =>
+      allRecords.some(
+        (r) => r.sport === resolvedPrSport && r.distanceId === spec.id,
+      ),
     );
-  }, [availableDistances, selectedPRKey]);
+  }, [allRecords, resolvedPrSport]);
+
+  const resolvedPrSpecId = useMemo(() => {
+    if (!prSpecChoices.length) return "";
+    if (selectedPrSpecId && prSpecChoices.some((s) => s.id === selectedPrSpecId)) {
+      return selectedPrSpecId;
+    }
+    return prSpecChoices[0]!.id;
+  }, [prSpecChoices, selectedPrSpecId]);
+
+  const activeDistance = useMemo(() => {
+    if (!resolvedPrSport || !resolvedPrSpecId) return null;
+    const spec = prSpecChoices.find((s) => s.id === resolvedPrSpecId);
+    if (!spec) return null;
+    return {
+      sport: resolvedPrSport,
+      distanceId: resolvedPrSpecId,
+      label: spec.label,
+    };
+  }, [resolvedPrSport, resolvedPrSpecId, prSpecChoices]);
 
   const activeDistanceRows = useMemo(() => {
     if (!activeDistance) return [];
@@ -204,6 +211,20 @@ export function PerformanceSpace({
     ? null
     : volumeComparison.label;
 
+  const effortScoreTitle =
+    effortSport === "all"
+      ? track === "verified"
+        ? "Peak GPS effort score"
+        : "Peak effort score"
+      : track === "verified"
+        ? "GPS effort score"
+        : "Effort score";
+
+  const resetPrInspection = () => {
+    setInspectedPRAttempt(null);
+    setScrubbedPRPoint(undefined);
+  };
+
   return (
     <View style={s.container}>
       {/* 1. Effort Score Hero Chart */}
@@ -211,7 +232,7 @@ export function PerformanceSpace({
         <View style={s.chartHeaderRow}>
           <View style={{ flex: 1, gap: 2, minWidth: 115 }}>
             <AppText role="caption" secondary>
-              {track === "verified" ? "GPS Effort Score" : "Open Effort Score"}
+              {effortScoreTitle}
             </AppText>
             <View style={s.valueRow}>
               <AppText role="hero" style={{ fontVariant: ["tabular-nums"] }}>
@@ -230,22 +251,35 @@ export function PerformanceSpace({
 
           </View>
           <View style={s.compactControls}>
-            <FocusSegments
+            <ChoicePicker
               compact
+              systemMenu
+              label="Effort sport"
+              value={effortSport}
+              options={TRAINING_SPORT_CHOICES}
+              onChange={(next) => {
+                setEffortSport(next);
+                setInspectedEffort(undefined);
+              }}
+            />
+            <ChoicePicker
+              compact
+              systemMenu
               label="Effort track"
               value={track}
-              options={[
-                { value: "open", label: "Open" },
-                { value: "verified", label: "GPS" },
-              ]}
+              options={SCORE_TRACK_CHOICES}
               onChange={(nextTrack) => setLens({ scope, track: nextTrack })}
             />
-            <FocusSegments
+            <ChoicePicker
               compact
+              systemMenu
               label="Effort time range"
               value={effortRange}
-              options={EFFORT_RANGES}
-              onChange={(next) => { setEffortRange(next); setInspectedEffort(undefined); }}
+              options={EFFORT_RANGE_CHOICES}
+              onChange={(next) => {
+                setEffortRange(next);
+                setInspectedEffort(undefined);
+              }}
             />
           </View>
         </View>
@@ -255,7 +289,7 @@ export function PerformanceSpace({
             showAxes={true}
             live
             uniformAspect
-            key={`${scope}:${track}`}
+            key={`${scope}:${track}:${effortSport}`}
             chart={effortChart}
             label={`${track === "verified" ? "GPS Tracked" : "Open"} effort score history`}
             unit="Effort score"
@@ -285,39 +319,30 @@ export function PerformanceSpace({
               {volumeRange === "week" ? "this week" : volumeRange === "month" ? "this month" : "this year"}
             </AppText>
           </View>
-          <View style={s.compactRangeWrap}>
-            <FocusSegments
+          <View style={s.compactControls}>
+            <ChoicePicker
               compact
+              systemMenu
+              label="Volume sport"
+              value={volumeSport}
+              options={TRAINING_SPORT_CHOICES}
+              onChange={(next) => {
+                setVolumeSport(next);
+                setInspectedVolume(undefined);
+              }}
+            />
+            <ChoicePicker
+              compact
+              systemMenu
               label="Volume time range"
               value={volumeRange}
-              options={VOLUME_RANGES}
-              onChange={(next) => { setVolumeRange(next); setInspectedVolume(undefined); }}
+              options={VOLUME_RANGE_CHOICES}
+              onChange={(next) => {
+                setVolumeRange(next);
+                setInspectedVolume(undefined);
+              }}
             />
           </View>
-        </View>
-
-        {/* Sport selector chips */}
-        <View style={s.sportChipRow}>
-          {(["all", "running", "cycling"] as const).map((sport) => {
-            const active = selectedSport === sport;
-            return (
-              <Pressable
-                key={sport}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`Sport filter ${sport === "all" ? "All" : sportById(sport).name}`}
-                onPress={() => setSelectedSport(sport)}
-                style={[s.sportPill, active && s.sportPillActive]}
-              >
-                <AppText
-                  role="caption"
-                  style={{ color: active ? c.card : c.ink }}
-                >
-                  {sport === "all" ? "All Sports" : sportById(sport).name}
-                </AppText>
-              </Pressable>
-            );
-          })}
         </View>
 
         <View style={s.chartBody}>
@@ -341,38 +366,41 @@ export function PerformanceSpace({
           </View>
 
           <View style={s.prCard}>
-          {/* Distance Chips */}
-          {activeDistance && <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8, paddingBottom: 12 }}
-          >
-            {availableDistances.map((d) => {
-              const active = d.key === activeDistance.key;
-              return (
-                <Pressable
-                  key={d.key}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => {
-                    setSelectedPRKey(d.key);
-                    setInspectedPRAttempt(null);
-                    setScrubbedPRPoint(undefined);
+          {prSports.length > 0 ? (
+            <View style={s.prPickerRow}>
+              <ChoicePicker
+                compact
+                systemMenu
+                label="PR sport"
+                value={resolvedPrSport}
+                options={prSports.map((id) => ({
+                  value: id,
+                  label: TRAINING_SPORT_CHOICES.find((o) => o.value === id)?.label ?? id,
+                }))}
+                onChange={(next) => {
+                  setSelectedPrSport(next);
+                  setSelectedPrSpecId("");
+                  resetPrInspection();
+                }}
+              />
+              {prSpecChoices.length > 0 ? (
+                <ChoicePicker
+                  compact
+                  systemMenu
+                  label="PR type"
+                  value={resolvedPrSpecId}
+                  options={prSpecChoices.map((spec) => ({
+                    value: spec.id,
+                    label: spec.label,
+                  }))}
+                  onChange={(next) => {
+                    setSelectedPrSpecId(next);
+                    resetPrInspection();
                   }}
-                  style={[s.chip, active && s.chipActive]}
-                >
-                  <AppText
-                    role="label"
-                    style={{
-                      color: active ? c.card : c.ink,
-                    }}
-                  >
-                    {recordChipLabel(d.sport, d.label)}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </ScrollView>}
+                />
+              ) : null}
+            </View>
+          ) : null}
 
           {/* PR Headline & Progression Summary */}
           {prSummary ? (
@@ -652,9 +680,11 @@ const sThemes = createThemedStyles((themeColors) => {
       alignSelf: "flex-start",
       flexShrink: 0,
     },
-    compactRangeWrap: {
-      alignSelf: "flex-start",
-      flexShrink: 0,
+    prPickerRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      paddingBottom: 4,
     },
     valueRow: {
       flexDirection: "row",
@@ -672,38 +702,10 @@ const sThemes = createThemedStyles((themeColors) => {
     chartBody: {
       marginTop: 4,
     },
-    sportChipRow: {
-      flexDirection: "row",
-      gap: 8,
-    },
-    sportPill: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 16,
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: c.line,
-    },
-    sportPillActive: {
-      backgroundColor: c.ink,
-      borderColor: c.ink,
-    },
     sectionHeaderRow: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-    },
-    chip: {
-      paddingHorizontal: 14,
-      paddingVertical: 7,
-      borderRadius: 16,
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: c.line,
-    },
-    chipActive: {
-      backgroundColor: c.ink,
-      borderColor: c.ink,
     },
     prHeadlineRow: {
       flexDirection: "row",

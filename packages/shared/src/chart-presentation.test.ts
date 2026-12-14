@@ -437,3 +437,16 @@ it("replays the rollout week from dated workouts and the frozen opening score af
   expect(chart.points.some(point => point.id === `backfill-projection:${Date.parse("2026-11-30T04:59:59.999Z")}`)).toBe(true);
   expect(chart.points.filter(point => point.id.startsWith("backfill-projection:")).every(point => !point.label.startsWith("Dec"))).toBe(true);
 });
+
+it("uses the peak score across sports when the effort filter is all sports", () => {
+  const now = new Date("2026-11-10T17:00:00Z");
+  const state = freshState(now);
+  state.ratings.find((r) => r.sport === "running")!.openElo = 900;
+  state.ratings.find((r) => r.sport === "cycling")!.openElo = 1200;
+  const all = effortScoreLine(state, "open", "fourWeeks", now, null, "all");
+  const running = effortScoreLine(state, "open", "fourWeeks", now, null, "running");
+  const cycling = effortScoreLine(state, "open", "fourWeeks", now, null, "cycling");
+  expect(Number(all.value)).toBeGreaterThanOrEqual(Number(running.value));
+  expect(Number(all.value)).toBeGreaterThanOrEqual(Number(cycling.value));
+  expect(Number(all.value)).toBe(Math.max(Number(running.value), Number(cycling.value)));
+});
