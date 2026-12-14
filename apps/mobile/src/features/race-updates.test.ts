@@ -120,15 +120,15 @@ it("renders overlay updates inside FadeMask with avatars, 2-line captions, no ti
   });
   try {
     const fadeMask = renderer.root.findByType("FadeMask" as never);
-    expect(fadeMask.props.fadeHeight).toBe(48);
+    expect(fadeMask.props.fadeHeight).toBe(56);
     const scroll = renderer.root.findByType("ScrollView" as never);
     expect(scroll.props.showsVerticalScrollIndicator).toBe(false);
     const rows = renderer.root.findAllByType("AnimatedRow" as never);
     expect(rows).toHaveLength(4);
     expect(rows[0]!.props.style.backgroundColor).toBe("transparent");
-    expect(rows[0]!.findByType("Avatar" as never).props.size).toBe(22);
-    const caption = rows[0]!.findAllByType("AppText" as never).find((node) => node.props.role === "caption")!;
-    expect(caption.props.numberOfLines).toBe(2);
+    expect(rows[0]!.findByType("Avatar" as never).props.size).toBe(28);
+    const bodyText = rows[0]!.findAllByType("AppText" as never).find((node) => node.props.role === "body" && node.props.numberOfLines === 2)!;
+    expect(bodyText.props.numberOfLines).toBe(2);
   } finally {
     await act(async () => renderer.unmount());
     vi.unstubAllGlobals();

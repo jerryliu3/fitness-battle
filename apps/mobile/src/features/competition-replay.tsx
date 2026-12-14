@@ -149,7 +149,7 @@ function RoundReplayBody({
           {courseOptions}
         </View>
         <BroadcastFeedOverlay visible={broadcast.showFeedOverlay}>
-          <RaceUpdates state={state} sport={selection.sport} active variant="overlay" maxRows={3} onOpenFullFeed={broadcast.openFullFeed} />
+          <RaceUpdates state={state} sport={selection.sport} active variant="overlay" maxRows={4} onOpenFullFeed={broadcast.openFullFeed} />
         </BroadcastFeedOverlay>
         <CompeteSheet
           fixedDock

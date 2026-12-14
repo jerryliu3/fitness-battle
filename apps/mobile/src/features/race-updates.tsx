@@ -102,7 +102,7 @@ export function RaceUpdates({
     // Newest entries anchor closest to the bottom controls; scroll up to read earlier updates.
     const visible = [...rows].reverse();
     return (
-      <View pointerEvents="box-none" style={{ paddingLeft: 16, paddingRight: 104, paddingTop: 14, paddingBottom: 6 }}>
+      <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
         <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
           <ChartSvg width="100%" height="100%" preserveAspectRatio="none">
             <Defs>
@@ -115,11 +115,11 @@ export function RaceUpdates({
             <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
           </ChartSvg>
         </View>
-        <FadeMask fadeHeight={48} style={{ maxHeight: maxRows * 30 + 6 }}>
+        <FadeMask fadeHeight={56} style={{ maxHeight: maxRows * 38 + 20 }}>
           <ScrollView
             ref={overlayScrollRef}
-            style={{ maxHeight: maxRows * 30 + 6 }}
-            contentContainerStyle={{ gap: 6, justifyContent: "flex-end", flexGrow: 1, paddingTop: 22 }}
+            style={{ maxHeight: maxRows * 38 + 20 }}
+            contentContainerStyle={{ gap: 8, justifyContent: "flex-end", flexGrow: 1, paddingTop: 28 }}
             showsVerticalScrollIndicator={false}
             nestedScrollEnabled
             onContentSizeChange={() => overlayScrollRef.current?.scrollToEnd?.({ animated: false })}
@@ -136,20 +136,22 @@ export function RaceUpdates({
                   style={{
                     flexDirection: "row",
                     alignItems: "center",
-                    gap: 8,
+                    gap: 10,
                     paddingVertical: 1,
                     backgroundColor: "transparent",
                   }}
                 >
                   {!row.movement ? (
-                    <RankAvatar rank="beginner" src={row.avatarUrl} name={row.actorName} size={22} />
+                    <View style={{ borderRadius: 15, borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.42)", overflow: "hidden" }}>
+                      <RankAvatar rank="beginner" src={row.avatarUrl} name={row.actorName} size={28} />
+                    </View>
                   ) : (
-                    <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: c.actionSoft }}>
-                      <AppIcon name="progress" size={13} color={c.actionPrimary} />
+                    <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.35)", alignItems: "center", justifyContent: "center", backgroundColor: c.actionSoft }}>
+                      <AppIcon name="progress" size={15} color={c.actionPrimary} />
                     </View>
                   )}
                   <AppText
-                    role="caption"
+                    role="body"
                     numberOfLines={2}
                     style={{
                       flex: 1,
@@ -162,7 +164,7 @@ export function RaceUpdates({
                   >
                     {showActorPrefix ? (
                       <>
-                        <AppText role="label" style={{ color: "rgba(255, 255, 255, 0.78)" }}>{row.actorName}</AppText>
+                        <AppText role="body" style={{ color: "rgba(255, 255, 255, 0.76)" }}>{row.actorName}</AppText>
                         {`  ${action}`}
                       </>
                     ) : row.title}

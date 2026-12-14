@@ -3,6 +3,7 @@ import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
 import { useCompetitionTimeline } from "./competition-timeline-context";
 import { CoursePositionRail } from "../ui/course-position-rail";
 import { MaterialBack } from "../ui/material-back";
+import { RankAvatar } from "../ui/rank-symbol";
 import { useFocusStyles } from "../ui/focus";
 import { useThemeColors } from "../theme";
 import { AthleteProfileSheet, type AthleteProfileSelection } from "./athlete-profile-sheet";
@@ -637,6 +638,7 @@ const f=useFocusStyles();
                 top: Math.max(insets.top, 0) + 6,
                 left: 12,
                 right: 12,
+                minHeight: 44,
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 8,
@@ -647,7 +649,9 @@ const f=useFocusStyles();
               <FieldOverlayView
                 hidden={overlaysHidden}
                 pointerEvents="box-none"
-                style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}
+                style={backgroundMode
+                  ? { position: "absolute", left: 52, right: 52, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }
+                  : { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}
               >
               {!backgroundMode ? (
                 <IconButton
@@ -657,68 +661,67 @@ const f=useFocusStyles();
                   onPress={() => persistent ? onExit?.() : setExpanded(false)}
                 />
               ) : null}
-              {backgroundMode ? (
-                <View
-                  style={{
-                    flex: 1,
-                    alignItems: "center",
-                    minWidth: 0,
-                    paddingRight: onOptionsChange ? 0 : 44,
-                  }}
-                  pointerEvents="box-none"
-                >
+              {backgroundMode ? (() => {
+                const selectedName = chartSleepMode ? focusedSleep?.name : focusedLane?.name;
+                const selectedAvatarUrl = chartSleepMode ? undefined : focusedLane?.avatarUrl;
+                return (
                   <View
                     accessibilityRole="header"
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 12,
+                      gap: 10,
                       maxWidth: "100%",
                       minHeight: 40,
                       paddingVertical: 5,
-                      paddingHorizontal: 14,
-                      borderRadius: 22,
+                      paddingHorizontal: 12,
+                      borderRadius: 999,
                       backgroundColor: "rgba(20, 20, 19, 0.72)",
                       borderWidth: 1,
                       borderColor: "rgba(255, 255, 255, 0.16)",
                       ...hud.chrome,
                     }}
                   >
-                    <MapHudBackdrop radius={22} />
+                    <MapHudBackdrop radius={999} />
+                    {selectedName ? (
+                      <RankAvatar rank="beginner" src={selectedAvatarUrl} name={selectedName} size={28} />
+                    ) : null}
                     <View style={{ minWidth: 0, flexShrink: 1 }}>
                       <Text numberOfLines={1} style={{ ...textStyle("label"), color: hud.ink }}>
-                        {headerSummary.title}
+                        {selectedName || eventTitle}
                       </Text>
                       <Text numberOfLines={1} style={{ ...textStyle("caption"), color: hud.muted }}>
-                        {headerSummary.subtitle}
+                        {queued ? `${eventTitle} · Upcoming` : eventTitle}
                       </Text>
                     </View>
                     {!queued ? (
-                      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6, flexShrink: 0 }}>
-                        <Text
-                          style={{
-                            ...textStyle("heading"),
-                            color: hud.ink,
-                            fontVariant: ["tabular-nums"],
-                          }}
-                        >
-                          {headerSummary.rankText}
-                        </Text>
-                        <Text
-                          style={{
-                            ...textStyle("label"),
-                            color: hud.ink,
-                            fontVariant: ["tabular-nums"],
-                          }}
-                        >
-                          {headerSummary.valueText}
-                        </Text>
-                      </View>
+                      <>
+                        <View style={{ width: 1, height: 22, backgroundColor: hud.light ? "rgba(20, 43, 59, 0.14)" : "rgba(255, 255, 255, 0.18)" }} />
+                        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 5, flexShrink: 0 }}>
+                          <Text
+                            style={{
+                              ...textStyle("heading"),
+                              color: hud.ink,
+                              fontVariant: ["tabular-nums"],
+                            }}
+                          >
+                            {headerSummary.rankText}
+                          </Text>
+                          <Text
+                            style={{
+                              ...textStyle("label"),
+                              color: hud.ink,
+                              fontVariant: ["tabular-nums"],
+                            }}
+                          >
+                            {headerSummary.valueText}
+                          </Text>
+                        </View>
+                      </>
                     ) : null}
                   </View>
-                </View>
-              ) : null}
+                );
+              })() : null}
               {!backgroundMode && onDetails ? <Pressable accessibilityRole="button" accessibilityLabel="Events & standings" onPress={onDetails} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: "rgba(20, 20, 19, 0.72)", ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Events & standings</Text></Pressable> : null}
               {!onOptionsChange && !(backgroundMode && sceneDimension === "4d") && viewControls}
               </FieldOverlayView>
