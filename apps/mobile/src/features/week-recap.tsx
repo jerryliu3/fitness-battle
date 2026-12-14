@@ -7,7 +7,7 @@ import Svg, { Defs, LinearGradient, Path, Polygon, Rect, Stop } from "react-nati
 import {
   WEEK_RECAP_COLORS, formatTrainingXp, formatAccountPeriodDateRange, sportById,
   weekRecapBreakdown, weekRecapCopy, weekRecapHeartRateRanges, weekRecapHighlights,
-  weekRecapPages, weekRecapPodium, weekRecapTraining,
+  weekRecapPages, weekRecapPodium, weekRecapTraining, weekRecapFeaturedActivity,
   type Action, type CompeteState, type CompetitionReplay, type PeriodResult, type SportId, type WeekRecapTarget,
 } from "@fitness-battle/shared";
 import { AppText } from "../ui/section";
@@ -21,6 +21,7 @@ import type { ChartDatum } from "../ui/chart-scrubber";
 import { UserAvatar } from "../ui/user-avatar";
 import { playCue, playPattern } from "../lib/haptics";
 import { AthletePreferencesFields } from "./athlete-preferences";
+import { ActivityRoute } from "../ui/activity-route";
 import { CompetitionReplayButton } from "./competition-replay";
 import { NotificationOptInStrip } from "./notification-opt-in";
 import { ResultCard } from "./result-card";
@@ -201,9 +202,16 @@ function ResultsView({ state, result, replay, hiddenIds, reduced }: {
   state: CompeteState; result: PeriodResult; replay: CompetitionReplay | null; hiddenIds: readonly string[]; reduced: boolean;
 }) {
   const highlights = useMemo(() => weekRecapHighlights(replay, state, result, hiddenIds), [replay, state, result, hiddenIds]);
+  const featuredActivity = useMemo(() => weekRecapFeaturedActivity(state, result), [state, result]);
   return (
     <View style={s.resultsWrap}>
       <PodiumHero replay={replay} state={state} result={result} hiddenIds={hiddenIds} reduced={reduced} />
+      {featuredActivity ? (
+        <View style={[s.glassCard, { gap: 8, padding: 12 }]}>
+          <AppText role="label" style={s.light}>Race week route</AppText>
+          <ActivityRoute activity={featuredActivity} state={state} units={state.units} />
+        </View>
+      ) : null}
       <View style={s.highlightsList}>
         {highlights.map((item) => (
           <View key={item.title} style={[s.glassCard, s.highlightRow]}>

@@ -14,10 +14,11 @@ import { AthletePreferencesFields } from "@/features/you/athlete-preferences";
 import {
   APP_ICON_PATHS, WEEK_RECAP_COLORS, formatTrainingXp, formatAccountPeriodDateRange,
   sportById, weekRecapBreakdown, weekRecapCopy, weekRecapHeartRateRanges, weekRecapHighlights,
-  weekRecapPages, weekRecapPodium, weekRecapTraining,
+  weekRecapPages, weekRecapPodium, weekRecapTraining, weekRecapFeaturedActivity,
   type Action, type CompeteState, type CompetitionReplay, type PeriodResult, type SportId, type WeekRecapTarget,
 } from "@fitness-battle/shared";
 import { colors } from "@/theme/app-colors";
+import { ActivityRoute } from "@/components/routes/activity-route";
 import { ResultCard } from "./result-card";
 import { WeeklySocialActions } from "./weekly-social";
 import { WeekRecapFit } from "./week-recap-fit";
@@ -208,9 +209,16 @@ function ResultsView({ state, result, replay, hiddenIds, reduced }: {
   state: CompeteState; result: PeriodResult; replay: CompetitionReplay | null; hiddenIds: readonly string[]; reduced: boolean;
 }) {
   const highlights = useMemo(() => weekRecapHighlights(replay, state, result, hiddenIds), [replay, state, result, hiddenIds]);
+  const featuredActivity = useMemo(() => weekRecapFeaturedActivity(state, result), [state, result]);
   return (
     <div className="week-recap-results-wrap">
       <PodiumHero replay={replay} state={state} result={result} hiddenIds={hiddenIds} reduced={reduced} />
+      {featuredActivity ? (
+        <div className="week-recap-glass week-recap-chart-card" style={{ padding: 12, display: "grid", gap: 8 }}>
+          <AppText role="label">Race week route</AppText>
+          <ActivityRoute activity={featuredActivity} units={state.units} />
+        </div>
+      ) : null}
       <div className="week-recap-highlights">
         {highlights.map((item) => (
           <div key={item.title} className="week-recap-glass week-recap-highlight-row">
