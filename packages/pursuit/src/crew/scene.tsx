@@ -17,11 +17,12 @@ export interface CrewSceneModel {
 
 export function CrewScene({ model, onSelect, onViewProfile, onUnavailable }: {
   model: CrewSceneModel;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
   onViewProfile: (id: string) => void;
   onUnavailable: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const sceneTap = useRef<{ id: number; x: number; y: number } | null>(null);
   const profileButton = useRef<HTMLButtonElement>(null);
   const selected = model.profileAction ? model.members.find(member => member.id === model.selected) : undefined;
   const latest = useRef(model);
@@ -183,14 +184,30 @@ export function CrewScene({ model, onSelect, onViewProfile, onUnavailable }: {
   }, []);
   useEffect(() => { redraw.current(); }, [model]);
 
-  return <div ref={root} className="crew-venue">
+  return <div ref={root} className="crew-venue"
+    onPointerDownCapture={event => {
+      sceneTap.current = event.isPrimary && event.button === 0 && event.target instanceof HTMLCanvasElement
+        ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+    }}
+    onPointerMoveCapture={event => {
+      const start = sceneTap.current;
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) sceneTap.current = null;
+    }}
+    onPointerCancelCapture={() => { sceneTap.current = null; }}
+    onPointerUpCapture={event => {
+      const start = sceneTap.current;
+      sceneTap.current = null;
+      if (model.selected && start?.id === event.pointerId && event.target instanceof HTMLCanvasElement &&
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 6) onSelect(null);
+    }}
+  >
     <style>{`
       .crew-venue{height:310px;position:relative;overflow:hidden;color:#203932;font-family:system-ui,sans-serif}
       .crew-venue button{font:inherit;color:inherit;cursor:pointer;border:0}
       .crew-venue .crew-pin,.crew-venue .crew-profile{transform:translate(-50%,-50%);position:absolute}
       .crew-venue .crew-pin{z-index:1;width:27px;height:27px;padding:0;box-sizing:border-box;border:1px solid #e4ebe0;border-radius:50%;background:#294840;color:white;font-size:9px;font-weight:750;box-shadow:0 2px 4px #304a4050}
       .crew-venue .crew-pin[aria-pressed=true]{border:2px solid #f1c54f}
-      .crew-venue .crew-profile{z-index:2;visibility:hidden;padding:8px 10px;border-radius:16px;background:#f4f8f0;color:#203932;font-size:11px;font-weight:650;white-space:nowrap;box-shadow:0 2px 6px #304a4038}
+      .crew-venue .crew-profile{z-index:2;visibility:hidden;padding:5px 8px;border:1px solid #ffffffa8;border-radius:14px;background:#f4f8f0bd;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);color:#203932;font-size:10px;font-weight:650;white-space:nowrap;box-shadow:0 1px 4px #304a402b}
       .crew-venue button:focus-visible{outline:2px solid #805b12;outline-offset:2px}
     `}</style>
     {model.members.map(member => <button key={member.id} type="button" data-member className="crew-pin"

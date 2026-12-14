@@ -168,7 +168,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   );
   const selectFrame = (value: number) => { if (!events.length) return; setPlaying(false); setFrame(Math.max(0, Math.min(1, value))); };
   const scrubTrack = (locationX: number) => selectFrame(locationX / Math.max(1, trackWidth));
-  const selectMember = (id: string) => setSelectedMemberId(current => current === id ? null : id);
+  const selectMember = (id: string | null) => setSelectedMemberId(current => current === id ? null : id);
   const members = input.members
     .filter(member => !hiddenIds.includes(member.user_id))
     .sort((a, b) => a.user_id.localeCompare(b.user_id))

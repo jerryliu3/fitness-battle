@@ -7,7 +7,7 @@ import { useSceneActive } from "../ui/use-scene-active";
 
 export type CrewVenueProps = {
   model: CrewSceneModel;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
   onViewProfile: (id: string) => void;
   onUnavailable: () => void;
 };
@@ -49,14 +49,15 @@ export function CrewVenue({ model, onSelect, onViewProfile, onUnavailable }: Cre
       onContentProcessDidTerminate={onUnavailable}
       onLoadStart={() => { ready.current = false; }}
       onMessage={({ nativeEvent }: WebViewMessageEvent) => {
-        let message: { type?: string; id?: string };
+        let message: { type?: string; id?: string | null };
         try { message = JSON.parse(nativeEvent.data); } catch { return; }
         if (message?.type === "crew-ready") {
           ready.current = true;
           inject();
         } else if (message?.type === "crew-unavailable") onUnavailable();
-        else if (message?.type === "crew-selected" && model.members.some(member => member.id === message.id)) {
-          onSelect(message.id!);
+        else if (message?.type === "crew-selected") {
+          const id = message.id;
+          if (id === null || (typeof id === "string" && model.members.some(member => member.id === id))) onSelect(id);
         } else if (message?.type === "crew-profile" && typeof message.id === "string" && message.id === model.selected) {
           onViewProfile(message.id);
         }

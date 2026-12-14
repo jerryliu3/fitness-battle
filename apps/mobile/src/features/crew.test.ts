@@ -246,6 +246,8 @@ it("keeps empty-week replay available and lets a selected member open their prof
   expect(venue.props.model.profileAction).toBe(true);
   await act(async () => venue.props.onViewProfile(member.id));
   expect(profile.props.athlete.id).toBe(member.id);
+  await act(async () => venue.props.onSelect(null));
+  expect(venue.props.model.selected).toBeNull();
 });
 
 it("does not inject a fake demo crew when running offline", async () => {
