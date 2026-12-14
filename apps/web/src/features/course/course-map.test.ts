@@ -13,6 +13,7 @@ vi.mock("mapbox-gl", () => ({ default: { Map: class {
   on(name: string, layer: Function | string, callback?: Function) { const handlers = this.events.get(name) ?? []; handlers.push(callback ?? layer as Function); this.events.set(name, handlers); }
   emit(name: string, event = {}) { this.events.get(name)?.forEach(callback => callback(event)); }
   addSource(id: string) { this.sources.set(id, { setData: vi.fn() }); } getSource(id: string) { return this.sources.get(id); } addLayer = vi.fn();
+  getLayer = vi.fn((id: string) => (id === "course-baseline-line" ? {} : null));
 }, AttributionControl: class {} } }));
 vi.mock("./course-callout", () => ({ CourseCallout: "CourseCallout" }));
 import CourseMap from "./course-map";
@@ -42,7 +43,7 @@ it("keeps one map instance, suspends following for user input and resumes on sel
   await act(async () => instance.emit("load"));
   expect(instance.setConfigProperty).toHaveBeenCalledWith("basemap", "lightPreset", "day");
   expect(instance.easeTo.mock.lastCall[0].duration).toBe(0);
-  expect(instance.setPaintProperty).toHaveBeenLastCalledWith("completed-line", "line-width", 8);
+  expect(instance.setPaintProperty).toHaveBeenCalledWith("completed-line", "line-width", 8);
   await act(async () => renderer.root.findAllByType("button").find(node => node.props.children === "Shared lane: on")!.props.onClick());
   expect(instance.setPaintProperty).toHaveBeenLastCalledWith("completed-line", "line-width", 4);
   await act(async () => renderer.root.findAllByType("button").find(node => node.props.children === "Shared lane: off")!.props.onClick());

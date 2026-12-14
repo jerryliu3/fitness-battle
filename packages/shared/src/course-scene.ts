@@ -1,5 +1,5 @@
 import { formatArenaSteps } from "./compete-field-view";
-import { COURSE_MAX_ZOOM, raceCourseRacerPosition, raceCourseTrail, raceEffortMetres, type RaceCourse } from "./race-course";
+import { COURSE_MAX_ZOOM, raceCourseRacerPosition, raceCourseSubline, raceCourseTrail, raceEffortMetres, type RaceCourse } from "./race-course";
 import { formatActivityRecency, isActivityLive } from "./activity-age";
 import { ordinalPlace, type ArenaSceneLane } from "./arena-view";
 import { MEDAL_GOLD } from "./appearance";
@@ -40,6 +40,25 @@ export function coursePreviewLanes(lanes: readonly ArenaSceneLane[], unit: strin
       rank: lane.rank ?? (1 + roster.filter(peer => peer.value > lane.value).length),
       leader: lane.leader ?? (lane.value >= leaderValue),
     }));
+}
+
+export function courseBaselineTrail(
+  course: RaceCourse,
+  finishRouteMetres: number,
+): { type: "FeatureCollection"; features: readonly { type: "Feature"; id: string; properties: { role: string }; geometry: { type: "LineString"; coordinates: LngLat[] } }[] } {
+  const coordinates = raceCourseSubline(course, 0, finishRouteMetres, 0);
+  if (coordinates.length < 2) {
+    return { type: "FeatureCollection", features: [] };
+  }
+  return {
+    type: "FeatureCollection",
+    features: [{
+      type: "Feature",
+      id: "course-baseline",
+      properties: { role: "baseline" },
+      geometry: { type: "LineString", coordinates },
+    }],
+  };
 }
 
 function courseOverviewCoordinates(
@@ -175,6 +194,7 @@ const geometryCache = new WeakMap<
     sharedProfileLane: boolean;
     stableTrail: boolean;
     anchor: string;
+    finishMetres: number | null;
     selectedId?: string;
     geometry: ReturnType<typeof buildCourseGeometry>;
   }
@@ -186,8 +206,12 @@ export function raceCourseScene(
   selectedId: string,
   sharedProfileLane = true,
   stableTrail = false,
+  finishRouteMetres?: number | null,
 ) {
   const anchor = lanes.find((lane) => lane.you && !lane.ghost)?.id ?? "";
+  const finishMetres = finishRouteMetres != null && finishRouteMetres > 0
+    ? Math.min(finishRouteMetres, course.length)
+    : null;
   let cached = geometryCache.get(course);
   if (
     !cached ||
@@ -196,6 +220,7 @@ export function raceCourseScene(
     cached.sharedProfileLane !== sharedProfileLane ||
     cached.stableTrail !== stableTrail ||
     cached.anchor !== anchor ||
+    cached.finishMetres !== finishMetres ||
     (sharedProfileLane && cached.selectedId !== selectedId)
   ) {
     const geometry = sharedProfileLane
@@ -213,17 +238,27 @@ export function raceCourseScene(
       sharedProfileLane,
       stableTrail,
       anchor,
+      finishMetres,
       selectedId: sharedProfileLane ? selectedId : undefined,
       geometry,
     };
     geometryCache.set(course, cached);
   }
-  const { athletes, trails, overviewCoordinates } = cached.geometry;
+  const { athletes, trails, overviewCoordinates: earnedOverview } = cached.geometry;
+  const courseBaseline = finishMetres ? courseBaselineTrail(course, finishMetres) : { type: "FeatureCollection" as const, features: [] };
+  const maxEarnedMetres = Math.max(0, ...athletes.map((athlete) => athlete.metres));
+  const overviewCoordinates = finishMetres && maxEarnedMetres <= finishMetres
+    ? courseOverviewCoordinates(course, athletes, courseBaseline)
+    : earnedOverview;
   const selected = athletes.find(lane => lane.id === selectedId) ?? athletes.find(lane => lane.you) ?? athletes[0];
   const calloutOrder = [...athletes].sort((a, b) => Number(Boolean(b.you)) - Number(Boolean(a.you)) || a.id.localeCompare(b.id));
   const slots = new Map(calloutOrder.map((athlete, index) => [athlete.id, index]));
   return {
-    selected, trails, overviewCoordinates,
+    selected,
+    trails,
+    courseBaseline,
+    finishRouteMetres: finishMetres,
+    overviewCoordinates,
     callouts: athletes.map(athlete => ({ ...athlete, callout: courseCalloutLayout(slots.get(athlete.id) ?? 0) })),
     markers: { type: "FeatureCollection" as const, features: athletes.map(athlete => ({
       type: "Feature" as const, id: athlete.id,

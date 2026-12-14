@@ -103,6 +103,29 @@ export function raceCourseTrail(course: RaceCourse, progress: number, lateralMet
   coordinates.push(position.coordinate);
   return coordinates;
 }
+
+/** Partial centreline from `fromMetres` through `toMetres` (same lateral offset as trails). */
+export function raceCourseSubline(
+  course: RaceCourse,
+  fromMetres: number,
+  toMetres: number,
+  lateralMetres = 0,
+): LngLat[] {
+  const to = Math.max(0, Math.min(toMetres, course.length));
+  const from = Math.max(0, Math.min(fromMetres, to));
+  if (to <= from) return [];
+  if (from <= 0) return raceCourseTrail(course, to, lateralMetres);
+  const start = raceCourseRacerPosition(course, from, lateralMetres).coordinate;
+  const through = raceCourseTrail(course, to, lateralMetres);
+  const tail = through.slice(1);
+  while (tail.length && distance(start, tail[0]!, { units: "meters" }) < 0.5) tail.shift();
+  return tail.length ? [start, ...tail] : [start];
+}
+
+export function raceCourseFinishCoordinate(course: RaceCourse, routeMetres: number): LngLat {
+  return raceCourseRacerPosition(course, Math.min(routeMetres, course.length), 0).coordinate;
+}
+
 export function raceEffortMetres(value: number, unit: string): number | null {
   return unit === "km"
     ? Math.max(0, value) * 1000
