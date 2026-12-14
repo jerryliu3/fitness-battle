@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Personal Studio · Rendering QA</title>
+<style>
+  :root { font: 16px system-ui; color: #252c27; background: #e4e7e3; }
+  body { margin: 20px auto; padding: 0 12px; max-width: 650px; }
+  h1 { font-size: 1.2rem; }
+  #preview { margin: 20px auto; width: min(390px, 100%); background: #f4f5f2; }
+  iframe { width: 100%; aspect-ratio: 4/5; display: block; border: 0; }
+  #preview.dark { background: #181a1a; }
+  #controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+  button, select, label { min-height: 44px; }
+  label { display: inline-flex; align-items: center; gap: 6px; }
+  input[type=range] { max-width: 120px; }
+</style>
+</head>
+<body>
+<h1>Personal Studio rendering QA</h1>
+<div id="controls">
+  <label>Wall
+    <select id="wall"><option value="cycling">Bike</option><option value="running">Running</option><option value="strength">Strength</option><option value="none">Neutral</option></select>
+  </label>
+  <label>Floor
+    <select id="floor"><option value="running">Running shoes</option><option value="cycling">Cycling</option><option value="strength">Strength</option><option value="none">Yoga mat</option></select>
+  </label>
+  <label>Time <input id="time" type="range" min="0" max="1439" value="764"> <output id="clock" for="time"></output></label>
+  <label><input id="dark" type="checkbox"> Dark page</label>
+  <label><input id="reduced" type="checkbox"> Pause ambient motion</label>
+  <label><input id="compat" type="checkbox"> Compatibility preview</label>
+  <label><input id="local" type="checkbox"> Local time</label>
+  <button data-time="390">Dawn</button><button data-time="764">Day</button><button data-time="1110">Dusk</button><button data-time="1320">Night</button>
+  <button id="play" aria-pressed="false">Play full day</button>
+</div>
+<div id="preview"><iframe id="frame" src="../assets/studio/scene.html?qa" title="Personal Studio"></iframe></div>
+<output id="mode" aria-live="polite"></output>
+<script>
+  const el = id => document.getElementById(id);
+  const time = el("time");
+  const frame = el("frame");
+  const play = el("play");
+  const local = el("local");
+  let playback = null;
+  function update() {
+    const minutes = Number(time.value);
+    el("clock").textContent = [Math.floor(minutes / 60), minutes % 60].map(x => String(x).padStart(2, "0")).join(":");
+    el("preview").classList.toggle("dark", el("dark").checked);
+    frame.contentWindow.postMessage({ studio: {
+      primary: el("wall").value, secondary: el("floor").value, minutes: local.checked ? null : minutes,
+      reduced: el("reduced").checked,
+    } }, "*");
+  }
+  function stop() {
+    clearInterval(playback);
+    playback = null;
+    play.textContent = "Play full day";
+    play.setAttribute("aria-pressed", "false");
+  }
+  el("controls").addEventListener("input", event => {
+    if (event.target === time || event.target === local) {
+      stop();
+      if (event.target === time) local.checked = false;
+    }
+    update();
+  });
+  el("compat").addEventListener("change", event => {
+    frame.src = "../assets/studio/scene.html?qa" + (event.target.checked ? "&compat" : "");
+  });
+  for (const button of document.querySelectorAll("[data-time]")) button.onclick = () => {
+    stop();
+    local.checked = false;
+    time.value = button.dataset.time;
+    update();
+  };
+  play.onclick = () => {
+    if (playback) { stop(); return; }
+    local.checked = false;
+    let start = performance.now();
+    const first = Number(time.value);
+    play.textContent = "Stop";
+    play.setAttribute("aria-pressed", "true");
+    playback = setInterval(() => {
+      const elapsed = performance.now() - start;
+      time.value = String((first + Math.floor(elapsed * .024)) % 1440);
+      update();
+      if (elapsed >= 60000) stop();
+    }, 225);
+  };
+  frame.onload = update;
+  setInterval(() => {
+    const mode = frame.contentDocument?.documentElement.dataset.renderer;
+    const label = mode === "live" ? "Live WebGL2" : mode === "compatibility" ? "Compatibility preview · blended lighting frames" : mode === "unavailable" ? "Rendering unavailable" : "Starting renderer";
+    if (el("mode").textContent !== label) el("mode").textContent = label;
+  }, 700);
+</script>
+</body>
+</html>

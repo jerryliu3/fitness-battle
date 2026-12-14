@@ -24,7 +24,7 @@ import { mobileEnv } from "../lib/env";
 import { useCompeteStore } from "../lib/compete-store";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
-export function EffortRail({ compact = false }: { compact?: boolean }){
+export function EffortRail({ compact = false, onStudio = false }: { compact?: boolean; onStudio?: boolean }){
 const s=useThemedStyles(sThemes);
 
   const {state,accountKey,canWrite,saveError}=useCompeteStore();
@@ -67,7 +67,7 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
   const openProgress = () => router.navigate("/you?view=effort");
   const progressLabel = `${sportById(model.sport).name} ${competitionTrackLabel(model.sport)} Effort Score ${model.score}. ${remaining} to next point. Open Progress`;
   const trackEl = (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel="Progress to next rank" accessibilityValue={{min:0,max:100,now:Math.round(model.fraction*100)}} style={compact ? s.trackCompact : s.track}>
+    <View accessible accessibilityRole="progressbar" accessibilityLabel="Progress to next rank" accessibilityValue={{min:0,max:100,now:Math.round(model.fraction*100)}} style={[compact ? s.trackCompact : s.track, onStudio && { backgroundColor: "#ffffff55" }]}>
       <Animated.View style={[s.fill,{width:fill.interpolate({inputRange:[0,1],outputRange:["0%","100%"]})}]}><MedalGoldFill radius={8} /></Animated.View>
     </View>
   );
@@ -83,8 +83,8 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
             onPress={openProgress}
             style={({ pressed }) => [s.compactScoreTap, pressed && { opacity: 0.78 }]}
           >
-            <Text style={[s.score, { flexShrink: 0 }]}>{formatEffortScore(model.score)}</Text>
-            <Text style={[s.caption, { flexShrink: 1 }]} numberOfLines={1}>Effort Score</Text>
+            <Text style={[s.score, { flexShrink: 0 }, onStudio && { color: "#fff" }]}>{formatEffortScore(model.score)}</Text>
+            <Text style={[s.caption, { flexShrink: 1 }, onStudio && { color: "#fff" }]} numberOfLines={1}>Effort Score</Text>
           </Pressable>
         </View>
         <View style={s.row}>
