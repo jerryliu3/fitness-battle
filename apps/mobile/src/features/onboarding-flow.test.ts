@@ -3,7 +3,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, expect, it, vi } from "vitest";
 import { freshState, GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY } from "@fitness-battle/shared";
 const mock = vi.hoisted(() => ({ preview: false, dispatch: vi.fn(), replace: vi.fn(), values: new Map<string, string>(), save: vi.fn(async () => {}), upload: vi.fn() }));
-vi.mock("react-native", () => ({ useColorScheme: () => "light", Modal: "Modal", TextInput: "TextInput", View: "View" }));
+vi.mock("react-native", () => ({ useColorScheme: () => "light", Modal: "Modal", TextInput: "TextInput", View: "View", AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) } }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaProvider: "SafeAreaProvider", SafeAreaView: "SafeAreaView" }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async (key: string) => mock.values.get(key) ?? null, setItem: mock.save, removeItem: vi.fn(async () => {}), multiRemove: vi.fn(async () => {}) } }));
 vi.mock("expo-router", () => ({ useLocalSearchParams: () => ({ preview: mock.preview ? "1" : undefined }), useRouter: () => ({ replace: mock.replace }) }));
@@ -21,6 +21,11 @@ vi.mock("../ui/timezone-picker", () => ({ TimezonePicker: "Timezone" }));
 vi.mock("../ui/focus", () => ({ FocusButton: "FocusButton", FocusSegments: "FocusSegments", useFocusStyles: () => ({}) }));
 vi.mock("../../app/athlete", () => ({ TrackerConnections: "TrackerConnections" }));
 vi.mock("./fitness-history-import", () => ({ HistoryImportPreview: "HistoryImportPreview" }));
+vi.mock("./notification-opt-in", () => ({ NotificationOptInStrip: "NotificationOptInStrip" }));
+vi.mock("./post-signup-tab-tour", () => ({
+  POST_SIGNUP_TAB_TOUR_PENDING: "pending",
+  postSignupTabTourStorageKey: (accountId: string) => `post-signup-tab-tour:${accountId}`,
+}));
 vi.mock("./event-registration", () => ({ EventRegistration: "EventRegistration" }));
 vi.mock("../ui/onboarding-canvas", () => ({ OnboardingCanvas: ({ children }: { children: unknown }) => children }));
 import Onboarding from "../../app/onboarding";
