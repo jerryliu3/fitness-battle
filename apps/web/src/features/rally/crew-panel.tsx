@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
 import { CrewOverview } from "./crew-overview";
+import { CrewGuestVenue } from "./crew-guest-venue";
 import { Sheet } from "@/ui/sheet";
 import {
   CREW_SPORT_OPTIONS,
