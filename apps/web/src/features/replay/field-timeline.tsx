@@ -10,13 +10,13 @@ export function FieldTimeline({ timeline: t, floating = false }: { timeline: Fie
       </>}
       <button type="button" onClick={t.live} disabled={!t.frame || t.cursor >= t.count}>Latest</button>
     </div>
-    <div className="field-timeline-scrub" style={{ position: "relative" }}>
+    <div className="field-timeline-scrub">
       <input type="range" min={0} max={Math.max(1, t.count)} step="any" value={t.cursor} disabled={!t.ready || !t.count} onChange={event => t.seek(Number(event.target.value))} aria-label="Competition timeline" aria-valuetext={`${Math.ceil(t.cursor)} of ${t.count} events. ${t.label}`} />
       {t.ready && t.scrubberMarkers.map((marker, index) => (
         <span
           key={`${marker.fraction}:${index}`}
-          className={`ovt-scrubber-dot${marker.kind === "loss" ? " is-overtaken" : ""}`}
-          style={{ position: "absolute", left: `${marker.fraction * 100}%`, top: "50%", transform: "translate(-50%, -50%)", pointerEvents: "none" }}
+          className={`field-scrubber-dot${marker.kind === "loss" ? " is-overtaken" : ""}`}
+          style={{ left: `${marker.fraction * 100}%` }}
           aria-hidden
         />
       ))}

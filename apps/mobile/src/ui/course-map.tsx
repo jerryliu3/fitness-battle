@@ -126,6 +126,10 @@ const { colors: appearanceColors } = useAppTheme();
     () => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, Boolean(replay), finishRouteMetres),
     [course, displayLanes, unit, selectedId, sharedLane, Boolean(replay), finishRouteMetres],
   );
+  const baselineShape = useMemo(
+    () => ({ type: "FeatureCollection" as const, features: [...scene.courseBaseline.features] }),
+    [scene.courseBaseline],
+  );
   const replayRoute = useMemo(() => ({
     type: "Feature" as const, properties: {},
     geometry: { type: "LineString" as const, coordinates: course.coordinates },
@@ -727,7 +731,7 @@ const { colors: appearanceColors } = useAppTheme();
       }} />
       {replayActive ? <ShapeSource id="replay-course" shape={replayRoute}><LineLayer id="replay-course-line" slot="top" style={{ lineColor: "#637985", lineOpacity: 0.72, lineWidth: 3, lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round" }} /></ShapeSource> : null}
       {scene.courseBaseline.features.length ? (
-        <ShapeSource id="course-baseline" shape={scene.courseBaseline}>
+        <ShapeSource id="course-baseline" shape={baselineShape}>
           <LineLayer id="course-baseline-line" slot="middle" style={{
             lineColor: appearanceColors.ink,
             lineOpacity: 0.28,
@@ -739,7 +743,7 @@ const { colors: appearanceColors } = useAppTheme();
         </ShapeSource>
       ) : null}
       <ShapeSource id="completed" shape={visibleTrails}><LineLayer id="completed-line" slot="middle" style={{ lineColor: ["get", "color"], lineEmissiveStrength: 1, lineSortKey: ["get", "priority"], lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS, lineCap: "round", lineJoin: "round" }} /></ShapeSource>
-      {scene.finishRouteMetres && !onSnapshot ? (
+      {scene.finishRouteMetres != null && scene.finishRouteMetres > 0 && !onSnapshot ? (
         <MarkerView
           coordinate={raceCourseFinishCoordinate(course, scene.finishRouteMetres)}
           anchor={{ x: 0.5, y: 0.5 }}

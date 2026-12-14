@@ -13,9 +13,12 @@ const STEPS = [
   { title: "Crew", body: "Private circles, invite codes, and shared pacing." },
 ] as const;
 
-function storageKey(userId: string) {
+export function postSignupTabTourStorageKey(userId: string) {
   return `post-signup-tab-tour:v1:${userId}`;
 }
+
+export const POST_SIGNUP_TAB_TOUR_PENDING = "pending";
+export const POST_SIGNUP_TAB_TOUR_DONE = "done";
 
 export function PostSignupTabTour() {
   const { user } = useAuth();
@@ -26,14 +29,14 @@ export function PostSignupTabTour() {
   useEffect(() => {
     if (!user?.id) return;
     let alive = true;
-    void AsyncStorage.getItem(storageKey(user.id))
-      .then((raw) => { if (alive && raw !== "done") setVisible(true); })
+    void AsyncStorage.getItem(postSignupTabTourStorageKey(user.id))
+      .then((raw) => { if (alive && raw === POST_SIGNUP_TAB_TOUR_PENDING) setVisible(true); })
       .catch(() => {});
     return () => { alive = false; };
   }, [user?.id]);
 
   async function dismiss() {
-    if (user?.id) void AsyncStorage.setItem(storageKey(user.id), "done").catch(() => {});
+    if (user?.id) void AsyncStorage.setItem(postSignupTabTourStorageKey(user.id), POST_SIGNUP_TAB_TOUR_DONE).catch(() => {});
     setVisible(false);
   }
 

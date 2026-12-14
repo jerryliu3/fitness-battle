@@ -662,14 +662,7 @@ const f=useFocusStyles();
           <AppText role="body" secondary>
             Private crews share a week of effort — invite codes, member standings, and an optional shared field when you register together.
           </AppText>
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
-            <View style={{ flex: 1 }}>
-              <FocusButton label="Create account" onPress={() => setGuestAuthOpen(true)} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <FocusButton label="Sign in" secondary onPress={() => setGuestAuthOpen(true)} />
-            </View>
-          </View>
+          <FocusButton label="Sign in to join a crew" onPress={() => setGuestAuthOpen(true)} />
         </View>
       ) : null}
       <FocusSheet

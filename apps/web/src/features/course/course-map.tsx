@@ -32,6 +32,10 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     () => raceCourseScene(course, lanes, unit, selectedId, sharedLane, Boolean(replay), finishRouteMetres),
     [course, lanes, unit, selectedId, sharedLane, replay, finishRouteMetres],
   );
+  const baselineGeoJson = useMemo(
+    () => ({ type: "FeatureCollection" as const, features: [...scene.courseBaseline.features] }),
+    [scene.courseBaseline],
+  );
   const latest = useRef({ scene, onSelect, onFollowChange, onReady, onSnapshot }); latest.current = { scene, onSelect, onFollowChange, onReady, onSnapshot };
   const reduced = useRef(false);
   const camera = useRef<ReturnType<typeof createCourseCamera> | null>(null);
@@ -63,7 +67,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     instance.on("idle", () => setError(""));
     instance.on("load", () => {
       const s = latest.current.scene;
-      instance.addSource("course-baseline", { type: "geojson", data: s.courseBaseline });
+      instance.addSource("course-baseline", { type: "geojson", data: { type: "FeatureCollection", features: [...s.courseBaseline.features] } });
       instance.addSource("completed", { type: "geojson", data: s.trails });
       instance.addSource("athletes", { type: "geojson", data: s.markers });
       instance.addLayer({ id: "course-baseline-line", type: "line", source: "course-baseline", slot: "middle", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": mode === "dark" ? "#e8edf0" : "#142b3b", "line-opacity": 0.25, "line-width": sharedLane ? RACE_OVERLAY_WIDTH_PIXELS + 2 : RACE_SEPARATE_WIDTH_PIXELS + 2 } });
@@ -88,8 +92,8 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     const instance = map.current;
     const baseline = instance?.getSource("course-baseline") as mapboxgl.GeoJSONSource | undefined;
     if (!ready || !baseline) return;
-    baseline.setData(scene.courseBaseline);
-  }, [ready, scene.courseBaseline]);
+    baseline.setData(baselineGeoJson);
+  }, [ready, baselineGeoJson]);
   const finishMarker = useRef<mapboxgl.Marker | null>(null);
   useEffect(() => {
     const instance = map.current;

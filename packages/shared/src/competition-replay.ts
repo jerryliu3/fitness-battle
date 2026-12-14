@@ -369,8 +369,10 @@ export function competitionReplayScrubberMarkers(
   const span = through - periodStart;
   const markers: CompetitionReplayScrubberMarker[] = [];
   let previousPlace: number | null = null;
+  const walking = index.replay.sport === "walking";
   for (let step = 0; step <= count; step++) {
-    const row = competitionReplayFrame(index, step).rows.find((entry) => entry.id === focus);
+    const timeMs = walking ? competitionReplayTimeMs(index, step) : undefined;
+    const row = competitionReplayFrame(index, step, timeMs).rows.find((entry) => entry.id === focus);
     const place = row?.place ?? null;
     if (place !== null && previousPlace !== null && place !== previousPlace && step > 0) {
       const timeMs = competitionReplayTimeMs(index, step);
