@@ -375,11 +375,11 @@ export function competitionReplayScrubberMarkers(
     const row = competitionReplayFrame(index, step, timeMs).rows.find((entry) => entry.id === focus);
     const place = row?.place ?? null;
     if (place !== null && previousPlace !== null && place !== previousPlace && step > 0) {
-      const timeMs = competitionReplayTimeMs(index, step);
+      const markerTimeMs = competitionReplayTimeMs(index, step);
       markers.push({
         id: `${focus}:${step}:${place}`,
         cursor: step,
-        timeFraction: span > 0 ? Math.max(0, Math.min(1, (timeMs - periodStart) / span)) : 0,
+        timeFraction: span > 0 ? Math.max(0, Math.min(1, (markerTimeMs - periodStart) / span)) : 0,
         kind: place < previousPlace ? "gain" : "loss",
         athleteId: focus,
         places: Math.abs(previousPlace - place),
