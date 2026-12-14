@@ -16,7 +16,7 @@ import { CompeteIcon, EventArt, CrewEvents, ExploreEvents, CompeteResults } from
 import { CompeteHomeScroll } from "../../src/ui/compete-home-scroll";
 import { CompeteSheet } from "../../src/ui/compete-sheet";
 import { SectionStack, AppText } from "../../src/ui/section";
-import { APP_TIMEZONE, buildSportingWorldModel, COMPETE_CATEGORIES, competitionCourseWindow, competePeriodWindow, formatCompeteCountdown, resolveSportingWorldTarget, SHELL_SPACING, sortSpecialEvents, weeklyCompetitionLastDay, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, getAppColors, isMetricCompete, type CompeteCategory, type CompeteCountdown, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportingWorldPin } from "@fitness-battle/shared";
+import { APP_TIMEZONE, buildSportingWorldModel, COMPETE_CATEGORIES, competitionCourseWindow, competePeriodWindow, formatCompeteCountdown, resolveSportingWorldTarget, SHELL_SPACING, sortSpecialEvents, weeklyCompetitionLastDay, weeklyEventOptedIn, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, getAppColors, isMetricCompete, type CompeteCategory, type CompeteCountdown, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportingWorldPin } from "@fitness-battle/shared";
 import { ScopedThemeProvider, useAppTheme } from "../../src/appearance";
 import { useThemeColors } from "../../src/theme";
 import { useFocusStyles } from "../../src/ui/focus";
@@ -172,10 +172,13 @@ const f=useFocusStyles();
   const runCourseWindow = state ? competitionCourseWindow(state, weekCourseNow, "running") : null;
   const cycleCourseWindow = state ? competitionCourseWindow(state, weekCourseNow, "cycling") : null;
   const walkCourseWindow = state ? competitionCourseWindow(state, weekCourseNow, "walking") : null;
+  const strengthCourseWindow = state ? competitionCourseWindow(state, weekCourseNow, "strength") : null;
   const weekCoursesEnabled = !persistent && Boolean(state);
-  const runCourse = useCompetitionCourse("running", runCourseWindow?.startsAt.toISOString() ?? "", runCourseWindow?.endsAt.toISOString() ?? "", false, weekCoursesEnabled);
-  const cycleCourse = useCompetitionCourse("cycling", cycleCourseWindow?.startsAt.toISOString() ?? "", cycleCourseWindow?.endsAt.toISOString() ?? "", false, weekCoursesEnabled);
-  const walkCourse = useCompetitionCourse("walking", walkCourseWindow?.startsAt.toISOString() ?? "", walkCourseWindow?.endsAt.toISOString() ?? "", false, weekCoursesEnabled);
+  const runCourse = useCompetitionCourse("running", runCourseWindow?.startsAt.toISOString() ?? "", runCourseWindow?.endsAt.toISOString() ?? "", false, weekCoursesEnabled && Boolean(state && weeklyEventOptedIn(state, "running")));
+  const cycleCourse = useCompetitionCourse("cycling", cycleCourseWindow?.startsAt.toISOString() ?? "", cycleCourseWindow?.endsAt.toISOString() ?? "", false, weekCoursesEnabled && Boolean(state && weeklyEventOptedIn(state, "cycling")));
+  const walkCourse = useCompetitionCourse("walking", walkCourseWindow?.startsAt.toISOString() ?? "", walkCourseWindow?.endsAt.toISOString() ?? "", false, weekCoursesEnabled && Boolean(state && weeklyEventOptedIn(state, "walking")));
+  const strengthCourse = useCompetitionCourse("strength", strengthCourseWindow?.startsAt.toISOString() ?? "", strengthCourseWindow?.endsAt.toISOString() ?? "", false, weekCoursesEnabled && Boolean(state && weeklyEventOptedIn(state, "strength")));
+  const sleepCourse = useCompetitionCourse("sleep", weekCoursePeriod.startsAt.toISOString(), weekCoursePeriod.endsAt.toISOString(), false, weekCoursesEnabled && Boolean(state && weeklyEventOptedIn(state, "sleep")));
   const [, updateClock] = useState(0);
   const requestedPreCheck = persistent && experience.event?.account === accountKey ? experience.event.sport : selection?.account === accountKey ? selection.sport : null;
   const liveHeaderRemainingMs = state
@@ -230,7 +233,13 @@ const f=useFocusStyles();
   const worldModel = buildSportingWorldModel(
     globeSourceState,
     now,
-    { running: runCourse.course, cycling: cycleCourse.course, walking: walkCourse.course },
+    {
+      running: runCourse.course,
+      cycling: cycleCourse.course,
+      walking: walkCourse.course,
+      strength: strengthCourse.course,
+      sleep: sleepCourse.course,
+    },
     { specialEvents: featuredEditions },
   );
   const activePinId =

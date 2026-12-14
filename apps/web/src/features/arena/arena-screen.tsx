@@ -28,7 +28,7 @@ import { SleepPanel } from "@/features/health/sleep-panel";
 import { QueuedField } from "./queued-field";
 import "./queued-field.css";
 import { Sheet } from "@/ui/sheet";
-import { APP_TIMEZONE, buildSportingWorldModel, COMPETE_CATEGORIES, competitionCourseWindow, competitionQueue, competitionTrack, competeNow, competePeriodWindow, formatCompeteCountdown, isMetricCompete, primaryFreezePeriodStart, resolveSportingWorldTarget, sleepRenewal, sortSpecialEvents, SPORTS, weeklyCompetitionLastDay, weeklyPeriodBounds, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, type CompeteCategory, type CompeteCountdown, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportId, type SportingWorldPin } from "@fitness-battle/shared";
+import { APP_TIMEZONE, buildSportingWorldModel, COMPETE_CATEGORIES, competitionCourseWindow, competitionQueue, competitionTrack, competeNow, competePeriodWindow, formatCompeteCountdown, isMetricCompete, primaryFreezePeriodStart, resolveSportingWorldTarget, sleepRenewal, sortSpecialEvents, SPORTS, weeklyCompetitionLastDay, weeklyEventOptedIn, weeklyPeriodBounds, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, type CompeteCategory, type CompeteCountdown, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportId, type SportingWorldPin } from "@fitness-battle/shared";
 
 function CompeteHeaderCountdown({ countdown }: { countdown: CompeteCountdown }) {
   return (
@@ -153,10 +153,14 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   const runCourseWindow = state ? competitionCourseWindow(state, preNow, "running") : null;
   const cycleCourseWindow = state ? competitionCourseWindow(state, preNow, "cycling") : null;
   const walkCourseWindow = state ? competitionCourseWindow(state, preNow, "walking") : null;
+  const strengthCourseWindow = state ? competitionCourseWindow(state, preNow, "strength") : null;
+  const sleepCourseWindow = state ? weeklyPeriodBounds(preNow) : null;
   const weekCoursesEnabled = tabActive && !immersive && Boolean(state);
-  const runCourse = useCompetitionCourse("running", runCourseWindow?.startsAt.toISOString() ?? "", runCourseWindow?.endsAt.toISOString() ?? "", Boolean(debugActive), weekCoursesEnabled);
-  const cycleCourse = useCompetitionCourse("cycling", cycleCourseWindow?.startsAt.toISOString() ?? "", cycleCourseWindow?.endsAt.toISOString() ?? "", Boolean(debugActive), weekCoursesEnabled);
-  const walkCourse = useCompetitionCourse("walking", walkCourseWindow?.startsAt.toISOString() ?? "", walkCourseWindow?.endsAt.toISOString() ?? "", Boolean(debugActive), weekCoursesEnabled);
+  const runCourse = useCompetitionCourse("running", runCourseWindow?.startsAt.toISOString() ?? "", runCourseWindow?.endsAt.toISOString() ?? "", Boolean(debugActive), weekCoursesEnabled && Boolean(state && weeklyEventOptedIn(state, "running")));
+  const cycleCourse = useCompetitionCourse("cycling", cycleCourseWindow?.startsAt.toISOString() ?? "", cycleCourseWindow?.endsAt.toISOString() ?? "", Boolean(debugActive), weekCoursesEnabled && Boolean(state && weeklyEventOptedIn(state, "cycling")));
+  const walkCourse = useCompetitionCourse("walking", walkCourseWindow?.startsAt.toISOString() ?? "", walkCourseWindow?.endsAt.toISOString() ?? "", Boolean(debugActive), weekCoursesEnabled && Boolean(state && weeklyEventOptedIn(state, "walking")));
+  const strengthCourse = useCompetitionCourse("strength", strengthCourseWindow?.startsAt.toISOString() ?? "", strengthCourseWindow?.endsAt.toISOString() ?? "", Boolean(debugActive), weekCoursesEnabled && Boolean(state && weeklyEventOptedIn(state, "strength")));
+  const sleepCourse = useCompetitionCourse("sleep", sleepCourseWindow?.startsAt.toISOString() ?? "", sleepCourseWindow?.endsAt.toISOString() ?? "", Boolean(debugActive), weekCoursesEnabled && Boolean(state && weeklyEventOptedIn(state, "sleep")));
   const requestedPreCheck = selection?.account === account ? selection.sport : null;
   const headerPrePeriod = state
     ? requestedPreCheck && requestedPreCheck !== "sleep"
@@ -229,7 +233,13 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   const worldModel = buildSportingWorldModel(
     globeSourceState,
     now,
-    { running: runCourse.course, cycling: cycleCourse.course, walking: walkCourse.course },
+    {
+      running: runCourse.course,
+      cycling: cycleCourse.course,
+      walking: walkCourse.course,
+      strength: strengthCourse.course,
+      sleep: sleepCourse.course,
+    },
     { specialEvents: featuredEditions },
   );
   const activePinId =

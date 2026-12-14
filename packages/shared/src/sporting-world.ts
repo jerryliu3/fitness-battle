@@ -5,7 +5,15 @@ import { buildSleepView } from "./compete/health";
 import { competitionQueue } from "./compete/participation";
 import { competitionTrack, SPORTS, type CompeteState, type SportId } from "./compete/sports";
 import { COMPETE_CATEGORIES, type CompeteCategory, type CompeteEvent } from "./compete-home";
-import { marathonRaceRouteAt, MARATHON_RACE_ROUTE_CATALOG, type MarathonRaceRouteRecord } from "./marathon-race-routes";
+import {
+  marathonRaceRouteForEvent,
+  MARATHON_RACE_ROUTE_CATALOG,
+  type MarathonRaceRouteRecord,
+} from "./marathon-race-routes";
+import {
+  competitionEasternWeekStartIso,
+  type WeeklyCompeteEventKey,
+} from "./weekly-event-venues";
 import { weeklyPeriodBounds } from "./period";
 import { competitionCourseWindow } from "./phone-views";
 import type { RaceCourse } from "./race-course";
@@ -212,20 +220,9 @@ function isRaceCourseObject(value: unknown): value is RaceCourse {
   return Boolean(value && typeof value === "object" && "name" in value && "coordinates" in value);
 }
 
-function eventCityFallback(eventId: CompeteEvent, periodStartMs: number): WorldCityRecord {
-  const catCount = MARATHON_RACE_ROUTE_CATALOG.length;
-  const intlCount = INTERNATIONAL_HOST_CITIES.length;
-  const baseIdx = weeklyRaceRouteIndex(periodStartMs, catCount);
-  if (eventId === "running") {
-    const r = marathonRaceRouteAt(periodStartMs);
-    return { id: r.id, name: r.name, location: r.location, coordinate: r.coordinates[0]! };
-  }
-  if (eventId === "walking") {
-    const r = MARATHON_RACE_ROUTE_CATALOG[(baseIdx + 1) % catCount]!;
-    return { id: r.id, name: r.name, location: r.location, coordinate: r.coordinates[0]! };
-  }
-  const intlOffset = eventId === "cycling" ? 0 : eventId === "strength" ? 1 : 2;
-  return INTERNATIONAL_HOST_CITIES[(baseIdx + intlOffset) % intlCount]!;
+function eventCityFallback(eventId: CompeteEvent, periodStartIso: string): WorldCityRecord {
+  const route = marathonRaceRouteForEvent(periodStartIso, eventId as WeeklyCompeteEventKey);
+  return { id: route.id, name: route.name, location: route.location, coordinate: route.coordinates[0]! };
 }
 
 /** Deterministic weekly host city for any standard Compete event (GPS, Strength, or Sleep). */
@@ -235,10 +232,9 @@ export function sportingWorldEventCity(
   now: Date,
   loadedCourse?: RaceCourse | null,
 ): { pinId: string; location: string; shortLabel: string; title: string; coordinate: [number, number] } {
-  const periodStartMs = (
-    eventId === "sleep" ? weeklyPeriodBounds(now) : competitionCourseWindow(state, now, eventId)
-  ).startsAt.getTime();
-  if (loadedCourse && (eventId === "running" || eventId === "cycling" || eventId === "walking")) {
+  const weekAnchor = eventId === "sleep" ? weeklyPeriodBounds(now) : competitionCourseWindow(state, now, eventId);
+  const periodStartIso = competitionEasternWeekStartIso(weekAnchor.startsAt);
+  if (loadedCourse) {
     const loadedCoord: [number, number] | undefined = loadedCourse.coordinates[0]
       ? [loadedCourse.coordinates[0][0], loadedCourse.coordinates[0][1]]
       : undefined;
@@ -247,16 +243,16 @@ export function sportingWorldEventCity(
     const title = loadedCourse.name;
     const id = matched?.id ?? loadedCourse.name;
     return {
-      pinId: `world:${id}`,
+      pinId: `world:${eventId}:${id}`,
       location,
       shortLabel: shortCityLabel(location, title),
       title,
-      coordinate: loadedCoord ?? eventCityFallback(eventId, periodStartMs).coordinate,
+      coordinate: loadedCoord ?? eventCityFallback(eventId, periodStartIso).coordinate,
     };
   }
-  const fallback = eventCityFallback(eventId, periodStartMs);
+  const fallback = eventCityFallback(eventId, periodStartIso);
   return {
-    pinId: `world:${fallback.id}`,
+    pinId: `world:${eventId}:${fallback.id}`,
     location: fallback.location,
     shortLabel: shortCityLabel(fallback.location, fallback.name),
     title: fallback.name,
@@ -329,7 +325,7 @@ function eventCtaLabel(registered: boolean, queued: boolean): string {
 export function buildSportingWorldModel(
   state: CompeteState,
   now: Date,
-  courseOrMap?: RaceCourse | Partial<Record<SportId, RaceCourse | null>> | null,
+  courseOrMap?: RaceCourse | Partial<Record<CompeteEvent, RaceCourse | null>> | null,
   options?: { specialEvents?: readonly SpecialEventEdition[] },
 ): SportingWorldModel {
   const focusSport: SportId = resolveSportingWorldFocusSport(state);
@@ -350,14 +346,11 @@ export function buildSportingWorldModel(
       : state.ratings.some((r) => r.sport === eventId && r.optedIn);
     const queue = isOptedIn ? competitionQueue(state, eventId, now) : null;
     const isQueued = Boolean(queue?.queued || queue?.awaitingField);
-    const loadedCourse =
-      isSleep || isStrength
-        ? null
-        : isRaceCourseObject(courseOrMap)
-          ? eventId === focusSport
-            ? courseOrMap
-            : null
-          : courseOrMap?.[eventId] ?? null;
+    const loadedCourse = isRaceCourseObject(courseOrMap)
+      ? eventId === focusSport
+        ? courseOrMap
+        : null
+      : courseOrMap?.[eventId] ?? null;
 
     const city = sportingWorldEventCity(state, eventId, now, loadedCourse);
     const sportName = isSleep

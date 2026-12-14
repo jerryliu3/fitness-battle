@@ -37,10 +37,11 @@ Coverage includes timezone cutoffs, spring/fall DST, Sunday rollover, queued sco
 ## Course access before field assignment
 
 The course API validates the authenticated athlete's saved sport/start/end
-registration using the existing owner-readable enrollment table. Course access
-is independent of roster finalization. The server reads the existing frozen
-`weekly_race_routes` snapshot, or chooses from the active catalog using the same
-rotation as the legacy RPC and inserts a snapshot without overwriting a winner.
+registration using the existing owner-readable enrollment table (sleep uses
+`health_ratings`). Course access is independent of roster finalization. The
+server reads the frozen `weekly_event_venues` snapshot for the Eastern week and
+event, or chooses from the active catalog using the seeded shuffle shared with
+the `competition_route` RPC and inserts without overwriting a winner.
 It always rereads the persisted snapshot after a competing insert. Catalog edits
 cannot replace saved geometry, and queued previews and started fields share the
 same course. No enrollment, field membership, scoring or roster is written here.

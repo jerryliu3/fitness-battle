@@ -33,9 +33,9 @@ const SURFACE_SPECS: Omit<AdminRouteSurface, "assignedRouteId" | "assignedRouteN
     id: "weekly-competition",
     label: "Registered competition · 3D course",
     managedOn: "server",
-    storage: "Supabase `race_routes` + frozen `weekly_race_routes`",
+    storage: "Supabase `race_routes` + frozen `weekly_event_venues`",
     editable: false,
-    notes: "Auto-picks from the active catalog on first authorized read, then freezes for that wave start. Edits apply to new waves only.",
+    notes: "Seeded weekly shuffle assigns one active route per Eastern week and event on first authorized read. Edits apply to new weeks only.",
   },
   {
     id: "onboarding-overtake",
