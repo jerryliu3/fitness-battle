@@ -1,4 +1,4 @@
-import { hashString } from "./compete/sports";
+import { hashString, type CompeteState } from "./compete/sports";
 import { weeklyPeriodBounds } from "./period";
 
 /** Weekly Compete carousel events that receive a catalog venue for the Eastern week. */
@@ -64,4 +64,11 @@ export function weeklyEventRouteId(
 
 export function isGeographicWeeklyEvent(eventKey: WeeklyCompeteEventKey): boolean {
   return eventKey === "running" || eventKey === "cycling" || eventKey === "walking";
+}
+
+export function weeklyEventOptedIn(state: CompeteState, event: WeeklyCompeteEventKey): boolean {
+  if (event === "sleep") {
+    return state.healthRatings.some((rating) => rating.metric === "sleep" && rating.optedIn);
+  }
+  return state.ratings.some((rating) => rating.sport === event && rating.optedIn);
 }
