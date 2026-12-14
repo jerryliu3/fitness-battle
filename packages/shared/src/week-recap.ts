@@ -6,6 +6,7 @@ import { competeNow, formatVolume } from "./compete/engine";
 import { countsOnTrack } from "./compete/ledger";
 import { roundEnrollment } from "./compete/round-reveal";
 import { SPORT_IDS, sportById, type Activity, type CompeteState, type PeriodResult, type SportId, type UnitSystem } from "./compete/sports";
+import { activityRoute } from "./activity-route";
 import { competitionReplayFrame, indexCompetitionReplay, type CompetitionReplay } from "./competition-replay";
 
 export type WeekRecapPage =
@@ -35,6 +36,26 @@ export function formatAccountPeriodDateRange(
   periodEnd: string,
 ): string {
   return formatPeriodDateRange(periodStart, periodEnd, accountTimeZone(state));
+}
+
+/** Longest GPS activity in the result week for inline recap maps (verified track only). */
+export function weekRecapFeaturedActivity(state: CompeteState, result: PeriodResult): Activity | null {
+  if (result.track !== "verified") return null;
+  const start = Date.parse(result.periodStart);
+  const end = Date.parse(result.periodEnd);
+  let best: Activity | null = null;
+  let bestDistance = 0;
+  for (const activity of state.activities) {
+    if (activity.sport !== result.sport || !countsOnTrack(activity, result.track)) continue;
+    const at = Date.parse(activity.startedAt);
+    if (!Number.isFinite(at) || at < start || at >= end) continue;
+    if (!activityRoute(activity)?.length) continue;
+    if (activity.distanceM > bestDistance) {
+      best = activity;
+      bestDistance = activity.distanceM;
+    }
+  }
+  return best;
 }
 
 function previousCalendarWeek(now: Date) {
