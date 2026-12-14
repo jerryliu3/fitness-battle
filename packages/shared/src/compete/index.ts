@@ -1,4 +1,12 @@
 export {
+  athleteProfileSummary,
+  type AthleteProfileAxis,
+  type AthleteProfileAxisId,
+  type AthleteProfileSummary,
+  type ConsistencyCell,
+  type EffortRhythmBar,
+} from "./athlete-profile";
+export {
   ELO_BASE,
   ELO_UNRANKED,
   ELO_FLOOR,
@@ -303,7 +311,6 @@ export {
   recordAttemptsForActivity,
   personalRecordHistory,
   weeklyTraining,
-  recordStepPath,
   type RecordAttempt,
   type RecordKind,
   type RecordSpec,

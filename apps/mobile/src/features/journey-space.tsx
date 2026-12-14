@@ -226,7 +226,15 @@ export function JourneySpace({
       );
     }
     return list.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
-  }, [state.activities, selectedDayKey]);
+  }, [state.activities, selectedDayKey, displayTz]);
+
+  const journalDays = new Map<string, Activity[]>();
+  for (const activity of selectedDayKey ? recentActivities : recentActivities.slice(0, 5)) {
+    const date = dayKey(new Date(activity.startedAt), displayTz);
+    const group = journalDays.get(date);
+    if (group) group.push(activity);
+    else journalDays.set(date, [activity]);
+  }
 
   return (
     <View style={s.container}>
@@ -245,6 +253,11 @@ export function JourneySpace({
         />
       </View>
 
+      {horizon === "week" && (
+        <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }} onPress={() => { setHorizon("month"); setSelectedDayKey(null); }}>
+          <AppText role="label">Open calendar</AppText>
+        </Pressable>
+      )}
       {/* 2. Horizon Visual Experience */}
       {/* 2A. Week Horizon: 7-Day Day Strip */}
       {horizon === "week" && (
@@ -605,17 +618,24 @@ export function JourneySpace({
             </AppText>
           </View>
         ) : (
-          <View style={{ gap: 8 }}>
-            {recentActivities.slice(0, 5).map((activity) => (
-              <ActivityListRow
-                key={activity.id}
-                activity={activity}
-                history={state.activities}
-                units={state.units}
-                accessToken={accessToken}
-                timeZone={displayTz}
-                onPress={setInspectedActivity}
-              />
+          <View style={s.card}>
+            {[...journalDays].map(([date, activities], dayIndex) => (
+              <View key={date} style={dayIndex > 0 ? { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: c.line } : undefined}>
+                {!selectedDayKey && <AppText role="label" accessibilityRole="header">
+                  {formatAccountCalendarDate(state, date, { weekday: "long", month: "short", day: "numeric" })}
+                </AppText>}
+                {activities.map((activity, index) => <ActivityListRow
+                  key={activity.id}
+                  activity={activity}
+                  history={state.activities}
+                  units={state.units}
+                  accessToken={accessToken}
+                  surface="plain"
+                  divider={index < activities.length - 1}
+                  timeZone={displayTz}
+                  onPress={setInspectedActivity}
+                />)}
+              </View>
             ))}
           </View>
         )}

@@ -1,4 +1,5 @@
 "use client";
+import { useId } from "react";
 import { ChartSvg, ChartText } from "@/ui/chart-text";
 import { colors as c } from "@/theme/app-colors";
 
@@ -31,6 +32,7 @@ export function RecordChart({
       day: "numeric",
       timeZone: displayTimeZone,
     });
+  const gradId = useId();
   const chart = personalRecordChart(rows, now, 340, 170, units);
   if (!chart) return null;
   const axisLabel = chart.increasing
@@ -43,8 +45,17 @@ export function RecordChart({
         role="group"
         aria-label={axisLabel}
       >
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={c.chartSeries} stopOpacity={0.26} />
+            <stop offset="100%" stopColor={c.chartSeries} stopOpacity={0.01} />
+          </linearGradient>
+        </defs>
         <ChartText x={chart.left} y={12} fill="var(--muted)">
           {chart.kind === "distance" ? "Distance" : chart.kind === "duration" ? "Duration" : "Finish time"}
+        </ChartText>
+        <ChartText x={chart.right + 8} y={12} fill="var(--muted)">
+          {chart.increasing ? "↑ further" : "↓ faster"}
         </ChartText>
         {chart.ticks.map((t) => (
           <g key={t.seconds}>
@@ -56,9 +67,9 @@ export function RecordChart({
               stroke="var(--line, #e0e5dc)"
             />
             <ChartText
-              x={chart.left - 8}
+              x={chart.right + 8}
               y={t.y + 4}
-              textAnchor="end"
+              textAnchor="start"
               fill="var(--muted, #616c63)"
 
             >
@@ -66,6 +77,7 @@ export function RecordChart({
             </ChartText>
           </g>
         ))}
+        {chart.areaPath && <path d={chart.areaPath} fill={`url(#${gradId})`} />}
         <path
           d={chart.path}
           fill="none"
@@ -73,7 +85,10 @@ export function RecordChart({
           strokeWidth={2}
           strokeLinejoin="round"
         />
-        {chart.points.map((p) => (
+        {chart.points.map((p, idx) => {
+          const isLatest = idx === chart.points.length - 1;
+          const isSelected = selected ? selected === p.activityId : isLatest;
+          return (
           <g
             key={p.activityId}
             role="button"
@@ -93,13 +108,14 @@ export function RecordChart({
             <circle
               cx={p.x}
               cy={p.y}
-              r={selected === p.activityId ? 6 : 4}
-              fill={selected === p.activityId ? c.chartSeries : c.surfaceCard}
-              stroke={c.chartSeries}
+              r={isSelected ? 5 : 4}
+              fill={isSelected ? c.chartSeries : c.surfaceCard}
+              stroke={isSelected ? c.surfaceCard : c.chartSeries}
               strokeWidth={2}
             />
           </g>
-        ))}
+          );
+        })}
         <ChartText x={chart.points.length===1?(chart.left+chart.right)/2:chart.left} textAnchor={chart.points.length===1?"middle":"start"} y={chart.height - 8} fill="var(--muted, #616c63)" >
           {date(chart.start)}
         </ChartText>

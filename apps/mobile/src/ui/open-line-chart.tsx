@@ -29,7 +29,8 @@ const s=useThemedStyles(sThemes);
   const selectedPoint = targetChart.points.find(point => point.id === selectedId);
   const selected = !!selectedPoint;
   const chart = selected || volume ? targetChart : animatedChart;
-  const maxVolume = Math.max(1, ...(volume ?? []).map(item => item.hours));
+  const maxVolume = Math.ceil(Math.max(1, ...(volume ?? []).map(item => item.hours)));
+  const plotWidthWithAxis = chart.width + (volume ? 22 : 0);
   const active = useSceneActive();
   const [plotWidth, setPlotWidth] = useState(0);
   const pulse = useRef(new Animated.Value(0)).current;
@@ -79,7 +80,7 @@ const s=useThemedStyles(sThemes);
     )}
     <ChartScrubber
       points={targetChart.points}
-      width={chart.width}
+      width={plotWidthWithAxis}
       height={chart.height}
       uniformAspect={uniformAspect}
       plotTop={chart.top}
@@ -107,7 +108,7 @@ const s=useThemedStyles(sThemes);
         </View>
       )}
     >
-      <View onLayout={event => setPlotWidth(event.nativeEvent.layout.width)} style={{ position: "relative" }}><ChartSvg width="100%" height={chart.height} viewBox={`0 0 ${chart.width} ${chart.height}`} preserveAspectRatio={uniformAspect ? "xMidYMid meet" : "none"} accessible={false}>
+      <View onLayout={event => setPlotWidth(event.nativeEvent.layout.width)} style={{ position: "relative" }}><ChartSvg width="100%" height={chart.height} viewBox={`0 0 ${plotWidthWithAxis} ${chart.height}`} preserveAspectRatio={uniformAspect ? "xMidYMid meet" : "none"} accessible={false}>
         <Defs>
           {openHero && (
             <LinearGradient id={`${clipId}-area`} x1="0" y1="0" x2="0" y2="1">
@@ -124,10 +125,16 @@ const s=useThemedStyles(sThemes);
         </Defs>
         {volume?.map(bar => {
           const height = bar.hours / maxVolume * (chart.bottom - chart.top);
-          return <Rect key={bar.x} x={bar.x} y={chart.bottom - height} width={bar.width * 0.8} height={height} fill={c.muted} opacity={0.27} rx={2} />;
+          const inspected = selectedPoint && selectedPoint.x >= bar.x && selectedPoint.x < bar.x + bar.width;
+          return <Rect key={bar.x} x={bar.x} y={chart.bottom - height} width={bar.width * 0.8} height={height}
+            fill={c.muted} fillOpacity={inspected ? 0.48 : 0.27} rx={2} />;
         })}
         {showAxes && <G>
           {chart.yTicks.map((tick, i) => <G key={`${tick.y}-${i}`}><Line x1={chart.left} x2={chart.right} y1={tick.y} y2={tick.y} stroke={c.line} strokeWidth={.5}/><ChartText x={chart.left - 6} y={tick.y + 4} textAnchor="end" fill={c.muted}>{tick.label}</ChartText></G>)}
+          {volume && [0, maxVolume / 2, maxVolume].map(hours => (
+            <ChartText key={hours} x={chart.right + 7} y={chart.bottom - (chart.bottom - chart.top) * hours / maxVolume + 4}
+              textAnchor="start" fill={c.muted}>{hours}h</ChartText>
+          ))}
           {chart.xTicks.map((tick, i) => <ChartText key={i} x={tick.x} y={chart.bottom + 18} textAnchor={tick.anchor ?? (i === 0 ? "start" : i === chart.xTicks.length - 1 ? "end" : "middle")} fill={c.muted}>{tick.label}</ChartText>)}
         </G>}
         {!!chart.trendLine && !hideTrendLine && (
@@ -154,10 +161,10 @@ const s=useThemedStyles(sThemes);
         )}
       </ChartSvg>
       {live && !selected && !reduceMotion && active && end && plotWidth > 0 && (() => {
-        const meetScale = uniformAspect ? Math.min(plotWidth / chart.width, 1) : 1;
+        const meetScale = uniformAspect ? Math.min(plotWidth / plotWidthWithAxis, 1) : 1;
         const liveX = uniformAspect
-          ? (plotWidth - chart.width * meetScale) / 2 + end.x * meetScale
-          : (end.x * plotWidth) / chart.width;
+          ? (plotWidth - plotWidthWithAxis * meetScale) / 2 + end.x * meetScale
+          : (end.x * plotWidth) / plotWidthWithAxis;
         const liveY = uniformAspect
           ? (chart.height - chart.height * meetScale) / 2 + end.y * meetScale
           : end.y;

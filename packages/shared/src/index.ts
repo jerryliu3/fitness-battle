@@ -92,6 +92,7 @@ export * from "./appearance";
 export * from "./participant-color";
 export * from "./compete-home";
 export * from "./sporting-world";
+export * from "./sporting-atlas";
 export * from "./event-registration";
 export * from "./athlete-card";
 export * from "./competition-activity-log";

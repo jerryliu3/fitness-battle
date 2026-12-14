@@ -10,7 +10,6 @@ import {
   personalRecordHistory,
   recordAttemptValue,
   recordAttemptsForActivity,
-  recordStepPath,
   weeklyTraining,
 } from "./progress";
 import type { Activity } from "./sports";
@@ -46,9 +45,7 @@ describe("progress history", () => {
     };
     const fiveKs = personalRecordHistory(s, now).filter((r) => r.distanceId === "5k");
     expect(fiveKs.map((r) => r.activityId)).toEqual(["a", "c"]);
-    expect(recordStepPath(fiveKs)).toMatch(/^M /);
-    expect(recordStepPath(fiveKs)).toContain("H ");
-    expect(recordStepPath(fiveKs)).toContain("V ");
+    expect(personalRecordChart(fiveKs, now)?.path).toMatch(/^M .* C /);
   });
 
   it("retains durable old receipts beyond the loaded activity window", () => {
@@ -196,7 +193,9 @@ it("connects consecutive personal bests linearly without extending to today", ()
   expect(chart.points[1]!.x).toBeGreaterThan(chart.points[0]!.x);
   expect(chart.points[1]!.y).toBeGreaterThan(chart.points[0]!.y);
   expect(chart.points.map((p) => p.seconds)).toEqual([1600, 1500]);
-  expect(chart.path).toBe(`M ${chart.points[0]!.x} ${chart.points[0]!.y} L ${chart.points[1]!.x} ${chart.points[1]!.y}`);
+  expect(chart.path.startsWith(`M ${chart.points[0]!.x} ${chart.points[0]!.y} C `)).toBe(true);
+  expect(chart.path.endsWith(` ${chart.points[1]!.x} ${chart.points[1]!.y}`)).toBe(true);
+  expect(chart.areaPath).toContain(`L ${chart.points[1]!.x} ${chart.bottom}`);
   expect(Date.parse(chart.end)).toBe(Date.parse(b.startedAt));
 });
 
@@ -213,5 +212,5 @@ it("ignores slower attempts and future records in the milestone chart", () => {
   const chart = personalRecordChart([c, b, a], now)!;
   expect(chart.points.map((p) => p.activityId)).toEqual(["a", "c"]);
   expect(Date.parse(chart.end)).toBe(Date.parse(c.startedAt));
-  expect(chart.path.includes(`L ${chart.points[1]!.x} ${chart.points[1]!.y}`)).toBe(true);
+  expect(chart.path.endsWith(` ${chart.points[1]!.x} ${chart.points[1]!.y}`)).toBe(true);
 });
