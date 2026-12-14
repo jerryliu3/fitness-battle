@@ -290,6 +290,70 @@ export function recordStepPath(
     .join(" ");
 }
 
+/** Fritsch–Carlson monotone cubic Hermite spline path so intermediate segments never overshoot. */
+export function monotoneCubicPath(points: readonly { x: number; y: number }[]): string {
+  const n = points.length;
+  if (n <= 1) return "";
+  if (n === 2) {
+    const p0 = points[0]!;
+    const p1 = points[1]!;
+    const cp1x = p0.x + (p1.x - p0.x) / 3;
+    const cp2x = p0.x + ((p1.x - p0.x) * 2) / 3;
+    const cp1y = p0.y + (p1.y - p0.y) / 3;
+    const cp2y = p0.y + ((p1.y - p0.y) * 2) / 3;
+    return `M ${p0.x} ${p0.y} C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${p1.x} ${p1.y}`;
+  }
+  const dx: number[] = [];
+  const slopes: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const h = points[i + 1]!.x - points[i]!.x;
+    dx.push(h);
+    slopes.push(h > 0 ? (points[i + 1]!.y - points[i]!.y) / h : 0);
+  }
+  const tangents = new Array<number>(n).fill(0);
+  tangents[0] = slopes[0]!;
+  tangents[n - 1] = slopes[n - 2]!;
+  for (let i = 1; i < n - 1; i++) {
+    const mPrev = slopes[i - 1]!;
+    const mCurr = slopes[i]!;
+    if (mPrev * mCurr <= 0) {
+      tangents[i] = 0;
+    } else {
+      const w1 = 2 * dx[i]! + dx[i - 1]!;
+      const w2 = dx[i]! + 2 * dx[i - 1]!;
+      tangents[i] = (w1 + w2) / (w1 / mPrev + w2 / mCurr);
+    }
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const m = slopes[i]!;
+    if (m === 0) {
+      tangents[i] = 0;
+      tangents[i + 1] = 0;
+    } else {
+      const alpha = tangents[i]! / m;
+      const beta = tangents[i + 1]! / m;
+      const magSq = alpha * alpha + beta * beta;
+      if (magSq > 9) {
+        const tau = 3 / Math.sqrt(magSq);
+        tangents[i] = tau * alpha * m;
+        tangents[i + 1] = tau * beta * m;
+      }
+    }
+  }
+  const commands = [`M ${points[0]!.x} ${points[0]!.y}`];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = points[i]!;
+    const p1 = points[i + 1]!;
+    const h = dx[i]!;
+    const cp1x = p0.x + h / 3;
+    const cp1y = p0.y + (tangents[i]! * h) / 3;
+    const cp2x = p1.x - h / 3;
+    const cp2y = p1.y - (tangents[i + 1]! * h) / 3;
+    commands.push(`C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${p1.x} ${p1.y}`);
+  }
+  return commands.join(" ");
+}
+
 /** Hold each best record until the next achievement; no extension to today. */
 export function personalRecordChart(
   rows: readonly RecordAttempt[],
@@ -314,9 +378,9 @@ export function personalRecordChart(
       return true;
     });
   if (!rows.length) return null;
-  const left = 54,
-    right = width - 14,
-    top = 16,
+  const left = 14,
+    right = width - 54,
+    top = 18,
     bottom = height - 34;
   const values = rows.map(recordAttemptValue);
   const low = Math.min(...values),
@@ -337,9 +401,11 @@ export function personalRecordChart(
     x: x(row.startedAt),
     y: y(recordAttemptValue(row)),
   }));
-  const path = points.length <= 1
-    ? ""
-    : points.map((p, i) => (i ? `L ${p.x} ${p.y}` : `M ${p.x} ${p.y}`)).join(" ");
+  const path = monotoneCubicPath(points);
+  const areaPath =
+    points.length <= 1
+      ? ""
+      : `${path} L ${points.at(-1)!.x} ${bottom} L ${points[0]!.x} ${bottom} Z`;
   const ticks = [max, (min + max) / 2, min].map((val) => ({
     seconds: Math.round(val),
     value: Math.round(val),
@@ -368,6 +434,7 @@ export function personalRecordChart(
     increasing,
     kind: recordKind(distanceId),
     path,
+    areaPath,
     points,
     ticks,
     xTicks,

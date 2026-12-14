@@ -1,4 +1,5 @@
 import { useFocusStyles, FocusSegments } from "../ui/focus";
+import { AmbientGoldWash } from "../ui/ambient-gold-wash";
 import { SectionStack } from "../ui/section";
 import { MotionStep } from "../ui/motion-step";
 import { useEffect, useState } from "react";
@@ -7,6 +8,7 @@ import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useCompeteStore } from "../lib/compete-store";
 import { PerformanceSpace } from "./performance-space";
+import { SportingAtlasSpace } from "./sporting-atlas-space";
 import { JourneySpace } from "./journey-space";
 import { HealthLabSpace } from "./health-lab-space";
 
@@ -52,6 +54,7 @@ export function ProgressScreen({
     return "performance";
   };
 
+  const [journeyView, setJourneyView] = useState<"journal" | "atlas">("journal");
   const [space, setSpace] = useState<ProgressTabSpace>(() => resolveSpace(rawView));
 
   // Keep legacy and deep link routes functioning cleanly
@@ -74,6 +77,7 @@ export function ProgressScreen({
 
   return (
     <SafeAreaView style={f.safe} edges={["top"]}>
+      <AmbientGoldWash />
       {space === "health_lab" ? (
         <View style={{ flex: 1 }}>
           <View style={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 }}>{tabs}</View>
@@ -85,21 +89,22 @@ export function ProgressScreen({
           </View>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={f.content}>
+        <ScrollView contentContainerStyle={f.content} showsVerticalScrollIndicator={false}>
           <SectionStack divided={false}>
             {tabs}
             <MotionStep identity={space}>
               {space === "performance" ? (
-                <PerformanceSpace state={state} />
+                <PerformanceSpace state={state} onOpenJourney={() => setSpace("journey")} />
               ) : (
-                <JourneySpace
-                  state={state}
-                  initialHorizon={
-                    rawHorizon === "month" || rawHorizon === "year"
-                      ? rawHorizon
-                      : "week"
-                  }
-                />
+                <View style={{ gap: 16 }}>
+                  <FocusSegments compact label="Journey view" value={journeyView}
+                    options={[{ value: "journal", label: "Journal" }, { value: "atlas", label: "Atlas" }]}
+                    onChange={setJourneyView} />
+                  {journeyView === "atlas" ? <SportingAtlasSpace state={state} /> : <JourneySpace
+                    state={state}
+                    initialHorizon={rawHorizon === "month" || rawHorizon === "year" ? rawHorizon : "week"}
+                  />}
+                </View>
               )}
             </MotionStep>
           </SectionStack>

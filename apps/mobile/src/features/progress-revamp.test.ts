@@ -1,3 +1,12 @@
+vi.mock("../ui/choice-picker", () => ({
+  ChoicePicker: ({ label, value, options }: any) =>
+    createElement(
+      "Text",
+      { accessibilityLabel: label },
+      options?.find((o: any) => o.value === value)?.label ?? String(value),
+    ),
+}));
+
 import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +17,7 @@ const mock = vi.hoisted(() => ({
   account: "one",
   push: vi.fn(),
   params: { view: undefined as string | undefined },
+  atlas: [] as unknown[],
 }));
 
 vi.mock("react-native", () => ({
@@ -35,9 +45,6 @@ vi.mock("react-native", () => ({
   View: "View",
   Image: "Image",
   StyleSheet: { create: (value: unknown) => value },
-  findNodeHandle: vi.fn(),
-  TurboModuleRegistry: { get: vi.fn(), getEnforcing: vi.fn(() => ({})) },
-  UIManager: { getViewManagerConfig: vi.fn() },
   Animated: {
     View: "AnimatedView",
     createAnimatedComponent: (c: unknown) => c,
@@ -60,15 +67,12 @@ vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-vi.mock("react-native-gesture-handler", () => ({
-  GestureHandlerRootView: "GestureHandlerRootView",
-}));
-
 vi.mock("react-native-svg", () => ({
   default: "Svg",
   Ellipse: "Ellipse",
   G: "G",
   Path: "Path",
+  Polygon: "Polygon",
   Text: "SvgText",
   Circle: "Circle",
   Line: "Line",
@@ -76,6 +80,7 @@ vi.mock("react-native-svg", () => ({
   Polyline: "Polyline",
   Defs: "Defs",
   LinearGradient: "LinearGradient",
+  RadialGradient: "RadialGradient",
   Stop: "Stop",
   ClipPath: "ClipPath",
 }));
@@ -109,23 +114,18 @@ vi.mock("../lib/compete-store", () => ({
 
 vi.mock("../lib/auth", () => ({
   useAuth: () => ({
-    user: { id: "test-user" },
+    user: { id: "test-user", mode: "supabase" },
     offlineMode: false,
     accessToken: "tok",
   }),
 }));
 
+vi.mock("../lib/supabase", () => ({
+  supabase: { rpc: () => ({ abortSignal: async () => ({ data: mock.atlas, error: null }) }) },
+}));
+
 vi.mock("../lib/score-track-lens", () => ({
   useScoreTrackLens: () => ["open", vi.fn()],
-}));
-
-vi.mock("../lib/haptics", () => ({
-  playCue: vi.fn(),
-  playPattern: vi.fn(() => vi.fn()),
-}));
-
-vi.mock("expo-router/react-navigation", () => ({
-  useHeaderHeight: () => 100,
 }));
 
 vi.mock("../ui/use-reduced-motion", () => ({
@@ -144,10 +144,6 @@ vi.mock("../ui/activity-route", () => ({
   ActivityRoute: "ActivityRoute",
 }));
 
-vi.mock("./activity-focused-report", () => ({
-  ActivityFocusedReport: "ActivityFocusedReport",
-}));
-
 vi.mock("../ui/award-shelf", () => ({
   AwardShelf: "AwardShelf",
 }));
@@ -160,13 +156,8 @@ vi.mock("../ui/compete-sheet", () => ({
   CompeteSheet: ({ children }: any) => createElement("View", null, children),
 }));
 
-vi.mock("../ui/choice-picker", () => ({
-  ChoicePicker: ({ label, value, options }: any) =>
-    createElement(
-      "Text",
-      { accessibilityLabel: label },
-      options?.find((o: any) => o.value === value)?.label ?? String(value),
-    ),
+vi.mock("../ui/ambient-gold-wash", () => ({
+  AmbientGoldWash: "AmbientGoldWash",
 }));
 
 vi.mock("../ui/focus", () => ({
@@ -218,6 +209,7 @@ const recordedActivity = (
 });
 
 beforeEach(() => {
+  mock.atlas = [];
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   vi.setSystemTime(now);
@@ -328,23 +320,69 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(json).not.toContain("Workouts");
   });
 
-  it("PerformanceSpace displays Effort Score, Training Volume, and PR Lineage sequentially", async () => {
+  it("PerformanceSpace displays Effort Score, Athlete Profile, Bentos, and PR Progression with View activity CTA", async () => {
     await act(async () => {
       renderer = create(createElement(PerformanceSpace, { state: mock.state! }));
     });
 
     const json = JSON.stringify(renderer.toJSON());
-    // Both charts rendered simultaneously
-    expect(json).toMatch(/effort score/i);
-    expect(json).toContain("Open");
-    expect(json).toContain("Training Volume");
+    expect(json).toContain("Effort Score");
+    expect(json).toContain("Effort track");
+    expect(json).toContain("Athlete Profile");
+    expect(json).toContain("Consistency");
+    expect(json).toContain("Effort Rhythm");
+    expect(json).toContain("Training volume");
+    expect(json).toContain("Training hours");
 
     // PR Progression rendered in Performance
     expect(json).toContain("PR Progression");
     expect(json).toContain("31:00"); // current PR
     expect(json).toContain("34:20"); // initial PR
-    expect(json).not.toContain("+8%");
-    expect(json).not.toContain("vs. prior 30d");
+    expect(json).toContain("View activity");
+
+    // Tapping a record row selects it without immediately opening ActivityDetailSheet
+    const oldRow = renderer.root.findAllByType("Pressable" as never).find((node) =>
+      node.findAll((child) => child.children?.includes("34:20")).length > 0,
+    );
+    expect(oldRow).toBeTruthy();
+    await act(async () => {
+      oldRow!.props.onPress();
+    });
+    const afterTapJson = JSON.stringify(renderer.toJSON());
+    expect(afterTapJson).toContain("Selected PR");
+    expect(oldRow!.props.accessibilityState?.selected).toBe(true);
+
+    // Inline "View activity" button inside a row with an existing activity opens ActivityDetailSheet
+    const latestRow = renderer.root.findAllByType("Pressable" as never).find((node) =>
+      node.findAll((child) => child.children?.includes("31:00")).length > 0,
+    );
+    expect(latestRow).toBeTruthy();
+    const viewActivityBtn = latestRow!.findAllByType("Pressable" as never).find((node) =>
+      node.props.accessibilityLabel?.startsWith("View activity from"),
+    );
+    expect(viewActivityBtn).toBeTruthy();
+    await act(async () => {
+      viewActivityBtn!.props.onPress({ stopPropagation: vi.fn() });
+    });
+    expect(JSON.stringify(renderer.toJSON())).toContain("From Strava");
+  });
+
+  it("opens the Atlas from Journey and drills from country to recorded races", async () => {
+    mock.atlas = [{
+      sport: "running", periodStart: "2026-11-16T05:00:00Z", periodEnd: "2026-11-23T05:00:00Z",
+      distanceM: 8400, place: 1, fieldSize: 8, courseName: "Central Park Outer Loop",
+      city: "New York", countryCode: "US", coordinate: [-73.97, 40.76],
+    }];
+    mock.params.view = "journey";
+    await act(async () => { renderer = create(createElement(ProgressScreen)); });
+    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Atlas" }).props.onPress());
+    await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop"));
+    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Countries" }).props.onPress());
+    expect(JSON.stringify(renderer.toJSON())).toContain("United States");
+    expect(JSON.stringify(renderer.toJSON())).not.toContain("Central Park Outer Loop");
+    const city = renderer.root.findByProps({ accessibilityLabel: "Explore New York races" });
+    await act(async () => city.props.onPress());
+    expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop");
   });
 
   it("JourneySpace renders calendar strip and recent activities", async () => {
@@ -354,6 +392,8 @@ describe("Revamped Progress Screen & Spaces", () => {
 
     const json = JSON.stringify(renderer.toJSON());
     expect(json).toContain("Week");
+    expect(json).toContain("Month");
+    expect(json).toContain("Year");
     expect(json).toContain("Recent Activities");
     expect(json).not.toContain("Past Competition Results");
   });

@@ -46,26 +46,28 @@ function EffortHeaderControls({ score, fraction, remaining, boost, gain, reduced
     <div className="effort-header-controls" ref={root}>
       <div className="effort-header-progress">
         <Link className="effort-header-score" href="/you?view=effort#effort-score">
-          <AppText role="value">{formatEffortScore(score)} <AppText as="small" role="caption" secondary>Effort Score</AppText></AppText>
+          <AppText role="label">{formatEffortScore(score)} <AppText as="small" role="caption" secondary>Effort Score</AppText></AppText>
         </Link>
-        <button ref={progress} type="button" className="effort-rail-track effort-header-track"
-          aria-label="Show progress to next rank" aria-expanded={open === "progress"}
-          aria-controls={open === "progress" ? popupId : undefined}
-          onClick={() => setOpen(open === "progress" ? null : "progress")}>
-          <span aria-hidden="true" style={{ width: `${fraction * 100}%` }} />
-        </button>
+        <div className="effort-header-track-row">
+          <button ref={progress} type="button" className="effort-rail-track effort-header-track"
+            aria-label="Show progress to next rank" aria-expanded={open === "progress"}
+            aria-controls={open === "progress" ? popupId : undefined}
+            onClick={() => setOpen(open === "progress" ? null : "progress")}>
+            <span aria-hidden="true" style={{ width: `${fraction * 100}%` }} />
+          </button>
+          {boost && <div className="effort-header-boost">
+            <button ref={multiplier} type="button" className="effort-multiplier"
+              aria-label={`${boost.label} Effort Boost`} aria-expanded={open === "boost"}
+              aria-controls={open === "boost" ? popupId : undefined}
+              onClick={() => setOpen(open === "boost" ? null : "boost")}>
+              {boost.label.replace("×", "x")} boost
+            </button>
+            {open === "boost" && <div className="effort-header-popup" id={popupId}>{days} {days === 1 ? "day" : "days"} left</div>}
+          </div>}
+        </div>
         {gain > 0 && <span className="effort-rail-gain" role="status" key={`${score}:${gain}`}>+{gain}{!reduced && <span className="effort-stars" aria-hidden="true">✦ ✧ ✦</span>}</span>}
         {open === "progress" && <div className="effort-header-popup" id={popupId}>{remaining}</div>}
       </div>
-      {boost && <div className="effort-header-boost">
-        <button ref={multiplier} type="button" className="effort-multiplier"
-          aria-label={`${boost.label} Effort Boost`} aria-expanded={open === "boost"}
-          aria-controls={open === "boost" ? popupId : undefined}
-          onClick={() => setOpen(open === "boost" ? null : "boost")}>
-          {boost.label.replace("×", "x")} boost
-        </button>
-        {open === "boost" && <div className="effort-header-popup" id={popupId}>{days} {days === 1 ? "day" : "days"} left</div>}
-      </div>}
     </div>
   );
 }
