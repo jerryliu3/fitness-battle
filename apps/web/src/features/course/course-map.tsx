@@ -145,6 +145,11 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   const replayActive = Boolean(replay);
   useEffect(() => {
     const instance = map.current;
+    if (!ready || !instance?.getLayer("course-baseline-line")) return;
+    instance.setPaintProperty("course-baseline-line", "line-opacity", replayActive ? 0.14 : 0.25);
+  }, [ready, replayActive]);
+  useEffect(() => {
+    const instance = map.current;
     if (!ready || !replayActive || !instance) return;
     let raf = 0;
     let previous = performance.now();
