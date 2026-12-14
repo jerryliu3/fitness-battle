@@ -96,5 +96,11 @@ describe("notification opt-in helpers", () => {
       dismissLabel: "Maybe later",
       category: "week_summary",
     });
+
+    expect(notificationOptInCopy("onboarding_registration")).toEqual({
+      ctaLabel: "Notify me when the wave starts",
+      dismissLabel: "Maybe later",
+      category: "rival_moves",
+    });
   });
 });

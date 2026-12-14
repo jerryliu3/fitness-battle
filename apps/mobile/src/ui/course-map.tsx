@@ -734,7 +734,7 @@ const { colors: appearanceColors } = useAppTheme();
         <ShapeSource id="course-baseline" shape={baselineShape}>
           <LineLayer id="course-baseline-line" slot="middle" style={{
             lineColor: appearanceColors.ink,
-            lineOpacity: 0.28,
+            lineOpacity: replayActive ? 0.16 : 0.28,
             lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS + 1 : RACE_SEPARATE_WIDTH_PIXELS + 2,
             lineEmissiveStrength: 1,
             lineCap: "round",

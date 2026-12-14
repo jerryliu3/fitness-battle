@@ -43,6 +43,7 @@ import {
   isGeographicCompete,
   normalizeCompeteFieldView,
   type CompeteArenaEvent,
+  weeklyFieldFinishEntryElos,
   weeklyFieldFinishRouteMetres,
 } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
@@ -269,9 +270,7 @@ export function FieldStage({
   const fieldHigh = useMemo(() => arenaFieldHigh(fieldLanes), [fieldLanes]);
   const finishRouteMetres = useMemo(() => {
     if (!course || !geographic) return null;
-    const elos = (boardRows ?? [])
-      .filter((row) => fieldLanes.some((lane) => lane.id === row.id && !lane.mystery))
-      .map((row) => row.elo);
+    const elos = weeklyFieldFinishEntryElos(boardRows ?? [], fieldLanes);
     return weeklyFieldFinishRouteMetres(model.sport, elos, course);
   }, [course, geographic, boardRows, fieldLanes, model.sport]);
   const clampViewCenter = useCallback(

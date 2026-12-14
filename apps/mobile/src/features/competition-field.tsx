@@ -50,6 +50,7 @@ import {
   formatArenaVolume,
   shellTabFromPath,
   weeklyBoard,
+  weeklyFieldFinishEntryElos,
   weeklyFieldFinishRouteMetres,
   type CompeteArenaEvent,
   type CompeteTimeSeriesView,
@@ -341,9 +342,8 @@ const f=useFocusStyles();
   const visibleLanes = useMemo(() => fieldLanes.filter(lane => !hiddenIds.includes(lane.id)), [fieldLanes, hiddenIds]);
   const finishRouteMetres = useMemo(() => {
     if (!course || !state || !geographic) return null;
-    const elos = weeklyBoard(state, sport, track, competeNow(state))
-      .filter((row) => fieldLanes.some((lane) => lane.id === row.id && !lane.mystery))
-      .map((row) => row.elo);
+    const board = weeklyBoard(state, sport, track, competeNow(state));
+    const elos = weeklyFieldFinishEntryElos(board, fieldLanes);
     return weeklyFieldFinishRouteMetres(sport, elos, course);
   }, [course, state, geographic, sport, track, fieldLanes]);
   const earnedDistance = visibleLanes.reduce((maximum, lane) => Math.max(maximum, lane.value), 0);

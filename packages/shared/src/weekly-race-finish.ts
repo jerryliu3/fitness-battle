@@ -21,6 +21,20 @@ export function weeklyFieldFinishVolume(sport: SportId, entryElos: readonly numb
   return anchors[rankIndex] ?? SPORT_CONFIG[sport].referenceVolume;
 }
 
+/** Entry Elos for visible, non-mystery field members (shared by mobile field + web field stage). */
+export function weeklyFieldFinishEntryElos(
+  board: readonly { id: string; elo: number }[],
+  lanes: readonly { id: string; mystery?: boolean }[],
+): number[] {
+  const laneById = new Map(lanes.map((lane) => [lane.id, lane]));
+  return board
+    .filter((row) => {
+      const lane = laneById.get(row.id);
+      return lane && !lane.mystery;
+    })
+    .map((row) => row.elo);
+}
+
 /** Distance along the course polyline for the shared finish line (native volume units = route metres / steps). */
 export function weeklyFieldFinishRouteMetres(
   sport: SportId,
