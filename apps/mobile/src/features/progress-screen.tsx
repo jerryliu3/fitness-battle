@@ -94,7 +94,7 @@ export function ProgressScreen({
             {tabs}
             <MotionStep identity={space}>
               {space === "performance" ? (
-                <PerformanceSpace state={state} onOpenJourney={() => setSpace("journey")} />
+                <PerformanceSpace state={state} onOpenJourney={() => { setJourneyView("journal"); setSpace("journey"); }} />
               ) : (
                 <View style={{ gap: 16 }}>
                   <FocusSegments compact label="Journey view" value={journeyView}

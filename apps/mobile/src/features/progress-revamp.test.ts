@@ -1,12 +1,3 @@
-vi.mock("../ui/choice-picker", () => ({
-  ChoicePicker: ({ label, value, options }: any) =>
-    createElement(
-      "Text",
-      { accessibilityLabel: label },
-      options?.find((o: any) => o.value === value)?.label ?? String(value),
-    ),
-}));
-
 import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,6 +36,9 @@ vi.mock("react-native", () => ({
   View: "View",
   Image: "Image",
   StyleSheet: { create: (value: unknown) => value },
+  findNodeHandle: vi.fn(),
+  TurboModuleRegistry: { get: vi.fn(), getEnforcing: vi.fn(() => ({})) },
+  UIManager: { getViewManagerConfig: vi.fn() },
   Animated: {
     View: "AnimatedView",
     createAnimatedComponent: (c: unknown) => c,
@@ -65,6 +59,23 @@ vi.mock("react-native", () => ({
 vi.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: { children: unknown }) => children,
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+vi.mock("react-native-gesture-handler", () => ({
+  GestureHandlerRootView: "GestureHandlerRootView",
+}));
+
+vi.mock("../lib/haptics", () => ({
+  playCue: vi.fn(),
+  playPattern: vi.fn(() => vi.fn()),
+}));
+
+vi.mock("expo-router/react-navigation", () => ({
+  useHeaderHeight: () => 100,
+}));
+
+vi.mock("./activity-focused-report", () => ({
+  ActivityFocusedReport: "ActivityFocusedReport",
 }));
 
 vi.mock("react-native-svg", () => ({
@@ -158,6 +169,15 @@ vi.mock("../ui/compete-sheet", () => ({
 
 vi.mock("../ui/ambient-gold-wash", () => ({
   AmbientGoldWash: "AmbientGoldWash",
+}));
+
+vi.mock("../ui/choice-picker", () => ({
+  ChoicePicker: ({ label, value, options }: any) =>
+    createElement(
+      "Text",
+      { accessibilityLabel: label },
+      options?.find((o: any) => o.value === value)?.label ?? String(value),
+    ),
 }));
 
 vi.mock("../ui/focus", () => ({
