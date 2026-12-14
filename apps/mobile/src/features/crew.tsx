@@ -657,21 +657,13 @@ const f=useFocusStyles();
         </AppText>
       ) : null}
       {!user && !inviteCode ? (
-        <>
-          <View style={f.section}>
-            <Text style={f.kicker}>What crews unlock</Text>
-            <AppText role="label" >Shared week</AppText>
-            <AppText role="body" secondary >
-              See who showed up and how the circle is pacing.
-            </AppText>
-            <AppText role="label" >Invite codes</AppText>
-            <AppText role="body" secondary >Bring friends in without a public board.</AppText>
-            <AppText role="label" >Crew field</AppText>
-            <AppText role="body" secondary >
-              Register together on one individual leaderboard.
-            </AppText>
-          </View>
-        </>
+        <View style={f.section}>
+          <Text style={f.kicker}>Make room for your people</Text>
+          <AppText role="body" secondary>
+            Private crews share a week of effort — invite codes, member standings, and an optional shared field when you register together.
+          </AppText>
+          <FocusButton label="Sign in to join a crew" onPress={() => setGuestAuthOpen(true)} />
+        </View>
       ) : null}
       <FocusSheet
         open={!!panel}
