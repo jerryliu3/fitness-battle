@@ -117,27 +117,45 @@ final class MaterialPanel: ExpoView {
 }
 
 final class FadeMaskView: ExpoView {
+  private let contentView = UIView()
   private let maskLayer = CAGradientLayer()
   var fadeHeight: CGFloat = 34 { didSet { updateMask() } }
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     backgroundColor = .clear
-    maskLayer.colors = [UIColor.clear.cgColor, UIColor.white.cgColor, UIColor.white.cgColor]
+    contentView.backgroundColor = .clear
+    maskLayer.colors = [UIColor.clear.cgColor, UIColor.clear.cgColor, UIColor.white.cgColor, UIColor.white.cgColor]
     maskLayer.startPoint = CGPoint(x: 0.5, y: 0)
     maskLayer.endPoint = CGPoint(x: 0.5, y: 1)
-    layer.mask = maskLayer
+    // Apply the mask to a private child container so Fabric's RCTViewComponentView.invalidateLayer
+    // (which clears self.layer.mask = nil) never strips the gradient mask.
+    contentView.layer.mask = maskLayer
+    addSubview(contentView)
+  }
+
+  override func mountChildComponentView(_ childComponentView: UIView, index: Int) {
+    contentView.insertSubview(childComponentView, at: index)
+  }
+
+  override func unmountChildComponentView(_ childComponentView: UIView, index: Int) {
+    childComponentView.removeFromSuperview()
   }
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    maskLayer.frame = bounds
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    contentView.frame = bounds
+    maskLayer.frame = contentView.bounds
     updateMask()
+    CATransaction.commit()
   }
 
   private func updateMask() {
     let h = bounds.height
-    let stop = h > 0 ? NSNumber(value: Double(min(0.45, fadeHeight / h))) : NSNumber(value: 0.25)
-    maskLayer.locations = [0, stop, 1]
+    let stop = h > 0 ? min(0.55, Double(fadeHeight / h)) : 0.35
+    let clearStop = h > 0 ? min(stop * 0.35, 24.0 / Double(h)) : 0.1
+    maskLayer.locations = [0, NSNumber(value: clearStop), NSNumber(value: stop), 1]
   }
 }

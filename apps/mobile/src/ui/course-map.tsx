@@ -649,10 +649,10 @@ const { colors: appearanceColors } = useAppTheme();
       onTouchMove={updateMapUserGesture}
       onTouchEnd={endMapUserGesture}
       onTouchCancel={event => endMapUserGesture(event, true)}
-      logoPosition={{ top: Math.max(insets.top - 16, 4), right: 12 }}
-      attributionPosition={{ top: Math.max(insets.top - 16, 4), right: 96 }}
-      scaleBarEnabled={!onSnapshot}
-      scaleBarPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 28, left: Math.max(16, dimensions.width - 176) }}
+      logoPosition={{ top: -12, right: 12 }}
+      attributionPosition={{ top: -12, right: 96 }}
+      scaleBarEnabled={!onSnapshot && (!positionLock || sheetMinimum > 0)}
+      scaleBarPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 10 - insets.bottom, left: Math.max(16, dimensions.width - 196) }}
       onDidFinishLoadingStyle={unit === "steps" ? () => {
         cameraReady.current = true;
         setReady(true);

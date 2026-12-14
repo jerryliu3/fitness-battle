@@ -7,8 +7,6 @@ import { RaceUpdates } from "./race-updates";
 const mocks = vi.hoisted(() => ({ timeline: {} as Record<string, unknown>, blocks: [] }));
 vi.mock("react-native", () => ({ View: "View", Pressable: "Pressable", ScrollView: "ScrollView", StyleSheet: { absoluteFill: {} } }));
 vi.mock("../ui/fade-mask", () => ({ FadeMask: "FadeMask" }));
-vi.mock("../ui/chart-text", () => ({ ChartSvg: "ChartSvg" }));
-vi.mock("react-native-svg", () => ({ Defs: "Defs", LinearGradient: "LinearGradient", Rect: "Rect", Stop: "Stop" }));
 vi.mock("react-native-reanimated", () => ({
   default: { View: "AnimatedRow" },
   FadeIn: { duration: () => "fade" },
@@ -121,7 +119,7 @@ it("renders overlay updates inside FadeMask with avatars, 2-line captions, no ti
   });
   try {
     const fadeMask = renderer.root.findByType("FadeMask" as never);
-    expect(fadeMask.props.fadeHeight).toBe(64);
+    expect(fadeMask.props.fadeHeight).toBe(92);
     const scroll = renderer.root.findByType("ScrollView" as never);
     expect(scroll.props.showsVerticalScrollIndicator).toBe(false);
     const rows = renderer.root.findAllByType("AnimatedRow" as never);

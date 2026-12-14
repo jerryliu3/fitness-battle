@@ -19,7 +19,7 @@ import { useCompetitionCourse } from "./use-competition-course";
 import { useFieldTimeline } from "./use-field-timeline";
 import { FieldTimeline } from "./field-timeline";
 import { StandingsList } from "./standings-list";
-import { AppText, textStyle } from "../ui/section";
+import { textStyle } from "../ui/section";
 import { useFieldFlight } from "../ui/use-field-flight";
 import { FieldOverlayView } from "../ui/field-overlay-motion";
 import { GraphOptions } from "../ui/course-options";
@@ -47,7 +47,6 @@ import {
   isGeographicCompete,
   normalizeCompeteFieldView,
   arenaValueDecimals,
-  formatArenaSteps,
   formatArenaVolume,
   shellTabFromPath,
   weeklyBoard,
@@ -93,7 +92,6 @@ export function CompetitionField({
   onAthleteSelected,
   standingsSelectedId,
   onFocusAthlete,
-  onSelectChange,
   externalCourseTarget,
   onOptionsChange,
   competeEvent,
@@ -118,7 +116,6 @@ export function CompetitionField({
   standingsSelectedId?: string | null;
   externalAthleteFocus?: { id: string; request: number } | null;
   onFocusAthlete?: (id: string) => void;
-  onSelectChange?: (id: string) => void;
   externalCourseTarget?: CourseDistanceTarget | null;
   chartView?: CompeteTimeSeriesView;
   onChartViewChange?: (view: CompeteTimeSeriesView) => void;

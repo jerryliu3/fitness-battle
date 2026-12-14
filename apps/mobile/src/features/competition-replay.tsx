@@ -149,7 +149,7 @@ function RoundReplayBody({
           {courseOptions}
         </View>
         <BroadcastFeedOverlay visible={broadcast.showFeedOverlay}>
-          <RaceUpdates state={state} sport={selection.sport} active variant="overlay" maxRows={4} onOpenFullFeed={broadcast.openFullFeed} />
+          <RaceUpdates state={state} sport={selection.sport} active variant="overlay" maxRows={4} />
         </BroadcastFeedOverlay>
         <CompeteSheet
           fixedDock
@@ -158,7 +158,7 @@ function RoundReplayBody({
           expandRequest={0}
           snapRequest={broadcast.snapRequest}
           defaultIndex={0}
-          fullPageTitle={broadcast.sheetMode === "feed" ? "Feed" : "Standings"}
+          fullPageTitle="Standings"
           onIndexChange={broadcast.onSheetIndexChange}
           overview={
             <View style={{ gap: 6 }}>
@@ -179,7 +179,7 @@ function RoundReplayBody({
         >
           <CompetitionPanel
             active
-            modeOverride={broadcast.sheetMode}
+            modeOverride="standings"
             hideHeader
             standings={
               <CompetitionField

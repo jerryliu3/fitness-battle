@@ -7,7 +7,7 @@ import { UserAvatar } from "../ui/user-avatar";
 import { FadeMask } from "../ui/fade-mask";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { ScrollView, View } from "react-native";
-import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, competitionReplayTimeMs, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
+import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
 import { AppText } from "../ui/section";
 import { useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
@@ -21,7 +21,6 @@ export function RaceUpdates({
   revealCount,
   variant = "sheet",
   maxRows = 3,
-  onOpenFullFeed,
 }: {
   state: CompeteState;
   sport: SportId;
@@ -30,7 +29,6 @@ export function RaceUpdates({
   revealCount?: number;
   variant?: "sheet" | "overlay";
   maxRows?: number;
-  onOpenFullFeed?: () => void;
 }) {
   const c = useThemeColors();
   const timeline = useCompetitionTimeline();
@@ -90,22 +88,23 @@ export function RaceUpdates({
   useLayoutEffect(() => { previous.current = { cursor, ready: active && (timeline ? timeline.ready : !fallback.loading), ids: new Set(visibleRows.map(row => row.id)) }; }, [active, visibleRows, cursor, timeline?.ready, fallback.loading]);
   const overlayScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
-    if (variant !== "overlay" || !active || !rows.length) return;
+    if (variant !== "overlay" || !active || !visibleRows.length) return;
     overlayScrollRef.current?.scrollToEnd?.({ animated: false });
-  }, [variant, active, rows.length]);
+  }, [variant, active, visibleRows.length]);
   if (!active) return null;
 
   if (variant === "overlay") {
-    if (loading || !rows.length) return null;
+    if (loading || !visibleRows.length) return null;
     // Newest entries anchor closest to the bottom controls; scroll up to read earlier updates.
-    const visible = [...rows].reverse();
+    const visible = [...visibleRows].reverse();
+    const overlayHeight = maxRows * 38 + 56;
     return (
       <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
-        <FadeMask fadeHeight={64} style={{ maxHeight: maxRows * 38 + 20 }}>
+        <FadeMask fadeHeight={92} style={{ maxHeight: overlayHeight }}>
           <ScrollView
             ref={overlayScrollRef}
-            style={{ maxHeight: maxRows * 38 + 20 }}
-            contentContainerStyle={{ gap: 8, justifyContent: "flex-end", flexGrow: 1, paddingTop: 28 }}
+            style={{ maxHeight: overlayHeight }}
+            contentContainerStyle={{ gap: 8, justifyContent: "flex-end", flexGrow: 1, paddingTop: 56 }}
             showsVerticalScrollIndicator={false}
             nestedScrollEnabled
             onContentSizeChange={() => overlayScrollRef.current?.scrollToEnd?.({ animated: false })}

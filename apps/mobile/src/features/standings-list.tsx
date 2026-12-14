@@ -60,7 +60,6 @@ export function StandingsList<T extends StandingsRowItem>({
             />
           );
         }
-        const selected = lane.id === selectedId;
         const rank = place(lane.value);
         const bar = standingsBar(lane.value, leaderValue, rank);
         const elo = scores.find((row) => row.id === lane.id)?.elo;
@@ -80,8 +79,6 @@ export function StandingsList<T extends StandingsRowItem>({
                 paddingHorizontal: 8,
                 gap: 8,
                 borderRadius: 12,
-                borderBottomWidth: 1,
-                borderBottomColor: c.line,
                 backgroundColor: isSelected ? c.soft : "transparent",
               }}
             >
@@ -112,24 +109,9 @@ export function StandingsList<T extends StandingsRowItem>({
                   />
                 </Pressable>
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <AppText role="label" numberOfLines={1} style={{ flexShrink: 1 }}>
-                      {lane.name}
-                    </AppText>
-                    {lane.you ? (
-                      <View
-                        style={{
-                          paddingHorizontal: 6,
-                          paddingVertical: 1,
-                          borderRadius: 99,
-                          borderWidth: 1,
-                          borderColor: c.line,
-                        }}
-                      >
-                        <Text style={[textStyle("caption"), { color: c.muted }]}>You</Text>
-                      </View>
-                    ) : null}
-                  </View>
+                  <AppText role="label" numberOfLines={1}>
+                    {lane.name}
+                  </AppText>
                   <Text style={[textStyle("caption"), { color: c.muted }]}>
                     {elo ?? "—"} Effort Score
                   </Text>
