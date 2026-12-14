@@ -25,6 +25,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useSafeInsets } from "./safe-insets";
 
 import { useReducedMotion } from "./use-reduced-motion";
+import { AppIcon, type AppIconName } from "./app-icon";
 import { IconButton } from "./icon-button";
 import { useDismissPan } from "./use-dismiss-pan";
 import { playCue } from "../lib/haptics";
@@ -280,9 +281,10 @@ export function FocusSegments<T extends string>({
   compact = false,
 }: {
   label: string;
-  options: readonly { value: T; label: string; accessibilityLabel?: string }[];
+  options: readonly { value: T; label: string; icon?: AppIconName; accessibilityLabel?: string }[];
   value: T;
   onChange: (value: T) => void;
+  /** Retained for API compatibility; segmented controls use the canonical neutral soft-inset surface. */
   accent?: boolean;
   variant?: "segments" | "tabs";
   compact?: boolean;
@@ -318,47 +320,71 @@ const f=useThemedStyles(fThemes);
       style={[
         f.segments,
         compact && f.segmentsCompact,
-        variant === "tabs" && { backgroundColor: "transparent", borderWidth: 0, borderRadius: 0, padding: 0, borderBottomWidth: 1 },
+        variant === "tabs" && { backgroundColor: "transparent", borderWidth: 0, borderRadius: 0, padding: 0, borderBottomWidth: 1, borderBottomColor: c.line },
       ]}
     >
       {width > 0 && <Animated.View pointerEvents="none" style={{
         position: "absolute", left: inset, width: segmentWidth,
-        ...(variant === "tabs" ? { bottom: 0, height: 2 } : { top: compact ? 3 : 4, bottom: compact ? 3 : 4, borderRadius: SHELL_RADIUS.pill }),
-        backgroundColor: variant === "tabs" || !accent ? c.ink : c.tennis,
+        ...(variant === "tabs"
+          ? { bottom: 0, height: 2, backgroundColor: c.ink }
+          : {
+              top: compact ? 3 : 4,
+              bottom: compact ? 3 : 4,
+              borderRadius: SHELL_RADIUS.pill,
+              backgroundColor: c.segmentSelected,
+              borderWidth: 1,
+              borderColor: c.segmentSelectedBorder,
+              shadowColor: "#142b3b",
+              shadowOffset: { width: 0, height: 1 },
+              shadowOpacity: 0.08,
+              shadowRadius: 2,
+              elevation: 1,
+            }),
         transform: [{ translateX: position }],
       }} />}
-      {options.map((option) => (
-        <Pressable
-          key={option.value}
-          accessibilityRole="tab"
-          accessibilityLabel={option.accessibilityLabel ?? option.label}
-          accessibilityState={{ selected: value === option.value }}
-          hitSlop={compact ? { top: 6, bottom: 6 } : undefined}
-          onPress={() => {
-            if (value === option.value) return;
-            void playCue("selection");
-            onChange(option.value);
-          }}
-          style={({ pressed }) => [
-            f.segment,
-            compact && f.segmentCompact,
-            variant === "tabs" && { borderRadius: 0 },
-            pressed && { opacity: 0.7 },
-          ]}
-        >
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit={compact}
-            minimumFontScale={compact ? 0.8 : undefined}
-            style={[
-              f.segmentText,
-              value === option.value && { color: variant === "tabs" ? c.ink : accent ? c.textOnAction : c.card },
+      {options.map((option) => {
+        const selected = value === option.value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="tab"
+            accessibilityLabel={option.accessibilityLabel ?? option.label}
+            accessibilityState={{ selected }}
+            hitSlop={compact ? { top: 6, bottom: 6 } : undefined}
+            onPress={() => {
+              if (selected) return;
+              void playCue("selection");
+              onChange(option.value);
+            }}
+            style={({ pressed }) => [
+              f.segment,
+              compact && f.segmentCompact,
+              variant === "tabs" && { borderRadius: 0 },
+              pressed && { opacity: 0.7 },
             ]}
           >
-            {option.label}
-          </Text>
-        </Pressable>
-      ))}
+            {option.icon ? (
+              <AppIcon
+                name={option.icon}
+                size={15}
+                color={variant === "tabs" ? (selected ? c.ink : c.muted) : selected ? c.segmentSelectedText : c.segmentInactiveText}
+              />
+            ) : null}
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit={compact}
+              minimumFontScale={compact ? 0.8 : undefined}
+              style={[
+                f.segmentText,
+                variant === "tabs" && { color: c.muted },
+                selected && { color: variant === "tabs" ? c.ink : c.segmentSelectedText },
+              ]}
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -524,9 +550,9 @@ const fThemes = createThemedStyles(themeColors=>{const c=themeColors;const mobil
     padding: 4,
     gap: 4,
     borderRadius: SHELL_RADIUS.pill,
-    backgroundColor: c.soft,
+    backgroundColor: c.segmentTrack,
     borderWidth: 1,
-    borderColor: c.line,
+    borderColor: "transparent",
   },
   segmentsCompact: {
     padding: 3,
@@ -536,6 +562,8 @@ const fThemes = createThemedStyles(themeColors=>{const c=themeColors;const mobil
   },
   segment: {
     flex: 1,
+    flexDirection: "row",
+    gap: 6,
     minWidth: 0,
     minHeight: 44,
     paddingHorizontal: 8,
@@ -550,10 +578,10 @@ const fThemes = createThemedStyles(themeColors=>{const c=themeColors;const mobil
     paddingHorizontal: 9,
     paddingVertical: 4,
   },
-  segmentSelected: { backgroundColor: c.ink },
+  segmentSelected: { backgroundColor: c.segmentSelected },
   segmentText: {
     ...textStyle("label"),
-    color: c.muted,
+    color: c.segmentInactiveText,
     textAlign: "center",
   },
   textButton: {

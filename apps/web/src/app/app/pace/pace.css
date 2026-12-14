@@ -358,7 +358,7 @@
   position: relative;
   display: inline-flex;
   gap: 3px;
-  background: var(--ovt-soft);
+  background: var(--app-segment-track, #e9eef0);
   border-radius: 999px;
   padding: 3px;
 }
@@ -369,8 +369,9 @@
   bottom: 3px;
   left: 0;
   border-radius: 999px;
-  background: #ffffff;
-  box-shadow: 0 1px 5px rgba(20, 43, 59, 0.08);
+  background: var(--app-segment-selected, #ffffff);
+  border: 1px solid var(--app-segment-selected-border, #dfe5e7);
+  box-shadow: 0 1px 2px rgba(20, 43, 59, 0.08);
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
   z-index: 0;
@@ -379,52 +380,54 @@
 .ovt-seg button {
   position: relative;
   z-index: 1;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
   padding: 6px 14px;
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--ovt-muted);
+  color: var(--app-segment-inactive-text, #53636f);
   white-space: nowrap;
   cursor: pointer;
   transition: color 0.2s ease;
 }
 
 .ovt-seg button.on {
-  color: var(--ovt-ink);
+  color: var(--app-segment-selected-text, #142b3b);
 }
 
 .ovt-seg:not(:has(.ovt-seg-pill)) button.on {
-  background: #ffffff;
-  box-shadow: 0 1px 5px rgba(20, 43, 59, 0.08);
+  background: var(--app-segment-selected, #ffffff);
+  border-color: var(--app-segment-selected-border, #dfe5e7);
+  box-shadow: 0 1px 2px rgba(20, 43, 59, 0.08);
 }
 
 .ovt-seg.is-dark {
-  background: var(--rp-seg-bg, #1c2e38);
-  border: 1px solid var(--rp-border, #324954);
-  padding: 2px;
+  background: var(--app-segment-track, #2a3842);
+  border: 1px solid transparent;
+  padding: 3px;
   height: 36px;
   align-items: center;
   box-sizing: border-box;
 }
 
 .ovt-seg.is-dark .ovt-seg-pill {
-  top: 2px;
-  bottom: 2px;
-  background: #FFB800;
+  top: 3px;
+  bottom: 3px;
+  background: var(--app-segment-selected, #43535e);
+  border: 1px solid var(--app-segment-selected-border, #52616b);
   box-shadow: none;
 }
 
 .ovt-seg.is-dark button {
-  color: var(--rp-seg-text, rgba(248, 250, 252, 0.82));
+  color: var(--app-segment-inactive-text, #b3bfc6);
   padding: 0 13px;
-  height: 30px;
+  height: 28px;
   font-size: 12.5px;
 }
 
 .ovt-seg.is-dark button.on {
-  color: #142b3b;
+  color: var(--app-segment-selected-text, #f4f6f7);
 }
 
 .ovt-seg.is-dark button:disabled {
@@ -3063,10 +3066,10 @@
   color: var(--rp-text) !important;
 }
 .ovt-replay-studio[data-replay-theme] .ovt-seg.is-dark button {
-  color: var(--rp-text) !important;
+  color: var(--app-segment-inactive-text, #b3bfc6) !important;
 }
 .ovt-replay-studio[data-replay-theme] .ovt-seg.is-dark button.on {
-  color: #142b3b !important;
+  color: var(--app-segment-selected-text, #f4f6f7) !important;
 }
 .ovt-replay-map-stage .mapboxgl-ctrl-bottom-left,
 .ovt-replay-map-stage .mapboxgl-ctrl-bottom-right {

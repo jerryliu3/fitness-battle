@@ -17,5 +17,7 @@ it("gives server-rendered system appearance native CSS light/dark pairs before h
   expect(variables["--map-hud-clear-border"]).toBe(APP_COLORS.light.mapHudBorder);
   expect(variables["--map-hud-clear-muted"]).toBe(APP_COLORS.light.mapHudMuted);
   expect(variables["--map-hud-clear-ink"]).toBe(APP_COLORS.light.textPrimary);
+  expect(appearanceVariables("light")["--app-segment-track" as keyof ReturnType<typeof appearanceVariables>]).toBe(APP_COLORS.light.segmentTrack);
+  expect(appearanceVariables("dark")["--app-segment-selected" as keyof ReturnType<typeof appearanceVariables>]).toBe(APP_COLORS.dark.segmentSelected);
   expect(parseAppearance("unknown")).toBe("system");
 });

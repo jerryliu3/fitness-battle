@@ -22,6 +22,7 @@ import {
 } from "@fitness-battle/shared";
 import { playCue } from "@/lib/haptics";
 import { typographyStyle } from "@/ui/section";
+import { FocusSegments } from "@/ui/focus-segments";
 import { UserAvatar } from "@/ui/user-avatar";
 import { AthleteNode } from "./athlete-node";
 
@@ -641,62 +642,19 @@ export function CompeteTimeSeriesChart({
       </div>
 
       {/* Graph View Switcher: Trajectory vs Event */}
-      <div
-        role="tablist"
-        aria-label="Graph view"
-        style={{
-          justifySelf: "center",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 4,
-          padding: 4,
-          borderRadius: 999,
-          background: c.card,
-          border: `1px solid ${c.line}`,
-        }}
-      >
-        {GRAPH_VIEWS.map((option) => {
-          const selected = activeView === option.id;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              aria-label={`${option.label} graph view`}
-              onClick={() => {
-                if (selected) return;
-                void playCue("selection");
-                setActiveView(option.id);
-              }}
-              style={{
-                ...typographyStyle("label"),
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 6,
-                minHeight: 36,
-                padding: "0 16px",
-                borderRadius: 999,
-                border: `1px solid ${
-                  selected
-                    ? "light-dark(var(--app-border-subtle), var(--app-podium-gold))"
-                    : "transparent"
-                }`,
-                background: selected
-                  ? "light-dark(var(--app-accent-secondary-soft), var(--app-action-soft))"
-                  : "transparent",
-                color: selected ? c.ink : c.muted,
-                cursor: "pointer",
-              }}
-            >
-              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                <path d={APP_ICON_PATHS[option.icon]} />
-              </svg>
-              <span>{option.label}</span>
-            </button>
-          );
-        })}
+      <div style={{ justifySelf: "center" }}>
+        <FocusSegments
+          compact
+          label="Graph view"
+          value={activeView}
+          options={GRAPH_VIEWS.map((option) => ({
+            value: option.id,
+            label: option.label,
+            icon: option.icon,
+            accessibilityLabel: `${option.label} graph view`,
+          }))}
+          onChange={setActiveView}
+        />
       </div>
 
       {/* Single-Select Athlete Quick-Focus Chips */}

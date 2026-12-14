@@ -1,6 +1,7 @@
 "use client";
 import { createElement, useEffect, useState } from "react";
 import { defaultFieldAppearance, fieldAppearanceKey, fieldGrounds, readFieldAppearance, fieldOverview, overviewTarget, type FieldAppearance, type FieldNode, type ArenaSceneLane, type ArenaViewWindow } from "@fitness-battle/shared";
+import { FocusSegments } from "@/ui/focus-segments";
 import { Sheet } from "@/ui/sheet";
 
 export function drawFieldNode(node: FieldNode, key: number): React.ReactNode {
@@ -29,7 +30,12 @@ export function FieldGroundPicker({ appearance, onChange }: { appearance: FieldA
       <div className="focus-ground-grid" role="group" aria-label="Field ground">
         {Object.entries(fieldGrounds).map(([id, item]) => <button type="button" key={id} aria-pressed={appearance.ground === id} onClick={() => onChange({ ...appearance, ground: id as FieldAppearance["ground"] })}><span style={{ background: item.lane }}/>{item.name}</button>)}
       </div>
-      <div className="focus-segments" role="group" aria-label="Field surroundings">{(["open", "club"] as const).map(edges => <button type="button" key={edges} aria-pressed={appearance.edges === edges} onClick={() => onChange({ ...appearance, edges })}>{edges === "club" ? "Club grounds" : "Open edges"}</button>)}</div>
+      <FocusSegments
+        label="Field surroundings"
+        value={appearance.edges}
+        options={[{ value: "open", label: "Open edges" }, { value: "club", label: "Club grounds" }]}
+        onChange={(edges) => onChange({ ...appearance, edges })}
+      />
       <button type="button" className="focus-ground-button" onClick={() => setOpen(false)}>Done</button>
     </Sheet>
   </>;

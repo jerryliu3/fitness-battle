@@ -49,6 +49,7 @@ vi.mock("react-native-safe-area-context", () => ({
   SafeAreaView: "SafeAreaView",
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }));
+vi.mock("./app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("./icon-button", () => ({ IconButton: "IconButton" }));
 vi.mock("./use-reduced-motion", () => ({ useReducedMotion: () => false }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
@@ -86,6 +87,27 @@ it("moves a single selection highlight between measured segments", async () => {
   await act(async () => renderer.update(createElement(FocusSegments, { label: "Range", options, value: "year", onChange })));
   expect(renderer.root.findAllByType("AnimatedView" as never)).toHaveLength(1);
   expect(mock.animations.at(-1)).toMatchObject({ toValue: 196, duration: 240 });
+});
+
+it("uses neutral soft-inset surface tokens for segments in both regular and compact sizes", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { APP_COLORS } = await import("@fitness-battle/shared");
+  const onChange = vi.fn();
+  const options = [{ value: "a", label: "Open" }, { value: "b", label: "GPS Tracked" }];
+  await act(async () => {
+    renderer = create(createElement(FocusSegments, { label: "Track", options, value: "a", onChange, compact: true }));
+  });
+  const tablist = renderer.root.findAllByType("View" as never).find((n) => n.props.accessibilityRole === "tablist")!;
+  await act(async () => tablist.props.onLayout({ nativeEvent: { layout: { width: 200 } } }));
+  const flatten = (s: unknown): Record<string, unknown> => Object.assign({}, ...(Array.isArray(s) ? s.flat(Infinity) : [s]).filter(Boolean));
+  const trackStyle = flatten(tablist.props.style);
+  expect(trackStyle.backgroundColor).toBe(APP_COLORS.light.segmentTrack);
+  const thumbStyle = flatten(renderer.root.findByType("AnimatedView" as never).props.style);
+  expect(thumbStyle.backgroundColor).toBe(APP_COLORS.light.segmentSelected);
+  expect(thumbStyle.borderColor).toBe(APP_COLORS.light.segmentSelectedBorder);
+  const texts = renderer.root.findAllByType("Text" as never);
+  expect(flatten(texts[0]!.props.style).color).toBe(APP_COLORS.light.segmentSelectedText);
+  expect(flatten(texts[1]!.props.style).color).toBe(APP_COLORS.light.segmentInactiveText);
 });
 describe("native detail sheet", () => {
   it("retains report content through exit when its parent clears the selected panel", async () => {

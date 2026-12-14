@@ -9,6 +9,7 @@ import {
   type SportId,
 } from "@fitness-battle/shared";
 import { AppearanceControl } from "@/theme/appearance-provider";
+import { FocusSegments } from "@/ui/focus-segments";
 import { AppParagraph, SectionHeader } from "@/ui/section";
 import { TimezoneCombobox } from "@/ui/timezone-combobox";
 
@@ -28,18 +29,12 @@ export function AthletePreferencesFields({
       <AppearanceControl />
       <div className="club-preference-row">
         <strong>Units</strong>
-        <div className="focus-segments" role="group" aria-label="Unit system">
-          {(["us", "metric"] as const).map((units) => (
-            <button
-              key={units}
-              type="button"
-              aria-pressed={state.units === units}
-              onClick={() => dispatch({ type: "set-units", units })}
-            >
-              {units === "us" ? "Imperial" : "Metric"}
-            </button>
-          ))}
-        </div>
+        <FocusSegments
+          label="Unit system"
+          value={state.units}
+          options={[{ value: "us", label: "Imperial" }, { value: "metric", label: "Metric" }]}
+          onChange={(units) => dispatch({ type: "set-units", units })}
+        />
       </div>
       <TimezoneCombobox
         value={state.timezone}
