@@ -1,3 +1,4 @@
+vi.mock("../ui/arena-3d", () => ({ Arena3D: "Arena3D" }));
 vi.mock("react-native-reanimated", () => ({ default: { View: "AnimatedRow" }, LinearTransition: { duration: () => ({}) } }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 import { ReplayTimeline } from "./replay-timeline";
