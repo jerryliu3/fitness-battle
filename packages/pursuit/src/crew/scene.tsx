@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
-import { AmbientLight, CircleGeometry, DirectionalLight, Mesh, MeshBasicMaterial, OrthographicCamera, Scene, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, CircleGeometry, DirectionalLight, Mesh, MeshBasicMaterial, OrthographicCamera, Raycaster, Scene, TOUCH, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createCrewClubhouse, createCrewLandscape } from "./clubhouse";
-import { createCrewTrack, createCrewTrackBase, crewTrackPoint } from "./crew-track";
+import { CREW_TRACK_SURFACE, createCrewTrack, createCrewTrackBase, crewTrackPoint } from "./crew-track";
 
 export interface CrewSceneModel {
   type: "crew-scene";
@@ -13,12 +13,14 @@ export interface CrewSceneModel {
   reducedMotion: boolean;
   lanes?: boolean;
   profileAction?: boolean;
+  comparisonOpen?: boolean;
 }
 
-export function CrewScene({ model, onSelect, onViewProfile, onUnavailable }: {
+export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, onUnavailable }: {
   model: CrewSceneModel;
   onSelect: (id: string | null) => void;
   onViewProfile: (id: string) => void;
+  onToggleComparison: () => void;
   onUnavailable: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -29,6 +31,7 @@ export function CrewScene({ model, onSelect, onViewProfile, onUnavailable }: {
   latest.current = model;
   const fail = useRef(onUnavailable);
   fail.current = onUnavailable;
+  const trackAt = useRef<(x: number, y: number) => boolean>(() => false);
   const redraw = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -51,6 +54,8 @@ export function CrewScene({ model, onSelect, onViewProfile, onUnavailable }: {
     const orbit = new OrbitControls(camera, renderer.domElement);
     orbit.target.set(0, 0.35, 0);
     orbit.enablePan = false;
+    orbit.touches.ONE = TOUCH.ROTATE;
+    orbit.touches.TWO = TOUCH.DOLLY_PAN;
     orbit.minPolarAngle = 0.35;
     orbit.maxPolarAngle = 1.23;
     orbit.minZoom = 0.82;
@@ -67,7 +72,20 @@ export function CrewScene({ model, onSelect, onViewProfile, onUnavailable }: {
     shadow.rotation.x = -Math.PI / 2;
     shadow.scale.y = 0.69;
     shadow.position.set(0.25, -0.56, 0.85);
-    scene.add(new AmbientLight(0xf0faf6, 2.35), sun, shadow, createCrewClubhouse(), createCrewLandscape(), createCrewTrackBase());
+    const clubhouse = createCrewClubhouse();
+    const landscape = createCrewLandscape();
+    const base = createCrewTrackBase();
+    scene.add(new AmbientLight(0xf0faf6, 2.35), sun, shadow, clubhouse, landscape, base);
+    const ray = new Raycaster();
+    const position = new Vector2();
+    trackAt.current = (x, y) => {
+      const bounds = renderer.domElement.getBoundingClientRect();
+      position.set((x - bounds.left) / bounds.width * 2 - 1, 1 - (y - bounds.top) / bounds.height * 2);
+      ray.setFromCamera(position, camera);
+      // The solid scene can obscure the lane, but its decorative stripes never block a tap.
+      const lane = base.getObjectByName(CREW_TRACK_SURFACE)!;
+      return ray.intersectObjects([lane, clubhouse, landscape], true)[0]?.object === lane;
+    };
     let track: ReturnType<typeof createCrewTrack> | undefined;
     let trackKey = "";
     let blend = Number(latest.current.lanes === true);
@@ -172,6 +190,7 @@ export function CrewScene({ model, onSelect, onViewProfile, onUnavailable }: {
     redraw.current = schedule;
     return () => {
       redraw.current = () => {};
+      trackAt.current = () => false;
       cancelAnimationFrame(raf);
       resize.disconnect();
       orbit.dispose();
@@ -197,8 +216,10 @@ export function CrewScene({ model, onSelect, onViewProfile, onUnavailable }: {
     onPointerUpCapture={event => {
       const start = sceneTap.current;
       sceneTap.current = null;
-      if (model.selected && start?.id === event.pointerId && event.target instanceof HTMLCanvasElement &&
-        Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 6) onSelect(null);
+      if (start?.id !== event.pointerId || !(event.target instanceof HTMLCanvasElement) ||
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
+      if (model.selected) onSelect(null);
+      if (model.comparisonOpen !== undefined && trackAt.current(event.clientX, event.clientY)) onToggleComparison();
     }}
   >
     <style>{`
@@ -208,8 +229,14 @@ export function CrewScene({ model, onSelect, onViewProfile, onUnavailable }: {
       .crew-venue .crew-pin{z-index:1;width:27px;height:27px;padding:0;box-sizing:border-box;border:1px solid #e4ebe0;border-radius:50%;background:#294840;color:white;font-size:9px;font-weight:750;box-shadow:0 2px 4px #304a4050}
       .crew-venue .crew-pin[aria-pressed=true]{border:2px solid #f1c54f}
       .crew-venue .crew-profile{z-index:2;visibility:hidden;padding:5px 8px;border:1px solid #ffffffa8;border-radius:14px;background:#f4f8f0bd;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);color:#203932;font-size:10px;font-weight:650;white-space:nowrap;box-shadow:0 1px 4px #304a402b}
+      .crew-venue .crew-track-action:not(:focus-visible){position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;padding:0}
+      .crew-venue .crew-track-action{position:absolute;top:8px;left:8px;z-index:3}
       .crew-venue button:focus-visible{outline:2px solid #805b12;outline-offset:2px}
     `}</style>
+    {model.comparisonOpen !== undefined && <button type="button" className="crew-track-action"
+      aria-expanded={model.comparisonOpen} onClick={onToggleComparison}>
+      Weekly track breakdown
+    </button>}
     {model.members.map(member => <button key={member.id} type="button" data-member className="crew-pin"
       aria-label={member.label} aria-pressed={member.id === model.selected} onClick={() => onSelect(member.id)}>
       {member.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}

@@ -181,8 +181,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         name: member.display_name,
         label: `${member.display_name}, ${view.volume(value)}`,
         fraction: contribution?.fraction ?? 0,
-        value,
-        share: contribution?.share ?? 0,
+
       };
     });
   const selected = members.find(member => member.id === selectedMemberId);
@@ -266,6 +265,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
             type: "crew-scene",
             lanes,
             profileAction: true,
+            comparisonOpen: compareOpen,
             progress: view.relay.model.segments.reduce((sum, segment) => sum + segment.fraction, 0),
             finish: view.relay.model.finish,
             selected: selectedMemberId,
@@ -274,6 +274,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
           }}
           onSelect={selectMember}
           onViewProfile={onSelectMember}
+          onToggleComparison={() => setCompareOpen(open => !open)}
           onUnavailable={() => setVenueUnavailable(true)}
         />
       </View>}
@@ -281,7 +282,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         <View accessibilityLiveRegion="polite" style={{ flex: 1 }}>
           <AppText role="label">{selected.name}</AppText>
           <AppText role="caption" secondary>
-            {view.volume(selected.value)} · {Math.round(selected.share * 100)}% of crew total
+            {full.volume(weeklyContributions.get(selected.id) ?? 0)} this week
           </AppText>
         </View>
         {venueUnavailable && <Pressable accessibilityRole="button" accessibilityLabel={`View profile for ${selected.name}`} onPress={() => onSelectMember(selected.id)}
@@ -303,16 +304,8 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         <AppText role="caption" secondary>{view.replayLabel}</AppText>
       </View>
 
-      {comparison.length > 0 && <View style={{ borderTopWidth: 1, borderTopColor: c.line }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Compare this week"
-          accessibilityState={{ expanded: compareOpen }} onPress={() => setCompareOpen(open => !open)}
-          style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <AppText role="label">Compare this week</AppText>
-          <View style={{ transform: [{ rotate: compareOpen ? "270deg" : "90deg" }] }}>
-            <AppIcon name="chevron" size={15} color={c.muted} />
-          </View>
-        </Pressable>
-        {compareOpen && comparison.map(member => {
+      {compareOpen && !venueUnavailable && comparison.length > 0 && <View style={{ borderTopWidth: 1, borderTopColor: c.line }}>
+        {comparison.map(member => {
           const label = full.volume(member.value);
           const isSelected = selectedMemberId === member.id;
           return <Pressable key={member.id} accessibilityRole="button"

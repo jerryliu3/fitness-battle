@@ -9,10 +9,11 @@ export type CrewVenueProps = {
   model: CrewSceneModel;
   onSelect: (id: string | null) => void;
   onViewProfile: (id: string) => void;
+  onToggleComparison: () => void;
   onUnavailable: () => void;
 };
 
-export function CrewVenue({ model, onSelect, onViewProfile, onUnavailable }: CrewVenueProps) {
+export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, onUnavailable }: CrewVenueProps) {
   const ref = useRef<WebView<object>>(null);
   const ready = useRef(false);
   const active = useSceneActive();
@@ -55,6 +56,7 @@ export function CrewVenue({ model, onSelect, onViewProfile, onUnavailable }: Cre
           ready.current = true;
           inject();
         } else if (message?.type === "crew-unavailable") onUnavailable();
+        else if (message?.type === "crew-comparison") onToggleComparison();
         else if (message?.type === "crew-selected") {
           const id = message.id;
           if (id === null || (typeof id === "string" && model.members.some(member => member.id === id))) onSelect(id);

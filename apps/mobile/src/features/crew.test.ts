@@ -248,9 +248,9 @@ it("keeps empty-week replay available and lets a selected member open their prof
   expect(profile.props.athlete.id).toBe(member.id);
   await act(async () => venue.props.onSelect(null));
   expect(venue.props.model.selected).toBeNull();
-  const compare = renderer.root.findByProps({ accessibilityLabel: "Compare this week" });
-  expect(compare.props.accessibilityState.expanded).toBe(false);
-  await act(async () => compare.props.onPress());
+  expect(venue.props.model.comparisonOpen).toBe(false);
+  await act(async () => venue.props.onToggleComparison());
+  expect(venue.props.model.comparisonOpen).toBe(true);
   const contribution = renderer.root.findByProps({ accessibilityLabel: `${member.name}, 0 h this week` });
   await act(async () => contribution.props.onPress());
   expect(venue.props.model.selected).toBe(member.id);

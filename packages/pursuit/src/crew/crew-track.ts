@@ -4,6 +4,7 @@ const HALF_X = 5.31;
 const HALF_Z = 3.65;
 const CORNER = 1.18;
 const FRONT_GATE_X = 0;
+export const CREW_TRACK_SURFACE = "crew-track-surface";
 
 function trace(path: Path, x: number, z: number, r: number) {
   path.moveTo(-x + r, -z);
@@ -73,7 +74,7 @@ export function createCrewTrackBase() {
 
   surface(world, perimeter(0.49), 0xa2ae8b, 0.008);
   surface(world, perimeter(-0.52), 0xbfc5b3, 0.013);
-  surface(world, band(0.35, -0.48), 0x82978d, 0.018);
+  surface(world, band(0.35, -0.48), 0x82978d, 0.018).name = CREW_TRACK_SURFACE;
   surface(world, band(0.375, 0.34), 0xcbd3bd, 0.022);
   surface(world, band(-0.47, -0.505), 0xcbd3bd, 0.022);
   surface(world, stripe(FRONT_GATE_X + 0.025, -0.48, 0.35, 0.085), 0xf3f5ed, 0.045);
@@ -104,6 +105,7 @@ function surface(world: Group, shape: Shape | Shape[], color: number, y: number)
   mesh.position.y = y;
   mesh.receiveShadow = true;
   world.add(mesh);
+  return mesh;
 }
 
 export function createCrewTrack(progress: number, lanes: readonly number[], blend: number) {
