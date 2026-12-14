@@ -50,7 +50,7 @@ function CollectibleSeal({ badge }: { badge: Badge }) {
       {!earned && <Path d="M31 34v-4a7 7 0 0 1 14 0v4m-17 0h20v14H28z" fill="none"
         stroke={c.muted} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />}
     </Svg>
-    {earned && <AppIcon name={badge.icon} size={29} color={ink} />}
+    {earned && <View style={styles.sealIcon}><AppIcon name={badge.icon} size={29} color={ink} /></View>}
   </View>;
 }
 
@@ -113,6 +113,7 @@ const styles = StyleSheet.create({
   collectionCount: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 20, paddingVertical: 7, paddingHorizontal: 12, gap: 7 },
   catalog: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
   collectibleSeal: { width: 76, height: 76, alignItems: "center", justifyContent: "center", paddingBottom: 4 },
+  sealIcon: { zIndex: 1 },
   centered: { textAlign: "center" },
   badge: { flexBasis: "47%", flexGrow: 1, minWidth: 126, borderWidth: 1, borderRadius: 18, alignItems: "center", paddingHorizontal: 10, paddingVertical: 14, gap: 5 },
   badgeRule: { alignSelf: "stretch", borderTopWidth: StyleSheet.hairlineWidth, marginTop: 5, paddingTop: 8 },
