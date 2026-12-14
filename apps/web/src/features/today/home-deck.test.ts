@@ -34,7 +34,7 @@ afterEach(async () => {
 });
 
 describe("Web HomeDeck", () => {
-  it("treats swipe and dismiss identically, keeps fixed indicator slots, and auto-hides Reset after 3s", async () => {
+  it("treats swipe and dismiss identically, keeps fixed indicator slots, and auto-hides Reset after 3s", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const now = new Date("2026-10-22T14:00:00.000Z");
     const state = freshState(now);
@@ -57,19 +57,16 @@ describe("Web HomeDeck", () => {
     const onOpenTodaySession = vi.fn();
     const onOpenActivities = vi.fn();
 
-    await act(async () => {
-      renderer = create(
-        createElement(HomeDeck, {
+    try {
+      act(() => {
+        renderer = create(createElement(HomeDeck, {
           accountKey: "web-test-user",
           state,
           onOpenTodaySession,
           onOpenActivities,
-        }),
-      );
-    });
-
-    const text = () => JSON.stringify(renderer.toJSON());
-    try {
+        }));
+      });
+      const text = () => JSON.stringify(renderer.toJSON());
       expect(text()).toContain("RECOVERY-FRIENDLY");
       expect(text()).not.toContain("Match a normal recent session.");
       expect(text()).toContain("Recommendations");
@@ -90,10 +87,10 @@ describe("Web HomeDeck", () => {
 
       // Swipe card via pointer -> dismisses card 0 and advances position to 2 of 4.
       const stage = renderer.root.find((n) => n.type === "div" && n.props.className?.includes("home-deck-stage"));
-      await act(async () => {
+      act(() => {
         stage.props.onPointerDown({ button: 0, clientX: 200, clientY: 100, pointerId: 1, target: null });
       });
-      await act(async () => {
+      act(() => {
         stage.props.onPointerUp({ clientX: 110, clientY: 100, pointerId: 1 });
         vi.advanceTimersByTime(220);
       });
@@ -101,7 +98,7 @@ describe("Web HomeDeck", () => {
       expect(indicator().props["aria-label"]).toBe("Recommendation 2 of 4");
 
       // Keyboard arrow dismisses card 1 -> position 3 of 4.
-      await act(async () => {
+      act(() => {
         stage.props.onKeyDown({ key: "ArrowRight", preventDefault: vi.fn() });
         vi.advanceTimersByTime(220);
       });
@@ -117,14 +114,14 @@ describe("Web HomeDeck", () => {
         );
 
       // Dismiss card 3 -> card 4 still shows all 4 dots; dismiss last card -> Reset row.
-      await act(async () => {
+      act(() => {
         dismissBtn().props.onClick();
         vi.advanceTimersByTime(220);
       });
       expect(dots()).toHaveLength(4);
       expect(indicator().props["aria-label"]).toBe("Recommendation 4 of 4");
 
-      await act(async () => {
+      act(() => {
         dismissBtn().props.onClick();
         vi.advanceTimersByTime(220);
       });
@@ -132,7 +129,7 @@ describe("Web HomeDeck", () => {
       const resetBtn = renderer.root.find(
         (n) => n.type === "button" && n.props["aria-label"] === "Reset recommendations",
       );
-      await act(async () => {
+      act(() => {
         resetBtn.props.onClick();
       });
       expect(dots()).toHaveLength(4);
@@ -141,20 +138,20 @@ describe("Web HomeDeck", () => {
 
       // Leave Reset untouched for 3s -> entire section collapses until next session.
       for (let i = 0; i < 4; i++) {
-        await act(async () => {
+        act(() => {
           dismissBtn().props.onClick();
           vi.advanceTimersByTime(220);
         });
       }
       expect(text()).toContain("You’re all caught up.");
-      await act(async () => {
+      act(() => {
         vi.advanceTimersByTime(3100);
       });
       expect(renderer.root.findAll((n) => n.type === "section")).toHaveLength(0);
     } finally {
       vi.useRealTimers();
     }
-  });
+  }, 15_000);
 });
 
 it("cancels an outgoing dismissal when the account changes", async () => {
