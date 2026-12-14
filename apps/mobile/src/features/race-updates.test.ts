@@ -121,7 +121,7 @@ it("renders overlay updates inside FadeMask with avatars, 2-line captions, no ti
   });
   try {
     const fadeMask = renderer.root.findByType("FadeMask" as never);
-    expect(fadeMask.props.fadeHeight).toBe(56);
+    expect(fadeMask.props.fadeHeight).toBe(64);
     const scroll = renderer.root.findByType("ScrollView" as never);
     expect(scroll.props.showsVerticalScrollIndicator).toBe(false);
     const rows = renderer.root.findAllByType("AnimatedRow" as never);

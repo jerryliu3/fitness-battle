@@ -101,7 +101,7 @@ export function RaceUpdates({
     const visible = [...rows].reverse();
     return (
       <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
-        <FadeMask fadeHeight={56} style={{ maxHeight: maxRows * 38 + 20 }}>
+        <FadeMask fadeHeight={64} style={{ maxHeight: maxRows * 38 + 20 }}>
           <ScrollView
             ref={overlayScrollRef}
             style={{ maxHeight: maxRows * 38 + 20 }}

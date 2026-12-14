@@ -652,7 +652,7 @@ const { colors: appearanceColors } = useAppTheme();
       logoPosition={{ top: Math.max(insets.top - 16, 4), right: 12 }}
       attributionPosition={{ top: Math.max(insets.top - 16, 4), right: 96 }}
       scaleBarEnabled={!onSnapshot}
-      scaleBarPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 34, right: 12 }}
+      scaleBarPosition={{ bottom: Math.max(insets.bottom, sheetMinimum) + 28, left: Math.max(16, dimensions.width - 176) }}
       onDidFinishLoadingStyle={unit === "steps" ? () => {
         cameraReady.current = true;
         setReady(true);
