@@ -23,8 +23,11 @@ import {
 import { mobileEnv } from "../lib/env";
 import { useCompeteStore } from "../lib/compete-store";
 import { useReducedMotion } from "../ui/use-reduced-motion";
+import type { SharedValue } from "react-native-reanimated";
 
-export function EffortRail({ compact = false, onStudio = false }: { compact?: boolean; onStudio?: boolean }){
+export function EffortRail({ compact = false, onStudio = false, studioMerge: _studioMerge }: {
+  compact?: boolean; onStudio?: boolean; studioMerge?: SharedValue<number>;
+}){
 const s=useThemedStyles(sThemes);
 
   const {state,accountKey,canWrite,saveError}=useCompeteStore();

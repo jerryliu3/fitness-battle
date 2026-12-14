@@ -1,6 +1,6 @@
-# Personal Studio Home v22
+# Personal Studio Home v24
 
-The Expo Home tab renders the approved v22 studio above the same five-panel deck. It keeps the existing Effort Score, streak, profile, health cards, activity reports, competition reads and destinations. Daily Rhythm loads first, with the room in its wide overview.
+The Expo Home tab renders the approved v24 studio above the same five-panel deck. v24 keeps the v22 room, materials, camera, and panels, and adds sticky-stage gentle parallax, a 49% resting pager anchor, scene-to-deck pagination handoff, and joined top chrome. It keeps the existing Effort Score, streak, profile, health cards, activity reports, competition reads and destinations. Daily Rhythm loads first, with the room in its wide overview.
 
 ## Run locally
 
@@ -52,7 +52,7 @@ In the worktree root, run `node apps/mobile/scripts/build-studio.mjs --render`. 
 | Approved floor | [Renderer](../apps/mobile/studio-host/renderer.js) uses the exact v22 wood shader and `#E0C9A7` floor albedo, with 34 cm planks and the existing physical floor geometry. |
 | Extended room and focus | The renderer preserves the upper reference projection in an 800 × 1280 frame. Focus uses fixed pitch, 0.82-unit clock or 1.95-unit object dolly, yaw toward the anchor, and a 650 ms interruptible transition. The [host controller](../apps/mobile/studio-host/scene.js) uses corresponding 1.17× and 1.42× crops for the compatibility frames. |
 | Background takeover | The host applies the scene-only quintic dissolve from 65% to 100%. [Studio backdrop](../apps/mobile/src/features/studio/studio-backdrop.tsx) blends sampled floor color into the current app canvas and withdraws the tint as the deck’s canvas backing becomes opaque. |
-| Deck | [Personal Studio](../apps/mobile/src/features/studio/personal-studio.tsx) overlaps the 160%-width hero by 30% of width. Native pagination and the existing pager share the camera selection. The page height allows takeover while preserving the status-bar safe area at the end of a short panel. |
+| Deck | [Personal Studio](../apps/mobile/src/features/studio/personal-studio.tsx) renders a 160%-width room cropped to a 148%-width hero, pinned with `stickyHeaderIndices`, and overlaps via layout so resting pagination centers near 49% of the viewport. Gentle parallax moves the scene at 12% of scroll (38 px cap). Scene-anchored dots hand off to the deck pager; [studio-scroll.ts](../apps/mobile/src/features/studio/studio-scroll.ts) holds the reference math. [Studio top chrome](../apps/mobile/src/features/studio/studio-chrome.tsx) keeps the profile header fixed while it joins the rising deck. |
 | Markers and clock | [Studio Hero](../apps/mobile/src/features/studio/studio-hero.tsx) gives the projected anchors native hit targets and selected semantics. The clock uses local hands and the v22 world point. Markers are translucent with contrast adaptation. Web adds the reference backdrop blur. |
 | Window motion | [Ambient events](../apps/mobile/studio-host/ambient.js) retain the approved clipped bird, cloud, reflection, aircraft, haze and window-light keyframes. Starts use 5.7–9.4 second spacing. The events and camera respect Reduce Motion. Rendering pauses when the scene is inactive, out of view or backgrounded. |
 

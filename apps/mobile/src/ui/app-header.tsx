@@ -7,6 +7,8 @@ import { EffortRail } from "../features/effort-rail";
 import { usePathname, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Platform, PlatformColor, Pressable, Text, View } from "react-native";
+import { useAnimatedReaction, type SharedValue } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useSafeInsets } from "./safe-insets";
 import { AppIcon } from "./app-icon";
 import { SHELL_SPACING, canAccessDebugMenu, MEDAL_GOLD, weeklyActivityStreak, competeNow, buildDebugSpecialEventCeremony, DEBUG_EVENT_OPTIONS, DEBUG_SPECIAL_EVENT_PREVIEWS, type DebugEventId, type DebugSpecialEventPreviewId } from "@fitness-battle/shared";
@@ -20,7 +22,7 @@ const streakGold = Platform.OS === "ios" && typeof PlatformColor === "function"
   ? PlatformColor(MEDAL_GOLD.iosColorName, { fallback: MEDAL_GOLD.srgb })
   : MEDAL_GOLD.srgb;
 
-export function AppHeader({ onStudio = false }: { onStudio?: boolean }) {
+export function AppHeader({ onStudio = false, studioMerge }: { onStudio?: boolean; studioMerge?: SharedValue<number> }) {
 const c=useThemeColors();
 const s=useThemedStyles(sThemes);
 const insets = useSafeInsets();
@@ -34,7 +36,14 @@ const insets = useSafeInsets();
   const router = useRouter();
   const path = usePathname();
   const [clock, setClock] = useState(0);
+  const [studioJoined, setStudioJoined] = useState(false);
   useEffect(() => { const timer = setInterval(() => setClock(value => value + 1), 60_000); return () => clearInterval(timer); }, []);
+  useAnimatedReaction(
+    () => (studioMerge?.value ?? 0) > 0.48,
+    (next, previous) => { if (next !== previous) scheduleOnRN(setStudioJoined, next); },
+    [studioMerge],
+  );
+  const studioOverlay = onStudio && !studioJoined;
   const streak = useMemo(() => state ? weeklyActivityStreak(state.activities, competeNow(state)) : null, [state, clock]);
   const onAthlete = isAthleteSettingsPath(path);
 
@@ -62,16 +71,16 @@ const insets = useSafeInsets();
               name={state?.name ?? "Athlete"}
               size={36}
               highlight="gold"
-              fallback={<AppIcon name="person" size={18} color={onStudio ? "#fff" : c.muted} />}
+              fallback={<AppIcon name="person" size={18} color={studioOverlay ? "#fff" : c.muted} />}
               onLoadEnd={imageSettled}
             />
           </Pressable>
           <View style={s.effort}>
-            <EffortRail compact onStudio={onStudio} />
+            <EffortRail compact onStudio={studioOverlay} studioMerge={studioMerge} />
           </View>
           {streak && <View accessibilityLabel={`${streak.count} week activity streak${streak.active ? "" : ", inactive this week"}`} style={s.streak}>
             <View style={{ opacity: streak.active ? 1 : .4 }}><AppIcon name={streak.active ? "flameFilled" : "flame"} size={20} color={c.podiumGold} /></View>
-            <Text style={[s.streakText, onStudio && { color: "#fff" }]}>{streak.count}</Text>
+            <Text style={[s.streakText, studioOverlay && { color: "#fff" }]}>{streak.count}</Text>
           </View>}
         </View>
         {showDebugMenu && <Pressable

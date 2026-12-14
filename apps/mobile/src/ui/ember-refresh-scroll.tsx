@@ -44,7 +44,7 @@ const SPARKS = [
 ];
 const REST = { duration: 240, easing: Easing.out(Easing.cubic) };
 
-type Props = Pick<ComponentProps<typeof ScrollView>, "children" | "contentContainerStyle" | "showsVerticalScrollIndicator"> & {
+type Props = Pick<ComponentProps<typeof ScrollView>, "children" | "contentContainerStyle" | "showsVerticalScrollIndicator" | "stickyHeaderIndices"> & {
   onRefresh: () => Promise<unknown>;
   screen: "home" | "compete";
   scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;

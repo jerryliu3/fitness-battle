@@ -2,12 +2,10 @@ import { StyleSheet } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { FloorColor } from "./studio-frame";
+import { studioCover } from "./studio-scroll";
 
-export function useStudioCover(scroll: SharedValue<number>, deckTop: number) {
-  return useDerivedValue(() => {
-    const t = Math.max(0, Math.min(1, scroll.value / (deckTop * .72)));
-    return t*t*(3-2*t);
-  }, [deckTop]);
+export function useStudioCover(scroll: SharedValue<number>, deckRest: number) {
+  return useDerivedValue(() => studioCover(Math.max(0, scroll.value), deckRest), [deckRest]);
 }
 
 export function StudioTint({ cover, floor, base, dark, height }: {
