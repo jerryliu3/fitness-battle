@@ -1,7 +1,7 @@
 import { WaveCountdown } from "../ui/wave-countdown";
 import { CarouselPageIndicator } from "../ui/carousel-page-indicator";
-import { REGISTERED_EVENT_CARD_ASPECT, pageCarouselStyles, registeredEventCardWidth } from "../ui/carousel-styles";
-import { useEffect, useRef, useState } from "react";
+import { REGISTERED_EVENT_CARD_ASPECT, pageCarouselStyles, registeredEventCardWidth, useSyncedCarousel } from "../ui/carousel-styles";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useAuth } from "../lib/auth";
 import { mobileEnv } from "../lib/env";
@@ -10,14 +10,14 @@ import { useCoursePreviewReady } from "./course-preview-ready";
 import { useCompetitionCourse } from "./use-competition-course";
 import { GeographicCourse } from "./geographic-course";
 import { useCompeteStore } from "../lib/compete-store";
-import { Animated, type GestureResponderEvent, Image, Linking, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, Text, View, useWindowDimensions } from "react-native";
-import { buildArenaModel, competeCarouselNearestOffsetIndex, competeCarouselSnapOffsets, formatActivityAge, competitionCourseWindow, coursePreviewLanes, initialsFromName, isGeographicCourseMapUnit, SHELL_SPACING, type ArenaSceneLane, competitionQueue, competitionTrack, competeNow, isGeographicCompete, isMetricCompete, SPORTS, type CompeteState, type SportId } from "@fitness-battle/shared";
+import { Animated, type GestureResponderEvent, Image, Linking, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { buildArenaModel, competeCarouselSnapOffsets, formatActivityAge, competitionCourseWindow, coursePreviewLanes, initialsFromName, isGeographicCourseMapUnit, SHELL_SPACING, type ArenaSceneLane, competitionQueue, competitionTrack, competeNow, isGeographicCompete, isMetricCompete, SPORTS, type CompeteEvent, type CompeteState, type SportId } from "@fitness-battle/shared";
 import { AppText, textStyle } from "../ui/section";
 import { cardElevationStyle, useAppTheme, useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
 import { useLocalLightPreset } from "../ui/use-local-light-preset";
 import { useEventActivity } from "./use-event-activity";
-import { EventArt, RegisteredCoverFooter } from "./compete-home-sections";
+import { EventArt, EventTint, RegisteredCoverFooter } from "./compete-home-sections";
 import { CompeteTimeSeriesChart } from "../ui/compete-time-series-chart";
 
 const TAP_SLOP = 10;
@@ -27,11 +27,29 @@ const EVENT_CARD_ASPECT = REGISTERED_EVENT_CARD_ASPECT;
 const snapshotCache = new Map<string, string>();
 
 /** Read-only event previews; entering is an explicit presentation action. */
-export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { active: boolean; state: CompeteState; accountKey: string; onEnter(account: string, sport: SportId): void; onRecovery(): void }) {
+export function EventHome({
+  state,
+  accountKey,
+  onEnter,
+  onRecovery,
+  active,
+  selectedEventKey = null,
+  cityByEvent,
+  scrollRequest,
+  onFocusEvent,
+}: {
+  active: boolean;
+  state: CompeteState;
+  accountKey: string;
+  onEnter(account: string, sport: SportId): void;
+  onRecovery(): void;
+  selectedEventKey?: CompeteEvent | null;
+  cityByEvent?: Partial<Record<CompeteEvent, string>>;
+  scrollRequest?: { index: number; seq: number } | null;
+  onFocusEvent?: (event: CompeteEvent) => void;
+}) {
   const c = useThemeColors();
   const { width } = useWindowDimensions();
-  const [page, setPage] = useState(0);
-  const scrollX = useRef(new Animated.Value(0)).current;
   const touch = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const startTap = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
     touch.current = { x: pageX, y: pageY, moved: false };
@@ -45,7 +63,13 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
     const ended = touch.current;
     requestAnimationFrame(() => { if (touch.current === ended) touch.current = null; });
   };
-  const count = state.ratings.filter(r => r.optedIn).length + Number(state.healthRatings.some(r => r.optedIn));
+  const activeSports = state.ratings.filter(r => r.optedIn);
+  const hasSleep = state.healthRatings.some(r => r.optedIn);
+  const orderedKeys: CompeteEvent[] = [
+    ...activeSports.map(r => r.sport),
+    ...(hasSleep ? (["sleep"] as const) : []),
+  ];
+  const count = orderedKeys.length;
   const cardWidth = registeredEventCardWidth(availableWidth);
   const snapOffsets = competeCarouselSnapOffsets(
     Array.from({ length: count }, () => cardWidth),
@@ -53,17 +77,43 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
     SHELL_SPACING.page,
     availableWidth + SHELL_SPACING.page * 2,
   );
+  const carousel = useSyncedCarousel({
+    snapOffsets,
+    scrollRequest,
+    onSettleIndex: (idx) => {
+      const ev = orderedKeys[idx];
+      if (ev) onFocusEvent?.(ev);
+    },
+  });
   return <View onTouchStart={startTap} onTouchMove={checkTap} onTouchEnd={clearTap} onTouchCancel={clearTap} onLayout={event => setAvailableWidth(event.nativeEvent.layout.width)} style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}><AppText role="heading" accessibilityRole="header">Your events</AppText><AppText role="caption" secondary>{count} registered</AppText></View>
-    <EventCarousel count={count} snapOffsets={snapOffsets} scrollX={scrollX} onPageChange={setPage}>
-    {state.ratings.filter(r => r.optedIn).map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} active={active} cardWidth={cardWidth} onEnter={() => { if (!touch.current?.moved) onEnter(accountKey, rating.sport); }} />)}
-    {state.healthRatings.some(r => r.optedIn) ? (
+    <EventCarousel
+      count={count}
+      snapOffsets={snapOffsets}
+      carouselRef={carousel.ref}
+      onScroll={carousel.onScroll}
+      onScrollEndDrag={carousel.onScrollEndDrag}
+      onMomentumScrollEnd={carousel.onMomentumScrollEnd}
+    >
+    {activeSports.map(rating => (
+      <RegisteredEventCard
+        key={rating.sport}
+        state={state}
+        sport={rating.sport}
+        cityLabel={cityByEvent?.[rating.sport]}
+        highlighted={selectedEventKey === rating.sport}
+        active={active}
+        cardWidth={cardWidth}
+        onEnter={() => { if (!touch.current?.moved) onEnter(accountKey, rating.sport); }}
+      />
+    ))}
+    {hasSleep ? (
       <View
         style={{
           width: cardWidth,
           borderRadius: 18,
-          borderWidth: 1,
-          borderColor: c.line,
+          borderWidth: selectedEventKey === "sleep" ? 2 : 1,
+          borderColor: selectedEventKey === "sleep" ? c.podiumGold : c.line,
           backgroundColor: c.accentSecondarySoft,
           alignSelf: "flex-start",
           ...cardElevationStyle(c),
@@ -83,41 +133,56 @@ export function EventHome({ state, accountKey, onEnter, onRecovery, active }: { 
           })}
         >
           <EventArt event="sleep" feature />
-          <RegisteredCoverFooter sport="sleep" title="Recovery" subtitle="Sleep competition" />
+          <RegisteredCoverFooter
+            sport="sleep"
+            title="Recovery"
+            subtitle={cityByEvent?.sleep ? `${cityByEvent.sleep} · Sleep competition` : "Sleep competition"}
+          />
         </Pressable>
       </View>
     ) : null}
     </EventCarousel>
     <CarouselPageIndicator
       count={count}
-      page={page}
-      scrollX={scrollX}
+      page={carousel.page}
+      scrollX={carousel.scrollX}
       offsets={snapOffsets}
-      accessibilityLabel={`Event ${Math.min(page + 1, count)} of ${count}`}
+      accessibilityLabel={`Event ${Math.min(carousel.page + 1, count)} of ${count}`}
     />
     {!count ? <AppText role="body" secondary>Explore an event below to join your first field.</AppText> : null}
   </View>;
 }
 
-function EventCarousel({ count, snapOffsets, scrollX, onPageChange, children }: { count: number; snapOffsets: readonly number[]; scrollX: Animated.Value; onPageChange(page: number): void; children: React.ReactNode }) {
+function EventCarousel({
+  count,
+  snapOffsets,
+  carouselRef,
+  onScroll,
+  onScrollEndDrag,
+  onMomentumScrollEnd,
+  children,
+}: {
+  count: number;
+  snapOffsets: readonly number[];
+  carouselRef: React.RefObject<ComponentRef<typeof ScrollView> | null>;
+  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  onScrollEndDrag: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  onMomentumScrollEnd: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  children: React.ReactNode;
+}) {
   if (count <= 1) return count === 1 ? <View style={{ alignItems: "flex-start", paddingTop: 4, paddingBottom: 16 }}>{children}</View> : null;
   return (
     <Animated.ScrollView
+      ref={carouselRef}
       style={pageCarouselStyles.viewport}
       horizontal
       showsHorizontalScrollIndicator={false}
       snapToOffsets={snapOffsets as number[]}
       decelerationRate="fast"
       scrollEventThrottle={16}
-      onScroll={Animated.event(
-        [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-        {
-          useNativeDriver: true,
-          listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-            onPageChange(competeCarouselNearestOffsetIndex(event.nativeEvent.contentOffset.x, snapOffsets));
-          },
-        },
-      )}
+      onScroll={onScroll}
+      onScrollEndDrag={onScrollEndDrag}
+      onMomentumScrollEnd={onMomentumScrollEnd}
       contentContainerStyle={[pageCarouselStyles.content, { gap: 12, paddingTop: 4, paddingBottom: 22 }]}
     >
       {children}
@@ -125,7 +190,23 @@ function EventCarousel({ count, snapOffsets, scrollX, onPageChange, children }: 
   );
 }
 
-function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { state: CompeteState; sport: SportId; active: boolean; cardWidth: number; onEnter(): void }) {
+function RegisteredEventCard({
+  state,
+  sport,
+  cityLabel,
+  highlighted = false,
+  active,
+  cardWidth,
+  onEnter,
+}: {
+  state: CompeteState;
+  sport: SportId;
+  cityLabel?: string;
+  highlighted?: boolean;
+  active: boolean;
+  cardWidth: number;
+  onEnter(): void;
+}) {
   const c = useThemeColors();
 
   const now = competeNow(state);
@@ -147,8 +228,8 @@ function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { sta
       style={{
         width: cardWidth,
         borderRadius: 18,
-        borderWidth: 1,
-        borderColor: c.line,
+        borderWidth: highlighted ? 2 : 1,
+        borderColor: highlighted ? c.podiumGold : c.line,
         backgroundColor: c.card,
         ...cardElevationStyle(c),
       }}
@@ -156,10 +237,11 @@ function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { sta
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Enter ${sportName} field`}
+        accessibilityState={{ selected: highlighted }}
         onPress={onEnter}
         style={({ pressed }) => ({
           width: "100%",
-          borderRadius: 17,
+          borderRadius: 16,
           backgroundColor: c.card,
           overflow: "hidden",
           opacity: pressed ? 0.92 : 1,
@@ -170,7 +252,17 @@ function RegisteredEventCard({ state, sport, active, cardWidth, onEnter }: { sta
           sport={sport}
           title={sportName}
           live={showLiveIndicator}
-          subtitle={updateText ? (queue?.queued ? <WaveCountdown start={queue.start} now={now} inline /> : updateText) : undefined}
+          subtitle={
+            updateText
+              ? queue?.queued
+                ? cityLabel
+                  ? <>{cityLabel} · <WaveCountdown start={queue.start} now={now} inline /></>
+                  : <WaveCountdown start={queue.start} now={now} inline />
+                : cityLabel
+                  ? `${cityLabel} · ${updateText}`
+                  : updateText
+              : cityLabel
+          }
         />
       </Pressable>
     </View>
@@ -276,7 +368,23 @@ export function CoursePreview({
   const { debugActive, accountKey } = useCompeteStore();
   const { course, error: courseError } = useRetriedCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), Boolean(debugActive), true);
 
-  if (!queued && isMetricCompete(sport)) {
+  if (isMetricCompete(sport)) {
+    if (queued) {
+      return (
+        <View
+          style={{
+            width: "100%",
+            aspectRatio,
+            borderRadius: immersiveCover ? 0 : 18,
+            overflow: "hidden",
+            backgroundColor: c.soft,
+          }}
+        >
+          <EventTint event={sport} />
+          <EventArt event={sport} feature />
+        </View>
+      );
+    }
     return (
       <View
         style={{

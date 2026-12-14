@@ -37,7 +37,8 @@ export function sportingAtlasDestinations(receipts: readonly SportingAtlasRace[]
     const id = JSON.stringify([race.countryCode, race.city]);
     const city = cities.get(id) ?? {
       pin: {
-        id, title: race.city, shortLabel: race.city,
+        id, kind: "gps", targetSection: "enrolled", targetKey: race.sport,
+        title: race.city, shortLabel: race.city,
         coordinate: race.coordinate,
         sport: race.sport, sportName: "", location: race.city,
         registered: false, activeWeek: false, status: null,

@@ -7,7 +7,7 @@ vi.mock("react-native", () => ({ useWindowDimensions: () => ({ width: 390, heigh
 vi.mock("react-native-gesture-handler", () => {
   const makeGesture = () => {
     const gesture: Record<string, unknown> = {};
-    for (const method of ["cancelsTouchesInView", "shouldCancelWhenOutside", "manualActivation", "maxPointers", "simultaneousWithExternalGesture", "enabled", "onTouchesDown", "onTouchesMove", "onTouchesUp", "onTouchesCancelled", "onStart", "onUpdate", "onEnd", "onFinalize"]) {
+    for (const method of ["cancelsTouchesInView", "shouldCancelWhenOutside", "manualActivation", "maxPointers", "simultaneousWithExternalGesture", "enabled", "activeOffsetY", "failOffsetX", "onTouchesDown", "onTouchesMove", "onTouchesUp", "onTouchesCancelled", "onStart", "onUpdate", "onEnd", "onFinalize"]) {
       gesture[method] = () => gesture;
     }
     return gesture;
@@ -17,10 +17,25 @@ vi.mock("react-native-gesture-handler", () => {
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "https://test.local" } }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView", useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("expo-router", () => ({ useFocusEffect: () => {}, useGlobalSearchParams: () => ({}), usePathname: () => "/arena", useRouter: () => ({ navigate: vi.fn(), push: vi.fn() }) }));
-vi.mock("../theme", () => ({ useThemeColors: () => ({}), useAppTheme: () => ({ mode: "light", colors: {} }) }));
+vi.mock("../theme", () => ({ cardElevationStyle: () => ({}), useThemeColors: () => ({}), useAppTheme: () => ({ mode: "light", colors: {} }) }));
+vi.mock("react-native-svg", () => ({ default: "Svg", Defs: "Defs", LinearGradient: "LinearGradient", Rect: "Rect", Stop: "Stop" }));
+vi.mock("./use-competition-course", () => ({ useCompetitionCourse: () => ({ course: null, error: "" }) }));
 vi.mock("../ui/ambient-gold-wash", () => ({ AmbientGoldWash: "AmbientGoldWash" }));
 vi.mock("../ui/focus", () => ({ useFocusStyles: () => ({}), FocusSheet: "FocusSheet", FocusButton: "FocusButton" }));
-vi.mock("react-native-reanimated", () => ({ useSharedValue: (v: number) => ({ value: v }) }));
+vi.mock("react-native-reanimated", () => ({
+  default: { View: "ReanimatedView" },
+  cancelAnimation: () => {},
+  Extrapolation: { CLAMP: "clamp" },
+  interpolate: (v: number) => v,
+  useAnimatedReaction: () => {},
+  useAnimatedStyle: (fn: () => unknown) => fn(),
+  useSharedValue: (v: number) => ({ value: v }),
+  withDecay: () => 0,
+  withTiming: (v: number) => v,
+}));
+vi.mock("react-native-worklets", () => ({
+  scheduleOnRN: (fn: (...args: unknown[]) => unknown, ...args: unknown[]) => fn(...args),
+}));
 vi.mock("../ui/ambient-gold-wash", () => ({ AmbientGoldWash: "AmbientGoldWash" }));
 vi.mock("../ui/section", () => ({ SectionStack: "SectionStack", AppText: "AppText" }));
 vi.mock("../ui/field-course", () => ({ FieldOverview: "FieldOverview" }));
@@ -28,7 +43,24 @@ vi.mock("../ui/material-back", () => ({ MaterialBack: "MaterialBack" }));
 vi.mock("../ui/course-options", () => ({ GraphOptions: "GraphOptions", LayersMenu: "LayersMenu" }));
 vi.mock("./competition-panel", () => ({ CompetitionPanel: "CompetitionPanel" }));
 vi.mock("./race-updates", () => ({ RaceUpdates: "RaceUpdates" }));
-vi.mock("../ui/ember-refresh-scroll", () => ({ EmberRefreshScroll: "EmberRefreshScroll" }));
+vi.mock("../ui/ember-refresh-scroll", () => ({
+  EmberRefreshScroll: "EmberRefreshScroll",
+  EmberLaunchStage: "EmberLaunchStage",
+  useEmberRefresh: () => ({
+    reduced: true,
+    width: { value: 390 },
+    reveal: { value: 0 },
+    launch: { value: 0 },
+    impact: { value: 1 },
+    bob: { value: 0 },
+    exit: { value: 0 },
+    busy: { value: false },
+    applyPull: () => {},
+    endPull: () => {},
+    aperture: {},
+  }),
+}));
+vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => true }));
 vi.mock("../lib/use-activity-sync", () => ({ usePullRefresh: () => vi.fn() }));
 vi.mock("../ui/compete-sheet", () => ({ CompeteSheet: "CompeteSheet" }));
 vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: [] }) }));
@@ -40,7 +72,7 @@ vi.mock("./points-timeline", () => ({ PointsTimeline: "PointsTimeline" }));
 vi.mock("./competition-field", () => ({ CompetitionField: () => null }));
 vi.mock("./deferred-course-map", () => ({ nativeCourseMapAvailable: false, forgetCourseCameras() {} }));
 vi.mock("./event-home", () => ({ EventHome: "EventHome", CoursePreview: "CoursePreview" }));
-vi.mock("./sporting-world", () => ({ SportingWorld: "SportingWorld" }));
+vi.mock("./sporting-world", () => ({ SportingWorld: "SportingWorld", sportingWorldStageHeight: () => 320 }));
 vi.mock("./event-registration", () => ({ EventRegistration: "EventRegistration" }));
 vi.mock("./compete-home-sections", () => ({ CompeteIcon: "CompeteIcon", CrewEvents: "CrewEvents", ExploreEvents: "ExploreEvents", CompeteResults: "CompeteResults" }));
 vi.mock("./round-takeover", () => ({ RoundTakeover: () => null }));
@@ -111,6 +143,10 @@ it("keeps queued cancellation off the event home", async () => {
   expect(renderer.root.findAllByType("FocusButton" as never).some(node => node.props.label === "Cancel registration")).toBe(false);
   await act(async () => renderer.root.findByType("EventHome" as never).props.onEnter("alice", "walking"));
   expect(mock.enter).toHaveBeenCalledWith("alice", "walking");
+  const globe = renderer.root.findByType("SportingWorld" as never);
+  const strengthPin = globe.props.model.pins.find((p: { sport: string }) => p.sport === "strength");
+  await act(async () => globe.props.onSelectPin(strengthPin, "tap"));
+  expect(renderer.root.findByType("ExploreEvents" as never).props.selectedEventKey).toBe("strength");
 });
 it("opens queued Recovery as a destination and cancels its health registration", async () => {
   mock.event = "sleep";

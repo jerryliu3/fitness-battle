@@ -1,13 +1,27 @@
-import type { CompeteState, SportId } from "./compete/sports";
+import { ordinalPlace } from "./arena-view";
+import { formatArenaVolume } from "./compete-field-view";
+import { weeklyBoard } from "./compete/engine";
+import { buildSleepView } from "./compete/health";
 import { competitionQueue } from "./compete/participation";
-import { SPORTS } from "./compete/sports";
+import { competitionTrack, SPORTS, type CompeteState, type SportId } from "./compete/sports";
+import { COMPETE_CATEGORIES, type CompeteCategory, type CompeteEvent } from "./compete-home";
 import { marathonRaceRouteAt, MARATHON_RACE_ROUTE_CATALOG, type MarathonRaceRouteRecord } from "./marathon-race-routes";
+import { weeklyPeriodBounds } from "./period";
 import { competitionCourseWindow } from "./phone-views";
 import type { RaceCourse } from "./race-course";
+import { weeklyRaceRouteIndex } from "./race-route-rotation";
+import { specialEventFormatLabel, type SpecialEventEdition } from "./special-events";
+
+export type SportingWorldPinKind = "gps" | "metric" | "recovery" | "special";
+export type SportingWorldSection = "enrolled" | "special" | "registration";
 
 export type SportingWorldPin = {
   id: string;
-  sport: SportId;
+  kind: SportingWorldPinKind;
+  targetSection: SportingWorldSection;
+  targetKey: string;
+  categoryId?: CompeteCategory;
+  sport: CompeteEvent;
   sportName: string;
   title: string;
   shortLabel: string;
@@ -18,10 +32,46 @@ export type SportingWorldPin = {
   registered: boolean;
 };
 
+export type SportingWorldEvent = {
+  id: CompeteEvent;
+  sport: CompeteEvent;
+  sportName: string;
+  pinId: string;
+  geographic: boolean;
+  shortLabel: string;
+  location: string;
+  courseTitle: string;
+  status: "Registered" | "Upcoming wave" | "Available";
+  registered: boolean;
+  queued: boolean;
+  totalLabel: string;
+  totalValue: string;
+  placeValue: string | null;
+  ctaLabel: string;
+};
+
+export type SportingWorldSpecialPinMeta = {
+  editionId: string;
+  pinId: string;
+  shortLabel: string;
+  location: string;
+  coordinate: [number, number];
+};
+
+export type SportingWorldSelectionTarget = {
+  pinId: string;
+  section: SportingWorldSection;
+  targetKey: string;
+  categoryId?: CompeteCategory;
+};
+
 export type SportingWorldModel = {
   focusSport: SportId;
   pins: SportingWorldPin[];
   defaultSelectedId: string;
+  events: SportingWorldEvent[];
+  specialPins: SportingWorldSpecialPinMeta[];
+  defaultSelectedEventId: CompeteEvent;
 };
 
 export const SPORTING_WORLD_ZOOM = {
@@ -29,6 +79,31 @@ export const SPORTING_WORLD_ZOOM = {
   zoomInTarget: 6.2,
   ctaThreshold: 5.5,
 } as const;
+
+type WorldCityRecord = {
+  id: string;
+  name: string;
+  location: string;
+  coordinate: [number, number];
+};
+
+const INTERNATIONAL_HOST_CITIES: readonly WorldCityRecord[] = [
+  { id: "kyoto", name: "Kyoto", location: "Kyoto, Japan", coordinate: [135.7681, 35.0116] },
+  { id: "london", name: "London", location: "London, UK", coordinate: [-0.1276, 51.5072] },
+  { id: "zurich", name: "Zurich", location: "Zurich, Switzerland", coordinate: [8.5417, 47.3769] },
+  { id: "sydney", name: "Sydney", location: "Sydney, Australia", coordinate: [151.2093, -33.8688] },
+  { id: "paris", name: "Paris", location: "Paris, France", coordinate: [2.3522, 48.8566] },
+];
+
+const ALL_WORLD_CITIES: readonly WorldCityRecord[] = [
+  ...MARATHON_RACE_ROUTE_CATALOG.map((route) => ({
+    id: route.id,
+    name: route.name,
+    location: route.location,
+    coordinate: route.coordinates[0]!,
+  })),
+  ...INTERNATIONAL_HOST_CITIES,
+];
 
 /** Zoom level where the globe sphere fills `diameterPx` logical pixels (`D = (512 / π) * 2^z`). */
 export function sportingWorldEarthZoom(diameterPx: number): number {
@@ -68,50 +143,36 @@ export function selectNearestVisiblePin(
     return currentSelectedId;
   }
   // Stay well inside the visible globe face (~75° max) so limb pins never flicker.
-  const maxVisibleRad = Math.min(
-    Math.PI * 0.42,
-    Math.max(0.035, (Math.PI * 1.15) / Math.pow(2, Math.max(0, zoom))),
-  );
+  const maxVisibleRad = Math.min(1.3, 1.45 / Math.max(1, Math.pow(2, Math.max(0, zoom - 0.8) * 0.45)));
   const visible = pins
     .map((pin) => ({
-      pin,
-      distance: sportingWorldAngularDistanceRad(center, pin.coordinate),
+      id: pin.id,
+      dist: sportingWorldAngularDistanceRad(center, pin.coordinate),
     }))
-    .filter((entry) => entry.distance <= maxVisibleRad);
+    .filter((entry) => entry.dist <= maxVisibleRad);
+
   if (!visible.length) return currentSelectedId;
 
-  visible.sort((a, b) => {
-    const diff = a.distance - b.distance;
-    if (Math.abs(diff) > 0.001) return diff;
-    if (a.pin.activeWeek !== b.pin.activeWeek) return a.pin.activeWeek ? -1 : 1;
-    if (a.pin.registered !== b.pin.registered) return a.pin.registered ? -1 : 1;
-    return a.pin.id.localeCompare(b.pin.id);
-  });
-
+  visible.sort((a, b) => a.dist - b.dist);
   const nearest = visible[0]!;
-  const current = visible.find((entry) => entry.pin.id === currentSelectedId);
-  if (current && nearest.pin.id !== current.pin.id && nearest.distance >= current.distance * hysteresisRatio) {
-    return current.pin.id;
-  }
-  return nearest.pin.id;
+  const currentEntry = visible.find((entry) => entry.id === currentSelectedId);
+
+  if (!currentEntry || currentEntry.id === nearest.id) return nearest.id;
+  return nearest.dist < currentEntry.dist * hysteresisRatio ? nearest.id : currentEntry.id;
 }
 
-export function sportingWorldCtaLabel(
-  zoom: number,
-  pin: Pick<SportingWorldPin, "registered">,
-): string {
+/** CTA label adapts gently to zoom depth and event registration state. */
+export function sportingWorldCtaLabel(zoom: number, pin: SportingWorldPin): string {
   if (zoom < SPORTING_WORLD_ZOOM.ctaThreshold) return "Zoom in ›";
-  return pin.registered ? "See race ›" : "Register ›";
+  return pin.registered ? "Enter ›" : "Register ›";
 }
 
 export function resolveSportingWorldFocusSport(state: CompeteState): SportId {
-  const optedInGps = state.ratings.filter(
-    (r) => r.optedIn && (r.sport === "running" || r.sport === "cycling" || r.sport === "walking"),
-  );
+  const optedIn = state.ratings.filter((r) => r.optedIn);
   return (
-    optedInGps.find((r) => r.sport === state.primary)?.sport ??
-    optedInGps[0]?.sport ??
-    (state.primary === "running" || state.primary === "cycling" || state.primary === "walking"
+    optedIn.find((r) => r.sport === state.primary)?.sport ??
+    optedIn[0]?.sport ??
+    (SPORTS.some((s) => s.id === state.primary && (state.primary === "running" || state.primary === "cycling" || state.primary === "walking"))
       ? state.primary
       : "running")
   );
@@ -141,77 +202,303 @@ function catalogLocationForCourse(
   );
 }
 
-const GEOGRAPHIC_WORLD_SPORTS: readonly SportId[] = ["running", "cycling", "walking"];
+const ALL_WORLD_EVENTS: readonly CompeteEvent[] = ["running", "cycling", "walking", "strength", "sleep"];
+
+function categoryForEvent(eventId: CompeteEvent): CompeteCategory {
+  return COMPETE_CATEGORIES.find((c) => (c.events as readonly string[]).includes(eventId))?.id ?? "distance";
+}
 
 function isRaceCourseObject(value: unknown): value is RaceCourse {
   return Boolean(value && typeof value === "object" && "name" in value && "coordinates" in value);
 }
 
-/** Build the Compete landing globe pins from real active weekly competition state. */
+function eventCityFallback(eventId: CompeteEvent, periodStartMs: number): WorldCityRecord {
+  const catCount = MARATHON_RACE_ROUTE_CATALOG.length;
+  const intlCount = INTERNATIONAL_HOST_CITIES.length;
+  const baseIdx = weeklyRaceRouteIndex(periodStartMs, catCount);
+  if (eventId === "running") {
+    const r = marathonRaceRouteAt(periodStartMs);
+    return { id: r.id, name: r.name, location: r.location, coordinate: r.coordinates[0]! };
+  }
+  if (eventId === "walking") {
+    const r = MARATHON_RACE_ROUTE_CATALOG[(baseIdx + 1) % catCount]!;
+    return { id: r.id, name: r.name, location: r.location, coordinate: r.coordinates[0]! };
+  }
+  const intlOffset = eventId === "cycling" ? 0 : eventId === "strength" ? 1 : 2;
+  return INTERNATIONAL_HOST_CITIES[(baseIdx + intlOffset) % intlCount]!;
+}
+
+/** Deterministic weekly host city for any standard Compete event (GPS, Strength, or Sleep). */
+export function sportingWorldEventCity(
+  state: CompeteState,
+  eventId: CompeteEvent,
+  now: Date,
+  loadedCourse?: RaceCourse | null,
+): { pinId: string; location: string; shortLabel: string; title: string; coordinate: [number, number] } {
+  const periodStartMs = (
+    eventId === "sleep" ? weeklyPeriodBounds(now) : competitionCourseWindow(state, now, eventId)
+  ).startsAt.getTime();
+  if (loadedCourse && (eventId === "running" || eventId === "cycling" || eventId === "walking")) {
+    const loadedCoord: [number, number] | undefined = loadedCourse.coordinates[0]
+      ? [loadedCourse.coordinates[0][0], loadedCourse.coordinates[0][1]]
+      : undefined;
+    const matched = catalogLocationForCourse(loadedCourse.name, loadedCoord);
+    const location = matched?.location ?? loadedCourse.name;
+    const title = loadedCourse.name;
+    const id = matched?.id ?? loadedCourse.name;
+    return {
+      pinId: `world:${id}`,
+      location,
+      shortLabel: shortCityLabel(location, title),
+      title,
+      coordinate: loadedCoord ?? eventCityFallback(eventId, periodStartMs).coordinate,
+    };
+  }
+  const fallback = eventCityFallback(eventId, periodStartMs);
+  return {
+    pinId: `world:${fallback.id}`,
+    location: fallback.location,
+    shortLabel: shortCityLabel(fallback.location, fallback.name),
+    title: fallback.name,
+    coordinate: fallback.coordinate,
+  };
+}
+
+/** Deterministic weekly host city for a special event edition. */
+export function sportingWorldSpecialCity(
+  edition: SpecialEventEdition,
+  index: number,
+  now: Date,
+): SportingWorldSpecialPinMeta {
+  const anchorMs = Number.isFinite(Date.parse(edition.startsAt)) ? Date.parse(edition.startsAt) : now.getTime();
+  const baseIdx = weeklyRaceRouteIndex(anchorMs, ALL_WORLD_CITIES.length);
+  const offset = (baseIdx + 5 + index * 2) % ALL_WORLD_CITIES.length;
+  const city = ALL_WORLD_CITIES[offset]!;
+  return {
+    editionId: edition.id,
+    pinId: `world:${city.id}:special:${edition.id}`,
+    location: city.location,
+    shortLabel: shortCityLabel(city.location, edition.title),
+    coordinate: city.coordinate,
+  };
+}
+
+/** Resolve which carousel event corresponds to a tapped or auto-selected globe pin without flickering among shared-city events. */
+export function resolveSportingWorldEventForPin(
+  events: readonly SportingWorldEvent[],
+  pinId: string,
+  currentEventId?: string | null,
+): CompeteEvent | undefined {
+  const current = events.find((event) => event.id === currentEventId && event.pinId === pinId);
+  if (current) return current.id;
+  return (
+    events.find((event) => event.pinId === pinId && event.registered)?.id ??
+    events.find((event) => event.pinId === pinId)?.id
+  );
+}
+
+/** Resolve which Compete section and card should be scrolled into view and highlighted for a globe pin. */
+export function resolveSportingWorldTarget(
+  pins: readonly SportingWorldPin[],
+  pinId: string,
+  preferredTargetKey?: string | null,
+): SportingWorldSelectionTarget | null {
+  const preferred = preferredTargetKey
+    ? pins.find((p) => p.id === pinId && p.targetKey === preferredTargetKey)
+    : undefined;
+  const match =
+    preferred ??
+    pins.find((p) => p.id === pinId && p.targetSection === "enrolled") ??
+    pins.find((p) => p.id === pinId && p.targetSection === "special") ??
+    pins.find((p) => p.id === pinId);
+  if (!match) return null;
+  return {
+    pinId: match.id,
+    section: match.targetSection,
+    targetKey: match.targetKey,
+    categoryId: match.categoryId,
+  };
+}
+
+function eventCtaLabel(registered: boolean, queued: boolean): string {
+  if (!registered) return "Join event ›";
+  return queued ? "View registration ›" : "View event ›";
+}
+
+/** Build the Compete landing globe pins and weekly city assignments across enrolled, special, and registration events. */
 export function buildSportingWorldModel(
   state: CompeteState,
   now: Date,
   courseOrMap?: RaceCourse | Partial<Record<SportId, RaceCourse | null>> | null,
+  options?: { specialEvents?: readonly SpecialEventEdition[] },
 ): SportingWorldModel {
   const focusSport: SportId = resolveSportingWorldFocusSport(state);
-  const orderedSports: SportId[] = [
+  const orderedEvents: CompeteEvent[] = [
     focusSport,
-    ...GEOGRAPHIC_WORLD_SPORTS.filter((sport) => sport !== focusSport),
+    ...ALL_WORLD_EVENTS.filter((ev) => ev !== focusSport),
   ];
 
   const pins: SportingWorldPin[] = [];
-  const seenIds = new Set<string>();
+  const cityByEvent = new Map<CompeteEvent, { pinId: string; location: string; shortLabel: string; title: string }>();
+  const seenPinIds = new Set<string>();
 
-  for (const sport of orderedSports) {
-    const sportName = SPORTS.find((s) => s.id === sport)?.name ?? "Running";
-    const isOptedIn = state.ratings.some((r) => r.sport === sport && r.optedIn);
-    const queue = isOptedIn ? competitionQueue(state, sport, now) : null;
+  for (const eventId of orderedEvents) {
+    const isSleep = eventId === "sleep";
+    const isStrength = eventId === "strength";
+    const isOptedIn = isSleep
+      ? state.healthRatings.some((r) => r.metric === "sleep" && r.optedIn)
+      : state.ratings.some((r) => r.sport === eventId && r.optedIn);
+    const queue = isOptedIn ? competitionQueue(state, eventId, now) : null;
     const isQueued = Boolean(queue?.queued || queue?.awaitingField);
+    const loadedCourse =
+      isSleep || isStrength
+        ? null
+        : isRaceCourseObject(courseOrMap)
+          ? eventId === focusSport
+            ? courseOrMap
+            : null
+          : courseOrMap?.[eventId] ?? null;
 
-    const loadedCourse = isRaceCourseObject(courseOrMap)
-      ? sport === focusSport
-        ? courseOrMap
-        : null
-      : courseOrMap?.[sport] ?? null;
-    const periodStartMs = competitionCourseWindow(state, now, sport).startsAt.getTime();
-    const weekRoute = marathonRaceRouteAt(periodStartMs);
-    const loadedCoord: [number, number] | undefined = loadedCourse?.coordinates[0]
-      ? [loadedCourse.coordinates[0][0], loadedCourse.coordinates[0][1]]
-      : undefined;
-    const matchedCourseRecord = loadedCourse
-      ? catalogLocationForCourse(loadedCourse.name, loadedCoord)
-      : undefined;
-    const activeCoordinate: [number, number] = loadedCoord ?? weekRoute.coordinates[0]!;
-    const activeLocation = matchedCourseRecord?.location ?? (loadedCourse ? loadedCourse.name : weekRoute.location);
-    const activeTitle = loadedCourse?.name ?? weekRoute.name;
-    const activeId = matchedCourseRecord?.id ?? (loadedCourse ? loadedCourse.name : weekRoute.id);
-    const pinId = `world:${activeId}`;
-    if (seenIds.has(pinId)) continue;
-    seenIds.add(pinId);
-
+    const city = sportingWorldEventCity(state, eventId, now, loadedCourse);
+    const sportName = isSleep
+      ? "Recovery"
+      : SPORTS.find((s) => s.id === eventId)?.name ?? (isStrength ? "Strength" : "Event");
+    const kind: SportingWorldPinKind = isSleep ? "recovery" : isStrength ? "metric" : "gps";
+    const targetSection: SportingWorldSection = isOptedIn ? "enrolled" : "registration";
     const status: SportingWorldPin["status"] = !isOptedIn
       ? "Open this week"
       : isQueued
         ? "Upcoming wave"
         : "Registered";
 
+    cityByEvent.set(eventId, {
+      pinId: city.pinId,
+      location: city.location,
+      shortLabel: city.shortLabel,
+      title: city.title,
+    });
+
+    if (seenPinIds.has(city.pinId)) continue;
+    seenPinIds.add(city.pinId);
     pins.push({
-      id: pinId,
-      sport,
+      id: city.pinId,
+      kind,
+      targetSection,
+      targetKey: eventId,
+      categoryId: targetSection === "registration" ? categoryForEvent(eventId) : undefined,
+      sport: eventId,
       sportName,
-      title: activeTitle,
-      shortLabel: shortCityLabel(activeLocation, activeTitle),
-      location: activeLocation,
-      coordinate: activeCoordinate,
+      title: city.title,
+      shortLabel: city.shortLabel,
+      location: city.location,
+      coordinate: city.coordinate,
       status,
       activeWeek: true,
       registered: isOptedIn,
     });
   }
 
+  const specialPins: SportingWorldSpecialPinMeta[] = [];
+  for (const [idx, edition] of (options?.specialEvents ?? []).entries()) {
+    const meta = sportingWorldSpecialCity(edition, idx, now);
+    specialPins.push(meta);
+    const enrolled = Boolean(edition.entry);
+    pins.push({
+      id: meta.pinId,
+      kind: "special",
+      targetSection: "special",
+      targetKey: edition.id,
+      sport: edition.sport,
+      sportName: specialEventFormatLabel(edition.config),
+      title: edition.title,
+      shortLabel: meta.shortLabel,
+      location: meta.location,
+      coordinate: meta.coordinate,
+      status: enrolled ? "Registered" : "Open this week",
+      activeWeek: true,
+      registered: enrolled,
+    });
+  }
+
+  const events: SportingWorldEvent[] = ALL_WORLD_EVENTS.map((eventId) => {
+    const city = cityByEvent.get(eventId)!;
+    if (eventId === "sleep") {
+      const rating = state.healthRatings.find((r) => r.metric === "sleep");
+      const registered = Boolean(rating?.optedIn);
+      const queue = registered ? competitionQueue(state, "sleep", now) : null;
+      const queued = Boolean(queue?.queued || queue?.awaitingField);
+      const sleepView =
+        registered && !queued && rating
+          ? buildSleepView({
+              name: state.name,
+              nights: state.sleepNights,
+              rating,
+              results: state.healthResults,
+              now,
+            })
+          : null;
+      const hasScore = Boolean(sleepView && sleepView.nightsLogged > 0);
+      return {
+        id: "sleep",
+        sport: "sleep",
+        sportName: "Recovery",
+        pinId: city.pinId,
+        geographic: true,
+        shortLabel: city.shortLabel,
+        location: city.location,
+        courseTitle: "7-night recovery",
+        status: !registered ? "Available" : queued ? "Upcoming wave" : "Registered",
+        registered,
+        queued,
+        totalLabel: hasScore ? "Contest score" : "Format",
+        totalValue: hasScore && sleepView ? `${Math.round(sleepView.contestScore)} pts` : "Sleep · 7 nights",
+        placeValue: hasScore && sleepView?.place ? ordinalPlace(sleepView.place) : null,
+        ctaLabel: eventCtaLabel(registered, queued),
+      };
+    }
+
+    const sport = eventId;
+    const isOptedIn = state.ratings.some((r) => r.sport === sport && r.optedIn);
+    const queue = isOptedIn ? competitionQueue(state, sport, now) : null;
+    const queued = Boolean(queue?.queued || queue?.awaitingField);
+    const board = isOptedIn && !queued ? weeklyBoard(state, sport, competitionTrack(sport), now) : [];
+    const you = board.find((row) => row.you);
+    const sportName = SPORTS.find((s) => s.id === sport)?.name ?? (sport === "strength" ? "Strength" : "Event");
+
+    return {
+      id: eventId,
+      sport,
+      sportName,
+      pinId: city.pinId,
+      geographic: true,
+      shortLabel: city.shortLabel,
+      location: city.location,
+      courseTitle: sport === "strength" ? "Weekly · Duration" : city.title,
+      status: !isOptedIn ? "Available" : queued ? "Upcoming wave" : "Registered",
+      registered: isOptedIn,
+      queued,
+      totalLabel: isOptedIn && !queued && you ? "Current total" : sport === "strength" ? "Format" : "Course",
+      totalValue:
+        isOptedIn && !queued && you
+          ? formatArenaVolume(sport, you, state.units)
+          : sport === "strength"
+            ? "Weekly · Duration"
+            : city.title,
+      placeValue: isOptedIn && !queued && you ? ordinalPlace(you.place) : null,
+      ctaLabel: eventCtaLabel(isOptedIn, queued),
+    };
+  });
+
+  const registeredGeo = events.find((e) => e.registered) ?? events[0]!;
+  const defaultSelectedEventId = registeredGeo.id;
+  const defaultSelectedId = registeredGeo.pinId ?? pins[0]!.id;
+
   return {
     focusSport,
     pins,
-    defaultSelectedId: pins[0]!.id,
+    defaultSelectedId,
+    events,
+    specialPins,
+    defaultSelectedEventId,
   };
 }

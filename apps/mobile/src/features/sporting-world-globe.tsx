@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, type ComponentRef } from "react";
+import { useEffect, useMemo, useRef, type ComponentProps, type ComponentRef } from "react";
 import { Animated, Easing } from "react-native";
-import { runOnJS, useAnimatedReaction, type SharedValue } from "react-native-reanimated";
+import Reanimated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import Mapbox, {
   Atmosphere,
   Camera,
@@ -18,14 +19,20 @@ import { useReducedMotion } from "../ui/use-reduced-motion";
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
 const AnimatedCircleLayer = Animated.createAnimatedComponent(CircleLayer);
+const SCROLL_SHRINK_DISTANCE = 220;
 
 export default function SportingWorldGlobeNative({
   pins,
   selectedId,
+  highlightedId,
+  focusRequest = 0,
   zoom,
   earthZoom,
   scrollY,
-  focusRequest = 0,
+  pullOffset,
+  paddingTop = 0,
+  paddingBottom = 0,
+  logoPosition = { bottom: 6, left: 16 },
   onMapGestureBegin,
   onSelectPin,
   onAutoSelectPin,
@@ -33,10 +40,15 @@ export default function SportingWorldGlobeNative({
 }: {
   pins: readonly SportingWorldPin[];
   selectedId: string;
+  highlightedId?: string | null;
+  focusRequest?: number;
   zoom: number;
   earthZoom: number;
   scrollY?: SharedValue<number>;
-  focusRequest?: number;
+  pullOffset?: SharedValue<number>;
+  paddingTop?: number;
+  paddingBottom?: number;
+  logoPosition?: ComponentProps<typeof MapView>["logoPosition"];
   onMapGestureBegin?: () => void;
   onSelectPin: (id: string) => void;
   onAutoSelectPin?: (id: string) => void;
@@ -47,56 +59,102 @@ export default function SportingWorldGlobeNative({
   const reduced = useReducedMotion();
   const cameraRef = useRef<ComponentRef<typeof Camera>>(null);
   const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
-  const lastCenteredIdRef = useRef<string | null>(selected?.id ?? null);
-  const lastFocusRequestRef = useRef(focusRequest);
-  const lastReportedZoomRef = useRef(zoom);
-  const autoSelectedIdRef = useRef<string | null>(null);
-  const userGestureActiveRef = useRef(false);
+  const activeHighlightId = highlightedId === undefined ? selected?.id ?? null : highlightedId;
+
+  // Track active pin & camera zoom synchronously to avoid 120Hz React prop races and infinite camera loops.
+  const currentPinIdRef = useRef<string>(selected?.id ?? "");
+  const currentZoomRef = useRef<number>(zoom);
+  const programmaticCameraUntilRef = useRef<number>(0);
+  const scrollBaseZoomRef = useRef<number | null>(null);
   const prevGestureActiveRef = useRef(false);
-  const earthZoomRef = useRef(earthZoom);
-  const prevEarthZoomRef = useRef(earthZoom);
-  earthZoomRef.current = earthZoom;
-  const scrollAnchorZoomRef = useRef(zoom);
-  const pendingScrollYRef = useRef(0);
-  const lastScrollZoomOffsetRef = useRef(0);
-  const rafIdRef = useRef<number | null>(null);
+  const paddingRef = useRef({ paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 });
+  paddingRef.current = { paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 };
 
-  useEffect(() => () => {
-    if (rafIdRef.current !== null) cancelAnimationFrame(rafIdRef.current);
-  }, []);
-
-  const applyScrollShrink = (y: number) => {
-    const clamped = Math.max(0, Math.min(200, y));
-    if (lastScrollZoomOffsetRef.current <= 2 && clamped > 2) {
-      scrollAnchorZoomRef.current = lastReportedZoomRef.current;
+  useEffect(() => {
+    if (selected?.id && Date.now() >= programmaticCameraUntilRef.current) {
+      currentPinIdRef.current = selected.id;
     }
-    if (scrollAnchorZoomRef.current >= 4.5) return;
-    pendingScrollYRef.current = clamped;
-    if (rafIdRef.current !== null) return;
-    rafIdRef.current = requestAnimationFrame(() => {
-      rafIdRef.current = null;
-      const nextOffset = pendingScrollYRef.current;
-      if (Math.abs(nextOffset - lastScrollZoomOffsetRef.current) < 2 && nextOffset !== 0) return;
-      lastScrollZoomOffsetRef.current = nextOffset;
-      const targetZoom = Math.max(
-        0.2,
-        Number((scrollAnchorZoomRef.current - (nextOffset / 200) * 0.36).toFixed(2)),
-      );
-      lastReportedZoomRef.current = targetZoom;
+  }, [selected?.id]);
+
+  useEffect(() => {
+    if (focusRequest <= 0 || !selected) return;
+    currentPinIdRef.current = selected.id;
+    programmaticCameraUntilRef.current = Date.now() + 550;
+    scrollBaseZoomRef.current = null;
+    cameraRef.current?.setCamera({
+      centerCoordinate: selected.coordinate,
+      zoomLevel: currentZoomRef.current,
+      padding: paddingRef.current,
+      pitch: 0,
+      heading: 0,
+      animationMode: "easeTo",
+      animationDuration: 360,
+    });
+    // Center only when focusRequest explicitly increments from carousel selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest]);
+
+  const applyScrollCamera = (y: number) => {
+    const basePadding = paddingRef.current;
+    if (y <= 0.5) {
+      if (scrollBaseZoomRef.current === null) return;
+      const restoreZoom = scrollBaseZoomRef.current;
+      scrollBaseZoomRef.current = null;
+      programmaticCameraUntilRef.current = Date.now() + 120;
+      currentZoomRef.current = restoreZoom;
       cameraRef.current?.setCamera({
-        zoomLevel: targetZoom,
+        zoomLevel: restoreZoom,
+        padding: basePadding,
         animationMode: "none",
         animationDuration: 0,
       });
+      return;
+    }
+    if (scrollBaseZoomRef.current === null) {
+      scrollBaseZoomRef.current = currentZoomRef.current;
+    }
+    const baseZoom = scrollBaseZoomRef.current;
+    const progress = Math.max(0, Math.min(1, y / SCROLL_SHRINK_DISTANCE));
+    const shrinkDelta = 1.05 + Math.max(0, baseZoom - earthZoom) * 0.75;
+    const targetZoom = Math.max(0, baseZoom - progress * shrinkDelta);
+    programmaticCameraUntilRef.current = Date.now() + 120;
+    currentZoomRef.current = targetZoom;
+    cameraRef.current?.setCamera({
+      zoomLevel: targetZoom,
+      padding: basePadding,
+      animationMode: "none",
+      animationDuration: 0,
     });
   };
 
   useAnimatedReaction(
-    () => (scrollY ? scrollY.value : 0),
+    () => (scrollY && !reduced ? scrollY.value : -1),
     (next, prev) => {
-      if (next !== prev) runOnJS(applyScrollShrink)(next);
+      if (prev !== null && prev !== undefined && next >= 0 && next !== prev) {
+        scheduleOnRN(applyScrollCamera, next);
+      }
     },
-    [scrollY],
+  );
+
+  const pullStyle = useAnimatedStyle(() => {
+    if (!pullOffset) return {};
+    return { transform: [{ translateY: Math.max(0, pullOffset.value) }] };
+  }, [pullOffset]);
+
+  const initialCameraSettings = useMemo(
+    () =>
+      selected
+        ? {
+            centerCoordinate: selected.coordinate,
+            zoomLevel: zoom,
+            padding: { paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 },
+            pitch: 0,
+            heading: 0,
+          }
+        : undefined,
+    // Frozen on initial mount so React re-renders never snap the Mapbox camera back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
   );
 
   const pulse = useRef(new Animated.Value(0)).current;
@@ -137,35 +195,6 @@ export default function SportingWorldGlobeNative({
     [pulse, reduced],
   );
 
-  useEffect(() => {
-    if (!selected) return;
-    const explicitFocus = lastFocusRequestRef.current !== focusRequest;
-    const wasAutoSelected = selected.id === autoSelectedIdRef.current;
-    const externalPinChange = !wasAutoSelected && lastCenteredIdRef.current !== selected.id;
-    const earthZoomChanged =
-      prevEarthZoomRef.current !== earthZoom &&
-      !userGestureActiveRef.current &&
-      lastReportedZoomRef.current < earthZoom + 0.35;
-    prevEarthZoomRef.current = earthZoom;
-    if (!explicitFocus && !externalPinChange && !earthZoomChanged) {
-      return;
-    }
-    autoSelectedIdRef.current = null;
-    userGestureActiveRef.current = false;
-    lastCenteredIdRef.current = selected.id;
-    lastFocusRequestRef.current = focusRequest;
-    lastReportedZoomRef.current = zoom;
-    scrollAnchorZoomRef.current = zoom;
-    cameraRef.current?.setCamera({
-      centerCoordinate: selected.coordinate,
-      zoomLevel: zoom,
-      pitch: 0,
-      heading: 0,
-      animationMode: "easeTo",
-      animationDuration: 360,
-    });
-  }, [selected?.id, selected?.coordinate[0], selected?.coordinate[1], zoom, earthZoom, focusRequest]);
-
   const pinShape = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
     () => ({
       type: "FeatureCollection",
@@ -175,136 +204,155 @@ export default function SportingWorldGlobeNative({
         geometry: { type: "Point", coordinates: pin.coordinate },
         properties: {
           id: pin.id,
-          shortLabel: pin.shortLabel,
-          selected: pin.id === selected?.id ? 1 : 0,
+          kind: pin.kind,
+          registered: pin.registered ? 1 : 0,
+          shortLabel: pin.kind === "special" ? `★ ${pin.shortLabel}` : pin.shortLabel,
+          selected: pin.id === activeHighlightId ? 1 : 0,
         },
       })),
     }),
-    [pins, selected?.id],
+    [pins, activeHighlightId],
   );
 
   if (!selected) return null;
 
   return (
-    <MapView
-      transparent
-      style={{ flex: 1, backgroundColor: "transparent" }}
-      styleURL="mapbox://styles/mapbox/standard"
-      projection="globe"
-      logoEnabled
-      logoPosition={{ bottom: 6, left: 16 }}
-      attributionEnabled={false}
-      scaleBarEnabled={false}
-      pitchEnabled={false}
-      onCameraChanged={({ properties, gestures }) => {
-        const isUserGesture = Boolean(gestures?.isGestureActive);
-        if (isUserGesture && !prevGestureActiveRef.current) {
-          onMapGestureBegin?.();
-        }
-        prevGestureActiveRef.current = isUserGesture;
-        if (isUserGesture) {
-          userGestureActiveRef.current = true;
-        }
-        const nextZoom = properties?.zoom;
-        const resolvedZoom =
-          typeof nextZoom === "number" && Number.isFinite(nextZoom)
-            ? nextZoom
-            : lastReportedZoomRef.current;
-        if (typeof nextZoom === "number" && Number.isFinite(nextZoom)) {
-          lastReportedZoomRef.current = nextZoom;
-          if (isUserGesture && lastScrollZoomOffsetRef.current <= 2) {
-            scrollAnchorZoomRef.current = nextZoom;
+    <Reanimated.View pointerEvents="box-none" style={[{ flex: 1, backgroundColor: "transparent" }, pullStyle]}>
+      <MapView
+        transparent
+        style={{ flex: 1, backgroundColor: "transparent" }}
+        styleURL="mapbox://styles/mapbox/standard"
+        projection="globe"
+        logoEnabled
+        logoPosition={logoPosition}
+        attributionEnabled={false}
+        scaleBarEnabled={false}
+        pitchEnabled={false}
+        onCameraChanged={({ properties, gestures }) => {
+          const isUserGesture = Boolean(gestures?.isGestureActive);
+          if (isUserGesture && !prevGestureActiveRef.current) {
+            onMapGestureBegin?.();
           }
-          onZoomChange?.(nextZoom, isUserGesture);
-        }
-        if (!onAutoSelectPin || !userGestureActiveRef.current) return;
-        const center = properties?.center;
-        if (
-          Array.isArray(center) &&
-          center.length >= 2 &&
-          typeof center[0] === "number" &&
-          typeof center[1] === "number"
-        ) {
-          const nearestId = selectNearestVisiblePin(pins, [center[0], center[1]], selected.id, resolvedZoom);
-          if (nearestId !== selected.id) {
-            autoSelectedIdRef.current = nearestId;
-            lastCenteredIdRef.current = nearestId;
-            onAutoSelectPin(nearestId);
+          prevGestureActiveRef.current = isUserGesture;
+
+          const programmatic = Date.now() < programmaticCameraUntilRef.current;
+          const nextZoom = properties?.zoom;
+          if (!programmatic && typeof nextZoom === "number" && Number.isFinite(nextZoom)) {
+            currentZoomRef.current = nextZoom;
+            if (!scrollY || scrollY.value <= 0.5) {
+              scrollBaseZoomRef.current = null;
+            }
+            onZoomChange?.(nextZoom, isUserGesture);
           }
-        }
-      }}
-    >
-      <StyleImport id="basemap" existing config={{ lightPreset }} />
-      <Atmosphere
-        style={{
-          color: "rgba(0, 0, 0, 0)",
-          highColor: "rgba(0, 0, 0, 0)",
-          spaceColor: "rgba(0, 0, 0, 0)",
-          starIntensity: 0,
-          horizonBlend: 0,
-        }}
-      />
-      <Camera
-        ref={cameraRef}
-        minZoomLevel={0.2}
-        maxZoomLevel={13}
-        defaultSettings={{
-          centerCoordinate: selected.coordinate,
-          zoomLevel: zoom,
-          pitch: 0,
-          heading: 0,
-        }}
-      />
-      <ShapeSource
-        id="sporting-world-cities"
-        shape={pinShape}
-        hitbox={{ width: 28, height: 28 }}
-        onPress={(event) => {
-          const hitId = event.features?.[0]?.properties?.id;
-          if (typeof hitId === "string") onSelectPin(hitId);
+          if (!onAutoSelectPin || !isUserGesture || programmatic) return;
+
+          const center = properties?.center;
+          if (
+            Array.isArray(center) &&
+            center.length >= 2 &&
+            typeof center[0] === "number" &&
+            typeof center[1] === "number"
+          ) {
+            const nearestId = selectNearestVisiblePin(
+              pins,
+              [center[0], center[1]],
+              currentPinIdRef.current,
+              currentZoomRef.current,
+            );
+            if (nearestId !== currentPinIdRef.current) {
+              currentPinIdRef.current = nearestId;
+              onAutoSelectPin(nearestId);
+            }
+          }
         }}
       >
-        <AnimatedCircleLayer
-          id="sporting-world-pulse"
-          slot="top"
-          filter={["==", ["get", "selected"], 1]}
+        <StyleImport id="basemap" existing config={{ lightPreset }} />
+        <Atmosphere
           style={{
-            circleColor: c.podiumGold,
-            circleEmissiveStrength: 1,
-            circleRadius: pulseRadius as unknown as number,
-            circleOpacity: pulseOpacity as unknown as number,
+            color: "rgba(0, 0, 0, 0)",
+            highColor: "rgba(0, 0, 0, 0)",
+            spaceColor: "rgba(0, 0, 0, 0)",
+            starIntensity: 0,
+            horizonBlend: 0,
           }}
         />
-        <CircleLayer
-          id="sporting-world-dots"
-          slot="top"
-          style={{
-            circleSortKey: ["case", ["==", ["get", "selected"], 1], 2, 1],
-            circleRadius: ["case", ["==", ["get", "selected"], 1], 6, 4.5],
-            circleColor: c.podiumGold,
-            circleEmissiveStrength: 1,
-            circleStrokeColor: c.white,
-            circleStrokeWidth: 2,
-          }}
+        <Camera
+          ref={cameraRef}
+          minZoomLevel={0}
+          maxZoomLevel={13}
+          defaultSettings={initialCameraSettings}
         />
-        <SymbolLayer
-          id="sporting-world-label"
-          slot="top"
-          filter={["==", ["get", "selected"], 1]}
-          style={{
-            textField: ["get", "shortLabel"],
-            textSize: 12.5,
-            textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
-            textColor: c.white,
-            textHaloColor: "#142b3b",
-            textHaloWidth: 2.5,
-            textAnchor: "bottom",
-            textOffset: [0, -1.35],
-            textAllowOverlap: true,
-            textIgnorePlacement: true,
+        <ShapeSource
+          id="sporting-world-cities"
+          shape={pinShape}
+          hitbox={{ width: 28, height: 28 }}
+          onPress={(event) => {
+            const hitId = event.features?.[0]?.properties?.id;
+            if (typeof hitId !== "string") return;
+            const tapped = pins.find((p) => p.id === hitId);
+            if (!tapped) return;
+            currentPinIdRef.current = tapped.id;
+            programmaticCameraUntilRef.current = Date.now() + 550;
+            scrollBaseZoomRef.current = null;
+            cameraRef.current?.setCamera({
+              centerCoordinate: tapped.coordinate,
+              zoomLevel: currentZoomRef.current,
+              padding: paddingRef.current,
+              pitch: 0,
+              heading: 0,
+              animationMode: "easeTo",
+              animationDuration: 360,
+            });
+            onSelectPin(hitId);
           }}
-        />
-      </ShapeSource>
-    </MapView>
+        >
+          <AnimatedCircleLayer
+            id="sporting-world-pulse"
+            slot="top"
+            filter={["==", ["get", "selected"], 1]}
+            style={{
+              circleColor: c.podiumGold,
+              circleEmissiveStrength: 1,
+              circleRadius: pulseRadius as unknown as number,
+              circleOpacity: pulseOpacity as unknown as number,
+            }}
+          />
+          <CircleLayer
+            id="sporting-world-dots"
+            slot="top"
+            style={{
+              circleSortKey: ["case", ["==", ["get", "selected"], 1], 3, ["==", ["get", "registered"], 1], 2, 1],
+              circleRadius: ["case", ["==", ["get", "selected"], 1], 6.5, 4.75],
+              circleColor: ["case", ["==", ["get", "registered"], 1], c.podiumGold, "#142b3b"],
+              circleEmissiveStrength: 1,
+              circleStrokeColor: [
+                "case",
+                ["all", ["==", ["get", "selected"], 1], ["==", ["get", "registered"], 0]],
+                c.podiumGold,
+                c.white,
+              ],
+              circleStrokeWidth: 2,
+            }}
+          />
+          <SymbolLayer
+            id="sporting-world-label"
+            slot="top"
+            filter={["==", ["get", "selected"], 1]}
+            style={{
+              textField: ["get", "shortLabel"],
+              textSize: 12.5,
+              textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
+              textColor: c.white,
+              textHaloColor: "#142b3b",
+              textHaloWidth: 2.5,
+              textAnchor: "bottom",
+              textOffset: [0, -1.35],
+              textAllowOverlap: true,
+              textIgnorePlacement: true,
+            }}
+          />
+        </ShapeSource>
+      </MapView>
+    </Reanimated.View>
   );
 }

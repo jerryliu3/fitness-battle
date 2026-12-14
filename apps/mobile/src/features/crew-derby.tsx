@@ -7,7 +7,7 @@ import { useCompeteStore } from "../lib/compete-store";
 import { useAppTheme, useThemeColors } from "../theme";
 import { AppText } from "../ui/section";
 import { FocusSheet, FocusButton, useFocusStyles } from "../ui/focus";
-import { CoarseCourseCover, RegisteredCoverFooter, StrengthStadiumCover } from "./compete-home-sections";
+import { CoarseCourseCover, RegisteredCoverFooter } from "./compete-home-sections";
 import { CoursePreview } from "./event-home";
 import { SpecialEventFullscreen } from "./special-event-fullscreen";
 import { SpecialEventRelayPanel } from "./special-event-relay-panel";
@@ -45,10 +45,8 @@ export function CrewDerbyCard({ crewId, sport, units }: { crewId: string; sport?
     >
       {state && relay.entry ? (
         <CoursePreview state={state} sport={relay.sport} queued={relayPhase !== "active"} immersiveCover aspectRatio={1.55} />
-      ) : relay.sport === "strength" ? (
-        <StrengthStadiumCover width={coverWidth} height={180} dark={mode === "dark"} />
       ) : (
-        <CoarseCourseCover sport={relay.sport as "running" | "cycling" | "walking"} width={coverWidth} height={180} dark={mode === "dark"} />
+        <CoarseCourseCover sport={relay.sport === "strength" ? "running" : (relay.sport as "running" | "cycling" | "walking")} width={coverWidth} height={180} dark={mode === "dark"} />
       )}
       <RegisteredCoverFooter
         sport={relay.sport}

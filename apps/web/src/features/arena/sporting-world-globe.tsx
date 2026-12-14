@@ -10,6 +10,8 @@ import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/map
 export default function SportingWorldGlobeWeb({
   pins,
   selectedId,
+  highlightedId,
+  focusRequest = 0,
   zoom,
   dark,
   onSelectPin,
@@ -18,6 +20,8 @@ export default function SportingWorldGlobeWeb({
 }: {
   pins: readonly SportingWorldPin[];
   selectedId: string;
+  highlightedId?: string | null;
+  focusRequest?: number;
   zoom: number;
   dark: boolean;
   onSelectPin: (id: string) => void;
@@ -29,19 +33,25 @@ export default function SportingWorldGlobeWeb({
   const readyRef = useRef(false);
   const markersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
   const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
+  const activeHighlight = highlightedId === undefined ? selected?.id ?? null : highlightedId;
   const callbacksRef = useRef({ onSelectPin, onAutoSelectPin, onZoomChange });
   callbacksRef.current = { onSelectPin, onAutoSelectPin, onZoomChange };
-  const selectedRef = useRef(selected?.id ?? "");
-  selectedRef.current = selected?.id ?? "";
+  const currentPinIdRef = useRef(activeHighlight ?? selected?.id ?? "");
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
   const darkRef = useRef(dark);
   darkRef.current = dark;
 
-  const lastCenteredIdRef = useRef(selected?.id ?? "");
+  const programmaticUntilRef = useRef(0);
   const lastReportedZoomRef = useRef(zoom);
-  const autoSelectedIdRef = useRef<string | null>(null);
   const userInteractedRef = useRef(false);
+
+  useEffect(() => {
+    const nextId = activeHighlight ?? selected?.id ?? "";
+    if (nextId && Date.now() >= programmaticUntilRef.current) {
+      currentPinIdRef.current = nextId;
+    }
+  }, [activeHighlight, selected?.id]);
 
   useEffect(() => {
     if (!container.current || !webEnv.mapboxAccessToken || !selected) return;
@@ -56,7 +66,7 @@ export default function SportingWorldGlobeWeb({
         zoom,
         pitch: 0,
         bearing: 0,
-        minZoom: 0.2,
+        minZoom: 0,
         maxZoom: 13,
         pitchWithRotate: false,
         antialias: true,
@@ -83,21 +93,26 @@ export default function SportingWorldGlobeWeb({
     });
 
     map.on("movestart", (event) => {
-      if (event.originalEvent) userInteractedRef.current = true;
+      userInteractedRef.current = Boolean(event.originalEvent);
+    });
+
+    map.on("moveend", () => {
+      userInteractedRef.current = false;
     });
 
     map.on("move", () => {
-      if (!userInteractedRef.current || !callbacksRef.current.onAutoSelectPin) return;
+      if (!userInteractedRef.current || !callbacksRef.current.onAutoSelectPin || Date.now() < programmaticUntilRef.current) {
+        return;
+      }
       const center = map.getCenter();
       const nearestId = selectNearestVisiblePin(
         pinsRef.current,
         [center.lng, center.lat],
-        selectedRef.current,
+        currentPinIdRef.current,
         map.getZoom(),
       );
-      if (nearestId !== selectedRef.current) {
-        autoSelectedIdRef.current = nearestId;
-        lastCenteredIdRef.current = nearestId;
+      if (nearestId !== currentPinIdRef.current) {
+        currentPinIdRef.current = nearestId;
         callbacksRef.current.onAutoSelectPin(nearestId);
       }
     });
@@ -126,18 +141,13 @@ export default function SportingWorldGlobeWeb({
   }, [dark]);
 
   useEffect(() => {
+    if (focusRequest === 0) return;
     const map = mapRef.current;
     if (!map || !selected) return;
-    const wasAutoSelected = selected.id === autoSelectedIdRef.current;
-    const pinChanged = !wasAutoSelected && selected.id !== lastCenteredIdRef.current;
-    const programmaticZoom = !userInteractedRef.current && Math.abs(zoom - lastReportedZoomRef.current) > 0.08;
-    if (!pinChanged && !programmaticZoom) return;
-    autoSelectedIdRef.current = null;
-    userInteractedRef.current = false;
-    lastCenteredIdRef.current = selected.id;
-    lastReportedZoomRef.current = zoom;
-    map.easeTo({ center: selected.coordinate, zoom, duration: 380 });
-  }, [selected?.id, selected?.coordinate[0], selected?.coordinate[1], zoom]);
+    currentPinIdRef.current = selected.id;
+    programmaticUntilRef.current = Date.now() + 550;
+    map.easeTo({ center: selected.coordinate, zoom: lastReportedZoomRef.current, duration: 360 });
+  }, [focusRequest]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -146,20 +156,27 @@ export default function SportingWorldGlobeWeb({
     markersRef.current.clear();
 
     for (const pin of pins) {
-      const isSelected = pin.id === selected?.id;
+      const isSelected = pin.id === activeHighlight;
+      const labelText = pin.kind === "special" ? `★ ${pin.shortLabel}` : pin.shortLabel;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "sporting-world-marker";
+      btn.dataset.kind = pin.kind;
+      btn.dataset.registered = pin.registered ? "true" : "false";
       btn.dataset.selected = isSelected ? "true" : "false";
-      btn.setAttribute("aria-label", `${pin.shortLabel}, ${pin.status}`);
+      btn.setAttribute("aria-label", `${labelText}, ${pin.status ?? "Open"}`);
       btn.onclick = (e) => {
         e.stopPropagation();
+        currentPinIdRef.current = pin.id;
+        programmaticUntilRef.current = Date.now() + 550;
+        userInteractedRef.current = false;
+        map.easeTo({ center: pin.coordinate, zoom: lastReportedZoomRef.current, duration: 360 });
         callbacksRef.current.onSelectPin(pin.id);
       };
       if (isSelected) {
         const label = document.createElement("span");
         label.className = "sporting-world-marker-pill";
-        label.textContent = pin.shortLabel;
+        label.textContent = labelText;
         btn.appendChild(label);
       }
       const dot = document.createElement("span");
@@ -171,7 +188,7 @@ export default function SportingWorldGlobeWeb({
         .addTo(map);
       markersRef.current.set(pin.id, marker);
     }
-  }, [pins, selected?.id]);
+  }, [pins, activeHighlight]);
 
   return <div ref={container} className="sporting-world-canvas" />;
 }

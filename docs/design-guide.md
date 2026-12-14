@@ -1366,3 +1366,30 @@ mobile (`CrewHub` / `CrewOverview`) and web (`CrewPanel` / `CrewOverview`):
   (`PARTICIPANT_SELECTED_GOLD`), while preserving `CrewBadgeCard` (`Crew
   Passport`), `CrewDerbyCard`, invites, and crew settings contracts.
 
+### Compete World First globe-to-sections sync
+
+The Compete landing view renders the interactive globe (`SportingWorld`) on a
+full-screen layer behind the transparent `Compete` header and the opaque
+scrollable events sheet across mobile and web:
+
+- **Clear enrollment legend & universal host cities**: All weekly events
+  (`running`, `cycling`, `walking`, `strength`, `sleep`) and `specialEvents`
+  receive deterministic weekly host cities via `buildSportingWorldModel`. City
+  pins encode enrollment directly by color — Medal Gold (`podiumGold`) with a
+  white outline when enrolled, deep slate (`#142b3b`) with a white outline (`gold`
+  outline when selected) when unregistered — and display `"★ City"` beside the
+  selected city name for special events (with no stars over unselected dots).
+- **Authoritative globe, tap-to-center & race-free selection**: The globe tracks
+  the active city synchronously and guards programmatic camera moves so rapid
+  zoomed-out gestures cannot ping-pong between close cities. Tapping a pin
+  smoothly centers the globe on that city at the current zoom and updates the
+  events container below.
+- **Full-screen backdrop & true globe zoom on scroll**: The globe renders edge
+  to edge behind the unboxed header (`Compete` + same-row `CompeteHeaderCountdown`)
+  and opaque `Events` surface, expanding freely behind them when pinched large.
+  Dragging the events surface scrolls smoothly across the page (`CompeteHomeScroll`)
+  while continuously zooming the Mapbox globe out (proportional to its initial
+  zoom); spinning the globe scrolls the events container internally while
+  keeping the globe stationary. Non-GPS `Strength` discovery cards use generic
+  bar artwork (`<EventTint /><EventArt />`).
+

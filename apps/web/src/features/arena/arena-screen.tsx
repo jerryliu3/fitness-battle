@@ -9,8 +9,9 @@ import { useSpecialEvents } from "./use-special-events";
 import { RaceUpdates } from "./race-updates";
 import { CompeteIcon, EventArt, EventHome, CrewEvents, ExploreEvents, CompeteResults } from "./event-home";
 import { SportingWorld } from "./sporting-world";
+import { useCompetitionCourse } from "@/features/course/use-competition-course";
 import { CompeteSheet } from "./compete-sheet";
-import { StatusBadge, AppParagraph, AppText, AppHeading } from "@/ui/section";
+import { AppParagraph, AppText, AppHeading } from "@/ui/section";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -27,7 +28,19 @@ import { SleepPanel } from "@/features/health/sleep-panel";
 import { QueuedField } from "./queued-field";
 import "./queued-field.css";
 import { Sheet } from "@/ui/sheet";
-import { APP_TIMEZONE, competitionQueue, competitionTrack, competeNow, competePeriodWindow, isMetricCompete, primaryFreezePeriodStart, sleepRenewal, SPORTS, weeklyCompetitionLastDay, weeklyPeriodBounds, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportId } from "@fitness-battle/shared";
+import { APP_TIMEZONE, buildSportingWorldModel, COMPETE_CATEGORIES, competitionCourseWindow, competitionQueue, competitionTrack, competeNow, competePeriodWindow, formatCompeteCountdown, isMetricCompete, primaryFreezePeriodStart, resolveSportingWorldTarget, sleepRenewal, sortSpecialEvents, SPORTS, weeklyCompetitionLastDay, weeklyPeriodBounds, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, type CompeteCategory, type CompeteCountdown, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportId, type SportingWorldPin } from "@fitness-battle/shared";
+
+function CompeteHeaderCountdown({ countdown }: { countdown: CompeteCountdown }) {
+  return (
+    <AppText
+      role="heading"
+      className="compete-countdown-text"
+      aria-label={countdown.mode === "clock" ? `Ends in ${countdown.label}` : undefined}
+    >
+      {countdown.mode === "clock" ? `${countdown.label} left` : countdown.label}
+    </AppText>
+  );
+}
 
 function FormatCard({ sport, title, description, format, team, entered, action, onClick }: {
   sport: CompeteEvent;
@@ -59,7 +72,7 @@ function formatCompetitionDateRange(startsAt: Date, endsAt: Date): string {
 }
 
 export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean; onExit?: () => void }) {
-  const { state, dispatch, refresh, saveError } = useCompete();
+  const { state, dispatch, refresh, saveError, debugActive } = useCompete();
   const { user } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -102,6 +115,56 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   const latestState = useRef(state);
   latestState.current = state;
   useEffect(() => { setRegister(false); setRegistrationBackground(null); setSport(null); setIndividualDetails(false); setRegistrationCrew(null); setJoinError(""); setJoinBusy(false); setSpecialView(null); setSpecialBusy(false); setSpecialError(""); joinFlight.current = null; pendingEntry.current = null; pendingTeamView.current = null; }, [account]);
+  const [selectedPinState, setSelectedPinState] = useState<{ account: string; pinId: string; targetKey: string | null }>({ account: "", pinId: "", targetKey: null });
+  const [enrolledScrollReq, setEnrolledScrollReq] = useState<{ index: number; seq: number } | null>(null);
+  const [specialScrollReq, setSpecialScrollReq] = useState<{ index: number; seq: number } | null>(null);
+  const [categoryScrollReq, setCategoryScrollReq] = useState<{ categoryId: CompeteCategory; index: number; seq: number } | null>(null);
+  const scrollSeqRef = useRef(0);
+  const eventsInnerRef = useRef<HTMLDivElement>(null);
+  const enrolledSectionRef = useRef<HTMLDivElement>(null);
+  const specialSectionRef = useRef<HTMLDivElement>(null);
+  const categoryElementRefs = useRef<Partial<Record<CompeteCategory, HTMLDivElement | null>>>({});
+  const [eventsBrowseOffset, setEventsBrowseOffset] = useState(0);
+  const [eventsFullHeight, setEventsFullHeight] = useState(0);
+  useEffect(() => {
+    const inner = eventsInnerRef.current;
+    if (!inner || typeof ResizeObserver === "undefined") return;
+    const syncHeight = () => setEventsFullHeight(inner.offsetHeight);
+    syncHeight();
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(inner);
+    return () => observer.disconnect();
+  }, [immersive]);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let scrolledPast = false;
+    const onScroll = () => {
+      if (window.scrollY > 48) {
+        scrolledPast = true;
+      } else if (scrolledPast && window.scrollY <= 2) {
+        scrolledPast = false;
+        setEventsBrowseOffset(0);
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  const preNow = state ? competeNow(state) : new Date();
+  const runCourseWindow = state ? competitionCourseWindow(state, preNow, "running") : null;
+  const cycleCourseWindow = state ? competitionCourseWindow(state, preNow, "cycling") : null;
+  const walkCourseWindow = state ? competitionCourseWindow(state, preNow, "walking") : null;
+  const weekCoursesEnabled = tabActive && !immersive && Boolean(state);
+  const runCourse = useCompetitionCourse("running", runCourseWindow?.startsAt.toISOString() ?? "", runCourseWindow?.endsAt.toISOString() ?? "", Boolean(debugActive), weekCoursesEnabled);
+  const cycleCourse = useCompetitionCourse("cycling", cycleCourseWindow?.startsAt.toISOString() ?? "", cycleCourseWindow?.endsAt.toISOString() ?? "", Boolean(debugActive), weekCoursesEnabled);
+  const walkCourse = useCompetitionCourse("walking", walkCourseWindow?.startsAt.toISOString() ?? "", walkCourseWindow?.endsAt.toISOString() ?? "", Boolean(debugActive), weekCoursesEnabled);
+  const requestedPreCheck = selection?.account === account ? selection.sport : null;
+  const headerPrePeriod = state
+    ? requestedPreCheck && requestedPreCheck !== "sleep"
+      ? competePeriodWindow(state, preNow, requestedPreCheck)
+      : weeklyPeriodBounds(preNow)
+    : null;
+  const preMsLeft = headerPrePeriod ? Math.max(0, headerPrePeriod.endsAt.getTime() - preNow.getTime()) : 0;
+  const underDayClock = !immersive && preMsLeft > 0 && preMsLeft < 86_400_000;
 
   useEffect(() => {
     if (!tabActive || !state || !requestedCrew || !requestedEvent || !SPORTS.some(s => s.id === requestedEvent)) return;
@@ -119,9 +182,9 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   }, [account, selection, state]);
   const [, updateClock] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => updateClock(value => value + 1), 30_000);
+    const timer = setInterval(() => updateClock(value => value + 1), underDayClock ? 1_000 : 30_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [underDayClock]);
   useEffect(() => {
     if (!state || state.demoNow) return;
     const starts = [...state.enrollments.map(e => Date.parse(e.waveStart)), ...state.healthRatings.filter(r => r.optedIn).map(r => Date.parse(r.lockPeriod))].filter(at => at > Date.now());
@@ -160,10 +223,78 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
   const metricImmersive = selectedSport ? isMetricCompete(selectedSport) : false;
   const arenaSport = selectedSport && selectedSport !== "sleep" ? selectedSport : state.primary;
   const msLeft = Math.max(0, period.endsAt.getTime() - now.getTime());
-  const daysLeft = Math.floor(msLeft / (24 * 3600 * 1000));
-  const hoursLeft = Math.ceil(msLeft / (3600 * 1000));
-  const badgeLabel = msLeft === 0 ? "Ended" : daysLeft >= 1 ? `${daysLeft} day${daysLeft === 1 ? "" : "s"} left` : `${hoursLeft} hour${hoursLeft === 1 ? "" : "s"} left`;
+  const countdown = formatCompeteCountdown(msLeft);
   const dateRangeLabel = formatCompetitionDateRange(period.startsAt, period.endsAt);
+  const globeSourceState = registrationBackground?.account === account ? registrationBackground.state : state;
+  const worldModel = buildSportingWorldModel(
+    globeSourceState,
+    now,
+    { running: runCourse.course, cycling: cycleCourse.course, walking: walkCourse.course },
+    { specialEvents: featuredEditions },
+  );
+  const activePinId =
+    selectedPinState.account === account && worldModel.pins.some(pin => pin.id === selectedPinState.pinId)
+      ? selectedPinState.pinId
+      : worldModel.defaultSelectedId;
+  const preferredTargetKey = selectedPinState.account === account ? selectedPinState.targetKey : null;
+  const selectedTarget = resolveSportingWorldTarget(worldModel.pins, activePinId, preferredTargetKey);
+  const cityByEvent = Object.fromEntries(worldModel.events.map(item => [item.id, item.shortLabel])) as Partial<Record<CompeteEvent, string>>;
+  const cityByEdition = Object.fromEntries(worldModel.specialPins.map(item => [item.editionId, item.shortLabel])) as Record<string, string>;
+  const orderedEnrolledKeys: CompeteEvent[] = [
+    ...globeSourceState.ratings.filter(r => r.optedIn).map(r => r.sport),
+    ...(globeSourceState.healthRatings.some(r => r.optedIn) ? (["sleep"] as const) : []),
+  ];
+  const orderedSpecials = sortSpecialEvents(featuredEditions);
+  const scrollEventsContainerTo = (element: HTMLDivElement | null) => {
+    if (!element) return;
+    const inner = eventsInnerRef.current;
+    const fullHeight = inner?.offsetHeight ?? eventsFullHeight;
+    const minPaneHeight = Math.min(fullHeight || 360, 340);
+    const maxBrowse = Math.max(0, fullHeight - minPaneHeight);
+    let offset = 0;
+    let cursor: HTMLElement | null = element;
+    while (cursor && cursor !== inner) {
+      offset += cursor.offsetTop;
+      cursor = cursor.offsetParent as HTMLElement | null;
+    }
+    setEventsBrowseOffset(Math.max(0, Math.min(offset, maxBrowse)));
+  };
+  const handleSelectPin = (pin: SportingWorldPin, source: "tap" | "auto") => {
+    const nextTarget = resolveSportingWorldTarget(worldModel.pins, pin.id, source === "tap" ? pin.targetKey : preferredTargetKey) ?? {
+      pinId: pin.id,
+      section: pin.targetSection,
+      targetKey: pin.targetKey,
+      categoryId: pin.categoryId,
+    };
+    setSelectedPinState({ account, pinId: pin.id, targetKey: nextTarget.targetKey });
+    if (nextTarget.section === "enrolled") {
+      const idx = orderedEnrolledKeys.indexOf(nextTarget.targetKey as CompeteEvent);
+      if (idx >= 0) {
+        scrollSeqRef.current += 1;
+        setEnrolledScrollReq({ index: idx, seq: scrollSeqRef.current });
+      }
+      scrollEventsContainerTo(enrolledSectionRef.current);
+      return;
+    }
+    if (nextTarget.section === "special") {
+      const idx = orderedSpecials.findIndex(edition => edition.id === nextTarget.targetKey);
+      if (idx >= 0) {
+        scrollSeqRef.current += 1;
+        setSpecialScrollReq({ index: idx, seq: scrollSeqRef.current });
+      }
+      scrollEventsContainerTo(specialSectionRef.current);
+      return;
+    }
+    if (nextTarget.categoryId) {
+      const category = COMPETE_CATEGORIES.find(cat => cat.id === nextTarget.categoryId);
+      const idx = category ? (category.events as readonly CompeteEvent[]).indexOf(nextTarget.targetKey as CompeteEvent) : -1;
+      if (idx >= 0) {
+        scrollSeqRef.current += 1;
+        setCategoryScrollReq({ categoryId: nextTarget.categoryId, index: idx, seq: scrollSeqRef.current });
+      }
+      scrollEventsContainerTo(categoryElementRefs.current[nextTarget.categoryId] ?? null);
+    }
+  };
 
   function enterEvent(event: CompeteEvent) {
     setSelection({ account, sport: event });
@@ -241,31 +372,64 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
         <header className="compete-home-header">
           <div className="compete-section-heading">
             <div className="compete-home-title"><CompeteIcon name="wreath" size={32} /><AppHeading role="display" level={1}>Compete</AppHeading></div>
-            <StatusBadge>{badgeLabel}</StatusBadge>
+            <CompeteHeaderCountdown countdown={countdown} />
           </div>
           <div className="compete-home-date"><AppText secondary>{dateRangeLabel}</AppText></div>
         </header>
         <SportingWorld
-          state={registrationBackground?.account === account ? registrationBackground.state : state}
-          onAllEvents={() => document.getElementById("compete-event-registration")?.scrollIntoView({ behavior: "smooth" })}
-          onOpenEvent={(event, registered) => {
-            if (registered) enterEvent(event);
-            else openRegistration(event);
-          }}
+          model={worldModel}
+          selectedPinId={activePinId}
+          onSelectPin={handleSelectPin}
         />
-        <EventHome active={tabActive && !immersive} state={registrationBackground?.account === account ? registrationBackground.state : state} onEnter={enterEvent} onRecovery={() => enterEvent("sleep")} onRegister={() => openRegistration()} />
-        <CrewEvents
-          state={state}
-          editions={featuredEditions}
-          now={now}
-          onChoose={() => router.push("/field")}
-          onSelectEdition={(edition) => { setSpecialError(""); setSpecialView({ id: edition.id, mode: edition.entry ? "fullscreen" : "register" }); }}
-        />
-        <ExploreEvents teamSports={teamSports} now={now} state={registrationBackground?.account === account ? registrationBackground.state : state} onChoose={event => {
-          if (event !== "sleep" && teamSports.has(event)) openRegistration(event);
-          else if (event === "sleep" ? sleepOptedIn : active.some(r => r.sport === event)) enterEvent(event);
-          else openRegistration(event);
-        }} />
+        <div
+          className="compete-events-window"
+          style={eventsFullHeight > 0 ? { height: Math.max(Math.min(eventsFullHeight, 340), eventsFullHeight - eventsBrowseOffset) } : undefined}
+        >
+          <div
+            ref={eventsInnerRef}
+            className="compete-events-window-inner"
+            style={eventsBrowseOffset > 0 ? { transform: `translateY(-${eventsBrowseOffset}px)` } : undefined}
+          >
+            <div ref={enrolledSectionRef}>
+              <EventHome
+                active={tabActive && !immersive}
+                state={globeSourceState}
+                selectedEventKey={selectedTarget?.section === "enrolled" ? (selectedTarget.targetKey as CompeteEvent) : null}
+                cityByEvent={cityByEvent}
+                scrollRequest={enrolledScrollReq}
+                onEnter={enterEvent}
+                onRecovery={() => enterEvent("sleep")}
+                onRegister={() => openRegistration(null)}
+              />
+            </div>
+            <div ref={specialSectionRef}>
+              <CrewEvents
+                state={state}
+                editions={featuredEditions}
+                now={now}
+                selectedEditionId={selectedTarget?.section === "special" ? selectedTarget.targetKey : null}
+                cityByEdition={cityByEdition}
+                scrollRequest={specialScrollReq}
+                onChoose={() => router.push("/field")}
+                onSelectEdition={(edition) => { setSpecialError(""); setSpecialView({ id: edition.id, mode: edition.entry ? "fullscreen" : "register" }); }}
+              />
+            </div>
+            <ExploreEvents
+              teamSports={teamSports}
+              now={now}
+              state={globeSourceState}
+              selectedEventKey={selectedTarget?.section === "registration" ? (selectedTarget.targetKey as CompeteEvent) : null}
+              cityByEvent={cityByEvent}
+              categoryScrollRequest={categoryScrollReq}
+              registerCategoryElement={(catId, el) => { categoryElementRefs.current[catId] = el; }}
+              onChoose={event => {
+                if (event !== "sleep" && teamSports.has(event)) openRegistration(event);
+                else if (event === "sleep" ? sleepOptedIn : active.some(r => r.sport === event)) enterEvent(event);
+                else openRegistration(event);
+              }}
+            />
+          </div>
+        </div>
         <CompeteResults state={state} />
       </div>
       <CompeteSheet scrollable={!queued} overview={!queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <CompetitionTimelineControls /> : undefined} active={immersive} expandRequest={expandRequest}>

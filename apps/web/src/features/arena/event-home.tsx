@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useId, useState, type CSSProperties } from "react";
-import { competeCarouselNearestOffsetIndex, competeCarouselPillSlot, competeCarouselSnapOffsets, formatActivityAge, COARSE_COURSE_ROUTES, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, competeHomeRank, COMPETE_ICONS, HOME_DECK_INDICATOR, SPORT_ICON_PATHS, APP_ICON_PATHS, SPORTS, sportById, competitionQueue, competeNow, competeHomeResult, exploreEventPresentation, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteEvent, type CompeteState, type SpecialEventEdition, type SportId } from "@fitness-battle/shared";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { competeCarouselNearestOffsetIndex, competeCarouselPillSlot, competeCarouselSnapOffsets, formatActivityAge, COARSE_COURSE_ROUTES, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, competeHomeRank, COMPETE_ICONS, HOME_DECK_INDICATOR, SPORT_ICON_PATHS, APP_ICON_PATHS, SPORTS, sportById, competitionQueue, competeNow, competeHomeResult, exploreEventPresentation, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteCategory, type CompeteEvent, type CompeteState, type SpecialEventEdition, type SportId } from "@fitness-battle/shared";
 import { AppHeading, AppText } from "@/ui/section";
 import { useEventActivity } from "./use-event-activity";
 import { CoursePreview } from "./course-preview";
@@ -84,22 +84,104 @@ function WebCarouselDots({ count, page, pillSlot, labelPrefix }: { count: number
   );
 }
 
-export function EventHome({ state, onEnter, onRecovery, onRegister, active: enabled }: { active: boolean; state: CompeteState; onEnter(sport: SportId): void; onRecovery(): void; onRegister(): void }) {
+function useWebSyncedCarousel({
+  count,
+  scrollRequest,
+  onSettleIndex,
+}: {
+  count: number;
+  scrollRequest?: { index: number; seq: number } | null;
+  onSettleIndex?: (index: number) => void;
+}) {
+  const railRef = useRef<HTMLDivElement>(null);
   const [{ page, pillSlot }, setIndicator] = useState({ page: 0, pillSlot: 0 });
+  const programmaticUntilRef = useRef(0);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSeqRef = useRef<number | null>(null);
+  const onSettleRef = useRef(onSettleIndex);
+  onSettleRef.current = onSettleIndex;
+
+  useEffect(() => () => {
+    if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (!scrollRequest || scrollRequest.seq === lastSeqRef.current) return;
+    lastSeqRef.current = scrollRequest.seq;
+    const clamped = Math.max(0, Math.min(scrollRequest.index, Math.max(0, count - 1)));
+    const rail = railRef.current;
+    if (!rail) return;
+    const widths = Array.from(rail.children, (child) => (child as HTMLElement).getBoundingClientRect().width);
+    const offsets = competeCarouselSnapOffsets(widths, 12, 2, rail.clientWidth);
+    const targetLeft = offsets[clamped] ?? 0;
+    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    programmaticUntilRef.current = Date.now() + (reduced ? 120 : 520);
+    setIndicator({ page: clamped, pillSlot: clamped });
+    rail.scrollTo?.({ left: targetLeft, behavior: reduced ? "auto" : "smooth" });
+  }, [count, scrollRequest]);
+
+  const handleScroll = (el: HTMLDivElement) => {
+    const metrics = carouselMetrics(el);
+    setIndicator(metrics);
+    if (Date.now() < programmaticUntilRef.current) return;
+    if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+    settleTimerRef.current = setTimeout(() => {
+      if (Date.now() < programmaticUntilRef.current) return;
+      onSettleRef.current?.(carouselMetrics(el).page);
+    }, 110);
+  };
+
+  return { railRef, page, pillSlot, handleScroll };
+}
+
+export function EventHome({
+  state,
+  onEnter,
+  onRecovery,
+  onRegister,
+  active: enabled,
+  selectedEventKey = null,
+  cityByEvent,
+  scrollRequest,
+  onFocusEvent,
+}: {
+  active: boolean;
+  state: CompeteState;
+  onEnter(sport: SportId): void;
+  onRecovery(): void;
+  onRegister(): void;
+  selectedEventKey?: CompeteEvent | null;
+  cityByEvent?: Partial<Record<CompeteEvent, string>>;
+  scrollRequest?: { index: number; seq: number } | null;
+  onFocusEvent?: (event: CompeteEvent) => void;
+}) {
   const active = state.ratings.filter(r => r.optedIn);
   const sleep = state.healthRatings.some(r => r.optedIn);
-  const count = active.length + Number(sleep);
+  const orderedKeys: CompeteEvent[] = [
+    ...active.map(r => r.sport),
+    ...(sleep ? (["sleep"] as const) : []),
+  ];
+  const count = orderedKeys.length;
+  const { railRef, page, pillSlot, handleScroll } = useWebSyncedCarousel({
+    count,
+    scrollRequest,
+    onSettleIndex: (idx) => {
+      const ev = orderedKeys[idx];
+      if (ev) onFocusEvent?.(ev);
+    },
+  });
   return <>
     <section className="compete-home-section" aria-label="Your events">
       <div className="compete-section-heading"><AppHeading>Your events</AppHeading><AppText role="caption" secondary>{active.length + Number(sleep)} registered</AppText></div>
       <div
+        ref={railRef}
         className={`compete-carousel compete-races${count === 1 ? " is-single" : ""}`}
         tabIndex={0}
         aria-label="Registered events carousel"
-        onScroll={event => setIndicator(carouselMetrics(event.currentTarget))}
+        onScroll={event => handleScroll(event.currentTarget)}
       >
-        {active.map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} active={enabled} onEnter={() => onEnter(rating.sport)} />)}
-        {sleep && <button type="button" className="compete-recovery-card" onClick={onRecovery}><EventArt event="sleep" /><CompeteIcon name="sleep" /><AppHeading>Recovery</AppHeading><AppText secondary>Sleep competition</AppText><AppText role="label">View event →</AppText></button>}
+        {active.map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} cityLabel={cityByEvent?.[rating.sport]} highlighted={selectedEventKey === rating.sport} active={enabled} onEnter={() => onEnter(rating.sport)} />)}
+        {sleep && <button type="button" className="compete-recovery-card" data-selected={selectedEventKey === "sleep"} onClick={onRecovery}><EventArt event="sleep" /><CompeteIcon name="sleep" /><AppHeading>Recovery</AppHeading><AppText secondary>{cityByEvent?.sleep ? `${cityByEvent.sleep} · Sleep competition` : "Sleep competition"}</AppText><AppText role="label">View event →</AppText></button>}
       </div>
       <WebCarouselDots count={count} page={page} pillSlot={pillSlot} labelPrefix="Event" />
       {!active.length && !sleep && <button className="compete-empty" onClick={() => onRegister()}><CompeteIcon name="wreath" /><AppText role="label">Join your first event</AppText><AppText role="caption" secondary>Choose a sport below to find your field.</AppText></button>}
@@ -107,7 +189,7 @@ export function EventHome({ state, onEnter, onRecovery, onRegister, active: enab
   </>;
 }
 
-function RegisteredEventCard({ state, sport, active, onEnter }: { state: CompeteState; sport: SportId; active: boolean; onEnter(): void }) {
+function RegisteredEventCard({ state, sport, cityLabel, highlighted = false, active, onEnter }: { state: CompeteState; sport: SportId; cityLabel?: string; highlighted?: boolean; active: boolean; onEnter(): void }) {
   const now = competeNow(state);
   const sportName = SPORTS.find(s => s.id === sport)?.name ?? sport;
 
@@ -115,9 +197,10 @@ function RegisteredEventCard({ state, sport, active, onEnter }: { state: Compete
   const queued = Boolean(queue?.queued || queue?.awaitingField);
   const { rows, loading, error } = useEventActivity(state, sport, active && !queued);
   const update = formatActivityAge(rows[0]?.at, now);
-  const updateText = queued ? "Upcoming wave" : update !== "—" ? `Last update: ${update}` : !loading && !error ? "No updates yet" : null;
+  const statusText = queued ? "Upcoming wave" : update !== "—" ? `Last update: ${update}` : !loading && !error ? "No updates yet" : null;
+  const updateText = [cityLabel, statusText].filter(Boolean).join(" · ") || null;
   return (
-    <article className="compete-race-card compete-race-cover">
+    <article className="compete-race-card compete-race-cover" data-selected={highlighted}>
       <CoursePreview sport={sport} queued={queued} state={state} immersiveCover />
       <button type="button" className="compete-race-cover-hit" aria-label={`Enter ${sportName} field`} onClick={onEnter} />
       <div className="compete-race-overlay">
@@ -165,19 +248,97 @@ function CoarseCourseCover({ sport }: { sport: "running" | "cycling" | "walking"
   );
 }
 
-export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(event: CompeteEvent): void; state: CompeteState; now: Date; teamSports: ReadonlySet<CompeteEvent> }) {
+export function ExploreEvents({
+  onChoose,
+  state,
+  now,
+  teamSports,
+  selectedEventKey = null,
+  cityByEvent,
+  categoryScrollRequest,
+  onFocusEvent,
+  registerCategoryElement,
+}: {
+  onChoose(event: CompeteEvent): void;
+  state: CompeteState;
+  now: Date;
+  teamSports: ReadonlySet<CompeteEvent>;
+  selectedEventKey?: CompeteEvent | null;
+  cityByEvent?: Partial<Record<CompeteEvent, string>>;
+  categoryScrollRequest?: { categoryId: CompeteCategory; index: number; seq: number } | null;
+  onFocusEvent?: (event: CompeteEvent) => void;
+  registerCategoryElement?: (categoryId: CompeteCategory, element: HTMLDivElement | null) => void;
+}) {
   const categories = COMPETE_CATEGORIES.filter((cat) => cat.events.length > 0);
   return <section id="compete-event-registration" className="compete-home-section" aria-label="Event registration">
     <AppHeading>Event registration</AppHeading>
-    {categories.map(category => <div key={category.id} className="compete-category">
+    {categories.map(category => (
+      <ExploreCategoryRow
+        key={category.id}
+        category={category}
+        state={state}
+        now={now}
+        teamSports={teamSports}
+        selectedEventKey={selectedEventKey}
+        cityByEvent={cityByEvent}
+        scrollRequest={categoryScrollRequest?.categoryId === category.id ? categoryScrollRequest : null}
+        onChoose={onChoose}
+        onFocusEvent={onFocusEvent}
+        registerElement={(el) => registerCategoryElement?.(category.id, el)}
+      />
+    ))}
+  </section>;
+}
+
+function ExploreCategoryRow({
+  category,
+  state,
+  now,
+  teamSports,
+  selectedEventKey,
+  cityByEvent,
+  scrollRequest,
+  onChoose,
+  onFocusEvent,
+  registerElement,
+}: {
+  category: (typeof COMPETE_CATEGORIES)[number];
+  state: CompeteState;
+  now: Date;
+  teamSports: ReadonlySet<CompeteEvent>;
+  selectedEventKey: CompeteEvent | null;
+  cityByEvent?: Partial<Record<CompeteEvent, string>>;
+  scrollRequest?: { index: number; seq: number } | null;
+  onChoose: (event: CompeteEvent) => void;
+  onFocusEvent?: (event: CompeteEvent) => void;
+  registerElement?: (el: HTMLDivElement | null) => void;
+}) {
+  const { railRef, page, pillSlot, handleScroll } = useWebSyncedCarousel({
+    count: category.events.length,
+    scrollRequest,
+    onSettleIndex: (idx) => {
+      const ev = category.events[idx];
+      if (ev) onFocusEvent?.(ev);
+    },
+  });
+  return (
+    <div ref={registerElement} className="compete-category">
       <div className="compete-section-heading"><div><CompeteIcon name={category.id} size={22} /><AppHeading role="label" level={3}>{category.title}</AppHeading></div></div>
-      <div className={`compete-carousel compete-sports is-${category.id}`} tabIndex={0} aria-label={`${category.title} events carousel`}>
+      <div
+        ref={railRef}
+        className={`compete-carousel compete-sports is-${category.id}`}
+        tabIndex={0}
+        aria-label={`${category.title} events carousel`}
+        onScroll={event => handleScroll(event.currentTarget)}
+      >
         {category.events.map(event => {
           const name = event === "sleep" ? "Sleep" : sportById(event).name;
           const meta = exploreEventPresentation(state, event, teamSports, now);
           const isDistance = category.id === "distance" && event !== "sleep";
+          const cityLabel = cityByEvent?.[event];
+          const subtitle = cityLabel ? `${cityLabel} · ${meta.subtitle.replace("Weekly · ", "")}` : meta.subtitle;
           return (
-            <button type="button" key={event} className="compete-sport-card" style={{ "--event-tint": COMPETE_ART_COLORS[event] } as CSSProperties} onClick={() => onChoose(event)}>
+            <button type="button" key={event} className="compete-sport-card" data-selected={selectedEventKey === event} style={{ "--event-tint": COMPETE_ART_COLORS[event] } as CSSProperties} onClick={() => onChoose(event)}>
               <div className="compete-sport-cover">
                 {isDistance ? (
                   <CoarseCourseCover sport={event as "running" | "cycling" | "walking"} />
@@ -191,7 +352,7 @@ export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(e
                   <CompeteIcon name={event} size={20} />
                   <div>
                     <AppText role="label">{name}</AppText>
-                    <AppText role="caption" secondary>{meta.subtitle}</AppText>
+                    <AppText role="caption" secondary>{subtitle}</AppText>
                   </div>
                 </div>
                 <span className="compete-sport-cta" data-primary={meta.ctaPrimary}>
@@ -203,8 +364,9 @@ export function ExploreEvents({ onChoose, state, now, teamSports }: { onChoose(e
           );
         })}
       </div>
-    </div>)}
-  </section>;
+      <WebCarouselDots count={category.events.length} page={page} pillSlot={pillSlot} labelPrefix={category.title} />
+    </div>
+  );
 }
 
 export function CompeteResults({ state }: { state: CompeteState }) {
@@ -220,33 +382,51 @@ export function CrewEvents({
   state,
   editions = [],
   now = new Date(),
+  selectedEditionId = null,
+  cityByEdition,
+  scrollRequest,
+  onFocusEdition,
   onChoose,
   onSelectEdition,
 }: {
   state?: CompeteState;
   editions?: SpecialEventEdition[];
   now?: Date;
+  selectedEditionId?: string | null;
+  cityByEdition?: Record<string, string>;
+  scrollRequest?: { index: number; seq: number } | null;
+  onFocusEdition?: (editionId: string) => void;
   onChoose(sport: SportId): void;
   onSelectEdition?(edition: SpecialEventEdition): void;
 }) {
-  const [{ page, pillSlot }, setIndicator] = useState({ page: 0, pillSlot: 0 });
+  const ordered = editions.length > 0 && onSelectEdition ? sortSpecialEvents(editions) : [];
+  const { railRef, page, pillSlot, handleScroll } = useWebSyncedCarousel({
+    count: ordered.length || SPORTS.length,
+    scrollRequest,
+    onSettleIndex: (idx) => {
+      const edition = ordered[idx];
+      if (edition) onFocusEdition?.(edition.id);
+    },
+  });
   if (editions.length > 0 && onSelectEdition) {
-    const ordered = sortSpecialEvents(editions);
     return (
       <section className="compete-home-section" aria-label="Special events">
         <div
+          ref={railRef}
           className="compete-carousel compete-features"
           tabIndex={0}
           aria-label="Special events carousel"
           style={{ alignItems: "flex-start" }}
-          onScroll={event => setIndicator(carouselMetrics(event.currentTarget))}
+          onScroll={event => handleScroll(event.currentTarget)}
         >
           {ordered.map((edition) => {
             const status = specialEventStatusBadge(edition, now);
             const phase = specialEventPhase(edition, now);
+            const highlighted = selectedEditionId === edition.id;
+            const cityLabel = cityByEdition?.[edition.id];
             if (edition.entry && state) {
               return (
-                <article key={edition.id} className="compete-race-card compete-race-cover">
+                <article key={edition.id} className="compete-race-card compete-race-cover" data-selected={highlighted}>
                   <CoursePreview sport={edition.sport} queued={phase !== "active"} state={state} immersiveCover />
                   <button
                     type="button"
@@ -260,7 +440,7 @@ export function CrewEvents({
                       <AppText role="label">{edition.title}</AppText>
                       <div className="compete-last-update">
                         {phase === "active" && <span aria-hidden="true" className="compete-live-dot" />}
-                        <AppText role="support">{status} · {specialEventFormatLabel(edition.config)}</AppText>
+                        <AppText role="support">{[cityLabel, status, specialEventFormatLabel(edition.config)].filter(Boolean).join(" · ")}</AppText>
                       </div>
                     </div>
                     <span className="compete-race-overlay-chevron" aria-hidden="true">
@@ -275,6 +455,7 @@ export function CrewEvents({
                 type="button"
                 key={edition.id}
                 className="compete-feature-banner"
+                data-selected={highlighted}
                 onClick={() => onSelectEdition(edition)}
               >
                 <EventArt event={edition.sport} gold />
@@ -285,7 +466,7 @@ export function CrewEvents({
                     <AppText role="caption">{specialEventFormatLabel(edition.config)}</AppText>
                   </span>
                   <AppHeading role="label">{edition.title}</AppHeading>
-                  <AppText role="caption">{edition.subtitle || `${edition.entrantCount} registered`}</AppText>
+                  <AppText role="caption">{cityLabel ? `${cityLabel} · ${edition.subtitle || `${edition.entrantCount} registered`}` : edition.subtitle || `${edition.entrantCount} registered`}</AppText>
                 </div>
                 <span className="compete-feature-arrow" aria-hidden="true">{status} →</span>
               </button>
@@ -296,7 +477,7 @@ export function CrewEvents({
       </section>
     );
   }
-  return <section className="compete-home-section" aria-label="Special events"><div className="compete-carousel compete-features" tabIndex={0} aria-label="Crew events carousel" onScroll={event => setIndicator(carouselMetrics(event.currentTarget))}>
+  return <section className="compete-home-section" aria-label="Special events"><div ref={railRef} className="compete-carousel compete-features" tabIndex={0} aria-label="Crew events carousel" onScroll={event => handleScroll(event.currentTarget)}>
     {SPORTS.map(sport => <button type="button" key={sport.id} className="compete-feature-banner" onClick={() => onChoose(sport.id)}>
       <EventArt event="running" gold />
       <CompeteIcon name="crew" size={42} />

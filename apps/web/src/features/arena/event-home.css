@@ -1,5 +1,5 @@
 .compete-event-home{display:grid;gap:28px;margin-bottom:24px}
-.compete-home-header{display:grid;gap:8px;position:relative;padding-top:4px}
+.compete-home-header{display:grid;gap:8px;position:relative;z-index:2;pointer-events:none;background:transparent;padding-top:4px}
 .compete-home-title{display:flex;align-items:center;gap:12px}
 .compete-home-title>svg{color:var(--app-podium-gold);flex:none}
 .compete-home-date{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted)}
@@ -10,7 +10,8 @@
 .compete-carousel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:4px 2px 14px;min-width:0}
 .compete-carousel::-webkit-scrollbar{display:none}
 .compete-carousel:focus-visible{outline:2px solid var(--gold);outline-offset:4px;border-radius:20px}
-.compete-race-card{flex:0 0 min(268px,68%);scroll-snap-align:start;padding:12px;display:grid;align-content:start;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--app-card-shadow);min-width:0}
+.compete-race-card{flex:0 0 min(268px,68%);scroll-snap-align:start;padding:12px;display:grid;align-content:start;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--app-card-shadow);min-width:0;transition:border-color .18s}
+.compete-race-card[data-selected="true"],.compete-recovery-card[data-selected="true"],.compete-sport-card[data-selected="true"],.compete-feature-banner[data-selected="true"]{border-width:2px;border-color:var(--app-podium-gold)}
 .compete-race-card.compete-race-cover{position:relative;display:block;padding:0;overflow:hidden}
 .compete-race-cover-hit{position:absolute;inset:0;z-index:1;border:0;padding:0;background:transparent;cursor:pointer}
 .compete-race-cover-hit:focus-visible{outline:2px solid var(--gold);outline-offset:-3px;border-radius:20px}
@@ -232,10 +233,13 @@
 }
 .compete-format-action[data-entered="true"] { background: var(--card); color: var(--ink); }
 
-.sporting-world-section{gap:12px}
-.sporting-world-all-events{border:0;background:transparent;padding:4px 0;cursor:pointer;color:var(--muted)}
+.compete-countdown-text{color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.compete-events-window{position:relative;z-index:2;background:var(--paper);overflow:hidden;margin:0 calc(var(--shell-page-gutter, 20px) * -1);padding:0 var(--shell-page-gutter, 20px);transition:height .28s cubic-bezier(.22,1,.36,1)}
+.compete-events-window-inner{display:grid;gap:28px;transition:transform .28s cubic-bezier(.22,1,.36,1)}
+@media(prefers-reduced-motion:reduce){.compete-events-window,.compete-events-window-inner{transition:none}}
+.sporting-world-section{gap:12px;position:relative;z-index:1}
 .sporting-world-stage{position:relative;height:360px;overflow:visible;background:transparent}
-.sporting-world-canvas,.sporting-world-loading{position:absolute;inset:0;width:100%;height:100%}
+.sporting-world-canvas,.sporting-world-loading{position:absolute;inset:-44px 0;width:100%;height:calc(100% + 88px)}
 .sporting-world-canvas .mapboxgl-ctrl-bottom-right,.sporting-world-canvas .mapboxgl-ctrl-bottom-left{top:8px;bottom:auto;right:8px;left:auto;margin:0}
 .sporting-world-canvas .mapboxgl-ctrl-logo{display:none!important}
 .sporting-world-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:100%;padding:16px;border-radius:20px;border:1px solid var(--line);background:var(--card)}
@@ -243,13 +247,12 @@
 .sporting-world-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .sporting-world-chip{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}
 .sporting-world-chip[data-selected="true"]{border-color:var(--app-podium-gold);background:var(--action-soft)}
-.sporting-world-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--card)}
-.sporting-world-card-copy{display:grid;gap:2px;min-width:0}
-.sporting-world-cta{flex:none;min-height:40px;padding:0 18px;border:0;border-radius:999px;background:var(--app-action-primary);color:var(--app-text-on-action);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
-.sporting-world-cta .ui-text{color:var(--app-text-on-action)}
 .sporting-world-marker{border:0;background:transparent;padding:0;cursor:pointer;display:grid;justify-items:center;gap:4px}
 .sporting-world-marker-pill{padding:4px 10px;border-radius:999px;background:#1b222a;border:1px solid rgba(255,255,255,0.18);color:#fff;font:var(--type-caption);white-space:nowrap}
-.sporting-world-marker-dot{position:relative;display:block;width:10px;height:10px;border-radius:50%;background:var(--app-podium-gold);border:1.5px solid #ffffff}
-.sporting-world-marker[data-selected="true"] .sporting-world-marker-dot{width:12px;height:12px;background:var(--app-podium-gold)}
+.sporting-world-marker[data-kind="special"] .sporting-world-marker-pill{border-color:var(--app-podium-gold);color:var(--app-podium-gold)}
+.sporting-world-marker-dot{position:relative;display:block;width:10px;height:10px;border-radius:50%;background:#142b3b;border:2px solid #ffffff}
+.sporting-world-marker[data-registered="true"] .sporting-world-marker-dot{background:var(--app-podium-gold);border-color:#ffffff}
+.sporting-world-marker[data-selected="true"] .sporting-world-marker-dot{width:13px;height:13px}
+.sporting-world-marker[data-selected="true"][data-registered="false"] .sporting-world-marker-dot{border-color:var(--app-podium-gold)}
 .sporting-world-marker[data-selected="true"] .sporting-world-marker-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:var(--app-podium-gold);opacity:0;animation:sporting-world-pulse 1.8s ease-in-out infinite}
 @keyframes sporting-world-pulse{0%{transform:scale(0.7);opacity:0.5}65%{opacity:0.18}90%,100%{transform:scale(2.6);opacity:0}}
