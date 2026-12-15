@@ -110,16 +110,17 @@ export function DailyRhythm({ now, sessions, onOpen }: { now: Date; sessions: Ac
         </Pressable>;
       })}
     </View>
-    <AppText role="label">{display.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}{inspect ? "" : " · Now"}</AppText>
-    <AppText role="body" secondary accessibilityLiveRegion="polite">
-      {event ? `${sportById(event.sport).name} · ${clubDuration(event.movingSec)}${event.avgHr != null ? ` · ${event.avgHr} bpm session average` : ""}` :
-        reading ? `${reading.bpm} bpm · recorded at ${reading.at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })}` :
-        inspect ? "No recorded heart rate near this time." :
-        moments.length ? "Select a session to inspect it." : "No recorded sessions today."}
-    </AppText>
-    <View style={{ flexDirection: "row", gap: 16 }}>
-      {inspect && <TextAction label="Return to now" accessibilityLabel="Return to now" onPress={() => setInspection(undefined)} />}
-      {event && <TextAction label="View activity" accessibilityLabel="View activity" onPress={() => onOpen(event)} />}
-    </View>
+    {(event || reading) && (
+      <AppText role="body" secondary accessibilityLiveRegion="polite">
+        {event
+          ? `${sportById(event.sport).name} · ${clubDuration(event.movingSec)}${event.avgHr != null ? ` · ${event.avgHr} bpm session average` : ""}`
+          : `${reading!.bpm} bpm · recorded at ${reading!.at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })}`}
+      </AppText>
+    )}
+    {event && (
+      <View style={{ flexDirection: "row", gap: 16 }}>
+        <TextAction label="View activity" accessibilityLabel="View activity" onPress={() => onOpen(event)} />
+      </View>
+    )}
   </View>;
 }

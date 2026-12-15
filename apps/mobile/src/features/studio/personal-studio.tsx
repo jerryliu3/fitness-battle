@@ -29,6 +29,7 @@ import { StudioDeckBacking, StudioTint, useStudioCover } from "./studio-backdrop
 import type { FloorColor, StudioFrame } from "./studio-frame";
 import { StudioHero, StudioHotspots } from "./studio-hero";
 import {
+  PAGE_TO_ANCHOR,
   studioEquipment,
   studioHeaderMerge,
   studioMetrics,
@@ -147,16 +148,18 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     select(page);
   }
 
+  const verticalScroll = useMemo(() => Gesture.Native(), []);
   const sceneSwipeGesture = useMemo(() => Gesture.Pan()
     .activeOffsetX([-20, 20])
-    .failOffsetY([-15, 15])
+    .failOffsetY([-12, 12])
+    .simultaneousWithExternalGesture(verticalScroll)
     .onEnd(event => {
       if (Math.abs(event.translationX) > 36) {
         scheduleOnRN(select, index + (event.translationX < 0 ? 1 : -1));
       }
     }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [index, width, reduced]);
+  [index, width, reduced, verticalScroll]);
 
   function settle(offset: number) {
     const next = Math.max(0, Math.min(studioPanels.length - 1, Math.round(offset / width)));
@@ -187,29 +190,19 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
       <DailyRhythm now={now} sessions={sessions} onOpen={onOpen} />
       <LatestActivity state={state} onOpen={onOpen} limit={3} />
     </View>,
+    <WeekChart state={state} />,
     <View style={styles.stack}>
-      <WeekChart state={state} />
-      <TextAction label="View progress" accessibilityLabel="View progress" onPress={progress} />
-    </View>,
-    <View style={styles.stack}>
-      <DailyHealth state={state} />
-      {inRange !== null && <AppText role="caption" secondary>HRV in your usual range on {inRange} of {readings.length} recorded days this week.</AppText>}
-      <TextAction label="View progress" accessibilityLabel="View recovery in Progress" onPress={progress} />
-    </View>,
-    <View style={styles.stack}>
-      {latest ? <>
+      {latest ? (
         <CompactActivityRow title={sportById(latest.sport).name}
           metadata={`${formatAccountDateTime(state, latest.startedAt)} · ${clubDuration(latest.movingSec)}`}
           activity={latest} routeActivity={latest} history={state.activities} prefetchActivity={latest}
           accessToken={accessToken ?? null} surface="card" onPress={() => onOpen(latest)} />
-        <TextAction label="View activity" accessibilityLabel="View latest activity report" onPress={() => onOpen(latest)} />
-      </> : <AppText secondary>No completed sessions yet.</AppText>}
-      <TextAction label="Activity history" accessibilityLabel="View activity history" onPress={() => router.push("/progress-history?tab=activities")} />
+      ) : <AppText secondary>No completed sessions yet.</AppText>}
     </View>,
     <View style={styles.stack}>
       {optedInSports.length > 0 && (
         <View style={{ gap: 8 }}>
-          <AppText role="label" secondary>WEEKLY FIELDS · {weekCountdown.label.toUpperCase()}</AppText>
+          <AppText role="heading" secondary>Weekly fields · {weekCountdown.label}</AppText>
           {optedInSports.slice(0, 2).map(rating => {
             const queue = competitionQueue(state, rating.sport, now);
             const statusText = queue?.queued ? "Queued for next week" : queue?.awaitingField ? "Awaiting field" : "In the field";
@@ -229,7 +222,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
       )}
       {activeEditions.length > 0 && (
         <View style={{ gap: 8 }}>
-          <AppText role="label" secondary>SPECIAL EVENTS</AppText>
+          <AppText role="heading" secondary>Special events</AppText>
           {activeEditions.slice(0, 1).map(item => (
             <Pressable key={item.id} accessibilityRole="button" onPress={openCompete}
               style={({ pressed }) => [styles.competeCard, { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.78 }]}>
@@ -245,7 +238,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
       )}
       {state.periodResults.length > 0 && (
         <View style={{ gap: 6 }}>
-          <AppText role="label" secondary>RECENT RESULTS</AppText>
+          <AppText role="heading" secondary>Recent results</AppText>
           {state.periodResults.slice(0, 1).map((row, idx) => (
             <View key={`${row.sport}-${idx}`} style={[styles.competeCard, { backgroundColor: c.card, borderColor: c.line }]}>
               <SportIcon sport={row.sport} size={20} color={c.muted} />
@@ -259,9 +252,11 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
       )}
       {optedInSports.length === 0 && activeEditions.length === 0 && state.periodResults.length === 0 && (
         <AppText secondary>{specialEvents.busy
-          ? "Loading competition updates…" : specialEvents.error ? "Competition updates are unavailable." : "Join a weekly event or special competition in Compete."}</AppText>
+          ? "Loading competition updates…" : specialEvents.error ? "Competition updates are unavailable." : "No active competitions."}</AppText>
       )}
-      <TextAction label="Open Compete" accessibilityLabel="Open Compete" onPress={openCompete} />
+    </View>,
+    <View style={styles.stack}>
+      <DailyHealth state={state} />
     </View>,
   ];
 
@@ -314,8 +309,8 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
           style={[styles.panel, { width }]}>
           {page !== 1 && (
             <View style={styles.panelTitle}>
-              <AppText role="heading" accessibilityRole="header">{studioPanels[page]}</AppText>
-              {page === 3 && page === index && <HomeActivityActions compact />}
+              <AppText role="display" accessibilityRole="header">{studioPanels[page]}</AppText>
+              {page === 2 && page === index && <HomeActivityActions compact />}
             </View>
           )}
           {content}
@@ -326,7 +321,13 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
 
   const deckContent = (
     <>
-      <View pointerEvents="none" style={{ height: deckRest }} />
+      {Platform.OS === "web" ? (
+        <View style={{ height: deckRest }} {...webControls} />
+      ) : (
+        <GestureDetector gesture={sceneSwipeGesture}>
+          <View style={{ height: deckRest }} />
+        </GestureDetector>
+      )}
       <View pointerEvents="box-none" testID="studio-deck"
         style={{ width, alignSelf: "center", zIndex: 3, height: minDeckHeight, overflow: "hidden" }}>
         <StudioDeckBacking cover={cover} base={c.paper} />
@@ -347,7 +348,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
               onPress={() => select(page)}
               style={[styles.dotTarget, { width: dotButtonWidth }]}
             >
-              <View style={{ width: index === page ? 19 : 6, height: 6, borderRadius: 4, backgroundColor: index === page ? c.ink : c.muted, opacity: index === page ? 1 : .55 }} />
+              <View style={{ width: index === page ? 19 : 6, height: 6, borderRadius: 4, backgroundColor: index === page ? c.podiumGold : c.muted, opacity: index === page ? 1 : .55 }} />
             </Pressable>
           ))}
         </View>
@@ -359,8 +360,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
   );
 
   const hotspotOverlay = (
-    <Animated.View pointerEvents={visible ? "box-none" : "none"} style={[styles.hotspotLayer, { width }, hotspotClipStyle]}
-      {...(Platform.OS === "web" ? webControls : {})}>
+    <Animated.View pointerEvents={visible ? "box-none" : "none"} style={[styles.hotspotLayer, { width }, hotspotClipStyle]}>
       <StudioHotspots width={width} renderHeight={renderHeight} frame={frame} index={index} onSelect={toggleHotspot} />
     </Animated.View>
   );
@@ -371,7 +371,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     <Animated.View pointerEvents="none" style={[styles.pinnedStage, { width }, stageStyle]}>
       <StudioTint cover={cover} floor={floor} base={c.paper} dark={mode === "dark"} height={heroHeight} />
       <StudioHero width={width} renderHeight={renderHeight} heroHeight={heroHeight} onFrame={setFrame} onFloor={onFloor}
-        visual={{ primary, secondary, active: foreground && focused && visible, reduced, focus: selection.focus }} />
+        visual={{ primary, secondary, active: foreground && focused && visible, reduced, focus: selection.focus === null ? null : PAGE_TO_ANCHOR[selection.focus] }} />
     </Animated.View>
 
     <View style={styles.scrollerLayer}>
@@ -384,25 +384,23 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
           {deckContent}
         </ScrollView>
       ) : (
-        <Animated.ScrollView
-          onScroll={onVerticalScroll}
-          scrollEventThrottle={16}
-          directionalLockEnabled
-          bounces={false}
-          overScrollMode="never"
-          contentInsetAdjustmentBehavior="never"
-          showsVerticalScrollIndicator={false}
-        >
-          {deckContent}
-        </Animated.ScrollView>
+        <GestureDetector gesture={verticalScroll}>
+          <Animated.ScrollView
+            onScroll={onVerticalScroll}
+            scrollEventThrottle={16}
+            directionalLockEnabled
+            bounces={false}
+            overScrollMode="never"
+            contentInsetAdjustmentBehavior="never"
+            showsVerticalScrollIndicator={false}
+          >
+            {deckContent}
+          </Animated.ScrollView>
+        </GestureDetector>
       )}
     </View>
 
-    {Platform.OS === "web" ? hotspotOverlay : (
-      <GestureDetector gesture={sceneSwipeGesture}>
-        {hotspotOverlay}
-      </GestureDetector>
-    )}
+    {hotspotOverlay}
 
     <View pointerEvents="box-none" style={styles.chromeLayer}>
       <AppHeader onStudio studioMerge={merge} onHeaderLayout={next => {

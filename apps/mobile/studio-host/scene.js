@@ -14,7 +14,7 @@ const art = document.querySelector(".art");
 const pins = Array.from({ length: 5 }, (_, i) => {
   const el = document.createElement("div");
   el.className = i === 0 ? "pin clock" : "pin";
-  el.textContent = "+";
+  el.innerHTML = `<span class="glyph plus">+</span><span class="glyph check">✓</span>`;
   el.setAttribute("aria-hidden", "true");
   art.appendChild(el);
   return el;
