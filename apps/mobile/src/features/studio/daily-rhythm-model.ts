@@ -268,3 +268,108 @@ export function buildDailyRhythmModel({
 
   return { nowMinute, events, hrAt, hrSeriesEndingAt };
 }
+
+export type RgbTuple = [number, number, number];
+
+const DIAL_VISIBILITY_TOKENS = {
+  light: {
+    track: [229, 232, 228] as RgbTuple,
+    gap: [207, 213, 207] as RgbTuple,
+    base: [248, 249, 246] as RgbTuple,
+    darken: [115, 132, 124] as RgbTuple,
+    lighten: [255, 255, 255] as RgbTuple,
+  },
+  dark: {
+    track: [35, 41, 46] as RgbTuple,
+    gap: [52, 59, 66] as RgbTuple,
+    base: [16, 20, 24] as RgbTuple,
+    darken: [0, 0, 0] as RgbTuple,
+    lighten: [160, 178, 173] as RgbTuple,
+  },
+} as const;
+
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+const smooth01 = (x: number) => {
+  const c = clamp01(x);
+  return c * c * (3 - 2 * c);
+};
+const mixRgb = (a: RgbTuple, b: RgbTuple, t: number): RgbTuple => [
+  Math.round(a[0] + (b[0] - a[0]) * t),
+  Math.round(a[1] + (b[1] - a[1]) * t),
+  Math.round(a[2] + (b[2] - a[2]) * t),
+];
+const srgbLuminance = (rgb: RgbTuple): number => {
+  const [r, g, b] = rgb.map(v => {
+    const n = v / 255;
+    return n <= 0.04045 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
+  });
+  return r! * 0.2126 + g! * 0.7152 + b! * 0.0722;
+};
+const contrastRatio = (a: RgbTuple, b: RgbTuple): number => {
+  const x = srgbLuminance(a);
+  const y = srgbLuminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+
+export function parseHexRgb(hex: string): RgbTuple | undefined {
+  const m = /^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex.trim());
+  if (!m) return undefined;
+  return [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)];
+}
+
+export function computeRhythmCoverage(
+  nowMinute: number,
+  events: readonly RhythmEvent[],
+  hrAt: (minute: number) => number | null,
+): number {
+  if (nowMinute <= 0) return 0;
+  let covered = 0;
+  for (let m = 0; m < nowMinute; m += 15) {
+    const b = Math.min(m + 15, nowMinute);
+    const mid = (m + b) / 2;
+    if (events.some(e => e.end > e.start && mid >= e.start && mid < e.end) || hrAt(mid) != null) {
+      covered += b - m;
+    }
+  }
+  return clamp01(covered / nowMinute);
+}
+
+export function computeDialVisibility({
+  theme,
+  background,
+  nowMinute,
+  coverage,
+}: {
+  theme: "light" | "dark";
+  background?: RgbTuple;
+  nowMinute: number;
+  coverage: number;
+}) {
+  const t = DIAL_VISIBILITY_TOKENS[theme];
+  const bg = background ?? t.base;
+  const baseRatio = contrastRatio(t.track, bg);
+  const early = 1 - smooth01(nowMinute / 144);
+  const weight = early + (1 - early) * 0.25 * (1 - clamp01(coverage));
+  const need = clamp01((1.3 - baseRatio) / 0.18);
+  const target = srgbLuminance(bg) >= srgbLuminance(t.track) ? t.darken : t.lighten;
+  let amount = 0.12 * weight * need;
+  let track = mixRgb(t.track, target, amount);
+  if (contrastRatio(track, bg) < baseRatio) {
+    amount = 0;
+    track = [...t.track];
+  }
+  const gapTarget = srgbLuminance(bg) >= srgbLuminance(t.gap) ? t.darken : t.lighten;
+  let gap = mixRgb(t.gap, gapTarget, amount * 0.7);
+  if (contrastRatio(gap, bg) < contrastRatio(t.gap, bg)) {
+    gap = [...t.gap];
+  }
+  return {
+    track,
+    gap,
+    trackCss: `rgb(${track[0]}, ${track[1]}, ${track[2]})`,
+    gapCss: `rgb(${gap[0]}, ${gap[1]}, ${gap[2]})`,
+    amount,
+    baseRatio,
+    ratio: contrastRatio(track, bg),
+  };
+}

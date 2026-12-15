@@ -17,7 +17,10 @@ import { AppIcon } from "../../ui/app-icon";
 import { AppText, chartTextProps, textStyle } from "../../ui/section";
 import {
   buildDailyRhythmModel,
+  computeDialVisibility,
+  computeRhythmCoverage,
   formatRhythmTime,
+  parseHexRgb,
   RHYTHM_COLORS,
   RHYTHM_LAYOUT,
   snapMinute,
@@ -114,8 +117,21 @@ export function DailyRhythm({
     onInspectMinute?.(inspected ? chosenMinute : null);
   }, [inspected, chosenMinute, onInspectMinute]);
 
-  const trackColor = mode === "dark" ? "#23292e" : "#e5e8e4";
-  const gapColor = mode === "dark" ? "#343b42" : "#cfd5cf";
+  const coverage = useMemo(
+    () => computeRhythmCoverage(model.nowMinute, model.events, model.hrAt),
+    [model],
+  );
+  const visibility = useMemo(
+    () => computeDialVisibility({
+      theme: mode === "dark" ? "dark" : "light",
+      background: parseHexRgb(c.paper),
+      nowMinute: model.nowMinute,
+      coverage,
+    }),
+    [mode, c.paper, model.nowMinute, coverage],
+  );
+  const trackColor = visibility.trackCss;
+  const gapColor = visibility.gapCss;
   const markerBorder = mode === "dark" ? c.card : "#ffffff";
 
   function colorForMinute(m: number): string {

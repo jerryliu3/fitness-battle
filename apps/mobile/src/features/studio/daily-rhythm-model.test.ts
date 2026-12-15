@@ -2,6 +2,7 @@ import { freshState, type Activity, type SleepNight } from "@fitness-battle/shar
 import { describe, expect, it } from "vitest";
 import {
   buildDailyRhythmModel,
+  computeDialVisibility,
   formatRhythmTime,
   snapMinute,
   unwrapAngleDelta,
@@ -69,5 +70,24 @@ describe("Daily Rhythm model and gesture math", () => {
     // No fabricated HR when routeReplay has no HR samples
     expect(model.hrAt(764)).toBeNull();
     expect(model.hrSeriesEndingAt(764).every(v => v === null)).toBe(true);
+  });
+
+  it("computes subtle adaptive dial contrast capped at 12% and never darkens light mode into dark-mode colors", () => {
+    const m0015 = computeDialVisibility({ theme: "light", nowMinute: 15, coverage: 0 });
+    expect(m0015.amount).toBeGreaterThan(0);
+    expect(m0015.amount).toBeLessThanOrEqual(0.12);
+    expect(m0015.ratio).toBeGreaterThanOrEqual(m0015.baseRatio);
+    // Pale light-mode track stays well above mid-gray (> 180 in all channels)
+    expect(m0015.track[0]).toBeGreaterThan(180);
+
+    const m0319 = computeDialVisibility({ theme: "light", nowMinute: 199, coverage: 0 });
+    expect(m0319.amount).toBeLessThan(m0015.amount);
+
+    const m1244Full = computeDialVisibility({ theme: "light", nowMinute: 764, coverage: 1 });
+    expect(m1244Full.amount).toBe(0);
+
+    const dark = computeDialVisibility({ theme: "dark", nowMinute: 199, coverage: 0 });
+    expect(dark.amount).toBeLessThanOrEqual(0.12);
+    expect(dark.ratio).toBeGreaterThanOrEqual(dark.baseRatio);
   });
 });
