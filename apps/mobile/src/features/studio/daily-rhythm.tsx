@@ -229,9 +229,7 @@ export function DailyRhythm({
         return;
       }
       // Check in worklet-safe bounds via RN handler
-      scheduleOnRN((x: number, y: number) => {
-        if (!handleDown(x, y)) return;
-      }, touch.x, touch.y);
+      scheduleOnRN(handleDown, touch.x, touch.y);
       // Approximate check in worklet to decide activation synchronously
       const vx = (touch.x / dialSize) * VW;
       const vy = (touch.y / dialHeight) * VH;

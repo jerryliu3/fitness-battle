@@ -216,7 +216,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     <View style={styles.stack}>
       {optedInSports.length > 0 && (
         <View style={{ gap: 8 }}>
-          <AppText role="heading" secondary>Weekly fields · {weekCountdown.label}</AppText>
+          <AppText role="caption" secondary>Weekly fields · {weekCountdown.label}</AppText>
           {optedInSports.slice(0, 2).map(rating => {
             const queue = competitionQueue(state, rating.sport, now);
             const statusText = queue?.queued ? "Queued for next week" : queue?.awaitingField ? "Awaiting field" : "In the field";
@@ -236,7 +236,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
       )}
       {activeEditions.length > 0 && (
         <View style={{ gap: 8 }}>
-          <AppText role="heading" secondary>Special events</AppText>
+          <AppText role="caption" secondary>Special events</AppText>
           {activeEditions.slice(0, 1).map(item => (
             <Pressable key={item.id} accessibilityRole="button" onPress={openCompete}
               style={({ pressed }) => [styles.competeCard, { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.78 }]}>
@@ -252,7 +252,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
       )}
       {state.periodResults.length > 0 && (
         <View style={{ gap: 6 }}>
-          <AppText role="heading" secondary>Recent results</AppText>
+          <AppText role="caption" secondary>Recent results</AppText>
           {state.periodResults.slice(0, 1).map((row, idx) => (
             <View key={`${row.sport}-${idx}`} style={[styles.competeCard, { backgroundColor: c.card, borderColor: c.line }]}>
               <SportIcon sport={row.sport} size={20} color={c.muted} />
@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
   pagination: { flexDirection: "row", justifyContent: "center", height: 44 },
   dotTarget: { height: 44, alignItems: "center", justifyContent: "center" },
   panel: { minHeight: 326, gap: 8, paddingHorizontal: SHELL_SPACING.page, paddingBottom: 10 },
-  panelTitle: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 32 },
+  panelTitle: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 12, minHeight: 44 },
   stack: { gap: 8 },
   competeCard: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1 },
 });
