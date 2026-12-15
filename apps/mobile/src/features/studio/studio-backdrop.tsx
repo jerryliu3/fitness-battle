@@ -1,4 +1,4 @@
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { FloorColor } from "./studio-frame";
@@ -36,27 +36,26 @@ export function StudioTint({ cover, floor, base, dark, height }: {
 }
 
 export function StudioDeckBacking({ cover, base, topInset }: { cover: SharedValue<number>; base: string; topInset: number }) {
-  const solid = useAnimatedStyle(() => {
-    // Fully covered short panels also clear the last strip behind the status bar.
+  const overlay = useAnimatedStyle(() => {
     const reach = Math.max(0, (cover.value - .8) / .2);
-    return { opacity: cover.value * cover.value, top: -reach * topInset };
-  }, [topInset]);
-  const ramp = useAnimatedStyle(() => ({ opacity: cover.value / (1 + cover.value) }));
-  return <>
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: base }, solid]} />
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, ramp]}>
-      <Svg width="100%" height={34} aria-hidden>
-        <Defs>
-          <LinearGradient id="studio-cover" x1="0%" x2="0%" y1="0%" y2="100%">
-            <Stop offset={0} stopColor={base} stopOpacity={0} />
-            <Stop offset={1} stopColor={base} />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height={34} fill="url(#studio-cover)" />
-      </Svg>
-      <Animated.View style={{ flex: 1, backgroundColor: base }} />
+    return { opacity: cover.value, marginTop: -reach * topInset };
+  });
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, overlay]}>
+      <View style={{ height: 34, width: "100%" }}>
+        <Svg width="100%" height="100%" preserveAspectRatio="none" aria-hidden>
+          <Defs>
+            <LinearGradient id="studio-deck-cover" x1="0%" x2="0%" y1="0%" y2="100%">
+              <Stop offset={0} stopColor={base} stopOpacity={0} />
+              <Stop offset={1} stopColor={base} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#studio-deck-cover)" />
+        </Svg>
+      </View>
+      <View style={{ flex: 1, backgroundColor: base }} />
     </Animated.View>
-  </>;
+  );
 }
 
 const styles = StyleSheet.create({

@@ -5,9 +5,11 @@ import { StatusBar } from "expo-status-bar";
 import { Gesture } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
 import { StudioTopChrome } from "../../src/features/studio/studio-chrome";
+import {
+  StudioHomeProvider, StudioPinnedScene, StudioScrollDeck, StudioScrollSpacer, StudioSheets,
+} from "../../src/features/studio/personal-studio";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActivityDetailSheet } from "../../src/features/activity-detail-sheet";
-import { PersonalStudio } from "../../src/features/studio/personal-studio";
 import { useCompeteStore } from "../../src/lib/compete-store";
 import { usePullRefresh } from "../../src/lib/use-activity-sync";
 import { useBootLoading } from "../../src/ui/boot-readiness";
@@ -42,24 +44,32 @@ export default function Home() {
     </SafeAreaView>
   );
 
+  const studioProps = {
+    accountKey, state, viewportHeight, bottomInset, headerSpacer, deckRestOut: deckRest,
+    deckGesture, scrollOffset, onStatusBar: setStatusBarLight, onOpen: setInspectedActivity,
+    onActivityRemoved: (activity: Activity) => setRemoved(activity),
+  };
+
   return (
     <SafeAreaView style={f.safe} edges={[]}>
       <StatusBar style={statusBarLight ? "light" : "dark"} />
-      <View style={{ flex: 1 }} onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}>
-        <EmberRefreshScroll screen="home" scrollOffset={scrollOffset} nestedScrollGesture={deckGesture} onRefresh={pullRefresh}
-          stickyHeaderIndices={[0]} contentContainerStyle={{ paddingBottom: bottomInset }} showsVerticalScrollIndicator={false}>
-          <PersonalStudio key={accountKey} accountKey={accountKey} state={state} viewportHeight={viewportHeight} bottomInset={bottomInset}
-            headerSpacer={headerSpacer} deckRestOut={deckRest} deckGesture={deckGesture} scrollOffset={scrollOffset}
-            onStatusBar={setStatusBarLight} onOpen={setInspectedActivity}
-            onActivityRemoved={activity => setRemoved(activity)} />
-          <View style={{ paddingHorizontal: SHELL_SPACING.page }}>
-            {state.frozenPeriods.includes(primaryFreezePeriodStart(state)) && (
-              <AppText role="body" secondary>❄ Week frozen · Your effort score is protected through next Monday.</AppText>
-            )}
-          </View>
-        </EmberRefreshScroll>
-        <StudioTopChrome deckRest={deckRest} scrollOffset={scrollOffset} onHeaderHeight={setHeaderSpacer} />
-      </View>
+      <StudioHomeProvider key={accountKey} {...studioProps}>
+        <View style={{ flex: 1 }} onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}>
+          <StudioPinnedScene />
+          <StudioTopChrome deckRest={deckRest} scrollOffset={scrollOffset} onHeaderHeight={setHeaderSpacer} />
+          <EmberRefreshScroll screen="home" scrollOffset={scrollOffset} nestedScrollGesture={deckGesture} onRefresh={pullRefresh}
+            contentContainerStyle={{ paddingBottom: bottomInset }} showsVerticalScrollIndicator={false}>
+            <StudioScrollSpacer />
+            <StudioScrollDeck />
+            <View style={{ paddingHorizontal: SHELL_SPACING.page }}>
+              {state.frozenPeriods.includes(primaryFreezePeriodStart(state)) && (
+                <AppText role="body" secondary>❄ Week frozen · Your effort score is protected through next Monday.</AppText>
+              )}
+            </View>
+          </EmberRefreshScroll>
+          <StudioSheets />
+        </View>
+      </StudioHomeProvider>
       <Toast message={removed ? "Session removed." : ""} durationMs={null} onDismiss={() => setRemoved(null)}
         action={removed ? { label: "Undo", onPress: () => {
           dispatch({ type: "set-disposition", activityId: removed.id, disposition: removed.disposition });

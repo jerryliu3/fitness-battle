@@ -1,10 +1,10 @@
 import { MedalGoldFill } from "../ui/medal-gold-fill";
 import { AnchoredMenu, useAnchoredMenu } from "../ui/anchored-menu";
 import { activeMultiplier, endOfZonedDay } from "@fitness-battle/shared";
-import { createThemedStyles, useThemedStyles } from "../theme";
+import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
 import { textStyle } from "../ui/section";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, Text, View } from "react-native";
+import { Animated as RNAnimated, Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import {
   ELO_CAP,
@@ -23,12 +23,24 @@ import {
 import { mobileEnv } from "../lib/env";
 import { useCompeteStore } from "../lib/compete-store";
 import { useReducedMotion } from "../ui/use-reduced-motion";
-import type { SharedValue } from "react-native-reanimated";
+import Reanimated, { interpolateColor, useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated";
 
-export function EffortRail({ compact = false, onStudio = false, studioMerge: _studioMerge }: {
+export function EffortRail({ compact = false, onStudio = false, studioMerge }: {
   compact?: boolean; onStudio?: boolean; studioMerge?: SharedValue<number>;
 }){
 const s=useThemedStyles(sThemes);
+const c = useThemeColors();
+const studioBlend = useDerivedValue(() => (studioMerge ? studioMerge.value : onStudio ? 0 : 1), [studioMerge, onStudio]);
+const studioScoreStyle = useAnimatedStyle(() => ({
+  color: interpolateColor(studioBlend.value, [0, 1], ["#ffffff", c.ink]),
+}));
+const studioCaptionStyle = useAnimatedStyle(() => ({
+  color: interpolateColor(studioBlend.value, [0, 1], ["#ffffff", c.muted]),
+}));
+const studioTrackStyle = useAnimatedStyle(() => ({
+  backgroundColor: interpolateColor(studioBlend.value, [0, 1], ["#ffffff55", c.soft]),
+}));
+const studioOverlayOnly = onStudio && !studioMerge;
 
   const {state,accountKey,canWrite,saveError}=useCompeteStore();
   const router=useRouter(), reduced=useReducedMotion();
@@ -40,7 +52,7 @@ const s=useThemedStyles(sThemes);
     schedule();return()=>clearTimeout(timer);
   },[]);
 const model=state?effortPointProgress(state,state.primary,competitionTrack(state.primary)):null;
-  const previous=useRef<{scope:string;score:number}|null>(null), fill=useRef(new Animated.Value(0)).current, burst=useRef(new Animated.Value(0)).current;
+  const previous=useRef<{scope:string;score:number}|null>(null), fill=useRef(new RNAnimated.Value(0)).current, burst=useRef(new RNAnimated.Value(0)).current;
   const [gain,setGain]=useState(0);
   const scope=`${accountKey}:${state?.primary}:${state ? competitionTrack(state.primary) : "open"}`;
   useEffect(()=>{
@@ -49,9 +61,9 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
     previous.current={scope,score:model.score};
     const delta=changed&&!saveError?Math.max(0,model.score-last.score):0;
     setGain(delta);
-    const progress=Animated.timing(fill,{toValue:model.fraction,duration:reduced||!changed?0:650,useNativeDriver:false});progress.start();
+    const progress=RNAnimated.timing(fill,{toValue:model.fraction,duration:reduced||!changed?0:650,useNativeDriver:false});progress.start();
     burst.setValue(0);
-    const animation=Animated.timing(burst,{toValue:1,duration:reduced?0:1300,useNativeDriver:true});
+    const animation=RNAnimated.timing(burst,{toValue:1,duration:reduced?0:1300,useNativeDriver:true});
     if(delta)animation.start();
     const timer=setTimeout(()=>setGain(0),1500);
     return()=>{clearTimeout(timer);progress.stop();animation.stop();};
@@ -70,11 +82,12 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
   const openProgress = () => router.navigate("/you?view=effort");
   const progressLabel = `${sportById(model.sport).name} ${competitionTrackLabel(model.sport)} Effort Score ${model.score}. ${remaining} to next point. Open Progress`;
   const trackEl = (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel="Progress to next rank" accessibilityValue={{min:0,max:100,now:Math.round(model.fraction*100)}} style={[compact ? s.trackCompact : s.track, onStudio && { backgroundColor: "#ffffff55", height: 7 }]}>
-      <Animated.View style={[s.fill, onStudio && { minHeight: 7 }, {width:fill.interpolate({inputRange:[0,1],outputRange:["0%","100%"]})}]}><MedalGoldFill radius={8} /></Animated.View>
-    </View>
+    <Reanimated.View accessible accessibilityRole="progressbar" accessibilityLabel="Progress to next rank" accessibilityValue={{min:0,max:100,now:Math.round(model.fraction*100)}}
+      style={[compact ? s.trackCompact : s.track, studioOverlayOnly && s.trackStudio, studioMerge && studioTrackStyle]}>
+      <RNAnimated.View style={[s.fill, studioOverlayOnly && s.fillStudio, {width:fill.interpolate({inputRange:[0,1],outputRange:["0%","100%"]})}]}><MedalGoldFill radius={8} /></RNAnimated.View>
+    </Reanimated.View>
   );
-  const gainEl = gain>0?<Animated.View accessibilityLiveRegion="polite" style={[s.gain,{opacity:reduced?1:burst.interpolate({inputRange:[0,.2,.8,1],outputRange:[0,1,1,0]}),transform:[{translateY:reduced?0:burst.interpolate({inputRange:[0,1],outputRange:[4,-18]})}]}]}><MedalGoldFill radius={8} /><Text style={s.gainText}>+{gain}{reduced?"":"  ✦ ✧ ✦"}</Text></Animated.View>:null;
+  const gainEl = gain>0?<RNAnimated.View accessibilityLiveRegion="polite" style={[s.gain,{opacity:reduced?1:burst.interpolate({inputRange:[0,.2,.8,1],outputRange:[0,1,1,0]}),transform:[{translateY:reduced?0:burst.interpolate({inputRange:[0,1],outputRange:[4,-18]})}]}]}><MedalGoldFill radius={8} /><Text style={s.gainText}>+{gain}{reduced?"":"  ✦ ✧ ✦"}</Text></RNAnimated.View>:null;
 
   if (compact) {
     return (
@@ -86,8 +99,17 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
             onPress={openProgress}
             style={({ pressed }) => [s.compactScoreTap, pressed && { opacity: 0.78 }]}
           >
-            <Text style={[s.score, { flexShrink: 0 }, onStudio && { color: "#fff" }]}>{formatEffortScore(model.score)}</Text>
-            <Text style={[s.caption, { flexShrink: 1 }, onStudio && { color: "#fff" }]} numberOfLines={1}>Effort Score</Text>
+            {studioMerge ? (
+              <>
+                <Reanimated.Text style={[s.score, { flexShrink: 0 }, studioScoreStyle]}>{formatEffortScore(model.score)}</Reanimated.Text>
+                <Reanimated.Text style={[s.caption, { flexShrink: 1 }, studioCaptionStyle]} numberOfLines={1}>Effort Score</Reanimated.Text>
+              </>
+            ) : (
+              <>
+                <Text style={[s.score, { flexShrink: 0 }, onStudio && { color: "#fff" }]}>{formatEffortScore(model.score)}</Text>
+                <Text style={[s.caption, { flexShrink: 1 }, onStudio && { color: "#fff" }]} numberOfLines={1}>Effort Score</Text>
+              </>
+            )}
           </Pressable>
         </View>
         <View style={s.row}>
@@ -133,4 +155,4 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
     {gainEl}
   </Pressable>;
 }
-const sThemes = createThemedStyles(themeColors=>{const c=themeColors;return {rail:{marginHorizontal:0,marginBottom:0,padding:10,gap:5,borderWidth:1,borderColor:c.line,borderRadius:12,backgroundColor:c.card,minHeight:64},railCompact:{borderWidth:0,backgroundColor:"transparent",padding:0,gap:4,minHeight:0,justifyContent:"center",flex:1,width:"100%"},row:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:6},compactScoreTap:{flexDirection:"row",alignItems:"baseline",gap:4,flexShrink:1,flex:1,minWidth:0},compactTrackTap:{flex:1,minWidth:0},caption:{ ...textStyle("caption"), color: c.muted },score:{ ...textStyle("label"), color: c.ink, fontVariant: ["tabular-nums"] },track:{height:24,borderRadius:8,backgroundColor:c.soft,overflow:"hidden"},trackCompact:{height:20,borderRadius:8,backgroundColor:c.soft,overflow:"hidden",width:"100%",alignSelf:"stretch"},fill:{height:"100%",borderRadius:8,minHeight:20},gain:{position:"absolute",right:8,top:0,borderRadius:8,paddingHorizontal:8,paddingVertical:4},multiplierBtn:{borderRadius:6,backgroundColor:c.tennis,paddingHorizontal:6,paddingVertical:2},multiplier:{...textStyle("label"),color:c.textOnAction,fontVariant:["tabular-nums"]},boostPopup:{paddingHorizontal:12,paddingVertical:10},boostPopupBody:{...textStyle("caption"),color:c.muted},gainText:{...textStyle("label"),color:c.textOnAction}};});
+const sThemes = createThemedStyles(themeColors=>{const c=themeColors;return {rail:{marginHorizontal:0,marginBottom:0,padding:10,gap:5,borderWidth:1,borderColor:c.line,borderRadius:12,backgroundColor:c.card,minHeight:64},railCompact:{borderWidth:0,backgroundColor:"transparent",padding:0,gap:4,minHeight:0,justifyContent:"center",flex:1,width:"100%"},row:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:6},compactScoreTap:{flexDirection:"row",alignItems:"baseline",gap:4,flexShrink:1,flex:1,minWidth:0},compactTrackTap:{flex:1,minWidth:0},caption:{ ...textStyle("caption"), color: c.muted },score:{ ...textStyle("label"), color: c.ink, fontVariant: ["tabular-nums"] },track:{height:24,borderRadius:8,backgroundColor:c.soft,overflow:"hidden"},trackCompact:{height:20,borderRadius:8,backgroundColor:c.soft,overflow:"hidden",width:"100%",alignSelf:"stretch"},trackStudio:{height:7,backgroundColor:"#ffffff55"},fill:{height:"100%",borderRadius:8,minHeight:20},fillStudio:{minHeight:7},gain:{position:"absolute",right:8,top:0,borderRadius:8,paddingHorizontal:8,paddingVertical:4},multiplierBtn:{borderRadius:6,backgroundColor:c.tennis,paddingHorizontal:6,paddingVertical:2},multiplier:{...textStyle("label"),color:c.textOnAction,fontVariant:["tabular-nums"]},boostPopup:{paddingHorizontal:12,paddingVertical:10},boostPopupBody:{...textStyle("caption"),color:c.muted},gainText:{...textStyle("label"),color:c.textOnAction}};});

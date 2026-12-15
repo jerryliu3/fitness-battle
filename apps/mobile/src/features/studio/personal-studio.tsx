@@ -3,7 +3,7 @@ import {
   homeHealthGauge, homeHealthMetrics, SHELL_SPACING, type Activity, type CompeteState,
 } from "@fitness-battle/shared";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewProps } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedReaction, useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated";
@@ -25,12 +25,32 @@ import { StudioDeckBacking, StudioTint, useStudioCover } from "./studio-backdrop
 import type { FloorColor } from "./studio-frame";
 import { StudioHero } from "./studio-hero";
 import {
-  STUDIO_OVERLAP_RATIO, STUDIO_PAGER_HEIGHT, STUDIO_RENDER_RATIO, STUDIO_VISIBLE_RATIO,
+  STUDIO_OVERLAP_RATIO, STUDIO_PAGER_HEIGHT, STUDIO_RENDER_RATIO, STUDIO_VISIBLE_RATIO, STUDIO_VIEWPORT_DOT_ANCHOR,
   studioDeckOverlap, studioDrift, studioHandoff, studioSceneObscured,
 } from "./studio-scroll";
 import { studioEquipment, studioPanels, studioTraining } from "./studio-state";
 
 const panelShowsTitle = (page: number) => page === 0 || page === 2 || page === 4;
+
+type StudioProps = {
+  accountKey: string; state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number; bottomInset: number;
+  headerSpacer: number; deckRestOut: SharedValue<number>; onStatusBar?: (lightContent: boolean) => void;
+  deckGesture: ReturnType<typeof Gesture.Native>; onOpen: (activity: Activity) => void;
+  onActivityRemoved?: (activity: Activity) => void;
+};
+
+type StudioModel = ReturnType<typeof useStudioModelState>;
+const StudioContext = createContext<StudioModel | null>(null);
+function useStudioModel() {
+  const model = useContext(StudioContext);
+  if (!model) throw new Error("StudioHomeProvider is required");
+  return model;
+}
+
+export function StudioHomeProvider({ children, ...props }: StudioProps & { children: ReactNode }) {
+  const model = useStudioModelState(props);
+  return <StudioContext.Provider value={model}>{children}</StudioContext.Provider>;
+}
 
 function StudioPagination({ index, active, opacity, onSelect, webControls }: {
   index: number; active: boolean; opacity: SharedValue<number>;
@@ -53,12 +73,7 @@ function StudioPagination({ index, active, opacity, onSelect, webControls }: {
   );
 }
 
-export function PersonalStudio({ accountKey, state, scrollOffset, viewportHeight, bottomInset, headerSpacer, deckRestOut, deckGesture, onStatusBar, onOpen, onActivityRemoved }: {
-  accountKey: string; state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number; bottomInset: number;
-  headerSpacer: number; deckRestOut: SharedValue<number>; onStatusBar?: (lightContent: boolean) => void;
-  deckGesture: ReturnType<typeof Gesture.Native>; onOpen: (activity: Activity) => void;
-  onActivityRemoved?: (activity: Activity) => void;
-}) {
+function useStudioModelState({ accountKey, state, scrollOffset, viewportHeight, bottomInset, headerSpacer, deckRestOut, deckGesture, onStatusBar, onOpen, onActivityRemoved }: StudioProps) {
   const { width: windowWidth } = useWindowDimensions();
   const width = Math.min(windowWidth, 520);
   const renderHeight = width * STUDIO_RENDER_RATIO;
@@ -133,11 +148,10 @@ export function PersonalStudio({ accountKey, state, scrollOffset, viewportHeight
   useAnimatedReaction(
     () => {
       const deckTopY = deckRest - scrollOffset.value;
-      const hidden = studioSceneObscured(deckTopY, cover.value, headerSpacer);
-      return hidden || scrollOffset.value > visibleHeight * .95;
+      return studioSceneObscured(deckTopY, cover.value, headerSpacer);
     },
-    (next, previous) => { if (next !== previous) scheduleOnRN(setSceneVisible, !next); },
-    [deckRest, headerSpacer, visibleHeight],
+    (hidden, previous) => { if (hidden !== previous) scheduleOnRN(setSceneVisible, !hidden); },
+    [deckRest, headerSpacer],
   );
 
   useAnimatedReaction(
@@ -284,31 +298,65 @@ export function PersonalStudio({ accountKey, state, scrollOffset, viewportHeight
     </ScrollView>
   );
 
-  const sceneDotTop = Math.max(0, viewportHeight * 0.49 - STUDIO_PAGER_HEIGHT / 2);
-  const sceneObscuredStyle = useAnimatedStyle(() => ({
-    opacity: sceneVisible ? 1 : 0,
-    pointerEvents: sceneVisible ? "auto" : "none",
-  }));
+  const sceneDotTop = Math.max(0, viewportHeight * STUDIO_VIEWPORT_DOT_ANCHOR - STUDIO_PAGER_HEIGHT / 2);
 
-  return <>
-    <View style={{ width, alignSelf: "center", height: visibleHeight, overflow: "hidden", zIndex: 1 }} testID="studio-stage">
-      <Animated.View style={[sceneObscuredStyle, innerMotion]}>
-        <StudioTint cover={cover} floor={floor} base={c.paper} dark={mode === "dark"} height={renderHeight} />
-        <StudioHero width={width} renderHeight={renderHeight} visibleHeight={visibleHeight} headerSpacer={headerSpacer}
-          index={index} onSelect={select} onFloor={onFloor}
-          visual={{ primary, secondary, active: foreground && focused && sceneVisible, reduced, focus: selection.focus }} />
-      </Animated.View>
-      <Animated.View pointerEvents="box-none" style={[styles.scenePager, { top: sceneDotTop }, scenePagerMotion]}>
-        <StudioPagination index={index} active={scenePagerActive} opacity={sceneDotOpacity} onSelect={select} webControls={webControls} />
-      </Animated.View>
+  return {
+    width, visibleHeight, overlap, renderHeight, headerSpacer, viewportHeight, bottomInset, deckGesture,
+    cover, c, mode, innerMotion, scenePagerMotion, sceneDotTop, floor, onFloor, index, select,
+    primary, secondary, foreground, focused, sceneVisible, reduced, selection, scenePagerActive,
+    sceneDotOpacity, sheetPagerActive, sheetDotOpacity, webControls, pager, sheet, setSheet, state,
+    route, dispatch, onActivityRemoved,
+  };
+}
+
+export function StudioPinnedScene() {
+  const {
+    width, visibleHeight, renderHeight, headerSpacer, innerMotion, scenePagerMotion, sceneDotTop,
+    cover, c, mode, floor, onFloor, index, select, primary, secondary, foreground, focused, sceneVisible,
+    reduced, selection, scenePagerActive, sceneDotOpacity, webControls,
+  } = useStudioModel();
+  return (
+    <View pointerEvents="box-none" style={styles.pinnedScene} testID="studio-stage">
+      <View style={{ width, alignSelf: "center", height: visibleHeight, overflow: "hidden" }}>
+        <Animated.View style={innerMotion}>
+          <StudioTint cover={cover} floor={floor} base={c.paper} dark={mode === "dark"} height={renderHeight} />
+          <StudioHero width={width} renderHeight={renderHeight} visibleHeight={visibleHeight} headerSpacer={headerSpacer}
+            index={index} onSelect={select} onFloor={onFloor}
+            visual={{ primary, secondary, active: foreground && focused && sceneVisible, reduced, focus: selection.focus }} />
+        </Animated.View>
+        <Animated.View pointerEvents="box-none" style={[styles.scenePager, { top: sceneDotTop }, scenePagerMotion]}>
+          <StudioPagination index={index} active={scenePagerActive} opacity={sceneDotOpacity} onSelect={select} webControls={webControls} />
+        </Animated.View>
+      </View>
     </View>
-    <View pointerEvents="box-none" testID="studio-deck" style={{ width, alignSelf: "center", marginTop: -overlap, zIndex: 3, minHeight: Math.max(330, viewportHeight - bottomInset - headerSpacer) }}>
+  );
+}
+
+export function StudioScrollSpacer() {
+  const { width, visibleHeight } = useStudioModel();
+  return <View style={{ width, alignSelf: "center", height: visibleHeight }} />;
+}
+
+export function StudioScrollDeck() {
+  const {
+    width, overlap, viewportHeight, bottomInset, headerSpacer, cover, c, index, sheetPagerActive,
+    sheetDotOpacity, select, webControls, deckGesture, pager,
+  } = useStudioModel();
+  return (
+    <View pointerEvents="box-none" testID="studio-deck"
+      style={{ width, alignSelf: "center", marginTop: -overlap, zIndex: 3, minHeight: Math.max(330, viewportHeight - bottomInset - headerSpacer) }}>
       <StudioDeckBacking cover={cover} base={c.paper} topInset={headerSpacer} />
       <StudioPagination index={index} active={sheetPagerActive} opacity={sheetDotOpacity} onSelect={select} webControls={webControls} />
       <View {...webControls}>
         {Platform.OS === "web" ? pager : <GestureDetector gesture={deckGesture}>{pager}</GestureDetector>}
       </View>
     </View>
+  );
+}
+
+export function StudioSheets() {
+  const { sheet, setSheet, state, route, dispatch, onActivityRemoved } = useStudioModel();
+  return (
     <FocusSheet fastOpen open={Boolean(sheet)} title={sheet?.title ?? "Your activity"} onClose={() => setSheet(null)}>
       {sheet ? (
         <SessionStage
@@ -325,10 +373,11 @@ export function PersonalStudio({ accountKey, state, scrollOffset, viewportHeight
         />
       ) : null}
     </FocusSheet>
-  </>;
+  );
 }
 
 const styles = StyleSheet.create({
+  pinnedScene: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 1 },
   scenePager: { position: "absolute", left: 0, right: 0, zIndex: 5 },
   pagination: { flexDirection: "row", justifyContent: "center", height: STUDIO_PAGER_HEIGHT },
   dotTarget: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
