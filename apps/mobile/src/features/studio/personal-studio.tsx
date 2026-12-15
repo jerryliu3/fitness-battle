@@ -12,7 +12,7 @@ import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useAnimatedSty
 import { scheduleOnRN } from "react-native-worklets";
 import { StatusBar } from "expo-status-bar";
 import { useAuth } from "../../lib/auth";
-import { useAppTheme } from "../../theme";
+import { cardElevationStyle, useAppTheme } from "../../theme";
 import { CompactActivityRow } from "../../ui/activity-list-row";
 import { AppHeader } from "../../ui/app-header";
 import { useSafeInsets } from "../../ui/safe-insets";
@@ -78,14 +78,13 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const [visible, setVisible] = useState(true);
   const [foreground, setForeground] = useState(AppState.currentState !== "background");
   const [now, setNow] = useState(() => new Date());
-  const [selection, setSelection] = useState<{ index: number; focus: number | null }>({ index: 0, focus: 0 });
+  const [selection, setSelection] = useState<{ index: number; focus: number | null }>({ index: 0, focus: null });
   const { index } = selection;
   const activeAnchor = frame?.anchors[PAGE_TO_ANCHOR[index]];
-  const pillVisible = Boolean(activeAnchor && activeAnchor[0] >= 3 && activeAnchor[0] <= 97 && activeAnchor[1] >= 3 && activeAnchor[1] <= 81);
-  const pillBottom = pillVisible && activeAnchor ? (activeAnchor[1] * renderHeight) / 100 + 12 : heroHeight * 0.6;
+  const pillVisible = selection.focus !== null && Boolean(activeAnchor && activeAnchor[0] >= 3 && activeAnchor[0] <= 97 && activeAnchor[1] >= 3 && activeAnchor[1] <= 81);
   const titleHandoff = useDerivedValue(
-    () => (pillVisible ? studioTitleHandoff(scrollOffset.value, deckRest, pillBottom, obscured.value, drift.value) : 1),
-    [pillVisible, deckRest, pillBottom],
+    () => studioTitleHandoff(scrollOffset.value, deckRest, headerHeight + 48, obscured.value, drift.value),
+    [deckRest, headerHeight],
   );
   const deck = useRef<ComponentRef<typeof ScrollView>>(null);
   const pending = useRef<number | null>(null);
@@ -196,7 +195,8 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const optedInSports = state.ratings.filter(rating => rating.optedIn);
   const weekBounds = weeklyPeriodBounds(now);
   const weekCountdown = formatCompeteCountdown(weekBounds.endsAt.getTime() - now.getTime());
-  const openCompete = () => router.navigate("/(tabs)/arena");
+  const openCompete = (sport?: string) =>
+    router.navigate(sport ? { pathname: "/(tabs)/arena", params: { sport } } : "/(tabs)/arena");
   const progress = () => router.navigate("/(tabs)/you");
   const pages: ReactNode[] = [
     <View style={{ gap: 14 }}>
@@ -214,7 +214,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
       />
       <LatestActivity state={state} onOpen={onOpen} limit={3} />
     </View>,
-    <WeekChart state={state} />,
+    <WeekChart state={state} hideTitle />,
     <View style={styles.stack}>
       {latest ? (
         <CompactActivityRow title={sportById(latest.sport).name}
@@ -231,14 +231,14 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
             const queue = competitionQueue(state, rating.sport, now);
             const statusText = queue?.queued ? "Queued for next week" : queue?.awaitingField ? "Awaiting field" : "In the field";
             return (
-              <Pressable key={rating.sport} accessibilityRole="button" onPress={openCompete}
-                style={({ pressed }) => [styles.competeCard, { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.78 }]}>
+              <Pressable key={rating.sport} accessibilityRole="button" onPress={() => openCompete(rating.sport)}
+                style={({ pressed }) => [styles.competeCard, cardElevationStyle(c), { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.78 }]}>
                 <SportIcon sport={rating.sport} size={22} color={c.ink} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <AppText role="row">{sportById(rating.sport).name}</AppText>
                   <AppText role="caption" secondary>{statusText}</AppText>
                 </View>
-                <AppText role="caption" secondary>Open ›</AppText>
+                <AppText role="caption" secondary>›</AppText>
               </Pressable>
             );
           })}
@@ -248,14 +248,14 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
         <View style={{ gap: 8 }}>
           <AppText role="caption" secondary>Special events</AppText>
           {activeEditions.slice(0, 1).map(item => (
-            <Pressable key={item.id} accessibilityRole="button" onPress={openCompete}
-              style={({ pressed }) => [styles.competeCard, { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.78 }]}>
+            <Pressable key={item.id} accessibilityRole="button" onPress={() => openCompete(item.sport)}
+              style={({ pressed }) => [styles.competeCard, cardElevationStyle(c), { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.78 }]}>
               <SportIcon sport={item.sport} size={22} color={c.podiumGold} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <AppText role="row" numberOfLines={1}>{item.title}</AppText>
                 <AppText role="caption" secondary>{specialEventFormatLabel(item.config)} · {specialEventStatusBadge(item, now)}</AppText>
               </View>
-              <AppText role="caption" secondary>Open ›</AppText>
+              <AppText role="caption" secondary>›</AppText>
             </Pressable>
           ))}
         </View>
@@ -264,7 +264,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
         <View style={{ gap: 6 }}>
           <AppText role="caption" secondary>Recent results</AppText>
           {state.periodResults.slice(0, 1).map((row, idx) => (
-            <View key={`${row.sport}-${idx}`} style={[styles.competeCard, { backgroundColor: c.card, borderColor: c.line }]}>
+            <View key={`${row.sport}-${idx}`} style={[styles.competeCard, cardElevationStyle(c), { backgroundColor: c.card, borderColor: c.line }]}>
               <SportIcon sport={row.sport} size={20} color={c.muted} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <AppText role="row">{sportById(row.sport).name}</AppText>
@@ -331,12 +331,10 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
           importantForAccessibility={page === index ? "auto" : "no-hide-descendants"}
           pointerEvents={page === index ? "auto" : "none"}
           style={[styles.panel, { width }]}>
-          {page !== 1 && (
-            <Animated.View style={[styles.panelTitle, headingStyle]}>
-              <AppText role="display" accessibilityRole="header">{studioPanels[page]}</AppText>
-              {page === 2 && page === index && <HomeActivityActions compact />}
-            </Animated.View>
-          )}
+          <Animated.View style={[styles.panelTitle, headingStyle]}>
+            <AppText role="display" accessibilityRole="header">{studioPanels[page]}</AppText>
+            {page === 2 && page === index && <HomeActivityActions compact />}
+          </Animated.View>
           {content}
         </View>
       ))}
@@ -450,7 +448,7 @@ const styles = StyleSheet.create({
   pagination: { flexDirection: "row", justifyContent: "center", height: 44 },
   dotTarget: { height: 44, alignItems: "center", justifyContent: "center" },
   panel: { minHeight: 326, gap: 8, paddingHorizontal: SHELL_SPACING.page, paddingBottom: 10 },
-  panelTitle: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 12, minHeight: 44 },
+  panelTitle: { position: "absolute", top: 0, left: SHELL_SPACING.page, right: SHELL_SPACING.page, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 12, minHeight: 44, zIndex: 2 },
   stack: { gap: 8 },
-  competeCard: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1 },
+  competeCard: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1 },
 });

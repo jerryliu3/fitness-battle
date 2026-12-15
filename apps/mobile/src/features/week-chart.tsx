@@ -11,9 +11,11 @@ import { OpenLineRangeToggle } from "./chart-range-toggle";
 export function WeekChart({
   state,
   ready = true,
+  hideTitle = false,
 }: {
   state: CompeteState;
   ready?: boolean;
+  hideTitle?: boolean;
 }) {
   const s = useThemedStyles(sThemes);
   const { user } = useAuth();
@@ -29,14 +31,16 @@ export function WeekChart({
   return (
     <ChartFrame ready={ready}>
       <View style={s.card}>
-        <View style={s.header}>
-          <AppText role="display" accessibilityRole="header" style={s.title}>
-            {range === "week" ? "This week" : "Last 4 weeks"}
-          </AppText>
-          <View style={s.range}>
-            <OpenLineRangeToggle value={range} onChange={changeRange} includeYear={false} />
+        {!hideTitle && (
+          <View style={s.header}>
+            <AppText role="display" accessibilityRole="header" style={s.title}>
+              {range === "week" ? "This week" : "Last 4 weeks"}
+            </AppText>
+            <View style={s.range}>
+              <OpenLineRangeToggle value={range} onChange={changeRange} includeYear={false} />
+            </View>
           </View>
-        </View>
+        )}
         <OpenLineChart
           openHero
           showDateRange={false}
@@ -47,7 +51,7 @@ export function WeekChart({
           unit="hrs"
           range={range}
           onRangeChange={changeRange}
-          hideRangeToggle
+          hideRangeToggle={!hideTitle}
         />
       </View>
     </ChartFrame>
