@@ -14,7 +14,7 @@ import Svg, { Circle, G, Path, Rect, Text as SvgText } from "react-native-svg";
 import { playCue } from "../../lib/haptics";
 import { useAppTheme } from "../../theme";
 import { AppIcon } from "../../ui/app-icon";
-import { AppText } from "../../ui/section";
+import { AppText, chartTextProps, textStyle } from "../../ui/section";
 import {
   buildDailyRhythmModel,
   formatRhythmTime,
@@ -375,11 +375,11 @@ export function DailyRhythm({
                 return (
                   <SvgText
                     key={label}
+                    {...chartTextProps("caption")}
                     x={lx}
                     y={ly + 4}
                     textAnchor="middle"
                     fill={c.muted}
-                    fontSize={RHYTHM_LAYOUT.cardinalFontSize}
                   >
                     {label}
                   </SvgText>
@@ -451,8 +451,8 @@ export function DailyRhythm({
           onPress={() => setInspected(null)}
           style={styles.centerTap}
         >
-          <Text style={[styles.centerTime, { color: c.ink }]}>{formatRhythmTime(chosenMinute)}</Text>
-          <Text style={[styles.centerSub, { color: c.muted }]} numberOfLines={1}>
+          <Text style={[textStyle("hero"), styles.centerTime, { color: c.ink }]}>{formatRhythmTime(chosenMinute)}</Text>
+          <Text style={[textStyle("caption"), styles.centerSub, { color: c.muted }]} numberOfLines={1}>
             {centerSubtitle}
           </Text>
         </Pressable>
@@ -644,19 +644,8 @@ const styles = StyleSheet.create({
     width: 132,
     height: 80,
   },
-  centerTime: {
-    fontFamily: "Urbanist_800ExtraBold",
-    fontSize: 38,
-    lineHeight: 42,
-    fontVariant: ["tabular-nums"],
-  },
-  centerSub: {
-    fontFamily: "Urbanist_500Medium",
-    fontSize: 13,
-    lineHeight: 16,
-    maxWidth: 128,
-    textAlign: "center",
-  },
+  centerTime: { fontVariant: ["tabular-nums"] },
+  centerSub: { maxWidth: 128, textAlign: "center" },
   contextWrap: {
     width: "100%",
     gap: RHYTHM_LAYOUT.contextGap,
