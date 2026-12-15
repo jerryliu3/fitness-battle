@@ -32,6 +32,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const { viewBoxWidth: VW, viewBoxHeight: VH, cx: CX, cy: CY, radius: R, strokeWidth: SW } = RHYTHM_LAYOUT;
 
 function polar(angleDeg: number, r: number = R): [number, number] {
+  "worklet";
   const rad = (angleDeg * Math.PI) / 180;
   return [CX + r * Math.sin(rad), CY - r * Math.cos(rad)];
 }
