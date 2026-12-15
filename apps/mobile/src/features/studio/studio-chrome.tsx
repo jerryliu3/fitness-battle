@@ -4,13 +4,6 @@ import { AppHeader } from "../../ui/app-header";
 import { useAppTheme } from "../../theme";
 import { studioHeaderMerge } from "./studio-scroll";
 
-function mixHex(base: string, alpha: number, dark: boolean): string {
-  const fallback = dark ? [16, 20, 24] : [244, 245, 242];
-  const match = /^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(base);
-  const rgb = match ? match.slice(1).map(channel => parseInt(channel, 16)) : fallback;
-  return `rgba(${rgb.join(",")},${alpha})`;
-}
-
 export function StudioTopChrome({
   deckRest,
   scrollOffset,
@@ -20,11 +13,12 @@ export function StudioTopChrome({
   scrollOffset: SharedValue<number>;
   onHeaderHeight?: (height: number) => void;
 }) {
-  const { colors: c, mode } = useAppTheme();
+  const { mode } = useAppTheme();
+  const paperRgb = mode === "dark" ? "16,20,24" : "244,245,242";
   const merge = useDerivedValue(() => studioHeaderMerge(deckRest.value - scrollOffset.value));
 
   const backdrop = useAnimatedStyle(() => ({
-    backgroundColor: mixHex(c.paper, merge.value, mode === "dark"),
+    backgroundColor: `rgba(${paperRgb},${merge.value})`,
   }));
 
   return (
