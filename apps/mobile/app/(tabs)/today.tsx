@@ -1,4 +1,4 @@
-import { primaryFreezePeriodStart, SHELL_SPACING, type Activity } from "@fitness-battle/shared";
+import { type Activity } from "@fitness-battle/shared";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
@@ -19,7 +19,6 @@ export default function Home() {
   const deckGesture = useMemo(() => Gesture.Native(), []);
   const [removed, setRemoved] = useState<Activity | null>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
-  const bottomInset = 140;
   const [inspectedActivity, setInspectedActivity] = useState<Activity | null>(null);
   useBootLoading(!state || !viewportHeight);
 
@@ -41,15 +40,9 @@ export default function Home() {
           key={accountKey}
           state={state}
           viewportHeight={viewportHeight}
-          bottomInset={bottomInset}
           deckGesture={deckGesture}
           scrollOffset={scrollOffset}
           onOpen={setInspectedActivity}
-          footer={state.frozenPeriods.includes(primaryFreezePeriodStart(state)) ? (
-            <View style={{ paddingHorizontal: SHELL_SPACING.page }}>
-              <AppText role="body" secondary>❄ Week frozen · Your effort score is protected through next Monday.</AppText>
-            </View>
-          ) : null}
         />
       </View>
       <Toast message={removed ? "Session removed." : ""} durationMs={null} onDismiss={() => setRemoved(null)}

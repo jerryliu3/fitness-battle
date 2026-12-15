@@ -9,6 +9,7 @@ export interface StudioVisualState {
   reduced: boolean;
   focus: number | null;
   minutes?: number | null;
+  titleAlpha?: number;
 }
 
 export const studioPanels = ["Daily Rhythm", "Weekly training", "Latest activity", "Competition", "Recovery"] as const;
@@ -40,7 +41,7 @@ export function studioSmooth(value: number): number {
   return t * t * (3 - 2 * t);
 }
 
-export function studioMetrics(width: number, viewportHeight: number, headerHeight: number, bottomInset: number) {
+export function studioMetrics(width: number, viewportHeight: number, headerHeight: number) {
   const renderHeight = width * 1.6;
   const heroHeight = width * 1.6;
   const targetDotsCenter = viewportHeight > 0 ? viewportHeight * 0.52 : heroHeight - width * 0.24 + 22;
@@ -62,11 +63,6 @@ export function studioDeckCover(scrollY: number, deckRest: number): number {
   return studioSmooth(Math.max(0, scrollY) / Math.max(1, deckRest * 0.55));
 }
 
-export function studioDotsHandoff(scrollY: number): number {
-  "worklet";
-  return studioSmooth((Math.max(0, scrollY) - 4) / 65);
-}
-
 export function studioHeaderMerge(scrollY: number, deckRest: number, headerHeight: number): number {
   "worklet";
   const y = deckRest - Math.max(0, scrollY);
@@ -77,4 +73,18 @@ export function studioSceneObscured(scrollY: number, deckRest: number, headerHei
   "worklet";
   const y = deckRest - Math.max(0, scrollY);
   return y <= headerHeight + 1 && cover > 0.99;
+}
+
+export function studioTitleHandoff(
+  scrollY: number,
+  deckRest: number,
+  pillBottom: number,
+  obscured: boolean,
+  drift: number,
+): number {
+  "worklet";
+  if (obscured) return 1;
+  const s = Math.max(0, scrollY);
+  const gap = (deckRest - s) - (pillBottom - drift);
+  return studioSmooth((36 - gap) / 48) * studioSmooth(s / 32);
 }

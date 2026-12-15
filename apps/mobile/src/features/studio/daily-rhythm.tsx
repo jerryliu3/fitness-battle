@@ -1,5 +1,4 @@
 import {
-  clubDuration,
   SHELL_SPACING,
   type Activity,
   type CompeteState,
@@ -9,12 +8,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import Svg, { Circle, G, Path, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, G, Path, Text as SvgText } from "react-native-svg";
 import { playCue } from "../../lib/haptics";
 import { useAppTheme } from "../../theme";
-import { AppIcon } from "../../ui/app-icon";
 import { AppText, chartTextProps, textStyle } from "../../ui/section";
+import { useReducedMotion } from "../../ui/use-reduced-motion";
 import {
   buildDailyRhythmModel,
   computeDialVisibility,
@@ -28,6 +28,7 @@ import {
   type RhythmEvent,
 } from "./daily-rhythm-model";
 
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const { viewBoxWidth: VW, viewBoxHeight: VH, cx: CX, cy: CY, radius: R, strokeWidth: SW } = RHYTHM_LAYOUT;
 
 function polar(angleDeg: number, r: number = R): [number, number] {
@@ -84,6 +85,7 @@ export function DailyRhythm({
   onOpenRecovery: () => void;
 }) {
   const { colors: c, mode } = useAppTheme();
+  const reduced = useReducedMotion();
   const { width: windowWidth } = useWindowDimensions();
   const availableWidth = Math.min(windowWidth, 520) - SHELL_SPACING.page * 2;
   const dialSize = Math.min(RHYTHM_LAYOUT.dialWidth, Math.max(220, availableWidth));
@@ -96,6 +98,11 @@ export function DailyRhythm({
 
   const [inspected, setInspected] = useState<{ minute: number; eventId: string | null } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const bulgeRadius = useSharedValue(SW * 0.5);
+  useEffect(() => {
+    bulgeRadius.value = withTiming(dragging ? SW * 0.55 : SW * 0.5, { duration: reduced ? 0 : 130 });
+  }, [dragging, reduced, bulgeRadius]);
+  const bulgeProps = useAnimatedProps(() => ({ r: bulgeRadius.value }));
 
   const dragRef = useRef<{
     angle: number;
@@ -402,7 +409,15 @@ export function DailyRhythm({
                 );
               })}
 
-              {/* Event markers */}
+              {/* Solid geometric endpoint bulge (110% width when held, natural 100% at rest; no glass/outline) */}
+              <AnimatedCircle
+                cx={endX}
+                cy={endY}
+                fill={endColor}
+                animatedProps={bulgeProps}
+              />
+
+              {/* Event markers (drawn above bulge) */}
               {model.events.map(ev => {
                 const sel = ev.id === activeEvent?.id;
                 const [px, py] = polar((ev.anchor / 1440) * 360);
@@ -433,29 +448,6 @@ export function DailyRhythm({
                   </G>
                 );
               })}
-
-              {/* Solid touch-only endpoint highlight (no glass lens) */}
-              {dragging && (
-                <G>
-                  <Circle
-                    cx={endX}
-                    cy={endY}
-                    r={SW * 0.55}
-                    fill={endColor}
-                    stroke={markerBorder}
-                    strokeOpacity={0.78}
-                    strokeWidth={1.2}
-                  />
-                  <Path
-                    d={`M${endX - SW * 0.25} ${endY - SW * 0.3}q${SW * 0.25} -${SW * 0.16} ${SW * 0.5} 0`}
-                    fill="none"
-                    stroke="#ffffff"
-                    opacity={0.6}
-                    strokeWidth={1.5}
-                    strokeLinecap="round"
-                  />
-                </G>
-              )}
             </Svg>
           </View>
         </GestureDetector>

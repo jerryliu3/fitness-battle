@@ -1,6 +1,6 @@
 import {
   clubDuration, competitionQueue, formatAccountDateTime, formatCompeteCountdown,
-  homeHealthGauge, homeHealthMetrics, SHELL_SPACING, sortSpecialEvents,
+  SHELL_SPACING, sortSpecialEvents,
   specialEventFormatLabel, specialEventStatusBadge, sportById, weeklyPeriodBounds,
   type Activity, type CompeteState,
 } from "@fitness-battle/shared";
@@ -37,19 +37,20 @@ import {
   studioPanels,
   studioParallaxDrift,
   studioSceneObscured,
+  studioTitleHandoff,
   studioTraining,
 } from "./studio-state";
 
-export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInset, deckGesture, onOpen }: {
-  state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number; bottomInset: number;
-  deckGesture: ReturnType<typeof Gesture.Native>; onOpen: (activity: Activity) => void; footer?: ReactNode;
+export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGesture, onOpen }: {
+  state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number;
+  deckGesture: ReturnType<typeof Gesture.Native>; onOpen: (activity: Activity) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const width = Math.min(windowWidth, 520);
   const { colors: c, mode } = useAppTheme();
   const { top: topInset } = useSafeInsets();
   const [headerHeight, setHeaderHeight] = useState(topInset + 62);
-  const { renderHeight, heroHeight, deckRest, minDeckHeight } = studioMetrics(width, viewportHeight, headerHeight, bottomInset);
+  const { renderHeight, heroHeight, deckRest, minDeckHeight } = studioMetrics(width, viewportHeight, headerHeight);
   const dotButtonWidth = width <= 350 ? 37 : 39;
   const reduced = useReducedMotion();
   const cover = useStudioCover(scrollOffset, deckRest);
@@ -73,11 +74,19 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
   const crew = useCrewActivities();
   const { user, accessToken } = useAuth();
   const [inspectedMinute, setInspectedMinute] = useState<number | null>(null);
+  const [titleAlpha, setTitleAlpha] = useState(1);
   const [visible, setVisible] = useState(true);
   const [foreground, setForeground] = useState(AppState.currentState !== "background");
   const [now, setNow] = useState(() => new Date());
-  const [selection, setSelection] = useState<{ index: number; focus: number | null }>({ index: 0, focus: null });
+  const [selection, setSelection] = useState<{ index: number; focus: number | null }>({ index: 0, focus: 0 });
   const { index } = selection;
+  const activeAnchor = frame?.anchors[PAGE_TO_ANCHOR[index]];
+  const pillVisible = Boolean(activeAnchor && activeAnchor[0] >= 3 && activeAnchor[0] <= 97 && activeAnchor[1] >= 3 && activeAnchor[1] <= 81);
+  const pillBottom = pillVisible && activeAnchor ? (activeAnchor[1] * renderHeight) / 100 + 12 : heroHeight * 0.6;
+  const titleHandoff = useDerivedValue(
+    () => (pillVisible ? studioTitleHandoff(scrollOffset.value, deckRest, pillBottom, obscured.value, drift.value) : 1),
+    [pillVisible, deckRest, pillBottom],
+  );
   const deck = useRef<ComponentRef<typeof ScrollView>>(null);
   const pending = useRef<number | null>(null);
   const scrollEnd = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -115,6 +124,14 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     (next, previous) => { if (next !== previous) scheduleOnRN(setHeaderInView, next); },
     [merge],
   );
+
+  useAnimatedReaction(
+    () => Math.round((1 - titleHandoff.value) * 20) / 20,
+    (next, previous) => { if (next !== previous) scheduleOnRN(setTitleAlpha, next); },
+    [titleHandoff],
+  );
+
+  const headingStyle = useAnimatedStyle(() => ({ opacity: titleHandoff.value }));
 
   const stageStyle = useAnimatedStyle(() => ({
     opacity: obscured.value ? 0 : 1,
@@ -175,19 +192,12 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
   const latest = sessions[0];
   const activeEditions = sortSpecialEvents(specialEvents.editions.filter(event => Date.parse(event.endsAt) > now.getTime()));
   const edition = activeEditions.find(event => event.entry?.status === "registered" || event.entry?.status === "active");
-  const { primary, secondary, featured } = studioEquipment(state, sessions, edition?.sport);
+  const { primary, secondary } = studioEquipment(state, sessions, edition?.sport);
   const optedInSports = state.ratings.filter(rating => rating.optedIn);
   const weekBounds = weeklyPeriodBounds(now);
   const weekCountdown = formatCompeteCountdown(weekBounds.endsAt.getTime() - now.getTime());
   const openCompete = () => router.navigate("/(tabs)/arena");
   const progress = () => router.navigate("/(tabs)/you");
-  const hrv = homeHealthMetrics(state, now).find(metric => metric.id === "hrv")!;
-  const gauge = homeHealthGauge(hrv);
-  const readings = hrv.history.filter((value): value is number => value !== null);
-  const low = gauge.corridorLow;
-  const high = gauge.corridorHigh;
-  const inRange = low != null && high != null && readings.length
-    ? readings.filter(value => value >= low && value <= high).length : null;
   const pages: ReactNode[] = [
     <View style={{ gap: 14 }}>
       <DailyRhythm
@@ -322,10 +332,10 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
           pointerEvents={page === index ? "auto" : "none"}
           style={[styles.panel, { width }]}>
           {page !== 1 && (
-            <View style={styles.panelTitle}>
+            <Animated.View style={[styles.panelTitle, headingStyle]}>
               <AppText role="display" accessibilityRole="header">{studioPanels[page]}</AppText>
               {page === 2 && page === index && <HomeActivityActions compact />}
-            </View>
+            </Animated.View>
           )}
           {content}
         </View>
@@ -392,6 +402,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
           reduced,
           focus: selection.focus === null ? null : PAGE_TO_ANCHOR[selection.focus],
           minutes: index === 0 ? inspectedMinute : null,
+          titleAlpha,
         }} />
     </Animated.View>
 

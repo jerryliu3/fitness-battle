@@ -2,7 +2,6 @@ import { freshState, type Activity, type SportId } from "@fitness-battle/shared"
 import { describe, expect, it } from "vitest";
 import {
   studioDeckCover,
-  studioDotsHandoff,
   studioEquipment,
   studioHeaderMerge,
   studioMetrics,
@@ -60,7 +59,7 @@ describe("Personal Studio equipment", () => {
 
 describe("v24 studio scroll and layout math", () => {
   it("anchors resting pagination center below the bed at 52% of visible viewport height", () => {
-    const metrics = studioMetrics(390, 918, 104, 91);
+    const metrics = studioMetrics(390, 918, 104);
     expect(metrics.renderHeight).toBeCloseTo(624, 2);
     expect(metrics.heroHeight).toBeCloseTo(624, 2);
     expect(metrics.restDots).toBeCloseTo(918 * 0.52, 2);
@@ -78,12 +77,8 @@ describe("v24 studio scroll and layout math", () => {
     expect(studioParallaxDrift(180, true)).toBe(0);
   });
 
-  it("computes pagination handoff, deck cover, header merge, and obscured state", () => {
-    const { deckRest } = studioMetrics(390, 918, 104, 91);
-    expect(studioDotsHandoff(0)).toBe(0);
-    expect(studioDotsHandoff(4)).toBe(0);
-    expect(studioDotsHandoff(36.5)).toBeCloseTo(0.5, 4);
-    expect(studioDotsHandoff(69)).toBe(1);
+  it("computes deck cover, header merge, and obscured state", () => {
+    const { deckRest } = studioMetrics(390, 918, 104);
 
     expect(studioDeckCover(0, deckRest)).toBe(0);
     expect(studioDeckCover(180, deckRest)).toBeGreaterThan(0.7);
