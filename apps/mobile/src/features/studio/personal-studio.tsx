@@ -6,12 +6,14 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ViewProps } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { useAnimatedReaction, type SharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { StatusBar } from "expo-status-bar";
 import { useAuth } from "../../lib/auth";
 import { useAppTheme } from "../../theme";
 import { CompactActivityRow } from "../../ui/activity-list-row";
+import { AppHeader } from "../../ui/app-header";
+import { EmberRefreshScroll } from "../../ui/ember-refresh-scroll";
 import { useSafeInsets } from "../../ui/safe-insets";
 import { AppText, TextAction } from "../../ui/section";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
@@ -20,22 +22,42 @@ import { HomeActivityActions } from "../home-activity-actions";
 import { useSpecialEvents } from "../use-special-events";
 import { DailyRhythm } from "./daily-rhythm";
 import { StudioDeckBacking, StudioTint, useStudioCover } from "./studio-backdrop";
-import type { FloorColor } from "./studio-frame";
-import { StudioHero } from "./studio-hero";
-import { studioEquipment, studioPanels, studioTraining } from "./studio-state";
+import type { FloorColor, StudioFrame } from "./studio-frame";
+import { StudioHero, StudioHotspots } from "./studio-hero";
+import {
+  studioDotsHandoff,
+  studioEquipment,
+  studioHeaderMerge,
+  studioMetrics,
+  studioPanels,
+  studioParallaxDrift,
+  studioSceneObscured,
+  studioTraining,
+} from "./studio-state";
 import { WeeklyTraining } from "./weekly-training";
 
-export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInset, deckGesture, onOpen }: {
-  state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number; bottomInset: number; deckGesture: ReturnType<typeof Gesture.Native>; onOpen: (activity: Activity) => void;
+export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInset, deckGesture, onRefresh, onOpen, footer }: {
+  state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number; bottomInset: number;
+  deckGesture: ReturnType<typeof Gesture.Native>; onRefresh: () => Promise<unknown>; onOpen: (activity: Activity) => void; footer?: ReactNode;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const width = Math.min(windowWidth, 520);
-  const sceneHeight = width * 1.6;
-  const overlap = width * .3;
-  const cover = useStudioCover(scrollOffset, sceneHeight - overlap);
   const { colors: c, mode } = useAppTheme();
   const { top: topInset } = useSafeInsets();
+  const [headerHeight, setHeaderHeight] = useState(topInset + 62);
+  const { renderHeight, heroHeight, deckRest, restDots, minDeckHeight } = studioMetrics(width, viewportHeight, headerHeight, bottomInset);
+  const dotButtonWidth = width <= 350 ? 37 : 39;
+  const reduced = useReducedMotion();
+  const pullOffset = useSharedValue(0);
+  const cover = useStudioCover(scrollOffset, deckRest);
+  const drift = useDerivedValue(() => studioParallaxDrift(scrollOffset.value, reduced), [reduced]);
+  const handoff = useDerivedValue(() => studioDotsHandoff(scrollOffset.value), []);
+  const merge = useDerivedValue(() => studioHeaderMerge(scrollOffset.value, deckRest, headerHeight), [deckRest, headerHeight]);
+  const obscured = useDerivedValue(() => studioSceneObscured(scrollOffset.value, deckRest, headerHeight, cover.value), [deckRest, headerHeight]);
+
   const [headerInView, setHeaderInView] = useState(true);
+  const [sheetOwnsDots, setSheetOwnsDots] = useState(false);
+  const [frame, setFrame] = useState<StudioFrame>();
   const [floor, setFloor] = useState<FloorColor>([174,140,103]);
   const onFloor = useCallback((next: FloorColor) => {
     setFloor(current => current.every((channel, i) => channel === next[i]) ? current : next);
@@ -45,7 +67,6 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     setFocused(true);
     return () => setFocused(false);
   }, []));
-  const reduced = useReducedMotion();
   const router = useRouter();
   const specialEvents = useSpecialEvents(focused);
   const { accessToken } = useAuth();
@@ -58,6 +79,11 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
   const pending = useRef<number | null>(null);
   const scrollEnd = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mouseStart = useRef<{ x: number; y: number } | undefined>(undefined);
+  const sceneDotsRef = useRef<ComponentRef<typeof View>>(null);
+  const sheetDotsRef = useRef<ComponentRef<typeof View>>(null);
+  const sceneDotRefs = useRef<(ComponentRef<typeof View> | null)[]>([]);
+  const sheetDotRefs = useRef<(ComponentRef<typeof View> | null)[]>([]);
+  const mountedRef = useRef(false);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", value => setForeground(value === "active"));
@@ -77,16 +103,63 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
   }, [width]);
 
   useAnimatedReaction(
-    () => scrollOffset.value < sceneHeight * .88,
+    () => !obscured.value,
     (next, previous) => { if (next !== previous) scheduleOnRN(setVisible, next); },
-    [sceneHeight],
+    [obscured],
   );
 
   useAnimatedReaction(
-    () => scrollOffset.value < Math.max(1, sceneHeight - overlap - topInset),
+    () => merge.value < 0.48,
     (next, previous) => { if (next !== previous) scheduleOnRN(setHeaderInView, next); },
-    [sceneHeight, overlap, topInset],
+    [merge],
   );
+
+  useAnimatedReaction(
+    () => handoff.value >= 0.5,
+    (next, previous) => { if (next !== previous) scheduleOnRN(setSheetOwnsDots, next); },
+    [handoff],
+  );
+
+  useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
+    }
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const active = document.activeElement;
+    if (!active) return;
+    const sceneEl = sceneDotsRef.current as unknown as HTMLElement | null;
+    const sheetEl = sheetDotsRef.current as unknown as HTMLElement | null;
+    if (sheetOwnsDots && sceneEl?.contains(active)) {
+      (sheetDotRefs.current[index] as unknown as HTMLElement | null)?.focus?.();
+    } else if (!sheetOwnsDots && sheetEl?.contains(active)) {
+      (sceneDotRefs.current[index] as unknown as HTMLElement | null)?.focus?.();
+    }
+  }, [sheetOwnsDots, index]);
+
+  const stageStyle = useAnimatedStyle(() => ({
+    opacity: obscured.value ? 0 : 1,
+    transform: [{ translateY: pullOffset.value - drift.value }],
+  }));
+
+  const hotspotClipStyle = useAnimatedStyle(() => {
+    const s = Math.max(0, scrollOffset.value);
+    const clip = Math.max(0, Math.min(heroHeight, deckRest - s + drift.value));
+    return {
+      opacity: obscured.value ? 0 : 1,
+      height: clip,
+      transform: [{ translateY: pullOffset.value - drift.value }],
+    };
+  }, [deckRest, heroHeight]);
+
+  const sceneDotsStyle = useAnimatedStyle(() => ({
+    opacity: 1 - handoff.value,
+    transform: [{ translateY: pullOffset.value - drift.value }],
+  }));
+
+  const sheetDotsStyle = useAnimatedStyle(() => ({
+    opacity: handoff.value,
+  }));
 
   function select(next: number) {
     if (next < 0 || next >= studioPanels.length) return;
@@ -207,32 +280,96 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     </ScrollView>
   );
 
-  return <View style={{ width, alignSelf: "center" }}>
-    {focused && <StatusBar style={headerInView || mode === "dark" ? "light" : "dark"} />}
-    <StudioTint cover={cover} floor={floor} base={c.paper} dark={mode === "dark"} height={sceneHeight} />
-    <StudioHero width={width} height={sceneHeight} index={index} onSelect={select} onFloor={onFloor}
-      visual={{ primary, secondary, active: foreground && focused && visible, reduced, focus: selection.focus }} />
-    <View pointerEvents="box-none" testID="studio-deck"
-      style={{ marginTop: -overlap, zIndex: 2, minHeight: Math.max(370, viewportHeight - bottomInset - topInset) }}>
-      <StudioDeckBacking cover={cover} base={c.paper} topInset={topInset} />
-      <View style={styles.pagination} {...webControls}>
+  function renderPagination(owner: "scene" | "sheet", active: boolean) {
+    const containerRef = owner === "scene" ? sceneDotsRef : sheetDotsRef;
+    const buttonRefs = owner === "scene" ? sceneDotRefs : sheetDotRefs;
+    return (
+      <View
+        ref={Platform.OS === "web" ? node => {
+          containerRef.current = node;
+          (node as unknown as HTMLElement | null)?.toggleAttribute("inert", !active);
+        } : containerRef}
+        pointerEvents={active ? "box-none" : "none"}
+        aria-hidden={!active}
+        accessibilityElementsHidden={Platform.OS === "web" ? undefined : !active}
+        importantForAccessibility={active ? "auto" : "no-hide-descendants"}
+        accessibilityRole="tablist"
+        accessibilityLabel={owner === "scene" ? "Scene information selection" : "Information selection"}
+        style={styles.pagination}
+        {...webControls}
+      >
         {studioPanels.map((name, page) => (
-          <Pressable key={name} testID={`studio-page-${page}`} accessibilityRole="tab" accessibilityLabel={name}
-            aria-selected={index === page} accessibilityState={{ selected: index === page }} onPress={() => select(page)} style={styles.dotTarget}>
+          <Pressable
+            key={name}
+            ref={node => { buttonRefs.current[page] = node as unknown as ComponentRef<typeof View> | null; }}
+            testID={owner === "scene" ? `studio-scene-page-${page}` : `studio-page-${page}`}
+            disabled={!active}
+            accessibilityRole="tab"
+            accessibilityLabel={name}
+            aria-selected={index === page}
+            accessibilityState={{ selected: index === page }}
+            onPress={() => select(page)}
+            style={[styles.dotTarget, { width: dotButtonWidth }]}
+          >
             <View style={{ width: index === page ? 19 : 6, height: 6, borderRadius: 4, backgroundColor: index === page ? c.ink : c.muted, opacity: index === page ? 1 : .55 }} />
           </Pressable>
         ))}
       </View>
-      <View {...webControls}>
-        {Platform.OS === "web" ? pager : <GestureDetector gesture={deckGesture}>{pager}</GestureDetector>}
-      </View>
+    );
+  }
+
+  return <View style={{ flex: 1 }}>
+    {focused && <StatusBar style={headerInView || mode === "dark" ? "light" : "dark"} />}
+
+    <Animated.View pointerEvents="none" style={[styles.pinnedStage, { width }, stageStyle]}>
+      <StudioTint cover={cover} floor={floor} base={c.paper} dark={mode === "dark"} height={heroHeight} />
+      <StudioHero width={width} renderHeight={renderHeight} heroHeight={heroHeight} onFrame={setFrame} onFloor={onFloor}
+        visual={{ primary, secondary, active: foreground && focused && visible, reduced, focus: selection.focus }} />
+    </Animated.View>
+
+    <View style={styles.scrollerLayer}>
+      <EmberRefreshScroll screen="home" scrollOffset={scrollOffset} pullOffset={pullOffset} nestedScrollGesture={deckGesture}
+        onRefresh={onRefresh} contentContainerStyle={{ paddingBottom: bottomInset }} showsVerticalScrollIndicator={false}>
+        <View pointerEvents="none" style={{ height: deckRest }} />
+        <View pointerEvents="box-none" testID="studio-deck"
+          style={{ width, alignSelf: "center", zIndex: 3, minHeight: minDeckHeight }}>
+          <StudioDeckBacking cover={cover} base={c.paper} />
+          <Animated.View style={sheetDotsStyle}>
+            {renderPagination("sheet", sheetOwnsDots)}
+          </Animated.View>
+          <View {...webControls}>
+            {Platform.OS === "web" ? pager : <GestureDetector gesture={deckGesture}>{pager}</GestureDetector>}
+          </View>
+        </View>
+        {footer && <View style={{ width, alignSelf: "center" }}>{footer}</View>}
+      </EmberRefreshScroll>
+    </View>
+
+    <Animated.View pointerEvents={visible ? "box-none" : "none"} style={[styles.hotspotLayer, { width }, hotspotClipStyle]}>
+      <StudioHotspots width={width} renderHeight={renderHeight} frame={frame} index={index} onSelect={select} />
+    </Animated.View>
+
+    <Animated.View pointerEvents={sheetOwnsDots ? "none" : "box-none"}
+      style={[styles.scenePagination, { width, top: restDots - 22 }, sceneDotsStyle]}>
+      {renderPagination("scene", !sheetOwnsDots)}
+    </Animated.View>
+
+    <View pointerEvents="box-none" style={styles.chromeLayer}>
+      <AppHeader onStudio studioMerge={merge} onHeaderLayout={next => {
+        setHeaderHeight(current => Math.abs(current - next) > 0.5 ? next : current);
+      }} />
     </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
+  pinnedStage: { position: "absolute", top: 0, alignSelf: "center", zIndex: 1 },
+  scrollerLayer: { flex: 1, zIndex: 2 },
+  hotspotLayer: { position: "absolute", top: 0, alignSelf: "center", zIndex: 4, overflow: "hidden" },
+  scenePagination: { position: "absolute", alignSelf: "center", height: 44, zIndex: 5 },
+  chromeLayer: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 7 },
   pagination: { flexDirection: "row", justifyContent: "center", height: 44 },
-  dotTarget: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  dotTarget: { height: 44, alignItems: "center", justifyContent: "center" },
   panel: { minHeight: 326, gap: 8, paddingHorizontal: SHELL_SPACING.page, paddingBottom: 10 },
   panelTitle: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 32 },
   stack: { gap: 8 },

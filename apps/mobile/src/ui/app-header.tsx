@@ -6,7 +6,8 @@ import { EffortRail } from "../features/effort-rail";
 
 import { usePathname, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Platform, PlatformColor, Pressable, Text, View } from "react-native";
+import { Platform, PlatformColor, Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { interpolateColor, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useSafeInsets } from "./safe-insets";
 import { AppIcon } from "./app-icon";
 import { SHELL_SPACING, canAccessDebugMenu, MEDAL_GOLD, weeklyActivityStreak, competeNow, buildDebugSpecialEventCeremony, DEBUG_EVENT_OPTIONS, DEBUG_SPECIAL_EVENT_PREVIEWS, type DebugEventId, type DebugSpecialEventPreviewId } from "@fitness-battle/shared";
@@ -20,7 +21,11 @@ const streakGold = Platform.OS === "ios" && typeof PlatformColor === "function"
   ? PlatformColor(MEDAL_GOLD.iosColorName, { fallback: MEDAL_GOLD.srgb })
   : MEDAL_GOLD.srgb;
 
-export function AppHeader({ onStudio = false }: { onStudio?: boolean }) {
+export function AppHeader({ onStudio = false, studioMerge, onHeaderLayout }: {
+  onStudio?: boolean;
+  studioMerge?: SharedValue<number>;
+  onHeaderLayout?: (height: number) => void;
+}) {
 const c=useThemeColors();
 const s=useThemedStyles(sThemes);
 const insets = useSafeInsets();
@@ -45,8 +50,22 @@ const insets = useSafeInsets();
     if (eventId === "week-closing" || eventId === "deregister-sport" || eventId.endsWith("-replay")) router.push(result.targetRoute);
   }
 
+  const headerChrome = useAnimatedStyle(() => studioMerge ? {
+    backgroundColor: interpolateColor(studioMerge.value, [0, 1], ["rgba(0,0,0,0)", c.paper]),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: interpolateColor(studioMerge.value, [0, 1], ["rgba(0,0,0,0)", c.line]),
+  } : {}, [c.paper, c.line]);
+  const overlayOpacity = useAnimatedStyle(() => ({ opacity: studioMerge ? 1 - studioMerge.value : 1 }));
+  const chromeOpacity = useAnimatedStyle(() => ({ opacity: studioMerge ? studioMerge.value : 0 }));
+  const streakJoinColor = useAnimatedStyle(() => studioMerge
+    ? { color: interpolateColor(studioMerge.value, [0, 1], ["#ffffff", c.ink]) }
+    : { color: "#ffffff" }, [c.ink]);
+
   return (
-    <View style={[s.safe, { paddingTop: insets.top }]}>
+    <Animated.View
+      onLayout={onHeaderLayout ? event => onHeaderLayout(event.nativeEvent.layout.height) : undefined}
+      style={[s.safe, { paddingTop: insets.top }, onStudio && headerChrome]}
+    >
       <View style={s.header}>
         <View style={s.identity} testID="athlete-header-group">
           <Pressable
@@ -62,16 +81,29 @@ const insets = useSafeInsets();
               name={state?.name ?? "Athlete"}
               size={36}
               highlight="gold"
-              fallback={<AppIcon name="person" size={18} color={onStudio ? "#fff" : c.muted} />}
+              fallback={onStudio ? (
+                <View style={s.fallbackStack}>
+                  <Animated.View style={[s.fallbackIcon, overlayOpacity]}>
+                    <AppIcon name="person" size={18} color="#fff" />
+                  </Animated.View>
+                  <Animated.View style={[s.fallbackIcon, chromeOpacity]}>
+                    <AppIcon name="person" size={18} color={c.muted} />
+                  </Animated.View>
+                </View>
+              ) : <AppIcon name="person" size={18} color={c.muted} />}
               onLoadEnd={imageSettled}
             />
           </Pressable>
           <View style={s.effort}>
-            <EffortRail compact onStudio={onStudio} />
+            <EffortRail compact onStudio={onStudio} studioMerge={studioMerge} />
           </View>
           {streak && <View accessibilityLabel={`${streak.count} week activity streak${streak.active ? "" : ", inactive this week"}`} style={s.streak}>
             <View style={{ opacity: streak.active ? 1 : .4 }}><AppIcon name={streak.active ? "flameFilled" : "flame"} size={20} color={c.podiumGold} /></View>
-            <Text style={[s.streakText, onStudio && { color: "#fff" }]}>{streak.count}</Text>
+            {onStudio ? (
+              <Animated.Text style={[s.streakText, streakJoinColor]}>{streak.count}</Animated.Text>
+            ) : (
+              <Text style={s.streakText}>{streak.count}</Text>
+            )}
           </View>}
         </View>
         {showDebugMenu && <Pressable
@@ -115,7 +147,7 @@ const insets = useSafeInsets();
           onDone={() => setSpecialPreview(null)}
         />
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -156,4 +188,6 @@ const sThemes = createThemedStyles(themeColors=>{const c=themeColors;return {
     opacity: 0.9,
   },
   photo: { width: "100%", height: "100%" },
+  fallbackStack: { width: 18, height: 18, alignItems: "center", justifyContent: "center" },
+  fallbackIcon: { position: "absolute" },
 };});

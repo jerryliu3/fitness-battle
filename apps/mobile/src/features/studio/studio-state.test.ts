@@ -1,6 +1,15 @@
 import { freshState, type Activity, type SportId } from "@fitness-battle/shared";
 import { describe, expect, it } from "vitest";
-import { studioEquipment, studioTraining } from "./studio-state";
+import {
+  studioDeckCover,
+  studioDotsHandoff,
+  studioEquipment,
+  studioHeaderMerge,
+  studioMetrics,
+  studioParallaxDrift,
+  studioSceneObscured,
+  studioTraining,
+} from "./studio-state";
 
 const now = new Date("2026-12-14T17:00:00Z");
 function session(sport: SportId, fields: Partial<Activity> = {}): Activity {
@@ -46,5 +55,47 @@ describe("Personal Studio equipment", () => {
       running,
     ] };
     expect(studioTraining(state, now)).toEqual([running, cycling]);
+  });
+});
+
+describe("v24 studio scroll and layout math", () => {
+  it("anchors resting pagination center at 49% of visible viewport height", () => {
+    const metrics = studioMetrics(390, 918, 104, 91);
+    expect(metrics.renderHeight).toBeCloseTo(624, 2);
+    expect(metrics.heroHeight).toBeCloseTo(577.2, 2);
+    expect(metrics.restDots).toBeCloseTo(918 * 0.49, 2);
+    expect(metrics.deckRest).toBeCloseTo(918 * 0.49 - 22, 2);
+    expect(metrics.minDeckHeight).toBe(723);
+  });
+
+  it("computes gentle 12% parallax capped at 38px and zero when reduced motion is enabled", () => {
+    expect(studioParallaxDrift(-15, false)).toBe(0);
+    expect(studioParallaxDrift(0, false)).toBe(0);
+    expect(studioParallaxDrift(180, false)).toBeCloseTo(21.6, 4);
+    expect(studioParallaxDrift(250, false)).toBeCloseTo(30, 4);
+    expect(studioParallaxDrift(324, false)).toBe(38);
+    expect(studioParallaxDrift(500, false)).toBe(38);
+    expect(studioParallaxDrift(180, true)).toBe(0);
+  });
+
+  it("computes pagination handoff, deck cover, header merge, and obscured state", () => {
+    const { deckRest } = studioMetrics(390, 918, 104, 91);
+    expect(studioDotsHandoff(0)).toBe(0);
+    expect(studioDotsHandoff(4)).toBe(0);
+    expect(studioDotsHandoff(36.5)).toBeCloseTo(0.5, 4);
+    expect(studioDotsHandoff(69)).toBe(1);
+
+    expect(studioDeckCover(0, deckRest)).toBe(0);
+    expect(studioDeckCover(180, deckRest)).toBeGreaterThan(0.8);
+    const expandedScroll = deckRest - 104;
+    const expandedCover = studioDeckCover(expandedScroll, deckRest);
+    expect(expandedCover).toBe(1);
+
+    expect(studioHeaderMerge(0, deckRest, 104)).toBe(0);
+    expect(studioHeaderMerge(deckRest - 180, deckRest, 104)).toBe(0);
+    expect(studioHeaderMerge(expandedScroll, deckRest, 104)).toBe(1);
+
+    expect(studioSceneObscured(0, deckRest, 104, 0)).toBe(false);
+    expect(studioSceneObscured(expandedScroll, deckRest, 104, expandedCover)).toBe(true);
   });
 });

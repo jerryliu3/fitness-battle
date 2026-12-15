@@ -1,16 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
-import { AppHeader } from "../../ui/app-header";
 import { textStyle } from "../../ui/section";
 import { StudioScene } from "./studio-scene";
 import type { FloorColor, StudioFrame } from "./studio-frame";
 import { studioPanels, type StudioVisualState } from "./studio-state";
 
-export function StudioHero({ width, height, index, visual, onSelect, onFloor }: {
-  width: number; height: number; index: number; visual: StudioVisualState;
-  onSelect: (page: number) => void; onFloor: (color: FloorColor) => void;
+export function StudioHero({ width, renderHeight, heroHeight, visual, onFrame, onFloor }: {
+  width: number; renderHeight: number; heroHeight: number; visual: StudioVisualState;
+  onFrame: (frame: StudioFrame) => void; onFloor: (color: FloorColor) => void;
 }) {
-  const [frame, setFrame] = useState<StudioFrame>();
+  const receive = useCallback((next: StudioFrame) => {
+    onFrame(next);
+    onFloor(next.floor);
+  }, [onFloor, onFrame]);
+
+  return <View style={{ width, height: heroHeight, overflow: "hidden", zIndex: 1 }} testID="studio-hero">
+    <View style={{ width, height: renderHeight }}>
+      <StudioScene visual={visual} onFrame={receive} />
+    </View>
+  </View>;
+}
+
+export function StudioHotspots({ width, renderHeight, frame, index, onSelect }: {
+  width: number; renderHeight: number; frame?: StudioFrame; index: number; onSelect: (page: number) => void;
+}) {
   const [contrast, setContrast] = useState(false);
   useEffect(() => {
     if (Platform.OS === "web") {
@@ -27,15 +40,11 @@ export function StudioHero({ width, height, index, visual, onSelect, onFloor }: 
     const listener = AccessibilityInfo.addEventListener("darkerSystemColorsChanged", setContrast);
     return () => { active = false; listener?.remove(); };
   }, []);
-  const receive = useCallback((next: StudioFrame) => {
-    setFrame(next);
-    onFloor(next.floor);
-  }, [onFloor]);
 
-  return <View style={{ height, zIndex: 1 }} testID="studio-hero">
-    <StudioScene visual={visual} onFrame={receive} />
-    <AppHeader onStudio />
-    {frame?.mode !== "loading" && frame?.anchors.map(([x,y], page) => {
+  if (!frame || frame.mode === "loading") return null;
+
+  return <>
+    {frame.anchors.map(([x,y], page) => {
       if (x < 3 || x > 97 || y < 3 || y > 81) return null;
       const selected = page === index;
       const night = frame.night && !contrast;
@@ -45,13 +54,13 @@ export function StudioHero({ width, height, index, visual, onSelect, onFloor }: 
       const color = selected ? "#172b30" : night ? "#fff" : "#23342e";
       return <Pressable key={page} testID={`studio-hotspot-${page}`} accessibilityRole="button"
         accessibilityLabel={studioPanels[page]} accessibilityState={{ selected }} onPress={() => onSelect(page)}
-        style={[styles.pin, { left: x * width / 100 - 22, top: y * height / 100 - 22 }, page === 0 && styles.clockPin]}>
+        style={[styles.pin, { left: x * width / 100 - 22, top: y * renderHeight / 100 - 22 }, page === 0 && styles.clockPin]}>
         <View style={[styles.mark, webGlass, { backgroundColor, borderColor }, selected && styles.selected, page === 0 && styles.clockMark]}>
           <Text style={[textStyle("label"), { color }]}>+</Text>
         </View>
       </Pressable>;
     })}
-  </View>;
+  </>;
 }
 
 const webGlass = Platform.OS === "web" ? ({ backdropFilter: "blur(4px)" } as ViewStyle) : undefined;

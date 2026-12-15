@@ -1,5 +1,6 @@
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn(), playPattern: vi.fn(() => vi.fn()) }));
 vi.mock("./app-icon", () => ({ AppIcon: "AppIcon" }));
+vi.mock("react-native-reanimated", () => ({ default: { View: "AnimatedView", Text: "AnimatedText" }, useAnimatedStyle: () => ({}), interpolateColor: (_v: number, _i: number[], o: string[]) => o[0] }));
 vi.mock("./club-art",()=>({clubIcon:1}));
 import { freshState, type CompeteState } from "@fitness-battle/shared";
 import { createElement } from "react";

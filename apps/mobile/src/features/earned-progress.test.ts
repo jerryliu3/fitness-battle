@@ -9,6 +9,7 @@ vi.mock("react-native",()=>({useColorScheme: () => "light",
  Animated:{View:"AnimatedView",Value:class{constructor(public value:number){}setValue(value:number){this.value=value;}interpolate(){return 0;}},timing:()=>({start(){},stop(){}})},
 }));
 vi.mock("../ui/chart-scrubber",()=>({ChartScrubber:({children}:{children:unknown})=>children}));
+vi.mock("react-native-reanimated",()=>({default:{View:"AnimatedView",Text:"AnimatedText"},useAnimatedStyle:()=>({}),interpolateColor:(_v:number,_i:number[],o:string[])=>o[0]}));
 vi.mock("react-native-svg",()=>({default:"Svg",G:"G",Path:"Path",Text:"SvgText",Circle:"Circle",Line:"Line",Rect:"Rect",Defs:"Defs",ClipPath:"ClipPath",LinearGradient:"LinearGradient",Stop:"Stop"}));
 vi.mock("expo-router",()=>({useRouter:()=>({navigate:mock.navigate})}));
 vi.mock("../lib/compete-store",()=>({useCompeteStore:()=>({state:mock.state,accountKey:mock.account,canWrite:true,saveError:null})}));
