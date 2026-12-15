@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { AppHeader } from "../../ui/app-header";
+import { textStyle } from "../../ui/section";
 import { StudioScene } from "./studio-scene";
 import type { FloorColor, StudioFrame } from "./studio-frame";
 import { studioPanels, type StudioVisualState } from "./studio-state";
@@ -46,7 +47,7 @@ export function StudioHero({ width, height, index, visual, onSelect, onFloor }: 
         accessibilityLabel={studioPanels[page]} accessibilityState={{ selected }} onPress={() => onSelect(page)}
         style={[styles.pin, { left: x * width / 100 - 22, top: y * height / 100 - 22 }, page === 0 && styles.clockPin]}>
         <View style={[styles.mark, webGlass, { backgroundColor, borderColor }, selected && styles.selected, page === 0 && styles.clockMark]}>
-          <Text style={[styles.plus, { color }]}>+</Text>
+          <Text style={[textStyle("label"), { color }]}>+</Text>
         </View>
       </Pressable>;
     })}
@@ -64,5 +65,4 @@ const styles = StyleSheet.create({
   selected: { shadowColor: "#d58c13", shadowOpacity: .55 },
   clockPin: { alignItems: "center", justifyContent: "flex-end" },
   clockMark: { width: 18, height: 18, transform: [{ translateX: 6 }] },
-  plus: { fontSize: 15, fontWeight: "700", lineHeight: 17 },
 });

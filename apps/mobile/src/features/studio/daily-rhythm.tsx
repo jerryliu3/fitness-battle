@@ -1,9 +1,9 @@
 import { clubDuration, sportById, type Activity } from "@fitness-battle/shared";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
-import Svg, { Circle, Line, Path, Text } from "react-native-svg";
+import Svg, { Circle, Line, Path, Text as SvgText } from "react-native-svg";
 import { useThemeColors } from "../../theme";
-import { AppText, TextAction } from "../../ui/section";
+import { AppText, TextAction, chartTextProps } from "../../ui/section";
 
 const size = 216;
 const center = size / 2;
@@ -81,7 +81,7 @@ export function DailyRhythm({ now, sessions, onOpen }: { now: Date; sessions: Ac
             <Circle cx={center} cy={center} r={radius} fill="none" stroke={c.line} strokeWidth={14} />
             {[0, 360, 720, 1080].map(minute => {
               const [x, y] = point(minute, 96);
-              return <Text key={minute} x={x} y={y + 4} textAnchor="middle" fill={c.muted} fontSize={10}>{String(minute / 60).padStart(2, "0")}</Text>;
+              return <SvgText key={minute} {...chartTextProps("caption")} x={x} y={y + 4} textAnchor="middle" fill={c.muted}>{String(minute / 60).padStart(2, "0")}</SvgText>;
             })}
             {bands.map((band, index) => <Path key={index} d={arc(band.start, band.end)} fill="none" stroke={band.color} strokeWidth={14} />)}
             {moments.map(activity => {
@@ -92,9 +92,9 @@ export function DailyRhythm({ now, sessions, onOpen }: { now: Date; sessions: Ac
             })}
             <Line x1={center} y1={center} x2={handX} y2={handY} stroke={c.ink} strokeWidth={2} />
             <Circle cx={center} cy={center} r={4} fill={c.ink} />
-            <Text x={center} y={center - 23} textAnchor="middle" fill={c.muted} fontSize={10}>
+            <SvgText {...chartTextProps("caption")} x={center} y={center - 23} textAnchor="middle" fill={c.muted}>
               {now.toLocaleDateString(undefined, { weekday: "long" }).toUpperCase()}
-            </Text>
+            </SvgText>
           </Svg>
         </View>
       </Pressable>
