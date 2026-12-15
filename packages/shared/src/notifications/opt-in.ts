@@ -90,7 +90,7 @@ export function notificationOptInCopy(
   }
   if (surface === "onboarding_registration") {
     return {
-      ctaLabel: "Notify me when the wave starts",
+      ctaLabel: "Notify me when it starts",
       dismissLabel: "Maybe later",
       category: "rival_moves",
     };

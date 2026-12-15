@@ -1,4 +1,4 @@
-import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Keyboard, Pressable, View } from "react-native";
 import {
   COMPETE_ART_COLORS,
@@ -149,6 +149,7 @@ export function EventRegistration({
   error,
   onClaim,
   onView,
+  aboveBarcode,
 }: {
   state: CompeteState;
   event: CompeteEvent;
@@ -158,6 +159,7 @@ export function EventRegistration({
   ticketOnly?: boolean;
   onBack?: () => void;
   error?: string;
+  aboveBarcode?: ReactNode;
   onClaim(): void;
   onView(): void;
 }) {
@@ -347,6 +349,8 @@ export function EventRegistration({
               </View>
             </>
           )}
+
+          {back && aboveBarcode ? aboveBarcode : null}
 
           <View style={{ position: "relative", borderTopWidth: 1, borderStyle: "dashed", borderColor: c.line, paddingTop: 16, gap: 10 }}>
             <View pointerEvents="none" style={{ position: "absolute", top: -7, left: ticketOnly ? -22 : -30, width: 14, height: 14, borderRadius: 7, backgroundColor: c.paper, borderWidth: 1, borderColor: c.line }} />

@@ -98,7 +98,7 @@ describe("notification opt-in helpers", () => {
     });
 
     expect(notificationOptInCopy("onboarding_registration")).toEqual({
-      ctaLabel: "Notify me when the wave starts",
+      ctaLabel: "Notify me when it starts",
       dismissLabel: "Maybe later",
       category: "rival_moves",
     });

@@ -20,7 +20,6 @@ vi.mock("../ui/country-picker", () => ({ CountryPicker: "Country" }));
 vi.mock("../ui/timezone-picker", () => ({ TimezonePicker: "Timezone" }));
 vi.mock("../ui/focus", () => ({ FocusButton: "FocusButton", FocusSegments: "FocusSegments", useFocusStyles: () => ({}) }));
 vi.mock("../../app/athlete", () => ({ TrackerConnections: "TrackerConnections" }));
-vi.mock("./fitness-history-import", () => ({ HistoryImportPreview: "HistoryImportPreview" }));
 vi.mock("./notification-opt-in", () => ({ NotificationOptInStrip: "NotificationOptInStrip" }));
 vi.mock("./post-signup-tab-tour", () => ({
   POST_SIGNUP_TAB_TOUR_PENDING: "pending",
@@ -57,6 +56,7 @@ it.each([false, true])("collects details first, registers one sport, shows a cla
   expect(r.root.findAllByType("TextInput" as never)).toHaveLength(0);
   const ticket = r.root.findByType("EventRegistration" as never);
   expect(ticket.props).toMatchObject({ event: "running", registered: true, ticketOnly: true });
+  if (!preview) expect(ticket.props.aboveBarcode).toBeTruthy();
   expect(mock.dispatch.mock.calls.some(([action]) => action.type === "complete-onboarding")).toBe(false);
   await act(async () => ticket.props.onView());
   if (!preview) {

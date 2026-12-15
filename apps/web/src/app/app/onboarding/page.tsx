@@ -2,10 +2,9 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ONBOARDING_SETUP_TITLES as titles, canAccessDebugMenu, detectDeviceTimeZone, guestIntroForAccount, GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY,
+  ONBOARDING_SETUP_TITLES as titles, detectDeviceTimeZone, guestIntroForAccount, GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY,
   SPORTS, type ProfileGender, type SportId, type UnitSystem,
 } from "@fitness-battle/shared";
-import { HistoryImportPreview } from "@/features/you/fitness-history-import";
 import { TrackerConnections } from "@/features/you/you-route";
 import { CountryCombobox } from "@/ui/country-combobox";
 import { TimezoneCombobox } from "@/ui/timezone-combobox";
@@ -129,7 +128,7 @@ function Setup({ preview }: { preview: boolean }) {
     {step === 0 && <>
       <div className="onboarding-profile-row">
         <label className="fb-field">City (optional)<input value={city} onChange={e => setCity(e.target.value)} maxLength={80} /></label>
-        <CountryCombobox label="Country (optional)" value={countryCode} onChange={setCountryCode} />
+        <CountryCombobox label="Country" value={countryCode} onChange={setCountryCode} />
       </div>
       <label className="fb-field">Gender (optional)<select value={gender} onChange={e => setGender(e.target.value as ProfileGender | "")}>
         <option value="">Gender (optional)</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option>
@@ -140,7 +139,6 @@ function Setup({ preview }: { preview: boolean }) {
     {step === 1 && <>
       <AppParagraph>Sync your tracker to bring up to 90 days of workouts and your all-time personal records. You can also connect later.</AppParagraph>
       {!preview && <TrackerConnections />}
-      {preview && canAccessDebugMenu(process.env.NODE_ENV === "development", user) && <HistoryImportPreview />}
     </>}
     {step === 2 && <>
       <AppParagraph>Your chosen event registers for the next wave. You can register for more events in the app.</AppParagraph>
@@ -148,7 +146,7 @@ function Setup({ preview }: { preview: boolean }) {
     </>}
     {step < 2 && <div className="onboarding-actions">
       {step > 0 && <BackButton disabled={saving} onClick={() => setStep(step - 1)} />}
-      <button className="fb-btn" type="button" onClick={advance}>
+      <button className="fb-btn" type="button" disabled={step === 0 && !countryCode} onClick={advance}>
         Continue
       </button>
     </div>}
