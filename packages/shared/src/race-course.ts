@@ -126,6 +126,16 @@ export function raceCourseFinishCoordinate(course: RaceCourse, routeMetres: numb
   return raceCourseRacerPosition(course, Math.min(routeMetres, course.length), 0).coordinate;
 }
 
+export function raceCourseFinishHeading(course: RaceCourse, routeMetres: number): number {
+  return raceCourseRacerPosition(course, Math.min(routeMetres, course.length), 0).heading;
+}
+
+/** Keep weekly finish markers legible when zoomed far out on the geographic field. */
+export function raceFinishMarkerScale(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  return Math.max(1, Math.min(1.6, 0.84 + (zoom - 11) * 0.075));
+}
+
 export function raceEffortMetres(value: number, unit: string): number | null {
   return unit === "km"
     ? Math.max(0, value) * 1000

@@ -45,8 +45,9 @@ export function coursePreviewLanes(lanes: readonly ArenaSceneLane[], unit: strin
 export function courseBaselineTrail(
   course: RaceCourse,
   finishRouteMetres: number,
+  fromRouteMetres = 0,
 ): { type: "FeatureCollection"; features: readonly { type: "Feature"; id: string; properties: { role: string }; geometry: { type: "LineString"; coordinates: LngLat[] } }[] } {
-  const coordinates = raceCourseSubline(course, 0, finishRouteMetres, 0);
+  const coordinates = raceCourseSubline(course, fromRouteMetres, finishRouteMetres, 0);
   if (coordinates.length < 2) {
     return { type: "FeatureCollection", features: [] };
   }
@@ -97,7 +98,18 @@ function startLineLateralOffsets(roster: readonly { id: string; metres: number; 
   return offsets;
 }
 
-function buildCourseGeometry(course: RaceCourse, lanes: readonly ArenaSceneLane[], unit: string, spacing: number, anchorId: string) {
+function capRouteMetres(metres: number, finishMetres: number | null) {
+  return finishMetres != null ? Math.min(metres, finishMetres) : metres;
+}
+
+function buildCourseGeometry(
+  course: RaceCourse,
+  lanes: readonly ArenaSceneLane[],
+  unit: string,
+  spacing: number,
+  anchorId: string,
+  finishMetres: number | null,
+) {
   const roster = lanes.filter(lane => !lane.ghost);
   const ids = roster.map(lane => lane.id).sort();
   const anchor = ids.includes(anchorId) ? anchorId : ids[0];
@@ -107,12 +119,12 @@ function buildCourseGeometry(course: RaceCourse, lanes: readonly ArenaSceneLane[
   const leaderValue = Math.max(...roster.map(lane => lane.value));
   const athletes = roster.map(lane => {
     const metres = raceEffortMetres(lane.value, unit);
-    return metres === null ? null : { ...lane, ...raceCourseRacerPosition(course, metres, offsets.get(lane.id)), leader: lane.leader ?? (lane.value >= leaderValue) };
+    return metres === null ? null : { ...lane, ...raceCourseRacerPosition(course, capRouteMetres(metres, finishMetres), offsets.get(lane.id)), leader: lane.leader ?? (lane.value >= leaderValue) };
   }).filter(athlete => athlete !== null);
   const trails = { type: "FeatureCollection" as const, features: athletes.filter(athlete => athlete.metres > 0).map(athlete => ({
     type: "Feature" as const, id: athlete.id,
     properties: { color: participantAccentColor(false), priority: 0 },
-    geometry: { type: "LineString" as const, coordinates: raceCourseTrail(course, athlete.metres, athlete.lateralMetres) },
+    geometry: { type: "LineString" as const, coordinates: raceCourseTrail(course, capRouteMetres(athlete.metres, finishMetres), athlete.lateralMetres) },
   })) };
   return {
     athletes,
@@ -128,6 +140,7 @@ function buildSharedProfileLaneGeometry(
   unit: string,
   selectedId: string,
   stableTrail: boolean,
+  finishMetres: number | null,
 ) {
   const roster = lanes.filter((lane) => !lane.ghost);
   const leaderValue = Math.max(...roster.map((lane) => lane.value));
@@ -143,7 +156,7 @@ function buildSharedProfileLaneGeometry(
   );
   const athletes = prepared.map(({ lane, metres }) => ({
     ...lane,
-    ...raceCourseRacerPosition(course, metres, offsets.get(lane.id) ?? 0),
+    ...raceCourseRacerPosition(course, capRouteMetres(metres, finishMetres), offsets.get(lane.id) ?? 0),
     leader: lane.leader ?? (lane.value >= leaderValue),
   }));
   const explicitSelected = selectedId
@@ -156,12 +169,14 @@ function buildSharedProfileLaneGeometry(
   const trailTarget = explicitSelected ?? leader;
   // After the first traversal the entire course is earned. Keep one forward
   // line as racers continue on the return leg instead of reversing its vertices.
-  const completedLine = stableTrail && trailTarget && trailTarget.metres >= course.length && !trailTarget.lateralMetres
-    ? course.coordinates : undefined;
+  const trailMetres = trailTarget ? capRouteMetres(trailTarget.metres, finishMetres) : 0;
+  const completedLine = stableTrail && trailTarget && trailMetres >= course.length && !trailTarget.lateralMetres
+    ? (finishMetres != null ? raceCourseSubline(course, 0, finishMetres, 0) : course.coordinates)
+    : undefined;
   const trails = {
     type: "FeatureCollection" as const,
     features:
-      trailTarget && trailTarget.metres > 0
+      trailTarget && trailMetres > 0
         ? [
             {
               type: "Feature" as const,
@@ -172,7 +187,7 @@ function buildSharedProfileLaneGeometry(
               },
               geometry: {
                 type: "LineString" as const,
-                coordinates: completedLine ?? raceCourseTrail(course, trailTarget.metres, trailTarget.lateralMetres),
+                coordinates: completedLine ?? raceCourseTrail(course, trailMetres, trailTarget.lateralMetres),
               },
             },
           ]
@@ -224,13 +239,14 @@ export function raceCourseScene(
     (sharedProfileLane && cached.selectedId !== selectedId)
   ) {
     const geometry = sharedProfileLane
-      ? buildSharedProfileLaneGeometry(course, lanes, unit, selectedId, stableTrail)
+      ? buildSharedProfileLaneGeometry(course, lanes, unit, selectedId, stableTrail, finishMetres)
       : buildCourseGeometry(
           course,
           lanes,
           unit,
           courseLaneSpacing(lanes),
           anchor,
+          finishMetres,
         );
     cached = {
       lanes,
@@ -245,12 +261,15 @@ export function raceCourseScene(
     geometryCache.set(course, cached);
   }
   const { athletes, trails, overviewCoordinates: earnedOverview } = cached.geometry;
-  const courseBaseline = finishMetres ? courseBaselineTrail(course, finishMetres) : { type: "FeatureCollection" as const, features: [] };
+  const selected = athletes.find(lane => lane.id === selectedId) ?? athletes.find(lane => lane.you) ?? athletes[0];
+  const progressMetres = selected?.metres ?? 0;
+  const courseBaseline = finishMetres && progressMetres < finishMetres
+    ? courseBaselineTrail(course, finishMetres, progressMetres)
+    : { type: "FeatureCollection" as const, features: [] };
   const maxEarnedMetres = Math.max(0, ...athletes.map((athlete) => athlete.metres));
   const overviewCoordinates = finishMetres && maxEarnedMetres <= finishMetres
     ? courseOverviewCoordinates(course, athletes, courseBaseline)
     : earnedOverview;
-  const selected = athletes.find(lane => lane.id === selectedId) ?? athletes.find(lane => lane.you) ?? athletes[0];
   const calloutOrder = [...athletes].sort((a, b) => Number(Boolean(b.you)) - Number(Boolean(a.you)) || a.id.localeCompare(b.id));
   const slots = new Map(calloutOrder.map((athlete, index) => [athlete.id, index]));
   return {

@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCoordinate, courseInitialZoom, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCoordinate, raceCourseFinishHeading, courseInitialZoom, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { createRaceFinishMarkerElement } from "./race-finish-marker";
 import { CourseCallout } from "./course-callout";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
 import { useAppearanceMode } from "@/theme/appearance-provider";
@@ -103,12 +104,13 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     if (scene.finishRouteMetres == null || scene.finishRouteMetres <= 0) return;
     const coordinate = raceCourseFinishCoordinate(course, scene.finishRouteMetres);
     if (!coordinate) return;
-    const element = document.createElement("div");
-    element.setAttribute("aria-hidden", "true");
-    element.style.cssText = "width:12px;height:12px;border-radius:999px;background:#f5c642;border:2px solid #fff;box-shadow:0 0 0 1px #142b3b55";
-    finishMarker.current = new mapboxgl.Marker({ element, anchor: "center" }).setLngLat(coordinate).addTo(instance);
+    const heading = raceCourseFinishHeading(course, scene.finishRouteMetres);
+    const ink = mode === "dark" ? "#e8edf0" : "#142b3b";
+    const paper = mode === "dark" ? "#15171d" : "#fafaf7";
+    const element = createRaceFinishMarkerElement(heading, cameraZoom, ink, paper);
+    finishMarker.current = new mapboxgl.Marker({ element, anchor: "bottom" }).setLngLat(coordinate).addTo(instance);
     return () => { finishMarker.current?.remove(); finishMarker.current = null; };
-  }, [ready, course, scene.finishRouteMetres]);
+  }, [ready, course, scene.finishRouteMetres, cameraZoom, mode]);
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance?.getSource("completed")) return;

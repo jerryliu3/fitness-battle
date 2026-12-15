@@ -27,6 +27,8 @@ import {
   raceCoursePosition,
   raceCourseRacerPosition,
   raceCourseFinishCoordinate,
+  raceCourseFinishHeading,
+  raceCourseSubline,
   raceCourseStartCoordinate,
   raceEffortMetres,
   raceCourseScene,
@@ -51,6 +53,7 @@ import { AppText, textStyle } from "./section";
 import { useReducedMotion } from "./use-reduced-motion";
 import { useCourseReplayMotion } from "./use-course-replay-motion";
 import { useSceneActive } from "./use-scene-active";
+import { RaceFinishMarker } from "./race-finish-marker";
 
 const CENTERED_PADDING = { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 };
 
@@ -130,10 +133,19 @@ const { colors: appearanceColors } = useAppTheme();
     () => ({ type: "FeatureCollection" as const, features: [...scene.courseBaseline.features] }),
     [scene.courseBaseline],
   );
-  const replayRoute = useMemo(() => ({
-    type: "Feature" as const, properties: {},
-    geometry: { type: "LineString" as const, coordinates: course.coordinates },
-  }), [course]);
+  const replayRoute = useMemo(() => {
+    const coordinates = scene.finishRouteMetres
+      ? raceCourseSubline(course, 0, scene.finishRouteMetres, 0)
+      : course.coordinates;
+    return {
+      type: "Feature" as const,
+      properties: {},
+      geometry: { type: "LineString" as const, coordinates },
+    };
+  }, [course, scene.finishRouteMetres]);
+  const finishHeading = scene.finishRouteMetres
+    ? raceCourseFinishHeading(course, scene.finishRouteMetres)
+    : 0;
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
   const visibleMarkers = useMemo(() => {
     const features = scene.markers.features.filter((feature) => {
@@ -746,19 +758,17 @@ const { colors: appearanceColors } = useAppTheme();
       {scene.finishRouteMetres != null && scene.finishRouteMetres > 0 && !onSnapshot ? (
         <MarkerView
           coordinate={raceCourseFinishCoordinate(course, scene.finishRouteMetres)}
-          anchor={{ x: 0.5, y: 0.5 }}
+          anchor={{ x: 0.5, y: 0.85 }}
           allowOverlap
           allowOverlapWithPuck
+          accessibilityLabel="Finish line"
         >
-          <View pointerEvents="none" accessibilityLabel="Finish line" style={{
-            width: 36,
-            height: 10,
-            borderRadius: 2,
-            backgroundColor: appearanceColors.podiumGold,
-            borderWidth: 1,
-            borderColor: appearanceColors.white,
-            opacity: 0.92,
-          }} />
+          <RaceFinishMarker
+            heading={finishHeading}
+            zoom={cameraZoom}
+            ink={appearanceColors.ink}
+            paper={appearanceColors.paper}
+          />
         </MarkerView>
       ) : null}
       {!sharedLane && !queuedStart && !onSnapshot && syncReplayMarkers ? [...visibleMarkers.features].sort((a, b) => a.properties.id.localeCompare(b.properties.id)).map(feature => {

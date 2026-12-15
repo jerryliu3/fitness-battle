@@ -25,11 +25,26 @@ it("gives each real racer a covered trail ending at its dot, without exposing fu
 
 it("adds a shared baseline to the finish and frames overview inside it while racers are short", () => {
   const course = createRaceCourse("Street", [[0, 0], [0.05, 0], [0.1, 0]]);
-  const lanes = [{ id: "you", name: "You", initials: "Y", you: true, value: 0.5 }];
+  const lanes = [{ id: "you", name: "You", initials: "Y", you: true, value: 0.25 }];
   const scene = raceCourseScene(course, lanes, "km", "you", true, false, 500);
   expect(scene.courseBaseline.features).toHaveLength(1);
   expect(scene.finishRouteMetres).toBe(500);
   expect(scene.overviewCoordinates[1][0]).toBeLessThanOrEqual(raceCoursePosition(course, 500).coordinate[0] + 0.0001);
+});
+
+it("shows baseline only ahead of earned progress and clips gold trail at the weekly finish", () => {
+  const course = createRaceCourse("Street", [[0, 0], [0.05, 0], [0.1, 0]]);
+  const lanes = [{ id: "you", name: "You", initials: "Y", you: true, value: 0.35 }];
+  const scene = raceCourseScene(course, lanes, "km", "you", true, false, 500);
+  const baseline = scene.courseBaseline.features[0]?.geometry.coordinates ?? [];
+  const finishX = raceCoursePosition(course, 500).coordinate[0];
+  const progressX = raceCoursePosition(course, 350).coordinate[0];
+  expect(baseline[0]?.[0]).toBeGreaterThanOrEqual(progressX - 0.0001);
+  expect(baseline.at(-1)?.[0]).toBeCloseTo(finishX, 4);
+  const trail = scene.trails.features[0]?.geometry.coordinates ?? [];
+  expect(trail.at(-1)?.[0]).toBeLessThanOrEqual(finishX + 0.0001);
+  const done = raceCourseScene(course, [{ ...lanes[0]!, value: 0.6 }], "km", "you", true, false, 500);
+  expect(done.courseBaseline.features).toHaveLength(0);
 });
 
 it.each([false, true])("fans shared-lane markers equally at live and queued starts (mystery=%s)", (mystery) => {
