@@ -8,6 +8,7 @@ export interface StudioVisualState {
   active: boolean;
   reduced: boolean;
   focus: number | null;
+  minutes?: number | null;
 }
 
 export const studioPanels = ["Daily Rhythm", "Weekly training", "Latest activity", "Competition", "Recovery"] as const;

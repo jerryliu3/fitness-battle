@@ -16,7 +16,13 @@ function isLocalOrLanHost(hostname: string): boolean {
   if (!ipv4) return false;
   const a = Number(ipv4[1]);
   const b = Number(ipv4[2]);
-  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+  // RFC 3927 link-local (common for USB device ↔ Mac tethering, e.g. en11).
+  return (
+    a === 10 ||
+    (a === 192 && b === 168) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 169 && b === 254)
+  );
 }
 
 export function isSupabaseConfigured(url: string, anonKey: string): boolean {

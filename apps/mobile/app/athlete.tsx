@@ -194,6 +194,12 @@ const styles=useThemedStyles(stylesThemes);
     }).catch(() => {});
   }, [dispatch, params.panel, params.provider, params.tracker, router, state, trackerPreview]);
 
+  const profileShareUrl = useMemo(() => {
+    if (!user?.id) return "";
+    const origin = publicProfileOrigin(mobileEnv.apiUrl);
+    return publicAthleteHttpsUrl(origin, user.id);
+  }, [user?.id]);
+
   if (!state || authLoading) {
     return (
       <SafeAreaView style={[styles.safe, { alignItems: "center", justifyContent: "center" }]} edges={["bottom"]}>
@@ -775,11 +781,6 @@ const styles=useThemedStyles(stylesThemes);
   const records = personalRecordHistory(state, now);
   const awards = awardCards(state);
   const topRecords = records.slice(0, 3);
-  const profileShareUrl = useMemo(() => {
-    if (!user?.id) return "";
-    const origin = publicProfileOrigin(mobileEnv.apiUrl);
-    return publicAthleteHttpsUrl(origin, user.id);
-  }, [user?.id]);
 
   const copyProfileShareUrl = () => {
     const copy =

@@ -733,7 +733,7 @@ function draw(force = false) {
 }
 
 function refreshLifecycle() {
-  ambient.setRunning(isActive() && canMove());
+  ambient.setRunning(isActive() && canMove() && state.minutes === null);
   if (!isActive()) {
     cancelAnimationFrame(animationFrame);
     animationFrame = 0;

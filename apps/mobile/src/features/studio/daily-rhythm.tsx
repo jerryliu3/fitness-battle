@@ -1,126 +1,710 @@
-import { clubDuration, sportById, type Activity } from "@fitness-battle/shared";
-import { useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
-import Svg, { Circle, Line, Path, Text as SvgText } from "react-native-svg";
-import { useThemeColors } from "../../theme";
-import { AppText, TextAction, chartTextProps } from "../../ui/section";
+import {
+  clubDuration,
+  SHELL_SPACING,
+  type Activity,
+  type CompeteState,
+  type CrewActivity,
+  type SpecialEventEdition,
+} from "@fitness-battle/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
+import Svg, { Circle, G, Path, Rect, Text as SvgText } from "react-native-svg";
+import { playCue } from "../../lib/haptics";
+import { useAppTheme } from "../../theme";
+import { AppIcon } from "../../ui/app-icon";
+import { AppText } from "../../ui/section";
+import {
+  buildDailyRhythmModel,
+  formatRhythmTime,
+  RHYTHM_COLORS,
+  RHYTHM_LAYOUT,
+  snapMinute,
+  unwrapAngleDelta,
+  type RhythmEvent,
+} from "./daily-rhythm-model";
 
-const size = 216;
-const center = size / 2;
-const radius = 78;
-const minuteOf = (date: Date) => date.getHours() * 60 + date.getMinutes();
-function arc(start: number, end: number) {
-  const [x, y] = point(start);
-  const [ex, ey] = point(end);
-  return `M${x} ${y} A${radius} ${radius} 0 ${end - start > 720 ? 1 : 0} 1 ${ex} ${ey}`;
-}
-function point(minute: number, r = radius) {
-  const angle = minute * Math.PI / 720;
-  return [center + Math.sin(angle) * r, center - Math.cos(angle) * r] as const;
+const { viewBoxWidth: VW, viewBoxHeight: VH, cx: CX, cy: CY, radius: R, strokeWidth: SW } = RHYTHM_LAYOUT;
+
+function polar(angleDeg: number, r: number = R): [number, number] {
+  const rad = (angleDeg * Math.PI) / 180;
+  return [CX + r * Math.sin(rad), CY - r * Math.cos(rad)];
 }
 
-export function DailyRhythm({ now, sessions, onOpen }: { now: Date; sessions: Activity[]; onOpen: (activity: Activity) => void }) {
-  const c = useThemeColors();
-  const [inspection, setInspection] = useState<{ day: string; minute: number; id?: string }>();
-  const day = now.toDateString();
-  const minutes = minuteOf(now);
-  const moments = sessions.filter(activity => new Date(activity.startedAt).toDateString() === day);
-  const readings = useMemo(() => sessions.flatMap(activity => {
-    const samples = activity.routeReplay;
-    if (!samples?.length) return [];
-    const start = Date.parse(activity.startedAt);
-    const midnight = new Date(now).setHours(0, 0, 0, 0);
-    if (start + (samples.at(-1)?.elapsedSec ?? 0) * 1000 < midnight) return [];
-    return samples.flatMap(sample => {
-      if (sample.heartRate == null || !Number.isFinite(sample.heartRate) || sample.heartRate < 20 || sample.heartRate > 260) return [];
-      const at = new Date(start + sample.elapsedSec * 1000);
-      if (at.toDateString() !== day || at > now) return [];
-      return [{ minute: minuteOf(at) + at.getSeconds() / 60, bpm: sample.heartRate, at, activityId: activity.id }];
-    });
-  }).sort((a, b) => a.at.getTime() - b.at.getTime()), [sessions, day, now]);
-  const inspect = inspection?.day === day ? inspection : undefined;
-  const event = moments.find(activity => activity.id === inspect?.id);
-  const selected = inspect?.minute ?? minutes;
-  const reading = inspect && !event ? readings.reduce<typeof readings[number] | undefined>((nearest, sample) => {
-    const distance = Math.abs(sample.minute - selected);
-    return distance <= 0.75 && (!nearest || distance < Math.abs(nearest.minute - selected)) ? sample : nearest;
-  }, undefined) : undefined;
-  // Join adjacent recorded samples only. Gaps between sessions and missing readings remain neutral.
-  const bands = readings.reduce<{ start: number; end: number; color: string }[]>((acc, sample, index) => {
-    const next = readings[index + 1];
-    const consecutive = next?.activityId === sample.activityId && next.minute > sample.minute && next.minute - sample.minute <= .5;
-    const end = consecutive ? next.minute : Math.min(sample.minute + .55, 1439.99);
-    const color = sample.bpm >= 155 ? "#bf7250" : sample.bpm >= 115 ? "#746b9d" : "#498980";
-    const last = acc.at(-1);
-    if (last && last.color === color && last.end === sample.minute) last.end = end;
-    else acc.push({ start: sample.minute, end, color });
-    return acc;
-  }, []);
-  const [handX, handY] = point(selected, 64);
-  const display = new Date(now);
-  display.setHours(Math.floor(selected / 60), selected % 60, 0, 0);
-  function select(minute: number, id?: string) {
-    setInspection({ day, minute, id });
+function arcPath(aDeg: number, bDeg: number, r = R): string {
+  if (bDeg - aDeg < 0.01) return "";
+  const [x1, y1] = polar(aDeg, r);
+  const [x2, y2] = polar(bDeg, r);
+  const large = bDeg - aDeg > 180 ? 1 : 0;
+  return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+
+function eventIconPath(kind: RhythmEvent["kind"]): string {
+  switch (kind) {
+    case "sleep":
+      return "M20.5 15A9 9 0 0 1 9 3.5 9 9 0 1 0 20.5 15Z";
+    case "run":
+      return "M7 12l5-5 4 4 5 1M12 7l-2 8 5 4m-5-4-5 6M7 12l-4 1";
+    case "crew":
+      return "M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1";
+    case "race":
+      return "M5 3h14v5a7 7 0 0 1-14 0V3ZM12 15v5m-5 1h10";
+    case "recovery":
+      return "M3 12h4l3-6 4 12 3-6h4";
+  }
+}
+
+export function DailyRhythm({
+  state,
+  now,
+  crewActivities,
+  editions,
+  userId,
+  surface = RHYTHM_LAYOUT.defaultSurface,
+  onInspectMinute,
+  onOpenActivity,
+  onOpenCrew,
+  onOpenCompete,
+  onOpenRecovery,
+}: {
+  state: CompeteState;
+  now: Date;
+  crewActivities: readonly CrewActivity[];
+  editions: readonly SpecialEventEdition[];
+  userId?: string;
+  surface?: "bare" | "open";
+  onInspectMinute?: (minute: number | null) => void;
+  onOpenActivity: (activity: Activity) => void;
+  onOpenCrew: () => void;
+  onOpenCompete: () => void;
+  onOpenRecovery: () => void;
+}) {
+  const { colors: c, mode } = useAppTheme();
+  const { width: windowWidth } = useWindowDimensions();
+  const availableWidth = Math.min(windowWidth, 520) - SHELL_SPACING.page * 2;
+  const dialSize = Math.min(RHYTHM_LAYOUT.dialWidth, Math.max(220, availableWidth));
+  const dialHeight = (dialSize * VH) / VW;
+
+  const model = useMemo(
+    () => buildDailyRhythmModel({ state, now, crewActivities, editions, userId }),
+    [state, now, crewActivities, editions, userId],
+  );
+
+  const [inspected, setInspected] = useState<{ minute: number; eventId: string | null } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const dragRef = useRef<{
+    angle: number;
+    rawMinute: number;
+    lastMinute: number;
+    lockId: string | null;
+    moved: boolean;
+    pipId: string | null;
+  } | null>(null);
+  const lastHapticRef = useRef(0);
+
+  const chosenMinute = inspected ? Math.min(inspected.minute, model.nowMinute) : model.nowMinute;
+  const activeEvent = inspected?.eventId
+    ? model.events.find(e => e.id === inspected.eventId) ?? null
+    : null;
+  const atNow = inspected === null;
+
+  useEffect(() => {
+    onInspectMinute?.(inspected ? chosenMinute : null);
+  }, [inspected, chosenMinute, onInspectMinute]);
+
+  const trackColor = mode === "dark" ? "#23292e" : "#e5e8e4";
+  const gapColor = mode === "dark" ? "#343b42" : "#cfd5cf";
+  const markerBorder = mode === "dark" ? c.card : "#ffffff";
+
+  function colorForMinute(m: number): string {
+    const ev = model.events.find(e => e.end > e.start && m >= e.start && m < e.end);
+    if (ev) return ev.color;
+    return model.hrAt(m) != null ? RHYTHM_COLORS.daytime : gapColor;
   }
 
-  return <View style={{ gap: 5 }}>
-    <View style={{ width: size, height: size, alignSelf: "center" }}>
-      <Pressable
-        accessibilityLabel="Inspect the daily clock"
-        accessibilityRole="adjustable"
-        accessibilityValue={{ min: 0, max: minutes, now: selected }}
-        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-        onAccessibilityAction={event => select(Math.max(0, Math.min(minutes, selected + (event.nativeEvent.actionName === "increment" ? 5 : -5))))}
-        onPress={({ nativeEvent: { locationX, locationY } }) => {
-          const angle = Math.atan2(locationX - center, center - locationY);
-          select(Math.min(minutes, Math.round((angle * 720 / Math.PI + 1440) % 1440) % 1440));
-        }}
-      >
-        <View pointerEvents="none">
-          <Svg width={size} height={size} aria-hidden>
-            <Circle cx={center} cy={center} r={radius} fill="none" stroke={c.line} strokeWidth={14} />
-            {[0, 360, 720, 1080].map(minute => {
-              const [x, y] = point(minute, 96);
-              return <SvgText key={minute} {...chartTextProps("caption")} x={x} y={y + 4} textAnchor="middle" fill={c.muted}>{String(minute / 60).padStart(2, "0")}</SvgText>;
-            })}
-            {bands.map((band, index) => <Path key={index} d={arc(band.start, band.end)} fill="none" stroke={band.color} strokeWidth={14} />)}
-            {moments.map(activity => {
-              const start = minuteOf(new Date(activity.startedAt));
-              const end = Math.min(start + Math.max(2, activity.movingSec / 60), 1439.99);
-              return <Path key={activity.id} d={arc(start, end)}
-                stroke={c.podiumGold} strokeWidth={5} fill="none" strokeLinecap="round" />;
-            })}
-            <Line x1={center} y1={center} x2={handX} y2={handY} stroke={c.ink} strokeWidth={2} />
-            <Circle cx={center} cy={center} r={4} fill={c.ink} />
-            <SvgText {...chartTextProps("caption")} x={center} y={center - 23} textAnchor="middle" fill={c.muted}>
-              {now.toLocaleDateString(undefined, { weekday: "long" }).toUpperCase()}
-            </SvgText>
-          </Svg>
-        </View>
-      </Pressable>
-      {moments.map(activity => {
-        const start = minuteOf(new Date(activity.startedAt));
-        const [x, y] = point(start);
-        return <Pressable key={activity.id} accessibilityRole="button"
-          accessibilityLabel={`Inspect ${sportById(activity.sport).name} at ${new Date(activity.startedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`}
-          accessibilityState={{ selected: event?.id === activity.id }}
-          onPress={() => select(start, activity.id)}
-          style={{ position: "absolute", left: x - 22, top: y - 22, width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-          <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: event?.id === activity.id ? c.podiumGold : c.ink, borderColor: c.paper, borderWidth: 2 }} />
-        </Pressable>;
-      })}
-    </View>
-    {(event || reading) && (
-      <AppText role="body" secondary accessibilityLiveRegion="polite">
-        {event
-          ? `${sportById(event.sport).name} · ${clubDuration(event.movingSec)}${event.avgHr != null ? ` · ${event.avgHr} bpm session average` : ""}`
-          : `${reading!.bpm} bpm · recorded at ${reading!.at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })}`}
-      </AppText>
-    )}
-    {event && (
-      <View style={{ flexDirection: "row", gap: 16 }}>
-        <TextAction label="View activity" accessibilityLabel="View activity" onPress={() => onOpen(event)} />
+  function buildRuns(until: number) {
+    const runs: { a: number; b: number; color: string }[] = [];
+    for (let m = 0; m < until; m += 5) {
+      const b = Math.min(m + 5, until);
+      const col = colorForMinute((m + b) / 2);
+      const prev = runs.at(-1);
+      if (prev && prev.color === col) prev.b = b;
+      else runs.push({ a: m, b, color: col });
+    }
+    return runs;
+  }
+
+  const historyRuns = useMemo(() => buildRuns(model.nowMinute), [model]);
+  const activeRuns = useMemo(() => buildRuns(chosenMinute), [model, chosenMinute]);
+
+  function emitHaptic(prevMin: number, prevEvent: string | null, nextMin: number, nextEvent: string | null) {
+    if (prevMin === nextMin && prevEvent === nextEvent) return;
+    const t = Date.now();
+    if (nextEvent && nextEvent !== prevEvent) {
+      lastHapticRef.current = t;
+      void playCue("selection");
+      return;
+    }
+    if (Math.floor(prevMin / 5) !== Math.floor(nextMin / 5) && t - lastHapticRef.current >= 50) {
+      lastHapticRef.current = t;
+      void playCue("selection");
+    }
+  }
+
+  function commitSelection(nextMin: number, nextEvent: string | null) {
+    const prevMin = chosenMinute;
+    const prevEv = activeEvent?.id ?? null;
+    if (nextMin >= model.nowMinute && !nextEvent) {
+      setInspected(null);
+    } else {
+      setInspected({ minute: nextMin, eventId: nextEvent });
+    }
+    emitHaptic(prevMin, prevEv, nextMin, nextEvent);
+  }
+
+  function toViewBox(lx: number, ly: number) {
+    const vx = (lx / dialSize) * VW;
+    const vy = (ly / dialHeight) * VH;
+    const dx = vx - CX;
+    const dy = vy - CY;
+    const r = Math.hypot(dx, dy);
+    const angle = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+    return { vx, vy, r, angle };
+  }
+
+  function handleDown(lx: number, ly: number): boolean {
+    const { r, angle } = toViewBox(lx, ly);
+    if (r < RHYTHM_LAYOUT.hitRadiusMin || r > RHYTHM_LAYOUT.hitRadiusMax) return false;
+    const raw = (angle / 360) * 1440;
+    const hitPin = model.events.find(e => Math.abs(e.anchor - raw) <= 14 || Math.abs(e.anchor - raw) >= 1426);
+    const startMin = hitPin ? hitPin.anchor : Math.min(model.nowMinute, Math.round(raw / 5) * 5);
+    const startId = hitPin?.id ?? null;
+    dragRef.current = {
+      angle,
+      rawMinute: startMin,
+      lastMinute: startMin,
+      lockId: startId,
+      moved: false,
+      pipId: startId,
+    };
+    setDragging(true);
+    commitSelection(startMin, startId);
+    return true;
+  }
+
+  function handleMove(lx: number, ly: number) {
+    const d = dragRef.current;
+    if (!d) return;
+    const { r, angle } = toViewBox(lx, ly);
+    if (r < 40) return;
+    d.moved = true;
+    const delta = unwrapAngleDelta(d.angle, angle);
+    d.angle = angle;
+    d.rawMinute = Math.max(0, Math.min(model.nowMinute, d.rawMinute + (delta / 360) * 1440));
+    const snapped = snapMinute(d.rawMinute, model.events, model.nowMinute, d.lockId, "move");
+    d.lockId = snapped.eventId;
+    d.lastMinute = snapped.minute;
+    commitSelection(snapped.minute, snapped.eventId);
+  }
+
+  function handleEnd(cancelled: boolean) {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setDragging(false);
+    if (!d || cancelled) return;
+    if (d.pipId && !d.moved) return;
+    const snapped = snapMinute(d.lastMinute, model.events, model.nowMinute, d.lockId, "release");
+    commitSelection(snapped.minute, snapped.eventId);
+  }
+
+  const ringPan = Gesture.Pan()
+    .manualActivation(true)
+    .maxPointers(1)
+    .onTouchesDown((event, manager) => {
+      const touch = event.allTouches[0];
+      if (!touch || event.numberOfTouches !== 1) {
+        manager.fail();
+        return;
+      }
+      // Check in worklet-safe bounds via RN handler
+      scheduleOnRN((x: number, y: number) => {
+        if (!handleDown(x, y)) return;
+      }, touch.x, touch.y);
+      // Approximate check in worklet to decide activation synchronously
+      const vx = (touch.x / dialSize) * VW;
+      const vy = (touch.y / dialHeight) * VH;
+      const r = Math.hypot(vx - CX, vy - CY);
+      if (r >= RHYTHM_LAYOUT.hitRadiusMin && r <= RHYTHM_LAYOUT.hitRadiusMax) {
+        manager.activate();
+      } else {
+        manager.fail();
+      }
+    })
+    .onUpdate(event => {
+      scheduleOnRN(handleMove, event.x, event.y);
+    })
+    .onFinalize((_event, success) => {
+      scheduleOnRN(handleEnd, !success);
+    });
+
+  const endAngle = (chosenMinute / 1440) * 360;
+  const [endX, endY] = polar(endAngle);
+  const endColor = chosenMinute === 0 ? trackColor : colorForMinute(Math.max(0, chosenMinute - 0.1));
+  const currentHr = model.hrAt(chosenMinute);
+
+  const centerSubtitle = activeEvent
+    ? activeEvent.kind === "sleep"
+      ? "Sleep"
+      : activeEvent.label
+    : atNow
+      ? "Now"
+      : currentHr == null
+        ? "No HR sample"
+        : "Earlier today";
+
+  // Contextual summary & destination
+  const summary = useMemo(() => {
+    if (activeEvent) {
+      let onAction: (() => void) | undefined;
+      let actionLabel = "";
+      if (activeEvent.kind === "run" && activeEvent.activity) {
+        const act = activeEvent.activity;
+        onAction = () => onOpenActivity(act);
+        actionLabel = "View activity";
+      } else if (activeEvent.kind === "sleep") {
+        onAction = onOpenRecovery;
+        actionLabel = "View sleep";
+      } else if (activeEvent.kind === "crew") {
+        onAction = onOpenCrew;
+        actionLabel = "View crew";
+      } else if (activeEvent.kind === "race") {
+        onAction = onOpenCompete;
+        actionLabel = "View competition";
+      } else if (activeEvent.kind === "recovery") {
+        onAction = onOpenRecovery;
+        actionLabel = "View recovery";
+      }
+      return {
+        title: activeEvent.label,
+        subtitle: activeEvent.subtitle,
+        onAction,
+        actionLabel,
+      };
+    }
+    if (currentHr != null) {
+      return {
+        title: `${currentHr} bpm`,
+        subtitle: "Recorded heart rate",
+        onAction: undefined,
+        actionLabel: "",
+      };
+    }
+    return {
+      title: "No recorded sample",
+      subtitle: "No heart rate at this time",
+      onAction: undefined,
+      actionLabel: "",
+    };
+  }, [activeEvent, currentHr, onOpenActivity, onOpenCompete, onOpenCrew, onOpenRecovery]);
+
+  return (
+    <View style={styles.root}>
+      {/* Dial */}
+      <View style={[styles.dialWrap, { width: dialSize, height: dialHeight }]}>
+        <GestureDetector gesture={ringPan}>
+          <View
+            accessible
+            accessibilityRole="adjustable"
+            accessibilityLabel="Explore today's recorded time"
+            accessibilityValue={{ min: 0, max: model.nowMinute, now: chosenMinute, text: `${formatRhythmTime(chosenMinute)}, ${centerSubtitle}` }}
+            accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+            onAccessibilityAction={e => {
+              const step = e.nativeEvent.actionName === "increment" ? 5 : -5;
+              const next = Math.max(0, Math.min(model.nowMinute, chosenMinute + step));
+              commitSelection(next, null);
+            }}
+            style={{ width: dialSize, height: dialHeight }}
+          >
+            <Svg width={dialSize} height={dialHeight} viewBox={`0 0 ${VW} ${VH}`}>
+              {/* Future / empty track */}
+              <Circle cx={CX} cy={CY} r={R} fill="none" stroke={trackColor} strokeWidth={SW} />
+
+              {/* Subdued recorded history */}
+              {historyRuns.map((run, i) => (
+                <Path
+                  key={`h-${i}`}
+                  d={arcPath((run.a / 1440) * 360, (run.b / 1440) * 360 + 0.035)}
+                  fill="none"
+                  stroke={run.color}
+                  strokeWidth={SW}
+                  opacity={0.23}
+                />
+              ))}
+
+              {/* Active fill */}
+              {chosenMinute > 0 && (
+                <>
+                  <Path
+                    d={arcPath(0, endAngle)}
+                    fill="none"
+                    stroke={colorForMinute(0)}
+                    strokeWidth={SW}
+                    strokeLinecap="round"
+                  />
+                  {activeRuns.map((run, i) => (
+                    <Path
+                      key={`f-${i}`}
+                      d={arcPath((run.a / 1440) * 360, (run.b / 1440) * 360 + 0.035)}
+                      fill="none"
+                      stroke={run.color}
+                      strokeWidth={SW}
+                    />
+                  ))}
+                  <Circle cx={endX} cy={endY} r={SW / 2} fill={endColor} />
+                </>
+              )}
+
+              {/* Four cardinal hour labels */}
+              {([
+                [0, "00"],
+                [360, "06"],
+                [720, "12"],
+                [1080, "18"],
+              ] as const).map(([m, label]) => {
+                const [lx, ly] = polar((m / 1440) * 360, RHYTHM_LAYOUT.cardinalRadius);
+                return (
+                  <SvgText
+                    key={label}
+                    x={lx}
+                    y={ly + 4}
+                    textAnchor="middle"
+                    fill={c.muted}
+                    fontSize={RHYTHM_LAYOUT.cardinalFontSize}
+                  >
+                    {label}
+                  </SvgText>
+                );
+              })}
+
+              {/* Event markers */}
+              {model.events.map(ev => {
+                const sel = ev.id === activeEvent?.id;
+                const [px, py] = polar((ev.anchor / 1440) * 360);
+                const rad = sel ? 9.6 : 7.1;
+                return (
+                  <G key={ev.id}>
+                    {sel && <Circle cx={px} cy={py} r={rad + 4.5} fill={ev.color} opacity={0.24} />}
+                    <Circle
+                      cx={px}
+                      cy={py}
+                      r={rad}
+                      fill={ev.color}
+                      stroke={markerBorder}
+                      strokeWidth={sel ? 2.4 : 1.9}
+                    />
+                    {sel && (
+                      <G transform={`translate(${px - 5.5} ${py - 5.5}) scale(0.46)`}>
+                        <Path
+                          d={eventIconPath(ev.kind)}
+                          stroke="#ffffff"
+                          strokeWidth={2.2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          fill="none"
+                        />
+                      </G>
+                    )}
+                  </G>
+                );
+              })}
+
+              {/* Solid touch-only endpoint highlight (no glass lens) */}
+              {dragging && (
+                <G>
+                  <Circle
+                    cx={endX}
+                    cy={endY}
+                    r={SW * 0.55}
+                    fill={endColor}
+                    stroke={markerBorder}
+                    strokeOpacity={0.78}
+                    strokeWidth={1.2}
+                  />
+                  <Path
+                    d={`M${endX - SW * 0.25} ${endY - SW * 0.3}q${SW * 0.25} -${SW * 0.16} ${SW * 0.5} 0`}
+                    fill="none"
+                    stroke="#ffffff"
+                    opacity={0.6}
+                    strokeWidth={1.5}
+                    strokeLinecap="round"
+                  />
+                </G>
+              )}
+            </Svg>
+          </View>
+        </GestureDetector>
+
+        {/* Center 2 fixed rows (tap to return to Now) */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={atNow ? `Current time ${formatRhythmTime(chosenMinute)}` : `${formatRhythmTime(chosenMinute)}, ${centerSubtitle}. Tap to return to now`}
+          onPress={() => setInspected(null)}
+          style={styles.centerTap}
+        >
+          <Text style={[styles.centerTime, { color: c.ink }]}>{formatRhythmTime(chosenMinute)}</Text>
+          <Text style={[styles.centerSub, { color: c.muted }]} numberOfLines={1}>
+            {centerSubtitle}
+          </Text>
+        </Pressable>
       </View>
-    )}
-  </View>;
+
+      {/* Context visual + compact summary (shared outer bounds) */}
+      <View style={styles.contextWrap}>
+        <ContextVisual
+          event={activeEvent}
+          hrSeries={model.hrSeriesEndingAt(chosenMinute)}
+          accent={activeEvent?.color ?? RHYTHM_COLORS.daytime}
+          muted={c.muted}
+          line={c.line}
+        />
+        <View
+          style={[
+            styles.summaryRow,
+            surface === "open"
+              ? [styles.summaryOpen, { backgroundColor: c.card, borderColor: c.line }]
+              : { borderTopWidth: 1, borderTopColor: c.line },
+          ]}
+        >
+          <View style={styles.summaryCopy}>
+            <AppText role="row" numberOfLines={1}>{summary.title}</AppText>
+            <AppText role="caption" secondary numberOfLines={1}>{summary.subtitle}</AppText>
+          </View>
+          {summary.onAction && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={summary.actionLabel}
+              onPress={summary.onAction}
+              style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Svg width={16} height={16} viewBox="0 0 16 16">
+                <Path d="M3 8h9m-4-4 4 4-4 4" stroke={c.ink} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              </Svg>
+            </Pressable>
+          )}
+        </View>
+      </View>
+    </View>
+  );
 }
+
+function ContextVisual({
+  event,
+  hrSeries,
+  accent,
+  muted,
+  line,
+}: {
+  event: RhythmEvent | null;
+  hrSeries: (number | null)[];
+  accent: string;
+  muted: string;
+  line: string;
+}) {
+  const height = RHYTHM_LAYOUT.chartHeight;
+
+  if (event?.kind === "sleep" && event.sleep) {
+    const s = event.sleep;
+    const stages = [
+      { label: "Deep", min: s.deepMin ?? 0, color: "#586c9d" },
+      { label: "REM", min: s.remMin ?? 0, color: "#8093c1" },
+      { label: "Light", min: s.lightMin ?? 0, color: "#a6b8d9" },
+      { label: "Awake", min: s.awakeMin ?? 0, color: "#d0c6e0" },
+    ].filter(st => st.min > 0);
+    const total = stages.reduce((acc, st) => acc + st.min, 0);
+    return (
+      <View style={[styles.chartBox, { height }]}>
+        <AppText role="caption" secondary>Sleep stages</AppText>
+        {total > 0 ? (
+          <View style={styles.sleepBar}>
+            {stages.map(st => (
+              <View key={st.label} style={{ flex: st.min, height: 14, borderRadius: 4, backgroundColor: st.color }} />
+            ))}
+          </View>
+        ) : (
+          <View style={styles.sleepBar}>
+            <View style={{ flex: 1, height: 14, borderRadius: 4, backgroundColor: RHYTHM_COLORS.sleep }} />
+          </View>
+        )}
+        <View style={styles.chartAxisRow}>
+          <AppText role="caption" secondary>{stages.length ? stages.map(st => `${st.label} ${Math.round(st.min)}m`).slice(0, 3).join(" · ") : `${s.durationMin} min`}</AppText>
+        </View>
+      </View>
+    );
+  }
+
+  if (event?.kind === "race") {
+    return (
+      <View style={[styles.chartBox, { height }]}>
+        <AppText role="caption" secondary>Standing</AppText>
+        <Svg width="100%" height={36} viewBox="0 0 240 36" preserveAspectRatio="none">
+          <Path d="M6 28H84V20H162V10H234" stroke={accent} strokeWidth={2.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <Circle cx={234} cy={10} r={4} fill={accent} />
+        </Svg>
+        <View style={styles.chartAxisRow}>
+          <AppText role="caption" secondary>Earlier</AppText>
+          <AppText role="caption" secondary>Current</AppText>
+        </View>
+      </View>
+    );
+  }
+
+  // Series for run, recovery, crew, or HR
+  const rawSeries: (number | null)[] =
+    event?.kind === "run" && event.activity?.routeReplay?.length
+      ? event.activity.routeReplay
+          .filter((_, idx, arr) => idx % Math.max(1, Math.floor(arr.length / 16)) === 0)
+          .map(pt => pt.heartRate ?? null)
+      : event?.kind === "recovery" && event.hrvValues
+        ? event.hrvValues
+        : hrSeries;
+
+  const finite = rawSeries.filter((v): v is number => v != null && Number.isFinite(v));
+  const titleLabel =
+    event?.kind === "run"
+      ? "Session heart rate"
+      : event?.kind === "recovery"
+        ? "HRV trend"
+        : event?.kind === "crew"
+          ? "Session summary"
+          : "Heart rate";
+
+  if (finite.length < 2) {
+    return (
+      <View style={[styles.chartBox, { height }]}>
+        <AppText role="caption" secondary>{titleLabel}</AppText>
+        <View style={[styles.emptyChart, { borderColor: line }]}>
+          <AppText role="caption" secondary>
+            {event ? event.subtitle : "No recorded samples"}
+          </AppText>
+        </View>
+      </View>
+    );
+  }
+
+  const lo = Math.min(...finite) - 4;
+  const hi = Math.max(...finite) + 4;
+  const pts = rawSeries.map((v, i) =>
+    v == null ? null : [4 + (i * 232) / Math.max(1, rawSeries.length - 1), 32 - ((v - lo) / Math.max(1, hi - lo)) * 26] as const,
+  );
+  const segments: (readonly [number, number])[][] = [];
+  let current: (readonly [number, number])[] = [];
+  for (const p of pts) {
+    if (p) current.push(p);
+    else if (current.length) {
+      segments.push(current);
+      current = [];
+    }
+  }
+  if (current.length) segments.push(current);
+  const lastPt = [...pts].reverse().find(Boolean);
+
+  return (
+    <View style={[styles.chartBox, { height }]}>
+      <AppText role="caption" secondary>{titleLabel}</AppText>
+      <Svg width="100%" height={36} viewBox="0 0 240 36" preserveAspectRatio="none">
+        <Path d="M4 34H236M4 18H236" stroke={muted} strokeOpacity={0.18} strokeDasharray="3 4" />
+        {segments.map((seg, idx) => (
+          <Path
+            key={idx}
+            d={`M${seg.map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join("L")}`}
+            fill="none"
+            stroke={accent}
+            strokeWidth={2.4}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))}
+        {lastPt && <Circle cx={lastPt[0]} cy={lastPt[1]} r={3} fill={accent} />}
+      </Svg>
+      <View style={styles.chartAxisRow}>
+        <AppText role="caption" secondary>{event ? "Start" : "−55 min"}</AppText>
+        <AppText role="caption" secondary>{event ? "End" : "Selected time"}</AppText>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { alignItems: "center", gap: 6 },
+  dialWrap: { position: "relative", alignItems: "center", justifyContent: "center" },
+  centerTap: {
+    position: "absolute",
+    alignItems: "center",
+    justifyContent: "center",
+    width: 132,
+    height: 80,
+  },
+  centerTime: {
+    fontFamily: "Urbanist_800ExtraBold",
+    fontSize: 38,
+    lineHeight: 42,
+    fontVariant: ["tabular-nums"],
+  },
+  centerSub: {
+    fontFamily: "Urbanist_500Medium",
+    fontSize: 13,
+    lineHeight: 16,
+    maxWidth: 128,
+    textAlign: "center",
+  },
+  contextWrap: {
+    width: "100%",
+    gap: RHYTHM_LAYOUT.contextGap,
+  },
+  chartBox: {
+    width: "100%",
+    justifyContent: "space-between",
+  },
+  sleepBar: {
+    flexDirection: "row",
+    gap: 3,
+    alignItems: "center",
+    width: "100%",
+  },
+  emptyChart: {
+    height: 36,
+    justifyContent: "center",
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  chartAxisRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    width: "100%",
+  },
+  summaryRow: {
+    width: "100%",
+    height: RHYTHM_LAYOUT.summaryHeight,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  summaryOpen: {
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingLeft: 10,
+    paddingRight: 2,
+  },
+  summaryCopy: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: "center",
+  },
+  actionBtn: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

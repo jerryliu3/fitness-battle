@@ -22,6 +22,7 @@ import { useReducedMotion } from "../../ui/use-reduced-motion";
 import { LatestActivity } from "../club-latest-activity";
 import { DailyHealth } from "../daily-health";
 import { HomeActivityActions } from "../home-activity-actions";
+import { useCrewActivities } from "../use-crew-activities";
 import { useSpecialEvents } from "../use-special-events";
 import { WeekChart } from "../week-chart";
 import { DailyRhythm } from "./daily-rhythm";
@@ -69,7 +70,9 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
   }, []));
   const router = useRouter();
   const specialEvents = useSpecialEvents(focused);
-  const { accessToken } = useAuth();
+  const crew = useCrewActivities();
+  const { user, accessToken } = useAuth();
+  const [inspectedMinute, setInspectedMinute] = useState<number | null>(null);
   const [visible, setVisible] = useState(true);
   const [foreground, setForeground] = useState(AppState.currentState !== "background");
   const [now, setNow] = useState(() => new Date());
@@ -187,7 +190,18 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     ? readings.filter(value => value >= low && value <= high).length : null;
   const pages: ReactNode[] = [
     <View style={{ gap: 14 }}>
-      <DailyRhythm now={now} sessions={sessions} onOpen={onOpen} />
+      <DailyRhythm
+        state={state}
+        now={now}
+        crewActivities={crew.activities}
+        editions={specialEvents.editions}
+        userId={user?.id}
+        onInspectMinute={setInspectedMinute}
+        onOpenActivity={onOpen}
+        onOpenCrew={() => router.navigate("/(tabs)/field")}
+        onOpenCompete={openCompete}
+        onOpenRecovery={progress}
+      />
       <LatestActivity state={state} onOpen={onOpen} limit={3} />
     </View>,
     <WeekChart state={state} />,
@@ -371,7 +385,14 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     <Animated.View pointerEvents="none" style={[styles.pinnedStage, { width }, stageStyle]}>
       <StudioTint cover={cover} floor={floor} base={c.paper} dark={mode === "dark"} height={heroHeight} />
       <StudioHero width={width} renderHeight={renderHeight} heroHeight={heroHeight} onFrame={setFrame} onFloor={onFloor}
-        visual={{ primary, secondary, active: foreground && focused && visible, reduced, focus: selection.focus === null ? null : PAGE_TO_ANCHOR[selection.focus] }} />
+        visual={{
+          primary,
+          secondary,
+          active: foreground && focused && visible,
+          reduced,
+          focus: selection.focus === null ? null : PAGE_TO_ANCHOR[selection.focus],
+          minutes: index === 0 ? inspectedMinute : null,
+        }} />
     </Animated.View>
 
     <View style={styles.scrollerLayer}>
