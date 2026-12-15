@@ -1,6 +1,8 @@
 import {
-  clubDuration, formatAccountDateTime, homeHealthGauge, homeHealthMetrics,
-  SHELL_SPACING, sportById, type Activity, type CompeteState,
+  clubDuration, competitionQueue, formatAccountDateTime, formatCompeteCountdown,
+  homeHealthGauge, homeHealthMetrics, SHELL_SPACING, sortSpecialEvents,
+  specialEventFormatLabel, specialEventStatusBadge, sportById, weeklyPeriodBounds,
+  type Activity, type CompeteState,
 } from "@fitness-battle/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
@@ -16,10 +18,13 @@ import { AppHeader } from "../../ui/app-header";
 import { EmberRefreshScroll } from "../../ui/ember-refresh-scroll";
 import { useSafeInsets } from "../../ui/safe-insets";
 import { AppText, TextAction } from "../../ui/section";
+import { SportIcon } from "../../ui/sport-icon";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
+import { LatestActivity } from "../club-latest-activity";
 import { DailyHealth } from "../daily-health";
 import { HomeActivityActions } from "../home-activity-actions";
 import { useSpecialEvents } from "../use-special-events";
+import { WeekChart } from "../week-chart";
 import { DailyRhythm } from "./daily-rhythm";
 import { StudioDeckBacking, StudioTint, useStudioCover } from "./studio-backdrop";
 import type { FloorColor, StudioFrame } from "./studio-frame";
@@ -34,7 +39,6 @@ import {
   studioSceneObscured,
   studioTraining,
 } from "./studio-state";
-import { WeeklyTraining } from "./weekly-training";
 
 export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInset, deckGesture, onRefresh, onOpen, footer }: {
   state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number; bottomInset: number;
@@ -182,11 +186,13 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
 
   const sessions = studioTraining(state, now);
   const latest = sessions[0];
-  const edition = specialEvents.editions.find(event =>
-    (event.entry?.status === "registered" || event.entry?.status === "active") && Date.parse(event.endsAt) > now.getTime(),
-  );
+  const activeEditions = sortSpecialEvents(specialEvents.editions.filter(event => Date.parse(event.endsAt) > now.getTime()));
+  const edition = activeEditions.find(event => event.entry?.status === "registered" || event.entry?.status === "active");
   const { primary, secondary, featured } = studioEquipment(state, sessions, edition?.sport);
-  const result = state.periodResults.find(row => row.sport === featured?.sport) ?? (featured ? undefined : state.periodResults[0]);
+  const optedInSports = state.ratings.filter(rating => rating.optedIn);
+  const weekBounds = weeklyPeriodBounds(now);
+  const weekCountdown = formatCompeteCountdown(weekBounds.endsAt.getTime() - now.getTime());
+  const openCompete = () => router.navigate("/(tabs)/arena");
   const progress = () => router.navigate("/(tabs)/you");
   const hrv = homeHealthMetrics(state, now).find(metric => metric.id === "hrv")!;
   const gauge = homeHealthGauge(hrv);
@@ -196,8 +202,14 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
   const inRange = low != null && high != null && readings.length
     ? readings.filter(value => value >= low && value <= high).length : null;
   const pages: ReactNode[] = [
-    <DailyRhythm now={now} sessions={sessions} onOpen={onOpen} />,
-    <WeeklyTraining state={state} now={now} sessions={sessions} onProgress={progress} />,
+    <View style={{ gap: 18 }}>
+      <DailyRhythm now={now} sessions={sessions} onOpen={onOpen} />
+      <LatestActivity state={state} onOpen={onOpen} />
+    </View>,
+    <View style={styles.stack}>
+      <WeekChart state={state} />
+      <TextAction label="View progress" accessibilityLabel="View progress" onPress={progress} />
+    </View>,
     <View style={styles.stack}>
       <DailyHealth state={state} />
       {inRange !== null && <AppText role="caption" secondary>HRV in your usual range on {inRange} of {readings.length} recorded days this week.</AppText>}
@@ -214,12 +226,61 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
       <TextAction label="Activity history" accessibilityLabel="View activity history" onPress={() => router.push("/progress-history?tab=activities")} />
     </View>,
     <View style={styles.stack}>
-      {edition ? <AppText role="row">{edition.title} · Registered</AppText> :
-        featured ? <AppText role="row">{sportById(featured.sport).name} · Registered</AppText> : null}
-      {result && <AppText secondary>Latest result · {sportById(result.sport).name} · Place {result.place} of {result.fieldSize}</AppText>}
-      {!edition && !featured && !result && <AppText secondary>{specialEvents.busy
-        ? "Loading competition updates…" : specialEvents.error ? "Competition updates are unavailable." : "Your competition updates will appear here."}</AppText>}
-      <TextAction label="Open Compete" accessibilityLabel="Open Compete" onPress={() => router.navigate("/(tabs)/arena")} />
+      {optedInSports.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <AppText role="label" secondary>WEEKLY FIELDS · {weekCountdown.label.toUpperCase()}</AppText>
+          {optedInSports.map(rating => {
+            const queue = competitionQueue(state, rating.sport, now);
+            const statusText = queue?.queued ? "Queued for next week" : queue?.awaitingField ? "Awaiting field" : "In the field";
+            return (
+              <Pressable key={rating.sport} accessibilityRole="button" onPress={openCompete}
+                style={({ pressed }) => [styles.competeCard, { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.78 }]}>
+                <SportIcon sport={rating.sport} size={22} color={c.ink} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <AppText role="row">{sportById(rating.sport).name}</AppText>
+                  <AppText role="caption" secondary>{statusText}</AppText>
+                </View>
+                <AppText role="caption" secondary>Open ›</AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      {activeEditions.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <AppText role="label" secondary>SPECIAL EVENTS</AppText>
+          {activeEditions.slice(0, 3).map(item => (
+            <Pressable key={item.id} accessibilityRole="button" onPress={openCompete}
+              style={({ pressed }) => [styles.competeCard, { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.78 }]}>
+              <SportIcon sport={item.sport} size={22} color={c.podiumGold} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <AppText role="row" numberOfLines={1}>{item.title}</AppText>
+                <AppText role="caption" secondary>{specialEventFormatLabel(item.config)} · {specialEventStatusBadge(item, now)}</AppText>
+              </View>
+              <AppText role="caption" secondary>Open ›</AppText>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {state.periodResults.length > 0 && (
+        <View style={{ gap: 6 }}>
+          <AppText role="label" secondary>RECENT RESULTS</AppText>
+          {state.periodResults.slice(0, 2).map((row, idx) => (
+            <View key={`${row.sport}-${idx}`} style={[styles.competeCard, { backgroundColor: c.card, borderColor: c.line }]}>
+              <SportIcon sport={row.sport} size={20} color={c.muted} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <AppText role="row">{sportById(row.sport).name}</AppText>
+                <AppText role="caption" secondary>Place {row.place} of {row.fieldSize}</AppText>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+      {optedInSports.length === 0 && activeEditions.length === 0 && state.periodResults.length === 0 && (
+        <AppText secondary>{specialEvents.busy
+          ? "Loading competition updates…" : specialEvents.error ? "Competition updates are unavailable." : "Join a weekly event or special competition in Compete."}</AppText>
+      )}
+      <TextAction label="Open Compete" accessibilityLabel="Open Compete" onPress={openCompete} />
     </View>,
   ];
 
@@ -270,10 +331,12 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
           importantForAccessibility={page === index ? "auto" : "no-hide-descendants"}
           pointerEvents={page === index ? "auto" : "none"}
           style={[styles.panel, { width }]}>
-          <View style={styles.panelTitle}>
-            <AppText role="heading" accessibilityRole="header">{studioPanels[page]}</AppText>
-            {page === 3 && page === index && <HomeActivityActions compact />}
-          </View>
+          {page !== 1 && (
+            <View style={styles.panelTitle}>
+              <AppText role="heading" accessibilityRole="header">{studioPanels[page]}</AppText>
+              {page === 3 && page === index && <HomeActivityActions compact />}
+            </View>
+          )}
           {content}
         </View>
       ))}
@@ -373,4 +436,5 @@ const styles = StyleSheet.create({
   panel: { minHeight: 326, gap: 8, paddingHorizontal: SHELL_SPACING.page, paddingBottom: 10 },
   panelTitle: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 32 },
   stack: { gap: 8 },
+  competeCard: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1 },
 });
