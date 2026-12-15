@@ -64,7 +64,7 @@ function clockAndGeometry(anchors, panes, mode, minutes) {
   clock.querySelector("#minute").style.rotate = (minutes * 6 % 360) + "deg";
   const isNight = nightScene(minutes);
   art.classList.toggle("night", isNight);
-  const selectedIdx = state.focus ?? 0;
+  const selectedIdx = state.focus;
   pins.forEach((pin, i) => {
     const [px, py] = anchors[i];
     const visiblePin = mode !== "loading" && px >= 3 && px <= 97 && py >= 3 && py <= 81;

@@ -59,13 +59,13 @@ describe("Personal Studio equipment", () => {
 });
 
 describe("v24 studio scroll and layout math", () => {
-  it("anchors resting pagination center below the bed at 56% of visible viewport height", () => {
+  it("anchors resting pagination center below the bed at 52% of visible viewport height", () => {
     const metrics = studioMetrics(390, 918, 104, 91);
     expect(metrics.renderHeight).toBeCloseTo(624, 2);
     expect(metrics.heroHeight).toBeCloseTo(624, 2);
-    expect(metrics.restDots).toBeCloseTo(918 * 0.56, 2);
-    expect(metrics.deckRest).toBeCloseTo(918 * 0.56 - 22, 2);
-    expect(metrics.minDeckHeight).toBe(723);
+    expect(metrics.restDots).toBeCloseTo(918 * 0.52, 2);
+    expect(metrics.deckRest).toBeCloseTo(918 * 0.52 - 22, 2);
+    expect(metrics.minDeckHeight).toBe(814);
   });
 
   it("computes gentle 12% parallax capped at 38px and zero when reduced motion is enabled", () => {

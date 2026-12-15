@@ -7,7 +7,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActivityDetailSheet } from "../../src/features/activity-detail-sheet";
 import { PersonalStudio } from "../../src/features/studio/personal-studio";
 import { useCompeteStore } from "../../src/lib/compete-store";
-import { usePullRefresh } from "../../src/lib/use-activity-sync";
 import { useBootLoading } from "../../src/ui/boot-readiness";
 import { useFocusStyles } from "../../src/ui/focus";
 import { AppText } from "../../src/ui/section";
@@ -16,7 +15,6 @@ import { Toast } from "../../src/ui/toast";
 export default function Home() {
   const f = useFocusStyles();
   const { state, dispatch, accountKey } = useCompeteStore();
-  const pullRefresh = usePullRefresh();
   const scrollOffset = useSharedValue(0);
   const deckGesture = useMemo(() => Gesture.Native(), []);
   const [removed, setRemoved] = useState<Activity | null>(null);
@@ -46,7 +44,6 @@ export default function Home() {
           bottomInset={bottomInset}
           deckGesture={deckGesture}
           scrollOffset={scrollOffset}
-          onRefresh={pullRefresh}
           onOpen={setInspectedActivity}
           footer={state.frozenPeriods.includes(primaryFreezePeriodStart(state)) ? (
             <View style={{ paddingHorizontal: SHELL_SPACING.page }}>

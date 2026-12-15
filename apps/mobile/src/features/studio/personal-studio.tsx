@@ -5,17 +5,16 @@ import {
   type Activity, type CompeteState,
 } from "@fitness-battle/shared";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ViewProps } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { StatusBar } from "expo-status-bar";
 import { useAuth } from "../../lib/auth";
 import { useAppTheme } from "../../theme";
 import { CompactActivityRow } from "../../ui/activity-list-row";
 import { AppHeader } from "../../ui/app-header";
-import { EmberRefreshScroll } from "../../ui/ember-refresh-scroll";
 import { useSafeInsets } from "../../ui/safe-insets";
 import { AppText, TextAction } from "../../ui/section";
 import { SportIcon } from "../../ui/sport-icon";
@@ -30,7 +29,6 @@ import { StudioDeckBacking, StudioTint, useStudioCover } from "./studio-backdrop
 import type { FloorColor, StudioFrame } from "./studio-frame";
 import { StudioHero, StudioHotspots } from "./studio-hero";
 import {
-  studioDotsHandoff,
   studioEquipment,
   studioHeaderMerge,
   studioMetrics,
@@ -40,27 +38,24 @@ import {
   studioTraining,
 } from "./studio-state";
 
-export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInset, deckGesture, onRefresh, onOpen, footer }: {
+export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInset, deckGesture, onOpen }: {
   state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number; bottomInset: number;
-  deckGesture: ReturnType<typeof Gesture.Native>; onRefresh: () => Promise<unknown>; onOpen: (activity: Activity) => void; footer?: ReactNode;
+  deckGesture: ReturnType<typeof Gesture.Native>; onOpen: (activity: Activity) => void; footer?: ReactNode;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const width = Math.min(windowWidth, 520);
   const { colors: c, mode } = useAppTheme();
   const { top: topInset } = useSafeInsets();
   const [headerHeight, setHeaderHeight] = useState(topInset + 62);
-  const { renderHeight, heroHeight, deckRest, restDots, minDeckHeight } = studioMetrics(width, viewportHeight, headerHeight, bottomInset);
+  const { renderHeight, heroHeight, deckRest, minDeckHeight } = studioMetrics(width, viewportHeight, headerHeight, bottomInset);
   const dotButtonWidth = width <= 350 ? 37 : 39;
   const reduced = useReducedMotion();
-  const pullOffset = useSharedValue(0);
   const cover = useStudioCover(scrollOffset, deckRest);
   const drift = useDerivedValue(() => studioParallaxDrift(scrollOffset.value, reduced), [reduced]);
-  const handoff = useDerivedValue(() => studioDotsHandoff(scrollOffset.value), []);
   const merge = useDerivedValue(() => studioHeaderMerge(scrollOffset.value, deckRest, headerHeight), [deckRest, headerHeight]);
   const obscured = useDerivedValue(() => studioSceneObscured(scrollOffset.value, deckRest, headerHeight, cover.value), [deckRest, headerHeight]);
 
   const [headerInView, setHeaderInView] = useState(true);
-  const [sheetOwnsDots, setSheetOwnsDots] = useState(false);
   const [frame, setFrame] = useState<StudioFrame>();
   const [floor, setFloor] = useState<FloorColor>([174,140,103]);
   const onFloor = useCallback((next: FloorColor) => {
@@ -83,11 +78,6 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
   const pending = useRef<number | null>(null);
   const scrollEnd = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mouseStart = useRef<{ x: number; y: number } | undefined>(undefined);
-  const sceneDotsRef = useRef<ComponentRef<typeof View>>(null);
-  const sheetDotsRef = useRef<ComponentRef<typeof View>>(null);
-  const sceneDotRefs = useRef<(ComponentRef<typeof View> | null)[]>([]);
-  const sheetDotRefs = useRef<(ComponentRef<typeof View> | null)[]>([]);
-  const mountedRef = useRef(false);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", value => setForeground(value === "active"));
@@ -106,6 +96,10 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [width]);
 
+  const onVerticalScroll = useAnimatedScrollHandler(event => {
+    scrollOffset.value = Math.max(0, event.contentOffset.y);
+  });
+
   useAnimatedReaction(
     () => !obscured.value,
     (next, previous) => { if (next !== previous) scheduleOnRN(setVisible, next); },
@@ -118,32 +112,9 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     [merge],
   );
 
-  useAnimatedReaction(
-    () => handoff.value >= 0.5,
-    (next, previous) => { if (next !== previous) scheduleOnRN(setSheetOwnsDots, next); },
-    [handoff],
-  );
-
-  useEffect(() => {
-    if (!mountedRef.current) {
-      mountedRef.current = true;
-      return;
-    }
-    if (Platform.OS !== "web" || typeof document === "undefined") return;
-    const active = document.activeElement;
-    if (!active) return;
-    const sceneEl = sceneDotsRef.current as unknown as HTMLElement | null;
-    const sheetEl = sheetDotsRef.current as unknown as HTMLElement | null;
-    if (sheetOwnsDots && sceneEl?.contains(active)) {
-      (sheetDotRefs.current[index] as unknown as HTMLElement | null)?.focus?.();
-    } else if (!sheetOwnsDots && sheetEl?.contains(active)) {
-      (sceneDotRefs.current[index] as unknown as HTMLElement | null)?.focus?.();
-    }
-  }, [sheetOwnsDots, index]);
-
   const stageStyle = useAnimatedStyle(() => ({
     opacity: obscured.value ? 0 : 1,
-    transform: [{ translateY: pullOffset.value - drift.value }],
+    transform: [{ translateY: -drift.value }],
   }));
 
   const hotspotClipStyle = useAnimatedStyle(() => {
@@ -152,18 +123,9 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     return {
       opacity: obscured.value ? 0 : 1,
       height: clip,
-      transform: [{ translateY: pullOffset.value - drift.value }],
+      transform: [{ translateY: -drift.value }],
     };
   }, [deckRest, heroHeight]);
-
-  const sceneDotsStyle = useAnimatedStyle(() => ({
-    opacity: 1 - handoff.value,
-    transform: [{ translateY: pullOffset.value - drift.value }],
-  }));
-
-  const sheetDotsStyle = useAnimatedStyle(() => ({
-    opacity: handoff.value,
-  }));
 
   function select(next: number) {
     if (next < 0 || next >= studioPanels.length) return;
@@ -176,6 +138,25 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     setSelection({ index: next, focus: next });
     deck.current?.scrollTo({ x: next * width, animated: !reduced });
   }
+
+  function toggleHotspot(page: number) {
+    if (selection.focus === page) {
+      setSelection({ index: page, focus: null });
+      return;
+    }
+    select(page);
+  }
+
+  const sceneSwipeGesture = useMemo(() => Gesture.Pan()
+    .activeOffsetX([-20, 20])
+    .failOffsetY([-15, 15])
+    .onEnd(event => {
+      if (Math.abs(event.translationX) > 36) {
+        scheduleOnRN(select, index + (event.translationX < 0 ? 1 : -1));
+      }
+    }),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [index, width, reduced]);
 
   function settle(offset: number) {
     const next = Math.max(0, Math.min(studioPanels.length - 1, Math.round(offset / width)));
@@ -202,9 +183,9 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
   const inRange = low != null && high != null && readings.length
     ? readings.filter(value => value >= low && value <= high).length : null;
   const pages: ReactNode[] = [
-    <View style={{ gap: 18 }}>
+    <View style={{ gap: 14 }}>
       <DailyRhythm now={now} sessions={sessions} onOpen={onOpen} />
-      <LatestActivity state={state} onOpen={onOpen} />
+      <LatestActivity state={state} onOpen={onOpen} limit={3} />
     </View>,
     <View style={styles.stack}>
       <WeekChart state={state} />
@@ -229,7 +210,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
       {optedInSports.length > 0 && (
         <View style={{ gap: 8 }}>
           <AppText role="label" secondary>WEEKLY FIELDS · {weekCountdown.label.toUpperCase()}</AppText>
-          {optedInSports.map(rating => {
+          {optedInSports.slice(0, 2).map(rating => {
             const queue = competitionQueue(state, rating.sport, now);
             const statusText = queue?.queued ? "Queued for next week" : queue?.awaitingField ? "Awaiting field" : "In the field";
             return (
@@ -249,7 +230,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
       {activeEditions.length > 0 && (
         <View style={{ gap: 8 }}>
           <AppText role="label" secondary>SPECIAL EVENTS</AppText>
-          {activeEditions.slice(0, 3).map(item => (
+          {activeEditions.slice(0, 1).map(item => (
             <Pressable key={item.id} accessibilityRole="button" onPress={openCompete}
               style={({ pressed }) => [styles.competeCard, { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.78 }]}>
               <SportIcon sport={item.sport} size={22} color={c.podiumGold} />
@@ -265,7 +246,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
       {state.periodResults.length > 0 && (
         <View style={{ gap: 6 }}>
           <AppText role="label" secondary>RECENT RESULTS</AppText>
-          {state.periodResults.slice(0, 2).map((row, idx) => (
+          {state.periodResults.slice(0, 1).map((row, idx) => (
             <View key={`${row.sport}-${idx}`} style={[styles.competeCard, { backgroundColor: c.card, borderColor: c.line }]}>
               <SportIcon sport={row.sport} size={20} color={c.muted} />
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -343,43 +324,46 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     </ScrollView>
   );
 
-  function renderPagination(owner: "scene" | "sheet", active: boolean) {
-    const containerRef = owner === "scene" ? sceneDotsRef : sheetDotsRef;
-    const buttonRefs = owner === "scene" ? sceneDotRefs : sheetDotRefs;
-    return (
-      <View
-        ref={Platform.OS === "web" ? node => {
-          containerRef.current = node;
-          (node as unknown as HTMLElement | null)?.toggleAttribute("inert", !active);
-        } : containerRef}
-        pointerEvents={active ? "box-none" : "none"}
-        aria-hidden={!active}
-        accessibilityElementsHidden={Platform.OS === "web" ? undefined : !active}
-        importantForAccessibility={active ? "auto" : "no-hide-descendants"}
-        accessibilityRole="tablist"
-        accessibilityLabel={owner === "scene" ? "Scene information selection" : "Information selection"}
-        style={styles.pagination}
-        {...webControls}
-      >
-        {studioPanels.map((name, page) => (
-          <Pressable
-            key={name}
-            ref={node => { buttonRefs.current[page] = node as unknown as ComponentRef<typeof View> | null; }}
-            testID={owner === "scene" ? `studio-scene-page-${page}` : `studio-page-${page}`}
-            disabled={!active}
-            accessibilityRole="tab"
-            accessibilityLabel={name}
-            aria-selected={index === page}
-            accessibilityState={{ selected: index === page }}
-            onPress={() => select(page)}
-            style={[styles.dotTarget, { width: dotButtonWidth }]}
-          >
-            <View style={{ width: index === page ? 19 : 6, height: 6, borderRadius: 4, backgroundColor: index === page ? c.ink : c.muted, opacity: index === page ? 1 : .55 }} />
-          </Pressable>
-        ))}
+  const deckContent = (
+    <>
+      <View pointerEvents="none" style={{ height: deckRest }} />
+      <View pointerEvents="box-none" testID="studio-deck"
+        style={{ width, alignSelf: "center", zIndex: 3, height: minDeckHeight, overflow: "hidden" }}>
+        <StudioDeckBacking cover={cover} base={c.paper} />
+        <View
+          accessibilityRole="tablist"
+          accessibilityLabel="Information selection"
+          style={styles.pagination}
+          {...webControls}
+        >
+          {studioPanels.map((name, page) => (
+            <Pressable
+              key={name}
+              testID={`studio-page-${page}`}
+              accessibilityRole="tab"
+              accessibilityLabel={name}
+              aria-selected={index === page}
+              accessibilityState={{ selected: index === page }}
+              onPress={() => select(page)}
+              style={[styles.dotTarget, { width: dotButtonWidth }]}
+            >
+              <View style={{ width: index === page ? 19 : 6, height: 6, borderRadius: 4, backgroundColor: index === page ? c.ink : c.muted, opacity: index === page ? 1 : .55 }} />
+            </Pressable>
+          ))}
+        </View>
+        <View {...webControls}>
+          {Platform.OS === "web" ? pager : <GestureDetector gesture={deckGesture}>{pager}</GestureDetector>}
+        </View>
       </View>
-    );
-  }
+    </>
+  );
+
+  const hotspotOverlay = (
+    <Animated.View pointerEvents={visible ? "box-none" : "none"} style={[styles.hotspotLayer, { width }, hotspotClipStyle]}
+      {...(Platform.OS === "web" ? webControls : {})}>
+      <StudioHotspots width={width} renderHeight={renderHeight} frame={frame} index={index} onSelect={toggleHotspot} />
+    </Animated.View>
+  );
 
   return <View style={{ flex: 1 }}>
     {focused && <StatusBar style={headerInView || mode === "dark" ? "light" : "dark"} />}
@@ -391,31 +375,34 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, bottomInse
     </Animated.View>
 
     <View style={styles.scrollerLayer}>
-      <EmberRefreshScroll screen="home" scrollOffset={scrollOffset} pullOffset={pullOffset} nestedScrollGesture={deckGesture}
-        onRefresh={onRefresh} contentContainerStyle={{ paddingBottom: bottomInset }} showsVerticalScrollIndicator={false}>
-        <View pointerEvents="none" style={{ height: deckRest }} />
-        <View pointerEvents="box-none" testID="studio-deck"
-          style={{ width, alignSelf: "center", zIndex: 3, minHeight: minDeckHeight }}>
-          <StudioDeckBacking cover={cover} base={c.paper} />
-          <Animated.View style={sheetDotsStyle}>
-            {renderPagination("sheet", sheetOwnsDots)}
-          </Animated.View>
-          <View {...webControls}>
-            {Platform.OS === "web" ? pager : <GestureDetector gesture={deckGesture}>{pager}</GestureDetector>}
-          </View>
-        </View>
-        {footer && <View style={{ width, alignSelf: "center" }}>{footer}</View>}
-      </EmberRefreshScroll>
+      {Platform.OS === "web" ? (
+        <ScrollView
+          scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}
+          onScroll={event => { scrollOffset.value = Math.max(0, event.nativeEvent.contentOffset.y); }}
+        >
+          {deckContent}
+        </ScrollView>
+      ) : (
+        <Animated.ScrollView
+          onScroll={onVerticalScroll}
+          scrollEventThrottle={16}
+          directionalLockEnabled
+          bounces={false}
+          overScrollMode="never"
+          contentInsetAdjustmentBehavior="never"
+          showsVerticalScrollIndicator={false}
+        >
+          {deckContent}
+        </Animated.ScrollView>
+      )}
     </View>
 
-    <Animated.View pointerEvents={visible ? "box-none" : "none"} style={[styles.hotspotLayer, { width }, hotspotClipStyle]}>
-      <StudioHotspots width={width} renderHeight={renderHeight} frame={frame} index={index} onSelect={select} />
-    </Animated.View>
-
-    <Animated.View pointerEvents={sheetOwnsDots ? "none" : "box-none"}
-      style={[styles.scenePagination, { width, top: restDots - 22 }, sceneDotsStyle]}>
-      {renderPagination("scene", !sheetOwnsDots)}
-    </Animated.View>
+    {Platform.OS === "web" ? hotspotOverlay : (
+      <GestureDetector gesture={sceneSwipeGesture}>
+        {hotspotOverlay}
+      </GestureDetector>
+    )}
 
     <View pointerEvents="box-none" style={styles.chromeLayer}>
       <AppHeader onStudio studioMerge={merge} onHeaderLayout={next => {
@@ -429,7 +416,6 @@ const styles = StyleSheet.create({
   pinnedStage: { position: "absolute", top: 0, alignSelf: "center", zIndex: 1 },
   scrollerLayer: { flex: 1, zIndex: 2 },
   hotspotLayer: { position: "absolute", top: 0, alignSelf: "center", zIndex: 4, overflow: "hidden" },
-  scenePagination: { position: "absolute", alignSelf: "center", height: 44, zIndex: 5 },
   chromeLayer: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 7 },
   pagination: { flexDirection: "row", justifyContent: "center", height: 44 },
   dotTarget: { height: 44, alignItems: "center", justifyContent: "center" },
