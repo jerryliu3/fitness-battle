@@ -2,12 +2,10 @@ import { StyleSheet } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { FloorColor } from "./studio-frame";
+import { studioDeckCover } from "./studio-state";
 
-export function useStudioCover(scroll: SharedValue<number>, deckTop: number) {
-  return useDerivedValue(() => {
-    const t = Math.max(0, Math.min(1, scroll.value / (deckTop * .72)));
-    return t*t*(3-2*t);
-  }, [deckTop]);
+export function useStudioCover(scroll: SharedValue<number>, deckRest: number) {
+  return useDerivedValue(() => studioDeckCover(scroll.value, deckRest), [deckRest]);
 }
 
 export function StudioTint({ cover, floor, base, dark, height }: {
@@ -37,12 +35,8 @@ export function StudioTint({ cover, floor, base, dark, height }: {
   </Animated.View>;
 }
 
-export function StudioDeckBacking({ cover, base, topInset }: { cover: SharedValue<number>; base: string; topInset: number }) {
-  const solid = useAnimatedStyle(() => {
-    // Fully covered short panels also clear the last strip behind the status bar.
-    const reach = Math.max(0, (cover.value - .8) / .2);
-    return { opacity: cover.value * cover.value, top: -reach * topInset };
-  }, [topInset]);
+export function StudioDeckBacking({ cover, base }: { cover: SharedValue<number>; base: string }) {
+  const solid = useAnimatedStyle(() => ({ opacity: cover.value * cover.value }));
   const ramp = useAnimatedStyle(() => ({ opacity: cover.value / (1 + cover.value) }));
   return <>
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: base }, solid]} />

@@ -10,12 +10,23 @@ const rawWide = matmul(perspective(44 * Math.PI / 180, 800 / 900, .1, 110), look
 for (let i = 0; i < 16; i += 4) rawWide[i + 1] = rawWide[i + 1] * (900 / 1280) + rawWide[i + 3] * (1 - 900 / 1280);
 const wideAnchors = studioPoints.map(point => project(rawWide, point));
 const widePanes = glazing(rawWide);
+const art = document.querySelector(".art");
+const pinTitles = ["Latest activity", "Weekly training", "Recovery", "Daily Rhythm", "Competition"];
+const pins = pinTitles.map((title, i) => {
+  const el = document.createElement("div");
+  el.className = i === 0 ? "pin clock" : "pin";
+  el.style.setProperty("--label-w", Math.max(62, Math.ceil(title.length * 5.7 + 22)) + "px");
+  el.innerHTML = `<span class="pin-symbol">+</span><span class="pin-title">${title}</span>`;
+  el.setAttribute("aria-hidden", "true");
+  art.appendChild(el);
+  return el;
+});
 const maskStops = Array.from({ length: 17 }, (_, i) => {
   const t = i / 16;
   const alpha = 1 - t*t*t*(t*(6*t-15)+10);
-  return `rgba(0,0,0,${alpha.toFixed(5)}) ${65+35*t}%`;
+  return `rgba(0,0,0,${alpha.toFixed(5)}) ${(65 + 35 * t).toFixed(4)}%`;
 });
-document.querySelector(".art").style.setProperty("--floor-mask", `linear-gradient(to bottom,#000 0%,${maskStops.join(",")})`);
+art.style.setProperty("--floor-mask", `linear-gradient(to bottom,#000 0%,${maskStops.join(",")})`);
 const sampleCanvas = document.createElement("canvas");
 sampleCanvas.width = 48;
 sampleCanvas.height = 60;
@@ -53,9 +64,22 @@ function clockAndGeometry(anchors, panes, mode, minutes) {
   clock.style.visibility = x > 3 && x < 97 && y > 3 && y < 81 ? "visible" : "hidden";
   clock.querySelector("#hour").style.rotate = (minutes / 2 % 360) + "deg";
   clock.querySelector("#minute").style.rotate = (minutes * 6 % 360) + "deg";
+  const isNight = nightScene(minutes);
+  art.classList.toggle("night", isNight);
+  const selectedIdx = state.focus;
+  pins.forEach((pin, i) => {
+    const [px, py] = anchors[i];
+    const visiblePin = mode !== "loading" && px >= 3 && px <= 97 && py >= 3 && py <= 81;
+    const isSel = i === selectedIdx;
+    const clampedX = isSel ? Math.max(16, Math.min(84, px)) : px;
+    pin.style.left = clampedX + "%";
+    pin.style.top = py + "%";
+    pin.style.visibility = visiblePin ? "visible" : "hidden";
+    pin.classList.toggle("selected", isSel);
+  });
   ambient.project(panes);
   document.documentElement.dataset.renderer = mode;
-  const next = { anchors, floor, night: nightScene(minutes), mode };
+  const next = { anchors, floor, night: isNight, mode };
   const message = JSON.stringify(next);
   if (published === message) return;
   published = message;
@@ -159,7 +183,7 @@ function draw(force = false) {
 }
 
 function refreshLifecycle() {
-  ambient.setRunning(isActive() && canMove());
+  ambient.setRunning(isActive() && canMove() && state.minutes === null);
   if (!isActive()) {
     cancelAnimationFrame(animationFrame);
     animationFrame = 0;
@@ -179,6 +203,9 @@ function updateFocus(animate) {
 }
 
 window.setStudio = next => {
+  if (typeof next.titleAlpha === "number") {
+    document.documentElement.style.setProperty("--title-scene-alpha", String(next.titleAlpha));
+  }
   const previous = state;
   state = {
     primary: allowed.has(next.primary) ? next.primary : state.primary,
@@ -189,8 +216,11 @@ window.setStudio = next => {
       ? ((next.minutes % 1440) + 1440) % 1440 : state.minutes,
     focus: next.focus === null || (Number.isInteger(next.focus) && next.focus >= 0 && next.focus < 5) ? next.focus : state.focus,
   };
+  const sceneChanged = previous.primary !== state.primary || previous.secondary !== state.secondary ||
+    previous.active !== state.active || previous.reduced !== state.reduced ||
+    previous.minutes !== state.minutes || previous.focus !== state.focus;
   if (previous.focus !== state.focus || previous.reduced !== state.reduced) updateFocus(previous.focus !== state.focus);
-  refreshLifecycle();
+  if (sceneChanged) refreshLifecycle();
 };
 
 canvas.addEventListener("webglcontextlost", event => {

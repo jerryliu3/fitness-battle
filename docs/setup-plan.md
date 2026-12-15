@@ -24,6 +24,110 @@ pnpm typecheck
 pnpm test
 ```
 
+### Local full-stack checklist (device / simulator — do this every time)
+
+Use this whenever native QA should show **fixture compete data**, **Crew**, **maps / globe**, and live `/api/*` — not an empty account or offline demo shell. Skipping steps here is the usual reason “we set this up before” but data and Mapbox disappear on a new worktree or device session.
+
+#### 1. Backend (Docker)
+
+```bash
+pnpm supabase start
+pnpm supabase migration up   # or `pnpm supabase db reset` for a clean slate
+pnpm supabase status         # copy URL, anon key, service_role key
+```
+
+Fixture athletes and seeded rows come from migration `20261019093051_seed_prod_demo_accounts.sql` (not from `seed.sql` alone). After pulling new migrations, run `migration up` or `db reset` — an old local DB looks like “missing data” when new features expect new tables.
+
+#### 2. Environment files (both apps, same worktree)
+
+Create **ignored** locals from the examples (never commit secrets):
+
+| File | Template |
+|------|-----------|
+| Web | `apps/web/.env.example` → `apps/web/.env.local` |
+| Mobile | `apps/mobile/.env.example` → `apps/mobile/.env.local` |
+
+Paste keys from `pnpm supabase status` into **both** files:
+
+- `NEXT_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` — must be the real JWT from status, **not** `public-anon-key` or `your-anon-key` from the example. Placeholder keys force **offline demo mode** on mobile (`offlineMode`) and the API will not treat Supabase as configured.
+- `SUPABASE_SERVICE_ROLE_KEY` in **web** `.env.local` (local `service_role` from status) for admin/score paths that need it.
+
+**Turn demo/offline mode off** when using local Supabase (required for fixture hydration):
+
+```bash
+# apps/web/.env.local — overrides apps/web/.env.development, which defaults demo ON for `next dev`
+NEXT_PUBLIC_USE_DEMO_DATA=false
+
+# apps/mobile/.env.local
+EXPO_PUBLIC_USE_DEMO_DATA=false
+```
+
+**API host** (must match how the phone/simulator reaches your Mac):
+
+- **Simulator:** `EXPO_PUBLIC_API_URL=http://127.0.0.1:3000` and Supabase `http://127.0.0.1:54621` are fine.
+- **Physical device (USB-tethered, always plugged in):** one `DEVICE_HOST` from USB (`en11`, `169.254.x.x`) for Metro, `ip.txt`, `EXPO_PUBLIC_API_URL`, and `EXPO_PUBLIC_SUPABASE_URL` — see [Physical iOS](#physical-ios-device-testing--metro-no-script-url-provided-prevention). Wi‑Fi is optional; you do not need it if you only test over USB.
+
+Restart **`pnpm --filter @fitness-battle/web dev`** and **Metro** after any `.env.local` change; reload the native app so `EXPO_PUBLIC_*` rebundles.
+
+#### 3. Mapbox (native maps, Compete globe, route replay)
+
+Mapbox does **not** work in Expo Go. You need a **development build** (`expo run:ios`, device or simulator) from the worktree whose `.env.local` contains a public token:
+
+```bash
+# apps/mobile/.env.local and apps/web/.env.local
+EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN=pk.…
+NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN=pk.…
+```
+
+Use the same **public `pk.` token** in both apps. Route replay WebViews load scenes from `EXPO_PUBLIC_API_URL`; the web server needs `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` there too.
+
+**iOS CocoaPods / SDK download** (one-time per machine, or when Mapbox native deps change): Mapbox’s installer reads a **secret** download token from `~/.netrc` (not from `EXPO_PUBLIC_*`):
+
+```text
+machine api.mapbox.com
+login mapbox
+password YOUR_MAPBOX_SECRET_TOKEN_WITH_DOWNLOADS_READ
+```
+
+Optional env override used by some tooling: `RNMAPBOX_MAPS_DOWNLOAD_TOKEN`. After adding Mapbox env or changing the plugin, run `npx expo prebuild --platform ios` (when needed) and `pod install`, then rebuild the dev client. **Metro-only refresh cannot add Mapbox.**
+
+#### 4. Run processes (same worktree you built against)
+
+```bash
+pnpm --filter @fitness-battle/web dev          # :3000
+pnpm dev:mobile                                 # simulator default :8081
+# device: RCT_METRO_PORT=8082 npx expo start --host lan --port 8082  (parallel worktree — do not kill :8081)
+```
+
+#### 5. Sign-in (Option A — always)
+
+**Email + password only:** `alice@example.com` / `password123` (see [fixture table](#local-testing-fixture-accounts--always-use-these)). Do **not** use Google, Apple, or a personal email on local Supabase when you expect seeded crews and history.
+
+#### 6. Quick verification (before filing “missing data”)
+
+```bash
+# Supabase up
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:54621/auth/v1/health
+
+# Web API up (adjust host if testing from device)
+curl -s http://127.0.0.1:3000/api/health
+
+# Fixture user exists
+docker exec supabase_db_fitness-battle psql -U postgres -t -c \
+  "select email from auth.users where email = 'alice@example.com';"
+```
+
+| Symptom | Likely cause |
+|--------|----------------|
+| Signed in but empty Home / Crew | Wrong account (OAuth/sign-up), `EXPO_PUBLIC_USE_DEMO_DATA` still true, placeholder anon key → `offlineMode`, or web not running on the URL in `EXPO_PUBLIC_API_URL` |
+| “Could not connect” on sign-in | `EXPO_PUBLIC_API_URL` / Supabase host ≠ `DEVICE_HOST` used for Metro (`ip.txt`) |
+| No globe / course map / “Map access is not configured” | Missing `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN`, Expo Go instead of dev build, or Metro not restarted after env edit |
+| `pod install` / Mapbox SDK errors | Missing or invalid `~/.netrc` download token |
+| Features missing after git pull | Local DB behind migrations → `pnpm supabase migration up` |
+
+Optional richer Alice field density: `supabase/seeds/alice-field-accounts.sql` (see fixture section below).
+
 ### Running Applications
 
 GPS route previews use `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` on web and `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN` on mobile. Native interactive replay loads `/route-scene` from `EXPO_PUBLIC_API_URL`; that deployment needs its web Mapbox token. Apply the existing `20261024000000_activity_routes.sql` migration before deploying route persistence. Older activities need a backfill sync to populate route polylines (`POST /api/fitness/sync` with `provider: "strava", backfill: true` through the existing authenticated flow); ordinary incremental sync may not revisit them. Rows without geometry stay map-free. No precise personal-record segment geometry is currently available.
@@ -57,13 +161,42 @@ pnpm supabase start
 pnpm supabase db reset
 ```
 
+When you pull new migrations on an existing local DB (without a full reset):
+
+```bash
+pnpm supabase migration up
+```
+
+### Local testing (fixture accounts — always use these)
+
+Local Supabase seeds **rich compete, crew, health, and activity data only on fixed fixture identities** created in migration `20261019093051_seed_prod_demo_accounts.sql` (and follow-on seed migrations). **`seed.sql` does not insert athletes**; it documents that migration as the single source of truth.
+
+**Do not use Google, Apple, or your personal email against local Supabase** when you expect seeded standings, crews, or history. OAuth or ad-hoc sign-up creates a **new empty user** in local `auth.users` with no fixture backfill. That looks like “missing migrations” but the DB is fine — you are on the wrong account.
+
+**Always sign in with email + password** using one of these (password for all: **`password123`**):
+
+| Email | Notes |
+|--------|--------|
+| `alice@example.com` | Default QA athlete; good first choice on device/simulator |
+| `test@test.com` | Rich journey / crew focus |
+| `bob@example.com`, `carla@example.com`, `dana@example.com` | Additional demo peers |
+| `elena@example.com`, `marcus@example.com`, `priya@example.com` | Additional demo peers |
+
+Use **`EXPO_PUBLIC_USE_DEMO_DATA=false`** with local Supabase when `apps/mobile/.env.local` points at `http://<host>:54621` — synthetic accounts are real Auth users with seeded rows, not offline mock mode.
+
+**Required services:** follow the **[Local full-stack checklist](#local-full-stack-checklist-device--simulator--do-this-every-time)** above (Supabase, both `.env.local` files, demo flags off, Mapbox, web + Metro, then Alice sign-in).
+
+Optional extra Alice field/history density (admin SQL, idempotent; not run automatically):
+
+```bash
+docker exec -i supabase_db_fitness-battle psql -U postgres < supabase/seeds/alice-field-accounts.sql
+```
+
 ### Environment Configuration
 
-Copy `.env.example` to `.env.local` in `apps/web` and `apps/mobile`:
-- Web: `apps/web/.env.example` -> `apps/web/.env.local`
-- Mobile: `apps/mobile/.env.example` -> `apps/mobile/.env`
-- Provide `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for live database access.
-- Provide `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` for tracker synchronization.
+See the **[Local full-stack checklist](#local-full-stack-checklist-device--simulator--do-this-every-time)** for copy-paste targets (`USE_DEMO_DATA=false`, Supabase keys from `supabase status`, Mapbox `pk.` tokens, device `DEVICE_HOST`).
+
+Strava and other tracker OAuth secrets are optional for core compete QA; stub when unset.
 
 ### In-app issue reports
 
@@ -202,47 +335,67 @@ cutover during the same week. Committed accounts are skipped on subsequent runs.
 
 ### Physical iOS Device Testing & Metro (`No script URL provided` prevention)
 
-Debug iOS builds set `SKIP_BUNDLING=1` (`main.jsbundle` is omitted) and bake the Mac's LAN IP into `Overtaek.app/ip.txt`. By default React Native's `RCTBundleURLProvider` runs a blocking synchronous `/status` check at launch; on a freshly installed app, iOS holds local-network traffic until the user approves the **Local Network** prompt, causing `/status` to time out and `bundleURL()` to return `nil` (`"No script URL provided"`).
+Complete the **[Local full-stack checklist](#local-full-stack-checklist-device--simulator--do-this-every-time)** (env, Mapbox, Supabase keys, Alice) before the Metro/device steps below.
+
+Debug iOS builds set `SKIP_BUNDLING=1` (`main.jsbundle` is omitted) and bake a packager host into `Overtaek.app/ip.txt`. By default React Native's `RCTBundleURLProvider` runs a blocking synchronous `/status` check at launch; on a freshly installed app, iOS holds local-network traffic until the user approves the **Local Network** prompt, causing `/status` to time out and `bundleURL()` to return `nil` (`"No script URL provided"`).
 
 `apps/mobile/plugins/withLocalMetroFallback.js` patches `AppDelegate.swift` so `#if DEBUG && !targetEnvironment(simulator)` reads `RCT_jsLocation` / `ip.txt` + `RCTMetroPort` directly into `RCTBundleURLProvider.jsBundleURL(...)` asynchronously without blocking on `/status`.
 
-To build and run reliably onto a physical iPhone (especially from a git worktree):
+#### Parallel simulator + physical device
 
-1. **Refresh LAN `.env.local` in the active worktree**:
-   ```bash
-   LAN_IP="$(ipconfig getifaddr en0)"
-   echo "Using LAN IP: $LAN_IP"
-   # Ensure apps/mobile/.env.local sets EXPO_PUBLIC_API_URL=http://$LAN_IP:3000
-   # and EXPO_PUBLIC_SUPABASE_URL=http://$LAN_IP:54621, then copy into your worktree.
-   ```
-2. **Install dependencies and prebuild native iOS cleanly** (so `ios/Overtaek/AppDelegate.swift` includes `withLocalMetroFallback` and `Pods/` resolves against the active worktree):
-   ```bash
-   pnpm install --prefer-offline
-   cd apps/mobile
-   npx expo prebuild --platform ios --clean --no-install
-   cd ios && LANG=en_US.UTF-8 pod install && cd ..
-   ```
-   Confirm `DEVELOPMENT_TEAM = TWW9APFVF2` is set in `ios/Overtaek.xcodeproj/project.pbxproj` if signing complains after `--clean`.
-3. **Start Metro from the exact same worktree BEFORE launching the app** (kill any stale process on `:8081` first):
-   ```bash
-   lsof -ti :8081 | xargs kill 2>/dev/null || true
-   RCT_METRO_PORT=8081 npx expo start --host lan --port 8081 --clear
-   ```
-   Verify `curl http://$LAN_IP:8081/status` returns `packager-status:running`.
-4. **Build and install via `xcodebuild` + `devicectl`** (`expo run:ios --device` can stall at `Connecting to:` on CoreDevice; `xcodebuild` + `xcrun devicectl` is reliable):
-   ```bash
-   RCT_METRO_PORT=8081 xcodebuild \
-     -workspace ios/Overtaek.xcworkspace \
-     -scheme Overtaek \
-     -configuration Debug \
-     -destination "id=<DEVICE_UDID>" \
-     -allowProvisioningUpdates \
-     DEVELOPMENT_TEAM=TWW9APFVF2 \
-     build
-   APP="$(ls -td ~/Library/Developer/Xcode/DerivedData/Overtaek-*/Build/Products/Debug-iphoneos/Overtaek.app | head -n 1)"
-   xcrun devicectl device install app --device <DEVICE_UDID> "$APP"
-   xcrun devicectl device process launch --device <DEVICE_UDID> com.overtaek.app
-   ```
-5. **First launch after uninstall/reinstall**:
-   - Unlock the iPhone and tap **Allow** on the **Local Network** prompt.
-   - Verify the Mac and iPhone share the same Wi-Fi SSID (disable VPN / Private Relay / guest-network AP isolation if Metro or `:54621`/`:3000` are unreachable). If the first fetch timed out while you tapped **Allow**, shake / tap **Reload** once.
+Use a **separate git worktree** per native line when both run at once. **Do not kill Metro on `:8081`** if a simulator session is using it.
+
+| Target | Typical Metro port | `expo start` |
+|--------|-------------------|--------------|
+| iOS Simulator (worktree A) | `8081` | `npx expo start --localhost --port 8081` |
+| Physical iPhone (worktree B) | `8082` (or another free port) | `RCT_METRO_PORT=8082 npx expo start --host lan --port 8082` |
+
+Build the device binary with the **same** `RCT_METRO_PORT` baked into `Info.plist` (`RCTMetroPort`).
+
+#### Choose one Mac host for **Metro + API + Supabase** on the phone
+
+All of these must use the **same reachable IP/hostname** in the device worktree:
+
+- `Overtaek.app/ip.txt` (from the Xcode bundle script, or re-sign after override)
+- `apps/mobile/.env.local` → `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_SUPABASE_URL`
+- The Metro port in `RCTMetroPort` / `RCT_METRO_PORT`
+
+**USB-tethered device testing (recommended when the phone stays plugged in):** use the Mac’s USB link-local address — it does not require Wi‑Fi or Local Network for Metro.
+
+```bash
+DEVICE_HOST="$(ipconfig getifaddr en11 2>/dev/null || ipconfig getifaddr en0)"
+# With the cable connected, en11 is usually 169.254.x.x. Use the same value everywhere below.
+```
+
+`169.254.x.x` is baked into `Overtaek.app/ip.txt` at **build/install** time. **Shake → Reload does not update `ip.txt`.** If macOS assigns a new USB link-local address (sleep, replug), Metro/env can be right while the app still points at the old IP → “could not connect to development server”. Fix: refresh `DEVICE_HOST`, update `.env.local`, restart Metro, and **`expo run:ios --device`** again (overwrite install; **uninstall not required**). Set `REACT_NATIVE_PACKAGER_HOSTNAME="$DEVICE_HOST"` when starting Metro and when running device builds so `ip.txt` matches.
+
+**Wi‑Fi (`en0`)** is only for setups that test without USB. We briefly switched to Wi‑Fi here only because the USB IP had drifted mid-session, not because USB is unsupported.
+
+After editing `.env.local`, **restart Metro** and **reload the app** so `EXPO_PUBLIC_*` values rebundle.
+
+Set `apps/mobile/.env.local` in the **device worktree**:
+
+```bash
+EXPO_PUBLIC_API_URL=http://$DEVICE_HOST:3000
+EXPO_PUBLIC_SUPABASE_URL=http://$DEVICE_HOST:54621
+EXPO_PUBLIC_USE_DEMO_DATA=false
+# …anon keys from `pnpm supabase status`…
+```
+
+Sanity checks **in Safari on the iPhone** (replace host with your `DEVICE_HOST`):
+
+- `http://<DEVICE_HOST>:8082/status` → `packager-status:running`
+- `http://<DEVICE_HOST>:3000/api/health` → `{"ok":true,...}`
+
+If Metro works but sign-in says **could not connect to the server**, the app is almost always still pointing API/Supabase at a **different host** than `ip.txt` (e.g. Wi‑Fi IP while Metro uses USB). Align `.env.local`, restart Metro, reload.
+
+If the app loads and sign-in works but **data looks empty**, see **Local testing (fixture accounts)** above — use `alice@example.com` / `password123`, not OAuth.
+
+#### Build and run on a physical iPhone (worktree checklist)
+
+1. `pnpm install --prefer-offline` in the device worktree; `npx expo prebuild --platform ios --clean --no-install` + `pod install` when native plugins changed.
+2. Start **web** (`pnpm --filter @fitness-battle/web dev`) and **Supabase** (`pnpm supabase start`) from that worktree or the main checkout sharing the same Docker project.
+3. Start Metro on the device port, then verify `curl http://$DEVICE_HOST:<port>/status`.
+4. Build/install (`expo run:ios --device` or `xcodebuild` + `xcrun devicectl`). Match `RCT_METRO_PORT` to Metro.
+5. **Sign in as a fixture account** (`alice@example.com` / `password123`).
+6. First launch: unlock the phone; tap **Allow** on **Local Network** if prompted (needed for Wi‑Fi `DEVICE_HOST`; USB `en11` is often enough for Metro/API). Shake → **Reload** once if the first bundle fetch raced the prompt.

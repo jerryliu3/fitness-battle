@@ -8,9 +8,13 @@ export interface StudioVisualState {
   active: boolean;
   reduced: boolean;
   focus: number | null;
+  minutes?: number | null;
+  titleAlpha?: number;
 }
 
-export const studioPanels = ["Daily Rhythm", "Weekly training", "Recovery", "Latest activity", "Competition"] as const;
+export const studioPanels = ["Daily Rhythm", "Weekly training", "Latest activity", "Competition", "Recovery"] as const;
+export const PAGE_TO_ANCHOR = [3, 1, 0, 4, 2] as const;
+export const ANCHOR_TO_PAGE = [2, 1, 4, 0, 3] as const;
 
 function equipment(sport?: SportId): Equipment {
   return sport && sport !== "walking" ? sport : "none";
@@ -29,4 +33,58 @@ export function studioEquipment(state: CompeteState, sessions: ReturnType<typeof
   const primary = equipment(registeredSport ?? featured?.sport ?? (state.onboardingCompleted ? state.primary : sessions[0]?.sport));
   const secondary = equipment(sessions[0]?.sport ?? (state.onboardingCompleted && state.primary === "running" ? "running" : undefined));
   return { featured, primary, secondary };
+}
+
+export function studioSmooth(value: number): number {
+  "worklet";
+  const t = Math.max(0, Math.min(1, value));
+  return t * t * (3 - 2 * t);
+}
+
+export function studioMetrics(width: number, viewportHeight: number, headerHeight: number) {
+  const renderHeight = width * 1.6;
+  const heroHeight = width * 1.6;
+  const targetDotsCenter = viewportHeight > 0 ? viewportHeight * 0.52 : heroHeight - width * 0.24 + 22;
+  const overlap = Math.max(0, heroHeight - (targetDotsCenter - 22));
+  const deckRest = heroHeight - overlap;
+  const restDots = deckRest + 22;
+  const minDeckHeight = Math.max(330, viewportHeight - headerHeight);
+  return { renderHeight, heroHeight, overlap, deckRest, restDots, minDeckHeight };
+}
+
+export function studioParallaxDrift(scrollY: number, reduced: boolean): number {
+  "worklet";
+  if (reduced) return 0;
+  return Math.min(38, Math.max(0, scrollY) * 0.12);
+}
+
+export function studioDeckCover(scrollY: number, deckRest: number): number {
+  "worklet";
+  return studioSmooth(Math.max(0, scrollY) / Math.max(1, deckRest * 0.55));
+}
+
+export function studioHeaderMerge(scrollY: number, deckRest: number, headerHeight: number): number {
+  "worklet";
+  const y = deckRest - Math.max(0, scrollY);
+  return studioSmooth((headerHeight + 76 - y) / 76);
+}
+
+export function studioSceneObscured(scrollY: number, deckRest: number, headerHeight: number, cover: number): boolean {
+  "worklet";
+  const y = deckRest - Math.max(0, scrollY);
+  return y <= headerHeight + 1 && cover > 0.99;
+}
+
+export function studioTitleHandoff(
+  scrollY: number,
+  deckRest: number,
+  pillBottom: number,
+  obscured: boolean,
+  drift: number,
+): number {
+  "worklet";
+  if (obscured) return 1;
+  const s = Math.max(0, scrollY);
+  const gap = (deckRest - s) - (pillBottom - drift);
+  return studioSmooth((36 - gap) / 48) * studioSmooth(s / 32);
 }

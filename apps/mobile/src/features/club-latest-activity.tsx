@@ -13,7 +13,7 @@ import { useAuth } from "../lib/auth";
 import { HomeActivityActions } from "./home-activity-actions";
 import { useCrewActivities } from "./use-crew-activities";
 
-export function LatestActivity({ state, onOpen }: { state: CompeteState; onOpen: (activity: Activity) => void }) {
+export function LatestActivity({ state, onOpen, limit }: { state: CompeteState; onOpen: (activity: Activity) => void; limit?: number }) {
   const f = useFocusStyles();
   const s = useThemedStyles(sThemes);
 
@@ -21,7 +21,8 @@ export function LatestActivity({ state, onOpen }: { state: CompeteState; onOpen:
   const crew = useCrewActivities();
   const { blocks } = useAthleteBlocks();
   const router = useRouter();
-  const rows = homeRecentActivities(state, user?.id, crew.activities).filter(row => !blocks.some(block => block.id === row.userId));
+  const allRows = homeRecentActivities(state, user?.id, crew.activities).filter(row => !blocks.some(block => block.id === row.userId));
+  const rows = limit !== undefined ? allRows.slice(0, limit) : allRows;
   const [selected, setSelected] = useState<{ userId: string; id: string } | null>(null);
   const detail = selected ? rows.find(row => !row.ownActivity && row.userId === selected.userId && row.id === selected.id) ?? null : null;
   const detailRoute = detail ? activityRoute(detail) : null;

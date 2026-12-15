@@ -44,7 +44,7 @@ If those paths are not in this checkout, they live in the Fitness Battle Project
   - Use isolated git worktrees or branches for parallel streams. Rebase cleanly on `origin/main`.
 - **Mobile Worktree & Device Builds**:
   - Run `pnpm install` in the worktree after creating or rebasing it so all native modules (e.g. `expo-updates`, Mapbox) are present before `pod install` / `expo run:ios`.
-  - Ensure Mapbox credentials/env (`apps/mobile/.env.local`, `~/.netrc`) use the current Mac LAN IP (`ipconfig getifaddr en0`) before building.
+  - Follow `docs/setup-plan.md` **Local full-stack checklist** before device builds. For USB-tethered phones, align `DEVICE_HOST` from `en11` across Metro (`REACT_NATIVE_PACKAGER_HOSTNAME`), `ip.txt` (device build), and `.env.local`; reinstall when `169.254.x.x` changes.
   - Ensure `apps/mobile/plugins/withLocalMetroFallback.js` is applied via `npx expo prebuild --platform ios` so fresh physical-device installs never return `nil` (`"No script URL provided"`) while iOS awaits the Local Network permission prompt.
   - Always serve Metro from the **current worktree** (`RCT_METRO_PORT=8081 npx expo start --host lan --port 8081 --clear`, stopping any stale process on port 8081 first) and use `xcrun devicectl device install app` / `process launch` if `expo run:ios --device` stalls at `Connecting to:`. See `docs/setup-plan.md` ("Physical iOS Device Testing & Metro").
 - **Testing & Local Verification Instructions**:

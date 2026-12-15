@@ -1,10 +1,11 @@
 import { MedalGoldFill } from "../ui/medal-gold-fill";
 import { AnchoredMenu, useAnchoredMenu } from "../ui/anchored-menu";
 import { activeMultiplier, endOfZonedDay } from "@fitness-battle/shared";
-import { createThemedStyles, useThemedStyles } from "../theme";
+import { createThemedStyles, useThemeColors, useThemedStyles } from "../theme";
 import { textStyle } from "../ui/section";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
+import Reanimated, { interpolateColor, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useRouter } from "expo-router";
 import {
   ELO_CAP,
@@ -24,8 +25,9 @@ import { mobileEnv } from "../lib/env";
 import { useCompeteStore } from "../lib/compete-store";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
-export function EffortRail({ compact = false, onStudio = false }: { compact?: boolean; onStudio?: boolean }){
+export function EffortRail({ compact = false, onStudio = false, studioMerge }: { compact?: boolean; onStudio?: boolean; studioMerge?: SharedValue<number> }){
 const s=useThemedStyles(sThemes);
+const c=useThemeColors();
 
   const {state,accountKey,canWrite,saveError}=useCompeteStore();
   const router=useRouter(), reduced=useReducedMotion();
@@ -66,9 +68,23 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
   const remaining=model.live ? `${model.remaining} points` : formatVolume(model.sport,model.sport==="strength"?0:model.remaining,model.sport==="strength"?model.remaining:0,state.units);
   const openProgress = () => router.navigate("/you?view=effort");
   const progressLabel = `${sportById(model.sport).name} ${competitionTrackLabel(model.sport)} Effort Score ${model.score}. ${remaining} to next point. Open Progress`;
-  const trackEl = (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel="Progress to next rank" accessibilityValue={{min:0,max:100,now:Math.round(model.fraction*100)}} style={[compact ? s.trackCompact : s.track, onStudio && { backgroundColor: "#ffffff55", height: 7 }]}>
-      <Animated.View style={[s.fill, onStudio && { minHeight: 7 }, {width:fill.interpolate({inputRange:[0,1],outputRange:["0%","100%"]})}]}><MedalGoldFill radius={8} /></Animated.View>
+  const joinTrack = useAnimatedStyle(() => studioMerge
+    ? { backgroundColor: interpolateColor(studioMerge.value, [0, 1], ["#ffffff55", c.soft]), height: 7 }
+    : { backgroundColor: "#ffffff55", height: 7 }, [c.soft]);
+  const joinScore = useAnimatedStyle(() => studioMerge
+    ? { color: interpolateColor(studioMerge.value, [0, 1], ["#ffffff", c.ink]) }
+    : { color: "#ffffff" }, [c.ink]);
+  const joinCaption = useAnimatedStyle(() => studioMerge
+    ? { color: interpolateColor(studioMerge.value, [0, 1], ["#ffffff", c.muted]) }
+    : { color: "#ffffff" }, [c.muted]);
+
+  const trackEl = onStudio ? (
+    <Reanimated.View accessible accessibilityRole="progressbar" accessibilityLabel="Progress to next rank" accessibilityValue={{min:0,max:100,now:Math.round(model.fraction*100)}} style={[compact ? s.trackCompact : s.track, joinTrack]}>
+      <Animated.View style={[s.fill, { minHeight: 7 }, {width:fill.interpolate({inputRange:[0,1],outputRange:["0%","100%"]})}]}><MedalGoldFill radius={8} /></Animated.View>
+    </Reanimated.View>
+  ) : (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel="Progress to next rank" accessibilityValue={{min:0,max:100,now:Math.round(model.fraction*100)}} style={compact ? s.trackCompact : s.track}>
+      <Animated.View style={[s.fill, {width:fill.interpolate({inputRange:[0,1],outputRange:["0%","100%"]})}]}><MedalGoldFill radius={8} /></Animated.View>
     </View>
   );
   const gainEl = gain>0?<Animated.View accessibilityLiveRegion="polite" style={[s.gain,{opacity:reduced?1:burst.interpolate({inputRange:[0,.2,.8,1],outputRange:[0,1,1,0]}),transform:[{translateY:reduced?0:burst.interpolate({inputRange:[0,1],outputRange:[4,-18]})}]}]}><MedalGoldFill radius={8} /><Text style={s.gainText}>+{gain}{reduced?"":"  ✦ ✧ ✦"}</Text></Animated.View>:null;
@@ -83,8 +99,13 @@ const model=state?effortPointProgress(state,state.primary,competitionTrack(state
             onPress={openProgress}
             style={({ pressed }) => [s.compactScoreTap, pressed && { opacity: 0.78 }]}
           >
-            <Text style={[s.score, { flexShrink: 0 }, onStudio && { color: "#fff" }]}>{formatEffortScore(model.score)}</Text>
-            <Text style={[s.caption, { flexShrink: 1 }, onStudio && { color: "#fff" }]} numberOfLines={1}>Effort Score</Text>
+            {onStudio ? <>
+              <Reanimated.Text style={[s.score, { flexShrink: 0 }, joinScore]}>{formatEffortScore(model.score)}</Reanimated.Text>
+              <Reanimated.Text style={[s.caption, { flexShrink: 1 }, joinCaption]} numberOfLines={1}>Effort Score</Reanimated.Text>
+            </> : <>
+              <Text style={[s.score, { flexShrink: 0 }]}>{formatEffortScore(model.score)}</Text>
+              <Text style={[s.caption, { flexShrink: 1 }]} numberOfLines={1}>Effort Score</Text>
+            </>}
           </Pressable>
         </View>
         <View style={s.row}>

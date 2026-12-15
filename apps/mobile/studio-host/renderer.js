@@ -384,7 +384,7 @@ function program(gl, v, f) { let p = gl.createProgram(); for (let [type, src] of
     throw Error(gl.getProgramInfoLog(p)); return p; }
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t), smooth = (a, b, x) => { let t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const baseEye = [-.95, -7.8, 3];
-const direction = sub([.02, 2.6, 2.52], baseEye);
+const direction = sub([.02, 2.6, 3.12], baseEye);
 const distance = Math.hypot(direction[0], direction[1]);
 const studioPoints = [
     [-.54, 3.20, 4.26], [-1.98, 2.73, 2.45], [2.34, .94, .91],
