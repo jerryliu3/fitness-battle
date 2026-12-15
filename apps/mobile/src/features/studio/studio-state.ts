@@ -39,8 +39,8 @@ export function studioSmooth(value: number): number {
 
 export function studioMetrics(width: number, viewportHeight: number, headerHeight: number, bottomInset: number) {
   const renderHeight = width * 1.6;
-  const heroHeight = width * 1.48;
-  const targetDotsCenter = viewportHeight > 0 ? viewportHeight * 0.49 : heroHeight - width * 0.3 + 22;
+  const heroHeight = width * 1.6;
+  const targetDotsCenter = viewportHeight > 0 ? viewportHeight * 0.56 : heroHeight - width * 0.24 + 22;
   const overlap = Math.max(0, heroHeight - (targetDotsCenter - 22));
   const deckRest = heroHeight - overlap;
   const restDots = deckRest + 22;

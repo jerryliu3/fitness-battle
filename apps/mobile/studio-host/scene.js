@@ -10,13 +10,21 @@ const rawWide = matmul(perspective(44 * Math.PI / 180, 800 / 900, .1, 110), look
 for (let i = 0; i < 16; i += 4) rawWide[i + 1] = rawWide[i + 1] * (900 / 1280) + rawWide[i + 3] * (1 - 900 / 1280);
 const wideAnchors = studioPoints.map(point => project(rawWide, point));
 const widePanes = glazing(rawWide);
-const heroRatio = 1.48 / 1.6;
+const art = document.querySelector(".art");
+const pins = Array.from({ length: 5 }, (_, i) => {
+  const el = document.createElement("div");
+  el.className = i === 0 ? "pin clock" : "pin";
+  el.textContent = "+";
+  el.setAttribute("aria-hidden", "true");
+  art.appendChild(el);
+  return el;
+});
 const maskStops = Array.from({ length: 17 }, (_, i) => {
   const t = i / 16;
   const alpha = 1 - t*t*t*(t*(6*t-15)+10);
-  return `rgba(0,0,0,${alpha.toFixed(5)}) ${((65 + 35 * t) * heroRatio).toFixed(4)}%`;
+  return `rgba(0,0,0,${alpha.toFixed(5)}) ${(65 + 35 * t).toFixed(4)}%`;
 });
-document.querySelector(".art").style.setProperty("--floor-mask", `linear-gradient(to bottom,#000 0%,${maskStops.join(",")},rgba(0,0,0,0) 100%)`);
+art.style.setProperty("--floor-mask", `linear-gradient(to bottom,#000 0%,${maskStops.join(",")})`);
 const sampleCanvas = document.createElement("canvas");
 sampleCanvas.width = 48;
 sampleCanvas.height = 60;
@@ -54,9 +62,20 @@ function clockAndGeometry(anchors, panes, mode, minutes) {
   clock.style.visibility = x > 3 && x < 97 && y > 3 && y < 81 ? "visible" : "hidden";
   clock.querySelector("#hour").style.rotate = (minutes / 2 % 360) + "deg";
   clock.querySelector("#minute").style.rotate = (minutes * 6 % 360) + "deg";
+  const isNight = nightScene(minutes);
+  art.classList.toggle("night", isNight);
+  const selectedIdx = state.focus ?? 0;
+  pins.forEach((pin, i) => {
+    const [px, py] = anchors[i];
+    const visiblePin = mode !== "loading" && px >= 3 && px <= 97 && py >= 3 && py <= 81;
+    pin.style.left = px + "%";
+    pin.style.top = py + "%";
+    pin.style.visibility = visiblePin ? "visible" : "hidden";
+    pin.classList.toggle("selected", i === selectedIdx);
+  });
   ambient.project(panes);
   document.documentElement.dataset.renderer = mode;
-  const next = { anchors, floor, night: nightScene(minutes), mode };
+  const next = { anchors, floor, night: isNight, mode };
   const message = JSON.stringify(next);
   if (published === message) return;
   published = message;

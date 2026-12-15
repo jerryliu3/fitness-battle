@@ -9,3 +9,7 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background:
 #hour, #minute { transform-origin: 20px 20px; }
 .ambient-window { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
 .event-drawing { opacity: 0; }
+.pin { position: absolute; translate: -50% -50%; width: 25px; height: 25px; border-radius: 15px; border: 1px solid #ffffffbf; background: #fafaf591; color: #23342e; display: flex; align-items: center; justify-content: center; font: 700 15px/17px system-ui, -apple-system, sans-serif; box-shadow: 0 1px 4px #15242138; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); pointer-events: none; visibility: hidden; }
+.art.night .pin { background: #161f248c; border-color: #ffffff9c; color: #fff; }
+.pin.selected, .art.night .pin.selected { background: #f4b942de; border-color: #ffe3a3; color: #172b30; box-shadow: 0 1px 4px #d58c138c; }
+.pin.clock { width: 18px; height: 18px; transform: translate(6px, 11px); }
