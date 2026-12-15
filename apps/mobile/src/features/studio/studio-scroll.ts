@@ -12,29 +12,35 @@ export const STUDIO_HEADER_MERGE_START_Y = 180;
 export const STUDIO_HEADER_MERGE_RANGE = 76;
 
 export function studioSmooth(t: number): number {
+  "worklet";
   const x = Math.max(0, Math.min(1, t));
   return x * x * (3 - 2 * x);
 }
 
 export function studioDrift(scroll: number, parallax: boolean): number {
+  "worklet";
   if (!parallax) return 0;
   return Math.min(STUDIO_DRIFT_MAX, Math.max(0, scroll) * STUDIO_DRIFT_RATE);
 }
 
 export function studioCover(scroll: number, deckRest: number): number {
+  "worklet";
   return studioSmooth(scroll / Math.max(1, deckRest * STUDIO_COVER_RUNWAY_RATIO));
 }
 
 export function studioHandoff(scroll: number): { scene: number; sheet: number } {
+  "worklet";
   const t = studioSmooth((scroll - STUDIO_HANDOFF_SCROLL_START) / STUDIO_HANDOFF_SCROLL_RANGE);
   return { scene: 1 - t, sheet: t };
 }
 
 export function studioHeaderMerge(deckTopY: number): number {
+  "worklet";
   return studioSmooth((STUDIO_HEADER_MERGE_START_Y - deckTopY) / STUDIO_HEADER_MERGE_RANGE);
 }
 
 export function studioSceneObscured(deckTopY: number, cover: number, headerHeight: number): boolean {
+  "worklet";
   return deckTopY <= headerHeight + 1 && cover > 0.99;
 }
 
