@@ -331,10 +331,11 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
           importantForAccessibility={page === index ? "auto" : "no-hide-descendants"}
           pointerEvents={page === index ? "auto" : "none"}
           style={[styles.panel, { width }]}>
-          <Animated.View style={[styles.panelTitle, headingStyle]}>
-            <AppText role="display" accessibilityRole="header">{studioPanels[page]}</AppText>
-            {page === 2 && page === index && <HomeActivityActions compact />}
-          </Animated.View>
+          {page === 2 && page === index && (
+            <View style={{ alignItems: "flex-end", paddingTop: 4 }}>
+              <HomeActivityActions compact />
+            </View>
+          )}
           {content}
         </View>
       ))}
