@@ -1,7 +1,8 @@
 import { memo } from "react";
 import { View } from "react-native";
-import Svg, { Rect, Text as SvgText } from "react-native-svg";
+import Svg, { G, Rect, Text as SvgText } from "react-native-svg";
 import { raceFinishMarkerScale } from "@fitness-battle/shared";
+import { chartTextProps } from "./section";
 
 const CHECK_LIGHT = "#f3f5ed";
 const CHECK_DARK = "#1e3430";
@@ -68,16 +69,11 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
         <Rect x={gateX + gateW + 2} y={labelSize + 4} width={postW} height={gateH + 2} rx={postW / 2} fill={ink} />
         <Rect x={gateX - 1} y={labelSize + 3} width={gateW + 2} height={gateH + 2} rx={2} fill={paper} stroke={ink} strokeWidth={1.2} />
         <CheckeredGate width={gateW} height={gateH} />
-        <SvgText
-          x={totalW / 2}
-          y={labelSize + 1}
-          fill={ink}
-          fontSize={labelSize}
-          fontWeight="700"
-          textAnchor="middle"
-        >
-          FINISH
-        </SvgText>
+        <G transform={`translate(${totalW / 2} ${labelSize + 1}) scale(${Math.max(0.85, Math.min(1.25, scale))})`}>
+          <SvgText {...chartTextProps("label")} x={0} y={0} fill={ink} textAnchor="middle">
+            FINISH
+          </SvgText>
+        </G>
       </Svg>
     </View>
   );
