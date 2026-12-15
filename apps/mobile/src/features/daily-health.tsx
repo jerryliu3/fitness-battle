@@ -65,7 +65,7 @@ const HealthCorridorDetail = memo(function HealthCorridorDetail({
         height={chart.height}
         viewBox={`0 0 ${chart.width} ${chart.height}`}
         preserveAspectRatio="none"
-        accessible={false}
+        aria-hidden
       >
         {chart.yTicks.map((tick, i) => (
           <G key={`y-${tick.value}-${i}`}>
@@ -293,7 +293,7 @@ const s=useThemedStyles(sThemes);
                 </AppText>
               </View>
               <View style={s.signal}>
-                <ChartSvg width={64} height={64} viewBox="0 0 144 144" accessible={false}>
+                <ChartSvg width={64} height={64} viewBox="0 0 144 144" aria-hidden>
                   <Path d={gauge.track} fill="none" stroke={colors.border} strokeWidth={11} strokeLinecap="round" />
                   {gauge.ticks.map((tick, i) => (
                     <Line

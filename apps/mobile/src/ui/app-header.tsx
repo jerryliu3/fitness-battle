@@ -20,7 +20,7 @@ const streakGold = Platform.OS === "ios" && typeof PlatformColor === "function"
   ? PlatformColor(MEDAL_GOLD.iosColorName, { fallback: MEDAL_GOLD.srgb })
   : MEDAL_GOLD.srgb;
 
-export function AppHeader() {
+export function AppHeader({ onStudio = false }: { onStudio?: boolean }) {
 const c=useThemeColors();
 const s=useThemedStyles(sThemes);
 const insets = useSafeInsets();
@@ -62,16 +62,16 @@ const insets = useSafeInsets();
               name={state?.name ?? "Athlete"}
               size={36}
               highlight="gold"
-              fallback={<AppIcon name="person" size={18} color={c.muted} />}
+              fallback={<AppIcon name="person" size={18} color={onStudio ? "#fff" : c.muted} />}
               onLoadEnd={imageSettled}
             />
           </Pressable>
           <View style={s.effort}>
-            <EffortRail compact />
+            <EffortRail compact onStudio={onStudio} />
           </View>
           {streak && <View accessibilityLabel={`${streak.count} week activity streak${streak.active ? "" : ", inactive this week"}`} style={s.streak}>
             <View style={{ opacity: streak.active ? 1 : .4 }}><AppIcon name={streak.active ? "flameFilled" : "flame"} size={20} color={c.podiumGold} /></View>
-            <Text style={s.streakText}>{streak.count}</Text>
+            <Text style={[s.streakText, onStudio && { color: "#fff" }]}>{streak.count}</Text>
           </View>}
         </View>
         {showDebugMenu && <Pressable

@@ -49,6 +49,7 @@ type Props = Pick<ComponentProps<typeof ScrollView>, "children" | "contentContai
   screen: "home" | "compete";
   scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
   scrollOffset?: SharedValue<number>;
+  nestedScrollGesture?: ReturnType<typeof Gesture.Native>;
   pullOffset?: SharedValue<number>;
   gestureBlocked?: SharedValue<boolean>;
   blockedBounds?: SharedValue<{ baseTop: number; height: number }>;
@@ -56,8 +57,9 @@ type Props = Pick<ComponentProps<typeof ScrollView>, "children" | "contentContai
 
 export function EmberRefreshScroll(props: Props) {
   if (Platform.OS === "web") {
-    const { onRefresh, screen, scrollRef, scrollOffset, pullOffset, gestureBlocked, blockedBounds, ...scrollProps } = props;
-    return <ScrollView ref={scrollRef} {...scrollProps} />;
+    const { onRefresh, screen, scrollRef, scrollOffset, nestedScrollGesture, pullOffset, gestureBlocked, blockedBounds, ...scrollProps } = props;
+    return <ScrollView ref={scrollRef} {...scrollProps} scrollEventThrottle={16}
+      onScroll={scrollOffset ? event => { scrollOffset.value = event.nativeEvent.contentOffset.y; } : undefined} />;
   }
   return <NativeRefreshScroll {...props} />;
 }
@@ -172,7 +174,7 @@ export function useEmberRefresh({
   };
 }
 
-function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullOffset, gestureBlocked, blockedBounds, ...props }: Props) {
+function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, nestedScrollGesture, pullOffset, gestureBlocked, blockedBounds, ...props }: Props) {
   const animatedScrollRef = useAnimatedRef<Animated.ScrollView>();
   const offset = useSharedValue(0);
   const pulling = useSharedValue(false);
@@ -207,6 +209,7 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
     if (scrollOffset) scrollOffset.value = event.contentOffset.y;
   });
   const scroll = Gesture.Native();
+  if (nestedScrollGesture) scroll.simultaneousWithExternalGesture(nestedScrollGesture);
   const pull = Gesture.Pan()
     .manualActivation(true)
     .maxPointers(1)
@@ -291,6 +294,7 @@ function NativeRefreshScroll({ onRefresh, screen, scrollRef, scrollOffset, pullO
             style={[styles.scroll, { backgroundColor: "transparent" }, content]}
             onScroll={onScroll}
             scrollEventThrottle={16}
+            directionalLockEnabled={Boolean(nestedScrollGesture)}
             contentInsetAdjustmentBehavior="never"
             bounces={false}
             overScrollMode="never"
