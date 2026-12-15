@@ -198,11 +198,15 @@ export function DailyRhythm({
   }
 
   function handleDown(lx: number, ly: number): boolean {
-    const { r, angle } = toViewBox(lx, ly);
-    if (r < RHYTHM_LAYOUT.hitRadiusMin || r > RHYTHM_LAYOUT.hitRadiusMax) return false;
-    const raw = (angle / 360) * 1440;
-    const hitPin = model.events.find(e => Math.abs(e.anchor - raw) <= 14 || Math.abs(e.anchor - raw) >= 1426);
-    const startMin = hitPin ? hitPin.anchor : Math.min(model.nowMinute, Math.round(raw / 5) * 5);
+    const { vx, vy, angle } = toViewBox(lx, ly);
+    const [ex, ey] = polar((chosenMinute / 1440) * 360);
+    const hitPin = model.events.find(e => {
+      const [px, py] = polar((e.anchor / 1440) * 360);
+      return Math.hypot(vx - px, vy - py) <= 20;
+    });
+    const nearEnd = Math.hypot(vx - ex, vy - ey) <= 36;
+    if (!hitPin && !nearEnd) return false;
+    const startMin = hitPin ? hitPin.anchor : chosenMinute;
     const startId = hitPin?.id ?? null;
     dragRef.current = {
       angle,
@@ -253,11 +257,15 @@ export function DailyRhythm({
       }
       // Check in worklet-safe bounds via RN handler
       scheduleOnRN(handleDown, touch.x, touch.y);
-      // Approximate check in worklet to decide activation synchronously
       const vx = (touch.x / dialSize) * VW;
       const vy = (touch.y / dialHeight) * VH;
-      const r = Math.hypot(vx - CX, vy - CY);
-      if (r >= RHYTHM_LAYOUT.hitRadiusMin && r <= RHYTHM_LAYOUT.hitRadiusMax) {
+      const [ex, ey] = polar((chosenMinute / 1440) * 360);
+      const nearEnd = Math.hypot(vx - ex, vy - ey) <= 36;
+      const nearPin = model.events.some(e => {
+        const [px, py] = polar((e.anchor / 1440) * 360);
+        return Math.hypot(vx - px, vy - py) <= 20;
+      });
+      if (nearEnd || nearPin) {
         manager.activate();
       } else {
         manager.fail();
@@ -471,6 +479,7 @@ export function DailyRhythm({
         <ContextVisual
           event={activeEvent}
           hrSeries={model.hrSeriesEndingAt(chosenMinute)}
+          chartWidth={availableWidth}
           accent={activeEvent?.color ?? RHYTHM_COLORS.daytime}
           muted={c.muted}
           line={c.line}
@@ -508,12 +517,14 @@ export function DailyRhythm({
 function ContextVisual({
   event,
   hrSeries,
+  chartWidth,
   accent,
   muted,
   line,
 }: {
   event: RhythmEvent | null;
   hrSeries: (number | null)[];
+  chartWidth: number;
   accent: string;
   muted: string;
   line: string;
@@ -551,12 +562,13 @@ function ContextVisual({
   }
 
   if (event?.kind === "race") {
+    const w = Math.max(200, Math.round(chartWidth));
     return (
       <View style={[styles.chartBox, { height }]}>
         <AppText role="caption" secondary>Standing</AppText>
-        <Svg width="100%" height={36} viewBox="0 0 240 36" preserveAspectRatio="none">
-          <Path d="M6 28H84V20H162V10H234" stroke={accent} strokeWidth={2.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <Circle cx={234} cy={10} r={4} fill={accent} />
+        <Svg width={w} height={36} viewBox={`0 0 ${w} 36`}>
+          <Path d={`M6 28H${Math.round(w * 0.35)}V20H${Math.round(w * 0.68)}V10H${w - 6}`} stroke={accent} strokeWidth={2.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <Circle cx={w - 6} cy={10} r={4} fill={accent} />
         </Svg>
         <View style={styles.chartAxisRow}>
           <AppText role="caption" secondary>Earlier</AppText>
@@ -599,10 +611,11 @@ function ContextVisual({
     );
   }
 
+  const w = Math.max(200, Math.round(chartWidth));
   const lo = Math.min(...finite) - 4;
   const hi = Math.max(...finite) + 4;
   const pts = rawSeries.map((v, i) =>
-    v == null ? null : [4 + (i * 232) / Math.max(1, rawSeries.length - 1), 32 - ((v - lo) / Math.max(1, hi - lo)) * 26] as const,
+    v == null ? null : [4 + (i * (w - 8)) / Math.max(1, rawSeries.length - 1), 32 - ((v - lo) / Math.max(1, hi - lo)) * 26] as const,
   );
   const segments: (readonly [number, number])[][] = [];
   let current: (readonly [number, number])[] = [];
@@ -619,8 +632,8 @@ function ContextVisual({
   return (
     <View style={[styles.chartBox, { height }]}>
       <AppText role="caption" secondary>{titleLabel}</AppText>
-      <Svg width="100%" height={36} viewBox="0 0 240 36" preserveAspectRatio="none">
-        <Path d="M4 34H236M4 18H236" stroke={muted} strokeOpacity={0.18} strokeDasharray="3 4" />
+      <Svg width={w} height={36} viewBox={`0 0 ${w} 36`}>
+        <Path d={`M4 34H${w - 4}M4 18H${w - 4}`} stroke={muted} strokeOpacity={0.18} strokeDasharray="3 4" />
         {segments.map((seg, idx) => (
           <Path
             key={idx}
