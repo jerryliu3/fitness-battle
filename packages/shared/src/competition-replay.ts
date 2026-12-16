@@ -407,6 +407,18 @@ export function competitionReplayMarkersCrossed(
   return markers.filter((marker) => marker.cursor > previousCursor && marker.cursor <= nextCursor);
 }
 
+/** Markers whose cursor fell between two scrub positions (forward or backward). */
+export function competitionReplayMarkersCrossedBidirectional(
+  markers: readonly CompetitionReplayScrubberMarker[],
+  previousCursor: number,
+  nextCursor: number,
+): CompetitionReplayScrubberMarker[] {
+  if (nextCursor === previousCursor) return [];
+  const low = Math.min(previousCursor, nextCursor);
+  const high = Math.max(previousCursor, nextCursor);
+  return markers.filter((marker) => marker.cursor > low && marker.cursor <= high);
+}
+
 /** Top HUD chip while replay crosses rank-change ticks (mirrors moment-replay gain chip). */
 /** Map rival to pulse when replay scrub crosses a rank-change marker. */
 export function competitionReplayMarkerPulseTarget(

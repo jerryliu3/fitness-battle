@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   COMPETITION_REPLAY_SPEEDS, accountTimeZone, formatAppDateTime,
   competitionReplayFrame, competitionReplayDateForState, competitionReplayScrubberMarkers,
-  competitionReplayMarkersCrossed, competitionReplayScrubberPassChip, competitionReplayCrossingPassEffects, indexCompetitionReplay, localCompetitionReplay,
+  competitionReplayMarkersCrossedBidirectional, competitionReplayScrubberPassChip, competitionReplayCrossingPassEffects, indexCompetitionReplay, localCompetitionReplay,
   competitionReplayTimeMs, competitionReplayCursorFromTimeMs, REPLAY_MINUTES_PER_REAL_SECOND_1X,
   type CompeteState, type CompetitionReplay, type CompetitionReplaySelection,
 } from "@fitness-battle/shared";
@@ -155,31 +155,42 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     [rawScrubberMarkers],
   );
   const previousPlaybackCursor = useRef(0);
+  const passPulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const passChipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [passChip, setPassChip] = useState<ReturnType<typeof competitionReplayScrubberPassChip>>(null);
   const [replayPassEffects, setReplayPassEffects] = useState<ReturnType<typeof competitionReplayCrossingPassEffects>>([]);
   useEffect(() => {
-    if (!playing || position === null) {
+    if (position === null || !index) {
+      setReplayPassEffects([]);
+      setPassChip(null);
       previousPlaybackCursor.current = cursor;
       return;
     }
-    const crossed = competitionReplayMarkersCrossed(rawScrubberMarkers, previousPlaybackCursor.current, cursor);
+    if (!playing && !scrubbing) {
+      setReplayPassEffects([]);
+      previousPlaybackCursor.current = cursor;
+      return;
+    }
+    const prev = previousPlaybackCursor.current;
+    const crossed = prev !== cursor
+      ? competitionReplayMarkersCrossedBidirectional(rawScrubberMarkers, prev, cursor)
+      : [];
     previousPlaybackCursor.current = cursor;
+    if (passPulseTimer.current) clearTimeout(passPulseTimer.current);
+    if (passChipTimer.current) clearTimeout(passChipTimer.current);
+    if (!crossed.length) return;
     const chip = competitionReplayScrubberPassChip(crossed);
     if (chip) {
       setPassChip(chip);
-      const chipTimer = setTimeout(() => setPassChip(null), 2200);
-      if (index && crossed.length) {
-        setReplayPassEffects(competitionReplayCrossingPassEffects(crossed, index));
-        const pulseTimer = setTimeout(() => setReplayPassEffects([]), 1400);
-        return () => { clearTimeout(chipTimer); clearTimeout(pulseTimer); };
-      }
-      return () => clearTimeout(chipTimer);
+      passChipTimer.current = setTimeout(() => setPassChip(null), 2200);
     }
-    return undefined;
-  }, [playing, cursor, position, rawScrubberMarkers, index]);
-  useEffect(() => {
-    if (!playing) previousPlaybackCursor.current = cursor;
-  }, [playing, cursor]);
+    setReplayPassEffects(competitionReplayCrossingPassEffects(crossed, index));
+    passPulseTimer.current = setTimeout(() => setReplayPassEffects([]), 1400);
+    return () => {
+      if (passPulseTimer.current) clearTimeout(passPulseTimer.current);
+      if (passChipTimer.current) clearTimeout(passChipTimer.current);
+    };
+  }, [playing, scrubbing, cursor, position, rawScrubberMarkers, index]);
   return {
     frame, index, playbackBlocked, setPlaybackBlocked, scrubberMarkers, passChip, replayPassEffects,
     eventCursor: cursor,

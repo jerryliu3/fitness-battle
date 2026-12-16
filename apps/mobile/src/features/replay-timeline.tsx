@@ -37,7 +37,10 @@ export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, l
     <View pointerEvents="none" style={[s.rail, { backgroundColor: floating ? hud.light ? hud.muted : "#ffffff80" : c.line }]} />
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>{Array.from({ length: 25 }, (_, i) => <View key={i} style={{ width: 1, height: i % 6 === 0 ? 10 : 5, backgroundColor: floating ? hud.ink : c.muted, opacity: .5 }} />)}</View>
     {markers.map((marker, index) => {
-      const active = marker.cursor != null && markerCursor != null && Math.abs(markerCursor - marker.cursor) < 0.4;
+      const playhead = count > 0 ? cursor / count : 0;
+      const active = timeBased
+        ? Math.abs(playhead - marker.fraction) < 0.01
+        : marker.cursor != null && markerCursor != null && Math.abs(markerCursor - marker.cursor) < 0.25;
       const size = active ? 9 : 6;
       const top = active ? 3 : 6;
       const dot = (

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  competitionReplayMarkersCrossed,
+  competitionReplayMarkersCrossedBidirectional,
   competitionReplayScrubberMarkers,
   indexCompetitionReplay,
   type CompetitionReplay,
@@ -57,5 +59,60 @@ describe("competitionReplayScrubberMarkers", () => {
     for (let i = 1; i < markers.length; i++) {
       expect(markers[i]!.timeFraction).toBeGreaterThanOrEqual(markers[i - 1]!.timeFraction);
     }
+  });
+<<<<<<< Updated upstream
+=======
+
+  it("aggregates crossed gain markers into a pass chip", () => {
+    const replay: CompetitionReplay = {
+      sport: "running",
+      track: "verified",
+      periodStart: "2026-01-05T05:00:00.000Z",
+      periodEnd: "2026-01-12T05:00:00.000Z",
+      through: "2026-01-10T12:00:00.000Z",
+      scope: "field",
+      athletes: [
+        { id: "you", name: "You", you: true },
+        { id: "rival", name: "Rival", you: false },
+      ],
+      events: [
+        { id: "e1", athleteId: "you", at: "2026-01-06T10:00:00.000Z", distanceM: 5000, movingSec: 1800, effort: 5000 },
+        { id: "e2", athleteId: "rival", at: "2026-01-07T10:00:00.000Z", distanceM: 8000, movingSec: 2400, effort: 8000 },
+        { id: "e3", athleteId: "you", at: "2026-01-08T10:00:00.000Z", distanceM: 12000, movingSec: 3600, effort: 12000 },
+      ],
+    };
+    const index = indexCompetitionReplay(replay, "metric");
+    const markers = competitionReplayScrubberMarkers(index, "you");
+    const gain = markers.find((marker) => marker.kind === "gain");
+    expect(gain).toBeDefined();
+    const crossed = competitionReplayMarkersCrossed(markers, gain!.cursor - 1, gain!.cursor);
+    expect(crossed.some((marker) => marker.kind === "gain")).toBe(true);
+    expect(competitionReplayScrubberPassChip(crossed)?.tone).toBe("gain");
+  });
+
+  it("detects markers crossed while scrubbing backward", () => {
+    const replay: CompetitionReplay = {
+      sport: "running",
+      track: "verified",
+      periodStart: "2026-01-05T05:00:00.000Z",
+      periodEnd: "2026-01-12T05:00:00.000Z",
+      through: "2026-01-10T12:00:00.000Z",
+      scope: "field",
+      athletes: [
+        { id: "you", name: "You", you: true },
+        { id: "rival", name: "Rival", you: false },
+      ],
+      events: [
+        { id: "e1", athleteId: "you", at: "2026-01-06T10:00:00.000Z", distanceM: 5000, movingSec: 1800, effort: 5000 },
+        { id: "e2", athleteId: "rival", at: "2026-01-07T10:00:00.000Z", distanceM: 8000, movingSec: 2400, effort: 8000 },
+        { id: "e3", athleteId: "you", at: "2026-01-08T10:00:00.000Z", distanceM: 12000, movingSec: 3600, effort: 12000 },
+      ],
+    };
+    const index = indexCompetitionReplay(replay, "metric");
+    const markers = competitionReplayScrubberMarkers(index, "you");
+    const gain = markers.find((marker) => marker.kind === "gain");
+    expect(gain).toBeDefined();
+    const crossed = competitionReplayMarkersCrossedBidirectional(markers, gain!.cursor, gain!.cursor - 1);
+    expect(crossed.some((marker) => marker.id === gain!.id)).toBe(true);
   });
 });

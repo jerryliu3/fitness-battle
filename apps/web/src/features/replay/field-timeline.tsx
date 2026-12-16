@@ -14,7 +14,10 @@ export function FieldTimeline({ timeline: t, floating = false }: { timeline: Fie
       {t.ready && t.scrubberMarkers.length > 0 ? (
         <div className="field-timeline-scrub-ticks" aria-hidden>
           {t.scrubberMarkers.map((marker, index) => {
-            const active = Math.abs((t.eventCursor ?? t.cursor) - marker.cursor) < 0.4;
+            const playhead = t.count > 0 ? t.cursor / t.count : 0;
+            const timeAligned = Math.abs(playhead - marker.fraction) < 0.01;
+            const eventAligned = Math.abs((t.eventCursor ?? t.cursor) - marker.cursor) < 0.25;
+            const active = t.index?.replay.sport === "walking" ? timeAligned : eventAligned;
             return (
             <button
               key={`${marker.fraction}:${index}`}
