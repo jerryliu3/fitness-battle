@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 import {
   evaluateCompeteTimeSeriesModel,
   prepareCompeteTimeSeriesBase,
   prepareSleepTimeSeriesBase,
   competeNow,
   competitionTrack,
-  nextCompetitionReplaySpeed,
   REPLAY_MINUTES_PER_REAL_SECOND_1X,
   type CompeteEvent,
   type CompeteState,
@@ -14,9 +13,10 @@ import {
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useThemeColors } from "../theme";
 import { IconButton } from "../ui/icon-button";
-import { AppText, textStyle } from "../ui/section";
+import { AppText } from "../ui/section";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { ReplayTimeline } from "./replay-timeline";
+import { ReplaySpeedControl } from "./replay-speed-control";
 
 export function PointsTimeline({
   state,
@@ -96,10 +96,6 @@ export function PointsTimeline({
     onChange(val >= count ? null : (Math.max(0, val) / count) * model.nowFraction);
   };
 
-  const changeSpeed = () => {
-    setSpeed(nextCompetitionReplaySpeed);
-  };
-
   if (!model.historyAvailable) {
     return <AppText role="caption" secondary>Race history is not available yet.</AppText>;
   }
@@ -125,28 +121,7 @@ export function PointsTimeline({
             onSeek={seek}
           />
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Playback speed ${speed} times`}
-          onPress={changeSpeed}
-          style={{
-            width: 48,
-            minHeight: 44,
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-          }}
-        >
-          <Text
-            style={{
-              ...textStyle("label"),
-              color: c.ink,
-              fontVariant: ["tabular-nums"],
-            }}
-          >
-            {speed}×
-          </Text>
-        </Pressable>
+        <ReplaySpeedControl speed={speed} onSelect={setSpeed} fixedWidth />
       </View>
       <View
         style={{

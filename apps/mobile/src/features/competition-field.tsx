@@ -17,7 +17,9 @@ import { Arena3D } from "../ui/arena-3d";
 import { GeographicCourse } from "./geographic-course";
 import { useCompetitionCourse } from "./use-competition-course";
 import { useFieldTimeline } from "./use-field-timeline";
+import { useSetReplayFocusAthleteId } from "./replay-focus-context";
 import { FieldTimeline } from "./field-timeline";
+import { CompeteReplayPassChip } from "./compete-replay-pass-chip";
 import { StandingsList } from "./standings-list";
 import { textStyle } from "../ui/section";
 import { useFieldFlight } from "../ui/use-field-flight";
@@ -42,6 +44,8 @@ import {
   prepareCompeteTimeSeriesBase,
   fieldDefaultSpan,
   athleteLatestReplayContribution,
+  competitionCourseReplayFrame,
+  competitionReplayExtent,
   buildArenaModel,
   initialsFromName,
   isGeographicCompete,
@@ -52,6 +56,7 @@ import {
   weeklyBoard,
   weeklyFieldFinishEntryElos,
   weeklyFieldFinishRouteMetres,
+  sportById,
   type CompeteArenaEvent,
   type CompeteTimeSeriesView,
   type CourseDistanceTarget,
@@ -76,8 +81,6 @@ import { useReducedMotion } from "../ui/use-reduced-motion";
 
 const rememberedFieldViews = new Map<string, FieldViewDimension>();
 export function forgetFieldViews() { rememberedFieldViews.clear(); }
-
-const historicalCourseReplay = { focus: 0, passEffects: [] };
 
 export function CompetitionField({
   sport,
@@ -254,6 +257,10 @@ const f=useFocusStyles();
   const [span, setSpan] = useState<number | null>(null);
   const ghost = true;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const setReplayFocusAthleteId = useSetReplayFocusAthleteId();
+  useEffect(() => {
+    setReplayFocusAthleteId(selectedId);
+  }, [selectedId, setReplayFocusAthleteId]);
   useEffect(() => { onAthleteSelected?.(selectedId); }, [onAthleteSelected, selectedId]);
   const [profileAthlete, setProfileAthlete] = useState<AthleteProfileSelection | null>(null);
   useEffect(() => { if (selectedId && hiddenIds.includes(selectedId)) setSelectedId(null); }, [hiddenIds, selectedId]);
@@ -340,16 +347,31 @@ const f=useFocusStyles();
   );
 
   const visibleLanes = useMemo(() => fieldLanes.filter(lane => !hiddenIds.includes(lane.id)), [fieldLanes, hiddenIds]);
+  const earnedDistance = visibleLanes.reduce((maximum, lane) => Math.max(maximum, lane.value), 0);
+  const positionRailMarkers = useMemo(
+    () => (timeline.frame
+      ? timeline.frame.rows.map((row) => ({ id: row.id, value: row.value, you: row.you }))
+      : visibleLanes.map((lane) => ({ id: lane.id, value: lane.value, you: lane.you }))),
+    [timeline.frame, visibleLanes],
+  );
+  const positionRailMaximum = useMemo(() => {
+    if (timeline.index && timeline.frame) return competitionReplayExtent(timeline.index);
+    return Math.max(0.0001, earnedDistance);
+  }, [timeline.index, timeline.frame, earnedDistance]);
   const finishRouteMetres = useMemo(() => {
     if (!course || !state || !geographic) return null;
     const board = weeklyBoard(state, sport, track, competeNow(state));
     const elos = weeklyFieldFinishEntryElos(board, fieldLanes);
     return weeklyFieldFinishRouteMetres(sport, elos, course);
   }, [course, state, geographic, sport, track, fieldLanes]);
-  const earnedDistance = visibleLanes.reduce((maximum, lane) => Math.max(maximum, lane.value), 0);
   const railTop = Math.max(insets.top, 0) + 66;
 
-  const courseReplay = timeline.frame ? historicalCourseReplay : undefined;
+  const replayFocusAthleteId = selectedId ?? timeline.index?.replay.athletes.find((athlete) => athlete.you)?.id ?? "";
+  const courseReplay = useMemo(() => {
+    if (!timeline.frame || !timeline.index) return undefined;
+    const frame = competitionCourseReplayFrame(timeline.index, timeline.eventCursor, replayFocusAthleteId, hiddenIds);
+    return { ...frame, passEffects: timeline.replayPassEffects ?? [] };
+  }, [timeline.frame, timeline.index, timeline.eventCursor, timeline.replayPassEffects, replayFocusAthleteId, hiddenIds]);
 
   const view = {
     center: timeline.frame ? Math.min(earnedDistance, Math.max(0, center ?? total)) : clampCourseCenter(center ?? total, viewSpan, arenaFieldHigh(fieldLanes), arena?.unit ?? "km", appearance.ground),
@@ -680,33 +702,36 @@ const f=useFocusStyles();
                       <Text numberOfLines={1} style={{ ...textStyle("label"), color: hud.ink }}>
                         {selectedName || eventTitle}
                       </Text>
-                      <Text numberOfLines={1} style={{ ...textStyle("caption"), color: hud.muted }}>
-                        {queued ? `${eventTitle} · Upcoming` : eventTitle}
-                      </Text>
+                      {queued ? (
+                        <Text numberOfLines={1} style={{ ...textStyle("caption"), color: hud.muted }}>
+                          {`${eventTitle} · Upcoming`}
+                        </Text>
+                      ) : (
+                        <Text
+                          numberOfLines={1}
+                          style={{
+                            ...textStyle("caption"),
+                            color: hud.muted,
+                            fontVariant: ["tabular-nums"],
+                          }}
+                        >
+                          {headerSummary.valueText}
+                        </Text>
+                      )}
                     </View>
                     {!queued ? (
                       <>
-                        <View style={{ width: 1, height: 22, backgroundColor: hud.light ? "rgba(20, 43, 59, 0.14)" : "rgba(255, 255, 255, 0.18)" }} />
-                        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 5, flexShrink: 0 }}>
-                          <Text
-                            style={{
-                              ...textStyle("heading"),
-                              color: hud.ink,
-                              fontVariant: ["tabular-nums"],
-                            }}
-                          >
-                            {headerSummary.rankText}
-                          </Text>
-                          <Text
-                            style={{
-                              ...textStyle("label"),
-                              color: hud.ink,
-                              fontVariant: ["tabular-nums"],
-                            }}
-                          >
-                            {headerSummary.valueText}
-                          </Text>
-                        </View>
+                        <View style={{ width: 1, alignSelf: "stretch", minHeight: 28, backgroundColor: hud.light ? "rgba(20, 43, 59, 0.14)" : "rgba(255, 255, 255, 0.18)" }} />
+                        <Text
+                          style={{
+                            ...textStyle("heading"),
+                            color: hud.ink,
+                            fontVariant: ["tabular-nums"],
+                            flexShrink: 0,
+                          }}
+                        >
+                          {headerSummary.rankText}
+                        </Text>
                       </>
                     ) : null}
                   </View>
@@ -724,11 +749,11 @@ const f=useFocusStyles();
                   style={{ position: "absolute", left: 12, top: railTop }}
                 >
                   <CoursePositionRail
-                    markers={visibleLanes}
+                    markers={positionRailMarkers}
                     selectedId={activeSelectedId}
                     height={Math.max(72, Math.min(180, dimensions.height * 0.42 - railTop))}
                     value={sceneDimension === "4d" ? courseTarget?.value ?? focusedLane?.values[2] ?? total : view.center}
-                    maximum={earnedDistance}
+                    maximum={positionRailMaximum}
                     unit={arena.unit}
                     onChange={value => {
                       if (sceneDimension !== "4d") {
@@ -742,6 +767,14 @@ const f=useFocusStyles();
                 </FieldOverlayView>
               ) : null
             ) : null}
+          {!backgroundMode && !queued && timeline.passChip ? (
+            <CompeteReplayPassChip
+              sportLabel={`${sportById(arena.sportId).name} · Replay`}
+              headline={timeline.passChip.headline}
+              tone={timeline.passChip.tone}
+              overtakeLabel={timeline.passChip.overtakeLabel}
+            />
+          ) : null}
           {!backgroundMode && !queued && <FieldOverlayView hidden={overlaysHidden} style={{ position: "absolute", left: 12, right: 12, bottom: safeBottom + 8 }}><FieldTimeline timeline={timeline} floating /></FieldOverlayView>}
           <AthleteProfileSheet athlete={profileAthlete} onClose={() => setProfileAthlete(null)} />
           </View>

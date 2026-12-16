@@ -1,6 +1,7 @@
 "use client";
 import { PointsTimeline } from "./points-timeline";
 import { CompetitionTimelineProvider, CompetitionTimelineControls } from "./competition-timeline-context";
+import { ReplayFocusProvider } from "@/features/replay/replay-focus-context";
 import { CompetitionPanel } from "./competition-panel";
 import { EventRegistration } from "./event-registration";
 import { SpecialEventFullscreen } from "./special-event-fullscreen";
@@ -353,6 +354,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
 
   const sleep = sleepRenewal(state);
   return (
+    <ReplayFocusProvider>
     <CompetitionTimelineProvider state={state} selection={{ sport: selectedSport && selectedSport !== "sleep" ? selectedSport : state.primary, track, periodStart: period.startsAt.toISOString(), periodEnd: period.endsAt.toISOString() }} active={immersive && !metricImmersive}>
     <div className="focus-arena">
       {selectedSport ? (
@@ -580,5 +582,6 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
       />
     </div>
     </CompetitionTimelineProvider>
+    </ReplayFocusProvider>
   );
 }

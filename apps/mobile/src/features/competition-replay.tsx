@@ -15,6 +15,7 @@ import { useReducedMotion } from "../ui/use-reduced-motion";
 import { CompetitionField } from "./competition-field";
 import { CompetitionPanel } from "./competition-panel";
 import { CompetitionTimelineControls, CompetitionTimelineProvider } from "./competition-timeline-context";
+import { ReplayFocusProvider } from "./replay-focus-context";
 import { BroadcastFeedOverlay, RaceBroadcastToggles, useRaceBroadcastState } from "./race-broadcast";
 import { RaceUpdates } from "./race-updates";
 
@@ -130,7 +131,7 @@ function RoundReplayBody({
   const broadcast = useRaceBroadcastState(`${selection.sport}:${selection.periodStart}`);
 
   return (
-    <CompetitionSheetHeight><CompetitionTimelineProvider state={state} selection={selection} enabled active replay>
+    <ReplayFocusProvider><CompetitionSheetHeight><CompetitionTimelineProvider state={state} selection={selection} enabled active replay>
       <SafeAreaView pointerEvents="box-none" style={[f.safe, { backgroundColor: "transparent" }]} edges={[]}>
         <CompetitionField
           sport={selection.sport}
@@ -140,7 +141,10 @@ function RoundReplayBody({
           persistent
           backgroundMode
           externalAthleteFocus={athleteFocus}
-          onAthleteSelected={setSelectedAthleteId}
+          onAthleteSelected={(id) => {
+          setSelectedAthleteId(id);
+          if (id) setAthleteFocus((previous) => ({ id, request: (previous?.request ?? 0) + 1 }));
+        }}
           onOptionsChange={setCourseOptions}
           presentationActive
           onExit={onClose}
@@ -200,6 +204,6 @@ function RoundReplayBody({
           />
         </CompeteSheet>
       </SafeAreaView>
-    </CompetitionTimelineProvider></CompetitionSheetHeight>
+    </CompetitionTimelineProvider></CompetitionSheetHeight></ReplayFocusProvider>
   );
 }
