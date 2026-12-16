@@ -323,7 +323,7 @@ export function DailyRhythm({
     });
 
   const endAngle = (chosenMinute / 1440) * 360;
-  const [endX, endY] = polar(endAngle, R - 1.5);
+  const [endX, endY] = polar(endAngle, R - 0.75);
   const endColor = activeEvent
     ? cobaltEventColor(activeEvent.kind, isDark)
     : chosenMinute === 0
@@ -527,7 +527,7 @@ export function DailyRhythm({
               {/* Event markers (drawn above bulge) */}
               {model.events.map(ev => {
                 const sel = ev.id === activeEvent?.id;
-                const [px, py] = polar((ev.anchor / 1440) * 360, R - 1.5);
+                const [px, py] = polar((ev.anchor / 1440) * 360, R - 0.75);
                 const rad = sel ? 9.6 : 7.1;
                 const pinColor = cobaltEventColor(ev.kind, isDark);
                 return (
