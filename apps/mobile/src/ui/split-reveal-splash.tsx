@@ -32,6 +32,8 @@ const CLIP_HALF_W = CLIP_W / 2;
 const CLIP_HALF_H = CLIP_H / 2;
 const CLIP_VIEW_BOX = `${-CLIP_HALF_W} ${-CLIP_HALF_H} ${CLIP_W} ${CLIP_H}`;
 const ARROW_VIEW_SIZE = 112;
+/** Boot splash ring, arrow, and trail — scaled up from the prior default layout scale. */
+const BOOT_SPLASH_VISUAL_SCALE = 1.5;
 
 const styles = StyleSheet.create({
   clipBox: {
@@ -262,7 +264,8 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
   const { width, height } = size;
   const cx = width / 2;
   const cy = height / 2;
-  const scale = width > 0 && height > 0 ? Math.min(1.35, width / 270, height / 440) : 1;
+  const scale =
+    (width > 0 && height > 0 ? Math.min(1.35, width / 270, height / 440) : 1) * BOOT_SPLASH_VISUAL_SCALE;
   const arrowBox = ARROW_VIEW_SIZE * 0.62 * scale;
   const background = mode === "dark" ? colors.paper : "#fff";
   const mark = mode === "dark" ? colors.ink : "#000";
