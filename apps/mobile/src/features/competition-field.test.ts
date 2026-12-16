@@ -252,7 +252,8 @@ it("shares historical positions between the retained map and standings and bound
   await act(async () => scrubber().props.onSeek(0));
   const map = renderer.root.findByType("GeographicCourse" as never);
   expect(map.props.lanes.every((lane: { value: number }) => lane.value === 0)).toBe(true);
-  expect(renderer.root.findByProps({ accessibilityLabel: "Course position" }).props.accessibilityValue.max).toBe(0);
+  const railMax = () => renderer.root.findByProps({ accessibilityLabel: "Course position" }).props.accessibilityValue.max;
+  expect(railMax()).toBeGreaterThan(0);
   const rows = renderer.root.findAllByType("Pressable" as never).filter(node => /^.+, place \d+,/.test(node.props.accessibilityLabel ?? ""));
   expect(rows[0].props.accessibilityLabel).toContain("0.00");
   await act(async () => scrubber().props.onSeek(scrubber().props.count / 2));
@@ -260,7 +261,7 @@ it("shares historical positions between the retained map and standings and bound
   const historicalStandings = rows[0].props.accessibilityLabel;
   expect(historicalValues.some((value: number) => value > 0)).toBe(true);
   const rail = () => renderer.root.findByProps({ accessibilityLabel: "Course position" });
-  expect(rail().props.accessibilityValue.max).toBe(Math.max(...historicalValues));
+  expect(rail().props.accessibilityValue.max).toBe(railMax());
 
   const selectedTime = scrubber().props.cursor;
   await act(async () => rail().props.onAccessibilityAction({ nativeEvent: { actionName: "decrement" } }));
@@ -271,7 +272,11 @@ it("shares historical positions between the retained map and standings and bound
   expect(rows[0].props.accessibilityLabel).toBe(historicalStandings);
 
   await act(async () => scrubber().props.onSeek(scrubber().props.count));
+  const extentMax = rail().props.accessibilityValue.max;
+  expect(extentMax).toBeGreaterThanOrEqual(Math.max(...map.props.lanes.map((lane: { value: number }) => lane.value)));
   expect(map.props.lanes.some((lane: { value: number }, index: number) => lane.value > historicalValues[index])).toBe(true);
+  await act(async () => scrubber().props.onSeek(scrubber().props.count / 2));
+  expect(rail().props.accessibilityValue.max).toBe(extentMax);
 });
 
 it("keeps the new vertical chrome and clears map controls when switching to lanes without redundant 3D toggles", async () => {

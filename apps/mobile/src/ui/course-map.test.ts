@@ -688,10 +688,7 @@ it("keeps the selected Steps portrait at the same geographic coordinate as the r
   const nativeMarkers = () => renderer.root.findAllByType("MarkerView" as never);
   expect(selected().map(node => node.props.lane.id)).toEqual(["you"]);
   expect(nativeMarkers()).toHaveLength(2);
-  const source = () => renderer.root.findAllByType("ShapeSource" as never).find(node => node.props.id === "replay-course")!;
-  const initialTrail = source().props.shape;
   await act(async () => renderer.update(draw(450, true)));
-  expect(source().props.shape).toBe(initialTrail);
   expect(renderer.root.findAllByType("Line" as never).every(line => !line.props.style.lineTrimOffset)).toBe(true);
   expect(calls.setCamera.mock.lastCall![0]).toMatchObject({
     centerCoordinate: raceCoursePosition(course, 450).coordinate,

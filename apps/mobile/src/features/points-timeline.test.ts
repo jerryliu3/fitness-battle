@@ -2,7 +2,10 @@ import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
 import { freshState, reduceCompete } from "@fitness-battle/shared";
-vi.mock("react-native", () => ({ View: "View", Pressable: "Pressable", Text: "Text" }));
+vi.mock("react-native", () => ({
+  View: "View", Pressable: "Pressable", Text: "Text",
+  StyleSheet: { absoluteFill: {}, create: (styles: unknown) => styles },
+}));
 vi.mock("../ui/icon-button", () => ({ IconButton: "IconButton" }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => false }));
 vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: [] }) }));

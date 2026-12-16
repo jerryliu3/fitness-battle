@@ -35,7 +35,7 @@ export function FieldTimeline({ timeline: t, compact = false, floating = false }
   const material = floating && hud.light ? <MapHudBackdrop radius={22} /> : floating ? (
     <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
         <MaterialPanel style={StyleSheet.absoluteFill} fallbackColor={c.surfaceInverse} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: `${c.surfaceInverse}e0`, borderRadius: 22, borderColor: "#ffffff52", borderWidth: 1 }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(20, 20, 19, 0.76)", borderRadius: 22, borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }]} />
       </View>
   ) : null;
   if (compact) return <View onTouchStart={event => event.stopPropagation()} style={floating ? { borderRadius: 22, overflow: "hidden", padding: 8, ...hud.chrome } : undefined}>
@@ -46,11 +46,11 @@ export function FieldTimeline({ timeline: t, compact = false, floating = false }
       <ReplaySpeedControl speed={t.speed} onSelect={t.setSpeed} floating={floating} fixedWidth />
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingLeft: 56, paddingRight: 58 }}>
-      <Text numberOfLines={1} style={{ ...textStyle("caption"), color: floating ? foreground : c.muted, flexShrink: 1 }}>
+      <Text numberOfLines={1} style={{ ...textStyle("caption"), color: floating ? hud.ink : c.muted, flexShrink: 1 }}>
         {t.error || (!t.ready ? "Loading…" : t.startLabel)}
       </Text>
       {t.ready && (
-        <Text numberOfLines={1} style={{ ...textStyle("caption"), color: floating ? foreground : c.muted, flexShrink: 0, textAlign: "right" }}>
+        <Text numberOfLines={1} style={{ ...textStyle("caption"), color: floating ? hud.ink : c.muted, flexShrink: 0, textAlign: "right" }}>
           {!t.frame ? "Now" : t.label}
         </Text>
       )}

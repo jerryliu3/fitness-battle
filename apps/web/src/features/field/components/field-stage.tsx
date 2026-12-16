@@ -11,6 +11,7 @@ import { GeographicCourse } from "@/features/course/geographic-course";
 import { useCompetitionCourse } from "@/features/course/use-competition-course";
 import { PolishedRacer } from "@/features/brand/polished-racer";
 import { RankAvatar } from "@/ui/rank-symbol";
+import { UserAvatar } from "@/ui/user-avatar";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { playCue } from "@/lib/haptics";
 import { usePathname } from "next/navigation";
@@ -21,6 +22,7 @@ import {
   buildSleepVenueRanked,
   buildSleepView,
   competeNow,
+  competitionReplayExtent,
   resolveImmersiveFocusId,
   fieldFlightDuration, fieldFlightEase,
   arenaFieldHigh,
@@ -45,7 +47,9 @@ import {
   type CompeteArenaEvent,
   weeklyFieldFinishEntryElos,
   weeklyFieldFinishRouteMetres,
+  sportById,
 } from "@fitness-battle/shared";
+import { CompeteReplayPassChip } from "@/features/replay/compete-replay-pass-chip";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
 import { ExpandingField } from "./expanding-field";
@@ -57,6 +61,7 @@ import {
 import { placeAt, valueAt, type SceneRunner } from "../geometry";
 import { coursePositionLeaders } from "@fitness-battle/shared";
 import { useFieldTimeline } from "@/features/replay/use-field-timeline";
+import { useSetReplayFocusAthleteId } from "@/features/replay/replay-focus-context";
 import { FieldTimeline } from "@/features/replay/field-timeline";
 import type { FieldModel } from "../model";
 
@@ -201,6 +206,11 @@ export function FieldStage({
   const liveCenterRef = useRef(0);
   const showGhost = true;
   const [selected, setSelected] = useState<string | null>(null);
+  const setReplayFocusAthleteId = useSetReplayFocusAthleteId();
+  useEffect(() => {
+    setReplayFocusAthleteId(selected ?? externalAthleteFocus?.id ?? null);
+    return () => setReplayFocusAthleteId(null);
+  }, [selected, externalAthleteFocus?.id, setReplayFocusAthleteId]);
   const [profileLane, setProfileLane] = useState<ArenaSceneLane | null>(null);
   const [focusRequest, setFocusRequest] = useState(0);
   useEffect(() => {
@@ -267,6 +277,17 @@ export function FieldStage({
       })),
     [runners, time, model.runners, timeline.frame],
   );
+  const positionRailMarkers = useMemo(
+    () => (timeline.frame
+      ? timeline.frame.rows.map((row) => ({ id: row.id, value: row.value, you: row.you }))
+      : fieldLanes.filter((lane) => !lane.ghost).map((lane) => ({ id: lane.id, value: lane.value, you: lane.you }))),
+    [timeline.frame, fieldLanes],
+  );
+  const positionRailMaximum = useMemo(() => {
+    if (timeline.index && timeline.frame) return competitionReplayExtent(timeline.index);
+    const liveMax = fieldLanes.filter((lane) => !lane.ghost).reduce((max, lane) => Math.max(max, lane.value), 0);
+    return Math.max(0.0001, liveMax);
+  }, [timeline.index, timeline.frame, fieldLanes]);
   const fieldHigh = useMemo(() => arenaFieldHigh(fieldLanes), [fieldLanes]);
   const finishRouteMetres = useMemo(() => {
     if (!course || !geographic) return null;
@@ -512,15 +533,29 @@ export function FieldStage({
         {backgroundMode ? (
           <div className="focus-broadcast-following-wrap">
             <div className="focus-broadcast-following-header" role="region" aria-label="Selected athlete summary">
+              {focusedLane ? (
+                <UserAvatar
+                  src={focusedLane.avatarUrl}
+                  name={focusedLane.name}
+                  size={28}
+                  highlight={!!headerSummary.isSelectedYou}
+                />
+              ) : null}
               <div className="focus-broadcast-following-identity">
-                <strong className="focus-broadcast-following-title">{headerSummary.title}</strong>
-                <span className="focus-broadcast-following-sub">{headerSummary.subtitle}</span>
+                <strong className="focus-broadcast-following-title">
+                  {focusedLane?.name ?? headerSummary.title}
+                </strong>
+                {queueOverlay ? (
+                  <span className="focus-broadcast-following-sub">{headerSummary.subtitle}</span>
+                ) : (
+                  <span className="focus-broadcast-following-value">{headerSummary.valueText}</span>
+                )}
               </div>
               {!queueOverlay ? (
-                <div className="focus-broadcast-following-metrics">
+                <>
+                  <span className="focus-broadcast-following-divider" aria-hidden="true" />
                   <strong className="focus-broadcast-following-rank">{headerSummary.rankText}</strong>
-                  <span className="focus-broadcast-following-value">{headerSummary.valueText}</span>
-                </div>
+                </>
               ) : null}
             </div>
           </div>
@@ -542,10 +577,10 @@ export function FieldStage({
           viewDimension !== "graph" ? (
             <div className="focus-broadcast-position-rail" aria-label="Course position rail">
               <CoursePositionRail
-                markers={fieldLanes}
+                markers={positionRailMarkers}
                 selectedId={activeSelectedId}
                 value={viewDimension === "4d" ? courseTarget?.value ?? focusedLane?.value ?? total : view.center}
-                maximum={Math.max(0, ...fieldLanes.filter(l => !l.ghost).map(l => l.value))}
+                maximum={positionRailMaximum}
                 unit={unit}
                 onChange={value => {
                   if (viewDimension === "4d") {
@@ -765,6 +800,14 @@ export function FieldStage({
           ) : null}
           {viewDimension === "4d" && (persistent || tabActive) ? <div className="focus-geographic-host" style={{ position: "relative", height: persistent || lanesImmersive ? "100%" : 460 }}>
             <GeographicCourse cardSessionKey={lanesImmersive} initialFlat={courseFlat} onFlatChange={setCourseFlat} lanes={fieldLanes} unit={unit} selectedId={lanesImmersive ? (backgroundMode ? activeSelectedId ?? "" : tappedId) : ""} focusRequest={lanesImmersive ? focusRequest : 0} onSelect={toggleSelect} course={course} error={courseError} onRetry={retryCourse} distanceTarget={lanesImmersive ? courseTarget : null} finishRouteMetres={finishRouteMetres} onResumeFollow={() => setCourseTarget(null)} controlsBottom={lanesImmersive ? (backgroundMode ? 0 : spotlightCollapsed ? 136 : 236) + (replayState && !backgroundMode ? 128 : 0) : 8} />
+            {lanesImmersive && backgroundMode && replayState && timeline.passChip ? (
+              <CompeteReplayPassChip
+                sportLabel={`${sportById(model.sport).name} · Replay`}
+                headline={timeline.passChip.headline}
+                tone={timeline.passChip.tone}
+                overtakeLabel={timeline.passChip.overtakeLabel}
+              />
+            ) : null}
             {!lanesImmersive ? <button type="button" className="focus-portal-pill is-accent" style={{ position: "absolute", top: 12, right: 12 }} aria-label="Expand 3D course to full screen" onClick={() => setLanesImmersive(true)}>Full Arena ⤢</button> : null}
           </div> : null}
           {viewDimension === "2d" ? (

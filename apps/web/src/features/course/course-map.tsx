@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCoordinate, raceCourseFinishHeading, courseInitialZoom, RACE_OVERLAY_WIDTH_PIXELS, raceCoursePathWidthPixels, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCoordinate, raceCourseFinishHeading, raceFinishMarkerVisibleAlongRoute, courseInitialZoom, MEDAL_GOLD, RACE_OVERLAY_WIDTH_PIXELS, raceCoursePathWidthPixels, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { createRaceFinishMarkerElement } from "./race-finish-marker";
 import { CourseCallout } from "./course-callout";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
@@ -102,15 +102,20 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     finishMarker.current?.remove();
     finishMarker.current = null;
     if (scene.finishRouteMetres == null || scene.finishRouteMetres <= 0) return;
+    const progress = scene.selected?.metres ?? 0;
+    const pitch = instance.getPitch();
+    const visible = raceFinishMarkerVisibleAlongRoute(progress, scene.finishRouteMetres, cameraZoom, pitch);
+    if (!visible) return;
     const coordinate = raceCourseFinishCoordinate(course, scene.finishRouteMetres);
     if (!coordinate) return;
     const heading = raceCourseFinishHeading(course, scene.finishRouteMetres);
     const ink = mode === "dark" ? "#e8edf0" : "#142b3b";
     const paper = mode === "dark" ? "#15171d" : "#fafaf7";
-    const element = createRaceFinishMarkerElement(heading, cameraZoom, ink, paper, raceCoursePathWidthPixels(cameraZoom));
+    const pathWidth = replay ? raceCoursePathWidthPixels(cameraZoom) : RACE_OVERLAY_WIDTH_PIXELS;
+    const element = createRaceFinishMarkerElement(heading, cameraZoom, ink, paper, pathWidth);
     finishMarker.current = new mapboxgl.Marker({ element, anchor: "bottom" }).setLngLat(coordinate).addTo(instance);
     return () => { finishMarker.current?.remove(); finishMarker.current = null; };
-  }, [ready, course, scene.finishRouteMetres, cameraZoom, mode]);
+  }, [ready, course, scene.finishRouteMetres, scene.selected?.metres, cameraZoom, mode, replay]);
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance?.getSource("completed")) return;
@@ -123,8 +128,15 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     athletes.setData(scene.markers);
   }, [ready, scene.markers]);
   useEffect(() => {
-    if (ready) map.current?.setPaintProperty("completed-line", "line-width", sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS);
-  }, [ready, sharedLane]);
+    const pathWidth = replay
+      ? raceCoursePathWidthPixels(cameraZoom)
+      : sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS;
+    if (ready) {
+      map.current?.setPaintProperty("completed-line", "line-width", pathWidth);
+      map.current?.setPaintProperty("completed-line", "line-color", replay ? MEDAL_GOLD.srgb : ["get", "color"]);
+      map.current?.setPaintProperty("completed-line", "line-opacity", 1);
+    }
+  }, [ready, sharedLane, replay, cameraZoom]);
   useEffect(() => {
     if (ready) map.current?.setLayoutProperty("athlete-dots", "visibility", sharedLane ? "none" : "visible");
   }, [ready, sharedLane]);
@@ -148,7 +160,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance?.getLayer("course-baseline-line")) return;
-    instance.setPaintProperty("course-baseline-line", "line-opacity", replayActive ? 0.14 : 0.25);
+    instance.setPaintProperty("course-baseline-line", "line-opacity", replayActive ? 0 : 0.25);
   }, [ready, replayActive]);
   useEffect(() => {
     const instance = map.current;

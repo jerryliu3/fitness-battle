@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { buildCompeteTimeSeriesModel, buildSleepTimeSeriesModel, competeNow, competitionTrack, REPLAY_MINUTES_PER_REAL_SECOND_1X, type CompeteEvent, type CompeteState } from "@fitness-battle/shared";
+import { buildCompeteTimeSeriesModel, buildSleepTimeSeriesModel, competeNow, competitionTrack, COMPETITION_REPLAY_SPEEDS, REPLAY_MINUTES_PER_REAL_SECOND_1X, type CompeteEvent, type CompeteState } from "@fitness-battle/shared";
 import { colors } from "@/theme/app-colors";
 import { AppText } from "@/ui/section";
 
@@ -8,7 +8,7 @@ export function PointsTimeline({ state, event, fraction, onChange }: { state: Co
   const now = competeNow(state);
   const model = event === "sleep" ? buildSleepTimeSeriesModel(state, now, { scrubFraction: fraction }) : buildCompeteTimeSeriesModel(state, event, competitionTrack(event), now, { scrubFraction: fraction });
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<1 | 2 | 4>(1);
+  const [speed, setSpeed] = useState<number>(1);
 
   const fractionRef = useRef(fraction); fractionRef.current = fraction;
   const nowFractionRef = useRef(model.nowFraction); nowFractionRef.current = model.nowFraction;
@@ -63,9 +63,12 @@ export function PointsTimeline({ state, event, fraction, onChange }: { state: Co
           <AppText role="caption" secondary>Now</AppText>
         </div>
       </div>
-      <button type="button" onClick={() => setSpeed(s => s === 1 ? 2 : s === 2 ? 4 : 1)} aria-label={`Playback speed ${speed} times`} style={{ minHeight: 32, padding: "4px 8px", borderRadius: 999, border: `1px solid ${colors.line}`, background: colors.card, cursor: "pointer" }}>
-        <AppText role="label">{speed}×</AppText>
-      </button>
+      <label style={{ minHeight: 32, display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", borderRadius: 999, border: `1px solid ${colors.line}`, background: colors.card }}>
+        <AppText role="caption" secondary>{speed}×</AppText>
+        <select aria-label="Playback speed" value={speed} onChange={event => setSpeed(Number(event.target.value))} style={{ border: 0, background: "transparent", color: "inherit", font: "inherit" }}>
+          {COMPETITION_REPLAY_SPEEDS.map(option => <option key={option} value={option}>{option}×</option>)}
+        </select>
+      </label>
     </div>
   </div>;
 }

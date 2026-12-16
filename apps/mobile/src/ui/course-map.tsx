@@ -28,14 +28,17 @@ import {
   raceCourseRacerPosition,
   raceCourseFinishCoordinate,
   raceCourseFinishHeading,
+  raceFinishMarkerVisibleAlongRoute,
+  MEDAL_GOLD,
   raceCourseSubline,
   raceCourseStartCoordinate,
   raceEffortMetres,
   raceCourseScene,
   courseInitialZoom,
   coursePortraitRadius,
-  RACE_OVERLAY_WIDTH_PIXELS,
+  coursePortraitRadiusForPath,
   raceCoursePathWidthPixels,
+  RACE_OVERLAY_WIDTH_PIXELS,
   RACE_SEPARATE_WIDTH_PIXELS,
   RACE_SELECTED_RADIUS_PIXELS,
   RACE_ATHLETE_RADIUS_PIXELS,
@@ -117,7 +120,8 @@ const { colors: appearanceColors } = useAppTheme();
   const [sharedLane, setSharedLane] = useState(true);
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost && !hiddenIds.includes(lane.id)).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
-  const smoothReplay = active && Boolean(replay) && unit === "steps" && !scrubbing && !reduced;
+  const replayActive = Boolean(replay);
+  const smoothReplay = active && replayActive && unit === "steps" && !scrubbing && !reduced;
   const syncReplayMarkers = Platform.OS === "ios" && positionLock && active && Boolean(replay) && !reduced;
   const syncReplayFollow = syncReplayMarkers && followAthlete;
   const gestureSettings = positionLock ? {
@@ -134,16 +138,21 @@ const { colors: appearanceColors } = useAppTheme();
     () => ({ type: "FeatureCollection" as const, features: [...scene.courseBaseline.features] }),
     [scene.courseBaseline],
   );
-  const replayRoute = useMemo(() => {
-    const coordinates = scene.finishRouteMetres
-      ? raceCourseSubline(course, 0, scene.finishRouteMetres, 0)
-      : course.coordinates;
+  const replayProgressMetres = scene.selected?.metres ?? 0;
+  const replayLateralMetres = scene.selected?.lateralMetres ?? 0;
+  const replayRemainingRoute = useMemo(() => {
+    if (!replayActive) return null;
+    const finish = scene.finishRouteMetres ?? course.length;
+    const fromMetres = Math.min(finish - 0.5, replayProgressMetres + 6);
+    if (fromMetres >= finish - 0.5) return null;
+    const coordinates = raceCourseSubline(course, fromMetres, finish, replayLateralMetres);
+    if (coordinates.length < 2) return null;
     return {
       type: "Feature" as const,
       properties: {},
       geometry: { type: "LineString" as const, coordinates },
     };
-  }, [course, scene.finishRouteMetres]);
+  }, [course, replayActive, replayProgressMetres, replayLateralMetres, scene.finishRouteMetres]);
   const finishHeading = scene.finishRouteMetres
     ? raceCourseFinishHeading(course, scene.finishRouteMetres)
     : 0;
@@ -188,6 +197,14 @@ const { colors: appearanceColors } = useAppTheme();
     heading: pose.current.bearing,
   });
   const [cameraZoom, setCameraZoom] = useState(() => pose.current.zoom);
+  const [cameraPitch, setCameraPitch] = useState(() => pose.current.pitch);
+  const replayPathWidthPx = raceCoursePathWidthPixels(cameraZoom);
+  const finishVisible = scene.finishRouteMetres != null && scene.finishRouteMetres > 0 && raceFinishMarkerVisibleAlongRoute(
+    replayProgressMetres,
+    scene.finishRouteMetres,
+    cameraZoom,
+    cameraPitch,
+  );
   const zoomFromFullSize = cameraZoom - startZoom;
   // Keep the full-size portraits shoulder to shoulder when zooming in further.
   // Below that zoom the lineup keeps its 20 m footprint while the portraits shrink.
@@ -314,7 +331,6 @@ const { colors: appearanceColors } = useAppTheme();
       .onTouchesDown(event => recordMapTouches(event.numberOfTouches))
       .onStart(() => confirmPan.current()),
   ), [positionLock, followAthlete, recordMapTouches]);
-  const replayActive = Boolean(replay);
   useEffect(() => {
     if (replayActive) controller.stopMotion();
   }, [controller, replayActive]);
@@ -421,6 +437,7 @@ const { colors: appearanceColors } = useAppTheme();
   }, [canAlignReplayHeading, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, syncReplayFollow, cancelHeadingFrame]);
   const updateReplayFollow = useRef<(() => void) | null>(null);
   const wasNativeScrubbing = useRef(false);
+  const lastReplayCameraCommit = useRef(0);
   const [followLongitude, followLatitude] = replayFocus.current.athlete?.coordinate ?? [];
   const setFollowCenter = useCallback((center: CourseCameraPose["center"], nativeFollow: boolean) => {
     ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING,
@@ -495,6 +512,11 @@ const { colors: appearanceColors } = useAppTheme();
             routePosition = athlete;
           }
           if (center[0] !== commandedCenter?.[0] || center[1] !== commandedCenter?.[1]) {
+            if (replayPlaying && !scrubbing && now - lastReplayCameraCommit.current < 280) {
+              if (glide) raf = requestAnimationFrame(tick);
+              return;
+            }
+            lastReplayCameraCommit.current = now;
             commandedCenter = center;
             setFollowCenter(center, syncReplayFollow && !glide);
           }
@@ -528,7 +550,7 @@ const { colors: appearanceColors } = useAppTheme();
       updateReplayFollow.current = null;
       cancelAnimationFrame(raf);
     };
-  }, [active, ready, course, replayActive, reduced, positionLock, mapFollowing, scrubbing, syncReplayFollow, setFollowCenter]);
+  }, [active, ready, course, replayActive, replayPlaying, reduced, positionLock, mapFollowing, scrubbing, syncReplayFollow, setFollowCenter]);
   // Commit the followed center alongside the marker coordinates. Only a
   // selection glide (or the cinematic camera) needs a separate animation loop.
   useLayoutEffect(() => {
@@ -636,7 +658,9 @@ const { colors: appearanceColors } = useAppTheme();
     const subdetailLive = courseAthleteSubdetailLive(lane, now);
     const selected = lane.id === selectedId;
     const expanded = selected || (!positionLock && lane.id === replay?.nearestId && !isDismissed);
-    const nodeRadius = coursePortraitRadius(cameraZoom, selected);
+    const nodeRadius = replayActive && sharedLane
+      ? coursePortraitRadiusForPath(cameraZoom, replayPathWidthPx, selected)
+      : coursePortraitRadius(cameraZoom, selected);
     const pad = Math.max(28, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, selected) / 2) + 4);
     const displayScale = lane.mystery ? 0.8 : selected ? COURSE_MARKER_SELECTED_SCALE : 1;
     const topHeadroom = Math.max(pad, Math.ceil(COURSE_MARKER_GROUND_CLEARANCE + nodeRadius * displayScale * 2 + 12));
@@ -731,6 +755,7 @@ const { colors: appearanceColors } = useAppTheme();
         }
         pose.current = { center: [p.center[0], p.center[1]], zoom: p.zoom, pitch: p.pitch, bearing: p.heading };
         setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
+        setCameraPitch(prev => (Math.abs(prev - p.pitch) >= 0.5 ? p.pitch : prev));
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;
         if (!positionLock && !replay && controller.following && p.isUserInteraction && mapUserGesture.current) {
@@ -742,12 +767,27 @@ const { colors: appearanceColors } = useAppTheme();
           onFollowChange?.(false);
         }
       }} />
-      {replayActive ? <ShapeSource id="replay-course" shape={replayRoute}><LineLayer id="replay-course-line" slot="top" style={{ lineColor: "#637985", lineOpacity: 0.72, lineWidth: 3, lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round" }} /></ShapeSource> : null}
-      {scene.courseBaseline.features.length ? (
+      {replayActive && replayRemainingRoute ? (
+        <ShapeSource id="replay-remaining" shape={replayRemainingRoute}>
+          <LineLayer
+            id="replay-remaining-line"
+            slot="middle"
+            style={{
+              lineColor: "#637985",
+              lineOpacity: 0.42,
+              lineWidth: replayPathWidthPx,
+              lineEmissiveStrength: 1,
+              lineCap: "round",
+              lineJoin: "round",
+            }}
+          />
+        </ShapeSource>
+      ) : null}
+      {!replayActive && scene.courseBaseline.features.length ? (
         <ShapeSource id="course-baseline" shape={baselineShape}>
           <LineLayer id="course-baseline-line" slot="middle" style={{
             lineColor: appearanceColors.ink,
-            lineOpacity: replayActive ? 0.16 : 0.28,
+            lineOpacity: 0.28,
             lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS + 1 : RACE_SEPARATE_WIDTH_PIXELS + 2,
             lineEmissiveStrength: 1,
             lineCap: "round",
@@ -755,11 +795,25 @@ const { colors: appearanceColors } = useAppTheme();
           }} />
         </ShapeSource>
       ) : null}
-      <ShapeSource id="completed" shape={visibleTrails}><LineLayer id="completed-line" slot="middle" style={{ lineColor: ["get", "color"], lineEmissiveStrength: 1, lineSortKey: ["get", "priority"], lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS, lineCap: "round", lineJoin: "round" }} /></ShapeSource>
-      {scene.finishRouteMetres != null && scene.finishRouteMetres > 0 && !onSnapshot ? (
+      <ShapeSource id="completed" shape={visibleTrails}>
+        <LineLayer
+          id="completed-line"
+          slot="top"
+          style={{
+            lineColor: replayActive ? MEDAL_GOLD.srgb : ["get", "color"],
+            lineOpacity: 1,
+            lineEmissiveStrength: 1,
+            lineSortKey: ["get", "priority"],
+            lineWidth: replayActive ? replayPathWidthPx : sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS,
+            lineCap: "round",
+            lineJoin: "round",
+          }}
+        />
+      </ShapeSource>
+      {finishVisible && scene.finishRouteMetres != null && scene.finishRouteMetres > 0 && !onSnapshot ? (
         <MarkerView
           coordinate={raceCourseFinishCoordinate(course, scene.finishRouteMetres)}
-          anchor={{ x: 0.5, y: 0.5 }}
+          anchor={{ x: 0.5, y: 1 }}
           allowOverlap
           allowOverlapWithPuck
           accessibilityLabel="Finish line"
@@ -769,7 +823,7 @@ const { colors: appearanceColors } = useAppTheme();
             zoom={cameraZoom}
             ink={appearanceColors.ink}
             paper={appearanceColors.paper}
-            pathLineWidthPx={raceCoursePathWidthPixels(cameraZoom)}
+            pathLineWidthPx={replayActive ? replayPathWidthPx : RACE_OVERLAY_WIDTH_PIXELS}
           />
         </MarkerView>
       ) : null}
@@ -793,7 +847,8 @@ const { colors: appearanceColors } = useAppTheme();
       </ShapeSource> : null}
       {!reduced && replay ? replay.passEffects.filter(pass => !hiddenIds.includes(pass.id)).map(pass => {
         const lane = scene.callouts.find(lane => lane.id === pass.id);
-        return lane ? <MarkerView key={`pass-${pass.id}`} coordinate={lane.coordinate} anchor={{x:.5,y:.5}} allowOverlap allowOverlapWithPuck><View pointerEvents="none" style={{width:100,height:100,alignItems:"center",justifyContent:"center"}}><View style={{width:32+64*(1-pass.strength),height:32+64*(1-pass.strength),borderRadius:60,borderWidth:4,borderColor:appearanceColors.actionPrimary,backgroundColor:appearanceColors.actionHighlight,opacity:pass.strength}}/></View></MarkerView> : null;
+        const loss = pass.kind === "loss";
+        return lane ? <MarkerView key={`pass-${pass.id}`} coordinate={lane.coordinate} anchor={{x:.5,y:.5}} allowOverlap allowOverlapWithPuck><View pointerEvents="none" style={{width:100,height:100,alignItems:"center",justifyContent:"center"}}><View style={{width:32+64*(1-pass.strength),height:32+64*(1-pass.strength),borderRadius:60,borderWidth:4,borderColor:loss ? appearanceColors.muted : appearanceColors.actionPrimary,backgroundColor:loss ? "rgba(98,106,116,0.28)" : appearanceColors.actionHighlight,opacity:pass.strength,alignItems:"center",justifyContent:"center"}}><Text style={{...textStyle("heading"),color:loss?appearanceColors.muted:appearanceColors.actionPrimary,marginTop:-2}}>{loss?"-1":"+1"}</Text></View></View></MarkerView> : null;
       }) : null}
       {startMarkers.map(({ lane, selected, width }) => {
         const offset = (startX + width / 2) * startSpacing;
