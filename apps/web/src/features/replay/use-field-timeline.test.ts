@@ -1,7 +1,10 @@
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { freshState, type CompeteState, type CompetitionReplay, type CompetitionReplaySelection } from "@fitness-battle/shared";
+import {
+  REPLAY_MINUTES_PER_REAL_SECOND_1X, competitionReplayTimeMs, freshState, indexCompetitionReplay,
+  type CompeteState, type CompetitionReplay, type CompetitionReplaySelection,
+} from "@fitness-battle/shared";
 const mocks = vi.hoisted(() => ({ request: vi.fn(), debug: false, userId: "account-a", pause: null as null | (() => void) }));
 vi.mock("@/components/auth-context", () => ({ useAuth: () => ({ user: { id: mocks.userId }, offlineMode: false }) }));
 vi.mock("@/components/compete-context", () => ({ useCompete: () => ({ debugActive: mocks.debug }) }));
@@ -18,6 +21,11 @@ function Harness({ active = true, selected = selection, current = state, replay 
   return createElement("timeline", { value: useFieldTimeline(current, selected, active, replay) });
 }
 const timeline = () => renderer.root.findByType("timeline" as never).props.value as ReturnType<typeof useFieldTimeline>;
+const replayIndex = () => indexCompetitionReplay(ledger, state.units);
+const realMsBetweenCursors = (from: number, to: number) => (
+  competitionReplayTimeMs(replayIndex(), to) - competitionReplayTimeMs(replayIndex(), from)
+) / (REPLAY_MINUTES_PER_REAL_SECOND_1X * 60);
+const realMsToCursor = (cursor: number) => realMsBetweenCursors(0, cursor);
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-25T18:00:00Z"));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -43,7 +51,7 @@ it("starts with live totals, seeks forward and backward, and explicitly returns 
 it("pauses on manual seeking and backgrounding, and finishes at live totals", async () => {
   await mount();
   await act(async () => timeline().toggle());
-  await act(async () => { vi.advanceTimersByTime(6400); });
+  await act(async () => { vi.advanceTimersByTime(Math.ceil(realMsToCursor(.5))); });
   expect(timeline().cursor).toBeGreaterThan(.48); expect(timeline().cursor).toBeLessThan(.52);
   await act(async () => timeline().seek(1));
   await act(async () => { vi.advanceTimersByTime(1000); });
@@ -52,7 +60,7 @@ it("pauses on manual seeking and backgrounding, and finishes at live totals", as
   await act(async () => mocks.pause!());
   expect(timeline().playing).toBe(false);
   await act(async () => timeline().toggle());
-  await act(async () => { vi.advanceTimersByTime(10100); });
+  await act(async () => { vi.advanceTimersByTime(Math.ceil(realMsBetweenCursors(1, 2)) + 500); });
   expect(timeline().frame).toBeNull(); expect(timeline().playing).toBe(false);
 });
 it("retains history when changing units and pauses when its tab becomes inactive", async () => {
@@ -88,7 +96,7 @@ it("starts from the beginning, autoplays, and holds the final frame in round rep
   expect(timeline().cursor).toBe(0);
   expect(timeline().playing).toBe(true);
   expect(timeline().frame).not.toBeNull();
-  await act(async () => { vi.advanceTimersByTime(24000); });
+  await act(async () => { vi.advanceTimersByTime(Math.ceil(realMsToCursor(2)) + 500); });
   expect(timeline().playing).toBe(false);
   expect(timeline().cursor).toBe(2);
   expect(timeline().frame).not.toBeNull();

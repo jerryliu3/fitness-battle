@@ -130,11 +130,11 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     const chip = competitionReplayScrubberPassChip(crossed);
     if (chip) {
       setPassChip(chip);
-      window.setTimeout(() => setPassChip(null), 2200);
+      globalThis.setTimeout(() => setPassChip(null), 2200);
     }
     setReplayPassEffects(competitionReplayCrossingPassEffects(crossed, index));
-    const pulseTimer = window.setTimeout(() => setReplayPassEffects([]), 1400);
-    return () => window.clearTimeout(pulseTimer);
+    const pulseTimer = globalThis.setTimeout(() => setReplayPassEffects([]), 1400);
+    return () => globalThis.clearTimeout(pulseTimer);
   }, [playing, bounded, position, rawScrubberMarkers, index]);
   return {
     frame, index, scrubberMarkers, passChip, replayPassEffects,
