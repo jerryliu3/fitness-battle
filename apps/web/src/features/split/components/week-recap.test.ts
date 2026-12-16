@@ -27,6 +27,9 @@ vi.mock("./weekly-social", () => ({ WeeklySocialActions: () => null }));
 vi.mock("./week-recap-fit", () => ({
   WeekRecapFit: ({ children }: { children: unknown }) => children,
 }));
+vi.mock("@/features/arena/course-preview", () => ({
+  CoursePreview: () => createElement("div", { "data-testid": "course-preview" }),
+}));
 
 import { WeekRecap } from "./week-recap";
 
