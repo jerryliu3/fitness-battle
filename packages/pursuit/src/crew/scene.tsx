@@ -35,6 +35,16 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
   const redraw = useRef<() => void>(() => {});
 
   useEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const blockScroll = (event: WheelEvent) => {
+      if (element.contains(event.target as Node)) event.preventDefault();
+    };
+    element.addEventListener("wheel", blockScroll, { passive: false });
+    return () => element.removeEventListener("wheel", blockScroll);
+  }, []);
+
+  useEffect(() => {
     const element = root.current!;
     let renderer: WebGLRenderer;
     try {
@@ -223,7 +233,7 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
     }}
   >
     <style>{`
-      .crew-venue{height:310px;position:relative;overflow:hidden;color:#203932;font-family:system-ui,sans-serif}
+      .crew-venue{height:310px;position:relative;overflow:hidden;touch-action:none;overscroll-behavior:contain;color:#203932;font-family:system-ui,sans-serif}
       .crew-venue button{font:inherit;color:inherit;cursor:pointer;border:0}
       .crew-venue .crew-pin,.crew-venue .crew-profile{transform:translate(-50%,-50%);position:absolute}
       .crew-venue .crew-pin{z-index:1;width:27px;height:27px;padding:0;box-sizing:border-box;border:1px solid #e4ebe0;border-radius:50%;background:#294840;color:white;font-size:9px;font-weight:750;box-shadow:0 2px 4px #304a4050}

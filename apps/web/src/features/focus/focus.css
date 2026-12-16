@@ -488,6 +488,10 @@
   width: 100%;
   margin: auto;
 }
+.focus-crew .crew-venue {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
 .focus-crew-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(240px, 0.85fr);
