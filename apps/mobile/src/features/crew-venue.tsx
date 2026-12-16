@@ -4,6 +4,7 @@ import WebView, { type WebViewMessageEvent } from "react-native-webview";
 import type { CrewSceneModel } from "@fitness-battle/pursuit/crew-scene";
 import { mobileEnv } from "../lib/env";
 import { useSceneActive } from "../ui/use-scene-active";
+import { CrewVenueGestureShell } from "../ui/crew-venue-gesture-shell";
 
 export type CrewVenueProps = {
   model: CrewSceneModel;
@@ -37,14 +38,18 @@ export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, 
   }, [active]);
   useEffect(() => { inject(); }, [model, active]);
 
-  return <View style={{ height: 310 }}>
+  return (
+    <CrewVenueGestureShell style={{ height: 310 }}>
     <WebView
       ref={ref}
       source={{ uri }}
-      style={{ backgroundColor: "transparent" }}
+      style={{ flex: 1, backgroundColor: "transparent" }}
       originWhitelist={[new URL(uri).origin]}
       onShouldStartLoadWithRequest={({ url }: { url: string }) => url === uri || url === "about:blank"}
       scrollEnabled={false}
+      nestedScrollEnabled
+      overScrollMode="never"
+      bounces={false}
       onError={onUnavailable}
       onHttpError={onUnavailable}
       onContentProcessDidTerminate={onUnavailable}
@@ -65,5 +70,6 @@ export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, 
         }
       }}
     />
-  </View>;
+    </CrewVenueGestureShell>
+  );
 }
