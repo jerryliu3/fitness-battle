@@ -39,11 +39,13 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
   zoom,
   ink,
   paper,
+  flat = false,
 }: {
   heading: number;
   zoom: number;
   ink: string;
   paper: string;
+  flat?: boolean;
 }) {
   const c = useThemeColors();
   const scale = raceFinishMarkerScale(zoom);
@@ -60,6 +62,36 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
   const bandX = (w - bandW) / 2;
   // Wide band is drawn on the SVG X-axis; rotate by along-track bearing so it spans the roadway.
   const crossBearing = heading;
+
+  if (flat) {
+    return (
+      <View
+        pointerEvents="none"
+        style={{
+          alignItems: "center",
+          justifyContent: "center",
+          transform: [{ rotate: `${crossBearing}deg` }],
+        }}
+      >
+        <Text
+          style={[
+            textStyle("heading"),
+            {
+              color: c.actionPrimary,
+              textAlign: "center",
+              includeFontPadding: false,
+              transform: [{ scale: labelScale }],
+              textShadowColor: paper,
+              textShadowOffset: { width: 0, height: 0 },
+              textShadowRadius: 3,
+            },
+          ]}
+        >
+          Goal
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <View

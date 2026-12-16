@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { courseReplayPose, courseTravelFraction, createRaceCourse, raceCoursePosition, raceCourseTrail, raceEffortMetres, createCourseCamera, type CourseCameraPose } from "./race-course";
+import { courseReplayPose, courseTravelFraction, createRaceCourse, raceCourseFinishCheckerFill, raceCoursePosition, raceFinishMarkerVisibleAlongRoute, raceCourseTrail, raceEffortMetres, createCourseCamera, type CourseCameraPose } from "./race-course";
 const course = createRaceCourse("City", [[0, 0], [.001, 0], [.001, .002]]);
 describe("race courses", () => {
   it("indexes distance, removes duplicates and preserves distance units", () => {
@@ -34,6 +34,18 @@ describe("race courses", () => {
       expect(trail.at(-1)).toEqual(raceCoursePosition(course, progress).coordinate);
     }
   });
+  it("hides the finish marker until the camera is near the goal along-route", () => {
+    expect(raceFinishMarkerVisibleAlongRoute(100, 2000, 16, 60)).toBe(false);
+    expect(raceFinishMarkerVisibleAlongRoute(1985, 2000, 16, 60)).toBe(true);
+    expect(raceFinishMarkerVisibleAlongRoute(100, 2000, 12.5, 20)).toBe(true);
+  });
+
+  it("builds a ground checker fill for the finish band", () => {
+    const finish = raceCourseFinishCheckerFill(course, course.length * 0.9, 15);
+    expect(finish.features.length).toBe(16);
+    expect(finish.features[0]?.geometry.type).toBe("Polygon");
+  });
+
   it("points the chase camera along the return leg without turning early", () => {
     const straight = createRaceCourse("Street", [[0, 0], [.01, 0]]);
     const move = vi.fn();

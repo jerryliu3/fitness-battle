@@ -4,7 +4,7 @@ const CHECK_LIGHT = "#f5f6f0";
 const CHECK_DARK = "#1a2f2c";
 
 /** Build a DOM marker for the weekly geographic finish line (perpendicular checkered band). */
-export function createRaceFinishMarkerElement(heading: number, zoom: number, ink: string, paper: string) {
+export function createRaceFinishMarkerElement(heading: number, zoom: number, ink: string, paper: string, flat = false) {
   const scale = raceFinishMarkerScale(zoom);
   const bandW = Math.round(58 * scale);
   const bandH = Math.max(7, Math.round(9 * scale));
@@ -30,8 +30,12 @@ export function createRaceFinishMarkerElement(heading: number, zoom: number, ink
   const root = document.createElement("div");
   root.setAttribute("aria-hidden", "true");
   const track = headingToken.tracking * labelSize;
-  root.style.cssText = `pointer-events:none;width:${w}px;height:${h}px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;transform:rotate(${crossBearing}deg);transform-origin:center center`;
-  root.innerHTML = `<div style="margin:0;font-family:Urbanist,system-ui,sans-serif;font-size:${labelSize}px;line-height:${labelSize}px;font-weight:${headingToken.weight};letter-spacing:${track}px;color:${MEDAL_GOLD.cssValue};text-align:center">Goal</div>
+  root.style.cssText = flat
+    ? `pointer-events:none;display:flex;align-items:center;justify-content:center;transform:rotate(${crossBearing}deg);transform-origin:center center`
+    : `pointer-events:none;width:${w}px;height:${h}px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;transform:rotate(${crossBearing}deg);transform-origin:center center`;
+  root.innerHTML = flat
+    ? `<div style="margin:0;font-family:Urbanist,system-ui,sans-serif;font-size:${labelSize}px;line-height:${labelSize}px;font-weight:${headingToken.weight};letter-spacing:${track}px;color:${MEDAL_GOLD.cssValue};text-align:center;text-shadow:0 0 4px ${paper}">Goal</div>`
+    : `<div style="margin:0;font-family:Urbanist,system-ui,sans-serif;font-size:${labelSize}px;line-height:${labelSize}px;font-weight:${headingToken.weight};letter-spacing:${track}px;color:${MEDAL_GOLD.cssValue};text-align:center">Goal</div>
   <svg width="${w}" height="${bandH + 2}" viewBox="0 0 ${w} ${bandH + 2}" xmlns="http://www.w3.org/2000/svg">
       <rect x="${bandX - 1}" y="0" width="${bandW + 2}" height="${bandH + 2}" rx="1.5" fill="${paper}" stroke="${ink}" stroke-width="1" opacity="0.92"/>
       <g transform="translate(${bandX} 1)">${checks}</g>
