@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   COMPETITION_REPLAY_SPEEDS, accountTimeZone, formatAppDateTime,
   competitionReplayFrame, competitionReplayDateForState, competitionReplayScrubberMarkers,
-  competitionReplayMarkersCrossedBidirectional, competitionReplayScrubberPassChip, competitionReplayCrossingPassEffects, indexCompetitionReplay, localCompetitionReplay,
+  competitionReplayMarkersCrossedBidirectional, competitionReplayScrubberPassChip, competitionReplayScrubberSeekCursor, competitionReplayCrossingPassEffects, indexCompetitionReplay, localCompetitionReplay,
   competitionReplayTimeMs, competitionReplayCursorFromTimeMs, REPLAY_MINUTES_PER_REAL_SECOND_1X,
   type CompeteState, type CompetitionReplay, type CompetitionReplaySelection,
 } from "@fitness-battle/shared";
@@ -123,7 +123,8 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   };
   const seekEventCursor = (eventCursor: number) => {
     if (!index) return;
-    seekTime((competitionReplayTimeMs(index, eventCursor) - startMs) / 60_000, false);
+    const moment = competitionReplayScrubberSeekCursor(eventCursor);
+    seekTime((competitionReplayTimeMs(index, moment) - startMs) / 60_000, false);
   };
   const live = () => {
     seekTime(duration);

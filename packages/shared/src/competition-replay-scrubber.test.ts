@@ -3,6 +3,8 @@ import {
   competitionReplayMarkersCrossed,
   competitionReplayMarkersCrossedBidirectional,
   competitionReplayScrubberMarkers,
+  competitionReplayScrubberPassChip,
+  competitionReplayScrubberSeekCursor,
   indexCompetitionReplay,
   type CompetitionReplay,
 } from "./competition-replay";
@@ -60,8 +62,6 @@ describe("competitionReplayScrubberMarkers", () => {
       expect(markers[i]!.timeFraction).toBeGreaterThanOrEqual(markers[i - 1]!.timeFraction);
     }
   });
-<<<<<<< Updated upstream
-=======
 
   it("aggregates crossed gain markers into a pass chip", () => {
     const replay: CompetitionReplay = {
@@ -88,6 +88,11 @@ describe("competitionReplayScrubberMarkers", () => {
     const crossed = competitionReplayMarkersCrossed(markers, gain!.cursor - 1, gain!.cursor);
     expect(crossed.some((marker) => marker.kind === "gain")).toBe(true);
     expect(competitionReplayScrubberPassChip(crossed)?.tone).toBe("gain");
+  });
+
+  it("seeks to the instant before a rank tick", () => {
+    expect(competitionReplayScrubberSeekCursor(0)).toBe(0);
+    expect(competitionReplayScrubberSeekCursor(3)).toBe(2.5);
   });
 
   it("detects markers crossed while scrubbing backward", () => {

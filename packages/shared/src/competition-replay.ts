@@ -397,6 +397,12 @@ export function competitionReplayScrubberMarkers(
   return markers;
 }
 
+/** Scrub to the instant before a rank-change tick so rivals still read as tied on the map. */
+export function competitionReplayScrubberSeekCursor(eventCursor: number): number {
+  if (!Number.isFinite(eventCursor) || eventCursor <= 0) return 0;
+  return Math.max(0, eventCursor - 0.5);
+}
+
 /** Markers whose event cursor was crossed between two replay positions (playback scrub). */
 export function competitionReplayMarkersCrossed(
   markers: readonly CompetitionReplayScrubberMarker[],

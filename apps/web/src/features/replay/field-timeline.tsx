@@ -1,4 +1,5 @@
 "use client";
+import { competitionReplayScrubberSeekCursor } from "@fitness-battle/shared";
 import type { FieldTimelineState } from "./use-field-timeline";
 
 export function FieldTimeline({ timeline: t, floating = false }: { timeline: FieldTimelineState; floating?: boolean }) {
@@ -25,7 +26,7 @@ export function FieldTimeline({ timeline: t, floating = false }: { timeline: Fie
               tabIndex={-1}
               className={`field-scrubber-dot${marker.kind === "loss" ? " is-overtaken" : ""}${active ? " is-active" : ""}`}
               style={{ left: `${marker.fraction * 100}%` }}
-              onClick={() => t.seek(marker.cursor)}
+              onClick={() => t.seek(competitionReplayScrubberSeekCursor(marker.cursor))}
               aria-label={marker.kind === "loss" ? "Jump to position loss" : "Jump to overtake"}
             />
             );
