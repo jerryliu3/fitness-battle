@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCoordinate, raceCourseFinishHeading, courseInitialZoom, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCoordinate, raceCourseFinishHeading, courseInitialZoom, RACE_OVERLAY_WIDTH_PIXELS, raceCoursePathWidthPixels, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { createRaceFinishMarkerElement } from "./race-finish-marker";
 import { CourseCallout } from "./course-callout";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
@@ -107,7 +107,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     const heading = raceCourseFinishHeading(course, scene.finishRouteMetres);
     const ink = mode === "dark" ? "#e8edf0" : "#142b3b";
     const paper = mode === "dark" ? "#15171d" : "#fafaf7";
-    const element = createRaceFinishMarkerElement(heading, cameraZoom, ink, paper);
+    const element = createRaceFinishMarkerElement(heading, cameraZoom, ink, paper, raceCoursePathWidthPixels(cameraZoom));
     finishMarker.current = new mapboxgl.Marker({ element, anchor: "bottom" }).setLngLat(coordinate).addTo(instance);
     return () => { finishMarker.current?.remove(); finishMarker.current = null; };
   }, [ready, course, scene.finishRouteMetres, cameraZoom, mode]);

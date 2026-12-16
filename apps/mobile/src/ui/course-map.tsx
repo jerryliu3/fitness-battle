@@ -35,6 +35,7 @@ import {
   courseInitialZoom,
   coursePortraitRadius,
   RACE_OVERLAY_WIDTH_PIXELS,
+  raceCoursePathWidthPixels,
   RACE_SEPARATE_WIDTH_PIXELS,
   RACE_SELECTED_RADIUS_PIXELS,
   RACE_ATHLETE_RADIUS_PIXELS,
@@ -768,6 +769,7 @@ const { colors: appearanceColors } = useAppTheme();
             zoom={cameraZoom}
             ink={appearanceColors.ink}
             paper={appearanceColors.paper}
+            pathLineWidthPx={raceCoursePathWidthPixels(cameraZoom)}
           />
         </MarkerView>
       ) : null}
