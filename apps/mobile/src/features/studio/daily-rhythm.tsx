@@ -498,7 +498,6 @@ export function DailyRhythm({
                     y={ly + 3.8}
                     textAnchor="middle"
                     fill={cardinalColor}
-                    fontSize={RHYTHM_LAYOUT.cardinalFontSize}
                   >
                     {label}
                   </SvgText>
@@ -567,8 +566,8 @@ export function DailyRhythm({
           onPress={() => setInspected(null)}
           style={styles.centerTap}
         >
-          <Text style={[textStyle("hero"), styles.centerTime, { color: c.ink, fontSize: timeFontSize, lineHeight: Math.round(timeFontSize * 1.1) }]}>{formatRhythmTime(chosenMinute)}</Text>
-          <Text style={[textStyle("caption"), styles.centerSub, { color: c.muted, fontSize: subFontSize, lineHeight: Math.round(subFontSize * 1.25) }]} numberOfLines={1}>
+          <Text style={[textStyle("hero"), styles.centerTime, { color: c.ink }]}>{formatRhythmTime(chosenMinute)}</Text>
+          <Text style={[textStyle("caption"), styles.centerSub, { color: c.muted }]} numberOfLines={1}>
             {centerSubtitle}
           </Text>
         </Pressable>
