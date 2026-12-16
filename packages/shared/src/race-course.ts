@@ -103,6 +103,124 @@ export function raceCourseTrail(course: RaceCourse, progress: number, lateralMet
   coordinates.push(position.coordinate);
   return coordinates;
 }
+
+/** Partial centreline from `fromMetres` through `toMetres` (same lateral offset as trails). */
+export function raceCourseSubline(
+  course: RaceCourse,
+  fromMetres: number,
+  toMetres: number,
+  lateralMetres = 0,
+): LngLat[] {
+  const to = Math.max(0, Math.min(toMetres, course.length));
+  const from = Math.max(0, Math.min(fromMetres, to));
+  if (to <= from) return [];
+  if (from <= 0) return raceCourseTrail(course, to, lateralMetres);
+  const start = raceCourseRacerPosition(course, from, lateralMetres).coordinate;
+  const through = raceCourseTrail(course, to, lateralMetres);
+  const tail = through.slice(1);
+  while (tail.length && distance(start, tail[0]!, { units: "meters" }) < 0.5) tail.shift();
+  return tail.length ? [start, ...tail] : [start];
+}
+
+export function raceCourseFinishCoordinate(course: RaceCourse, routeMetres: number): LngLat {
+  return raceCourseRacerPosition(course, Math.min(routeMetres, course.length), 0).coordinate;
+}
+
+export function raceCourseFinishHeading(course: RaceCourse, routeMetres: number): number {
+  return raceCourseRacerPosition(course, Math.min(routeMetres, course.length), 0).heading;
+}
+
+/** Keep weekly finish markers legible when zoomed far out on the geographic field. */
+export function raceFinishMarkerScale(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  return Math.max(1, Math.min(1.6, 0.84 + (zoom - 11) * 0.075));
+}
+
+/** Street chase only: show Goal when finish is within the near ground footprint. */
+export function raceFinishMarkerVisibleAlongRoute(
+  progressMetres: number,
+  finishMetres: number,
+  zoom: number,
+  pitch: number,
+): boolean {
+  const ahead = finishMetres - progressMetres;
+  if (ahead <= 12) return true;
+  if (!Number.isFinite(zoom) || !Number.isFinite(pitch)) return true;
+  if (zoom <= 13.25 || pitch < 28) return true;
+  const metresAhead =
+    48 * 2 ** Math.max(0, 15.4 - Math.max(10, Math.min(20, zoom))) * (pitch >= 56 ? 1 : 1.3);
+  return ahead <= metresAhead;
+}
+
+const FINISH_CHECK_LIGHT = "#f5f6f0";
+const FINISH_CHECK_DARK = "#1a2f2c";
+
+/** Ground-hugging checker fill across the roadway at the finish. */
+export function raceCourseFinishCheckerFill(
+  course: RaceCourse,
+  finishMetres: number,
+  zoom = 16,
+): {
+  type: "FeatureCollection";
+  features: {
+    type: "Feature";
+    properties: { fill: string };
+    geometry: { type: "Polygon"; coordinates: LngLat[][] };
+  }[];
+} {
+  const center = raceCourseFinishCoordinate(course, finishMetres);
+  const along = raceCourseFinishHeading(course, finishMetres);
+  const cross = along + 90;
+  const scale = Math.max(0.85, Math.min(1.25, raceFinishMarkerScale(zoom) * 0.9));
+  const halfAcross = 4.2 * scale;
+  const halfAlong = 1.6 * scale;
+  const corner = (alongSign: number, crossSign: number): LngLat =>
+    destination(
+      destination(point(center), halfAlong * alongSign, along, { units: "meters" }),
+      halfAcross * crossSign,
+      cross,
+      { units: "meters" },
+    ).geometry.coordinates as LngLat;
+  const nw = corner(1, 1);
+  const ne = corner(1, -1);
+  const se = corner(-1, -1);
+  const sw = corner(-1, 1);
+  const ring: LngLat[] = [nw, ne, se, sw, nw];
+  const features: {
+    type: "Feature";
+    properties: { fill: string };
+    geometry: { type: "Polygon"; coordinates: LngLat[][] };
+  }[] = [];
+  const cols = 8;
+  const rows = 2;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const t0 = col / cols;
+      const t1 = (col + 1) / cols;
+      const s0 = row / rows;
+      const s1 = (row + 1) / rows;
+      const lerp = (a: LngLat, b: LngLat, t: number): LngLat => [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+      ];
+      const left = lerp(sw, nw, s0);
+      const right = lerp(se, ne, s0);
+      const left2 = lerp(sw, nw, s1);
+      const right2 = lerp(se, ne, s1);
+      const p0 = lerp(left, right, t0);
+      const p1 = lerp(left, right, t1);
+      const p2 = lerp(left2, right2, t1);
+      const p3 = lerp(left2, right2, t0);
+      features.push({
+        type: "Feature",
+        properties: { fill: (row + col) % 2 === 0 ? FINISH_CHECK_LIGHT : FINISH_CHECK_DARK },
+        geometry: { type: "Polygon", coordinates: [[p0, p1, p2, p3, p0]] },
+      });
+    }
+  }
+  return { type: "FeatureCollection", features };
+}
+
 export function raceEffortMetres(value: number, unit: string): number | null {
   return unit === "km"
     ? Math.max(0, value) * 1000

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { distance } from "@turf/turf";
-import { COURSE_PORTRAIT_MAX_RADIUS, COURSE_PORTRAIT_MIN_RADIUS, courseAthleteDetail, courseAthleteSubdetail, courseInitialZoom, coursePortraitRadius, coursePreviewLanes, raceCourseScene } from "./course-scene";
+import { COURSE_PORTRAIT_MAX_RADIUS, COURSE_PORTRAIT_MIN_RADIUS, RACE_FINISH_BAND_PATH_MULTIPLIER, RACE_ROAD_BAND_MIN_WIDTH_PIXELS, courseAthleteDetail, courseAthleteSubdetail, courseInitialZoom, coursePortraitRadius, coursePortraitRadiusForPath, coursePreviewLanes, raceCoursePathWidthPixels, raceFinishMarkerBandWidth, raceRoadBandWidthPixels, raceCourseScene } from "./course-scene";
 import { createRaceCourse, raceCoursePosition, raceCourseRacerPosition } from "./race-course";
 
 it("gives each real racer a covered trail ending at its dot, without exposing future geometry", () => {
@@ -21,6 +21,30 @@ it("gives each real racer a covered trail ending at its dot, without exposing fu
   expect(scene.markers.features.map(f => [f.id, f.properties.leader, f.properties.color])).toEqual([["you", false, "#868f9a"], ["peer", true, "#FFB800"]]);
   expect(raceCourseScene(course, lanes, "pts", "peer").markers.features).toHaveLength(0);
   expect(lanes[0].value).toBe(.5);
+});
+
+it("adds a shared baseline to the finish and frames overview inside it while racers are short", () => {
+  const course = createRaceCourse("Street", [[0, 0], [0.05, 0], [0.1, 0]]);
+  const lanes = [{ id: "you", name: "You", initials: "Y", you: true, value: 0.25 }];
+  const scene = raceCourseScene(course, lanes, "km", "you", true, false, 500);
+  expect(scene.courseBaseline.features).toHaveLength(1);
+  expect(scene.finishRouteMetres).toBe(500);
+  expect(scene.overviewCoordinates[1][0]).toBeLessThanOrEqual(raceCoursePosition(course, 500).coordinate[0] + 0.0001);
+});
+
+it("shows baseline only ahead of earned progress and clips gold trail at the weekly finish", () => {
+  const course = createRaceCourse("Street", [[0, 0], [0.05, 0], [0.1, 0]]);
+  const lanes = [{ id: "you", name: "You", initials: "Y", you: true, value: 0.35 }];
+  const scene = raceCourseScene(course, lanes, "km", "you", true, false, 500);
+  const baseline = scene.courseBaseline.features[0]?.geometry.coordinates ?? [];
+  const finishX = raceCoursePosition(course, 500).coordinate[0];
+  const progressX = raceCoursePosition(course, 350).coordinate[0];
+  expect(baseline[0]?.[0]).toBeGreaterThanOrEqual(progressX - 0.0001);
+  expect(baseline.at(-1)?.[0]).toBeCloseTo(finishX, 4);
+  const trail = scene.trails.features[0]?.geometry.coordinates ?? [];
+  expect(trail.at(-1)?.[0]).toBeLessThanOrEqual(finishX + 0.0001);
+  const done = raceCourseScene(course, [{ ...lanes[0]!, value: 0.6 }], "km", "you", true, false, 500);
+  expect(done.courseBaseline.features).toHaveLength(0);
 });
 
 it.each([false, true])("fans shared-lane markers equally at live and queued starts (mystery=%s)", (mystery) => {
@@ -179,6 +203,17 @@ it("scales course portrait radius down when zoomed out and enforces strict min a
   expect(coursePortraitRadius(11, true)).toBe(COURSE_PORTRAIT_MIN_RADIUS);
   expect(coursePortraitRadius(6, true)).toBe(COURSE_PORTRAIT_MIN_RADIUS);
   expect(coursePortraitRadius(6, false)).toBeLessThanOrEqual(COURSE_PORTRAIT_MIN_RADIUS);
+});
+
+it("keeps finish band, path, and portraits on a road-width floor", () => {
+  const streetZoom = 16;
+  const band = raceRoadBandWidthPixels(streetZoom);
+  const path = raceCoursePathWidthPixels(streetZoom);
+  expect(band).toBe(RACE_ROAD_BAND_MIN_WIDTH_PIXELS);
+  expect(path).toBe(band / RACE_FINISH_BAND_PATH_MULTIPLIER);
+  expect(raceFinishMarkerBandWidth(path, streetZoom)).toBe(band);
+  expect(raceRoadBandWidthPixels(14)).toBe(RACE_ROAD_BAND_MIN_WIDTH_PIXELS);
+  expect(coursePortraitRadiusForPath(11, path, false)).toBeGreaterThanOrEqual(path * 1.25 + 1);
 });
 
 it("abbreviates both the Steps card total and recent contribution", () => {
