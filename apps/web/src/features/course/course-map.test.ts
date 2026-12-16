@@ -45,7 +45,8 @@ it("keeps one map instance, suspends following for user input and resumes on sel
   expect(instance.easeTo.mock.lastCall[0].duration).toBe(0);
   expect(instance.setPaintProperty).toHaveBeenCalledWith("completed-line", "line-width", 8);
   await act(async () => renderer.root.findAllByType("button").find(node => node.props.children === "Shared lane: on")!.props.onClick());
-  expect(instance.setPaintProperty).toHaveBeenLastCalledWith("completed-line", "line-width", 4);
+  expect(instance.setPaintProperty).toHaveBeenCalledWith("completed-line", "line-width", 4);
+  expect(instance.setPaintProperty).toHaveBeenCalledWith("completed-line", "line-opacity", 1);
   await act(async () => renderer.root.findAllByType("button").find(node => node.props.children === "Shared lane: off")!.props.onClick());
   instance.getSource("completed").setData.mockClear();
   await act(async () => instance.emit("idle"));
