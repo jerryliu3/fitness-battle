@@ -56,12 +56,10 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
   const padX = Math.max(4, pathLineWidthPx * 0.45);
   const headingToken = SHELL_TYPOGRAPHY.heading;
   const labelScale = Math.max(0.9, Math.min(1.2, bandW / 52));
-  const labelFontSize = headingToken.size * labelScale;
-  const labelLineHeight = headingToken.lineHeight * labelScale;
   const labelGap = 0;
-  const labelMinWidth = labelFontSize * 3.6;
-  const w = Math.max(bandW + padX * 2, labelMinWidth + 6);
-  const labelBlockH = labelLineHeight + labelGap;
+  const labelSlotW = Math.max(bandW, headingToken.size * 3.6 * labelScale);
+  const w = Math.max(bandW + padX * 2, labelSlotW + 6);
+  const labelBlockH = headingToken.lineHeight * labelScale + labelGap;
   const h = bandH + labelBlockH + padX;
   const bandX = (w - bandW) / 2;
   // Wide band is drawn on the SVG X-axis; rotate by along-track bearing so it spans the roadway.
@@ -77,26 +75,25 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
           transform: [{ rotate: `${crossBearing}deg` }],
         }}
       >
-        <Text
-          numberOfLines={1}
-          style={[
-            textStyle("heading"),
-            {
-              color: c.actionPrimary,
-              textAlign: "center",
-              includeFontPadding: false,
-              fontSize: labelFontSize,
-              lineHeight: labelLineHeight,
-              letterSpacing: headingToken.tracking * labelFontSize,
-              minWidth: labelMinWidth,
-              textShadowColor: paper,
-              textShadowOffset: { width: 0, height: 0 },
-              textShadowRadius: 3,
-            },
-          ]}
-        >
-          Goal
-        </Text>
+        <View style={{ width: labelSlotW, alignItems: "center" }}>
+          <Text
+            numberOfLines={1}
+            style={[
+              textStyle("heading"),
+              {
+                color: c.actionPrimary,
+                textAlign: "center",
+                includeFontPadding: false,
+                transform: [{ scale: labelScale }],
+                textShadowColor: paper,
+                textShadowOffset: { width: 0, height: 0 },
+                textShadowRadius: 3,
+              },
+            ]}
+          >
+            Goal
+          </Text>
+        </View>
       </View>
     );
   }
@@ -113,24 +110,22 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
         transform: [{ rotate: `${crossBearing}deg` }],
       }}
     >
-      <Text
-        numberOfLines={1}
-        style={[
-          textStyle("heading"),
-          {
-            color: c.actionPrimary,
-            textAlign: "center",
-            marginBottom: labelGap,
-            includeFontPadding: false,
-            fontSize: labelFontSize,
-            lineHeight: labelLineHeight,
-            letterSpacing: headingToken.tracking * labelFontSize,
-            minWidth: labelMinWidth,
-          },
-        ]}
-      >
-        Goal
-      </Text>
+      <View style={{ width: labelSlotW, alignItems: "center", marginBottom: labelGap }}>
+        <Text
+          numberOfLines={1}
+          style={[
+            textStyle("heading"),
+            {
+              color: c.actionPrimary,
+              textAlign: "center",
+              includeFontPadding: false,
+              transform: [{ scale: labelScale }],
+            },
+          ]}
+        >
+          Goal
+        </Text>
+      </View>
       <Svg width={w} height={bandH + 2} viewBox={`0 0 ${w} ${bandH + 2}`}>
         <G transform={`translate(0 ${1})`}>
           <Rect
