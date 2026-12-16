@@ -8,6 +8,7 @@ import { AppIcon } from "../ui/app-icon";
 import { alpineTrail } from "../ui/club-art";
 
 import { CrewOverview } from "./crew-overview";
+import { CrewGuestVenue } from "./crew-guest-venue";
 import {
   CREW_SPORT_OPTIONS,
   SPORTS,
@@ -579,21 +580,32 @@ const f=useFocusStyles();
       {!inviteCode ? (
         solo ? (
         <SectionStack divided={false}>
-        <ImageBackground source={alpineTrail} style={{height:200,justifyContent:"flex-end",padding:22,borderRadius:20,overflow:"hidden",backgroundColor:c.fieldDeep}}><View style={[StyleSheet.absoluteFill,{backgroundColor:"#081f3670"}]}/><AppText accessibilityRole="header" role="display" style={{ color: c.textOnFeature }}>Stronger together.</AppText><AppText role="body" secondary style={{ color: c.textOnFeature }}>A place for every pace.</AppText></ImageBackground>
-        <View style={f.section}>
-          <Text style={f.kicker}>Your people</Text>
-          <AppText accessibilityRole="header" role="display" >Make room for your people.</AppText>
-          <AppText role="body" secondary >
-            Private crews share a week of effort, member standings and
-            an optional shared field.
-          </AppText>
-          <FocusButton label="Create or join a crew" onPress={() => open("add")} />
-          {!user ? (
-            <AppText role="caption" secondary >
-              Sign in to create or join a private crew.
-            </AppText>
-          ) : null}
-        </View>
+        {!user ? (
+          <>
+            <CrewGuestVenue />
+            <View style={f.section}>
+              <Text style={f.kicker}>Make room for your people</Text>
+              <AppText accessibilityRole="header" role="display">Make room for your people.</AppText>
+              <AppText role="body" secondary>
+                Private crews share a week of effort — invite codes, member standings, and an optional shared field when you register together.
+              </AppText>
+              <FocusButton label="Sign in to join a crew" onPress={() => setGuestAuthOpen(true)} />
+            </View>
+          </>
+        ) : (
+          <>
+            <ImageBackground source={alpineTrail} style={{height:200,justifyContent:"flex-end",padding:22,borderRadius:20,overflow:"hidden",backgroundColor:c.fieldDeep}}><View style={[StyleSheet.absoluteFill,{backgroundColor:"#081f3670"}]}/><AppText accessibilityRole="header" role="display" style={{ color: c.textOnFeature }}>Stronger together.</AppText><AppText role="body" secondary style={{ color: c.textOnFeature }}>A place for every pace.</AppText></ImageBackground>
+            <View style={f.section}>
+              <Text style={f.kicker}>Your people</Text>
+              <AppText accessibilityRole="header" role="display">Make room for your people.</AppText>
+              <AppText role="body" secondary>
+                Private crews share a week of effort, member standings and
+                an optional shared field.
+              </AppText>
+              <FocusButton label="Create or join a crew" onPress={() => open("add")} />
+            </View>
+          </>
+        )}
         </SectionStack>
         ) : (
         <SectionStack divided={false}>
@@ -655,23 +667,6 @@ const f=useFocusStyles();
         <AppText role="body" secondary  accessibilityLiveRegion="polite">
           {note || api.error}
         </AppText>
-      ) : null}
-      {!user && !inviteCode ? (
-        <>
-          <View style={f.section}>
-            <Text style={f.kicker}>What crews unlock</Text>
-            <AppText role="label" >Shared week</AppText>
-            <AppText role="body" secondary >
-              See who showed up and how the circle is pacing.
-            </AppText>
-            <AppText role="label" >Invite codes</AppText>
-            <AppText role="body" secondary >Bring friends in without a public board.</AppText>
-            <AppText role="label" >Crew field</AppText>
-            <AppText role="body" secondary >
-              Register together on one individual leaderboard.
-            </AppText>
-          </View>
-        </>
       ) : null}
       <FocusSheet
         open={!!panel}
