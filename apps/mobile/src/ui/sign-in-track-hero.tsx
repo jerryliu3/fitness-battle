@@ -22,8 +22,9 @@ const LANE_SAMPLES = 44;
 const ROTATION_RAD = -0.48;
 const COS_ROT = Math.cos(ROTATION_RAD);
 const SIN_ROT = Math.sin(ROTATION_RAD);
-const START_ANGLE = Math.PI * 0.78;
-const SWEEP_ANGLE = Math.PI * 0.98;
+const START_ANGLE = Math.PI * 0.62;
+const SWEEP_ANGLE = Math.PI * 2;
+const STAGE_REF_WIDTH = 258;
 
 interface RacerConfig {
   id: string;
@@ -43,12 +44,13 @@ const RACERS: readonly RacerConfig[] = [
   { id: "pacer-3", lane: 4, laps: 2, offset: 0.64, gold: false, radius: 3.2, trailCount: 4 },
 ];
 
-function sampleStadiumPoint(lane: number, t: number, scale: number) {
+function sampleStadiumPoint(lane: number, t: number, stageWidth: number) {
   "worklet";
-  const cx = 150 * scale;
-  const cy = 178 * scale;
-  const rx = (88 + lane * 14) * scale;
-  const ry = (118 + lane * 15) * scale;
+  const scale = stageWidth / STAGE_REF_WIDTH;
+  const cx = stageWidth * 0.5;
+  const cy = 168 * scale;
+  const rx = (74 + lane * 11) * scale;
+  const ry = (96 + lane * 12) * scale;
   const angle = START_ANGLE + t * SWEEP_ANGLE;
   const lx = Math.cos(angle) * rx;
   const ly = Math.sin(angle) * ry;
@@ -58,20 +60,13 @@ function sampleStadiumPoint(lane: number, t: number, scale: number) {
   };
 }
 
-function edgeVisibility(t: number) {
-  "worklet";
-  if (t < 0.08) return Math.max(0, t / 0.08);
-  if (t > 0.92) return Math.max(0, (1 - t) / 0.08);
-  return 1;
-}
-
-function buildLanePath(lane: number, scale: number): string {
+function buildLanePath(lane: number, stageWidth: number): string {
   let d = "";
   for (let i = 0; i <= LANE_SAMPLES; i++) {
-    const pt = sampleStadiumPoint(lane, i / LANE_SAMPLES, scale);
+    const pt = sampleStadiumPoint(lane, i / LANE_SAMPLES, stageWidth);
     d += `${i === 0 ? "M" : "L"}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`;
   }
-  return d;
+  return `${d} Z`;
 }
 
 function RacerBead({
@@ -85,7 +80,7 @@ function RacerBead({
   color,
   borderColor,
   borderWidth = 0,
-  scaleValue,
+  stageWidth,
 }: {
   clock: SharedValue<number>;
   lane: number;
@@ -97,16 +92,16 @@ function RacerBead({
   color: string;
   borderColor?: string;
   borderWidth?: number;
-  scaleValue: SharedValue<number>;
+  stageWidth: SharedValue<number>;
 }) {
   const diameter = radius * 2;
   const animatedStyle = useAnimatedStyle(() => {
     "worklet";
     const raw = offset + laps * clock.value - lag;
     const t = raw - Math.floor(raw);
-    const pt = sampleStadiumPoint(lane, t, scaleValue.value);
+    const pt = sampleStadiumPoint(lane, t, stageWidth.value);
     return {
-      opacity: baseOpacity * edgeVisibility(t),
+      opacity: baseOpacity,
       transform: [
         { translateX: pt.x - radius },
         { translateY: pt.y - radius },
@@ -144,15 +139,14 @@ export const SignInTrackBackdrop = memo(function SignInTrackBackdrop() {
   const { width, height: windowHeight } = useWindowDimensions();
   const stageWidth = Math.max(320, width);
   const stageHeight = Math.round(Math.min(500, Math.max(360, windowHeight * 0.54)));
-  const scale = stageWidth / 258;
   const isDark = mode === "dark";
 
   const clock = useSharedValue(0.22);
-  const scaleValue = useSharedValue(scale);
+  const stageWidthValue = useSharedValue(stageWidth);
 
   useEffect(() => {
-    scaleValue.value = scale;
-  }, [scale, scaleValue]);
+    stageWidthValue.value = stageWidth;
+  }, [stageWidth, stageWidthValue]);
 
   const animating = active && !reduced;
   useEffect(() => {
@@ -171,8 +165,8 @@ export const SignInTrackBackdrop = memo(function SignInTrackBackdrop() {
   }, [animating, clock]);
 
   const lanePaths = useMemo(
-    () => Array.from({ length: LANE_COUNT }, (_, lane) => buildLanePath(lane, scale)),
-    [scale],
+    () => Array.from({ length: LANE_COUNT }, (_, lane) => buildLanePath(lane, stageWidth)),
+    [stageWidth],
   );
 
   const laneStroke = isDark ? "rgba(215, 227, 236, 0.13)" : "rgba(20, 43, 59, 0.088)";
@@ -210,7 +204,7 @@ export const SignInTrackBackdrop = memo(function SignInTrackBackdrop() {
             fill="none"
             stroke={laneStroke}
             strokeWidth={1.6}
-            strokeDasharray={lane % 2 === 1 ? `${Math.round(6 * scale)} ${Math.round(9 * scale)}` : undefined}
+            strokeDasharray={lane % 2 === 1 ? `${Math.round(6 * (stageWidth / STAGE_REF_WIDTH))} ${Math.round(9 * (stageWidth / STAGE_REF_WIDTH))}` : undefined}
           />
         ))}
       </Svg>
@@ -235,7 +229,7 @@ export const SignInTrackBackdrop = memo(function SignInTrackBackdrop() {
                   radius={Math.max(1.4, racer.radius * (1 - k / (racer.trailCount * 1.45)))}
                   baseOpacity={fade * (racer.gold ? 0.52 : 0.18)}
                   color={dotColor}
-                  scaleValue={scaleValue}
+                  stageWidth={stageWidthValue}
                 />
               );
             })}
@@ -249,7 +243,7 @@ export const SignInTrackBackdrop = memo(function SignInTrackBackdrop() {
                 radius={racer.radius * 2.35}
                 baseOpacity={0.26}
                 color={colors.tennis}
-                scaleValue={scaleValue}
+                stageWidth={stageWidthValue}
               />
             ) : null}
             <RacerBead
@@ -263,7 +257,7 @@ export const SignInTrackBackdrop = memo(function SignInTrackBackdrop() {
               color={dotColor}
               borderColor={racer.gold ? colors.paper : undefined}
               borderWidth={racer.gold ? 1.8 : 0}
-              scaleValue={scaleValue}
+              stageWidth={stageWidthValue}
             />
           </View>
         );
@@ -323,11 +317,10 @@ export const SignInTrackHero = memo(function SignInTrackHero() {
   return (
     <View
       style={{
-        flex: 1,
-        minHeight: 196,
+        minHeight: 168,
         alignItems: "center",
         justifyContent: "center",
-        paddingVertical: 16,
+        paddingVertical: 12,
         gap: 14,
       }}
     >

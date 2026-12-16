@@ -455,11 +455,11 @@ const styles=useThemedStyles(stylesThemes);
             automaticallyAdjustKeyboardInsets
             contentContainerStyle={{
               flexGrow: 1,
-              justifyContent: "space-between",
+              justifyContent: "flex-start",
               paddingHorizontal: 20,
-              paddingTop: 8,
+              paddingTop: 4,
               paddingBottom: 24,
-              gap: 20,
+              gap: 12,
             }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
