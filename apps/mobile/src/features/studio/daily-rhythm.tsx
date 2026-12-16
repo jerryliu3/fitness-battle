@@ -507,11 +507,11 @@ export function DailyRhythm({
 
               {/* Solid geometric endpoint bulge (110% width when held) + grip mark */}
               {dragging && (
-                <AnimatedCircle
+                <Circle
                   cx={endX}
                   cy={endY}
+                  r={SW * 0.55}
                   fill={endColor}
-                  animatedProps={bulgeProps}
                 />
               )}
               {dragging && (
