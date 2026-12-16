@@ -21,10 +21,6 @@ vi.mock("../ui/timezone-picker", () => ({ TimezonePicker: "Timezone" }));
 vi.mock("../ui/focus", () => ({ FocusButton: "FocusButton", FocusSegments: "FocusSegments", useFocusStyles: () => ({}) }));
 vi.mock("../../app/athlete", () => ({ TrackerConnections: "TrackerConnections" }));
 vi.mock("./notification-opt-in", () => ({ NotificationOptInStrip: "NotificationOptInStrip" }));
-vi.mock("./post-signup-tab-tour", () => ({
-  POST_SIGNUP_TAB_TOUR_PENDING: "pending",
-  postSignupTabTourStorageKey: (accountId: string) => `post-signup-tab-tour:${accountId}`,
-}));
 vi.mock("./event-registration", () => ({ EventRegistration: "EventRegistration" }));
 vi.mock("../ui/onboarding-canvas", () => ({ OnboardingCanvas: ({ children }: { children: unknown }) => children }));
 import Onboarding from "../../app/onboarding";

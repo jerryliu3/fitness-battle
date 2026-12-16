@@ -21,7 +21,6 @@ import { MotionStep } from "../src/ui/motion-step";
 import { FocusButton, FocusSegments, useFocusStyles } from "../src/ui/focus";
 import { EventRegistration } from "../src/features/event-registration";
 import { NotificationOptInStrip } from "../src/features/notification-opt-in";
-import { POST_SIGNUP_TAB_TOUR_PENDING, postSignupTabTourStorageKey } from "../src/features/post-signup-tab-tour";
 import { decodePhoto } from "../src/lib/profile-photo";
 import { uploadNativeProfileAvatar } from "../src/lib/avatar-upload";
 import { useReducedMotion } from "../src/ui/use-reduced-motion";
@@ -143,7 +142,6 @@ export default function Onboarding() {
     } finally { setSaving(false); }
     if (owner.current !== user.id) return;
     dispatch({ type: "complete-onboarding" });
-    void AsyncStorage.setItem(postSignupTabTourStorageKey(user.id), POST_SIGNUP_TAB_TOUR_PENDING).catch(() => {});
     void AsyncStorage.removeItem(key).catch(() => {});
     if (guestImported) void AsyncStorage.multiRemove([GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY]).catch(() => {});
     router.replace(completionRoute);
