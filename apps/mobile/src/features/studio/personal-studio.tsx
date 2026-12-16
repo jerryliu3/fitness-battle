@@ -331,11 +331,10 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
           importantForAccessibility={page === index ? "auto" : "no-hide-descendants"}
           pointerEvents={page === index ? "auto" : "none"}
           style={[styles.panel, { width }]}>
-          {page === 2 && page === index && (
-            <View style={{ alignItems: "flex-end", paddingTop: 4 }}>
-              <HomeActivityActions compact />
-            </View>
-          )}
+          <Animated.View style={[styles.panelTitle, headingStyle]}>
+            <AppText role="display" accessibilityRole="header">{studioPanels[page]}</AppText>
+            {page === 2 && page === index && <HomeActivityActions compact />}
+          </Animated.View>
           {content}
         </View>
       ))}
@@ -371,7 +370,13 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
               onPress={() => select(page)}
               style={[styles.dotTarget, { width: dotButtonWidth }]}
             >
-              <View style={{ width: index === page ? 19 : 6, height: 6, borderRadius: 4, backgroundColor: index === page ? c.podiumGold : c.muted, opacity: index === page ? 1 : .55 }} />
+              <View style={{
+                width: index === page ? 19 : 6,
+                height: 6,
+                borderRadius: 4,
+                backgroundColor: index === page ? c.podiumGold : (mode === "dark" ? "#ffffff" : c.muted),
+                opacity: index === page ? 1 : (mode === "dark" ? 0.45 : 0.55),
+              }} />
             </Pressable>
           ))}
         </View>
