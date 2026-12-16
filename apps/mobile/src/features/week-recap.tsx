@@ -423,10 +423,12 @@ function Training({ state, target, showNextRound, reduced, debug }: { state: Com
               <AppText role="caption" style={{ color: nextRound.active ? SUCCESS_LIGHT : MUTED_LIGHT }}>{nextRound.pill}</AppText>
             </View>
           </View>
-          <AppText role="row" style={s.light}>{nextRound.detail}</AppText>
-          {nextRound.active && (
-            <NotificationOptInStrip surface="week_recap" variant="recap" compact debug={debug} />
-          )}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <AppText role="row" style={[s.light, { flex: 1 }]}>{nextRound.detail}</AppText>
+            {nextRound.active ? (
+              <NotificationOptInStrip surface="week_recap" variant="recap" compact debug={debug} />
+            ) : null}
+          </View>
         </View>
       )}
     </View>
