@@ -506,12 +506,14 @@ export function DailyRhythm({
               })}
 
               {/* Solid geometric endpoint bulge (110% width when held) + grip mark */}
-              <AnimatedCircle
-                cx={endX}
-                cy={endY}
-                fill={endColor}
-                animatedProps={bulgeProps}
-              />
+              {dragging && (
+                <AnimatedCircle
+                  cx={endX}
+                  cy={endY}
+                  fill={endColor}
+                  animatedProps={bulgeProps}
+                />
+              )}
               {dragging && (
                 <Path
                   d={`M${endX - 3.8} ${endY}h7.6`}
