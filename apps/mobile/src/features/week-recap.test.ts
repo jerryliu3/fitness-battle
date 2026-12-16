@@ -5,20 +5,21 @@ import { freshState, type PeriodResult } from "@fitness-battle/shared";
 
 const mock = vi.hoisted(() => ({ earned: vi.fn(), cue: vi.fn(), push: vi.fn() }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-vi.mock("react-native", () => ({
-  ActivityIndicator: "ActivityIndicator",
-  Animated: {
-    Value: class { constructor(public v: number) {} setValue(v: number) { this.v = v; } interpolate() { return 0; } },
-    stagger: () => ({ start: () => {}, stop: () => {} }),
-    timing: () => ({ start: () => {}, stop: () => {} }),
-    View: "AnimatedView",
+vi.mock("react-native", async () => import("../../vitest/react-native-shim"));
+vi.mock("./deferred-course-map", () => ({ DeferredCourseMap: "DeferredCourseMap" }));
+vi.mock("react-native-url-polyfill/auto", () => ({}));
+vi.mock("../lib/env", () => ({
+  mobileEnv: {
+    apiUrl: "https://test.local",
+    supabaseUrl: "http://test",
+    supabaseAnonKey: "x",
+    mapboxAccessToken: "",
   },
-  Easing: { out: () => () => 0, cubic: () => 0 },
-  View: "View",
-  Pressable: "Pressable",
-  ScrollView: "ScrollView",
-  Modal: "Modal",
-  StyleSheet: { create: (s: unknown) => s },
+}));
+vi.mock("../lib/supabase", () => ({
+  supabase: {
+    auth: { getSession: async () => ({ data: { session: null } }) },
+  },
 }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaProvider: "Provider", SafeAreaView: "SafeArea", initialWindowMetrics: null }));
 vi.mock("react-native-svg", () => ({
@@ -33,7 +34,14 @@ vi.mock("react-native-svg", () => ({
 }));
 vi.mock("../theme", async () => {
   const { getAppColors } = await import("@fitness-battle/shared");
-  return { useThemeColors: () => getAppColors("light") };
+  const colors = getAppColors("light");
+  return {
+    useThemeColors: () => colors,
+    useAppTheme: () => ({ mode: "light" as const, colors }),
+    createThemedStyles: <T,>(factory: (c: typeof colors) => T) => () => factory(colors),
+    useThemedStyles: <T,>(factory: (c: typeof colors) => T) => factory(colors),
+    cardElevationStyle: () => ({}),
+  };
 });
 vi.mock("expo-status-bar", () => ({ StatusBar: "StatusBar" }));
 vi.mock("expo-router", () => ({ useRouter: () => ({ push: mock.push }) }));
@@ -44,6 +52,7 @@ vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => true }));
 vi.mock("../ui/mascot/animated-ember", () => ({ AnimatedEmber: "Mascot" }));
 vi.mock("../ui/standard-line-chart", () => ({ StandardLineChart: "Chart" }));
 vi.mock("../ui/user-avatar", () => ({ UserAvatar: "UserAvatar" }));
+vi.mock("../ui/activity-route", () => ({ ActivityRoute: "ActivityRoute" }));
 vi.mock("./notification-opt-in", () => ({ NotificationOptInStrip: "NotificationOptInStrip" }));
 vi.mock("../lib/haptics", () => ({ playPattern: mock.earned, playCue: mock.cue }));
 vi.mock("./athlete-preferences", () => ({ AthletePreferencesFields: "AthletePreferencesFields" }));

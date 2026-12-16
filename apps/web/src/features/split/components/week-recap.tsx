@@ -13,6 +13,7 @@ import { CompetitionReplayButton } from "@/features/replay/competition-replay";
 import { AthletePreferencesFields } from "@/features/you/athlete-preferences";
 import {
   APP_ICON_PATHS, WEEK_RECAP_COLORS, formatTrainingXp, formatAccountPeriodDateRange,
+  isGeographicCompete,
   sportById, weekRecapBreakdown, weekRecapCopy, weekRecapHeartRateRanges, weekRecapHighlights,
   weekRecapPages, weekRecapPodium, weekRecapTraining,
   type Action, type CompeteState, type CompetitionReplay, type PeriodResult, type SportId, type WeekRecapTarget,
@@ -21,6 +22,7 @@ import { colors } from "@/theme/app-colors";
 import { ResultCard } from "./result-card";
 import { WeeklySocialActions } from "./weekly-social";
 import { WeekRecapFit } from "./week-recap-fit";
+import { CoursePreview } from "@/features/arena/course-preview";
 import "./week-reveal.css";
 
 const atmosphere = {
@@ -208,9 +210,18 @@ function ResultsView({ state, result, replay, hiddenIds, reduced }: {
   state: CompeteState; result: PeriodResult; replay: CompetitionReplay | null; hiddenIds: readonly string[]; reduced: boolean;
 }) {
   const highlights = useMemo(() => weekRecapHighlights(replay, state, result, hiddenIds), [replay, state, result, hiddenIds]);
+  const showEventOverview = result.track === "verified" && isGeographicCompete(result.sport);
   return (
     <div className="week-recap-results-wrap">
       <PodiumHero replay={replay} state={state} result={result} hiddenIds={hiddenIds} reduced={reduced} />
+      {showEventOverview ? (
+        <div className="week-recap-glass week-recap-chart-card" style={{ padding: 12, display: "grid", gap: 8 }}>
+          <AppText role="label">Race week</AppText>
+          <div style={{ borderRadius: 12, overflow: "hidden", minHeight: 200 }}>
+            <CoursePreview sport={result.sport} queued={false} state={state} periodStart={result.periodStart} periodEnd={result.periodEnd} />
+          </div>
+        </div>
+      ) : null}
       <div className="week-recap-highlights">
         {highlights.map((item) => (
           <div key={item.title} className="week-recap-glass week-recap-highlight-row">
