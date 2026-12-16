@@ -1,19 +1,19 @@
-import { MEDAL_GOLD, raceFinishMarkerScale, SHELL_TYPOGRAPHY } from "@fitness-battle/shared";
+import { MEDAL_GOLD, raceFinishMarkerBandWidth, SHELL_TYPOGRAPHY } from "@fitness-battle/shared";
 
 const CHECK_LIGHT = "#f5f6f0";
 const CHECK_DARK = "#1a2f2c";
 
 /** Build a DOM marker for the weekly geographic finish line (perpendicular checkered band). */
-export function createRaceFinishMarkerElement(heading: number, zoom: number, ink: string, paper: string, flat = false) {
-  const scale = raceFinishMarkerScale(zoom);
-  const bandW = Math.round(58 * scale);
-  const bandH = Math.max(7, Math.round(9 * scale));
-  const padX = Math.round(6 * scale);
+export function createRaceFinishMarkerElement(heading: number, zoom: number, ink: string, paper: string, pathLineWidthPx: number, flat = false) {
+  const bandW = Math.round(raceFinishMarkerBandWidth(pathLineWidthPx, zoom));
+  const bandH = Math.max(6, Math.round(bandW / 7));
+  const padX = Math.max(4, Math.round(pathLineWidthPx * 0.45));
   const headingToken = SHELL_TYPOGRAPHY.heading;
-  const labelScale = Math.max(0.95, Math.min(1.15, scale));
+  const labelScale = Math.max(0.9, Math.min(1.2, bandW / 52));
   const labelSize = Math.round(headingToken.size * labelScale);
   const labelGap = 0;
-  const w = bandW + padX * 2;
+  const labelMinWidth = Math.round(labelSize * 3.6);
+  const w = Math.max(bandW + padX * 2, labelMinWidth + 6);
   const labelBlockH = Math.round(headingToken.lineHeight * labelScale) + labelGap;
   const h = bandH + labelBlockH + padX;
   const bandX = (w - bandW) / 2;

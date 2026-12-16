@@ -8,6 +8,34 @@ import type { LngLat } from "./routeGeoUtils";
 
 export const RACE_LANE_SPACING_METRES = .42;
 export const RACE_OVERLAY_WIDTH_PIXELS = 8;
+/** Opaque geographic replay progress stroke (screen pixels) at {@link RACE_ROAD_REFERENCE_ZOOM}. */
+export const RACE_REPLAY_PROGRESS_WIDTH_PIXELS = RACE_OVERLAY_WIDTH_PIXELS + 6;
+/** Finish checkered band spans ~this multiple of the course path width. */
+export const RACE_FINISH_BAND_PATH_MULTIPLIER = 4;
+/** Target checkered band width at street zoom — roughly one paved lane on the map. */
+export const RACE_ROAD_BAND_MIN_WIDTH_PIXELS = 30;
+export const RACE_ROAD_REFERENCE_ZOOM = 16;
+
+/** Road-spanning finish band; grows when the chase camera zooms in. */
+export function raceRoadBandWidthPixels(zoom: number): number {
+  const z = Number.isFinite(zoom) ? zoom : RACE_ROAD_REFERENCE_ZOOM;
+  const scaled = RACE_ROAD_BAND_MIN_WIDTH_PIXELS * 2 ** (z - RACE_ROAD_REFERENCE_ZOOM);
+  return Math.max(RACE_ROAD_BAND_MIN_WIDTH_PIXELS, scaled);
+}
+
+/** Earned route stroke; finish band is {@link RACE_FINISH_BAND_PATH_MULTIPLIER}× this width. */
+export function raceCoursePathWidthPixels(zoom: number): number {
+  return raceRoadBandWidthPixels(zoom) / RACE_FINISH_BAND_PATH_MULTIPLIER;
+}
+
+export function raceFinishMarkerBandWidth(pathWidthPx: number, zoom?: number): number {
+  const fromPath = pathWidthPx * RACE_FINISH_BAND_PATH_MULTIPLIER;
+  if (zoom !== undefined && Number.isFinite(zoom)) {
+    return Math.max(fromPath, raceRoadBandWidthPixels(zoom));
+  }
+  return fromPath;
+}
+
 export const RACE_SEPARATE_WIDTH_PIXELS = 4;
 export const RACE_SELECTED_RADIUS_PIXELS = 9;
 export const RACE_ATHLETE_RADIUS_PIXELS = 7;
@@ -329,6 +357,12 @@ export function coursePortraitRadius(zoom = COURSE_PORTRAIT_FULL_ZOOM, focal = f
     Math.min(1, (zoom - COURSE_PORTRAIT_MIN_ZOOM) / (COURSE_PORTRAIT_FULL_ZOOM - COURSE_PORTRAIT_MIN_ZOOM)),
   );
   return minRadius + (maxRadius - minRadius) * t;
+}
+
+/** Portrait node floor tied to replay path thickness so the athlete badge scales with the course. */
+export function coursePortraitRadiusForPath(zoom: number, pathWidthPx: number, focal = false): number {
+  const pathFloor = pathWidthPx * (focal ? 1.45 : 1.25) + (focal ? 2 : 1);
+  return Math.max(coursePortraitRadius(zoom, focal), pathFloor);
 }
 
 /** Stable screen-space tiers keep tied racers' cards from stacking on one another. */

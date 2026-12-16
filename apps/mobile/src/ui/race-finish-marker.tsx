@@ -1,4 +1,4 @@
-import { raceFinishMarkerScale, SHELL_TYPOGRAPHY } from "@fitness-battle/shared";
+import { raceFinishMarkerBandWidth, SHELL_TYPOGRAPHY } from "@fitness-battle/shared";
 import { memo } from "react";
 import { Text, View } from "react-native";
 import Svg, { G, Rect } from "react-native-svg";
@@ -39,24 +39,29 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
   zoom,
   ink,
   paper,
+  pathLineWidthPx,
   flat = false,
 }: {
   heading: number;
   zoom: number;
   ink: string;
   paper: string;
+  /** Map line width the earned course path uses — finish band is ~4× this. */
+  pathLineWidthPx: number;
   flat?: boolean;
 }) {
   const c = useThemeColors();
-  const scale = raceFinishMarkerScale(zoom);
-  const bandW = 58 * scale;
-  const bandH = Math.max(7, 9 * scale);
-  const padX = 6 * scale;
+  const bandW = raceFinishMarkerBandWidth(pathLineWidthPx, zoom);
+  const bandH = Math.max(6, bandW / 7);
+  const padX = Math.max(4, pathLineWidthPx * 0.45);
   const headingToken = SHELL_TYPOGRAPHY.heading;
-  const labelScale = Math.max(0.95, Math.min(1.15, scale));
+  const labelScale = Math.max(0.9, Math.min(1.2, bandW / 52));
+  const labelFontSize = headingToken.size * labelScale;
+  const labelLineHeight = headingToken.lineHeight * labelScale;
   const labelGap = 0;
-  const w = bandW + padX * 2;
-  const labelBlockH = headingToken.lineHeight * labelScale + labelGap;
+  const labelMinWidth = labelFontSize * 3.6;
+  const w = Math.max(bandW + padX * 2, labelMinWidth + 6);
+  const labelBlockH = labelLineHeight + labelGap;
   const h = bandH + labelBlockH + padX;
   const bandX = (w - bandW) / 2;
   // Wide band is drawn on the SVG X-axis; rotate by along-track bearing so it spans the roadway.
@@ -73,13 +78,17 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
         }}
       >
         <Text
+          numberOfLines={1}
           style={[
             textStyle("heading"),
             {
               color: c.actionPrimary,
               textAlign: "center",
               includeFontPadding: false,
-              transform: [{ scale: labelScale }],
+              fontSize: labelFontSize,
+              lineHeight: labelLineHeight,
+              letterSpacing: headingToken.tracking * labelFontSize,
+              minWidth: labelMinWidth,
               textShadowColor: paper,
               textShadowOffset: { width: 0, height: 0 },
               textShadowRadius: 3,
@@ -100,10 +109,12 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
         height: h,
         alignItems: "center",
         justifyContent: "flex-end",
+        overflow: "visible",
         transform: [{ rotate: `${crossBearing}deg` }],
       }}
     >
       <Text
+        numberOfLines={1}
         style={[
           textStyle("heading"),
           {
@@ -111,7 +122,10 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
             textAlign: "center",
             marginBottom: labelGap,
             includeFontPadding: false,
-            transform: [{ scale: labelScale }],
+            fontSize: labelFontSize,
+            lineHeight: labelLineHeight,
+            letterSpacing: headingToken.tracking * labelFontSize,
+            minWidth: labelMinWidth,
           },
         ]}
       >
