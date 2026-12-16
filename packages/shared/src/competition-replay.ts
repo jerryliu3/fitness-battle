@@ -130,11 +130,12 @@ export function localCompetitionReplay(state: CompeteState, selection: Competiti
       const totalDistance = member.distanceM ?? 0;
       const totalDuration = member.movingSec ?? 0;
       const totalEffort = member.effort ?? 0;
-      for (let i = 0; i < 3; i++) {
-        const portion = (total: number) => Math.round(total * (i + 1) / 3) - Math.round(total * i / 3);
+      const chunks = events.some((event) => event.id.includes("-replay-")) ? 6 : 3;
+      for (let i = 0; i < chunks; i++) {
+        const portion = (total: number) => Math.round(total * (i + 1) / chunks) - Math.round(total * i / chunks);
         events.push({
           id: `debug-replay-${peer.id}-${i}`, athleteId: peer.id,
-          at: new Date(start + span * (.12 + i * .29 + peerIndex * .035)).toISOString(),
+          at: new Date(start + span * (.08 + i * (.84 / chunks) + peerIndex * .028)).toISOString(),
           distanceM: portion(totalDistance), movingSec: portion(totalDuration),
           effort: portion(totalEffort), simulated: true,
         });
@@ -193,6 +194,12 @@ function atStep(series: AthleteSeries, step: number) {
   const i = Math.max(0, low - 1);
   return { value: series.values[i]!, effort: series.efforts[i]! };
 }
+/** End-of-period field maximum for scaling immersive position rails during replay scrub. */
+export function competitionReplayExtent(index: CompetitionReplayIndex): number {
+  const frame = competitionReplayFrame(index, index.replay.events.length);
+  return Math.max(0.0001, ...frame.rows.map((row) => row.value));
+}
+
 export function competitionReplayFrame(index: CompetitionReplayIndex, cursor: number, timeMs?: number) {
   const position = Math.max(0, Math.min(index.replay.events.length, Number.isFinite(cursor) ? cursor : 0));
   const step = Math.floor(position), fraction = position - step;
@@ -388,6 +395,78 @@ export function competitionReplayScrubberMarkers(
     if (place !== null) previousPlace = place;
   }
   return markers;
+}
+
+/** Markers whose event cursor was crossed between two replay positions (playback scrub). */
+export function competitionReplayMarkersCrossed(
+  markers: readonly CompetitionReplayScrubberMarker[],
+  previousCursor: number,
+  nextCursor: number,
+): CompetitionReplayScrubberMarker[] {
+  if (nextCursor <= previousCursor) return [];
+  return markers.filter((marker) => marker.cursor > previousCursor && marker.cursor <= nextCursor);
+}
+
+/** Top HUD chip while replay crosses rank-change ticks (mirrors moment-replay gain chip). */
+/** Map rival to pulse when replay scrub crosses a rank-change marker. */
+export function competitionReplayMarkerPulseTarget(
+  index: CompetitionReplayIndex,
+  marker: CompetitionReplayScrubberMarker,
+): string | null {
+  const step = Math.max(1, Math.min(index.replay.events.length, Math.round(marker.cursor)));
+  const walking = index.replay.sport === "walking";
+  const timeMs = walking ? competitionReplayTimeMs(index, step) : undefined;
+  const before = competitionReplayFrame(index, Math.max(0, step - 1), timeMs).rows;
+  const after = competitionReplayFrame(index, step, timeMs).rows;
+  const focus = marker.athleteId;
+  const focusBefore = before.find((row) => row.id === focus);
+  const focusAfter = after.find((row) => row.id === focus);
+  if (!focusBefore || !focusAfter) return null;
+  if (marker.kind === "gain") {
+    return (
+      before
+        .filter((row) => row.id !== focus && row.place < focusBefore.place && (after.find((peer) => peer.id === row.id)?.place ?? 999) >= focusAfter.place)
+        .sort((a, b) => b.place - a.place)[0]?.id ?? null
+    );
+  }
+  return (
+    after
+      .filter((row) => row.id !== focus && row.place < focusAfter.place && (before.find((peer) => peer.id === row.id)?.place ?? 0) > focusBefore.place)
+      .sort((a, b) => a.place - b.place)[0]?.id ?? focus
+  );
+}
+
+export function competitionReplayCrossingPassEffects(
+  crossed: readonly CompetitionReplayScrubberMarker[],
+  index: CompetitionReplayIndex,
+): CourseReplayFrame["passEffects"] {
+  return crossed.flatMap((marker) => {
+    const id = competitionReplayMarkerPulseTarget(index, marker);
+    if (!id) return [];
+    return [{ id, strength: 0.96, kind: marker.kind }];
+  });
+}
+
+export function competitionReplayScrubberPassChip(
+  crossed: readonly CompetitionReplayScrubberMarker[],
+): { tone: "gain" | "passed"; headline: string; overtakeLabel: string | null } | null {
+  if (!crossed.length) return null;
+  const gains = crossed.filter((marker) => marker.kind === "gain");
+  const losses = crossed.filter((marker) => marker.kind === "loss");
+  if (gains.length) {
+    const places = gains.reduce((sum, marker) => sum + marker.places, 0);
+    return {
+      tone: "gain",
+      headline: places === 1 ? "Moved up 1 place" : `Moved up ${places} places`,
+      overtakeLabel: `${places} ${places === 1 ? "overtake" : "overtakes"}`,
+    };
+  }
+  const places = losses.reduce((sum, marker) => sum + marker.places, 0);
+  return {
+    tone: "passed",
+    headline: places === 1 ? "Dropped 1 place" : `Dropped ${places} places`,
+    overtakeLabel: null,
+  };
 }
 
 export function athleteLatestReplayContribution(

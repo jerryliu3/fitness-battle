@@ -1,18 +1,21 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  nextCompetitionReplaySpeed, competitionReplayFrame, competitionReplayDateForState, competitionReplayScrubberMarkers, indexCompetitionReplay, localCompetitionReplay,
+  nextCompetitionReplaySpeed, competitionReplayFrame, competitionReplayDateForState, competitionReplayScrubberMarkers,
+  competitionReplayMarkersCrossed, competitionReplayScrubberPassChip, competitionReplayCrossingPassEffects, indexCompetitionReplay, localCompetitionReplay,
   competitionReplayTimeMs, competitionReplayCursorFromTimeMs, REPLAY_MINUTES_PER_REAL_SECOND_1X,
   type CompeteState, type CompetitionReplay, type CompetitionReplaySelection,
 } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
+import { useReplayFocusAthleteId } from "@/features/replay/replay-focus-context";
 import { useReducedMotion } from "motion/react";
 
 /** null cursor means live totals; historical frames never write competition state. */
 export function useFieldTimeline(state: CompeteState | undefined, selection: CompetitionReplaySelection, active: boolean, replay = false) {
   const { user, offlineMode } = useAuth();
   const { debugActive } = useCompete();
+  const replayFocusAthleteId = useReplayFocusAthleteId();
   const reduced = useReducedMotion();
   const [ledger, setLedger] = useState<{ key: string; data: CompetitionReplay } | null>(null);
   const [error, setError] = useState("");
@@ -90,17 +93,51 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     setPlaying(value => !value);
   };
   const frame = useMemo(() => index && position !== null ? competitionReplayFrame(index, bounded) : null, [index, position, bounded]);
+  const scrubberAthleteId = replayFocusAthleteId === null ? undefined : replayFocusAthleteId;
+  const rawScrubberMarkers = useMemo(
+    () => index ? competitionReplayScrubberMarkers(index, scrubberAthleteId) : [],
+    [index, scrubberAthleteId],
+  );
   const scrubberMarkers = useMemo(
-    () => index ? competitionReplayScrubberMarkers(index).map(marker => ({
+    () => rawScrubberMarkers.map(marker => ({
       fraction: count ? marker.cursor / count : marker.timeFraction,
       kind: marker.kind,
-    })) : [],
-    [index, count],
+      cursor: marker.cursor,
+    })),
+    [rawScrubberMarkers, count],
   );
+  const previousPlaybackCursor = useRef(0);
+  const [passChip, setPassChip] = useState<ReturnType<typeof competitionReplayScrubberPassChip>>(null);
+  const [replayPassEffects, setReplayPassEffects] = useState<ReturnType<typeof competitionReplayCrossingPassEffects>>([]);
+  useEffect(() => {
+    if (!playing || position === null) {
+      previousPlaybackCursor.current = bounded;
+      return;
+    }
+    const crossed = competitionReplayMarkersCrossed(rawScrubberMarkers, previousPlaybackCursor.current, bounded);
+    previousPlaybackCursor.current = bounded;
+    const chip = competitionReplayScrubberPassChip(crossed);
+    if (chip) {
+      setPassChip(chip);
+      const chipTimer = window.setTimeout(() => setPassChip(null), 2200);
+      if (index && crossed.length) {
+        setReplayPassEffects(competitionReplayCrossingPassEffects(crossed, index));
+        const pulseTimer = window.setTimeout(() => setReplayPassEffects([]), 1400);
+        return () => { window.clearTimeout(chipTimer); window.clearTimeout(pulseTimer); };
+      }
+      return () => window.clearTimeout(chipTimer);
+    }
+    return undefined;
+  }, [playing, bounded, position, rawScrubberMarkers, index]);
+  useEffect(() => {
+    if (!playing) previousPlaybackCursor.current = bounded;
+  }, [playing, bounded]);
   return {
-    frame, index, scrubberMarkers,
+    frame, index, scrubberMarkers, passChip, replayPassEffects,
+    eventCursor: bounded,
     cursor: bounded, count, playing, seek, live, toggle, error, speed,
-    changeSpeed: () => setSpeed(nextCompetitionReplaySpeed),
+    setSpeed,
+    changeSpeed: () => setSpeed(nextCompetitionReplaySpeed(speed)),
     ready: Boolean(index) && !error, retry: () => setAttempt(value => value + 1),
     latestLabel: index && state ? competitionReplayDateForState(state, index, count, true) : "",
     label: index && state ? competitionReplayDateForState(state, index, bounded, position === null) : "Loading timeline…",

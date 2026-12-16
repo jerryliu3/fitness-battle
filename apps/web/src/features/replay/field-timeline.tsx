@@ -11,15 +11,25 @@ export function FieldTimeline({ timeline: t, floating = false }: { timeline: Fie
       <button type="button" onClick={t.live} disabled={!t.frame || t.cursor >= t.count}>Latest</button>
     </div>
     <div className="field-timeline-scrub">
+      {t.ready && t.scrubberMarkers.length > 0 ? (
+        <div className="field-timeline-scrub-ticks" aria-hidden>
+          {t.scrubberMarkers.map((marker, index) => {
+            const active = Math.abs((t.eventCursor ?? t.cursor) - marker.cursor) < 0.4;
+            return (
+            <button
+              key={`${marker.fraction}:${index}`}
+              type="button"
+              tabIndex={-1}
+              className={`field-scrubber-dot${marker.kind === "loss" ? " is-overtaken" : ""}${active ? " is-active" : ""}`}
+              style={{ left: `${marker.fraction * 100}%` }}
+              onClick={() => t.seek(marker.cursor)}
+              aria-label={marker.kind === "loss" ? "Jump to position loss" : "Jump to overtake"}
+            />
+            );
+          })}
+        </div>
+      ) : null}
       <input type="range" min={0} max={Math.max(1, t.count)} step="any" value={t.cursor} disabled={!t.ready || !t.count} onChange={event => t.seek(Number(event.target.value))} aria-label="Competition timeline" aria-valuetext={`${Math.ceil(t.cursor)} of ${t.count} events. ${t.label}`} />
-      {t.ready && t.scrubberMarkers.map((marker, index) => (
-        <span
-          key={`${marker.fraction}:${index}`}
-          className={`field-scrubber-dot${marker.kind === "loss" ? " is-overtaken" : ""}`}
-          style={{ left: `${marker.fraction * 100}%` }}
-          aria-hidden
-        />
-      ))}
     </div>
     {t.ready && <small>{t.count ? "Latest: Now" : "No counted activity yet"}</small>}
   </div>;

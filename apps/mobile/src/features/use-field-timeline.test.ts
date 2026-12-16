@@ -8,6 +8,7 @@ vi.mock("../lib/compete-store", () => ({ useCompeteStore: () => ({ debugActive: 
 vi.mock("../lib/api", () => ({ requestApi: mocks.request }));
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "https://example.test" } }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => false }));
+vi.mock("./replay-focus-context", () => ({ useReplayFocusAthleteId: () => undefined }));
 vi.mock("react-native", () => ({ AppState: { addEventListener: (_: string, fn: (status: string) => void) => { mocks.pause = () => fn("background"); return { remove() {} }; } } }));
 import { useFieldTimeline } from "./use-field-timeline";
 const selection: CompetitionReplaySelection = { sport: "running", track: "verified", periodStart: "2026-10-19T04:00:00.000Z", periodEnd: "2026-10-26T04:00:00.000Z" };

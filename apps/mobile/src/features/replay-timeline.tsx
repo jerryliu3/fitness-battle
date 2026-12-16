@@ -1,10 +1,11 @@
 import { useMapHud } from "../ui/map-hud";
 import { useMemo, useRef } from "react";
-import { PanResponder, StyleSheet, View } from "react-native";
+import { PanResponder, Pressable, StyleSheet, View } from "react-native";
 import { useThemeColors } from "../theme";
-export type ReplayTimelineMarker = { fraction: number; kind?: "gain" | "loss" };
+import { PARTICIPANT_SELECTED_GOLD } from "@fitness-battle/shared";
+export type ReplayTimelineMarker = { fraction: number; kind?: "gain" | "loss"; cursor?: number };
 
-export function ReplayTimeline({ cursor, count, caption, onSeek, label = "Competition replay timeline", timeBased = false, floating = false, markers = [] }: { cursor: number; count: number; caption: string; onSeek: (cursor: number, dragging?: boolean) => void; label?: string; timeBased?: boolean; floating?: boolean; markers?: readonly ReplayTimelineMarker[] }) {
+export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, label = "Competition replay timeline", timeBased = false, floating = false, markers = [], markerCursor }: { cursor: number; count: number; caption: string; onSeek: (cursor: number, dragging?: boolean) => void; onSeekMarker?: (eventCursor: number) => void; label?: string; timeBased?: boolean; floating?: boolean; markers?: readonly ReplayTimelineMarker[]; markerCursor?: number }) {
   const hud = useMapHud();
   const c = useThemeColors();
   const width = useRef(1), left = useRef(0);
@@ -35,23 +36,37 @@ export function ReplayTimeline({ cursor, count, caption, onSeek, label = "Compet
     onAccessibilityAction={event => onSeek(Math.max(0, Math.min(count, event.nativeEvent.actionName === "increment" ? Math.floor(cursor) + 1 : Math.ceil(cursor) - 1)))}>
     <View pointerEvents="none" style={[s.rail, { backgroundColor: floating ? hud.light ? hud.muted : "#ffffff80" : c.line }]} />
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>{Array.from({ length: 25 }, (_, i) => <View key={i} style={{ width: 1, height: i % 6 === 0 ? 10 : 5, backgroundColor: floating ? hud.ink : c.muted, opacity: .5 }} />)}</View>
-    {markers.map((marker, index) => (
-      <View
-        key={`${marker.fraction}:${index}`}
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          left: `${marker.fraction * 100}%`,
-          marginLeft: -4,
-          top: 14,
-          width: 8,
-          height: 8,
-          borderRadius: 4,
-          backgroundColor: marker.kind === "loss" ? c.statusError : c.chartSeries,
-          opacity: 0.92,
-        }}
-      />
-    ))}
+    {markers.map((marker, index) => {
+      const active = marker.cursor != null && markerCursor != null && Math.abs(markerCursor - marker.cursor) < 0.4;
+      const size = active ? 9 : 6;
+      const top = active ? 3 : 6;
+      const dot = (
+        <View
+          style={{
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: marker.kind === "loss" ? (floating ? hud.muted : "#626a74") : PARTICIPANT_SELECTED_GOLD,
+            opacity: active ? 1 : 0.95,
+          }}
+        />
+      );
+      return marker.cursor != null && onSeekMarker ? (
+        <Pressable
+          key={`${marker.fraction}:${index}`}
+          accessibilityRole="button"
+          accessibilityLabel={marker.kind === "loss" ? "Jump to position lost" : "Jump to overtake"}
+          onPress={() => onSeekMarker(marker.cursor!)}
+          style={{ position: "absolute", left: `${marker.fraction * 100}%`, marginLeft: -size / 2, top, padding: 4 }}
+        >
+          {dot}
+        </Pressable>
+      ) : (
+        <View key={`${marker.fraction}:${index}`} pointerEvents="none" style={{ position: "absolute", left: `${marker.fraction * 100}%`, marginLeft: -size / 2, top }}>
+          {dot}
+        </View>
+      );
+    })}
     <View pointerEvents="none" style={[s.thumb, { backgroundColor: c.chartSeries, left: `${count ? cursor / count * 100 : 0}%` }]} />
   </View>;
 }
