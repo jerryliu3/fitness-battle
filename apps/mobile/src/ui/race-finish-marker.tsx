@@ -53,11 +53,10 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
   const bandH = Math.max(7, 9 * scale);
   const padX = 6 * scale;
   const headingToken = SHELL_TYPOGRAPHY.heading;
-  const labelSize = headingToken.size * Math.max(0.95, Math.min(1.15, scale));
-  const labelLineHeight = labelSize;
+  const labelScale = Math.max(0.95, Math.min(1.15, scale));
   const labelGap = 0;
   const w = bandW + padX * 2;
-  const labelBlockH = labelLineHeight + labelGap;
+  const labelBlockH = headingToken.lineHeight * labelScale + labelGap;
   const h = bandH + labelBlockH + padX;
   const bandX = (w - bandW) / 2;
   // Wide band is drawn on the SVG X-axis; rotate by along-track bearing so it spans the roadway.
@@ -109,11 +108,10 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
           textStyle("heading"),
           {
             color: c.actionPrimary,
-            fontSize: labelSize,
-            lineHeight: labelLineHeight,
             textAlign: "center",
             marginBottom: labelGap,
             includeFontPadding: false,
+            transform: [{ scale: labelScale }],
           },
         ]}
       >
