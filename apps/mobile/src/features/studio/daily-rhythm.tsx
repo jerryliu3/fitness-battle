@@ -20,6 +20,7 @@ import {
   cobaltEventColor,
   formatRhythmTime,
   mutedAtmosphereColor,
+  RHYTHM_COLORS,
   RHYTHM_LAYOUT,
   snapMinute,
   solarPhaseColor,
