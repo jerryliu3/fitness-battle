@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   COMPETITION_REPLAY_SPEEDS, accountTimeZone, formatAppDateTime,
-  competitionReplayFrame, competitionReplayDateForState, indexCompetitionReplay, localCompetitionReplay,
+  competitionReplayFrame, competitionReplayDateForState, competitionReplayScrubberMarkers,
+  competitionReplayMarkersCrossedBidirectional, competitionReplayScrubberPassChip, competitionReplayScrubberSeekCursor, competitionReplayCrossingPassEffects, indexCompetitionReplay, localCompetitionReplay,
   competitionReplayTimeMs, competitionReplayCursorFromTimeMs, REPLAY_MINUTES_PER_REAL_SECOND_1X,
   type CompeteState, type CompetitionReplay, type CompetitionReplaySelection,
 } from "@fitness-battle/shared";
@@ -11,6 +12,7 @@ import { useCompeteStore } from "../lib/compete-store";
 import { requestApi } from "../lib/api";
 import { mobileEnv } from "../lib/env";
 import { useReducedMotion } from "../ui/use-reduced-motion";
+import { useReplayFocusAthleteId } from "./replay-focus-context";
 
 // Step progress is converted directly to course metres. Keep a day’s worth
 // of movement on screen long enough to track at normal mobile map zoom.
@@ -20,6 +22,7 @@ const STEPS_REPLAY_MINUTES_PER_REAL_SECOND_1X = 50;
 export function useFieldTimeline(state: CompeteState | undefined, selection: CompetitionReplaySelection, active: boolean, replay = false) {
   const { user, offlineMode, accessToken } = useAuth();
   const { debugActive } = useCompeteStore();
+  const replayFocusAthleteId = useReplayFocusAthleteId();
   const reduced = useReducedMotion();
   const [ledger, setLedger] = useState<{ key: string; data: CompetitionReplay } | null>(null);
   const [error, setError] = useState("");
@@ -118,6 +121,11 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     const holdFinish = replay || dragging || index?.replay.sport === "walking";
     setElapsed(next >= duration ? (holdFinish ? duration : null) : Math.max(0, next));
   };
+  const seekEventCursor = (eventCursor: number) => {
+    if (!index) return;
+    const moment = competitionReplayScrubberSeekCursor(eventCursor);
+    seekTime((competitionReplayTimeMs(index, moment) - startMs) / 60_000, false);
+  };
   const live = () => {
     seekTime(duration);
     if (!replay) setElapsed(null);
@@ -134,10 +142,61 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   const stepsTimeMs = index?.replay.sport === "walking" ? timeMs : undefined;
   const frame = useMemo(() => index && historical
     ? competitionReplayFrame(index, framePosition, stepsTimeMs) : null, [index, historical, framePosition, stepsTimeMs]);
+  const scrubberAthleteId = replayFocusAthleteId === null ? undefined : replayFocusAthleteId;
+  const rawScrubberMarkers = useMemo(
+    () => index ? competitionReplayScrubberMarkers(index, scrubberAthleteId) : [],
+    [index, scrubberAthleteId],
+  );
+  const scrubberMarkers = useMemo(
+    () => rawScrubberMarkers.map(marker => ({
+      fraction: marker.timeFraction,
+      kind: marker.kind,
+      cursor: marker.cursor,
+    })),
+    [rawScrubberMarkers],
+  );
+  const previousPlaybackCursor = useRef(0);
+  const passPulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const passChipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [passChip, setPassChip] = useState<ReturnType<typeof competitionReplayScrubberPassChip>>(null);
+  const [replayPassEffects, setReplayPassEffects] = useState<ReturnType<typeof competitionReplayCrossingPassEffects>>([]);
+  useEffect(() => {
+    if (position === null || !index) {
+      setReplayPassEffects([]);
+      setPassChip(null);
+      previousPlaybackCursor.current = cursor;
+      return;
+    }
+    if (!playing && !scrubbing) {
+      setReplayPassEffects([]);
+      previousPlaybackCursor.current = cursor;
+      return;
+    }
+    const prev = previousPlaybackCursor.current;
+    const crossed = prev !== cursor
+      ? competitionReplayMarkersCrossedBidirectional(rawScrubberMarkers, prev, cursor)
+      : [];
+    previousPlaybackCursor.current = cursor;
+    if (passPulseTimer.current) clearTimeout(passPulseTimer.current);
+    if (passChipTimer.current) clearTimeout(passChipTimer.current);
+    if (!crossed.length) return;
+    const chip = competitionReplayScrubberPassChip(crossed);
+    if (chip) {
+      setPassChip(chip);
+      passChipTimer.current = setTimeout(() => setPassChip(null), 2200);
+    }
+    setReplayPassEffects(competitionReplayCrossingPassEffects(crossed, index));
+    passPulseTimer.current = setTimeout(() => setReplayPassEffects([]), 1400);
+    return () => {
+      if (passPulseTimer.current) clearTimeout(passPulseTimer.current);
+      if (passChipTimer.current) clearTimeout(passChipTimer.current);
+    };
+  }, [playing, scrubbing, cursor, position, rawScrubberMarkers, index]);
   return {
-    frame, index, playbackBlocked, setPlaybackBlocked,
+    frame, index, playbackBlocked, setPlaybackBlocked, scrubberMarkers, passChip, replayPassEffects,
+    eventCursor: cursor,
     cursor: framePosition, count, playing, live, toggle, error, speed,
-    elapsedMinutes, duration, seekTime, timeMs, scrubbing,
+    elapsedMinutes, duration, seekTime, seekEventCursor, timeMs, scrubbing,
     speeds: COMPETITION_REPLAY_SPEEDS,
     setSpeed,
     ready: Boolean(index) && !error, retry: () => setAttempt(value => value + 1),

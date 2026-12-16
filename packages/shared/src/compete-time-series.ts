@@ -111,7 +111,8 @@ export interface CompeteTimeSeriesYTick {
   y: number;
 }
 
-export const REPLAY_MINUTES_PER_REAL_SECOND_1X = 150;
+/** Wall-time replay pace at 1× (aligned to the former 0.25× speed). */
+export const REPLAY_MINUTES_PER_REAL_SECOND_1X = 37.5;
 
 export interface CompeteTimeSeriesModel {
   view: CompeteTimeSeriesView;

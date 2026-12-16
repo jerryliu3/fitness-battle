@@ -41,6 +41,11 @@ it("keeps the left start-of-week timestamp fixed while updating the right timest
     retry: vi.fn(),
     startLabel: "Dec 7, 12:00 AM",
     label: "Dec 10, 5:00 PM",
+    scrubberMarkers: [],
+    passChip: null,
+    replayPassEffects: [],
+    eventCursor: 2,
+    seekEventCursor: vi.fn(),
   };
 
   await act(async () => {

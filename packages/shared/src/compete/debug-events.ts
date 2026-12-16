@@ -58,7 +58,11 @@ function withPreviewField(state: CompeteState, sport: SportId, workoutReplay = f
   const gps = sportById(sport).gps;
   const unit = state.units === "metric" ? 1000 : 1609.344;
   const members = PREVIEW_FIELD.map((peer, index) => {
-    const display = (index + 1) * (workoutReplay ? (sport === "cycling" ? 13 : 4) : gps ? 3 : 30);
+    const display = workoutReplay
+      ? (sport === "cycling"
+        ? [9, 14, 11, 18, 13, 20][index % 6]
+        : [2.6, 4.2, 3.1, 5.4, 3.8, 6.1][index % 6])
+      : (index + 1) * (gps ? 3 : 30);
     const distanceM = gps ? Math.round(display * unit) : 0;
     const movingSec = gps ? Math.round(distanceM * (workoutReplay && sport === "cycling" ? .16 : .3)) : display * 60;
     const effort = gps ? distanceM : display;
@@ -147,9 +151,11 @@ export function applyDebugEvent(
   if (replaySport) {
     const start = period.startsAt.getTime();
     const span = now.getTime() - start;
-    const volumes = replaySport === "cycling" ? [18, 26, 22] : [3.5, 5.2, 4.4];
+    const volumes = replaySport === "cycling"
+      ? [12, 22, 16, 28, 18, 30]
+      : [2.2, 4.8, 3.4, 6.2, 4.0, 7.5];
     const activities = volumes.map((volume, i) => makeDebugActivity(
-      replaySport, volume, base.units, new Date(start + span * (i + 1) / 4), `debug-replay-${replaySport}-${i}`,
+      replaySport, volume, base.units, new Date(start + span * (i + 1) / (volumes.length + 1)), `debug-replay-${replaySport}-${i}`,
     ));
     return { event, state: withPreviewField({ ...base, activities }, replaySport, true), baselines, targetRoute: "/arena" };
   }

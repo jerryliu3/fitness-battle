@@ -1,13 +1,17 @@
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { competitionReplayTimeMs, freshState, type CompeteState, type CompetitionReplay, type CompetitionReplaySelection } from "@fitness-battle/shared";
+import {
+  REPLAY_MINUTES_PER_REAL_SECOND_1X, competitionReplayTimeMs, freshState,
+  type CompeteState, type CompetitionReplay, type CompetitionReplaySelection, type CompetitionReplayIndex,
+} from "@fitness-battle/shared";
 const mocks = vi.hoisted(() => ({ request: vi.fn(), debug: false, userId: "account-a", pause: null as null | (() => void) }));
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: { id: mocks.userId }, offlineMode: false, accessToken: "token" }) }));
 vi.mock("../lib/compete-store", () => ({ useCompeteStore: () => ({ debugActive: mocks.debug }) }));
 vi.mock("../lib/api", () => ({ requestApi: mocks.request }));
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "https://example.test" } }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => false }));
+vi.mock("./replay-focus-context", () => ({ useReplayFocusAthleteId: () => undefined }));
 vi.mock("react-native", () => ({ AppState: { addEventListener: (_: string, fn: (status: string) => void) => { mocks.pause = () => fn("background"); return { remove() {} }; } } }));
 import { useFieldTimeline } from "./use-field-timeline";
 const selection: CompetitionReplaySelection = { sport: "running", track: "verified", periodStart: "2026-10-19T04:00:00.000Z", periodEnd: "2026-10-26T04:00:00.000Z" };
@@ -24,6 +28,16 @@ const timeline = () => renderer.root.findByType("timeline" as never).props.value
 const seekEvent = (cursor: number) => timeline().seekTime(
   (competitionReplayTimeMs(timeline().index!, cursor) - Date.parse(ledger.periodStart)) / 60_000,
 );
+const realMsBetweenCursors = (index: CompetitionReplayIndex, from: number, to: number) => (
+  competitionReplayTimeMs(index, to) - competitionReplayTimeMs(index, from)
+) / (REPLAY_MINUTES_PER_REAL_SECOND_1X * 60);
+const replayTiming = () => {
+  const index = timeline().index!;
+  return {
+    msTo: (cursor: number) => realMsBetweenCursors(index, 0, cursor),
+    msBetween: (from: number, to: number) => realMsBetweenCursors(index, from, to),
+  };
+};
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-25T18:00:00Z"));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -52,8 +66,9 @@ it("starts with live totals, seeks forward and backward, and explicitly returns 
 });
 it("pauses on manual seeking and backgrounding, and finishes at live totals", async () => {
   await mount();
+  const timing = replayTiming();
   await act(async () => timeline().toggle());
-  await act(async () => { vi.advanceTimersByTime(6400); });
+  await act(async () => { vi.advanceTimersByTime(Math.ceil(timing.msTo(.5))); });
   expect(timeline().cursor).toBeGreaterThan(.48); expect(timeline().cursor).toBeLessThan(.52);
   await act(async () => seekEvent(1));
   await act(async () => { vi.advanceTimersByTime(1000); });
@@ -62,7 +77,7 @@ it("pauses on manual seeking and backgrounding, and finishes at live totals", as
   await act(async () => mocks.pause!());
   expect(timeline().playing).toBe(false);
   await act(async () => timeline().toggle());
-  await act(async () => { vi.advanceTimersByTime(10100); });
+  await act(async () => { vi.advanceTimersByTime(Math.ceil(timing.msBetween(1, 2)) + 500); });
   expect(timeline().frame).toBeNull(); expect(timeline().playing).toBe(false);
 });
 it("retains history when changing units and pauses when its tab becomes inactive", async () => {
@@ -98,7 +113,8 @@ it("starts from the beginning, autoplays, and holds the final frame in round rep
   expect(timeline().cursor).toBe(0);
   expect(timeline().playing).toBe(true);
   expect(timeline().frame).not.toBeNull();
-  await act(async () => { vi.advanceTimersByTime(24000); });
+  const timing = replayTiming();
+  await act(async () => { vi.advanceTimersByTime(Math.ceil(timing.msTo(2)) + 500); });
   expect(timeline().playing).toBe(false);
   expect(timeline().cursor).toBe(2);
   expect(timeline().frame).not.toBeNull();

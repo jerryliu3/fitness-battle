@@ -147,7 +147,7 @@ it.each(["running", "cycling"] as const)("gives the isolated %s replay fixture t
   expect(replay.athletes).toHaveLength(5);
   for (const athlete of replay.athletes) {
     const sessions = replay.events.filter(event => event.athleteId === athlete.id);
-    expect(sessions).toHaveLength(3);
+    expect(sessions).toHaveLength(6);
     expect(sessions.every(event => event.distanceM > 0 && event.at >= selection.periodStart && event.at < replay.through)).toBe(true);
   }
   expect(localCompetitionReplay(state, selection).events.every(event => event.athleteId === "you")).toBe(true);
