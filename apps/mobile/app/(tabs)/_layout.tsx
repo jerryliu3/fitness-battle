@@ -16,8 +16,6 @@ import { useBootLoading, useBootOpened } from "../../src/ui/boot-readiness";
 import { Redirect } from "expo-router";
 import { Tabs } from "expo-router";
 import { PhoneTabBar } from "../../src/ui/phone-tab-bar";
-
-
 export default function TabLayout() {
   const { mode } = useAppTheme();
   const SHELL_COLORS = useThemeColors();

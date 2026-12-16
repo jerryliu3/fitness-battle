@@ -6,10 +6,9 @@ import { Modal, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import {
-  ONBOARDING_SETUP_TITLES as titles, canAccessDebugMenu, detectDeviceTimeZone, guestIntroForAccount, SPORTS,
+  ONBOARDING_SETUP_TITLES as titles, detectDeviceTimeZone, guestIntroForAccount, SPORTS,
   type ProfileGender, type SportId, type UnitSystem,
 } from "@fitness-battle/shared";
-import { HistoryImportPreview } from "../src/features/fitness-history-import";
 import { TrackerConnections } from "./athlete";
 import { GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY, readGuestIntroDraft } from "../src/lib/guest-intro";
 import { TimezonePicker } from "../src/ui/timezone-picker";
@@ -21,6 +20,7 @@ import { OnboardingCanvas } from "../src/ui/onboarding-canvas";
 import { MotionStep } from "../src/ui/motion-step";
 import { FocusButton, FocusSegments, useFocusStyles } from "../src/ui/focus";
 import { EventRegistration } from "../src/features/event-registration";
+import { NotificationOptInStrip } from "../src/features/notification-opt-in";
 import { decodePhoto } from "../src/lib/profile-photo";
 import { uploadNativeProfileAvatar } from "../src/lib/avatar-upload";
 import { useReducedMotion } from "../src/ui/use-reduced-motion";
@@ -171,11 +171,23 @@ export default function Onboarding() {
           {step === 1 && <>
             <AppText secondary>Sync your tracker to bring up to 90 days of workouts and your all-time personal records. You can also connect later.</AppText>
             <TrackerConnections preview={preview} />
-            {preview && canAccessDebugMenu(__DEV__, user) && <HistoryImportPreview />}
           </>}
           {step === 2 && <>
             <AppText secondary>Your chosen event registers for the next wave. You can register for more events in the app.</AppText>
-            <EventRegistration state={state} event={sport} registered={registered} ticketOnly busy={saving || (!preview && !canWrite)} error={saveError ?? undefined} onBack={back} onClaim={finish} onView={finish} />
+            <EventRegistration
+              state={state}
+              event={sport}
+              registered={registered}
+              ticketOnly
+              busy={saving || (!preview && !canWrite)}
+              error={saveError ?? undefined}
+              onBack={back}
+              onClaim={finish}
+              onView={finish}
+              aboveBarcode={registered && !preview ? (
+                <NotificationOptInStrip surface="onboarding_registration" variant="recap" />
+              ) : undefined}
+            />
           </>}
           {step < 2 && <View style={{ flexDirection: "row", gap: 12 }}>
             {step > 0 && <IconButton icon="back" label="Back" disabled={saving} onPress={back} />}

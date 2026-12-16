@@ -8,7 +8,7 @@ export function CountryCombobox({ value, onChange, label = "Country" }: {
   onChange: (code: string) => void;
   label?: string;
 }) {
-  return <SearchableCombobox label={label} placeholder="Search country" value={value}
+  return <SearchableCombobox label={label} placeholder={value ? "Search country" : "Select country"} value={value}
     displayValue={countryName(value) ?? ""}
     optionsFor={query => {
       const options = filterCountries(query).map(country => ({
