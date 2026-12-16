@@ -350,6 +350,8 @@ export function CoursePreview({
   blockingReady = true,
   discovery = false,
   fallback,
+  periodStart,
+  periodEnd,
 }: {
   state: CompeteState;
   sport: SportId;
@@ -359,12 +361,16 @@ export function CoursePreview({
   blockingReady?: boolean;
   discovery?: boolean;
   fallback?: React.ReactNode;
+  periodStart?: string;
+  periodEnd?: string;
 }) {
   const { blocks } = useAthleteBlocks();
   const c = useThemeColors();
   const { mode } = useAppTheme();
   const lightPreset = useLocalLightPreset();
-  const period = competitionCourseWindow(state, competeNow(state), sport);
+  const period = periodStart && periodEnd
+    ? { startsAt: new Date(periodStart), endsAt: new Date(periodEnd) }
+    : competitionCourseWindow(state, competeNow(state), sport);
   const { debugActive, accountKey } = useCompeteStore();
   const { course, error: courseError } = useRetriedCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), Boolean(debugActive), true);
 
