@@ -1,24 +1,25 @@
+import { raceFinishMarkerScale, SHELL_TYPOGRAPHY } from "@fitness-battle/shared";
 import { memo } from "react";
-import { View } from "react-native";
-import Svg, { G, Rect, Text as SvgText } from "react-native-svg";
-import { raceFinishMarkerScale } from "@fitness-battle/shared";
-import { chartTextProps } from "./section";
+import { Text, View } from "react-native";
+import Svg, { G, Rect } from "react-native-svg";
+import { useThemeColors } from "../theme";
+import { textStyle } from "./section";
 
-const CHECK_LIGHT = "#f3f5ed";
-const CHECK_DARK = "#1e3430";
+const CHECK_LIGHT = "#f5f6f0";
+const CHECK_DARK = "#1a2f2c";
 
-function CheckeredGate({ width, height }: { width: number; height: number }) {
-  const cols = 4;
-  const rows = 6;
+function CheckeredBand({ x, y, width, height }: { x: number; y: number; width: number; height: number }) {
+  const cols = 8;
+  const rows = 2;
   const cellW = width / cols;
   const cellH = height / rows;
-  const cells: { key: string; x: number; y: number; fill: string }[] = [];
+  const cells: { key: string; cx: number; cy: number; fill: string }[] = [];
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       cells.push({
         key: `${row}-${col}`,
-        x: col * cellW,
-        y: row * cellH,
+        cx: x + col * cellW,
+        cy: y + row * cellH,
         fill: (row + col) % 2 === 0 ? CHECK_LIGHT : CHECK_DARK,
       });
     }
@@ -26,13 +27,13 @@ function CheckeredGate({ width, height }: { width: number; height: number }) {
   return (
     <>
       {cells.map((cell) => (
-        <Rect key={cell.key} x={cell.x} y={cell.y} width={cellW + 0.5} height={cellH + 0.5} fill={cell.fill} />
+        <Rect key={cell.key} x={cell.cx} y={cell.cy} width={cellW + 0.35} height={cellH + 0.35} fill={cell.fill} />
       ))}
     </>
   );
 }
 
-/** Checkered goal line that stays readable when the geographic course is zoomed out. */
+/** Checkered band across the course — perpendicular to travel, anchored on the route. */
 export const RaceFinishMarker = memo(function RaceFinishMarker({
   heading,
   zoom,
@@ -44,35 +45,62 @@ export const RaceFinishMarker = memo(function RaceFinishMarker({
   ink: string;
   paper: string;
 }) {
+  const c = useThemeColors();
   const scale = raceFinishMarkerScale(zoom);
-  const gateW = 34 * scale;
-  const gateH = 44 * scale;
-  const postW = 3 * scale;
-  const labelSize = 8.5 * scale;
-  const totalW = gateW + postW * 2 + 10 * scale;
-  const totalH = gateH + labelSize + 12 * scale;
-  const gateX = postW + 5 * scale;
+  const bandW = 58 * scale;
+  const bandH = Math.max(7, 9 * scale);
+  const padX = 6 * scale;
+  const headingToken = SHELL_TYPOGRAPHY.heading;
+  const labelSize = headingToken.size * Math.max(0.95, Math.min(1.15, scale));
+  const labelLineHeight = labelSize;
+  const labelGap = 0;
+  const w = bandW + padX * 2;
+  const labelBlockH = labelLineHeight + labelGap;
+  const h = bandH + labelBlockH + padX;
+  const bandX = (w - bandW) / 2;
+  // Wide band is drawn on the SVG X-axis; rotate by along-track bearing so it spans the roadway.
+  const crossBearing = heading;
 
   return (
     <View
       pointerEvents="none"
       style={{
-        width: totalW,
-        height: totalH,
+        width: w,
+        height: h,
         alignItems: "center",
         justifyContent: "flex-end",
-        transform: [{ rotate: `${heading}deg` }],
+        transform: [{ rotate: `${crossBearing}deg` }],
       }}
     >
-      <Svg width={totalW} height={totalH}>
-        <Rect x={gateX - postW - 2} y={labelSize + 4} width={postW} height={gateH + 2} rx={postW / 2} fill={ink} />
-        <Rect x={gateX + gateW + 2} y={labelSize + 4} width={postW} height={gateH + 2} rx={postW / 2} fill={ink} />
-        <Rect x={gateX - 1} y={labelSize + 3} width={gateW + 2} height={gateH + 2} rx={2} fill={paper} stroke={ink} strokeWidth={1.2} />
-        <CheckeredGate width={gateW} height={gateH} />
-        <G transform={`translate(${totalW / 2} ${labelSize + 1}) scale(${Math.max(0.85, Math.min(1.25, scale))})`}>
-          <SvgText {...chartTextProps("label")} x={0} y={0} fill={ink} textAnchor="middle">
-            FINISH
-          </SvgText>
+      <Text
+        style={[
+          textStyle("heading"),
+          {
+            color: c.actionPrimary,
+            fontSize: labelSize,
+            lineHeight: labelLineHeight,
+            textAlign: "center",
+            marginBottom: labelGap,
+            includeFontPadding: false,
+          },
+        ]}
+      >
+        Goal
+      </Text>
+      <Svg width={w} height={bandH + 2} viewBox={`0 0 ${w} ${bandH + 2}`}>
+        <G transform={`translate(0 ${1})`}>
+          <Rect
+            x={bandX - 1}
+            y={0}
+            width={bandW + 2}
+            height={bandH + 2}
+            rx={1.5}
+            fill={paper}
+            stroke={ink}
+            strokeWidth={1}
+            opacity={0.92}
+          />
+          <CheckeredBand x={bandX} y={1} width={bandW} height={bandH} />
         </G>
       </Svg>
     </View>

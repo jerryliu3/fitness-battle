@@ -758,7 +758,7 @@ const { colors: appearanceColors } = useAppTheme();
       {scene.finishRouteMetres != null && scene.finishRouteMetres > 0 && !onSnapshot ? (
         <MarkerView
           coordinate={raceCourseFinishCoordinate(course, scene.finishRouteMetres)}
-          anchor={{ x: 0.5, y: 0.85 }}
+          anchor={{ x: 0.5, y: 0.5 }}
           allowOverlap
           allowOverlapWithPuck
           accessibilityLabel="Finish line"

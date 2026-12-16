@@ -1,36 +1,40 @@
-import { raceFinishMarkerScale } from "@fitness-battle/shared";
+import { MEDAL_GOLD, raceFinishMarkerScale, SHELL_TYPOGRAPHY } from "@fitness-battle/shared";
 
-const CHECK_LIGHT = "#f3f5ed";
-const CHECK_DARK = "#1e3430";
+const CHECK_LIGHT = "#f5f6f0";
+const CHECK_DARK = "#1a2f2c";
 
-/** Build a DOM marker for the weekly geographic finish gate. */
+/** Build a DOM marker for the weekly geographic finish line (perpendicular checkered band). */
 export function createRaceFinishMarkerElement(heading: number, zoom: number, ink: string, paper: string) {
   const scale = raceFinishMarkerScale(zoom);
-  const gateW = Math.round(34 * scale);
-  const gateH = Math.round(44 * scale);
-  const postW = Math.max(2, Math.round(3 * scale));
-  const labelSize = Math.max(8, Math.round(8.5 * scale));
-  const cellW = gateW / 4;
-  const cellH = gateH / 6;
+  const bandW = Math.round(58 * scale);
+  const bandH = Math.max(7, Math.round(9 * scale));
+  const padX = Math.round(6 * scale);
+  const headingToken = SHELL_TYPOGRAPHY.heading;
+  const labelScale = Math.max(0.95, Math.min(1.15, scale));
+  const labelSize = Math.round(headingToken.size * labelScale);
+  const labelGap = 0;
+  const w = bandW + padX * 2;
+  const labelBlockH = Math.round(headingToken.lineHeight * labelScale) + labelGap;
+  const h = bandH + labelBlockH + padX;
+  const bandX = (w - bandW) / 2;
+  const crossBearing = heading;
+  const cellW = bandW / 8;
+  const cellH = bandH / 2;
   let checks = "";
-  for (let row = 0; row < 6; row++) {
-    for (let col = 0; col < 4; col++) {
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 8; col++) {
       const fill = (row + col) % 2 === 0 ? CHECK_LIGHT : CHECK_DARK;
-      checks += `<rect x="${col * cellW}" y="${row * cellH}" width="${cellW + 1}" height="${cellH + 1}" fill="${fill}"/>`;
+      checks += `<rect x="${col * cellW}" y="${row * cellH}" width="${cellW + 0.35}" height="${cellH + 0.35}" fill="${fill}"/>`;
     }
   }
-  const totalW = gateW + postW * 2 + Math.round(10 * scale);
-  const totalH = gateH + labelSize + Math.round(12 * scale);
-  const gateX = postW + Math.round(5 * scale);
   const root = document.createElement("div");
   root.setAttribute("aria-hidden", "true");
-  root.style.cssText = `pointer-events:none;width:${totalW}px;height:${totalH}px;transform:rotate(${heading}deg);transform-origin:center center;display:flex;align-items:flex-end;justify-content:center`;
-  root.innerHTML = `<svg width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}" xmlns="http://www.w3.org/2000/svg">
-    <rect x="${gateX - postW - 2}" y="${labelSize + 4}" width="${postW}" height="${gateH + 2}" rx="${postW / 2}" fill="${ink}"/>
-    <rect x="${gateX + gateW + 2}" y="${labelSize + 4}" width="${postW}" height="${gateH + 2}" rx="${postW / 2}" fill="${ink}"/>
-    <rect x="${gateX - 1}" y="${labelSize + 3}" width="${gateW + 2}" height="${gateH + 2}" rx="2" fill="${paper}" stroke="${ink}" stroke-width="1.2"/>
-    <g transform="translate(${gateX} ${labelSize + 4})">${checks}</g>
-    <text x="${totalW / 2}" y="${labelSize}" fill="${ink}" font-size="${labelSize}" font-weight="700" text-anchor="middle" font-family="Urbanist,system-ui,sans-serif">FINISH</text>
+  const track = headingToken.tracking * labelSize;
+  root.style.cssText = `pointer-events:none;width:${w}px;height:${h}px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;transform:rotate(${crossBearing}deg);transform-origin:center center`;
+  root.innerHTML = `<div style="margin:0;font-family:Urbanist,system-ui,sans-serif;font-size:${labelSize}px;line-height:${labelSize}px;font-weight:${headingToken.weight};letter-spacing:${track}px;color:${MEDAL_GOLD.cssValue};text-align:center">Goal</div>
+  <svg width="${w}" height="${bandH + 2}" viewBox="0 0 ${w} ${bandH + 2}" xmlns="http://www.w3.org/2000/svg">
+      <rect x="${bandX - 1}" y="0" width="${bandW + 2}" height="${bandH + 2}" rx="1.5" fill="${paper}" stroke="${ink}" stroke-width="1" opacity="0.92"/>
+      <g transform="translate(${bandX} 1)">${checks}</g>
   </svg>`;
   return root;
 }
