@@ -10,20 +10,20 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-na
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import Svg, { Circle, G, Path, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Defs, G, Path, RadialGradient, Stop, Text as SvgText } from "react-native-svg";
 import { playCue } from "../../lib/haptics";
 import { useAppTheme } from "../../theme";
 import { AppText, chartTextProps, textStyle } from "../../ui/section";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import {
   buildDailyRhythmModel,
-  computeDialVisibility,
-  computeRhythmCoverage,
+  cobaltEventColor,
   formatRhythmTime,
-  parseHexRgb,
+  mutedAtmosphereColor,
   RHYTHM_COLORS,
   RHYTHM_LAYOUT,
   snapMinute,
+  solarPhaseColor,
   unwrapAngleDelta,
   type RhythmEvent,
 } from "./daily-rhythm-model";
@@ -31,10 +31,14 @@ import {
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const { viewBoxWidth: VW, viewBoxHeight: VH, cx: CX, cy: CY, radius: R, strokeWidth: SW } = RHYTHM_LAYOUT;
 
-function polar(angleDeg: number, r: number = R): [number, number] {
+function polar(angleDeg: number, r?: number): [number, number] {
   "worklet";
+  // Inlined — UI-thread gestures cannot close over destructured RHYTHM_LAYOUT constants.
+  const radius = r ?? 105;
+  const cx = 150;
+  const cy = 142;
   const rad = (angleDeg * Math.PI) / 180;
-  return [CX + r * Math.sin(rad), CY - r * Math.cos(rad)];
+  return [cx + radius * Math.sin(rad), cy - radius * Math.cos(rad)];
 }
 
 function arcPath(aDeg: number, bDeg: number, r = R): string {
@@ -99,6 +103,8 @@ export function DailyRhythm({
 
   const [inspected, setInspected] = useState<{ minute: number; eventId: string | null } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const gestureChosenMinute = useSharedValue(model.nowMinute);
+  const gesturePinAngles = useSharedValue<number[]>([]);
   const bulgeRadius = useSharedValue(SW * 0.5);
   useEffect(() => {
     bulgeRadius.value = withTiming(dragging ? SW * 0.55 : SW * 0.5, { duration: reduced ? 0 : 130 });
@@ -116,6 +122,12 @@ export function DailyRhythm({
   const lastHapticRef = useRef(0);
 
   const chosenMinute = inspected ? Math.min(inspected.minute, model.nowMinute) : model.nowMinute;
+  useEffect(() => {
+    gestureChosenMinute.value = chosenMinute;
+  }, [chosenMinute, gestureChosenMinute]);
+  useEffect(() => {
+    gesturePinAngles.value = model.events.map(e => (e.anchor / 1440) * 360);
+  }, [model.events, gesturePinAngles]);
   const activeEvent = inspected?.eventId
     ? model.events.find(e => e.id === inspected.eventId) ?? null
     : null;
@@ -125,43 +137,69 @@ export function DailyRhythm({
     onInspectMinute?.(inspected ? chosenMinute : null);
   }, [inspected, chosenMinute, onInspectMinute]);
 
-  const coverage = useMemo(
-    () => computeRhythmCoverage(model.nowMinute, model.events, model.hrAt),
-    [model],
-  );
-  const visibility = useMemo(
-    () => computeDialVisibility({
-      theme: mode === "dark" ? "dark" : "light",
-      background: parseHexRgb(c.paper),
-      nowMinute: model.nowMinute,
-      coverage,
-    }),
-    [mode, c.paper, model.nowMinute, coverage],
-  );
-  const trackColor = visibility.trackCss;
-  const gapColor = visibility.gapCss;
-  const markerBorder = mode === "dark" ? c.card : "#ffffff";
+  const isDark = mode === "dark";
+  const markerBorder = isDark ? c.card : "#ffffff";
+  const housingOuter = R + SW / 2 + 8.2;
+  const housingInner = R - SW / 2 - 8.2;
+  const housingFace = isDark ? "#141c20" : "#f4f5f1";
+  const housingOuterEdge = isDark ? "#61737c" : "#97aaa7";
+  const housingInnerEdge = isDark ? "#46545b" : "#b8c6c1";
+  const housingWell = isDark ? "#26333a" : "#d9e2de";
+  const tickColor = isDark ? "#b8c6ce" : "#526970";
+  const cardinalColor = isDark ? "#b7c4c7" : "#51666a";
 
   function colorForMinute(m: number): string {
     const ev = model.events.find(e => e.end > e.start && m >= e.start && m < e.end);
-    if (ev) return ev.color;
-    return model.hrAt(m) != null ? RHYTHM_COLORS.daytime : gapColor;
+    if (ev) return cobaltEventColor(ev.kind, isDark);
+    return model.hrAt(m) != null ? cobaltEventColor("hr", isDark) : solarPhaseColor(m, isDark);
+  }
+
+  function hasRecordedAt(m: number): boolean {
+    return model.events.some(e => e.end > e.start && m >= e.start && m < e.end) || model.hrAt(m) != null;
   }
 
   function buildRuns(until: number) {
-    const runs: { a: number; b: number; color: string }[] = [];
+    const runs: { a: number; b: number; color: string; recorded: boolean }[] = [];
     for (let m = 0; m < until; m += 5) {
       const b = Math.min(m + 5, until);
-      const col = colorForMinute((m + b) / 2);
+      const mid = (m + b) / 2;
+      const col = colorForMinute(mid);
+      const rec = hasRecordedAt(mid);
       const prev = runs.at(-1);
-      if (prev && prev.color === col) prev.b = b;
-      else runs.push({ a: m, b, color: col });
+      if (prev && prev.color === col && prev.recorded === rec) prev.b = b;
+      else runs.push({ a: m, b, color: col, recorded: rec });
     }
     return runs;
   }
 
-  const historyRuns = useMemo(() => buildRuns(model.nowMinute), [model]);
-  const activeRuns = useMemo(() => buildRuns(chosenMinute), [model, chosenMinute]);
+  const atmosphereRuns = useMemo(() => {
+    const runs: { a: number; b: number; color: string }[] = [];
+    for (let m = 0; m < 1440; m += 12) {
+      runs.push({ a: m, b: m + 12, color: mutedAtmosphereColor(m + 6, isDark) });
+    }
+    return runs;
+  }, [isDark]);
+
+  const precisionTicks = useMemo(() => {
+    const ticks: { d: string; opacity: number; width: number }[] = [];
+    const rStart = R - SW / 2 - 8.6;
+    for (let h = 0; h < 24; h++) {
+      if (h % 6 === 0) continue;
+      const medium = h % 3 === 0;
+      const len = medium ? 4.7 : 2.9;
+      const [x1, y1] = polar(h * 15, rStart);
+      const [x2, y2] = polar(h * 15, rStart - len);
+      ticks.push({
+        d: `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`,
+        opacity: medium ? 0.68 : 0.43,
+        width: medium ? 1.12 : 0.86,
+      });
+    }
+    return ticks;
+  }, []);
+
+  const historyRuns = useMemo(() => buildRuns(model.nowMinute).filter(r => r.recorded), [model, isDark]);
+  const activeRuns = useMemo(() => buildRuns(chosenMinute), [model, chosenMinute, isDark]);
 
   function emitHaptic(prevMin: number, prevEvent: string | null, nextMin: number, nextEvent: string | null) {
     if (prevMin === nextMin && prevEvent === nextEvent) return;
@@ -260,12 +298,17 @@ export function DailyRhythm({
       scheduleOnRN(handleDown, touch.x, touch.y);
       const vx = (touch.x / dialSize) * VW;
       const vy = (touch.y / dialHeight) * VH;
-      const [ex, ey] = polar((chosenMinute / 1440) * 360);
+      const [ex, ey] = polar((gestureChosenMinute.value / 1440) * 360);
       const nearEnd = Math.hypot(vx - ex, vy - ey) <= 36;
-      const nearPin = model.events.some(e => {
-        const [px, py] = polar((e.anchor / 1440) * 360);
-        return Math.hypot(vx - px, vy - py) <= 20;
-      });
+      let nearPin = false;
+      const pinAngles = gesturePinAngles.value;
+      for (let i = 0; i < pinAngles.length; i++) {
+        const [px, py] = polar(pinAngles[i]!);
+        if (Math.hypot(vx - px, vy - py) <= 20) {
+          nearPin = true;
+          break;
+        }
+      }
       if (nearEnd || nearPin) {
         manager.activate();
       } else {
@@ -280,9 +323,15 @@ export function DailyRhythm({
     });
 
   const endAngle = (chosenMinute / 1440) * 360;
-  const [endX, endY] = polar(endAngle);
-  const endColor = chosenMinute === 0 ? trackColor : colorForMinute(Math.max(0, chosenMinute - 0.1));
+  const [endX, endY] = polar(endAngle, R - 0.75);
+  const endColor = activeEvent
+    ? cobaltEventColor(activeEvent.kind, isDark)
+    : chosenMinute === 0
+      ? solarPhaseColor(0, isDark)
+      : colorForMinute(Math.max(0, chosenMinute - 0.1));
   const currentHr = model.hrAt(chosenMinute);
+  const timeFontSize = Math.max(23, Math.min(39, dialSize * 0.128));
+  const subFontSize = Math.max(9, Math.min(12, dialSize * 0.0415));
 
   const centerSubtitle = activeEvent
     ? activeEvent.kind === "sleep"
@@ -358,8 +407,31 @@ export function DailyRhythm({
             style={{ width: dialSize, height: dialHeight }}
           >
             <Svg width={dialSize} height={dialHeight} viewBox={`0 0 ${VW} ${VH}`}>
-              {/* Future / empty track */}
-              <Circle cx={CX} cy={CY} r={R} fill="none" stroke={trackColor} strokeWidth={SW} />
+              <Defs>
+                <RadialGradient id="rd-matte" gradientUnits="userSpaceOnUse" cx={CX} cy={CY} r={R + SW / 2}>
+                  <Stop offset="69%" stopColor="#162832" stopOpacity={0.054} />
+                  <Stop offset="79%" stopColor="#ffffff" stopOpacity={isDark ? 0.027 : 0.039} />
+                  <Stop offset="90%" stopColor="#162832" stopOpacity={0.012} />
+                  <Stop offset="100%" stopColor="#162832" stopOpacity={0.048} />
+                </RadialGradient>
+              </Defs>
+
+              {/* C — Recessed Precision housing */}
+              <Circle cx={CX} cy={CY} r={housingOuter} fill={housingFace} stroke={housingOuterEdge} strokeWidth={1.1} />
+              <Circle cx={CX} cy={CY} r={R} fill="none" stroke={housingWell} strokeWidth={SW + 15} />
+              <Circle cx={CX} cy={CY} r={housingOuter - 2} fill="none" stroke={isDark ? "#91a6ae" : "#ffffff"} strokeOpacity={0.44} strokeWidth={0.7} />
+              <Circle cx={CX} cy={CY} r={housingInner} fill="none" stroke={housingInnerEdge} strokeWidth={0.85} />
+
+              {/* 24-hour muted Cobalt Sunrise atmospheric baseline */}
+              {atmosphereRuns.map((run, i) => (
+                <Path
+                  key={`atm-${i}`}
+                  d={arcPath((run.a / 1440) * 360, (run.b / 1440) * 360 + 0.25)}
+                  fill="none"
+                  stroke={run.color}
+                  strokeWidth={SW}
+                />
+              ))}
 
               {/* Subdued recorded history */}
               {historyRuns.map((run, i) => (
@@ -369,7 +441,7 @@ export function DailyRhythm({
                   fill="none"
                   stroke={run.color}
                   strokeWidth={SW}
-                  opacity={0.23}
+                  opacity={0.64}
                 />
               ))}
 
@@ -392,11 +464,25 @@ export function DailyRhythm({
                       strokeWidth={SW}
                     />
                   ))}
-                  <Circle cx={endX} cy={endY} r={SW / 2} fill={endColor} />
                 </>
               )}
 
-              {/* Four cardinal hour labels */}
+              {/* Soft matte profile */}
+              <Circle cx={CX} cy={CY} r={R} fill="none" stroke="url(#rd-matte)" strokeWidth={SW} />
+
+              {/* Original inward fine notches (20 marks) */}
+              {precisionTicks.map((tick, i) => (
+                <Path
+                  key={`t-${i}`}
+                  d={tick.d}
+                  stroke={tickColor}
+                  strokeOpacity={tick.opacity}
+                  strokeWidth={tick.width}
+                  strokeLinecap="round"
+                />
+              ))}
+
+              {/* Four cardinal hour labels inside the dial */}
               {([
                 [0, "00"],
                 [360, "06"],
@@ -409,36 +495,48 @@ export function DailyRhythm({
                     key={label}
                     {...chartTextProps("caption")}
                     x={lx}
-                    y={ly + 4}
+                    y={ly + 3.8}
                     textAnchor="middle"
-                    fill={c.muted}
+                    fill={cardinalColor}
                   >
                     {label}
                   </SvgText>
                 );
               })}
 
-              {/* Solid geometric endpoint bulge (110% width when held, natural 100% at rest; no glass/outline) */}
-              <AnimatedCircle
-                cx={endX}
-                cy={endY}
-                fill={endColor}
-                animatedProps={bulgeProps}
-              />
+              {/* Solid geometric endpoint bulge (110% width when held) + grip mark */}
+              {dragging && (
+                <Circle
+                  cx={endX}
+                  cy={endY}
+                  r={SW * 0.55}
+                  fill={endColor}
+                />
+              )}
+              {dragging && (
+                <Path
+                  d={`M${endX - 3.8} ${endY}h7.6`}
+                  stroke={activeEvent?.kind === "run" ? "#4e3b1c" : "#ffffff"}
+                  strokeOpacity={0.88}
+                  strokeWidth={1.65}
+                  strokeLinecap="round"
+                />
+              )}
 
               {/* Event markers (drawn above bulge) */}
               {model.events.map(ev => {
                 const sel = ev.id === activeEvent?.id;
-                const [px, py] = polar((ev.anchor / 1440) * 360);
+                const [px, py] = polar((ev.anchor / 1440) * 360, R - 0.75);
                 const rad = sel ? 9.6 : 7.1;
+                const pinColor = cobaltEventColor(ev.kind, isDark);
                 return (
                   <G key={ev.id}>
-                    {sel && <Circle cx={px} cy={py} r={rad + 4.5} fill={ev.color} opacity={0.24} />}
+                    {sel && <Circle cx={px} cy={py} r={rad + 4.5} fill={pinColor} opacity={0.24} />}
                     <Circle
                       cx={px}
                       cy={py}
                       r={rad}
-                      fill={ev.color}
+                      fill={pinColor}
                       stroke={markerBorder}
                       strokeWidth={sel ? 2.4 : 1.9}
                     />
@@ -481,7 +579,7 @@ export function DailyRhythm({
           event={activeEvent}
           hrSeries={model.hrSeriesEndingAt(chosenMinute)}
           chartWidth={availableWidth}
-          accent={activeEvent?.color ?? RHYTHM_COLORS.daytime}
+          accent={activeEvent ? cobaltEventColor(activeEvent.kind, isDark) : cobaltEventColor("hr", isDark)}
           muted={c.muted}
           line={c.line}
         />
