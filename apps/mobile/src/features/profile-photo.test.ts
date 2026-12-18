@@ -7,6 +7,7 @@ const mock = vi.hoisted(() => ({
   permission: vi.fn(),
   user: { id: "alice", mode: "demo" } as { id: string; mode: string } | null,
 }));
+vi.mock("./portrait-picker", () => ({ PortraitPicker: "PortraitPicker" }));
 vi.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: mock.pick,
   getMediaLibraryPermissionsAsync: mock.permission,
@@ -81,5 +82,14 @@ it("still applies a selected photo after the handoff", async () => {
   await act(async () => { renderer = create(tree()); });
   await act(async () => choose().props.onPress());
   await act(async () => sheet().props.onDismiss());
+  expect(mock.dispatch).toHaveBeenCalledWith({ type: "set-avatar", avatarUrl: "data:image/jpeg;base64,/9j/", accountId: "alice" });
+});
+it("applies an avatar without requesting library access", async () => {
+  await act(async () => { renderer = create(tree()); });
+  const avatar = renderer.root.findAllByType("Button" as never).find(n => n.props.label === "Choose avatar")!;
+  await act(async () => avatar.props.onPress());
+  await act(async () => sheet().props.onDismiss());
+  await act(async () => renderer.root.findByType("PortraitPicker" as never).props.onChoose("/9j/"));
+  expect(mock.permission).not.toHaveBeenCalled();
   expect(mock.dispatch).toHaveBeenCalledWith({ type: "set-avatar", avatarUrl: "data:image/jpeg;base64,/9j/", accountId: "alice" });
 });

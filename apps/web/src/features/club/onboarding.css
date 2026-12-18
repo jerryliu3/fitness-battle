@@ -256,7 +256,9 @@
 }
 
 .onboarding-photo-row > .onboarding-photo {
-  flex: 1 1 200px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 4px;
   background: var(--card, var(--app-surface-card));
   color: var(--ink, var(--app-text-primary));
   border: 1px solid var(--line, var(--app-border-subtle));
