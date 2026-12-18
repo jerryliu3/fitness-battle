@@ -14,6 +14,7 @@ vi.mock("../ui/section", () => ({ AppText: "AppText" }));
 vi.mock("../ui/focus", () => ({ FocusButton: "FocusButton", useFocusStyles: () => ({}) }));
 vi.mock("../ui/icon-button", () => ({ IconButton: "IconButton" }));
 vi.mock("./onboarding-athlete", () => ({ OnboardingAthlete: "OnboardingAthlete" }));
+vi.mock("./portrait-picker", () => ({ PortraitPicker: "PortraitPicker" }));
 vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: mock.pick }));
 vi.mock("./onboarding-overtake", () => ({ OnboardingOvertake: "OnboardingOvertake" }));
 vi.mock("../lib/onboarding-course", () => ({ prefetchOnboardingCourseFromApi: vi.fn(async () => null) }));
@@ -38,7 +39,7 @@ it("keeps the replay immersive, commits the card on editing end, then creates th
   expect(r.root.findByType("OnboardingAthlete" as never).props.model).toBe(firstCard);
   await act(async () => name().props.onEndEditing());
   expect(r.root.findByType("OnboardingAthlete" as never).props.model.name).toBe("Taylor");
-  await press("Upload profile photo (optional)");
+  await press("Upload photo");
   expect(r.root.findByType("OnboardingAthlete" as never).props.model.avatarUrl).toBe("data:image/jpeg;base64,/9j/");
   await press("Continue");
   const replay = r.root.findByType("OnboardingOvertake" as never);

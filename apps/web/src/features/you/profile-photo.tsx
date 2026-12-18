@@ -1,4 +1,5 @@
 "use client";
+import { PortraitPicker } from "./portrait-picker";
 import { RankAvatar } from "@/ui/rank-symbol";
 import { AppParagraph } from "@/ui/section";
 
@@ -14,6 +15,8 @@ import { Sheet } from "@/ui/sheet";
 export function ProfilePhoto({ state, email }: { state: CompeteState; email?: string | null }) {
   const { user } = useAuth();
   const { dispatch } = useCompete();
+  const [picking, setPicking] = useState(false);
+  const pendingPortrait = useRef(false);
   const [open, setOpen] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
@@ -23,9 +26,8 @@ export function ProfilePhoto({ state, email }: { state: CompeteState; email?: st
   if (owner.current.id !== user?.id) owner.current = { id: user?.id };
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  async function onAvatarChosen(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function onAvatarChosen(file?: File) {
+    if (!file || !mounted.current || owner.current.id !== user?.id) return;
     if (flight.current) return;
     flight.current = true;
     const account = owner.current;
@@ -88,7 +90,7 @@ export function ProfilePhoto({ state, email }: { state: CompeteState; email?: st
   }
 
   return <div className="club-profile-photo">
-    <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={onAvatarChosen} />
+    <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e => void onAvatarChosen(e.target.files?.[0])} />
     <button type="button" className="focus-portrait" aria-label="Profile photo options" disabled={avatarBusy} onClick={() => setOpen(true)}>
       <RankAvatar
         rank={effectiveRankSymbol(state)}
@@ -99,10 +101,15 @@ export function ProfilePhoto({ state, email }: { state: CompeteState; email?: st
       />
     </button>
     {avatarError && <AppParagraph typographyRole="body" role="alert" className="fb-error">{avatarError}</AppParagraph>}
-    <Sheet open={open} title="Profile photo" body="" onClose={() => setOpen(false)}>
+    <Sheet open={open} title="Profile photo" body="" onClose={() => setOpen(false)} onClosed={() => {
+      if (pendingPortrait.current) setPicking(true);
+      pendingPortrait.current = false;
+    }}>
       <button type="button" className="fb-btn" disabled={avatarBusy} onClick={() => { setOpen(false); fileInputRef.current?.click(); }}>Choose photo</button>
+      <button type="button" className="fb-btn-line" disabled={avatarBusy} onClick={() => { pendingPortrait.current = true; setOpen(false); }}>Choose avatar</button>
       {state.avatarUrl && <button type="button" className="fb-btn-line" disabled={avatarBusy} onClick={() => { setOpen(false); void onRemovePhoto(); }}>Delete photo</button>}
       <button type="button" className="fb-btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
     </Sheet>
+    {picking && <PortraitPicker sport={state.primary} onClose={() => setPicking(false)} onChoose={onAvatarChosen} />}
   </div>;
 }

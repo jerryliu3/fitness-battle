@@ -1,5 +1,6 @@
 "use client";
 
+import { PortraitPicker } from "@/features/you/portrait-picker";
 import { OnboardingFeatureTour } from "@/features/club/onboarding-feature-tour";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -39,6 +40,7 @@ function Welcome({ preview }: { preview: boolean }) {
   const [previewScore, setPreviewScore] = useState<number | null>(null);
   const [previewPasses, setPreviewPasses] = useState(0);
   const showScore = useCallback((score: number) => setPreviewScore(Math.round(score / 50) * 50), []);
+  const [picking, setPicking] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [cardDraft, setCardDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
   const [email, setEmail] = useState(""), [password, setPassword] = useState("");
@@ -139,6 +141,15 @@ function Welcome({ preview }: { preview: boolean }) {
       setBusy(false);
     }
   }
+  async function choosePhoto(file: File) {
+    setPhotoBusy(true); setError(null);
+    try {
+      const photo = await uploadWebProfileAvatar({ file });
+      if (!isGuestPhoto(photo)) throw new Error("Choose a smaller photo.");
+      setDraft(d => ({ ...d, photo })); setCardDraft(d => ({ ...d, photo }));
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not read that photo."); }
+    finally { setPhotoBusy(false); }
+  }
   const back = index > 0 ? <BackButton disabled={busy || photoBusy} onClick={() => {
     if (step === "account" && socialEnabled && emailExpanded) {
       setError(null);
@@ -172,20 +183,16 @@ function Welcome({ preview }: { preview: boolean }) {
       <div data-card-slot className="onboarding-card-slot-large" />
       <label className="fb-field"><input aria-label="Athlete name" autoComplete="nickname" placeholder="Athlete name" value={draft.name} maxLength={80}
         onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} onBlur={() => setCardDraft(draft)} /></label>
-      <div className="onboarding-photo-row"><label className="onboarding-photo fb-btn fb-btn-secondary">{photoBusy ? "Reading photo…" : "Upload profile photo (optional)"}
+      <div className="onboarding-photo-row"><label className="onboarding-photo fb-btn fb-btn-secondary">{photoBusy ? "Reading photo…" : "Upload photo"}
         <input type="file" accept="image/png,image/jpeg,image/webp" disabled={photoBusy} onChange={async e => {
           const file = e.target.files?.[0]; e.target.value = "";
           if (!file) return;
-          setPhotoBusy(true); setError(null);
-          try {
-            const photo = await uploadWebProfileAvatar({ file });
-            if (!isGuestPhoto(photo)) throw new Error("Choose a smaller photo.");
-            setDraft(d => ({ ...d, photo })); setCardDraft(d => ({ ...d, photo }));
-          } catch (err) { setError(err instanceof Error ? err.message : "Could not read that photo."); }
-          finally { setPhotoBusy(false); }
+          await choosePhoto(file);
         }} />
       </label>
-      {draft.photo && <button className="onboarding-remove-photo" type="button" onClick={() => { setDraft(d => ({ ...d, photo: undefined })); setCardDraft(d => ({ ...d, photo: undefined })); }}>Remove photo</button>}</div>
+      <button className="onboarding-photo fb-btn fb-btn-secondary" type="button" disabled={photoBusy} onClick={() => setPicking(true)}>Choose avatar</button>
+      {picking && <PortraitPicker sport={draft.sport} onClose={() => setPicking(false)} onChoose={choosePhoto} />}
+      {draft.photo && <button className="onboarding-remove-photo" type="button" onClick={() => { setDraft(d => ({ ...d, photo: undefined })); setCardDraft(d => ({ ...d, photo: undefined })); }}>Remove</button>}</div>
     </>}
     {step === "account" && <>
       <div data-card-slot className="onboarding-card-slot-save" />

@@ -1,3 +1,4 @@
+import { PortraitPicker } from "../src/features/portrait-picker";
 import { OnboardingProgress } from "../src/ui/onboarding-progress";
 import { MaterialPanel } from "../src/ui/material-panel";
 import { OnboardingFeatureTour } from "../src/features/onboarding-feature-tour";
@@ -46,6 +47,7 @@ export default function Welcome() {
   const [previewPasses, setPreviewPasses] = useState(0);
   const [overtakeVisit, setOvertakeVisit] = useState(0);
   const showScore = useCallback((score: number) => setPreviewScore(Math.round(score / 50) * 50), []);
+  const [picking, setPicking] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [cardDraft, setCardDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
   const [email, setEmail] = useState(""), [password, setPassword] = useState("");
@@ -243,9 +245,16 @@ export default function Welcome() {
           {step === "athlete" && <>
             <View style={box(438, 46)}><TextInput maxFontSizeMultiplier={1.2} accessibilityLabel="Athlete name" placeholder="Athlete name" value={draft.name} maxLength={80} style={field}
               onChangeText={name => setDraft(d => ({ ...d, name }))} onEndEditing={() => setCardDraft(draft)} /></View>
-            <View style={{ ...box(492, 52), flexDirection: "row", gap: 16, alignItems: "center" }}>
-              <View style={{ flex: 1 }}><FocusButton fit secondary label={photoBusy ? "Reading photo…" : "Upload profile photo (optional)"} disabled={photoBusy} onPress={() => void choosePhoto()} /></View>
-              {draft.photo && <Pressable accessibilityRole="button" onPress={() => { setDraft(d => ({ ...d, photo: undefined })); setCardDraft(d => ({ ...d, photo: undefined })); }} style={{ minHeight: 44, justifyContent: "center" }}><AppText numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>Remove photo</AppText></Pressable>}
+            <View style={{ ...box(492, 52), flexDirection: "row", gap: 8, alignItems: "center" }}>
+              <View style={{ flex: 1 }}><FocusButton fit secondary label={photoBusy ? "Reading photo…" : "Upload photo"} disabled={photoBusy} onPress={() => void choosePhoto()} /></View>
+              <View style={{ flex: 1 }}><FocusButton fit secondary label="Choose avatar" disabled={photoBusy} onPress={() => setPicking(true)} /></View>
+              {picking && <PortraitPicker sport={draft.sport} onClose={() => setPicking(false)} onChoose={bytes => {
+                const photo = `data:image/jpeg;base64,${bytes}`;
+                setError(null);
+                setDraft(d => ({ ...d, photo }));
+                setCardDraft(d => ({ ...d, photo }));
+              }} />}
+              {draft.photo && <Pressable accessibilityRole="button" onPress={() => { setDraft(d => ({ ...d, photo: undefined })); setCardDraft(d => ({ ...d, photo: undefined })); }} style={{ minHeight: 44, justifyContent: "center" }}><AppText numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>Remove</AppText></Pressable>}
             </View>
           </>}
           {step === "growth" && <View style={{ ...box(12, 548) }}>

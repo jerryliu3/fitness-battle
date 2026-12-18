@@ -1,3 +1,4 @@
+import { PortraitPicker } from "./portrait-picker";
 import { useThemeColors } from "../theme";
 import { playCue } from "../lib/haptics";
 import { AppText } from "../ui/section";
@@ -33,9 +34,10 @@ const c=useThemeColors();
 
   const { user, offlineMode } = useAuth();
   const { dispatch } = useCompeteStore();
+  const [portraitOwner, setPortraitOwner] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const flight = useRef(false);
-  const pendingPickerOwner = useRef<string | null>(null);
+  const pendingPicker = useRef<{ owner: string; kind: "photo" | "avatar" } | null>(null);
   const ownerRef = useRef(user?.id);
   ownerRef.current = user?.id;
   const [error, setError] = useState("");
@@ -46,7 +48,7 @@ const c=useThemeColors();
       mounted.current = false;
     };
   }, []);
-  async function change(remove = false) {
+  async function change(remove = false, portrait?: string) {
     if (!user || flight.current) return;
     flight.current = true;
     setBusy(true);
@@ -54,7 +56,8 @@ const c=useThemeColors();
     const id = user.id;
     try {
       let url: string | null = null;
-      if (!remove) {
+      let base64 = portrait;
+      if (!remove && !base64) {
         if (await photoLibraryDenied()) {
           setError(
             "Photo library access is off. Overtaek still works without a profile photo.",
@@ -81,12 +84,15 @@ const c=useThemeColors();
           throw new Error(
             "Could not read that photo. Please choose another image.",
           );
-        const bytes = decodePhoto(asset.base64);
+        base64 = asset.base64;
+      }
+      if (base64) {
+        const bytes = decodePhoto(base64);
         if (bytes.byteLength > 5 * 1024 * 1024)
           throw new Error("Choose a photo smaller than 5 MB.");
         if (!mounted.current || ownerRef.current !== id) return;
         if (offlineMode) {
-          url = `data:image/jpeg;base64,${asset.base64}`;
+          url = `data:image/jpeg;base64,${base64}`;
         } else {
           url = await uploadNativeProfileAvatar(bytes, id);
         }
@@ -115,7 +121,7 @@ const c=useThemeColors();
       setBusy(false);
     }
   }
-  const photoMenu = useAnchoredMenu({ minWidth: 196, estimatedHeight: 112 });
+  const photoMenu = useAnchoredMenu({ minWidth: 196, estimatedHeight: 164 });
   return (
     <View style={{ alignItems: "center", gap: 8, alignSelf: "center" }}>
       <View ref={photoMenu.anchorRef} collapsable={false}>
@@ -184,9 +190,11 @@ const c=useThemeColors();
         menuLayout={photoMenu.menuLayout}
         accessibilityLabel="Close profile photo menu"
         onDismiss={() => {
-          const id = pendingPickerOwner.current;
-          pendingPickerOwner.current = null;
-          if (id && mounted.current && ownerRef.current === id) void change();
+          const pending = pendingPicker.current;
+          pendingPicker.current = null;
+          if (!pending || !mounted.current || ownerRef.current !== pending.owner) return;
+          if (pending.kind === "avatar") setPortraitOwner(pending.owner);
+          else void change();
         }}
         onClose={() => {
           if (!busy) photoMenu.close();
@@ -197,12 +205,17 @@ const c=useThemeColors();
           disabled={busy}
 
           onPress={() => {
-            if (!user || flight.current || pendingPickerOwner.current) return;
+            if (!user || flight.current || pendingPicker.current) return;
             // UIKit must finish dismissing our menu before presenting the picker.
-            pendingPickerOwner.current = user.id;
+            pendingPicker.current = { owner: user.id, kind: "photo" };
             photoMenu.close();
           }}
         />
+        <AnchoredMenuItem label="Choose avatar" disabled={busy} onPress={() => {
+          if (!user || flight.current || pendingPicker.current) return;
+          pendingPicker.current = { owner: user.id, kind: "avatar" };
+          photoMenu.close();
+        }} />
         {state.avatarUrl ? (
           <AnchoredMenuItem
             label="Delete photo"
@@ -215,6 +228,8 @@ const c=useThemeColors();
           />
         ) : null}
       </AnchoredMenu>
+      {portraitOwner === user?.id && <PortraitPicker sport={state.primary} onClose={() => setPortraitOwner(null)}
+        onChoose={bytes => { if (user && ownerRef.current === user.id) void change(false, bytes); }} />}
       {error ? (
         <AppText role="caption" secondary  accessibilityLiveRegion="polite">
           {error}
