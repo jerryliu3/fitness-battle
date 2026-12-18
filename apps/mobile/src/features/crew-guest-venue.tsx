@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { ClubhouseCover } from "../ui/clubhouse-cover";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { CrewVenue } from "./crew-venue";
 
@@ -15,12 +15,12 @@ const emptyGuestModel = (reduced: boolean) => ({
   members: [] as { id: string; name: string; label: string; fraction: number }[],
 });
 
-/** Signed-out crew tab: clubhouse scene with no members on the lane. */
+/** Crew entry preview with no members on the lane. */
 export function CrewGuestVenue() {
   const reduced = useReducedMotion();
   const [unavailable, setUnavailable] = useState(false);
   if (unavailable) {
-    return <View style={{ height: 200 }} />;
+    return <ClubhouseCover />;
   }
   return (
     <CrewVenue

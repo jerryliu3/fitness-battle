@@ -5,7 +5,6 @@ import { AthleteProfileSheet } from "./athlete-profile-sheet";
 import { RankAvatar } from "../ui/rank-symbol";
 import { AppText, SectionStack } from "../ui/section";
 import { AppIcon } from "../ui/app-icon";
-import { alpineTrail } from "../ui/club-art";
 
 import { CrewOverview } from "./crew-overview";
 import { CrewGuestVenue } from "./crew-guest-venue";
@@ -47,7 +46,7 @@ import { Chip, ChipRow } from "../ui/chip";
 import { NumberStepper } from "../ui/number-stepper";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ImageBackground, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { Pressable, Share, Text, View } from "react-native";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
@@ -580,32 +579,20 @@ const f=useFocusStyles();
       {!inviteCode ? (
         solo ? (
         <SectionStack divided={false}>
-        {!user ? (
-          <>
-            <CrewGuestVenue />
-            <View style={f.section}>
-              <Text style={f.kicker}>Make room for your people</Text>
-              <AppText accessibilityRole="header" role="display">Make room for your people.</AppText>
-              <AppText role="body" secondary>
-                Private crews share a week of effort — invite codes, member standings, and an optional shared field when you register together.
-              </AppText>
-              <FocusButton label="Sign in to join a crew" onPress={() => setGuestAuthOpen(true)} />
-            </View>
-          </>
-        ) : (
-          <>
-            <ImageBackground source={alpineTrail} style={{height:200,justifyContent:"flex-end",padding:22,borderRadius:20,overflow:"hidden",backgroundColor:c.fieldDeep}}><View style={[StyleSheet.absoluteFill,{backgroundColor:"#081f3670"}]}/><AppText accessibilityRole="header" role="display" style={{ color: c.textOnFeature }}>Stronger together.</AppText><AppText role="body" secondary style={{ color: c.textOnFeature }}>A place for every pace.</AppText></ImageBackground>
-            <View style={f.section}>
-              <Text style={f.kicker}>Your people</Text>
-              <AppText accessibilityRole="header" role="display">Make room for your people.</AppText>
-              <AppText role="body" secondary>
-                Private crews share a week of effort, member standings and
-                an optional shared field.
-              </AppText>
-              <FocusButton label="Create or join a crew" onPress={() => open("add")} />
-            </View>
-          </>
-        )}
+          <CrewGuestVenue />
+          <View style={f.section}>
+            <Text style={f.kicker}>{user ? "Your people" : "Make room for your people"}</Text>
+            <AppText accessibilityRole="header" role="display">Make room for your people.</AppText>
+            <AppText role="body" secondary>
+              {user
+                ? "Private crews share a week of effort, member standings and an optional shared field."
+                : "Private crews share a week of effort — invite codes, member standings, and an optional shared field when you register together."}
+            </AppText>
+            <FocusButton
+              label={user ? "Create or join a crew" : "Sign in to join a crew"}
+              onPress={() => user ? open("add") : setGuestAuthOpen(true)}
+            />
+          </View>
         </SectionStack>
         ) : (
         <SectionStack divided={false}>

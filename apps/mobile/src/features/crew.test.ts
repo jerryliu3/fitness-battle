@@ -3,7 +3,6 @@ vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: [],
 vi.mock("./athlete-profile-sheet", () => ({ AthleteProfileSheet: "AthleteProfileSheet" }));
 vi.mock("./special-event-ceremony", () => ({ SpecialEventCeremonyModal: "SpecialEventCeremonyModal" }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
-vi.mock("../ui/club-art",()=>({alpineTrail:1}));
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -140,6 +139,7 @@ describe("crew empty states", () => {
       expect(content.match(/Make room for your people/g)).toHaveLength(1);
       expect(content).not.toContain("Our shared week");
       expect(content).not.toContain("Solo circle");
+      expect(renderer.root.findByType("CrewVenue" as never).props.model.members).toEqual([]);
       const buttons = renderer.root.findAllByType("FocusButton" as never);
       expect(
         buttons.some(
