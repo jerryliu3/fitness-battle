@@ -6,6 +6,7 @@ import { freshState, reduceCompete, type Activity, type CompeteState } from "@fi
 const mock = vi.hoisted(() => ({
   state: null as CompeteState | null,
   account: "one",
+  signedIn: true,
   push: vi.fn(),
   params: { view: undefined as string | undefined },
   atlas: [] as unknown[],
@@ -126,7 +127,7 @@ vi.mock("../lib/compete-store", () => ({
 
 vi.mock("../lib/auth", () => ({
   useAuth: () => ({
-    user: { id: "test-user", mode: "supabase" },
+    user: mock.signedIn ? { id: "test-user", mode: "supabase" } : null,
     offlineMode: false,
     accessToken: "tok",
   }),
@@ -231,6 +232,7 @@ const recordedActivity = (
 
 beforeEach(() => {
   mock.atlas = [];
+  mock.signedIn = true;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   vi.setSystemTime(now);
@@ -331,6 +333,16 @@ describe("Revamped Progress Screen & Spaces", () => {
 
     expect(renderer.root.findByType(HealthLabSpace)).toBeTruthy();
     expect(() => renderer.root.findByType(JourneySpace)).toThrow();
+  });
+
+  it("explains how to add destinations when signed out", async () => {
+    mock.signedIn = false;
+    mock.params.view = "journey";
+    await act(async () => { renderer = create(createElement(ProgressScreen)); });
+
+    const screen = JSON.stringify(renderer.toJSON());
+    expect(screen).toContain("No race destinations yet");
+    expect(screen).toContain("Sign in and finish a GPS race");
   });
 
   it("opens Journey on the requested horizon", async () => {

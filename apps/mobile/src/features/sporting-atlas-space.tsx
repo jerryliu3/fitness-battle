@@ -77,14 +77,21 @@ export function SportingAtlasSpace({ state }: { state: CompeteState }) {
         zoom={zoom} earthZoom={earthZoom} focusRequest={focus}
         onZoomChange={setZoom} onSelectPin={select} onAutoSelectPin={setSelectedId} />
     </View> : null}
-    {!account ? <AppText role="body" secondary>{offlineMode ? "Connect to load your race destinations." : "Race destinations are available for recorded accounts."}</AppText>
-      : !current ? <AppText role="body" secondary>Loading race destinations…</AppText>
-      : current.error ? <Pressable accessibilityRole="button" onPress={() => { setLoad(undefined); setRetry(value => value + 1); }}>
+    {account && !current ? <AppText role="body" secondary>Loading race destinations…</AppText>
+      : current?.error ? <Pressable accessibilityRole="button" onPress={() => { setLoad(undefined); setRetry(value => value + 1); }}>
         <AppText role="label">Couldn’t load race destinations. Try again</AppText>
       </Pressable>
       : !selected ? <View style={{ borderRadius: 18, padding: 14, gap: 4, backgroundColor: c.card, borderWidth: 1, borderColor: c.line }}>
         <AppText role="label">No race destinations yet</AppText>
-        <AppText role="body" secondary>{atlas.unmapped ? "Your recorded races don’t have an archived destination yet." : "Finish a GPS race with a recorded course to add your first destination."}</AppText>
+        <AppText role="body" secondary>
+          {offlineMode
+            ? "Connect to load your race destinations."
+            : !user
+              ? "Sign in and finish a GPS race with a recorded course to add your first destination."
+              : atlas.unmapped
+                ? "Your recorded races don’t have an archived destination yet."
+                : "Finish a GPS race with a recorded course to add your first destination."}
+        </AppText>
       </View>
       : <>
         <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 10 }}>
