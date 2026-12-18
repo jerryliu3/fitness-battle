@@ -323,7 +323,7 @@ export function DailyRhythm({
     });
 
   const endAngle = (chosenMinute / 1440) * 360;
-  const [endX, endY] = polar(endAngle, R - 0.75);
+  const [endX, endY] = polar(endAngle);
   const endColor = activeEvent
     ? cobaltEventColor(activeEvent.kind, isDark)
     : chosenMinute === 0
@@ -446,24 +446,19 @@ export function DailyRhythm({
               ))}
 
               {/* Active fill */}
-              {chosenMinute > 0 && (
+              {activeRuns.length > 0 && (
                 <>
-                  <Path
-                    d={arcPath(0, endAngle)}
-                    fill="none"
-                    stroke={colorForMinute(0)}
-                    strokeWidth={SW}
-                    strokeLinecap="round"
-                  />
+                  <Circle cx={CX} cy={CY - R} r={SW / 2} fill={activeRuns[0]!.color} />
                   {activeRuns.map((run, i) => (
                     <Path
                       key={`f-${i}`}
-                      d={arcPath((run.a / 1440) * 360, (run.b / 1440) * 360 + 0.035)}
+                      d={arcPath((run.a / 1440) * 360, (run.b / 1440) * 360 + 0.25)}
                       fill="none"
                       stroke={run.color}
                       strokeWidth={SW}
                     />
                   ))}
+                  <Circle cx={endX} cy={endY} r={SW / 2} fill={activeRuns.at(-1)!.color} />
                 </>
               )}
 
