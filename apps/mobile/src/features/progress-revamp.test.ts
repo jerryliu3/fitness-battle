@@ -319,7 +319,8 @@ describe("Revamped Progress Screen & Spaces", () => {
       renderer = create(createElement(ProgressScreen));
     });
 
-    expect(renderer.root.findByType(JourneySpace)).toBeTruthy();
+    await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("No race destinations yet"));
+    expect(() => renderer.root.findByType(JourneySpace)).toThrow();
     expect(() => renderer.root.findByType(PerformanceSpace)).toThrow();
     expect(() => renderer.root.findByType(HealthLabSpace)).toThrow();
 
@@ -389,7 +390,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(report.props.activity).toMatchObject({ sport: "running", source: "strava" });
   });
 
-  it("opens the Atlas from Journey and drills from country to recorded races", async () => {
+  it("defaults to the Atlas in Journey and drills from country to recorded races", async () => {
     mock.atlas = [{
       sport: "running", periodStart: "2026-11-16T05:00:00Z", periodEnd: "2026-11-23T05:00:00Z",
       distanceM: 8400, place: 1, fieldSize: 8, courseName: "Central Park Outer Loop",
@@ -397,7 +398,6 @@ describe("Revamped Progress Screen & Spaces", () => {
     }];
     mock.params.view = "journey";
     await act(async () => { renderer = create(createElement(ProgressScreen)); });
-    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Atlas" }).props.onPress());
     await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop"));
     await act(async () => renderer.root.findByProps({ accessibilityLabel: "Countries" }).props.onPress());
     expect(JSON.stringify(renderer.toJSON())).toContain("United States");
