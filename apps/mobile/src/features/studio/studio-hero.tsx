@@ -32,7 +32,7 @@ export function StudioHotspots({ width, renderHeight, frame, index, onSelect }: 
       const selected = page === index;
       return <Pressable key={anchor} testID={`studio-hotspot-${page}`} accessibilityRole="button"
         accessibilityLabel={studioPanels[page]} accessibilityState={{ selected }} onPress={() => onSelect(page)}
-        style={[styles.pin, { left: x * width / 100 - 22, top: y * renderHeight / 100 - 22 }]} />;
+        style={[styles.pin, { left: x * width / 100 - 22, top: y * renderHeight / 100 - 22 + (anchor === 0 ? 11 : 0) }]} />;
     })}
   </>;
 }

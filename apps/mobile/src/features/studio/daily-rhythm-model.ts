@@ -35,6 +35,15 @@ export const RHYTHM_LAYOUT = {
   defaultSurface: "bare" as "bare" | "open",
 } as const;
 
+export function rhythmDialPoint(angleDeg: number, radius: number = RHYTHM_LAYOUT.radius): [number, number] {
+  "worklet";
+  const angle = angleDeg * Math.PI / 180;
+  return [
+    RHYTHM_LAYOUT.cx + radius * Math.sin(angle),
+    RHYTHM_LAYOUT.cy - radius * Math.cos(angle),
+  ];
+}
+
 export const RHYTHM_COLORS = {
   sleep: "#8996C2",
   daytime: "#84A99F",
