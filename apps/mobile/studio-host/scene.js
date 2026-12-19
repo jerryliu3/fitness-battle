@@ -12,15 +12,18 @@ const wideAnchors = studioPoints.map(point => project(rawWide, point));
 const widePanes = glazing(rawWide);
 const art = document.querySelector(".art");
 const pinTitles = ["Latest activity", "Weekly training", "Recovery", "Daily Rhythm", "Competition"];
-const pins = pinTitles.map((title, i) => {
+const pinMarkup = title =>
+  `<span class="pin-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 12h8m-4-4v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="pin-title">${title}</span>`;
+function createStudioPin(title, { clockAnchor = false } = {}) {
   const el = document.createElement("div");
-  el.className = i === 0 ? "pin clock-pin" : "pin";
+  el.className = clockAnchor ? "pin pin--clock-anchor" : "pin";
   el.style.setProperty("--label-w", Math.max(62, Math.ceil(title.length * 5.7 + 22)) + "px");
-  el.innerHTML = `<svg class="pin-symbol" width="100%" height="100%" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12h8m-4-4v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="pin-title">${title}</span>`;
+  el.innerHTML = pinMarkup(title);
   el.setAttribute("aria-hidden", "true");
   art.appendChild(el);
   return el;
-});
+}
+const pins = pinTitles.map((title, i) => createStudioPin(title, { clockAnchor: i === 0 }));
 const maskStops = Array.from({ length: 17 }, (_, i) => {
   const t = i / 16;
   const alpha = 1 - t*t*t*(t*(6*t-15)+10);
