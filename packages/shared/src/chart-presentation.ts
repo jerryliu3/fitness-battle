@@ -93,11 +93,15 @@ export function openLineModel(
     ...(timeline?.step && i ? [`${point.x.toFixed(1)},${pts[i - 1]!.y.toFixed(1)}`] : []),
     `${point.x.toFixed(1)},${point.y.toFixed(1)}`,
   ]).join(" ");
-  const line = trace(points);
+  const line = trace(points.filter((_, i) => rows[i]?.inspectable !== false));
   const segments: string[] = [];
-  let segment: typeof points = [];
+  let segment: { x: number; y: number }[] = [];
   points.forEach((point, i) => {
-    if (rows[i]?.breakBefore && segment.length) { segments.push(trace(segment)); segment = []; }
+    if (rows[i]?.breakBefore && segment.length) {
+      segments.push(trace(segment));
+      segment = [];
+    }
+    if (rows[i]?.inspectable === false) return;
     segment.push(point);
   });
   if (segment.length) segments.push(trace(segment));

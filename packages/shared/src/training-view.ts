@@ -76,6 +76,18 @@ export function trainingSportSingleChoiceOptions(): readonly {
   ];
 }
 
+/** Sports that have at least one counted training activity in the log. */
+export function trainingSportChoicesWithData(
+  activities: readonly Activity[],
+): readonly { value: SportId | "all"; label: string }[] {
+  const withData = SPORT_IDS.filter((id) =>
+    activities.some((activity) => activity.sport === id && countsForTraining(activity) && activity.movingSec > 0),
+  );
+  const options = withData.map((id) => ({ value: id, label: sportById(id).name }));
+  if (options.length <= 1) return options;
+  return [{ value: "all", label: "All sports" }, ...options];
+}
+
 function sportMatches(sport: SportId, filter: TrainingSportFilter): boolean {
   if (filter === "all") return true;
   if (typeof filter === "string") return sport === filter;
