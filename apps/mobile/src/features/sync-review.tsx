@@ -29,6 +29,7 @@ import { SyncEnergyCore } from "../ui/sync-energy-core";
 import { ScreenFade } from "../ui/screen-fade";
 import { CompetitionMoment } from "./competition-moment";
 import { useBootOpened } from "../ui/boot-readiness";
+import { useImmersiveExperienceHold } from "../ui/immersive-experience";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
 function confirmCancelSync(onCancel: () => void) {
@@ -49,6 +50,7 @@ export function SyncReview({ receipt, state, moment, debug = false, remaining = 
   const reduced = useReducedMotion();
   const bootOpened = useBootOpened();
   const inline = useRef(!bootOpened).current;
+  useImmersiveExperienceHold(Boolean(receipt || moment));
   const close = () => {
     if (receipt) confirmCancelSync(() => onComplete([], true));
   };

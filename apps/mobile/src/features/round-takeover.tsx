@@ -11,6 +11,7 @@ import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
 import { mobileEnv } from "../lib/env";
 import { useBootLoading } from "../ui/boot-readiness";
+import { useImmersiveExperienceHold } from "../ui/immersive-experience";
 import { WeekRecap } from "./week-recap";
 
 const DISMISSED_BREAKDOWN_KEY = "@overtaek/dismissed_week_breakdown";
@@ -72,6 +73,11 @@ export function RoundTakeover({
   const breakdownTarget = manualBreakdown ?? (autoBreakdown && autoBreakdown.periodStart !== dismissedBreakdown ? autoBreakdown : null);
 
   useBootLoading(dismissedBreakdown === undefined);
+  const recapVisible =
+    ready &&
+    ((!breakdownRequested && Boolean(reveal && reveal.key !== dismissedResult)) ||
+      Boolean(breakdownTarget));
+  useImmersiveExperienceHold(recapVisible);
   if (!ready) return null;
   if (!breakdownRequested && reveal && reveal.key !== dismissedResult) {
     return (
