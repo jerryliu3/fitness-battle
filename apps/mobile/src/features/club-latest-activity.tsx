@@ -29,14 +29,10 @@ export function LatestActivity({ state, onOpen, limit }: { state: CompeteState; 
   return <>
     <View style={s.sectionWrap}>
       <SectionHeader
-        title={
-          <View style={s.titleRow}>
-            <AppText role="heading" accessibilityRole="header">Latest activity</AppText>
-            <HomeActivityActions compact />
-          </View>
-        }
+        title="Latest activity"
         action={
-          <View style={s.viewAll}>
+          <View style={s.headerActions}>
+            <HomeActivityActions compact />
             <TextAction
               label="View all ›"
               accessibilityLabel="View all activities"
@@ -113,6 +109,5 @@ export function LatestActivity({ state, onOpen, limit }: { state: CompeteState; 
 
 const sThemes = createThemedStyles(() => ({
   sectionWrap: { gap: 4 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  viewAll: { alignSelf: "center" },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 },
 }));

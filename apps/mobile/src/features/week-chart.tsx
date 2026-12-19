@@ -52,6 +52,7 @@ export function WeekChart({
           range={range}
           onRangeChange={changeRange}
           hideRangeToggle={!hideTitle}
+          includeYear={false}
         />
       </View>
     </ChartFrame>
