@@ -1,5 +1,7 @@
+import { bearing } from "@turf/turf";
 import { describe, expect, it, vi } from "vitest";
 import { courseReplayPose, courseTravelFraction, createRaceCourse, raceCourseDisplayLine, raceCourseFinishCheckerFill, raceCoursePosition, raceCourseRacerPosition, raceFinishMarkerVisibleAlongRoute, raceCourseTrail, raceEffortMetres, createCourseCamera, type CourseCameraPose } from "./race-course";
+import type { LngLat } from "./routeGeoUtils";
 const course = createRaceCourse("City", [[0, 0], [.001, 0], [.001, .002]]);
 describe("race courses", () => {
   it("indexes distance, removes duplicates and preserves distance units", () => {
@@ -15,6 +17,29 @@ describe("race courses", () => {
     expect(raceEffortMetres(1, "mi")).toBe(1609.344);
     expect(raceEffortMetres(1200, "steps")).toBe(1200);
     expect(raceEffortMetres(10, "pts")).toBeNull();
+  });
+  it("smooths sharp stored vertices on display-only compete trails", () => {
+    const sharp = createRaceCourse("Corner", [[0, 0], [.003, 0], [.003, .003]]);
+    const maxTurn = (coordinates: readonly LngLat[]) => {
+      let peak = 0;
+      for (let index = 1; index < coordinates.length - 1; index++) {
+        const a = coordinates[index - 1]!;
+        const b = coordinates[index]!;
+        const c = coordinates[index + 1]!;
+        const diff = Math.abs(bearing(a, b) - bearing(b, c));
+        peak = Math.max(peak, diff > 180 ? 360 - diff : diff);
+      }
+      return peak;
+    };
+    const display = raceCourseDisplayLine(sharp, 0, sharp.length);
+    expect(display[0]).toEqual(sharp.coordinates[0]);
+    expect(display.at(-1)).toEqual(sharp.coordinates.at(-1));
+    expect(display.length).toBeGreaterThan(8);
+    expect(maxTurn(sharp.coordinates)).toBeGreaterThan(85);
+    expect(maxTurn(display)).toBeLessThan(80);
+    const lap = raceCourseTrail(sharp, sharp.length * 1.4);
+    expect(lap.length).toBeGreaterThan(8);
+    expect(lap.at(-1)).toEqual(raceCoursePosition(sharp, sharp.length * 1.4).coordinate);
   });
   it("retraces the course indefinitely while preserving total distance and covered trails", () => {
     const length = course.length;
@@ -34,7 +59,7 @@ describe("race courses", () => {
     expect(raceCoursePosition(course, 2 * length).returning).toBe(false);
     for (const progress of [1.5 * length, 20 * length]) {
       const trail = raceCourseTrail(course, progress);
-      expect(trail).toContainEqual(course.coordinates.at(-1));
+      expect(trail[0]).toEqual(course.coordinates[0]);
       expect(trail.at(-1)).toEqual(raceCoursePosition(course, progress).coordinate);
     }
   });

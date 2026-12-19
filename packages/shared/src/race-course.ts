@@ -84,7 +84,7 @@ export function raceCourseRacerPosition(course: RaceCourse, progress: number, la
   return { ...position, coordinate, lateralMetres };
 }
 function trailSampleStepMetres(course: RaceCourse): number {
-  return Math.max(12, Math.min(42, course.length / 180));
+  return Math.max(8, Math.min(24, course.length / 220));
 }
 
 function dedupeTrailCoordinates(coordinates: readonly LngLat[]): LngLat[] {
@@ -95,8 +95,42 @@ function dedupeTrailCoordinates(coordinates: readonly LngLat[]): LngLat[] {
   return out;
 }
 
-/** Map line strings only — same interpolation as racer markers; canonical `coordinates` are unchanged. */
-export function raceCourseDisplayLine(
+function appendTrailCoordinates(target: LngLat[], coordinates: readonly LngLat[]) {
+  for (const coordinate of coordinates) {
+    if (!target.length || distance(target.at(-1)!, coordinate, { units: "meters" }) >= 0.35) target.push(coordinate);
+  }
+}
+
+/** Presentation-only corner rounding so sparse weekly vertices read smooth in Mapbox. */
+function chaikinSmooth(coordinates: readonly LngLat[], iterations = 1, pinEnd?: LngLat): LngLat[] {
+  if (coordinates.length < 3 || iterations <= 0) return [...coordinates];
+  let current = [...coordinates];
+  for (let iteration = 0; iteration < iterations; iteration++) {
+    if (current.length < 3) break;
+    const next: LngLat[] = [current[0]!];
+    for (let index = 0; index < current.length - 1; index++) {
+      const a = current[index]!;
+      const b = current[index + 1]!;
+      next.push(
+        [0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]],
+        [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]],
+      );
+    }
+    next.push(pinEnd ?? current.at(-1)!);
+    current = dedupeTrailCoordinates(next);
+  }
+  current[0] = coordinates[0]!;
+  current[current.length - 1] = pinEnd ?? coordinates.at(-1)!;
+  return current;
+}
+
+function smoothDisplayCoordinates(coordinates: readonly LngLat[], pinEnd?: LngLat): LngLat[] {
+  if (coordinates.length < 4) return [...coordinates];
+  const iterations = coordinates.length > 240 ? 1 : 2;
+  return chaikinSmooth(coordinates, iterations, pinEnd);
+}
+
+function sampleRaceCourseDisplayLine(
   course: RaceCourse,
   fromMetres: number,
   toMetres: number,
@@ -118,24 +152,39 @@ export function raceCourseDisplayLine(
   return body;
 }
 
+/** Map line strings only — same interpolation as racer markers; canonical `coordinates` are unchanged. */
+export function raceCourseDisplayLine(
+  course: RaceCourse,
+  fromMetres: number,
+  toMetres: number,
+  lateralMetres = 0,
+): LngLat[] {
+  const line = sampleRaceCourseDisplayLine(course, fromMetres, toMetres, lateralMetres);
+  return line.length < 4 ? line : smoothDisplayCoordinates(line, line.at(-1));
+}
+
 export function raceCourseTrail(course: RaceCourse, progress: number, lateralMetres = 0): LngLat[] {
   const position = raceCourseRacerPosition(course, progress, lateralMetres);
   if (position.metres === 0) return [];
   if (position.metres <= course.length) {
     return raceCourseDisplayLine(course, 0, position.routeMetres, lateralMetres);
   }
-  const coordinates: LngLat[] = [];
-  // One full traversal plus the current partial leg covers all earned scenery.
-  // Geometry stays bounded even after thousands of return trips, and ends at the dot.
+  const forward = sampleRaceCourseDisplayLine(course, 0, course.length, lateralMetres);
+  const merged: LngLat[] = [];
   if (position.returning) {
-    for (let i = 0; i < course.coordinates.length; i++) coordinates.push(laneCoordinate(course, i, lateralMetres));
-    for (let i = course.coordinates.length - 2; i > position.segment; i--) coordinates.push(laneCoordinate(course, i, lateralMetres));
+    const toFinish = sampleRaceCourseDisplayLine(course, position.routeMetres, course.length, lateralMetres);
+    const returnLeg = toFinish.length > 1 ? toFinish.slice(0, -1).reverse() : [];
+    appendTrailCoordinates(merged, forward);
+    appendTrailCoordinates(merged, returnLeg);
+    appendTrailCoordinates(merged, [position.coordinate]);
   } else {
-    for (let i = course.coordinates.length - 1; i >= 0; i--) coordinates.push(laneCoordinate(course, i, lateralMetres));
-    for (let i = 1; i <= position.segment; i++) coordinates.push(laneCoordinate(course, i, lateralMetres));
+    const inbound = forward.slice().reverse();
+    const outbound = sampleRaceCourseDisplayLine(course, 0, position.routeMetres, lateralMetres);
+    appendTrailCoordinates(merged, inbound);
+    appendTrailCoordinates(merged, outbound.slice(1));
+    appendTrailCoordinates(merged, [position.coordinate]);
   }
-  coordinates.push(position.coordinate);
-  return coordinates;
+  return merged.length < 4 ? merged : smoothDisplayCoordinates(merged, position.coordinate);
 }
 
 /** Partial centreline from `fromMetres` through `toMetres` (same lateral offset as trails). */

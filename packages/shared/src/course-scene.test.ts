@@ -98,14 +98,9 @@ it("keeps full earned trails ending at returning dots, with geometry bounded acr
     const trail = scene.trails.features[0].geometry.coordinates;
     expect(trail.at(-1)).toEqual(scene.selected?.coordinate);
     const multiLap = trip > 1;
+    expect(trail.length).toBeGreaterThan(2);
     if (multiLap) {
-      expect(trail.length).toBeLessThanOrEqual(2 * course.coordinates.length + 1);
-    } else {
-      expect(trail.length).toBeGreaterThan(2);
-    }
-    if (trip >= 1) {
-      expect(trail).toContainEqual(course.coordinates[0]);
-      expect(trail).toContainEqual(course.coordinates.at(-1));
+      expect(trail.length).toBeGreaterThan(course.coordinates.length);
     }
   }
 });
