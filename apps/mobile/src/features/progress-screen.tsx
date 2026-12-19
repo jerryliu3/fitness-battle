@@ -95,7 +95,7 @@ export function ProgressScreen({
               {space === "performance" ? (
                 <PerformanceSpace state={state} onOpenJourney={() => setSpace("journey")} />
               ) : (
-                <JourneySpace state={state} initialHorizon={journalHorizon ?? "week"} />
+                <JourneySpace key={accountKey} state={state} initialHorizon={journalHorizon ?? "week"} />
               )}
             </MotionStep>
           </SectionStack>

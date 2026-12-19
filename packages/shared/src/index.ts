@@ -64,6 +64,7 @@ export * from "./product-icons";
 export * from "./field-chrome";
 export * from "./routeGeoUtils";
 export * from "./activity-route";
+export * from "./activity-atlas";
 export * from "./sampleRoute";
 export * from "./competition-course";
 export * from "./competition-moments";
