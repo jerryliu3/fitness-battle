@@ -1,3 +1,4 @@
+import { onboardingDefaultPortraits } from "./onboarding-default-portraits";
 import { VITALS_LAB_METRICS, type VitalsLabMetricDisplay } from "./vitals-lab-body";
 import { crewWeekRelay, type CrewWeekRelayInput } from "./compete/crew-relay";
 import { SPORTS, SPORT_IDS, type SportId } from "./compete/sports";
@@ -72,12 +73,16 @@ export function hasCompletedOnboardingIntro(draft: GuestIntroDraft | null, pendi
   return Boolean(draft?.introCompleted && guestIntroForAccount(draft, pendingEmail, email));
 }
 
+export function onboardingPortrait(draft: GuestIntroDraft): string {
+  return draft.photo ?? onboardingDefaultPortraits[draft.sport ?? "running"];
+}
+
 export function onboardingAthleteCard(draft: GuestIntroDraft): AthleteCardModel {
   return {
     ...athleteCardModelForPeer({
       name: draft.name.trim() || "Athlete",
       city: draft.city,
-      avatarUrl: draft.photo,
+      avatarUrl: onboardingPortrait(draft),
       sport: draft.sport ? SPORTS.find(s => s.id === draft.sport)!.name : undefined,
     }),
     personalBests: [],

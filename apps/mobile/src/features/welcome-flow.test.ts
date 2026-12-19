@@ -34,6 +34,7 @@ it("keeps the replay immersive, commits the card on editing end, then creates th
   await act(async () => r.root.findAllByType("Pressable" as never).find(n => n.props.accessibilityLabel === "Cycling")!.props.onPress());
   const persistentCard = r.root.findByType("OnboardingAthlete" as never);
   const firstCard = r.root.findByType("OnboardingAthlete" as never).props.model;
+  expect(firstCard.avatarUrl.startsWith("data:image/jpeg;base64,/9j/")).toBe(true);
   const name = () => r.root.findAllByType("TextInput" as never).find(n => n.props.accessibilityLabel === "Athlete name")!;
   await act(async () => name().props.onChangeText("Taylor"));
   expect(r.root.findByType("OnboardingAthlete" as never).props.model).toBe(firstCard);
