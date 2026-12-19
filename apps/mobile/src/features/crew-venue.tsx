@@ -1,10 +1,14 @@
-import { useEffect, useRef } from "react";
-import { View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, View } from "react-native";
 import WebView, { type WebViewMessageEvent } from "react-native-webview";
 import type { CrewSceneModel } from "@fitness-battle/pursuit/crew-scene";
 import { mobileEnv } from "../lib/env";
 import { useSceneActive } from "../ui/use-scene-active";
 import { CrewVenueGestureShell } from "../ui/crew-venue-gesture-shell";
+
+export function crewVenueSceneUri() {
+  return new URL("/arena-scene?scene=crew", mobileEnv.apiUrl).href;
+}
 
 export type CrewVenueProps = {
   model: CrewSceneModel;
@@ -17,10 +21,11 @@ export type CrewVenueProps = {
 export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, onUnavailable }: CrewVenueProps) {
   const ref = useRef<WebView<object>>(null);
   const ready = useRef(false);
+  const [loaded, setLoaded] = useState(false);
   const active = useSceneActive();
   const latest = useRef({ model, onUnavailable, active });
   latest.current = { model, onUnavailable, active };
-  const uri = new URL("/arena-scene?scene=crew", mobileEnv.apiUrl).href;
+  const uri = crewVenueSceneUri();
 
   function inject() {
     if (!ready.current || !latest.current.active) return;
@@ -40,10 +45,15 @@ export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, 
 
   return (
     <CrewVenueGestureShell style={{ height: 310 }}>
+    {!loaded && (
+      <View pointerEvents="none" style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator size="small" />
+      </View>
+    )}
     <WebView
       ref={ref}
       source={{ uri }}
-      style={{ flex: 1, backgroundColor: "transparent" }}
+      style={{ flex: 1, backgroundColor: "transparent", opacity: loaded ? 1 : 0 }}
       originWhitelist={[new URL(uri).origin]}
       onShouldStartLoadWithRequest={({ url }: { url: string }) => url === uri || url === "about:blank"}
       scrollEnabled={false}
@@ -53,12 +63,13 @@ export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, 
       onError={onUnavailable}
       onHttpError={onUnavailable}
       onContentProcessDidTerminate={onUnavailable}
-      onLoadStart={() => { ready.current = false; }}
+      onLoadStart={() => { ready.current = false; setLoaded(false); }}
       onMessage={({ nativeEvent }: WebViewMessageEvent) => {
         let message: { type?: string; id?: string | null };
         try { message = JSON.parse(nativeEvent.data); } catch { return; }
         if (message?.type === "crew-ready") {
           ready.current = true;
+          setLoaded(true);
           inject();
         } else if (message?.type === "crew-unavailable") onUnavailable();
         else if (message?.type === "crew-comparison") onToggleComparison();

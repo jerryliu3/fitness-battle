@@ -1,5 +1,6 @@
 import { useReducedMotion } from "../../src/ui/use-reduced-motion";
 import { CompeteExperienceProvider } from "../../src/features/compete-experience";
+import { CrewVenuePrefetch } from "../../src/features/crew-venue-prefetch";
 import { CoursePreviewPrefetch } from "../../src/features/event-home";
 import type { CompeteEvent } from "@fitness-battle/shared";
 import { ArenaScreen } from "./arena";
@@ -44,7 +45,7 @@ export default function TabLayout() {
   useBootLoading(waitingForOnboardingCheck);
   if (waitingForOnboardingCheck) return <View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} />;
   if (required) return <Redirect href="/onboarding" />;
-  const prefetch = bootOpened ? <CoursePreviewPrefetch /> : null;
+  const prefetch = bootOpened ? <><CoursePreviewPrefetch /><CrewVenuePrefetch /></> : null;
   if (Platform.OS === "ios") return <CompeteExperienceProvider value={experience}><View style={{ flex: 1 }}>{prefetch}<View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} accessibilityElementsHidden={experience.immersive} importantForAccessibility={experience.immersive ? "no-hide-descendants" : "auto"}>
     <NativeTabs tintColor={SHELL_COLORS.ink} blurEffect={mode === "dark" ? "systemUltraThinMaterialDark" : "systemUltraThinMaterialLight"} backgroundColor={SHELL_COLORS.surfaceNavigation} disableTransparentOnScrollEdge>
       <NativeTabs.Trigger name="today" accessibilityLabel="Home"><NativeTabs.Trigger.Icon sf={{ default: "house", selected: "house.fill" }} /><NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label></NativeTabs.Trigger>
