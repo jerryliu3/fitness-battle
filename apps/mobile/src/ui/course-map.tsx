@@ -7,9 +7,9 @@ import { useAuth } from "../lib/auth";
 import Svg, { G } from "react-native-svg";
 import { AthleteNode, athleteNodeDiameter } from "./athlete-node";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
+import { Animated, Easing, View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
+import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer, SymbolLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
 import {
   COURSE_CHASE_PITCH,
   COURSE_MARKER_GROUND_CLEARANCE,
@@ -25,9 +25,8 @@ import {
   createCourseCamera,
   raceCoursePosition,
   raceCourseRacerPosition,
-  raceCourseFinishCoordinate,
-  raceCourseFinishHeading,
-  raceFinishMarkerVisibleAlongRoute,
+  raceCourseFinishCheckerFill,
+  raceCourseFinishLabelFeature,
   MEDAL_GOLD,
   raceCourseSubline,
   raceCourseStartCoordinate,
@@ -35,8 +34,6 @@ import {
   raceCourseScene,
   courseInitialZoom,
   coursePortraitRadius,
-  coursePortraitRadiusForPath,
-  raceCoursePathWidthPixels,
   RACE_OVERLAY_WIDTH_PIXELS,
   RACE_SEPARATE_WIDTH_PIXELS,
   type CourseDistanceTarget,
@@ -54,7 +51,56 @@ import { AppText, textStyle } from "./section";
 import { useReducedMotion } from "./use-reduced-motion";
 import { useCourseReplayMotion } from "./use-course-replay-motion";
 import { useSceneActive } from "./use-scene-active";
-import { RaceFinishMarker } from "./race-finish-marker";
+
+function PassEffectPulse({
+  loss,
+  strength,
+  seq,
+  mutedColor,
+  primaryColor,
+  highlightColor,
+}: {
+  loss: boolean;
+  strength: number;
+  seq?: number;
+  mutedColor: string;
+  primaryColor: string;
+  highlightColor: string;
+}) {
+  const progress = useRef(new Animated.Value(seq != null ? 0 : 1 - strength)).current;
+  useEffect(() => {
+    if (seq == null) return;
+    progress.setValue(0);
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: 950,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [seq, progress]);
+
+  if (seq == null) {
+    return (
+      <View pointerEvents="none" style={{ width: 100, height: 100, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 32 + 64 * (1 - strength), height: 32 + 64 * (1 - strength), borderRadius: 60, borderWidth: 4, borderColor: loss ? mutedColor : primaryColor, backgroundColor: loss ? "rgba(98,106,116,0.28)" : highlightColor, opacity: strength, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ ...textStyle("heading"), color: loss ? mutedColor : primaryColor, marginTop: -2 }}>{loss ? "-1" : "+1"}</Text>
+        </View>
+      </View>
+    );
+  }
+
+  const scale = progress.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0.42, 0.82, 1.08] });
+  const opacity = progress.interpolate({ inputRange: [0, 0.14, 0.7, 1], outputRange: [0, 1, 0.82, 0] });
+  return (
+    <View pointerEvents="none" style={{ width: 108, height: 108, alignItems: "center", justifyContent: "center" }}>
+      <Animated.View style={{ width: 88, height: 88, borderRadius: 44, borderWidth: 4, borderColor: loss ? mutedColor : primaryColor, backgroundColor: loss ? "rgba(98,106,116,0.28)" : highlightColor, opacity, transform: [{ scale }], alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ ...textStyle("heading"), color: loss ? mutedColor : primaryColor, marginTop: -2 }}>{loss ? "-1" : "+1"}</Text>
+      </Animated.View>
+    </View>
+  );
+}
 
 const CENTERED_PADDING = { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 };
 
@@ -150,9 +196,7 @@ const { colors: appearanceColors } = useAppTheme();
       geometry: { type: "LineString" as const, coordinates },
     };
   }, [course, replayActive, replayProgressMetres, replayLateralMetres, scene.finishRouteMetres]);
-  const finishHeading = scene.finishRouteMetres
-    ? raceCourseFinishHeading(course, scene.finishRouteMetres)
-    : 0;
+  const routeLineWidth = sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS;
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
   const fallbackCenter = queuedStart ? course.coordinates[0] : scene.selected?.coordinate ?? course.coordinates[0];
   const selectedOffset = queuedStart ? 0 : scene.selected?.lateralMetres;
@@ -186,14 +230,6 @@ const { colors: appearanceColors } = useAppTheme();
     heading: pose.current.bearing,
   });
   const [cameraZoom, setCameraZoom] = useState(() => pose.current.zoom);
-  const [cameraPitch, setCameraPitch] = useState(() => pose.current.pitch);
-  const replayPathWidthPx = raceCoursePathWidthPixels(cameraZoom);
-  const finishVisible = scene.finishRouteMetres != null && scene.finishRouteMetres > 0 && raceFinishMarkerVisibleAlongRoute(
-    replayProgressMetres,
-    scene.finishRouteMetres,
-    cameraZoom,
-    cameraPitch,
-  );
   const zoomFromFullSize = cameraZoom - startZoom;
   // Keep the full-size portraits shoulder to shoulder when zooming in further.
   // Below that zoom the lineup keeps its 20 m footprint while the portraits shrink.
@@ -201,6 +237,18 @@ const { colors: appearanceColors } = useAppTheme();
   const startScale = Math.max(0.12, Math.min(1, 2 ** (0.75 * zoomFromFullSize)));
   let startX = -startMarkers.reduce((total, marker) => total + marker.width, 0) / 2;
   const [ready, setReady] = useState(false), [error, setError] = useState(""), [flat, setFlat] = useState(restored.current ? restored.current.pitch === 0 : initialFlat);
+  const finishCheckerShape = useMemo(
+    () => scene.finishRouteMetres != null && scene.finishRouteMetres > 0
+      ? raceCourseFinishCheckerFill(course, scene.finishRouteMetres)
+      : null,
+    [course, scene.finishRouteMetres],
+  );
+  const finishLabelShape = useMemo(
+    () => scene.finishRouteMetres != null && scene.finishRouteMetres > 0
+      ? raceCourseFinishLabelFeature(course, scene.finishRouteMetres, flat)
+      : null,
+    [course, scene.finishRouteMetres, flat],
+  );
   const flatRef = useRef(flat);
   flatRef.current = flat;
   const overviewHold = useRef(false);
@@ -636,9 +684,7 @@ const { colors: appearanceColors } = useAppTheme();
     const subdetailLive = courseAthleteSubdetailLive(lane, now);
     const selected = lane.id === selectedId;
     const expanded = selected || (!positionLock && lane.id === replay?.nearestId && !isDismissed);
-    const nodeRadius = replayActive && sharedLane
-      ? coursePortraitRadiusForPath(cameraZoom, replayPathWidthPx, selected)
-      : coursePortraitRadius(cameraZoom, selected);
+    const nodeRadius = coursePortraitRadius(cameraZoom, selected);
     const pad = Math.max(28, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, selected) / 2) + 4);
     const displayScale = lane.mystery ? 0.8 : selected ? COURSE_MARKER_SELECTED_SCALE : 1;
     const topHeadroom = Math.max(pad, Math.ceil(COURSE_MARKER_GROUND_CLEARANCE + nodeRadius * displayScale * 2 + 12));
@@ -733,7 +779,6 @@ const { colors: appearanceColors } = useAppTheme();
         }
         pose.current = { center: [p.center[0], p.center[1]], zoom: p.zoom, pitch: p.pitch, bearing: p.heading };
         setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
-        setCameraPitch(prev => (Math.abs(prev - p.pitch) >= 0.5 ? p.pitch : prev));
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;
         if (!positionLock && !replay && controller.following && p.isUserInteraction && mapUserGesture.current) {
@@ -753,7 +798,7 @@ const { colors: appearanceColors } = useAppTheme();
             style={{
               lineColor: "#637985",
               lineOpacity: 0.42,
-              lineWidth: replayPathWidthPx,
+              lineWidth: routeLineWidth,
               lineEmissiveStrength: 1,
               lineCap: "round",
               lineJoin: "round",
@@ -782,33 +827,60 @@ const { colors: appearanceColors } = useAppTheme();
             lineOpacity: 1,
             lineEmissiveStrength: 1,
             lineSortKey: ["get", "priority"],
-            lineWidth: replayActive ? replayPathWidthPx : sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS,
+            lineWidth: routeLineWidth,
             lineCap: "round",
             lineJoin: "round",
           }}
         />
       </ShapeSource>
-      {finishVisible && scene.finishRouteMetres != null && scene.finishRouteMetres > 0 && !onSnapshot ? (
-        <MarkerView
-          coordinate={raceCourseFinishCoordinate(course, scene.finishRouteMetres)}
-          anchor={{ x: 0.5, y: 1 }}
-          allowOverlap
-          allowOverlapWithPuck
-          accessibilityLabel="Finish line"
-        >
-          <RaceFinishMarker
-            heading={finishHeading}
-            zoom={cameraZoom}
-            ink={appearanceColors.ink}
-            paper={appearanceColors.paper}
-            pathLineWidthPx={replayActive ? replayPathWidthPx : RACE_OVERLAY_WIDTH_PIXELS}
+      {!onSnapshot && finishCheckerShape ? (
+        <ShapeSource id="course-finish-checker" shape={finishCheckerShape}>
+          <FillLayer
+            id="course-finish-checker-fill"
+            slot="top"
+            style={{
+              fillColor: ["get", "fill"],
+              fillOpacity: 0.94,
+            }}
           />
-        </MarkerView>
+        </ShapeSource>
+      ) : null}
+      {!onSnapshot && finishLabelShape ? (
+        <ShapeSource id="course-finish-label" shape={finishLabelShape}>
+          <SymbolLayer
+            id="course-finish-label-text"
+            slot="top"
+            style={{
+              textField: ["get", "label"],
+              textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
+              textSize: ["interpolate", ["exponential", 2], ["zoom"], 14, 5, 16, 13, 19, 96],
+              textColor: MEDAL_GOLD.srgb,
+              textHaloColor: appearanceColors.paper,
+              textHaloWidth: 1.5,
+              textPitchAlignment: "map",
+              textRotationAlignment: "map",
+              textRotate: ["get", "bearing"],
+              textAllowOverlap: true,
+              textIgnorePlacement: true,
+            }}
+          />
+        </ShapeSource>
       ) : null}
       {!reduced && replay ? replay.passEffects.filter(pass => !hiddenIds.includes(pass.id)).map(pass => {
         const lane = scene.callouts.find(lane => lane.id === pass.id);
         const loss = pass.kind === "loss";
-        return lane ? <MarkerView key={`pass-${pass.id}`} coordinate={lane.coordinate} anchor={{x:.5,y:.5}} allowOverlap allowOverlapWithPuck><View pointerEvents="none" style={{width:100,height:100,alignItems:"center",justifyContent:"center"}}><View style={{width:32+64*(1-pass.strength),height:32+64*(1-pass.strength),borderRadius:60,borderWidth:4,borderColor:loss ? appearanceColors.muted : appearanceColors.actionPrimary,backgroundColor:loss ? "rgba(98,106,116,0.28)" : appearanceColors.actionHighlight,opacity:pass.strength,alignItems:"center",justifyContent:"center"}}><Text style={{...textStyle("heading"),color:loss?appearanceColors.muted:appearanceColors.actionPrimary,marginTop:-2}}>{loss?"-1":"+1"}</Text></View></View></MarkerView> : null;
+        return lane ? (
+          <MarkerView key={`pass-${pass.id}`} coordinate={lane.coordinate} anchor={{ x: .5, y: .5 }} allowOverlap allowOverlapWithPuck>
+            <PassEffectPulse
+              loss={loss}
+              strength={pass.strength}
+              seq={pass.seq}
+              mutedColor={appearanceColors.muted}
+              primaryColor={appearanceColors.actionPrimary}
+              highlightColor={appearanceColors.actionHighlight}
+            />
+          </MarkerView>
+        ) : null;
       }) : null}
       {startMarkers.map(({ lane, selected, width }) => {
         const offset = (startX + width / 2) * startSpacing;

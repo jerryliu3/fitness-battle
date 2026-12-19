@@ -126,17 +126,12 @@ function startLineLateralOffsets(roster: readonly { id: string; metres: number; 
   return offsets;
 }
 
-function capRouteMetres(metres: number, finishMetres: number | null) {
-  return finishMetres != null ? Math.min(metres, finishMetres) : metres;
-}
-
 function buildCourseGeometry(
   course: RaceCourse,
   lanes: readonly ArenaSceneLane[],
   unit: string,
   spacing: number,
   anchorId: string,
-  finishMetres: number | null,
 ) {
   const roster = lanes.filter(lane => !lane.ghost);
   const ids = roster.map(lane => lane.id).sort();
@@ -147,12 +142,12 @@ function buildCourseGeometry(
   const leaderValue = Math.max(...roster.map(lane => lane.value));
   const athletes = roster.map(lane => {
     const metres = raceEffortMetres(lane.value, unit);
-    return metres === null ? null : { ...lane, ...raceCourseRacerPosition(course, capRouteMetres(metres, finishMetres), offsets.get(lane.id)), leader: lane.leader ?? (lane.value >= leaderValue) };
+    return metres === null ? null : { ...lane, ...raceCourseRacerPosition(course, metres, offsets.get(lane.id)), leader: lane.leader ?? (lane.value >= leaderValue) };
   }).filter(athlete => athlete !== null);
   const trails = { type: "FeatureCollection" as const, features: athletes.filter(athlete => athlete.metres > 0).map(athlete => ({
     type: "Feature" as const, id: athlete.id,
     properties: { color: participantAccentColor(false), priority: 0 },
-    geometry: { type: "LineString" as const, coordinates: raceCourseTrail(course, capRouteMetres(athlete.metres, finishMetres), athlete.lateralMetres) },
+    geometry: { type: "LineString" as const, coordinates: raceCourseTrail(course, athlete.metres, athlete.lateralMetres) },
   })) };
   return {
     athletes,
@@ -168,7 +163,6 @@ function buildSharedProfileLaneGeometry(
   unit: string,
   selectedId: string,
   stableTrail: boolean,
-  finishMetres: number | null,
 ) {
   const roster = lanes.filter((lane) => !lane.ghost);
   const leaderValue = Math.max(...roster.map((lane) => lane.value));
@@ -184,7 +178,7 @@ function buildSharedProfileLaneGeometry(
   );
   const athletes = prepared.map(({ lane, metres }) => ({
     ...lane,
-    ...raceCourseRacerPosition(course, capRouteMetres(metres, finishMetres), offsets.get(lane.id) ?? 0),
+    ...raceCourseRacerPosition(course, metres, offsets.get(lane.id) ?? 0),
     leader: lane.leader ?? (lane.value >= leaderValue),
   }));
   const explicitSelected = selectedId
@@ -197,9 +191,9 @@ function buildSharedProfileLaneGeometry(
   const trailTarget = explicitSelected ?? leader;
   // After the first traversal the entire course is earned. Keep one forward
   // line as racers continue on the return leg instead of reversing its vertices.
-  const trailMetres = trailTarget ? capRouteMetres(trailTarget.metres, finishMetres) : 0;
+  const trailMetres = trailTarget ? trailTarget.metres : 0;
   const completedLine = stableTrail && trailTarget && trailMetres >= course.length && !trailTarget.lateralMetres
-    ? raceCourseDisplayLine(course, 0, finishMetres ?? course.length, 0)
+    ? raceCourseDisplayLine(course, 0, course.length, 0)
     : undefined;
   const trails = {
     type: "FeatureCollection" as const,
@@ -237,7 +231,6 @@ const geometryCache = new WeakMap<
     sharedProfileLane: boolean;
     stableTrail: boolean;
     anchor: string;
-    finishMetres: number | null;
     selectedId?: string;
     geometry: ReturnType<typeof buildCourseGeometry>;
   }
@@ -263,18 +256,16 @@ export function raceCourseScene(
     cached.sharedProfileLane !== sharedProfileLane ||
     cached.stableTrail !== stableTrail ||
     cached.anchor !== anchor ||
-    cached.finishMetres !== finishMetres ||
     (sharedProfileLane && cached.selectedId !== selectedId)
   ) {
     const geometry = sharedProfileLane
-      ? buildSharedProfileLaneGeometry(course, lanes, unit, selectedId, stableTrail, finishMetres)
+      ? buildSharedProfileLaneGeometry(course, lanes, unit, selectedId, stableTrail)
       : buildCourseGeometry(
           course,
           lanes,
           unit,
           courseLaneSpacing(lanes),
           anchor,
-          finishMetres,
         );
     cached = {
       lanes,
@@ -282,7 +273,6 @@ export function raceCourseScene(
       sharedProfileLane,
       stableTrail,
       anchor,
-      finishMetres,
       selectedId: sharedProfileLane ? selectedId : undefined,
       geometry,
     };

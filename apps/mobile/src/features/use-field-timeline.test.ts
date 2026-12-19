@@ -162,3 +162,35 @@ it("waits for the Steps map and keeps elapsed time across slow render frames", a
   await act(async () => timeline().live());
   expect(timeline().frame).toBeNull();
 });
+
+it("keeps overtake pass effects alive across scrubber release and subsequent cursor ticks until their animation finishes", async () => {
+  const passLedger: CompetitionReplay = {
+    ...selection,
+    scope: "field",
+    through: "2026-10-25T18:00:00Z",
+    athletes: [{ id: "you", name: "You", you: true }, { id: "peer", name: "Peer", you: false }],
+    events: [
+      { id: "e1", athleteId: "peer", at: "2026-10-20T12:00:00Z", distanceM: 1000, movingSec: 300, effort: 1 },
+      { id: "e2", athleteId: "you", at: "2026-10-21T12:00:00Z", distanceM: 2000, movingSec: 600, effort: 2 },
+    ],
+  };
+  mocks.request.mockResolvedValue(passLedger);
+  await mount();
+  const seekAt = (cursor: number, dragging: boolean) => timeline().seekTime(
+    (competitionReplayTimeMs(timeline().index!, cursor) - Date.parse(passLedger.periodStart)) / 60_000,
+    dragging,
+  );
+  await act(async () => seekAt(1.2, true));
+  expect(timeline().replayPassEffects).toEqual([]);
+  await act(async () => seekAt(2.0, true));
+  expect(timeline().replayPassEffects).toHaveLength(1);
+  expect(timeline().replayPassEffects[0]).toMatchObject({ id: "peer", kind: "gain" });
+  const seq = timeline().replayPassEffects[0]!.seq;
+  expect(seq).toBeTypeOf("number");
+  // Releasing the scrubber must NOT immediately drop the overtake bubble.
+  await act(async () => seekAt(2.0, false));
+  expect(timeline().replayPassEffects).toHaveLength(1);
+  expect(timeline().replayPassEffects[0]!.seq).toBe(seq);
+  await act(async () => { vi.advanceTimersByTime(1100); });
+  expect(timeline().replayPassEffects).toEqual([]);
+});

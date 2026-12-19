@@ -1,12 +1,13 @@
-import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Animated, { FadeIn, FadeInUp, LinearTransition } from "react-native-reanimated";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useCompetitionTimeline } from "./competition-timeline-context";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { RankAvatar } from "../ui/rank-symbol";
 import { UserAvatar } from "../ui/user-avatar";
 import { FadeMask } from "../ui/fade-mask";
 import { useReducedMotion } from "../ui/use-reduced-motion";
-import { ScrollView, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
 import { AppText } from "../ui/section";
 import { useThemeColors } from "../theme";
@@ -86,6 +87,9 @@ export function RaceUpdates({
   const previous = useRef<{ cursor: number; ready: boolean; ids: Set<string> } | null>(null);
   const forward = active && previous.current?.ready === true && (cursor > previous.current.cursor || animateSteps);
   useLayoutEffect(() => { previous.current = { cursor, ready: active && (timeline ? timeline.ready : !fallback.loading), ids: new Set(visibleRows.map(row => row.id)) }; }, [active, visibleRows, cursor, timeline?.ready, fallback.loading]);
+  const scrimId = `race-updates-scrim-${useId().replace(/:/g, "")}`;
+  const [scrollBounds, setScrollBounds] = useState({ content: 0, viewport: 0 });
+  const canScroll = scrollBounds.content > scrollBounds.viewport + 2;
   const overlayScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (variant !== "overlay" || !active || !visibleRows.length) return;
@@ -97,18 +101,46 @@ export function RaceUpdates({
     if (loading || !visibleRows.length) return null;
     // Newest entries anchor closest to the bottom controls; scroll up to read earlier updates.
     const visible = [...visibleRows].reverse();
-    const overlayHeight = maxRows * 38 + 56;
+    const overlayHeight = maxRows * 38 + 16;
     return (
-      <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
-        <FadeMask fadeHeight={92} style={{ maxHeight: overlayHeight }}>
-          <ScrollView
-            ref={overlayScrollRef}
-            style={{ maxHeight: overlayHeight }}
-            contentContainerStyle={{ gap: 8, justifyContent: "flex-end", flexGrow: 1, paddingTop: 56 }}
-            showsVerticalScrollIndicator={false}
-            nestedScrollEnabled
-            onContentSizeChange={() => overlayScrollRef.current?.scrollToEnd?.({ animated: false })}
-          >
+      <View pointerEvents="box-none" style={{ paddingHorizontal: 12, paddingBottom: 6 }}>
+        <View
+          pointerEvents={canScroll ? "auto" : "box-none"}
+          style={{ maxHeight: overlayHeight, borderRadius: 16, overflow: "hidden" }}
+        >
+          <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
+            <Svg width="100%" height="100%">
+              <Defs>
+                <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
+                  <Stop offset="0%" stopColor="#0b141c" stopOpacity={0.12} />
+                  <Stop offset="35%" stopColor="#0b141c" stopOpacity={0.28} />
+                  <Stop offset="100%" stopColor="#0b141c" stopOpacity={0.4} />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
+            </Svg>
+          </View>
+          <FadeMask fadeHeight={92} pointerEvents={canScroll ? "auto" : "box-none"} style={{ maxHeight: overlayHeight }}>
+            <ScrollView
+              ref={overlayScrollRef}
+              pointerEvents={canScroll ? "auto" : "none"}
+              scrollEnabled={canScroll}
+              bounces={false}
+              alwaysBounceVertical={false}
+              overScrollMode="never"
+              style={{ maxHeight: overlayHeight }}
+              contentContainerStyle={{ gap: 8, justifyContent: "flex-end", paddingHorizontal: 10, paddingTop: 10, paddingBottom: 8 }}
+              showsVerticalScrollIndicator={false}
+              nestedScrollEnabled
+              onLayout={(event) => {
+                const viewport = event.nativeEvent.layout.height;
+                setScrollBounds((prev) => (Math.abs(prev.viewport - viewport) > 1 ? { ...prev, viewport } : prev));
+              }}
+              onContentSizeChange={(_w, content) => {
+                setScrollBounds((prev) => (Math.abs(prev.content - content) > 1 ? { ...prev, content } : prev));
+                overlayScrollRef.current?.scrollToEnd?.({ animated: false });
+              }}
+            >
             {visible.map((row) => {
               const prefix = `${row.actorName} `;
               const action = row.title.startsWith(prefix) ? row.title.slice(prefix.length) : row.title;
@@ -155,8 +187,9 @@ export function RaceUpdates({
                 </Animated.View>
               );
             })}
-          </ScrollView>
-        </FadeMask>
+            </ScrollView>
+          </FadeMask>
+        </View>
       </View>
     );
   }
