@@ -8,7 +8,7 @@ const mock = vi.hoisted(() => ({
   account: "one",
   signedIn: true,
   push: vi.fn(),
-  params: { view: undefined as string | undefined },
+  params: {} as { view?: string; horizon?: string },
   atlas: [] as unknown[],
 }));
 
@@ -237,7 +237,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(now);
   mock.account = "one";
-  mock.params = { view: undefined };
+  mock.params = {};
 
   const base = freshState(now);
   const opted = reduceCompete(base, {
