@@ -4,6 +4,8 @@ import {
   buildDailyRhythmModel,
   computeDialVisibility,
   formatRhythmTime,
+  RHYTHM_LAYOUT,
+  rhythmDialPoint,
   snapMinute,
   unwrapAngleDelta,
   type RhythmEvent,
@@ -26,6 +28,16 @@ function makeSession(fields: Partial<Activity> = {}): Activity {
 }
 
 describe("Daily Rhythm model and gesture math", () => {
+  it("centers the dial points on the same circle as the housing", () => {
+    const { cx, cy, radius } = RHYTHM_LAYOUT;
+    const cardinals = [[cx, cy - radius], [cx + radius, cy], [cx, cy + radius], [cx - radius, cy]] as const;
+    cardinals.forEach(([expectedX, expectedY], index) => {
+      const [x, y] = rhythmDialPoint(index * 90);
+      expect(x).toBeCloseTo(expectedX);
+      expect(y).toBeCloseTo(expectedY);
+    });
+  });
+
   it("formats 24h minutes and unwraps midnight seam angles", () => {
     expect(formatRhythmTime(0)).toBe("00:00");
     expect(formatRhythmTime(764)).toBe("12:44");

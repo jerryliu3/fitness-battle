@@ -22,6 +22,7 @@ import {
   mutedAtmosphereColor,
   RHYTHM_COLORS,
   RHYTHM_LAYOUT,
+  rhythmDialPoint,
   snapMinute,
   solarPhaseColor,
   unwrapAngleDelta,
@@ -31,20 +32,10 @@ import {
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const { viewBoxWidth: VW, viewBoxHeight: VH, cx: CX, cy: CY, radius: R, strokeWidth: SW } = RHYTHM_LAYOUT;
 
-function polar(angleDeg: number, r?: number): [number, number] {
-  "worklet";
-  // Inlined — UI-thread gestures cannot close over destructured RHYTHM_LAYOUT constants.
-  const radius = r ?? 105;
-  const cx = 150;
-  const cy = 142;
-  const rad = (angleDeg * Math.PI) / 180;
-  return [cx + radius * Math.sin(rad), cy - radius * Math.cos(rad)];
-}
-
 function arcPath(aDeg: number, bDeg: number, r = R): string {
   if (bDeg - aDeg < 0.01) return "";
-  const [x1, y1] = polar(aDeg, r);
-  const [x2, y2] = polar(bDeg, r);
+  const [x1, y1] = rhythmDialPoint(aDeg, r);
+  const [x2, y2] = rhythmDialPoint(bDeg, r);
   const large = bDeg - aDeg > 180 ? 1 : 0;
   return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
 }
@@ -187,8 +178,8 @@ export function DailyRhythm({
       if (h % 6 === 0) continue;
       const medium = h % 3 === 0;
       const len = medium ? 4.7 : 2.9;
-      const [x1, y1] = polar(h * 15, rStart);
-      const [x2, y2] = polar(h * 15, rStart - len);
+      const [x1, y1] = rhythmDialPoint(h * 15, rStart);
+      const [x2, y2] = rhythmDialPoint(h * 15, rStart - len);
       ticks.push({
         d: `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`,
         opacity: medium ? 0.68 : 0.43,
@@ -238,9 +229,9 @@ export function DailyRhythm({
 
   function handleDown(lx: number, ly: number): boolean {
     const { vx, vy, angle } = toViewBox(lx, ly);
-    const [ex, ey] = polar((chosenMinute / 1440) * 360);
+    const [ex, ey] = rhythmDialPoint((chosenMinute / 1440) * 360);
     const hitPin = model.events.find(e => {
-      const [px, py] = polar((e.anchor / 1440) * 360);
+      const [px, py] = rhythmDialPoint((e.anchor / 1440) * 360);
       return Math.hypot(vx - px, vy - py) <= 20;
     });
     const nearEnd = Math.hypot(vx - ex, vy - ey) <= 36;
@@ -298,12 +289,12 @@ export function DailyRhythm({
       scheduleOnRN(handleDown, touch.x, touch.y);
       const vx = (touch.x / dialSize) * VW;
       const vy = (touch.y / dialHeight) * VH;
-      const [ex, ey] = polar((gestureChosenMinute.value / 1440) * 360);
+      const [ex, ey] = rhythmDialPoint((gestureChosenMinute.value / 1440) * 360);
       const nearEnd = Math.hypot(vx - ex, vy - ey) <= 36;
       let nearPin = false;
       const pinAngles = gesturePinAngles.value;
       for (let i = 0; i < pinAngles.length; i++) {
-        const [px, py] = polar(pinAngles[i]!);
+        const [px, py] = rhythmDialPoint(pinAngles[i]!);
         if (Math.hypot(vx - px, vy - py) <= 20) {
           nearPin = true;
           break;
@@ -323,7 +314,7 @@ export function DailyRhythm({
     });
 
   const endAngle = (chosenMinute / 1440) * 360;
-  const [endX, endY] = polar(endAngle);
+  const [endX, endY] = rhythmDialPoint(endAngle);
   const endColor = activeEvent
     ? cobaltEventColor(activeEvent.kind, isDark)
     : chosenMinute === 0
@@ -448,7 +439,6 @@ export function DailyRhythm({
               {/* Active fill */}
               {activeRuns.length > 0 && (
                 <>
-                  <Circle cx={CX} cy={CY - R} r={SW / 2} fill={activeRuns[0]!.color} />
                   {activeRuns.map((run, i) => (
                     <Path
                       key={`f-${i}`}
@@ -484,7 +474,7 @@ export function DailyRhythm({
                 [720, "12"],
                 [1080, "18"],
               ] as const).map(([m, label]) => {
-                const [lx, ly] = polar((m / 1440) * 360, RHYTHM_LAYOUT.cardinalRadius);
+                const [lx, ly] = rhythmDialPoint((m / 1440) * 360, RHYTHM_LAYOUT.cardinalRadius);
                 return (
                   <SvgText
                     key={label}
@@ -521,7 +511,7 @@ export function DailyRhythm({
               {/* Event markers (drawn above bulge) */}
               {model.events.map(ev => {
                 const sel = ev.id === activeEvent?.id;
-                const [px, py] = polar((ev.anchor / 1440) * 360, R - 0.75);
+                const [px, py] = rhythmDialPoint((ev.anchor / 1440) * 360, R - 0.75);
                 const rad = sel ? 9.6 : 7.1;
                 const pinColor = cobaltEventColor(ev.kind, isDark);
                 return (
