@@ -10,7 +10,25 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createRaceCourse, raceCoursePosition, raceEffortMetres } from "@fitness-battle/shared";
 const calls = vi.hoisted(() => ({ setCamera: vi.fn(), os: "ios" }));
-vi.mock("react-native", () => ({ useWindowDimensions: () => ({ width: 390, height: 844 }),useColorScheme: () => "light",  View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView", Switch: "Switch", Platform: { get OS() { return calls.os; } }, Modal: ({ visible, ...props }: { visible: boolean }) => visible ? createElement("Modal", { visible, ...props }) : null, Dimensions: { get: () => ({ width: 390, height: 844 }) }, StyleSheet: { create: (value: unknown) => value } }));
+vi.mock("react-native", () => ({
+  Animated: {
+    Value: class { constructor(public value = 0) {} setValue(v: number) { this.value = v; } interpolate() { return 1; } },
+    timing: () => ({ start() {}, stop() {} }),
+    View: "AnimatedView",
+  },
+  Easing: { out: () => (t: number) => t, cubic: (t: number) => t },
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
+  useColorScheme: () => "light",
+  View: "View",
+  Text: "Text",
+  Pressable: "Pressable",
+  ScrollView: "ScrollView",
+  Switch: "Switch",
+  Platform: { get OS() { return calls.os; } },
+  Modal: ({ visible, ...props }: { visible: boolean }) => visible ? createElement("Modal", { visible, ...props }) : null,
+  Dimensions: { get: () => ({ width: 390, height: 844 }) },
+  StyleSheet: { create: (value: unknown) => value },
+}));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("./athlete-node", async importOriginal => ({ ...await importOriginal<typeof import("./athlete-node")>(), AthleteNode: "AthleteNode" }));
 vi.mock("react-native-svg", () => ({ default: "Svg", G: "G" }));
@@ -32,7 +50,7 @@ vi.mock("react-native-gesture-handler", () => ({
     },
   },
 }));
-vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer" }));
+vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer" }));
 import CourseMap from "./course-map";
 let renderer: ReactTestRenderer;
 type TestFrame = (time: number) => void;
@@ -783,4 +801,46 @@ it("keeps the followed Steps portrait clear of other portraits at the shared sta
     }));
   });
   expect(renderer.root.findAllByType("AthleteNode" as never).map(node => node.props.lane.id)).toEqual(["you"]);
+});
+
+it("keeps athlete node radius and route width identical between live and replay scrubbing when zoomed in, and renders flat map-aligned finish crosswalk", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const course = createRaceCourse("City", [[0, 0], [0.02, 0]]);
+  const lanes = [
+    { id: "you", name: "You", initials: "Y", you: true, value: 0.5 },
+    { id: "peer", name: "Peer", initials: "P", value: 1.0 },
+  ];
+  const baseProps = { course, lanes, unit: "km", selectedId: "you", focusRequest: 0, finishRouteMetres: 1200, onSelect: vi.fn() };
+  await act(async () => {
+    renderer = create(createElement(CourseMap, baseProps), { createNodeMock: element => element.type === "Camera" ? calls : null });
+  });
+  await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
+  await act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({
+    nativeEvent: { properties: { center: [0.005, 0], zoom: 21, pitch: 85, heading: 90, isUserInteraction: true } },
+  }));
+
+  const liveRadii = renderer.root.findAllByType("AthleteNode" as never).map(n => n.props.nodeRadius);
+  const liveLineWidth = renderer.root.findAllByType("Line" as never).find(n => n.props.id === "completed-line")!.props.style.lineWidth;
+
+  await act(async () => renderer.update(createElement(CourseMap, {
+    ...baseProps,
+    replay: { nearestId: "peer", focus: 1, passEffects: [{ id: "peer", strength: 1, kind: "gain", seq: 1 }] },
+    scrubbing: true,
+  })));
+
+  const replayRadii = renderer.root.findAllByType("AthleteNode" as never).map(n => n.props.nodeRadius);
+  const replayLineWidth = renderer.root.findAllByType("Line" as never).find(n => n.props.id === "completed-line")!.props.style.lineWidth;
+  expect(replayRadii).toEqual(liveRadii);
+  expect(replayRadii[0]).toBeLessThanOrEqual(20);
+  expect(replayLineWidth).toBe(liveLineWidth);
+
+  const checkerFill = renderer.root.findAllByType("Fill" as never).find(n => n.props.id === "course-finish-checker-fill");
+  expect(checkerFill).toBeDefined();
+  const goalSymbol = renderer.root.findAllByType("Symbol" as never).find(n => n.props.id === "course-finish-label-text");
+  expect(goalSymbol?.props.style).toMatchObject({
+    textPitchAlignment: "map",
+    textRotationAlignment: "map",
+    textRotate: ["get", "bearing"],
+  });
+  expect(renderer.root.findAllByType("MarkerView" as never).some(m => m.props.accessibilityLabel === "Finish line")).toBe(false);
 });

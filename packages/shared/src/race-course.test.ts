@@ -1,6 +1,6 @@
 import { bearing } from "@turf/turf";
 import { describe, expect, it, vi } from "vitest";
-import { courseReplayPose, courseTravelFraction, createRaceCourse, raceCourseDisplayLine, raceCourseFinishCheckerFill, raceCoursePosition, raceCourseRacerPosition, raceFinishMarkerVisibleAlongRoute, raceCourseTrail, raceEffortMetres, createCourseCamera, type CourseCameraPose } from "./race-course";
+import { courseReplayPose, courseTravelFraction, createRaceCourse, raceCourseDisplayLine, raceCourseFinishCheckerFill, raceCourseFinishLabelFeature, raceCoursePosition, raceCourseRacerPosition, raceFinishMarkerVisibleAlongRoute, raceCourseTrail, raceEffortMetres, createCourseCamera, type CourseCameraPose } from "./race-course";
 import type { LngLat } from "./routeGeoUtils";
 const course = createRaceCourse("City", [[0, 0], [.001, 0], [.001, .002]]);
 describe("race courses", () => {
@@ -69,10 +69,21 @@ describe("race courses", () => {
     expect(raceFinishMarkerVisibleAlongRoute(100, 2000, 12.5, 20)).toBe(true);
   });
 
-  it("builds a ground checker fill for the finish band", () => {
+  it("builds a ground checker fill and oriented Goal label for the finish band", () => {
     const finish = raceCourseFinishCheckerFill(course, course.length * 0.9, 15);
+    const finishZoomedIn = raceCourseFinishCheckerFill(course, course.length * 0.9, 21);
     expect(finish.features.length).toBe(16);
     expect(finish.features[0]?.geometry.type).toBe("Polygon");
+    expect(finishZoomedIn).toEqual(finish);
+
+    const eastCourse = createRaceCourse("East", [[0, 0], [0.02, 0]]);
+    const label = raceCourseFinishLabelFeature(eastCourse, eastCourse.length * 0.5);
+    expect(label.features[0]?.properties.label).toBe("Goal");
+    expect(label.features[0]?.properties.bearing).toBeCloseTo(90, 1);
+
+    const southCourse = createRaceCourse("South", [[0, 0.02], [0, 0]]);
+    expect(raceCourseFinishLabelFeature(southCourse, southCourse.length * 0.5, false).features[0]?.properties.bearing).toBeCloseTo(180, 1);
+    expect(raceCourseFinishLabelFeature(southCourse, southCourse.length * 0.5, true).features[0]?.properties.bearing).toBeCloseTo(0, 1);
   });
 
   it("points the chase camera along the return leg without turning early", () => {

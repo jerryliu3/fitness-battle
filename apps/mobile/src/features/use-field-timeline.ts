@@ -156,42 +156,76 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     [rawScrubberMarkers],
   );
   const previousPlaybackCursor = useRef(0);
+  const wasTrackingPlayback = useRef(false);
   const passPulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const passChipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const passSeq = useRef(0);
+  const activePassEffects = useRef<Map<string, { id: string; strength: number; kind?: "gain" | "loss"; seq: number; expiresAt: number }>>(new Map());
   const [passChip, setPassChip] = useState<ReturnType<typeof competitionReplayScrubberPassChip>>(null);
   const [replayPassEffects, setReplayPassEffects] = useState<ReturnType<typeof competitionReplayCrossingPassEffects>>([]);
+  const flushPassEffects = useCallback(() => {
+    if (passPulseTimer.current) {
+      clearTimeout(passPulseTimer.current);
+      passPulseTimer.current = null;
+    }
+    const now = Date.now();
+    for (const [id, effect] of activePassEffects.current) {
+      if (effect.expiresAt <= now) activePassEffects.current.delete(id);
+    }
+    const remaining = [...activePassEffects.current.values()];
+    setReplayPassEffects(remaining.map(({ id, strength, kind, seq }) => ({ id, strength, kind, seq })));
+    if (remaining.length) {
+      const nextExpiry = Math.min(...remaining.map(effect => effect.expiresAt));
+      passPulseTimer.current = setTimeout(flushPassEffects, Math.max(16, nextExpiry - now));
+    }
+  }, []);
+  useEffect(() => () => {
+    if (passPulseTimer.current) clearTimeout(passPulseTimer.current);
+    if (passChipTimer.current) clearTimeout(passChipTimer.current);
+  }, []);
   useEffect(() => {
     if (position === null || !index) {
+      if (passPulseTimer.current) { clearTimeout(passPulseTimer.current); passPulseTimer.current = null; }
+      if (passChipTimer.current) { clearTimeout(passChipTimer.current); passChipTimer.current = null; }
+      activePassEffects.current.clear();
       setReplayPassEffects([]);
       setPassChip(null);
       previousPlaybackCursor.current = cursor;
+      wasTrackingPlayback.current = false;
       return;
     }
     if (!playing && !scrubbing) {
-      setReplayPassEffects([]);
       previousPlaybackCursor.current = cursor;
+      wasTrackingPlayback.current = false;
       return;
     }
+    const wasTracking = wasTrackingPlayback.current;
+    wasTrackingPlayback.current = true;
     const prev = previousPlaybackCursor.current;
+    previousPlaybackCursor.current = cursor;
+    // Initial touch-down on the scrubber jumps to a spot without playing every passed marker in between.
+    if (!wasTracking && scrubbing && !playing) return;
     const crossed = prev !== cursor
       ? competitionReplayMarkersCrossedBidirectional(rawScrubberMarkers, prev, cursor)
       : [];
-    previousPlaybackCursor.current = cursor;
-    if (passPulseTimer.current) clearTimeout(passPulseTimer.current);
-    if (passChipTimer.current) clearTimeout(passChipTimer.current);
     if (!crossed.length) return;
     const chip = competitionReplayScrubberPassChip(crossed);
     if (chip) {
-      setPassChip(chip);
-      passChipTimer.current = setTimeout(() => setPassChip(null), 2200);
-    }
-    setReplayPassEffects(competitionReplayCrossingPassEffects(crossed, index));
-    passPulseTimer.current = setTimeout(() => setReplayPassEffects([]), 1400);
-    return () => {
-      if (passPulseTimer.current) clearTimeout(passPulseTimer.current);
       if (passChipTimer.current) clearTimeout(passChipTimer.current);
-    };
-  }, [playing, scrubbing, cursor, position, rawScrubberMarkers, index]);
+      setPassChip(chip);
+      passChipTimer.current = setTimeout(() => { passChipTimer.current = null; setPassChip(null); }, 2200);
+    }
+    const expiresAt = Date.now() + 1000;
+    for (const effect of competitionReplayCrossingPassEffects(crossed, index)) {
+      activePassEffects.current.set(effect.id, {
+        ...effect,
+        strength: 1,
+        seq: ++passSeq.current,
+        expiresAt,
+      });
+    }
+    flushPassEffects();
+  }, [playing, scrubbing, cursor, position, rawScrubberMarkers, index, flushPassEffects]);
   return {
     frame, index, playbackBlocked, setPlaybackBlocked, scrubberMarkers, passChip, replayPassEffects,
     eventCursor: cursor,

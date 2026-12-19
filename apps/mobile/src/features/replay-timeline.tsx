@@ -29,12 +29,15 @@ export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, l
       onPanResponderTerminationRequest: () => false,
     });
   }, []);
+  const progressPct = count > 0 ? Math.max(0, Math.min(100, (cursor / count) * 100)) : 0;
   return <View style={s.timeline} {...pan.panHandlers} onLayout={event => { width.current = Math.max(1, event.nativeEvent.layout.width); }}
     accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityState={{ disabled: !count }}
     accessibilityValue={{ min: 0, max: count, now: Math.ceil(cursor), text: timeBased ? caption : `${Math.ceil(cursor)} of ${count} events. ${caption}` }}
     accessibilityActions={[{ name: "increment", label: timeBased ? "Later" : "Next event" }, { name: "decrement", label: timeBased ? "Earlier" : "Previous event" }]}
     onAccessibilityAction={event => onSeek(Math.max(0, Math.min(count, event.nativeEvent.actionName === "increment" ? Math.floor(cursor) + 1 : Math.ceil(cursor) - 1)))}>
-    <View pointerEvents="none" style={[s.rail, { backgroundColor: floating ? hud.light ? hud.muted : "#ffffff80" : c.line }]} />
+    <View pointerEvents="none" style={[s.rail, { backgroundColor: floating ? hud.light ? hud.muted : "#ffffff50" : c.line }]}>
+      <View style={{ width: `${progressPct}%`, height: "100%", backgroundColor: c.chartSeries }} />
+    </View>
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>{Array.from({ length: 25 }, (_, i) => <View key={i} style={{ width: 1, height: i % 6 === 0 ? 10 : 5, backgroundColor: floating ? hud.ink : c.muted, opacity: .5 }} />)}</View>
     {markers.map((marker, index) => {
       const playhead = count > 0 ? cursor / count : 0;
@@ -70,11 +73,11 @@ export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, l
         </View>
       );
     })}
-    <View pointerEvents="none" style={[s.thumb, { backgroundColor: c.chartSeries, left: `${count ? cursor / count * 100 : 0}%` }]} />
+    <View pointerEvents="none" style={[s.thumb, { backgroundColor: c.chartSeries, left: `${progressPct}%` }]} />
   </View>;
 }
 const s = StyleSheet.create({
   timeline: { height: 44, justifyContent: "center", marginHorizontal: 10 },
-  rail: { height: 1, borderRadius: 2, overflow: "hidden" },
-  thumb: { position: "absolute", top: 16, width: 12, height: 12, marginLeft: -6, borderRadius: 6, backgroundColor: "#176c75", borderWidth: 0 },
+  rail: { height: 3, borderRadius: 2, overflow: "hidden" },
+  thumb: { position: "absolute", top: 15, width: 3, height: 14, marginLeft: -1.5, borderRadius: 1.5, backgroundColor: "#176c75", borderWidth: 0 },
 });

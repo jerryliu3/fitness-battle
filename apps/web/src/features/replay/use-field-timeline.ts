@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   nextCompetitionReplaySpeed, competitionReplayFrame, competitionReplayDateForState, competitionReplayScrubberMarkers,
   competitionReplayMarkersCrossedBidirectional, competitionReplayScrubberPassChip, competitionReplayCrossingPassEffects, indexCompetitionReplay, localCompetitionReplay,
@@ -107,17 +107,43 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     [rawScrubberMarkers, count],
   );
   const previousPlaybackCursor = useRef(0);
+  const passPulseTimer = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const passChipTimer = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const passSeq = useRef(0);
+  const activePassEffects = useRef<Map<string, { id: string; strength: number; kind?: "gain" | "loss"; seq: number; expiresAt: number }>>(new Map());
   const [passChip, setPassChip] = useState<ReturnType<typeof competitionReplayScrubberPassChip>>(null);
   const [replayPassEffects, setReplayPassEffects] = useState<ReturnType<typeof competitionReplayCrossingPassEffects>>([]);
+  const flushPassEffects = useCallback(() => {
+    if (passPulseTimer.current) {
+      globalThis.clearTimeout(passPulseTimer.current);
+      passPulseTimer.current = null;
+    }
+    const now = Date.now();
+    for (const [id, effect] of activePassEffects.current) {
+      if (effect.expiresAt <= now) activePassEffects.current.delete(id);
+    }
+    const remaining = [...activePassEffects.current.values()];
+    setReplayPassEffects(remaining.map(({ id, strength, kind, seq }) => ({ id, strength, kind, seq })));
+    if (remaining.length) {
+      const nextExpiry = Math.min(...remaining.map(effect => effect.expiresAt));
+      passPulseTimer.current = globalThis.setTimeout(flushPassEffects, Math.max(16, nextExpiry - now));
+    }
+  }, []);
+  useEffect(() => () => {
+    if (passPulseTimer.current) globalThis.clearTimeout(passPulseTimer.current);
+    if (passChipTimer.current) globalThis.clearTimeout(passChipTimer.current);
+  }, []);
   useEffect(() => {
     if (position === null || !index) {
+      if (passPulseTimer.current) { globalThis.clearTimeout(passPulseTimer.current); passPulseTimer.current = null; }
+      if (passChipTimer.current) { globalThis.clearTimeout(passChipTimer.current); passChipTimer.current = null; }
+      activePassEffects.current.clear();
       setReplayPassEffects([]);
       setPassChip(null);
       previousPlaybackCursor.current = bounded;
       return;
     }
     if (!playing) {
-      setReplayPassEffects([]);
       previousPlaybackCursor.current = bounded;
       return;
     }
@@ -129,13 +155,21 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     if (!crossed.length) return;
     const chip = competitionReplayScrubberPassChip(crossed);
     if (chip) {
+      if (passChipTimer.current) globalThis.clearTimeout(passChipTimer.current);
       setPassChip(chip);
-      globalThis.setTimeout(() => setPassChip(null), 2200);
+      passChipTimer.current = globalThis.setTimeout(() => { passChipTimer.current = null; setPassChip(null); }, 2200);
     }
-    setReplayPassEffects(competitionReplayCrossingPassEffects(crossed, index));
-    const pulseTimer = globalThis.setTimeout(() => setReplayPassEffects([]), 1400);
-    return () => globalThis.clearTimeout(pulseTimer);
-  }, [playing, bounded, position, rawScrubberMarkers, index]);
+    const expiresAt = Date.now() + 1000;
+    for (const effect of competitionReplayCrossingPassEffects(crossed, index)) {
+      activePassEffects.current.set(effect.id, {
+        ...effect,
+        strength: 1,
+        seq: ++passSeq.current,
+        expiresAt,
+      });
+    }
+    flushPassEffects();
+  }, [playing, bounded, position, rawScrubberMarkers, index, flushPassEffects]);
   return {
     frame, index, scrubberMarkers, passChip, replayPassEffects,
     eventCursor: bounded,

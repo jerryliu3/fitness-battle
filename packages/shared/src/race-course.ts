@@ -230,11 +230,11 @@ export function raceFinishMarkerVisibleAlongRoute(
 const FINISH_CHECK_LIGHT = "#f5f6f0";
 const FINISH_CHECK_DARK = "#1a2f2c";
 
-/** Ground-hugging checker fill across the roadway at the finish. */
+/** Ground-hugging checker crosswalk across the roadway at the finish (fixed physical metres). */
 export function raceCourseFinishCheckerFill(
   course: RaceCourse,
   finishMetres: number,
-  zoom = 16,
+  _zoom = 16,
 ): {
   type: "FeatureCollection";
   features: {
@@ -246,9 +246,8 @@ export function raceCourseFinishCheckerFill(
   const center = raceCourseFinishCoordinate(course, finishMetres);
   const along = raceCourseFinishHeading(course, finishMetres);
   const cross = along + 90;
-  const scale = Math.max(0.85, Math.min(1.25, raceFinishMarkerScale(zoom) * 0.9));
-  const halfAcross = 4.2 * scale;
-  const halfAlong = 1.6 * scale;
+  const halfAcross = 10;
+  const halfAlong = 2.8;
   const corner = (alongSign: number, crossSign: number): LngLat =>
     destination(
       destination(point(center), halfAlong * alongSign, along, { units: "meters" }),
@@ -260,7 +259,6 @@ export function raceCourseFinishCheckerFill(
   const ne = corner(1, -1);
   const se = corner(-1, -1);
   const sw = corner(-1, 1);
-  const ring: LngLat[] = [nw, ne, se, sw, nw];
   const features: {
     type: "Feature";
     properties: { fill: string };
@@ -296,6 +294,36 @@ export function raceCourseFinishCheckerFill(
   return { type: "FeatureCollection", features };
 }
 
+/** Map-aligned Goal text feature positioned just past the finish crosswalk and oriented to the race heading. */
+export function raceCourseFinishLabelFeature(
+  course: RaceCourse,
+  finishMetres: number,
+  uprightNorth = false,
+): {
+  type: "FeatureCollection";
+  features: {
+    type: "Feature";
+    properties: { label: string; bearing: number };
+    geometry: { type: "Point"; coordinates: LngLat };
+  }[];
+} {
+  const center = raceCourseFinishCoordinate(course, finishMetres);
+  const along = raceCourseFinishHeading(course, finishMetres);
+  const normalized = ((along % 360) + 360) % 360;
+  const bearing = uprightNorth && normalized > 90 && normalized < 270
+    ? (normalized + 180) % 360
+    : normalized;
+  const coordinates = destination(point(center), 5.6, along, { units: "meters" }).geometry.coordinates as LngLat;
+  return {
+    type: "FeatureCollection",
+    features: [{
+      type: "Feature",
+      properties: { label: "Goal", bearing },
+      geometry: { type: "Point", coordinates },
+    }],
+  };
+}
+
 export function raceEffortMetres(value: number, unit: string): number | null {
   return unit === "km"
     ? Math.max(0, value) * 1000
@@ -317,7 +345,7 @@ export interface CourseReplayFrame {
   zoomBoost?: number;
   nearestId?: string;
   focus: number;
-  passEffects: { id: string; strength: number; kind?: "gain" | "loss" }[];
+  passEffects: { id: string; strength: number; kind?: "gain" | "loss"; seq?: number }[];
 }
 /** Frame both racers; tighten the camera as the photo-finish timeline slows. */
 export function courseReplayPose(course: RaceCourse, you: { metres: number; lateralMetres: number }, rival: { metres: number; lateralMetres: number } | undefined, focus: number, zoomBoost = 0, streetZoom = 21.5): CourseCameraPose {
