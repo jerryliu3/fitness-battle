@@ -78,8 +78,6 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const [now, setNow] = useState(() => new Date());
   const [selection, setSelection] = useState<{ index: number; focus: number | null }>({ index: 0, focus: null });
   const { index } = selection;
-  const activeAnchor = frame?.anchors[PAGE_TO_ANCHOR[index]];
-  const pillVisible = selection.focus !== null && Boolean(activeAnchor && activeAnchor[0] >= 3 && activeAnchor[0] <= 97 && activeAnchor[1] >= 3 && activeAnchor[1] <= 81);
   const titleHandoff = useDerivedValue(
     () => studioTitleHandoff(scrollOffset.value, deckRest, headerHeight + 48, obscured.value, drift.value),
     [deckRest, headerHeight],
@@ -163,6 +161,10 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
     select(page);
   }
 
+  const dismissFocus = useCallback(() => {
+    setSelection(current => (current.focus === null ? current : { index: current.index, focus: null }));
+  }, []);
+
   const verticalScroll = useMemo(() => Gesture.Native(), []);
   const sceneSwipeGesture = useMemo(() => Gesture.Pan()
     .activeOffsetX([-20, 20])
@@ -175,6 +177,18 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
     }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [index, width, reduced, verticalScroll]);
+
+  const sceneDismissTap = useMemo(() => Gesture.Tap()
+    .maxDuration(250)
+    .onEnd((_event, success) => {
+      if (success) scheduleOnRN(dismissFocus);
+    }),
+  [dismissFocus]);
+
+  const sceneGestures = useMemo(
+    () => Gesture.Simultaneous(sceneSwipeGesture, sceneDismissTap),
+    [sceneDismissTap, sceneSwipeGesture],
+  );
 
   function settle(offset: number) {
     const next = Math.max(0, Math.min(studioPanels.length - 1, Math.round(offset / width)));
@@ -328,19 +342,20 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const deckContent = (
     <>
       {Platform.OS === "web" ? (
-        <View style={{ height: deckRest }} {...webControls} />
+        <Pressable style={{ height: deckRest }} onPress={dismissFocus} {...webControls} />
       ) : (
-        <GestureDetector gesture={sceneSwipeGesture}>
+        <GestureDetector gesture={sceneGestures}>
           <View style={{ height: deckRest }} />
         </GestureDetector>
       )}
       <View pointerEvents="box-none" testID="studio-deck"
         style={{ width, alignSelf: "center", zIndex: 3, height: minDeckHeight, overflow: "hidden" }}>
         <StudioDeckBacking cover={cover} base={c.paper} />
-        <View
+        <Pressable
           accessibilityRole="tablist"
           accessibilityLabel="Information selection"
           style={styles.pagination}
+          onPress={dismissFocus}
           {...webControls}
         >
           {studioPanels.map((name, page) => (
@@ -363,7 +378,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
               }} />
             </Pressable>
           ))}
-        </View>
+        </Pressable>
         <View {...webControls}>
           {Platform.OS === "web" ? pager : <GestureDetector gesture={deckGesture}>{pager}</GestureDetector>}
         </View>
@@ -373,6 +388,14 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
 
   const hotspotOverlay = (
     <Animated.View pointerEvents={visible ? "box-none" : "none"} style={[styles.hotspotLayer, { width }, hotspotClipStyle]}>
+      {selection.focus !== null ? (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={dismissFocus}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss studio selection"
+        />
+      ) : null}
       <StudioHotspots width={width} renderHeight={renderHeight} frame={frame} index={index} onSelect={toggleHotspot} />
     </Animated.View>
   );
