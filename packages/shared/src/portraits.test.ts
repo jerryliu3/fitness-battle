@@ -5,8 +5,8 @@ import { initialPortrait, portraitGroups, portraitSvg, portraitSwatch } from "./
 it("starts on the athlete's sport and preserves the other choices", () => {
   for (const sport of SPORTS) {
     const { activity, ...appearance } = initialPortrait(sport.id);
-    expect(portraitGroups[2].options[activity]).toBe(sport.name);
-    expect(appearance).toEqual({ face: 0, tone: 3, color: 1 });
+    expect(activity).toBe(SPORTS.indexOf(sport));
+    expect(appearance).toEqual({ face: 0, tone: 3, color: 0 });
   }
 });
 
@@ -15,7 +15,7 @@ it("renders distinct options for the four independent controls", () => {
   for (const { field, options } of portraitGroups) {
     const variants = options.map((_, i) => {
       const svg = portraitSvg({ ...initialPortrait(), [field]: i });
-      expect(svg).not.toMatch(/undefined|NaN/);
+      expect(svg.replace(/base64,[^"]+/, "base64,")).not.toMatch(/undefined|NaN/);
       if (field === "color") {
         for (const color of portraitSwatch(field, i) ?? []) expect(svg).toContain(color);
       }

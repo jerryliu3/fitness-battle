@@ -9,7 +9,7 @@ import { Pressable, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ONBOARDING_SPORT_TILES as sportTiles, ONBOARDING_SPORT_EMOJI_SCALE, EMPTY_GUEST_INTRO, ONBOARDING_STEPS, ONBOARDING_TITLES, isGuestPhoto, type OnboardingFeatureId,
-  onboardingAthleteCard, guestIntroForAccount, sportById, SPORTS, type OnboardingStep,
+  onboardingAthleteCard, onboardingPortrait, guestIntroForAccount, sportById, SPORTS, type OnboardingStep,
 } from "@fitness-battle/shared";
 import { prefetchOnboardingCourseFromApi } from "../src/lib/onboarding-course";
 import { OnboardingCanvas, ONBOARDING_CANVAS } from "../src/ui/onboarding-canvas";
@@ -55,7 +55,11 @@ export default function Welcome() {
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState(false), [cardHeld, setCardHeld] = useState(false);
   const steps: readonly OnboardingStep[] = user && !preview ? ONBOARDING_STEPS.filter(s => s !== "account") : ONBOARDING_STEPS;
-  const baseCard = useMemo(() => onboardingAthleteCard(cardDraft), [cardDraft]);
+  const existingPhoto = !preview && user ? state?.avatarUrl : undefined;
+  const baseCard = useMemo(() => onboardingAthleteCard({
+    ...cardDraft,
+    photo: cardDraft.photo ?? existingPhoto ?? undefined,
+  }), [cardDraft, existingPhoto]);
   const card = useMemo(() => ({ ...baseCard, score: previewScore, overtakes: previewPasses }), [baseCard, previewScore, previewPasses]);
   useEffect(() => {
     if (cardHeld) return;
@@ -87,7 +91,7 @@ export default function Welcome() {
   if (loading || !ready) return <View style={{ flex: 1, backgroundColor: colors.paper }} />;
   const index = steps.indexOf(step);
   async function saveCompletedIntro(pendingEmail: string) {
-    const completed = { ...draft, introCompleted: true };
+    const completed = { ...draft, photo: draft.photo ?? (existingPhoto ? undefined : onboardingPortrait(draft)), introCompleted: true };
     setDraft(completed);
     await AsyncStorage.setItem(GUEST_INTRO_DRAFT_KEY, JSON.stringify(completed));
     await AsyncStorage.setItem(GUEST_SIGNUP_PENDING_KEY, pendingEmail.trim().toLowerCase());
@@ -136,7 +140,7 @@ export default function Welcome() {
     if (busy) return;
     setBusy(true); setError(null);
     try {
-      const completed = { ...draft, introCompleted: true };
+      const completed = { ...draft, photo: draft.photo ?? (existingPhoto ? undefined : onboardingPortrait(draft)), introCompleted: true };
       setDraft(completed);
       await AsyncStorage.setItem(GUEST_INTRO_DRAFT_KEY, JSON.stringify(completed));
       await AsyncStorage.setItem(GUEST_SIGNUP_PENDING_KEY, GUEST_OAUTH_SIGNUP_PENDING);
@@ -193,7 +197,7 @@ export default function Welcome() {
       importantForAccessibility={step === "overtake" ? "auto" : "no-hide-descendants"}
       style={{ position: "absolute", inset: 0, opacity: step === "overtake" ? 1 : 0 }}
     >
-      <OnboardingOvertake key={`${geographicReplay ? "gps" : replaySport}:${overtakeVisit}`} active={step === "overtake"} sport={replaySport} name={draft.name} photo={draft.photo} onOvertakeCountChange={setPreviewPasses}
+      <OnboardingOvertake key={`${geographicReplay ? "gps" : replaySport}:${overtakeVisit}`} active={step === "overtake"} sport={replaySport} name={draft.name} photo={draft.photo ?? existingPhoto ?? onboardingPortrait(draft)} onOvertakeCountChange={setPreviewPasses}
         onBack={() => { setOvertakeVisit(value => value + 1); setStep("athlete"); }} onComplete={() => void next()} />
     </View>}
     <SafeAreaView pointerEvents="box-none" style={{ flex: 1 }} edges={["top", "bottom"]}>
@@ -247,7 +251,7 @@ export default function Welcome() {
               onChangeText={name => setDraft(d => ({ ...d, name }))} onEndEditing={() => setCardDraft(draft)} /></View>
             <View style={{ ...box(492, 52), flexDirection: "row", gap: 8, alignItems: "center" }}>
               <View style={{ flex: 1 }}><FocusButton fit secondary label={photoBusy ? "Reading photo…" : "Upload photo"} disabled={photoBusy} onPress={() => void choosePhoto()} /></View>
-              <View style={{ flex: 1 }}><FocusButton fit secondary label="Choose avatar" disabled={photoBusy} onPress={() => setPicking(true)} /></View>
+              <View style={{ flex: 1 }}><FocusButton fit secondary label="Customize avatar" disabled={photoBusy} onPress={() => setPicking(true)} /></View>
               {picking && <PortraitPicker sport={draft.sport} onClose={() => setPicking(false)} onChoose={bytes => {
                 const photo = `data:image/jpeg;base64,${bytes}`;
                 setError(null);

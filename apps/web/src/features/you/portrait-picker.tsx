@@ -39,7 +39,7 @@ export function PortraitPicker({ sport, onClose, onChoose }: {
                 aria-pressed={portrait[field] === i} className={field === "activity" ? styles.look : colors ? styles.swatch : styles.option}
                 onClick={() => setPortrait({ ...portrait, [field]: i })}>
                 {field === "activity" && <Preview portrait={{ ...portrait, activity: i }} size={48} />}
-                {colors ? <span style={{ background: colors.length === 1 ? colors[0] : `linear-gradient(205deg,${colors.join(",")})` }} /> : name}
+                {colors ? <span style={{ background: colors.length === 1 ? colors[0] : `linear-gradient(205deg,${colors.join(",")})` }} /> : field === "face" ? <><span aria-hidden="true">{i === 0 ? "♂" : "♀"}</span> {name}</> : null}
               </button>;
             })}
           </div>

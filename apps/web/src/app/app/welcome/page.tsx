@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ONBOARDING_SPORT_TILES as sportTiles, EMPTY_GUEST_INTRO, GUEST_INTRO_DRAFT_KEY, GUEST_OAUTH_SIGNUP_PENDING, GUEST_SIGNUP_PENDING_KEY,
-  ONBOARDING_STEPS, ONBOARDING_TITLES, isGuestPhoto, type OnboardingFeatureId, onboardingAthleteCard,
+  ONBOARDING_STEPS, ONBOARDING_TITLES, isGuestPhoto, type OnboardingFeatureId, onboardingAthleteCard, onboardingPortrait,
   guestIntroForAccount, sportById, SPORTS, type GuestIntroDraft, type OnboardingStep,
 } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
@@ -50,7 +50,11 @@ function Welcome({ preview }: { preview: boolean }) {
   const [onboardingCourseRevision, setOnboardingCourseRevision] = useState(0);
   const authenticatedIntro = Boolean(user) && !preview;
   const steps: readonly OnboardingStep[] = authenticatedIntro ? ONBOARDING_STEPS.filter(s => s !== "account") : ONBOARDING_STEPS;
-  const baseCard = useMemo(() => onboardingAthleteCard(cardDraft), [cardDraft]);
+  const existingPhoto = !preview && user ? state?.avatarUrl : undefined;
+  const baseCard = useMemo(() => onboardingAthleteCard({
+    ...cardDraft,
+    photo: cardDraft.photo ?? existingPhoto ?? undefined,
+  }), [cardDraft, existingPhoto]);
   const card = useMemo(() => ({ ...baseCard, score: previewScore, overtakes: previewPasses }), [baseCard, previewScore, previewPasses]);
   useEffect(() => {
     const timer = setTimeout(() => setCardDraft(draft), 120);
@@ -86,7 +90,7 @@ function Welcome({ preview }: { preview: boolean }) {
 
   const index = steps.indexOf(step);
   function saveCompletedIntro(pendingEmail: string) {
-    const completed = { ...draft, introCompleted: true };
+    const completed = { ...draft, photo: draft.photo ?? (existingPhoto ? undefined : onboardingPortrait(draft)), introCompleted: true };
     setDraft(completed);
     localStorage.setItem(GUEST_INTRO_DRAFT_KEY, JSON.stringify(completed));
     localStorage.setItem(GUEST_SIGNUP_PENDING_KEY, pendingEmail.trim().toLowerCase());
@@ -124,7 +128,7 @@ function Welcome({ preview }: { preview: boolean }) {
     if (busy) return;
     setBusy(true); setError(null);
     try {
-      const completed = { ...draft, introCompleted: true };
+      const completed = { ...draft, photo: draft.photo ?? (existingPhoto ? undefined : onboardingPortrait(draft)), introCompleted: true };
       setDraft(completed);
       localStorage.setItem(GUEST_INTRO_DRAFT_KEY, JSON.stringify(completed));
       localStorage.setItem(GUEST_SIGNUP_PENDING_KEY, GUEST_OAUTH_SIGNUP_PENDING);
@@ -176,7 +180,7 @@ function Welcome({ preview }: { preview: boolean }) {
       </div>
     </>}
     {step === "overtake" && <>
-      <OnboardingOvertake key={onboardingCourseRevision} sport={draft.sport} name={draft.name} photo={draft.photo} onOvertakeCountChange={setPreviewPasses} onComplete={() => void next()} onBack={() => setStep("athlete")} />
+      <OnboardingOvertake key={onboardingCourseRevision} sport={draft.sport} name={draft.name} photo={draft.photo ?? existingPhoto ?? onboardingPortrait(draft)} onOvertakeCountChange={setPreviewPasses} onComplete={() => void next()} onBack={() => setStep("athlete")} />
     </>}
     {step === "growth" && <OnboardingFeatureTour draft={draft} selected={feature} onSelect={setFeature} onScoreChange={showScore} />}
     {step === "athlete" && <>
@@ -190,7 +194,7 @@ function Welcome({ preview }: { preview: boolean }) {
           await choosePhoto(file);
         }} />
       </label>
-      <button className="onboarding-photo fb-btn fb-btn-secondary" type="button" disabled={photoBusy} onClick={() => setPicking(true)}>Choose avatar</button>
+      <button className="onboarding-photo fb-btn fb-btn-secondary" type="button" disabled={photoBusy} onClick={() => setPicking(true)}>Customize avatar</button>
       {picking && <PortraitPicker sport={draft.sport} onClose={() => setPicking(false)} onChoose={choosePhoto} />}
       {draft.photo && <button className="onboarding-remove-photo" type="button" onClick={() => { setDraft(d => ({ ...d, photo: undefined })); setCardDraft(d => ({ ...d, photo: undefined })); }}>Remove</button>}</div>
     </>}
