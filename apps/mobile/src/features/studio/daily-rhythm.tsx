@@ -330,9 +330,13 @@ export function DailyRhythm({
       : activeEvent.label
     : atNow
       ? "Now"
-      : currentHr == null
-        ? "No HR sample"
-        : "Earlier today";
+      : "Earlier today";
+
+  const inspectionHrSeries = model.hrSeriesEndingAt(chosenMinute);
+  const showContextPanel =
+    activeEvent != null
+    || currentHr != null
+    || inspectionHrSeries.some(value => value != null);
 
   // Contextual summary & destination
   const summary = useMemo(() => {
@@ -366,18 +370,24 @@ export function DailyRhythm({
     if (currentHr != null) {
       return {
         title: `${currentHr} bpm`,
-        subtitle: "Recorded heart rate",
+        subtitle: "",
         onAction: undefined,
         actionLabel: "",
       };
     }
     return {
-      title: "No recorded sample",
-      subtitle: "No heart rate at this time",
+      title: "",
+      subtitle: "",
       onAction: undefined,
       actionLabel: "",
     };
   }, [activeEvent, currentHr, onOpenActivity, onOpenCompete, onOpenCrew, onOpenRecovery]);
+
+  const showSummaryRow = Boolean(
+    summary.onAction
+    || (summary.title && summary.subtitle)
+    || (summary.title && !summary.subtitle),
+  );
 
   return (
     <View style={styles.root}>
@@ -558,42 +568,45 @@ export function DailyRhythm({
         </Pressable>
       </View>
 
-      {/* Context visual + compact summary (shared outer bounds) */}
-      <View style={styles.contextWrap}>
-        <ContextVisual
-          event={activeEvent}
-          hrSeries={model.hrSeriesEndingAt(chosenMinute)}
-          chartWidth={availableWidth}
-          accent={activeEvent ? cobaltEventColor(activeEvent.kind, isDark) : cobaltEventColor("hr", isDark)}
-          muted={c.muted}
-          line={c.line}
-        />
-        <View
-          style={[
-            styles.summaryRow,
-            surface === "open"
-              ? [styles.summaryOpen, { backgroundColor: c.card, borderColor: c.line }]
-              : { borderTopWidth: 1, borderTopColor: c.line },
-          ]}
-        >
-          <View style={styles.summaryCopy}>
-            <AppText role="row" numberOfLines={1}>{summary.title}</AppText>
-            <AppText role="caption" secondary numberOfLines={1}>{summary.subtitle}</AppText>
-          </View>
-          {summary.onAction && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={summary.actionLabel}
-              onPress={summary.onAction}
-              style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.7 }]}
+      {showContextPanel && (
+        <View style={styles.contextWrap}>
+          <ContextVisual
+            event={activeEvent}
+            hrSeries={inspectionHrSeries}
+            chartWidth={availableWidth}
+            accent={activeEvent ? cobaltEventColor(activeEvent.kind, isDark) : cobaltEventColor("hr", isDark)}
+            muted={c.muted}
+            line={c.line}
+          />
+          {showSummaryRow && (
+            <View
+              style={[
+                styles.summaryRow,
+                surface === "open"
+                  ? [styles.summaryOpen, { backgroundColor: c.card, borderColor: c.line }]
+                  : { borderTopWidth: 1, borderTopColor: c.line },
+              ]}
             >
-              <Svg width={16} height={16} viewBox="0 0 16 16">
-                <Path d="M3 8h9m-4-4 4 4-4 4" stroke={c.ink} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-              </Svg>
-            </Pressable>
+              <View style={styles.summaryCopy}>
+                {summary.title ? <AppText role="row" numberOfLines={1}>{summary.title}</AppText> : null}
+                {summary.subtitle ? <AppText role="caption" secondary numberOfLines={1}>{summary.subtitle}</AppText> : null}
+              </View>
+              {summary.onAction && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={summary.actionLabel}
+                  onPress={summary.onAction}
+                  style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.7 }]}
+                >
+                  <Svg width={16} height={16} viewBox="0 0 16 16">
+                    <Path d="M3 8h9m-4-4 4 4-4 4" stroke={c.ink} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                  </Svg>
+                </Pressable>
+              )}
+            </View>
           )}
         </View>
-      </View>
+      )}
     </View>
   );
 }
@@ -683,13 +696,13 @@ function ContextVisual({
           : "Heart rate";
 
   if (finite.length < 2) {
+    const emptyMessage = event
+      ? event.subtitle
+      : "No heart rate in this window";
     return (
       <View style={[styles.chartBox, { height }]}>
-        <AppText role="caption" secondary>{titleLabel}</AppText>
         <View style={[styles.emptyChart, { borderColor: line }]}>
-          <AppText role="caption" secondary>
-            {event ? event.subtitle : "No recorded samples"}
-          </AppText>
+          <AppText role="caption" secondary>{emptyMessage}</AppText>
         </View>
       </View>
     );

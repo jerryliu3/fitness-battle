@@ -1,5 +1,5 @@
 import {
-  clubDuration, competitionQueue, formatAccountDateTime, formatCompeteCountdown,
+  competitionQueue, formatCompeteCountdown,
   SHELL_SPACING, sortSpecialEvents,
   specialEventFormatLabel, specialEventStatusBadge, sportById, weeklyPeriodBounds,
   type Activity, type CompeteState,
@@ -13,7 +13,6 @@ import { scheduleOnRN } from "react-native-worklets";
 import { StatusBar } from "expo-status-bar";
 import { useAuth } from "../../lib/auth";
 import { cardElevationStyle, useAppTheme } from "../../theme";
-import { CompactActivityRow } from "../../ui/activity-list-row";
 import { AppHeader } from "../../ui/app-header";
 import { useSafeInsets } from "../../ui/safe-insets";
 import { AppText, TextAction } from "../../ui/section";
@@ -21,7 +20,6 @@ import { SportIcon } from "../../ui/sport-icon";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import { LatestActivity } from "../club-latest-activity";
 import { DailyHealth } from "../daily-health";
-import { HomeActivityActions } from "../home-activity-actions";
 import { useCrewActivities } from "../use-crew-activities";
 import { useSpecialEvents } from "../use-special-events";
 import { WeekChart } from "../week-chart";
@@ -72,7 +70,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const router = useRouter();
   const specialEvents = useSpecialEvents(focused);
   const crew = useCrewActivities();
-  const { user, accessToken } = useAuth();
+  const { user } = useAuth();
   const [inspectedMinute, setInspectedMinute] = useState<number | null>(null);
   const [titleAlpha, setTitleAlpha] = useState(1);
   const [visible, setVisible] = useState(true);
@@ -130,8 +128,6 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
     [titleHandoff],
   );
 
-  const headingStyle = useAnimatedStyle(() => ({ opacity: titleHandoff.value }));
-
   const stageStyle = useAnimatedStyle(() => ({
     opacity: obscured.value ? 0 : 1,
     transform: [{ translateY: -drift.value }],
@@ -188,7 +184,6 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   }
 
   const sessions = studioTraining(state, now);
-  const latest = sessions[0];
   const activeEditions = sortSpecialEvents(specialEvents.editions.filter(event => Date.parse(event.endsAt) > now.getTime()));
   const edition = activeEditions.find(event => event.entry?.status === "registered" || event.entry?.status === "active");
   const { primary, secondary } = studioEquipment(state, sessions, edition?.sport);
@@ -215,14 +210,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
       <LatestActivity state={state} onOpen={onOpen} limit={3} />
     </View>,
     <WeekChart state={state} hideTitle />,
-    <View style={styles.stack}>
-      {latest ? (
-        <CompactActivityRow title={sportById(latest.sport).name}
-          metadata={`${formatAccountDateTime(state, latest.startedAt)} · ${clubDuration(latest.movingSec)}`}
-          activity={latest} routeActivity={latest} history={state.activities} prefetchActivity={latest}
-          accessToken={accessToken ?? null} surface="card" onPress={() => onOpen(latest)} />
-      ) : <AppText secondary>No completed sessions yet.</AppText>}
-    </View>,
+    <LatestActivity state={state} onOpen={onOpen} />,
     <View style={styles.stack}>
       {optedInSports.length > 0 && (
         <View style={{ gap: 8 }}>
@@ -331,10 +319,6 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
           importantForAccessibility={page === index ? "auto" : "no-hide-descendants"}
           pointerEvents={page === index ? "auto" : "none"}
           style={[styles.panel, { width }]}>
-          <Animated.View style={[styles.panelTitle, headingStyle]}>
-            <AppText role="display" accessibilityRole="header">{studioPanels[page]}</AppText>
-            {page === 2 && page === index && <HomeActivityActions compact />}
-          </Animated.View>
           {content}
         </View>
       ))}
@@ -454,7 +438,6 @@ const styles = StyleSheet.create({
   pagination: { flexDirection: "row", justifyContent: "center", height: 44 },
   dotTarget: { height: 44, alignItems: "center", justifyContent: "center" },
   panel: { minHeight: 326, gap: 8, paddingHorizontal: SHELL_SPACING.page, paddingBottom: 10 },
-  panelTitle: { position: "absolute", top: 0, left: SHELL_SPACING.page, right: SHELL_SPACING.page, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 12, minHeight: 44, zIndex: 2 },
   stack: { gap: 8 },
   competeCard: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1 },
 });
