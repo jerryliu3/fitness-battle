@@ -13,7 +13,6 @@ import {
   type LngLat,
 } from "@fitness-battle/shared";
 import { AthleteNode } from "../field/components/athlete-node";
-import { AthletePennant } from "../field/components/athlete-pennant";
 
 /** The SDK positions a screen-sized DOM marker; React never projects camera frames. */
 export function CourseCallout({
@@ -25,7 +24,6 @@ export function CourseCallout({
   subdetail,
   selected,
   gold = false,
-  profileNodes = false,
   spherical = false,
   anchorMode = "center",
   hideCard = false,
@@ -42,8 +40,6 @@ export function CourseCallout({
   subdetail?: string;
   selected?: boolean;
   gold?: boolean;
-  /** Shared lane uses profile circles; overlay lane keeps pennant cards over map dots. */
-  profileNodes?: boolean;
   spherical?: boolean;
   anchorMode?: "center" | "shadow";
   hideCard?: boolean;
@@ -54,7 +50,7 @@ export function CourseCallout({
 }) {
   const prefix = useId();
   const isExpanded = selected ?? true;
-  const shadowAnchored = profileNodes && anchorMode === "shadow";
+  const shadowAnchored = anchorMode === "shadow";
   const nodeRadius = coursePortraitRadius(zoom, Boolean(selected));
   const displayScale = lane.mystery ? 0.8 : isExpanded ? COURSE_MARKER_SELECTED_SCALE : 1;
   const touchRadius = Math.max(26, Math.ceil((nodeRadius + 4) * (isExpanded ? COURSE_MARKER_SELECTED_SCALE : 1)));
@@ -126,41 +122,30 @@ export function CourseCallout({
         style={{
           display: "block",
           pointerEvents: "none",
-          overflow: profileNodes ? "visible" : undefined,
+          overflow: "visible",
         }}
       >
         <g transform={`translate(${originX} ${originY})`}>
-          {profileNodes ? (
-            <AthleteNode
-              spherical={spherical}
-              anchorMode={shadowAnchored ? "shadow" : "center"}
-              hideCard={hideCard}
-              nodeRadius={nodeRadius}
-              mapOverlay
-              lane={lane}
-              x={placement.left ? -140 : 12}
-              y={placement.y}
-              detail={detail}
-              subdetail={subdetail}
-              expanded={isExpanded}
-              selected={Boolean(selected)}
-              gold={gold}
-              prefix={prefix}
-            />
-          ) : (
-            <AthletePennant
-              lane={lane}
-              x={placement.left ? -158 : 12}
-              y={placement.y}
-              detail={detail}
-              prefix={prefix}
-            />
-          )}
+          <AthleteNode
+            spherical={spherical}
+            anchorMode={shadowAnchored ? "shadow" : "center"}
+            hideCard={hideCard}
+            nodeRadius={nodeRadius}
+            mapOverlay
+            lane={lane}
+            x={placement.left ? -140 : 12}
+            y={placement.y}
+            detail={detail}
+            subdetail={subdetail}
+            expanded={isExpanded}
+            selected={Boolean(selected)}
+            gold={gold}
+            prefix={prefix}
+          />
         </g>
       </svg>
-      {profileNodes ? (
-        <>
-          {!lane.mystery && !hideCard && isExpanded && (
+      <>
+        {!lane.mystery && !hideCard && isExpanded && (
             <button
               type="button"
               className="course-callout-target"
@@ -234,73 +219,7 @@ export function CourseCallout({
               ×
             </button>
           )}
-        </>
-      ) : (
-        <>
-          {!lane.mystery && (
-            <button
-              type="button"
-              className="course-callout-target"
-              aria-label={`Focus ${lane.name}, ${detail}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onSelect(lane.id);
-              }}
-              style={{
-                position: "absolute",
-                left: 12,
-                top: placement.cardTop,
-                width: 146,
-                height: 46,
-                padding: 0,
-                border: 0,
-                background: "transparent",
-                cursor: "pointer",
-                pointerEvents: "auto",
-              }}
-            />
-          )}
-          {onDismiss && !lane.mystery && (
-            <button
-              type="button"
-              aria-label={`Hide ${lane.name} card`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onDismiss();
-              }}
-              style={{
-                position: "absolute",
-                right: -4,
-                top: placement.cardTop - 16,
-                width: 44,
-                height: 44,
-                display: "grid",
-                placeItems: "center",
-                padding: 0,
-                border: 0,
-                background: "transparent",
-                cursor: "pointer",
-                pointerEvents: "auto",
-              }}
-            >
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 28,
-                  height: 28,
-                  display: "grid",
-                  placeItems: "center",
-                  borderRadius: "50%",
-                  background: "white",
-                  color: "#142b3b",
-                }}
-              >
-                −
-              </span>
-            </button>
-          )}
-        </>
-      )}
+      </>
     </>,
     element,
   );

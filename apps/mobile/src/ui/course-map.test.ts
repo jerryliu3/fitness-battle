@@ -13,7 +13,6 @@ const calls = vi.hoisted(() => ({ setCamera: vi.fn(), os: "ios" }));
 vi.mock("react-native", () => ({ useWindowDimensions: () => ({ width: 390, height: 844 }),useColorScheme: () => "light",  View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView", Switch: "Switch", Platform: { get OS() { return calls.os; } }, Modal: ({ visible, ...props }: { visible: boolean }) => visible ? createElement("Modal", { visible, ...props }) : null, Dimensions: { get: () => ({ width: 390, height: 844 }) }, StyleSheet: { create: (value: unknown) => value } }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("./athlete-node", async importOriginal => ({ ...await importOriginal<typeof import("./athlete-node")>(), AthleteNode: "AthleteNode" }));
-vi.mock("./athlete-pennant", () => ({ AthletePennant: "AthletePennant" }));
 vi.mock("react-native-svg", () => ({ default: "Svg", G: "G" }));
 vi.mock("./field-overlay-motion", () => ({ FieldOverlayView: "FieldOverlayView" }));
 vi.mock("./section", () => ({ AppText: "AppText", textStyle: () => ({}) }));
@@ -98,12 +97,11 @@ it("delegates native camera frames, pauses following on gestures, and flies from
   expect(toggle("Perspective view").props.value).toBe(true);
   expect(toggle("Shared lane").props.value).toBe(true);
   await act(async () => toggle("Shared lane").props.onValueChange(false));
-  const together = renderer.root.findAllByType("ShapeSource" as never).find(node => node.props.id === "athletes")!.props.shape;
   expect(toggle("Shared lane").props.value).toBe(false);
   expect(button("See overview")).toBeDefined();
-  expect(renderer.root.findAllByType("ShapeSource" as never).some(node => node.props.id === "athletes")).toBe(true);
-  expect(renderer.root.findAllByType("AthletePennant" as never)).toHaveLength(2);
-  expect(renderer.root.findAllByType("AthleteNode" as never)).toHaveLength(0);
+  expect(renderer.root.findAllByType("ShapeSource" as never).some(node => node.props.id === "athletes")).toBe(false);
+  expect(renderer.root.findAllByType("AthletePennant" as never)).toHaveLength(0);
+  expect(renderer.root.findAllByType("AthleteNode" as never)).toHaveLength(2);
   await act(async () => toggle("Shared lane").props.onValueChange(true));
   await act(async () => toggle("Perspective view").props.onValueChange(false));
   expect(toggle("Perspective view").props.value).toBe(false);
@@ -151,19 +149,21 @@ it("hides a blocked racer without changing the other racer's position or place",
   const props = { course, lanes: [{ id: "you", name: "You", initials: "Y", you: true, value: .5 }, { id: "peer", name: "Peer", initials: "P", value: 1 }], unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn() };
   await act(async () => { renderer = create(createElement(CourseMap, props)); });
   await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
-  await act(async () => renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Course options")!.props.onPress());
-  await act(async () => renderer.root.findAllByType("Switch" as never).find(node => node.props.accessibilityLabel === "Shared lane")!.props.onValueChange(false));
   expect(renderer.root.findAllByType("ScrollView" as never)).toHaveLength(0);
   expect(renderer.root.findAllByType("Pressable" as never).some(node => node.props.accessibilityLabel === "Course options")).toBe(true);
   expect(renderer.root.findByType("Map" as never).props.zoomEnabled).toBe(true);
   expect(renderer.root.findByType("Map" as never).props.accessibilityLabel).not.toContain(course.name);
-  const source = () => renderer.root.findAllByType("ShapeSource" as never).find(node => node.props.id === "athletes")!.props.shape;
-  const yourPosition = source().features.find((feature: { id: string }) => feature.id === "you").geometry.coordinates;
+  const markerCoord = (id: string) => {
+    const nodes = renderer.root.findAllByType("AthleteNode" as never);
+    const index = nodes.findIndex(node => node.props.lane.id === id);
+    return renderer.root.findAllByType("MarkerView" as never)[index]!.props.coordinate;
+  };
+  const yourCoord = markerCoord("you");
   await act(async () => renderer.update(createElement(CourseMap, { ...props, hiddenIds: ["peer"] })));
-  expect(source().features.map((feature: { id: string }) => feature.id)).toEqual(["you"]);
-  expect(source().features[0].geometry.coordinates).toEqual(yourPosition);
   expect(renderer.root.findAllByType("MarkerView" as never)).toHaveLength(1);
-  expect(renderer.root.findByType("AthletePennant" as never).props.detail).toContain("2nd");
+  expect(renderer.root.findByType("AthleteNode" as never).props.lane.id).toBe("you");
+  expect(markerCoord("you")).toEqual(yourCoord);
+  expect(renderer.root.findByType("AthleteNode" as never).props.detail).toContain("2nd");
 });
 
 it("follows automatic progress along the route and settles on the racer", async () => {
