@@ -285,8 +285,6 @@ export function DailyRhythm({
         manager.fail();
         return;
       }
-      // Check in worklet-safe bounds via RN handler
-      scheduleOnRN(handleDown, touch.x, touch.y);
       const vx = (touch.x / dialSize) * VW;
       const vy = (touch.y / dialHeight) * VH;
       const [ex, ey] = rhythmDialPoint((gestureChosenMinute.value / 1440) * 360);
@@ -301,6 +299,7 @@ export function DailyRhythm({
         }
       }
       if (nearEnd || nearPin) {
+        scheduleOnRN(handleDown, touch.x, touch.y);
         manager.activate();
       } else {
         manager.fail();
