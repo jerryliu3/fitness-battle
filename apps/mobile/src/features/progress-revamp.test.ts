@@ -360,7 +360,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     });
 
     const json = JSON.stringify(renderer.toJSON());
-    expect(json).toContain("Effort Score");
+    expect(json).toContain("Effort score");
     expect(json).toContain("1M");
     expect(json).toContain("Athlete Profile");
     expect(json).toContain("Consistency");
