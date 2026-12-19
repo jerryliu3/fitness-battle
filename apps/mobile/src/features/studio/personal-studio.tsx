@@ -163,6 +163,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const verticalScroll = useMemo(() => Gesture.Native(), []);
   const { roomZoomOutTap, sceneGestures, zoomOutTapMaxDistance } = useStudioRoomGestures({
     pageIndexRef,
+    zoomedRef,
     goToPage,
     zoomOut,
     verticalScroll,
@@ -270,7 +271,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
       const { key } = event.nativeEvent;
       if (key === "ArrowLeft" || key === "ArrowRight") {
         event.preventDefault();
-        goToPage(pageIndexRef.current + (key === "ArrowLeft" ? -1 : 1), true);
+        goToPage(pageIndexRef.current + (key === "ArrowLeft" ? -1 : 1), zoomedRef.current);
       }
     },
     onPointerDown: (event: NativeSyntheticEvent<{ pointerType?: string; clientX: number; clientY: number }>) => {
@@ -282,7 +283,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
       const vertical = event.nativeEvent.clientY - mouseStart.current.y;
       mouseStart.current = undefined;
       if (Math.abs(distance) > 44 && Math.abs(distance) > 1.3 * Math.abs(vertical)) {
-        goToPage(pageIndexRef.current - Math.sign(distance), true);
+        goToPage(pageIndexRef.current - Math.sign(distance), zoomedRef.current);
         return;
       }
       if (zoomed && Math.abs(distance) < zoomOutTapMaxDistance && Math.abs(vertical) < zoomOutTapMaxDistance) {
@@ -350,7 +351,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
               accessibilityLabel={name}
               aria-selected={index === page}
               accessibilityState={{ selected: index === page }}
-              onPress={() => goToPage(page, true)}
+              onPress={() => goToPage(page, zoomedRef.current)}
               style={[styles.dotTarget, { width: dotButtonWidth }]}
             >
               <View style={{
