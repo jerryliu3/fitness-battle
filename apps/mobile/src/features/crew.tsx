@@ -581,7 +581,7 @@ const f=useFocusStyles();
         <SectionStack divided={false}>
           <CrewGuestVenue />
           <View style={f.section}>
-            <Text style={f.kicker}>{user ? "Your people" : "Make room for your people"}</Text>
+            {user && <Text style={f.kicker}>Your people</Text>}
             <AppText accessibilityRole="header" role="display">Make room for your people.</AppText>
             <AppText role="body" secondary>
               {user
