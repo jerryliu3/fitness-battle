@@ -11,6 +11,7 @@ import {
   trainingComparison,
   trainingRangeNavigation,
   trainingYearAnchor,
+  trainingSportChoicesWithData,
   isAllTrainingSports,
   toggleTrainingSports,
   normalizeTrainingSports,
@@ -200,5 +201,17 @@ describe("training date boundaries & navigation limiting", () => {
     empty.effortScoreEvents = [{ id: "e1", sport: "running", track: "open", occurredAt: "2026-09-10T12:00:00Z", scoreBefore: 1000, scoreAfter: 1010 }];
     expect(earliestDataDate(empty, now)?.toISOString()).toBe("2026-09-10T12:00:00.000Z");
     expect(earliestDataDate(empty, now, "2026-10-01T12:00:00Z")?.toISOString()).toBe("2026-09-10T04:00:00.000Z");
+  });
+});
+
+describe("trainingSportChoicesWithData", () => {
+  it("lists only sports with moving time and adds All sports when multiple qualify", () => {
+    const rows = [
+      activity("run", "2026-10-01T12:00:00Z", { sport: "running" }),
+      activity("ride", "2026-10-02T12:00:00Z", { sport: "cycling" }),
+    ];
+    expect(trainingSportChoicesWithData(rows).map((choice) => choice.value)).toEqual(["all", "running", "cycling"]);
+    expect(trainingSportChoicesWithData([rows[0]!]).map((choice) => choice.value)).toEqual(["running"]);
+    expect(trainingSportChoicesWithData([])).toEqual([]);
   });
 });

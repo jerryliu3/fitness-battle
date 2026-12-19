@@ -50,6 +50,14 @@ it("keeps score histories readable and provides a real four-week effort range", 
   expect(flat.line).not.toMatch(/NaN|Infinity/);
   expect(flat.points[0]!.y).toBe((flat.top + flat.bottom) / 2);
   expect(openLineModel([], String).points).toEqual([]);
+  const hiddenAnchor = openLineModel([
+    { id: "baseline", date: "2026-01-01T12:00:00Z", value: 10, inspectable: false },
+    { id: "visible", date: "2026-01-02T12:00:00Z", value: 12 },
+  ], String);
+  expect(hiddenAnchor.points.map((point) => point.id)).toEqual(["visible"]);
+  expect(hiddenAnchor.segments).toHaveLength(1);
+  expect(hiddenAnchor.line).not.toContain("NaN");
+  expect(hiddenAnchor.segments[0]).toBe(hiddenAnchor.line);
   const year = openLineModel([{ id: "old", date: "2025-11-06T12:00:00Z", value: 1000 }, { id: "now", date: "2026-10-29T12:00:00Z", value: 1100 }], String);
   expect(year.points[0]!.label).toBe("Nov 6, 2025");
   expect(year.points[1]!.label).toBe("Oct 29, 2026");
