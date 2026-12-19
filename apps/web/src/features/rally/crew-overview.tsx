@@ -137,7 +137,6 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
             <AppText role="hero">{view.reading}</AppText>
             <AppText role="body" secondary>{view.targetReading != null ? `/ ${view.targetReading} ` : ""}{view.unit}</AppText>
           </div>
-          {view.remainingText ? <AppText role="caption" secondary>{view.remainingText}</AppText> : null}
         </div>
 
         <CrewRelay

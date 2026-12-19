@@ -241,12 +241,9 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
       </View>
 
       <View>
-        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-          <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
-            <AppText role="hero">{view.reading}</AppText>
-            <AppText role="body" secondary>{view.targetReading != null ? `/ ${view.targetReading} ` : ""}{view.unit}</AppText>
-          </View>
-          {view.remainingText ? <AppText role="caption" secondary>{view.remainingText}</AppText> : null}
+        <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
+          <AppText role="hero">{view.reading}</AppText>
+          <AppText role="body" secondary>{view.targetReading != null ? `/ ${view.targetReading} ` : ""}{view.unit}</AppText>
         </View>
       </View>
 

@@ -87,6 +87,11 @@ export function useEmberRefresh({
   const exit = useSharedValue(0);
   const busy = useSharedValue(false);
   const armed = useSharedValue(false);
+  // Gesture handlers can outlive the latest JS callback; keep motion preference on the UI thread.
+  const reducedMotion = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    reducedMotion.value = reduced ? 1 : 0;
+  }, [reduced, reducedMotion]);
 
   const runRefresh = useCallback(async () => {
     const { onRefresh: perform, recordPull } = refresh.current;
@@ -120,7 +125,7 @@ export function useEmberRefresh({
     reveal.value = STAGE_HEIGHT * (1 - Math.exp(-clamped / 75));
     const nextArmed = reveal.value >= ARM_DISTANCE;
     if (nextArmed && !armed.value) {
-      if (!reduced) {
+      if (!reducedMotion.value) {
         impact.value = 0;
         impact.value = withTiming(1, { duration: 350, easing: Easing.out(Easing.cubic) });
       }
@@ -129,7 +134,7 @@ export function useEmberRefresh({
       impact.value = 1;
     }
     armed.value = nextArmed;
-  }, [armed, busy, impact, reduced, reveal]);
+  }, [armed, busy, impact, reducedMotion, reveal]);
 
   const endPull = useCallback((commit: boolean) => {
     "worklet";
@@ -137,7 +142,7 @@ export function useEmberRefresh({
     if (commit && armed.value) {
       busy.value = true;
       reveal.value = withTiming(STAGE_HEIGHT, { duration: 160 });
-      if (!reduced) {
+      if (!reducedMotion.value) {
         launch.value = withTiming(1, { duration: TAKEOFF_MS, easing: Easing.out(Easing.cubic) });
         bob.value = withRepeat(withTiming(1, { duration: 520, easing: Easing.inOut(Easing.sin) }), -1, true);
       }
@@ -147,7 +152,7 @@ export function useEmberRefresh({
       reveal.value = withTiming(0, REST);
     }
     armed.value = false;
-  }, [armed, bob, busy, impact, launch, reduced, reveal, runRefresh]);
+  }, [armed, bob, busy, impact, launch, reducedMotion, reveal, runRefresh]);
 
   const aperture = useAnimatedStyle(() => ({ height: reveal.value }));
   useAnimatedReaction(

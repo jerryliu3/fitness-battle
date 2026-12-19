@@ -70,11 +70,13 @@ const c=useThemeColors();
     setSelectedId(null);
     latest.current.onSelectionChange?.(undefined);
   };
+  const shouldOwnPan = (gesture: { dx: number; dy: number }) =>
+    Math.max(Math.abs(gesture.dx), Math.abs(gesture.dy)) >= DIRECTION_LOCK_PX
+    && Math.abs(gesture.dx) >= Math.abs(gesture.dy);
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_, gesture) =>
-      Math.max(Math.abs(gesture.dx), Math.abs(gesture.dy)) >= DIRECTION_LOCK_PX
-      && Math.abs(gesture.dx) >= Math.abs(gesture.dy),
+    onMoveShouldSetPanResponder: (_, gesture) => shouldOwnPan(gesture),
+    onMoveShouldSetPanResponderCapture: (_, gesture) => shouldOwnPan(gesture),
     onPanResponderGrant: () => {
       direction.current = null;
     },
