@@ -83,22 +83,56 @@ export function raceCourseRacerPosition(course: RaceCourse, progress: number, la
   const coordinate = fraction === 1 ? b : fraction === 0 ? a : destination(point(a), distance(a, b, { units: "meters" }) * fraction, bearing(a, b), { units: "meters" }).geometry.coordinates as LngLat;
   return { ...position, coordinate, lateralMetres };
 }
+function trailSampleStepMetres(course: RaceCourse): number {
+  return Math.max(12, Math.min(42, course.length / 180));
+}
+
+function dedupeTrailCoordinates(coordinates: readonly LngLat[]): LngLat[] {
+  const out: LngLat[] = [];
+  for (const coordinate of coordinates) {
+    if (!out.length || distance(out.at(-1)!, coordinate, { units: "meters" }) >= 0.35) out.push(coordinate);
+  }
+  return out;
+}
+
+/** Map line strings only — same interpolation as racer markers; canonical `coordinates` are unchanged. */
+export function raceCourseDisplayLine(
+  course: RaceCourse,
+  fromMetres: number,
+  toMetres: number,
+  lateralMetres = 0,
+): LngLat[] {
+  const to = Math.max(0, Math.min(toMetres, course.length));
+  const from = Math.max(0, Math.min(fromMetres, to));
+  if (to <= from) return [];
+  const step = trailSampleStepMetres(course);
+  const coordinates: LngLat[] = [];
+  for (let metres = from; metres < to; metres += step) {
+    coordinates.push(raceCourseRacerPosition(course, metres, lateralMetres).coordinate);
+  }
+  const end = raceCourseRacerPosition(course, to, lateralMetres).coordinate;
+  const body = dedupeTrailCoordinates(coordinates);
+  const last = body.at(-1);
+  if (last && distance(last, end, { units: "meters" }) < 0.35) body.pop();
+  body.push(end);
+  return body;
+}
+
 export function raceCourseTrail(course: RaceCourse, progress: number, lateralMetres = 0): LngLat[] {
   const position = raceCourseRacerPosition(course, progress, lateralMetres);
   if (position.metres === 0) return [];
+  if (position.metres <= course.length) {
+    return raceCourseDisplayLine(course, 0, position.routeMetres, lateralMetres);
+  }
   const coordinates: LngLat[] = [];
-  if (position.metres >= course.length) {
-    // One full traversal plus the current partial leg covers all earned scenery.
-    // Geometry stays bounded even after thousands of return trips, and ends at the dot.
-    if (position.returning) {
-      for (let i = 0; i < course.coordinates.length; i++) coordinates.push(laneCoordinate(course, i, lateralMetres));
-      for (let i = course.coordinates.length - 2; i > position.segment; i--) coordinates.push(laneCoordinate(course, i, lateralMetres));
-    } else {
-      for (let i = course.coordinates.length - 1; i >= 0; i--) coordinates.push(laneCoordinate(course, i, lateralMetres));
-      for (let i = 1; i <= position.segment; i++) coordinates.push(laneCoordinate(course, i, lateralMetres));
-    }
+  // One full traversal plus the current partial leg covers all earned scenery.
+  // Geometry stays bounded even after thousands of return trips, and ends at the dot.
+  if (position.returning) {
+    for (let i = 0; i < course.coordinates.length; i++) coordinates.push(laneCoordinate(course, i, lateralMetres));
+    for (let i = course.coordinates.length - 2; i > position.segment; i--) coordinates.push(laneCoordinate(course, i, lateralMetres));
   } else {
-    for (let i = 0; i <= position.segment; i++) coordinates.push(laneCoordinate(course, i, lateralMetres));
+    for (let i = course.coordinates.length - 1; i >= 0; i--) coordinates.push(laneCoordinate(course, i, lateralMetres));
+    for (let i = 1; i <= position.segment; i++) coordinates.push(laneCoordinate(course, i, lateralMetres));
   }
   coordinates.push(position.coordinate);
   return coordinates;
@@ -111,15 +145,7 @@ export function raceCourseSubline(
   toMetres: number,
   lateralMetres = 0,
 ): LngLat[] {
-  const to = Math.max(0, Math.min(toMetres, course.length));
-  const from = Math.max(0, Math.min(fromMetres, to));
-  if (to <= from) return [];
-  if (from <= 0) return raceCourseTrail(course, to, lateralMetres);
-  const start = raceCourseRacerPosition(course, from, lateralMetres).coordinate;
-  const through = raceCourseTrail(course, to, lateralMetres);
-  const tail = through.slice(1);
-  while (tail.length && distance(start, tail[0]!, { units: "meters" }) < 0.5) tail.shift();
-  return tail.length ? [start, ...tail] : [start];
+  return raceCourseDisplayLine(course, fromMetres, toMetres, lateralMetres);
 }
 
 export function raceCourseFinishCoordinate(course: RaceCourse, routeMetres: number): LngLat {

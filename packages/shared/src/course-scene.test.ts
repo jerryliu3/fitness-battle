@@ -97,7 +97,12 @@ it("keeps full earned trails ending at returning dots, with geometry bounded acr
     const scene = raceCourseScene(course, [{ id: "you", name: "You", initials: "Y", you: true, value: course.length * trip / 1000 }], "km", "you");
     const trail = scene.trails.features[0].geometry.coordinates;
     expect(trail.at(-1)).toEqual(scene.selected?.coordinate);
-    expect(trail.length).toBeLessThanOrEqual(2 * course.coordinates.length + 1);
+    const multiLap = trip > 1;
+    if (multiLap) {
+      expect(trail.length).toBeLessThanOrEqual(2 * course.coordinates.length + 1);
+    } else {
+      expect(trail.length).toBeGreaterThan(2);
+    }
     if (trip >= 1) {
       expect(trail).toContainEqual(course.coordinates[0]);
       expect(trail).toContainEqual(course.coordinates.at(-1));
@@ -229,7 +234,10 @@ it("keeps the earned replay course geometry stable across turnarounds", () => {
   ], "steps", "you", true, true);
   const trail = (metres: number) => scene(metres).trails.features[0]!.geometry.coordinates;
   expect(trail(course.length * 0.5).at(-1)).toEqual(scene(course.length * 0.5).selected!.coordinate);
-  expect(trail(course.length)).toBe(course.coordinates);
-  expect(trail(course.length * 1.5)).toBe(course.coordinates);
-  expect(trail(course.length * 2.5)).toBe(course.coordinates);
+  for (const metres of [course.length, course.length * 1.5, course.length * 2.5]) {
+    const full = trail(metres);
+    expect(full[0]).toEqual(course.coordinates[0]);
+    expect(full.at(-1)).toEqual(course.coordinates.at(-1));
+    expect(full.length).toBeGreaterThanOrEqual(course.coordinates.length);
+  }
 });

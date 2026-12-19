@@ -1,5 +1,5 @@
 import { formatArenaSteps } from "./compete-field-view";
-import { COURSE_MAX_ZOOM, raceCourseRacerPosition, raceCourseSubline, raceCourseTrail, raceEffortMetres, type RaceCourse } from "./race-course";
+import { COURSE_MAX_ZOOM, raceCourseDisplayLine, raceCourseRacerPosition, raceCourseSubline, raceCourseTrail, raceEffortMetres, type RaceCourse } from "./race-course";
 import { formatActivityRecency, isActivityLive } from "./activity-age";
 import { ordinalPlace, type ArenaSceneLane } from "./arena-view";
 import { MEDAL_GOLD } from "./appearance";
@@ -199,7 +199,7 @@ function buildSharedProfileLaneGeometry(
   // line as racers continue on the return leg instead of reversing its vertices.
   const trailMetres = trailTarget ? capRouteMetres(trailTarget.metres, finishMetres) : 0;
   const completedLine = stableTrail && trailTarget && trailMetres >= course.length && !trailTarget.lateralMetres
-    ? (finishMetres != null ? raceCourseSubline(course, 0, finishMetres, 0) : course.coordinates)
+    ? raceCourseDisplayLine(course, 0, finishMetres ?? course.length, 0)
     : undefined;
   const trails = {
     type: "FeatureCollection" as const,
