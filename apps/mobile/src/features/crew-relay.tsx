@@ -29,6 +29,7 @@ type Props = CrewWeekRelayInput & {
   compact?: boolean;
   collectiveGold?: boolean;
   selectedMemberId?: string | null;
+  highlightMemberId?: string | null;
   hiddenIds?: readonly string[];
   onSelectMember?: (id: string) => void;
 };
@@ -39,7 +40,7 @@ const { mode } = useAppTheme();
 const f=useFocusStyles();
 const s=useThemedStyles(sThemes);
 
-  const { members, sport, units, userId, compact, collectiveGold = compact, selectedMemberId, onSelectMember, hiddenIds = [] } = props;
+  const { members, sport, units, userId, compact, collectiveGold = compact, selectedMemberId, highlightMemberId, onSelectMember, hiddenIds = [] } = props;
   const [selected, setSelected] = useState("");
   const [width, setWidth] = useState(320);
   const prefix = useId();
@@ -56,6 +57,7 @@ const s=useThemedStyles(sThemes);
     compact: props.compact,
     collectiveGold: Boolean(collectiveGold),
     dark: mode === "dark",
+    highlightMemberId: highlightMemberId ?? null,
   });
 
   useEffect(() => {
@@ -156,7 +158,9 @@ const s=useThemedStyles(sThemes);
           const m = view.model.segments.find((segment) => segment.id === p.id);
           if (!m) return null;
           const person = members.find((member) => member.user_id === p.id);
+          const focusId = highlightMemberId ?? (collectiveGold ? activeSelected : null);
           const isSelected = collectiveGold ? activeSelected === p.id : view.member?.id === p.id;
+          const isFocused = focusId === p.id;
           return (
             <Pressable
               key={p.id}
@@ -180,7 +184,13 @@ const s=useThemedStyles(sThemes);
                   s.photo,
                   compact && { width: 32, height: 32, borderRadius: 16, borderWidth: 2 },
                   {
-                    borderColor: isSelected ? PARTICIPANT_SELECTED_GOLD : p.value > 0 ? c.card : PARTICIPANT_UNSELECTED_SILVER,
+                    borderColor: isFocused
+                      ? (collectiveGold && focusId === p.id ? m.color : PARTICIPANT_SELECTED_GOLD)
+                      : isSelected
+                        ? PARTICIPANT_SELECTED_GOLD
+                        : p.value > 0
+                          ? c.card
+                          : PARTICIPANT_UNSELECTED_SILVER,
                   },
                 ]}
               >

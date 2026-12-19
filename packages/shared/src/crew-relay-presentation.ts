@@ -60,6 +60,7 @@ export function buildCrewRelayViewState(
     compact?: boolean;
     collectiveGold?: boolean;
     dark?: boolean;
+    highlightMemberId?: string | null;
   },
 ) {
   const { model, sessions, metric, kind, target, label, inactiveCount, rosterSize } =
@@ -83,6 +84,7 @@ export function buildCrewRelayViewState(
     scene: crewRelayScene(model, width, options.scenePrefix, options.compact, {
       collectiveGold: options.collectiveGold,
       dark: options.dark,
+      highlightMemberId: options.highlightMemberId,
     }),
     member: crewRelaySelectedMember(
       model,

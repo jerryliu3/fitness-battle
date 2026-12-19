@@ -4,12 +4,29 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createCrewClubhouse, createCrewLandscape } from "./clubhouse";
 import { CREW_TRACK_SURFACE, createCrewTrack, createCrewTrackBase, crewTrackPoint } from "./crew-track";
 
+export type CrewSceneMember = {
+  id: string;
+  name: string;
+  label: string;
+  fraction: number;
+  avatarUrl?: string | null;
+};
+
+export type CrewSceneTrackSegment = {
+  id: string;
+  start: number;
+  fraction: number;
+  color: string;
+};
+
 export interface CrewSceneModel {
   type: "crew-scene";
   progress: number;
   finish: number | null;
   selected: string | null;
-  members: { id: string; name: string; label: string; fraction: number }[];
+  highlightMemberId?: string | null;
+  members: CrewSceneMember[];
+  trackSegments?: CrewSceneTrackSegment[];
   reducedMotion: boolean;
   lanes?: boolean;
   profileAction?: boolean;
@@ -121,10 +138,20 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
       const lap = (fraction: number) => Math.min(1, fraction / (data.finish || 1));
       const progress = lap(data.progress);
       const fractions = data.members.map(member => lap(member.fraction));
-      const key = JSON.stringify([progress, fractions, blend]);
+      const highlightMemberId = data.highlightMemberId ?? data.selected ?? null;
+      const trackSegments = (data.trackSegments ?? []).map(segment => {
+        const arcStart = lap(segment.start);
+        const arcEnd = lap(segment.start + segment.fraction);
+        return { ...segment, start: arcStart, fraction: Math.max(0, arcEnd - arcStart) };
+      });
+      const key = JSON.stringify([progress, fractions, blend, highlightMemberId, trackSegments, data.members.map(m => m.id)]);
       if (key !== trackKey) {
         if (track) { scene.remove(track); dispose(track); }
-        track = createCrewTrack(progress, fractions, blend);
+        track = createCrewTrack(progress, fractions, blend, {
+          segments: trackSegments,
+          highlightId: highlightMemberId,
+          memberIds: data.members.map(member => member.id),
+        });
         scene.add(track);
         trackKey = key;
       }
@@ -236,7 +263,8 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
       .crew-venue{height:310px;position:relative;overflow:hidden;touch-action:none;overscroll-behavior:contain;color:#203932;font-family:system-ui,sans-serif}
       .crew-venue button{font:inherit;color:inherit;cursor:pointer;border:0}
       .crew-venue .crew-pin,.crew-venue .crew-profile{transform:translate(-50%,-50%);position:absolute}
-      .crew-venue .crew-pin{z-index:1;width:27px;height:27px;padding:0;box-sizing:border-box;border:1px solid #e4ebe0;border-radius:50%;background:#294840;color:white;font-size:9px;font-weight:750;box-shadow:0 2px 4px #304a4050}
+      .crew-venue .crew-pin{z-index:1;width:27px;height:27px;padding:0;box-sizing:border-box;border:1px solid #e4ebe0;border-radius:50%;background:#294840;color:white;font-size:9px;font-weight:750;box-shadow:0 2px 4px #304a4050;overflow:hidden;display:flex;align-items:center;justify-content:center}
+      .crew-venue .crew-pin img{width:100%;height:100%;object-fit:cover;display:block}
       .crew-venue .crew-pin[aria-pressed=true]{border:2px solid #f1c54f}
       .crew-venue .crew-profile{z-index:2;visibility:hidden;padding:5px 8px;border:1px solid #ffffffa8;border-radius:14px;background:#f4f8f0bd;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);color:#203932;font-size:10px;font-weight:650;white-space:nowrap;box-shadow:0 1px 4px #304a402b}
       .crew-venue .crew-track-action:not(:focus-visible){position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;padding:0}
@@ -249,7 +277,7 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
     </button>}
     {model.members.map(member => <button key={member.id} type="button" data-member className="crew-pin"
       aria-label={member.label} aria-pressed={member.id === model.selected} onClick={() => onSelect(member.id)}>
-      {member.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}
+      {member.avatarUrl ? <img src={member.avatarUrl} alt="" /> : member.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}
     </button>)}
     {selected && <button type="button" ref={profileButton} className="crew-profile"
       aria-label={`View profile for ${selected.name}`} onClick={() => onViewProfile(selected.id)}>
