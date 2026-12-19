@@ -50,12 +50,24 @@ export function CompeteHomeScroll({
 
   const openTopSV = useSharedValue(openTop);
   const maxScrollSV = useSharedValue(maxScroll);
-  const refresh = useEmberRefresh({ onRefresh, screen: "compete", pullOffset });
+  const {
+    applyPull,
+    endPull,
+    busy,
+    reveal,
+    width: refreshWidth,
+    aperture,
+    launch,
+    impact,
+    bob,
+    exit,
+    reduced,
+  } = useEmberRefresh({ onRefresh, screen: "compete", pullOffset });
   useEffect(() => {
     openTopSV.value = openTop;
     maxScrollSV.value = maxScroll;
-    refresh.width.value = windowWidth;
-  }, [openTop, maxScroll, windowWidth, openTopSV, maxScrollSV, refresh.width]);
+    refreshWidth.value = windowWidth;
+  }, [openTop, maxScroll, windowWidth, openTopSV, maxScrollSV, refreshWidth]);
 
   const dragStartY = useSharedValue(0);
   const dragOriginScroll = useSharedValue(0);
@@ -87,27 +99,27 @@ export function CompeteHomeScroll({
           "worklet";
           const deltaY = event.absoluteY - dragStartY.value;
           const rawScroll = dragOriginScroll.value - deltaY;
-          if (refresh.busy.value) {
+          if (busy.value) {
             scrollOffset.value = Math.max(0, Math.min(maxScrollSV.value, rawScroll));
             return;
           }
           if (rawScroll >= 0) {
-            if (pullingSheet.value) refresh.applyPull(0);
+            if (pullingSheet.value) applyPull(0);
             scrollOffset.value = Math.min(maxScrollSV.value, rawScroll);
           } else {
             scrollOffset.value = 0;
             pullingSheet.value = true;
-            refresh.applyPull(-rawScroll);
+            applyPull(-rawScroll);
           }
         })
         .onFinalize((event, success) => {
           "worklet";
           if (pullingSheet.value) {
             pullingSheet.value = false;
-            refresh.endPull(success);
+            endPull(success);
             return;
           }
-          if (refresh.busy.value) return;
+          if (busy.value) return;
           const limit = maxScrollSV.value;
           if (limit <= 0) return;
           scrollOffset.value = withDecay({
@@ -116,8 +128,7 @@ export function CompeteHomeScroll({
             clamp: [0, limit],
           });
         }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [applyPull, busy, dragOriginScroll, dragStartY, endPull, maxScrollSV, pullingSheet, scrollOffset],
   );
 
   const headerPull = useMemo(
@@ -127,31 +138,30 @@ export function CompeteHomeScroll({
         .failOffsetX([-20, 20])
         .onStart((event) => {
           "worklet";
-          if (refresh.busy.value || scrollOffset.value > 0.5) return;
+          if (busy.value || scrollOffset.value > 0.5) return;
           dragStartY.value = event.absoluteY;
           pullingHeader.value = true;
         })
         .onUpdate((event) => {
           "worklet";
-          if (!pullingHeader.value || refresh.busy.value || scrollOffset.value > 0.5) return;
-          refresh.applyPull(event.absoluteY - dragStartY.value);
+          if (!pullingHeader.value || busy.value || scrollOffset.value > 0.5) return;
+          applyPull(event.absoluteY - dragStartY.value);
         })
         .onFinalize((_event, success) => {
           "worklet";
           if (!pullingHeader.value) return;
           pullingHeader.value = false;
-          refresh.endPull(success);
+          endPull(success);
         }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [applyPull, busy, dragStartY, endPull, pullingHeader, scrollOffset],
   );
 
   const headerStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -scrollOffset.value + refresh.reveal.value }],
+    transform: [{ translateY: -scrollOffset.value + reveal.value }],
   }));
 
   const sheetContainerStyle = useAnimatedStyle(() => ({
-    top: Math.max(0, openTopSV.value - scrollOffset.value + refresh.reveal.value),
+    top: Math.max(0, openTopSV.value - scrollOffset.value + reveal.value),
   }));
 
   const sheetContentStyle = useAnimatedStyle(() => ({
@@ -164,7 +174,7 @@ export function CompeteHomeScroll({
       onLayout={(event) => {
         const next = Math.round(event.nativeEvent.layout.height);
         if (Math.abs(next - viewportHeight) > 1) setViewportHeight(next);
-        refresh.width.value = event.nativeEvent.layout.width;
+        refreshWidth.value = event.nativeEvent.layout.width;
       }}
       style={{ flex: 1 }}
     >
@@ -182,17 +192,17 @@ export function CompeteHomeScroll({
             overflow: "hidden",
             zIndex: 2,
           },
-          refresh.aperture,
+          aperture,
         ]}
       >
         <EmberLaunchStage
-          reveal={refresh.reveal}
-          launch={refresh.launch}
-          impact={refresh.impact}
-          bob={refresh.bob}
-          exit={refresh.exit}
-          width={refresh.width}
-          reduced={refresh.reduced}
+          reveal={reveal}
+          launch={launch}
+          impact={impact}
+          bob={bob}
+          exit={exit}
+          width={refreshWidth}
+          reduced={reduced}
         />
       </Animated.View>
 

@@ -602,8 +602,13 @@ const f=useFocusStyles();
                   <AppText accessibilityRole="header" role="display" numberOfLines={1} style={{ flexShrink: 1 }}>{crew.name}</AppText>
                   <View style={{ transform: [{ rotate: switcherMenu.open ? "270deg" : "90deg" }] }}><AppIcon name="chevron" size={16} /></View>
                 </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => open("members")} style={{ alignSelf: "flex-start", minHeight: 32, justifyContent: "center" }}>
-                  <AppText role="caption" secondary>View members</AppText>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="View members"
+                  onPress={() => open("members")}
+                  style={[headerAction, { width: undefined, minWidth: 68, paddingHorizontal: 14, marginTop: 6, alignSelf: "flex-start" }]}
+                >
+                  <AppText role="label">View members</AppText>
                 </Pressable>
               </View>
               {user && <View style={{ flexDirection: "row", gap: 8 }}>

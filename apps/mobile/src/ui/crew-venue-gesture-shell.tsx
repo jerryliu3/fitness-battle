@@ -12,11 +12,13 @@ export function CrewVenueGestureShell({
   const panHandlers = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponderCapture: () => false,
-        onMoveShouldSetPanResponderCapture: (_, gesture) =>
-          Math.hypot(gesture.dx, gesture.dy) > 4,
+        onStartShouldSetPanResponder: () => true,
+        onStartShouldSetPanResponderCapture: () => true,
+        onMoveShouldSetPanResponderCapture: () => true,
         onPanResponderTerminationRequest: () => false,
         onPanResponderMove: () => {},
+        onPanResponderRelease: () => {},
+        onPanResponderTerminate: () => {},
       }).panHandlers,
     [],
   );
