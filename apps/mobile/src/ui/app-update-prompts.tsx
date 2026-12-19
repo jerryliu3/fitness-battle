@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { View } from "react-native";
+import { Modal, StyleSheet, View } from "react-native";
 import { usePathname } from "expo-router";
 import {
   chooseUpdatePrompt,
@@ -14,8 +14,11 @@ import {
 } from "../lib/expo-ota";
 import { useOnboardingRequired } from "../lib/onboarding-navigation";
 import { useBootOpened } from "./boot-readiness";
-import { FocusButton, FocusSheet } from "./focus";
+import { FocusButton, FocusSheet, useFocusStyles } from "./focus";
 import { useImmersiveExperienceBlocking } from "./immersive-experience";
+import { MaterialPanel } from "./material-panel";
+import { useThemeColors } from "../theme";
+import { AppText } from "./section";
 
 type PromptKind = "ota" | "store";
 
@@ -34,6 +37,8 @@ export function AppUpdatePrompts() {
   const bootOpened = useBootOpened();
   const { pending, required } = useOnboardingRequired();
   const immersive = useImmersiveExperienceBlocking();
+  const c = useThemeColors();
+  const f = useFocusStyles();
   const [queuedKind, setQueuedKind] = useState<PromptKind | null>(null);
   const [activeKind, setActiveKind] = useState<PromptKind | null>(null);
   const [storeOffer, setStoreOffer] = useState<StoreUpdateOffer | null>(null);
@@ -101,34 +106,52 @@ export function AppUpdatePrompts() {
     : "";
 
   return (
-    <FocusSheet
-      open={open}
-      title={isOta ? "Update ready" : "Store update"}
-      body={
-        isOta
-          ? "A new version of Overtaek is ready. Restart to apply it now."
-          : storeBody
-      }
-      onClose={() => dismiss(isOta ? "ota-later" : "store-later")}
-      fastOpen
-      hideTitle={false}
-    >
-      <View style={{ gap: 10, marginTop: 8 }}>
-        {isOta ? (
-          <>
-            <FocusButton label="Restart now" onPress={() => dismiss("ota-restart")} />
-            <FocusButton secondary label="Not now" onPress={() => dismiss("ota-later")} />
-          </>
-        ) : (
-          <>
-            <FocusButton
-              label={`Update in ${storeOffer?.storeName ?? "store"}`}
-              onPress={() => dismiss("store-open")}
-            />
-            <FocusButton secondary label="Not now" onPress={() => dismiss("store-later")} />
-          </>
-        )}
-      </View>
-    </FocusSheet>
+    <>
+      <Modal
+        visible={open && isOta}
+        transparent
+        animationType="fade"
+        onRequestClose={() => dismiss("ota-later")}
+      >
+        <View
+          style={{ flex: 1, backgroundColor: c.overlay, justifyContent: "center", padding: 28 }}
+          accessibilityViewIsModal
+        >
+          <View style={[f.card, { backgroundColor: "transparent", overflow: "hidden", gap: 10, maxWidth: 360, width: "100%", alignSelf: "center" }]}>
+            <MaterialPanel style={StyleSheet.absoluteFill} fallbackColor={c.card} />
+            <AppText accessibilityRole="header" role="heading">
+              A new version of Overtaek is ready
+            </AppText>
+            <AppText role="body" secondary>
+              Restart to apply it now
+            </AppText>
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 6 }}>
+              <View style={{ flex: 1 }}>
+                <FocusButton secondary label="Not now" onPress={() => dismiss("ota-later")} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <FocusButton label="Restart" onPress={() => dismiss("ota-restart")} />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+      <FocusSheet
+        open={open && !isOta}
+        title="Store update"
+        body={storeBody}
+        onClose={() => dismiss("store-later")}
+        fastOpen
+        hideTitle={false}
+      >
+        <View style={{ gap: 10, marginTop: 8 }}>
+          <FocusButton
+            label={`Update in ${storeOffer?.storeName ?? "store"}`}
+            onPress={() => dismiss("store-open")}
+          />
+          <FocusButton secondary label="Not now" onPress={() => dismiss("store-later")} />
+        </View>
+      </FocusSheet>
+    </>
   );
 }

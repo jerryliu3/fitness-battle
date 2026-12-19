@@ -8,11 +8,13 @@ const ROOM_PAGE_SWIPE_PX = 36;
 /** Pan to change deck page vs tap to zoom the room back out — never both. */
 export function useStudioRoomGestures({
   pageIndexRef,
+  zoomedRef,
   goToPage,
   zoomOut,
   verticalScroll,
 }: {
   pageIndexRef: MutableRefObject<number>;
+  zoomedRef: MutableRefObject<boolean>;
   goToPage: (next: number, zoom?: boolean) => void;
   zoomOut: () => void;
   verticalScroll: ReturnType<typeof Gesture.Native>;
@@ -36,7 +38,7 @@ export function useStudioRoomGestures({
         .onEnd(event => {
           if (Math.abs(event.translationX) <= ROOM_PAGE_SWIPE_PX) return;
           const delta = event.translationX < 0 ? 1 : -1;
-          scheduleOnRN(() => goToPage(pageIndexRef.current + delta, true));
+          scheduleOnRN(() => goToPage(pageIndexRef.current + delta, zoomedRef.current));
         }),
       roomZoomOutTap,
     ),
