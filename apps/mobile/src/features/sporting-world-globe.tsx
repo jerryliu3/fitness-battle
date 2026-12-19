@@ -176,8 +176,9 @@ export default function SportingWorldGlobeNative({
   const pulseRadius = useMemo(
     () =>
       pulse.interpolate({
-        inputRange: [0, 0.75, 1],
-        outputRange: [4, 20, 20],
+        // Loop snaps the driver 1 → 0; endpoints must match visually.
+        inputRange: [0, 0.5, 1],
+        outputRange: [5, 21, 5],
       }),
     [pulse],
   );
@@ -186,8 +187,8 @@ export default function SportingWorldGlobeNative({
       reduced
         ? 0.35
         : pulse.interpolate({
-            inputRange: [0, 0.65, 0.9, 1],
-            outputRange: [0.5, 0.18, 0, 0],
+            inputRange: [0, 0.35, 0.7, 1],
+            outputRange: [0, 0.48, 0.14, 0],
           }),
     [pulse, reduced],
   );
