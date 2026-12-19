@@ -35,13 +35,12 @@ export const RHYTHM_LAYOUT = {
   defaultSurface: "bare" as "bare" | "open",
 } as const;
 
-/** UI-thread gestures must not read `RHYTHM_LAYOUT` in the worklet body (native crash). */
-export function rhythmDialPoint(angleDeg: number, radius: number = 100): [number, number] {
+export function rhythmDialPoint(angleDeg: number, radius: number = RHYTHM_LAYOUT.radius): [number, number] {
   "worklet";
   const angle = angleDeg * Math.PI / 180;
   return [
-    150 + radius * Math.sin(angle),
-    140 - radius * Math.cos(angle),
+    RHYTHM_LAYOUT.cx + radius * Math.sin(angle),
+    RHYTHM_LAYOUT.cy - radius * Math.cos(angle),
   ];
 }
 
