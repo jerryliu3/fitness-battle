@@ -95,17 +95,6 @@ describe("NotificationOptInStrip", () => {
     expect(renderer.root.findAllByType("Pressable" as never)).toHaveLength(0);
   });
 
-  it("offers a single notification action on the onboarding ticket", async () => {
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = create(createElement(NotificationOptInStrip, { surface: "onboarding_registration", variant: "recap" }));
-    });
-
-    const buttons = renderer.root.findAllByType("Pressable" as never);
-    expect(buttons.map(button => button.props.accessibilityLabel)).toEqual(["Notify me when it starts"]);
-    await act(async () => renderer.unmount());
-  });
-
   it("records Maybe later cooldown and hides the strip when dismissed", async () => {
     mock.dismissNotificationOptIn.mockResolvedValue(
       recordNotificationMaybeLater(new Date()),

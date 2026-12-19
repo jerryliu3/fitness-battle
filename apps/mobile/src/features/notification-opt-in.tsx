@@ -60,9 +60,7 @@ export function useNotificationOptIn(
 
   const copy = notificationOptInCopy(surface, context);
   const eligible =
-    prefs && promptState
-      ? canShowNotificationOptIn(prefs, promptState)
-      : surface === "onboarding_registration";
+    prefs && promptState && canShowNotificationOptIn(prefs, promptState);
   const visible = context?.debug ? !previewDismissed : eligible;
 
   async function accept() {
@@ -112,7 +110,6 @@ export function NotificationOptInStrip({
   );
   if (!visible) return null;
 
-  const isOnboarding = surface === "onboarding_registration";
   const isRecap = variant === "recap";
   const isFloating = variant === "floating";
   const ctaBg = isRecap ? "rgba(255, 255, 255, 0.12)" : c.actionSoft;
@@ -172,32 +169,30 @@ export function NotificationOptInStrip({
         <AppIcon name="notifications" size={16} color={ctaTextColor} />
         <AppText
           role="label"
-          numberOfLines={isOnboarding ? undefined : 1}
+          numberOfLines={1}
           style={{ color: ctaTextColor, flexShrink: 1 }}
         >
           {busy ? "Enabling…" : copy.ctaLabel}
         </AppText>
       </Pressable>
 
-      {!isOnboarding && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={copy.dismissLabel}
-          accessibilityState={{ disabled: busy }}
-          disabled={busy}
-          hitSlop={8}
-          onPress={() => void dismiss()}
-          style={({ pressed }) => [
-            styles.dismissButton,
-            busy && styles.disabled,
-            pressed && styles.pressed,
-          ]}
-        >
-          <AppText role="caption" style={{ color: dismissTextColor }}>
-            {copy.dismissLabel}
-          </AppText>
-        </Pressable>
-      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={copy.dismissLabel}
+        accessibilityState={{ disabled: busy }}
+        disabled={busy}
+        hitSlop={8}
+        onPress={() => void dismiss()}
+        style={({ pressed }) => [
+          styles.dismissButton,
+          busy && styles.disabled,
+          pressed && styles.pressed,
+        ]}
+      >
+        <AppText role="caption" style={{ color: dismissTextColor }}>
+          {copy.dismissLabel}
+        </AppText>
+      </Pressable>
     </View>
   );
 }

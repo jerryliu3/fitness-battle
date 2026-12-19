@@ -33,6 +33,22 @@ function projectId(): string | null {
   );
 }
 
+export async function requestNativeNotificationPermission(): Promise<boolean> {
+  if (Platform.OS === "web") return false;
+
+  if (Platform.OS === "android") {
+    await Notifications.setNotificationChannelAsync("default", {
+      name: "Overtaek",
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: "#B7F255",
+    });
+  }
+  const existing = await Notifications.getPermissionsAsync();
+  if (existing.granted || !existing.canAskAgain) return existing.granted;
+  return (await Notifications.requestPermissionsAsync()).granted;
+}
+
 /**
  * Request OS permission and fetch a live Expo push token.
  * Falls back to the caller’s stub path on simulators / Expo web / errors.
@@ -54,31 +70,7 @@ export async function registerExpoPushToken(): Promise<ExpoRegistrationResult> {
     };
   }
 
-  if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync("default", {
-      name: "Overtaek",
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: "#B7F255",
-    });
-  }
-
-  let status: Notifications.PermissionStatus;
-  try {
-    const existing = await Notifications.getPermissionsAsync();
-    status = existing.status;
-    if (status !== "granted") {
-      const asked = await Notifications.requestPermissionsAsync();
-      status = asked.status;
-    }
-  } catch {
-    return {
-      ok: false,
-      reason: "denied",
-      message: "Notification permission was not granted.",
-    };
-  }
-  if (status !== "granted") {
+  if (!await requestNativeNotificationPermission().catch(() => false)) {
     return {
       ok: false,
       reason: "denied",
