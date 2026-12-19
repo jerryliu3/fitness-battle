@@ -402,18 +402,97 @@ type EffortTimelineRow = {
   inspectable?: boolean;
 };
 
-function mergeEffortTimelineRowsMax(rowSets: EffortTimelineRow[][]): EffortTimelineRow[] {
+/** Peak score per account-calendar day across sports (never merge by exact timestamp). */
+function mergeEffortTimelineRowsMax(
+  rowSets: EffortTimelineRow[][],
+  displayTz: string,
+): EffortTimelineRow[] {
   const merged = new Map<string, EffortTimelineRow>();
   for (const rows of rowSets) {
     for (const row of rows) {
-      const key = row.date;
+      if (row.id.startsWith("before:") || (row.inspectable === false && row.id !== "baseline")) continue;
+      if (row.id === "current") continue;
+      const key = dayKey(new Date(row.date), displayTz);
       const existing = merged.get(key);
-      if (!existing || row.value > existing.value) {
-        merged.set(key, { ...row, id: existing ? `max:${key}` : row.id });
+      if (
+        !existing
+        || row.value > existing.value
+        || (row.value === existing.value && Date.parse(row.date) > Date.parse(existing.date))
+      ) {
+        merged.set(key, { ...row, id: `day:${key}` });
       }
     }
   }
-  return [...merged.values()].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  const collapsed = [...merged.values()].sort(
+    (a, b) => Date.parse(a.date) - Date.parse(b.date),
+  );
+  const currents = rowSets.flatMap((rows) => rows.filter((row) => row.id === "current"));
+  if (currents.length) {
+    const current = currents.reduce((peak, row) => (row.value > peak.value ? row : peak));
+    const tail = collapsed.at(-1);
+    const currentDay = dayKey(new Date(current.date), displayTz);
+    if (tail && dayKey(new Date(tail.date), displayTz) === currentDay && tail.value === current.value) {
+      collapsed[collapsed.length - 1] = current;
+    } else {
+      collapsed.push(current);
+    }
+  }
+  const baselines = rowSets
+    .map((rows) => rows.find((row) => row.id === "baseline"))
+    .filter((row): row is EffortTimelineRow => Boolean(row));
+  if (baselines.length && collapsed.length) {
+    const earliest = baselines.reduce((a, b) =>
+      Date.parse(a.date) <= Date.parse(b.date) ? a : b,
+    );
+    if (!collapsed.some((row) => row.id === "baseline")) {
+      collapsed.unshift(earliest);
+    }
+  }
+  return collapsed;
+}
+
+/** One point per calendar day using the last reading that day (drops intraday zigzags). */
+function collapseEffortTimelineToDaily(
+  rows: EffortTimelineRow[],
+  displayTz: string,
+): EffortTimelineRow[] {
+  const byDay = new Map<string, EffortTimelineRow[]>();
+  let baseline: EffortTimelineRow | undefined;
+  let current: EffortTimelineRow | undefined;
+  for (const row of rows) {
+    if (row.id === "baseline") {
+      baseline = row;
+      continue;
+    }
+    if (row.id === "current") {
+      current = row;
+      continue;
+    }
+    if (row.id.startsWith("before:") || row.inspectable === false) continue;
+    const key = dayKey(new Date(row.date), displayTz);
+    const bucket = byDay.get(key) ?? [];
+    bucket.push(row);
+    byDay.set(key, bucket);
+  }
+  const collapsed: EffortTimelineRow[] = [];
+  if (baseline) collapsed.push(baseline);
+  for (const key of [...byDay.keys()].sort()) {
+    const last = byDay.get(key)!.sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).at(-1)!;
+    collapsed.push({ id: `day:${key}`, date: last.date, value: last.value });
+  }
+  if (!current) return collapsed;
+  const currentDay = dayKey(new Date(current.date), displayTz);
+  const tail = collapsed.at(-1);
+  if (tail && dayKey(new Date(tail.date), displayTz) === currentDay) {
+    collapsed[collapsed.length - 1] = {
+      ...current,
+      id: "current",
+      value: current.value,
+    };
+  } else {
+    collapsed.push(current);
+  }
+  return collapsed;
 }
 
 function effortScoreTimelineRows(
@@ -504,7 +583,8 @@ function effortScoreTimelineRows(
     }
   }
   rows.push({ id: "current", date: now.toISOString(), value: current, breakBefore: !!rows.length && rows.at(-1)!.value !== current });
-  return { rows, effectiveStart, timelineStart, timelineEnd };
+  const presentedRows = range === "week" ? rows : collapseEffortTimelineToDaily(rows, displayTz);
+  return { rows: presentedRows, effectiveStart, timelineStart, timelineEnd };
 }
 
 /** Committed score changes plus the provisional trajectory in the open week. */
@@ -527,7 +607,7 @@ export function effortScoreLine(
   );
   const timelineEnd = built[0]!.timelineEnd;
   const rows = sport === "all"
-    ? mergeEffortTimelineRowsMax(built.map((item) => item.rows))
+    ? mergeEffortTimelineRowsMax(built.map((item) => item.rows), displayTz)
     : built[0]!.rows;
   const chart = openLineModel(rows, value => String(Math.round(value)), 7, {
     start: timelineStart,
