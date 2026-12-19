@@ -115,9 +115,9 @@ export function NotificationOptInStrip({
   const isOnboarding = surface === "onboarding_registration";
   const isRecap = variant === "recap";
   const isFloating = variant === "floating";
-  const ctaBg = isOnboarding ? c.actionPrimary : isRecap ? "rgba(255, 255, 255, 0.12)" : c.actionSoft;
-  const ctaBorder = isOnboarding ? c.actionPrimary : isRecap ? "rgba(255, 255, 255, 0.22)" : c.line;
-  const ctaTextColor = isOnboarding ? c.textOnAction : isRecap ? WEEK_RECAP_COLORS.text : c.ink;
+  const ctaBg = isRecap ? "rgba(255, 255, 255, 0.12)" : c.actionSoft;
+  const ctaBorder = isRecap ? "rgba(255, 255, 255, 0.22)" : c.line;
+  const ctaTextColor = isRecap ? WEEK_RECAP_COLORS.text : c.ink;
   const dismissTextColor = isRecap
     ? "rgba(249, 247, 236, 0.72)"
     : c.muted;
@@ -164,7 +164,6 @@ export function NotificationOptInStrip({
         onPress={() => void accept()}
         style={({ pressed }) => [
           styles.ctaButton,
-          isOnboarding && { minHeight: 48 },
           { backgroundColor: ctaBg, borderColor: ctaBorder },
           busy && styles.disabled,
           pressed && styles.pressed,

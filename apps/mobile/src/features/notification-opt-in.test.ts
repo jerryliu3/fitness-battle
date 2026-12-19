@@ -98,7 +98,7 @@ describe("NotificationOptInStrip", () => {
   it("offers a single notification action on the onboarding ticket", async () => {
     let renderer!: ReactTestRenderer;
     await act(async () => {
-      renderer = create(createElement(NotificationOptInStrip, { surface: "onboarding_registration" }));
+      renderer = create(createElement(NotificationOptInStrip, { surface: "onboarding_registration", variant: "recap" }));
     });
 
     const buttons = renderer.root.findAllByType("Pressable" as never);

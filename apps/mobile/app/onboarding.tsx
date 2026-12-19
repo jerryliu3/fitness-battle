@@ -185,7 +185,7 @@ export default function Onboarding() {
               onClaim={finish}
               onView={finish}
               aboveBarcode={registered && !preview ? (
-                <NotificationOptInStrip surface="onboarding_registration" />
+                <NotificationOptInStrip surface="onboarding_registration" variant="recap" />
               ) : undefined}
             />
           </>}
