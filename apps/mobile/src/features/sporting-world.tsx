@@ -27,6 +27,7 @@ export function SportingWorld({
   selectedPinId,
   focusRequest = 0,
   headerOffsetTop = 0,
+  embeddedHeight,
   scrollY,
   pullOffset,
   onSelectPin,
@@ -35,6 +36,7 @@ export function SportingWorld({
   selectedPinId: string;
   focusRequest?: number;
   headerOffsetTop?: number;
+  embeddedHeight?: number;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
   onSelectPin: (pin: SportingWorldPin, source: "tap" | "auto") => void;
@@ -44,8 +46,10 @@ export function SportingWorld({
   const { offlineMode } = useAuth();
 
   const activePin = model.pins.find((p) => p.id === selectedPinId) ?? model.pins[0];
-  const stageHeight = sportingWorldStageHeight(windowWidth);
-  const earthZoom = sportingWorldEarthZoom(Math.round(Math.min(stageHeight - 12, windowWidth * 0.85)));
+  const stageHeight = embeddedHeight ?? sportingWorldStageHeight(windowWidth);
+  const earthZoom = sportingWorldEarthZoom(
+    embeddedHeight ? Math.round(embeddedHeight * 0.88) : Math.round(Math.min(stageHeight - 12, windowWidth * 0.85)),
+  );
   const canRenderGlobe =
     Boolean(NativeGlobeModule) && Boolean(mobileEnv.mapboxAccessToken) && !offlineMode;
   const NativeGlobe = canRenderGlobe ? NativeGlobeModule : null;
@@ -53,7 +57,9 @@ export function SportingWorld({
   const halfSpan = Math.round(stageHeight / 2 + 24);
   const containerTop = globeCenterY - halfSpan;
   const containerHeight = halfSpan * 2;
-  const logoPosition = { top: Math.max(12, halfSpan + stageHeight / 2 - 28), left: 16 };
+  const logoPosition = embeddedHeight
+    ? { bottom: 6, left: 12 }
+    : { top: Math.max(12, halfSpan + stageHeight / 2 - 28), left: 16 };
 
   const selectedRef = useRef(selectedPinId);
   selectedRef.current = selectedPinId;
@@ -72,15 +78,19 @@ export function SportingWorld({
     return (
       <View
         pointerEvents="box-none"
-        style={{
-          position: "absolute",
-          top: containerTop,
-          left: 0,
-          right: 0,
-          height: containerHeight,
-          zIndex: 1,
-          backgroundColor: "transparent",
-        }}
+        style={
+          embeddedHeight
+            ? { width: "100%", height: embeddedHeight, overflow: "hidden", backgroundColor: "transparent" }
+            : {
+                position: "absolute",
+                top: containerTop,
+                left: 0,
+                right: 0,
+                height: containerHeight,
+                zIndex: 1,
+                backgroundColor: "transparent",
+              }
+        }
       >
         <NativeGlobe
           pins={model.pins}
@@ -102,18 +112,29 @@ export function SportingWorld({
   return (
     <View
       pointerEvents="box-none"
-      style={{
-        position: "absolute",
-        top: Math.max(0, headerOffsetTop),
-        left: 0,
-        right: 0,
-        height: stageHeight,
-        zIndex: 2,
-        paddingHorizontal: SHELL_SPACING.page,
-        justifyContent: "center",
-        alignItems: "center",
-        gap: 10,
-      }}
+      style={
+        embeddedHeight
+          ? {
+              width: "100%",
+              height: embeddedHeight,
+              paddingHorizontal: SHELL_SPACING.page,
+              justifyContent: "center",
+              alignItems: "center",
+              gap: 10,
+            }
+          : {
+              position: "absolute",
+              top: Math.max(0, headerOffsetTop),
+              left: 0,
+              right: 0,
+              height: stageHeight,
+              zIndex: 2,
+              paddingHorizontal: SHELL_SPACING.page,
+              justifyContent: "center",
+              alignItems: "center",
+              gap: 10,
+            }
+      }
     >
       {activePin ? (
         <View

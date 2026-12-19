@@ -4,12 +4,12 @@ import type { AthleteCardModel, OnboardingStep } from "@fitness-battle/shared";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { AthleteCrest } from "./athlete-crest";
 
-const targets = {
+const targets: Record<OnboardingStep, { x: number; y: number; width: number }> = {
   sport: { x: 55, y: 56, width: 250 },
-  athlete: { x: 40, y: 56, width: 280 },
+  rhythm: { x: 87, y: 74, width: 186 },
+  look: { x: 68, y: 78, width: 224 },
   overtake: { x: 244, y: 0, width: 100 },
-  growth: { x: 244, y: 0, width: 100 },
-  account: { x: 40, y: 48, width: 280 },
+  account: { x: 60, y: 70, width: 240 },
 };
 
 /** One scene stays mounted; only the layout bounds and in-memory model change. */

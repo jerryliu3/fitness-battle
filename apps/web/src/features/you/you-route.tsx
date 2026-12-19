@@ -252,6 +252,11 @@ function YouContent({ surface, inlineConnections = false }: { surface: "progress
         activities: [],
         linkStatus: "connected",
       });
+      if (user && !inlineConnections && sessionStorage.getItem(`onboarding-connect-return:${user.id}`)) {
+        sessionStorage.removeItem(`onboarding-connect-return:${user.id}`);
+        router.replace(`/app/onboarding?calibratedProvider=${encodeURIComponent(provider)}`);
+        return;
+      }
       setSyncNote(`${provider} connected.`);
       setHistoryOffer(provider);
     } else if (tracker === "stub") {

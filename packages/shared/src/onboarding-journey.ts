@@ -1,9 +1,14 @@
 import { onboardingDefaultPortraits } from "./onboarding-default-portraits";
 import { VITALS_LAB_METRICS, type VitalsLabMetricDisplay } from "./vitals-lab-body";
 import { crewWeekRelay, type CrewWeekRelayInput } from "./compete/crew-relay";
-import { SPORTS, SPORT_IDS, type SportId } from "./compete/sports";
+import { rankForElo } from "./compete/ranks";
+import { freshState } from "./compete/engine";
+import { SPORTS, SPORT_IDS, type SportId, type UnitSystem } from "./compete/sports";
 import { athleteCardModelForPeer, type AthleteCardModel } from "./athlete-card";
-import { athleteLocationLine } from "./countries";
+import { athleteLocationLine, COUNTRY_OPTIONS } from "./countries";
+import { type Portrait } from "./portraits";
+import { buildSportingWorldModel, sportingWorldEventCity, type SportingWorldModel } from "./sporting-world";
+import { weeklyPeriodBounds } from "./period";
 
 export const ONBOARDING_PORTRAITS = {
   alex: "https://randomuser.me/api/portraits/men/32.jpg",
@@ -20,31 +25,83 @@ export const ONBOARDING_SPORT_TILES = {
 export const GUEST_INTRO_DRAFT_KEY = "overtaek-guest-intro-draft-v1";
 export const GUEST_SIGNUP_PENDING_KEY = "overtaek-guest-signup-email-v1";
 export const GUEST_OAUTH_SIGNUP_PENDING = "__oauth_signup_pending__";
-export const ONBOARDING_SETUP_TITLES = ["Almost there! Final details", "Bring your training along.", "Your first event"] as const;
-export const ONBOARDING_STEPS = ["sport", "athlete", "overtake", "growth", "account"] as const;
+
+export const ONBOARDING_STEPS = ["sport", "rhythm", "look", "overtake", "account"] as const;
 export type OnboardingStep = typeof ONBOARDING_STEPS[number];
+
+export const ONBOARDING_SETUP_STEPS = ["studio", "wearables", "calibration", "alerts", "ticket"] as const;
+export type OnboardingSetupStep = typeof ONBOARDING_SETUP_STEPS[number];
+
 export const ONBOARDING_TITLES: Record<OnboardingStep, string> = {
   sport: "What moves you?",
+  rhythm: "Your weekly rhythm",
+  look: "Set your race look",
   overtake: "Make training fun.",
-  growth: "Your story is just starting.",
-  athlete: "Welcome athlete!",
   account: "Make it official.",
 };
 
+export const ONBOARDING_SETUP_TITLES = [
+  "Looking sharp.",
+  "Verify your score",
+  "Calibrating...",
+  "Never miss an overtake.",
+  "Your first event",
+] as const;
+
+export const ONBOARDING_RHYTHMS = [
+  { id: "casual", label: "1–2 sessions / week", sub: "Casual · Building consistency", score: 850, recommended: false },
+  { id: "regular", label: "3–4 sessions / week", sub: "Regular · Steady weekly climb", score: 1250, recommended: true },
+  { id: "dedicated", label: "5–6 sessions / week", sub: "Dedicated · Race-block volume", score: 1650, recommended: false },
+  { id: "peak", label: "7+ sessions / week", sub: "High-output · Peak training", score: 1950, recommended: false },
+] as const;
+
+export type OnboardingRhythmId = typeof ONBOARDING_RHYTHMS[number]["id"];
+export const ONBOARDING_OVERTAKE_BONUS = 45;
+
+export interface OnboardingLookPreset {
+  id: string;
+  label: string;
+  portrait: Portrait;
+}
+
+export const ONBOARDING_LOOK_PRESETS: readonly OnboardingLookPreset[] = [
+  { id: "runner", label: "Cap", portrait: { face: 0, tone: 2, activity: 0, color: 0 } },
+  { id: "cyclist", label: "Helmet", portrait: { face: 1, tone: 1, activity: 1, color: 1 } },
+  { id: "steps", label: "Crew", portrait: { face: 0, tone: 3, activity: 4, color: 2 } },
+  { id: "strength", label: "Audio", portrait: { face: 1, tone: 4, activity: 3, color: 3 } },
+  { id: "night", label: "Jacket", portrait: { face: 0, tone: 5, activity: 2, color: 4 } },
+];
+
 export type GuestIntroDraft = {
   sport?: SportId;
+  rhythm?: OnboardingRhythmId;
+  lookId?: string;
+  overtookAlex?: boolean;
   name: string;
   city: string;
   countryCode: string;
   introCompleted?: boolean;
   photo?: string;
 };
-export const EMPTY_GUEST_INTRO: GuestIntroDraft = { name: "", city: "", countryCode: "" };
+
+export const EMPTY_GUEST_INTRO: GuestIntroDraft = {
+  sport: "running",
+  rhythm: "regular",
+  lookId: "runner",
+  overtookAlex: false,
+  name: "",
+  city: "",
+  countryCode: "",
+};
+
 export const ONBOARDING_SPORT_EMOJI_SCALE = 4.5 * 0.7 * 0.8 * 0.925;
 
 export function isGuestPhoto(value: unknown): value is string {
   return typeof value === "string" && value.length <= 1_500_000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
 }
+
+const RHYTHM_IDS = new Set<string>(ONBOARDING_RHYTHMS.map((r) => r.id));
+const LOOK_IDS = new Set<string>(ONBOARDING_LOOK_PRESETS.map((p) => p.id));
 
 /** Device-local profile preparation. Never carries competition facts or permissions. */
 export function parseGuestIntroDraft(raw: string | null): GuestIntroDraft | null {
@@ -56,6 +113,9 @@ export function parseGuestIntroDraft(raw: string | null): GuestIntroDraft | null
     if (draft.sport !== undefined && !SPORT_IDS.includes(draft.sport as SportId)) return null;
     return {
       ...(SPORT_IDS.includes(draft.sport as SportId) ? { sport: draft.sport as SportId } : {}),
+      ...(typeof draft.rhythm === "string" && RHYTHM_IDS.has(draft.rhythm) ? { rhythm: draft.rhythm as OnboardingRhythmId } : {}),
+      ...(typeof draft.lookId === "string" && LOOK_IDS.has(draft.lookId) ? { lookId: draft.lookId } : {}),
+      ...(draft.overtookAlex === true ? { overtookAlex: true } : {}),
       name: typeof draft.name === "string" ? draft.name.slice(0, 80) : "",
       ...(isGuestPhoto(draft.photo) ? { photo: draft.photo } : {}),
       city: typeof draft.city === "string" ? draft.city.slice(0, 80) : "",
@@ -77,18 +137,103 @@ export function onboardingPortrait(draft: GuestIntroDraft): string {
   return draft.photo ?? onboardingDefaultPortraits[draft.sport ?? "running"];
 }
 
-export function onboardingAthleteCard(draft: GuestIntroDraft): AthleteCardModel {
+export function onboardingRhythmScore(rhythm?: OnboardingRhythmId | null): number {
+  const match = ONBOARDING_RHYTHMS.find((item) => item.id === rhythm) ?? ONBOARDING_RHYTHMS[1];
+  return match.score;
+}
+
+export function onboardingPreviewScore(rhythm?: OnboardingRhythmId | null, overtookAlex?: boolean): number {
+  return onboardingRhythmScore(rhythm) + (overtookAlex ? ONBOARDING_OVERTAKE_BONUS : 0);
+}
+
+export function onboardingAthleteCard(
+  draft: GuestIntroDraft,
+  options?: { previewScore?: number | null; overtakes?: number; rank?: string | null },
+): AthleteCardModel {
+  const score = options?.previewScore === undefined ? null : options.previewScore;
+  const rank = options?.rank !== undefined
+    ? options.rank
+    : score !== null
+      ? rankForElo(score).name
+      : null;
   return {
     ...athleteCardModelForPeer({
       name: draft.name.trim() || "Athlete",
       city: draft.city,
       avatarUrl: onboardingPortrait(draft),
       sport: draft.sport ? SPORTS.find(s => s.id === draft.sport)!.name : undefined,
+      score,
+      overtakes: options?.overtakes ?? (draft.overtookAlex ? 1 : 0),
     }),
+    rank,
     personalBests: [],
     lifetime: { distance: "—", activities: "—", time: "—" },
     countryCode: draft.countryCode || null,
     location: athleteLocationLine(draft.city, draft.countryCode || null),
+  };
+}
+
+const KNOWN_COUNTRY_CODES = new Set(COUNTRY_OPTIONS.map((c) => c.code));
+const IMPERIAL_COUNTRY_CODES = new Set(["US", "LR", "MM"]);
+
+/** Resolve a supported country code and unit system from device/browser locale hints. */
+export function onboardingCountryAndUnitsFromLocale(input?: {
+  regionCode?: string | null;
+  measurementSystem?: string | null;
+  languageTag?: string | null;
+}): { countryCode: string; units: UnitSystem } {
+  const rawRegion = input?.regionCode?.trim().toUpperCase();
+  const tagMatch = input?.languageTag?.match(/[-_]([A-Za-z]{2})\b/);
+  const tagRegion = tagMatch?.[1]?.toUpperCase();
+  const candidate = (rawRegion && KNOWN_COUNTRY_CODES.has(rawRegion) ? rawRegion : null)
+    ?? (tagRegion && KNOWN_COUNTRY_CODES.has(tagRegion) ? tagRegion : null)
+    ?? "US";
+  const system = input?.measurementSystem?.toLowerCase();
+  const units: UnitSystem = system === "us"
+    ? "us"
+    : system === "metric" || system === "uk"
+      ? "metric"
+      : IMPERIAL_COUNTRY_CODES.has(candidate)
+        ? "us"
+        : "metric";
+  return { countryCode: candidate, units };
+}
+
+/** Current ISO-style competition week number (1–53) in Eastern time. */
+export function currentWeekNumber(now: Date = new Date()): number {
+  const { startsAt } = weeklyPeriodBounds(now);
+  const thursday = new Date(startsAt.getTime() + 3 * 86_400_000);
+  const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
+  return Math.max(1, Math.ceil((((thursday.getTime() - yearStart.getTime()) / 86_400_000) + 1) / 7));
+}
+
+/** Real weekly host city & pin metadata for Screen 1 globe selection. */
+export function onboardingWorldCircuitForSport(sport: SportId, now: Date = new Date()) {
+  const dummy = freshState(now);
+  const city = sportingWorldEventCity(dummy, sport, now);
+  const bounds = weeklyPeriodBounds(now);
+  const msLeft = Math.max(0, bounds.endsAt.getTime() - now.getTime());
+  const daysLeft = Math.floor(msLeft / 86_400_000);
+  const hoursLeft = Math.floor((msLeft % 86_400_000) / 3_600_000);
+  const timeLeftLabel = daysLeft >= 1 ? `${daysLeft}d ${hoursLeft}h left` : `${Math.max(1, hoursLeft)}h left`;
+  return {
+    ...city,
+    sportName: SPORTS.find((item) => item.id === sport)?.name ?? "Running",
+    timeLeftLabel,
+  };
+}
+
+/** SportingWorldModel scoped to the 4 primary onboarding sports for Screen 1's globe. */
+export function onboardingWorldModel(selectedSport: SportId, now: Date = new Date()): SportingWorldModel {
+  const base = freshState(now);
+  const model = buildSportingWorldModel({ ...base, primary: selectedSport }, now);
+  const pins = model.pins.filter((pin) => SPORT_IDS.includes(pin.sport as SportId));
+  const selectedPin = pins.find((pin) => pin.sport === selectedSport) ?? pins[0];
+  return {
+    ...model,
+    focusSport: selectedSport,
+    pins,
+    defaultSelectedId: selectedPin?.id ?? model.defaultSelectedId,
   };
 }
 

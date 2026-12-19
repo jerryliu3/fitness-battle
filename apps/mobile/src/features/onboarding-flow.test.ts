@@ -2,34 +2,113 @@ import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, expect, it, vi } from "vitest";
 import { freshState, reduceCompete, GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY } from "@fitness-battle/shared";
-const mock = vi.hoisted(() => ({ preview: false, dispatch: vi.fn(), replace: vi.fn(), values: new Map<string, string>(), save: vi.fn(async () => {}), upload: vi.fn(), requestPermission: vi.fn(), scheduleReminder: vi.fn(), enablePush: vi.fn(), dismissPrompt: vi.fn() }));
-vi.mock("react-native", () => ({ useColorScheme: () => "light", Modal: "Modal", TextInput: "TextInput", View: "View", AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) } }));
+
+const mock = vi.hoisted(() => ({
+  preview: false,
+  dispatch: vi.fn(),
+  replace: vi.fn(),
+  refresh: vi.fn(async () => true),
+  values: new Map<string, string>(),
+  save: vi.fn(async () => {}),
+  upload: vi.fn(),
+  requestPermission: vi.fn(),
+  scheduleReminder: vi.fn(),
+  enablePush: vi.fn(),
+  dismissPrompt: vi.fn(),
+}));
+
+vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
+  useColorScheme: () => "light",
+  Animated: {
+    View: "AnimatedView",
+    Value: class {
+      setValue() {}
+      interpolate() { return 0; }
+    },
+    timing: () => ({ start: (cb?: (res: { finished: boolean }) => void) => cb?.({ finished: true }), stop() {} }),
+    loop: () => ({ start() {}, stop() {} }),
+    sequence: () => ({ start: (cb?: (res: { finished: boolean }) => void) => cb?.({ finished: true }), stop() {} }),
+  },
+  Easing: { inOut: () => () => 0, out: () => () => 0, ease: () => 0, cubic: () => 0 },
+  Modal: "Modal",
+  Pressable: "Pressable",
+  ScrollView: "ScrollView",
+  TextInput: "TextInput",
+  View: "View",
+  AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
+}));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaProvider: "SafeAreaProvider", SafeAreaView: "SafeAreaView" }));
-vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async (key: string) => mock.values.get(key) ?? null, setItem: mock.save, removeItem: vi.fn(async () => {}), multiRemove: vi.fn(async () => {}) } }));
-vi.mock("expo-router", () => ({ useLocalSearchParams: () => ({ preview: mock.preview ? "1" : undefined }), useRouter: () => ({ replace: mock.replace }) }));
-vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: { id: "a", mode: "supabase", displayName: "Taylor", email: "taylor@example.com" } }) }));
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: {
+    getItem: async (key: string) => mock.values.get(key) ?? null,
+    setItem: mock.save,
+    removeItem: vi.fn(async () => {}),
+    multiRemove: vi.fn(async () => {}),
+  },
+}));
+vi.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({ preview: mock.preview ? "1" : undefined }),
+  useRouter: () => ({ replace: mock.replace }),
+  Redirect: "Redirect",
+}));
+vi.mock("expo-localization", () => ({
+  getLocales: () => [{ regionCode: "GB", measurementSystem: "metric", languageTag: "en-GB" }],
+}));
+vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: vi.fn(async () => ({ canceled: true })) }));
+vi.mock("../lib/auth", () => ({
+  useAuth: () => ({ user: { id: "a", mode: "supabase", displayName: "Taylor", email: "taylor@example.com" }, offlineMode: false, accessToken: "tok" }),
+}));
 const state = freshState();
-vi.mock("../lib/compete-store", () => ({ useCompeteStore: () => ({ state, canWrite: true, loadStatus: "ready", dispatch: mock.dispatch }) }));
+vi.mock("../lib/compete-store", () => ({
+  useCompeteStore: () => ({ state, canWrite: true, loadStatus: "ready", dispatch: mock.dispatch, refresh: mock.refresh }),
+}));
 vi.mock("../lib/avatar-upload", () => ({ uploadNativeProfileAvatar: mock.upload }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => true }));
+vi.mock("../ui/boot-readiness", () => ({ useBootLoading: () => {}, useBootOpened: () => false }));
 vi.mock("../ui/icon-button", () => ({ IconButton: "IconButton" }));
 vi.mock("../ui/section", () => ({ AppText: "AppText" }));
-vi.mock("../ui/motion-step", () => ({ MotionStep: "MotionStep" }));
-vi.mock("../ui/choice-picker", () => ({ ChoicePicker: "ChoicePicker" }));
-vi.mock("../ui/country-picker", () => ({ CountryPicker: "Country" }));
-vi.mock("../ui/timezone-picker", () => ({ TimezonePicker: "Timezone" }));
-vi.mock("../ui/focus", () => ({ FocusButton: "FocusButton", FocusSegments: "FocusSegments", FocusSheet: "FocusSheet", useFocusStyles: () => ({}) }));
-vi.mock("../../app/athlete", () => ({ TrackerConnections: "TrackerConnections" }));
+vi.mock("../ui/onboarding-progress", () => ({ OnboardingProgress: "OnboardingProgress" }));
+vi.mock("../ui/country-picker", () => ({ CountryPicker: "CountryPicker" }));
+vi.mock("../ui/integration-icon", () => ({ IntegrationIcon: "IntegrationIcon" }));
+vi.mock("../ui/medal-gold-fill", () => ({ MedalGoldFill: "MedalGoldFill" }));
+vi.mock("../ui/focus", () => ({
+  FocusButton: "FocusButton",
+  FocusSegments: "FocusSegments",
+  FocusSheet: "FocusSheet",
+  useFocusStyles: () => ({}),
+}));
+vi.mock("../features/athlete-crest", () => ({ AthleteCrest: "AthleteCrest" }));
+vi.mock("../features/portrait-picker", () => ({ PortraitPicker: "PortraitPicker" }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("../lib/expo-push-register", () => ({ requestNativeNotificationPermission: mock.requestPermission }));
 vi.mock("../lib/wave-start-reminder", () => ({ scheduleWaveStartReminder: mock.scheduleReminder }));
 vi.mock("../lib/push-notifications", () => ({ dismissNotificationOptIn: mock.dismissPrompt, enableNativePush: mock.enablePush }));
-vi.mock("./event-registration", () => ({ EventRegistration: "EventRegistration" }));
-vi.mock("../ui/onboarding-canvas", () => ({ OnboardingCanvas: ({ children }: { children: unknown }) => children }));
+vi.mock("../lib/platform-providers", () => ({
+  providersForDevice: () => [
+    { id: "apple_health", name: "Apple Health", kind: "activity", blurb: "" },
+    { id: "strava", name: "Strava", kind: "activity", blurb: "" },
+  ],
+}));
+vi.mock("../lib/device-health", () => ({
+  createAppleHealthDeps: vi.fn(),
+  createHealthConnectDeps: vi.fn(),
+  syncAppleHealth: vi.fn(),
+  syncHealthConnect: vi.fn(),
+}));
+vi.mock("../lib/tracker-connect", () => ({ isCloudOAuthProvider: () => true, startCloudTrackerConnect: vi.fn() }));
+vi.mock("../lib/haptics", () => ({ playCue: vi.fn(), playPattern: vi.fn() }));
+vi.mock("../features/event-registration", () => ({ EventRegistration: "EventRegistration" }));
+
 import Onboarding from "../../app/onboarding";
+
 beforeEach(() => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.clearAllMocks(); mock.values.clear(); mock.preview = false;
-  Object.assign(state, freshState()); mock.dispatch.mockImplementation(action => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.clearAllMocks();
+  mock.values.clear();
+  mock.preview = false;
+  Object.assign(state, freshState());
+  mock.dispatch.mockImplementation((action) => {
     if (action.type === "opt-in") Object.assign(state, reduceCompete(state, action));
   });
   mock.upload.mockResolvedValue("https://example.com/new.jpg");
@@ -38,59 +117,67 @@ beforeEach(() => {
   mock.enablePush.mockResolvedValue(undefined);
   mock.dismissPrompt.mockResolvedValue(undefined);
 });
+
 const button = (r: ReactTestRenderer, label: string) =>
-  r.root.findAllByType("FocusButton" as never).find(node => node.props.label === label)!;
-const next = (r: ReactTestRenderer) => act(async () => button(r, "Continue").props.onPress());
-const choose = async (r: ReactTestRenderer, label: string) => {
-  const sheet = r.root.findByType("FocusSheet" as never);
-  expect(sheet.props.open).toBe(true);
-  await act(async () => button(r, label).props.onPress());
-  expect(sheet.props.open).toBe(false);
-  await act(async () => sheet.props.onClosed());
-};
-it.each([false, true])("collects details first, registers one sport, shows a claimed card immediately (preview=%s)", async preview => {
+  r.root.findAllByType("FocusButton" as never).find((node) => node.props.label === label)!;
+
+const pressable = (r: ReactTestRenderer, label: string) =>
+  r.root.findAllByType("Pressable" as never).find((node) => node.props.accessibilityLabel === label)!;
+
+it.each([false, true])("walks Screens 6–10: Card Studio -> Wearable Primer -> Calibration -> Alerts -> Wave Pass (preview=%s)", async (preview) => {
   mock.preview = preview;
   let r!: ReactTestRenderer;
   await act(async () => { r = create(createElement(Onboarding)); });
-  expect(r.root.findAllByType("TextInput" as never).map(n => n.props.accessibilityLabel)).toEqual(["City"]);
-  expect(r.root.findAllByType("ChoicePicker" as never).find(n => n.props.label === "Gender (optional)")!.props.placeholder).toBe("Not specified");
-  expect(r.root.findByType("FocusSegments" as never).props.label).toBe("Units");
-  await next(r);
-  expect(r.root.findByType("TrackerConnections" as never).props.preview).toBe(preview);
-  await next(r);
 
-  if (!preview) {
-    const actions = mock.dispatch.mock.calls.map(([action]) => action.type);
-    expect(actions.indexOf("set-timezone")).toBeLessThan(actions.indexOf("opt-in"));
-  }
-  await act(async () => r.root.findByType("EventRegistration" as never).props.onBack());
-  expect(r.root.findByType("TrackerConnections" as never).props.preview).toBe(preview);
-  await next(r);
-  expect(r.root.findAllByType("TextInput" as never)).toHaveLength(0);
-  const ticket = r.root.findByType("EventRegistration" as never);
-  expect(ticket.props).toMatchObject({ event: "running", registered: true, ticketOnly: true });
-  expect(mock.dispatch.mock.calls.some(([action]) => action.type === "complete-onboarding")).toBe(false);
-  await act(async () => ticket.props.onView());
-  await choose(r, "Maybe later");
+  // Screen 6: Card Studio auto-populates locale (GB / metric) and shows AthleteCrest + Units
+  expect(r.root.findByType("AthleteCrest" as never).props.model.countryCode).toBe("GB");
+  expect(r.root.findByType("FocusSegments" as never).props.value).toBe("metric");
+  await act(async () => button(r, "Lock In Card").props.onPress());
+
+  // Screen 7: Wearable Sync Primer -> skip to Provisional Calibration
+  await act(async () => pressable(r, "Keep Provisional Score for now").props.onPress());
+
+  // Screen 8: Career Calibration completes cleanly without fake numbers
+  await act(async () => new Promise((res) => setTimeout(res, 20)));
+  expect(button(r, "Continue")).toBeDefined();
+  await act(async () => button(r, "Continue").props.onPress());
+
+  // Screen 9: Rivalry Alerts -> Not now
+  await act(async () => pressable(r, "Not now").props.onPress());
   expect(mock.requestPermission).not.toHaveBeenCalled();
-  if (!preview) {
-    expect(mock.dispatch.mock.calls.filter(([action]) => action.type === "opt-in")).toHaveLength(1);
+
+  // Screen 10: Confirmed Wave Pass with Start Line Map + Enter the Start Line CTA
+  const ticket = r.root.findByType("EventRegistration" as never);
+  expect(ticket.props).toMatchObject({ event: "running", registered: true, ticketOnly: true, showCourseMap: true, hideTicketAction: true });
+  expect(mock.dispatch.mock.calls.some(([a]) => a.type === "complete-onboarding")).toBe(false);
+
+  await act(async () => button(r, "Enter the Start Line").props.onPress());
+  if (preview) {
+    expect(mock.dispatch).not.toHaveBeenCalled();
+    expect(mock.save).not.toHaveBeenCalled();
+  } else {
+    expect(mock.dispatch.mock.calls.filter(([a]) => a.type === "opt-in")).toHaveLength(1);
+    expect(mock.dispatch).toHaveBeenCalledWith({ type: "complete-onboarding" });
   }
-  if (preview) { expect(mock.dispatch).not.toHaveBeenCalled(); expect(mock.save).not.toHaveBeenCalled(); }
-  else expect(mock.dispatch).toHaveBeenCalledWith({ type: "complete-onboarding" });
   expect(mock.replace).toHaveBeenCalledWith("/today");
   await act(async () => r.unmount());
 });
-it.each([false, true])("preserves the chosen photo and sport through registration (upload fails=%s)", async failure => {
+
+it.each([false, true])("preserves the chosen photo and sport through registration (upload fails=%s)", async (failure) => {
   state.avatarUrl = "https://example.com/old.jpg";
   mock.values.set(GUEST_INTRO_DRAFT_KEY, JSON.stringify({ sport: "walking", name: "Taylor", photo: "data:image/jpeg;base64,/9j/", introCompleted: true }));
   mock.values.set(GUEST_SIGNUP_PENDING_KEY, "taylor@example.com");
   if (failure) mock.upload.mockRejectedValueOnce(new Error("Upload failed"));
   let r!: ReactTestRenderer;
   await act(async () => { r = create(createElement(Onboarding)); });
-  await next(r); await next(r);
-  await act(async () => r.root.findByType("EventRegistration" as never).props.onView());
-  await choose(r, "Maybe later");
+
+  await act(async () => button(r, "Lock In Card").props.onPress());
+  await act(async () => pressable(r, "Keep Provisional Score for now").props.onPress());
+  await act(async () => new Promise((res) => setTimeout(res, 20)));
+  await act(async () => button(r, "Continue").props.onPress());
+  await act(async () => pressable(r, "Not now").props.onPress());
+  await act(async () => button(r, "Enter the Start Line").props.onPress());
+
   expect(mock.upload).toHaveBeenCalledWith(expect.any(ArrayBuffer), "a");
   if (failure) {
     expect(mock.dispatch.mock.calls.some(([action]) => action.type === "complete-onboarding")).toBe(false);
@@ -99,52 +186,5 @@ it.each([false, true])("preserves the chosen photo and sport through registratio
     expect(mock.dispatch).toHaveBeenCalledWith({ type: "set-avatar", avatarUrl: "https://example.com/new.jpg", accountId: "a" });
     expect(r.root.findByType("EventRegistration" as never).props.event).toBe("walking");
   }
-  await act(async () => r.unmount());
-});
-it("registers immediately when restoring the final step", async () => {
-  mock.values.set("onboarding-draft:v7:a", JSON.stringify({ step: 3 }));
-  let r!: ReactTestRenderer;
-  await act(async () => { r = create(createElement(Onboarding)); });
-  expect(r.root.findByType("EventRegistration" as never).props.registered).toBe(true);
-  expect(r.root.findAllByType("TextInput" as never)).toHaveLength(0);
-  await act(async () => r.unmount());
-});
-it("ignores the weekly volume in an old onboarding draft", async () => {
-  state.activities.push({ id: "workout", sport: "running", startedAt: "2026-11-16T12:00:00Z", distanceM: 5000, movingSec: 1800, avgHr: null, verified: true, source: "apple_health" });
-  mock.values.set("onboarding-draft:v7:a", JSON.stringify({ weeklyVolume: { running: "7" } }));
-  let r!: ReactTestRenderer;
-  await act(async () => { r = create(createElement(Onboarding)); });
-  await next(r); await next(r);
-  expect(r.root.findAllByType("TextInput" as never)).toHaveLength(0);
-  const ticket = r.root.findByType("EventRegistration" as never);
-  expect(ticket.props.registered).toBe(true);
-  expect(ticket.props.onBack).toBeTypeOf("function");
-  await act(async () => ticket.props.onView());
-  await choose(r, "Maybe later");
-  expect(mock.dispatch.mock.calls.some(([action]) => action.type === "declare-effort")).toBe(false);
-  expect(r.root.findByType("EventRegistration" as never).props.registered).toBe(true);
-  await act(async () => r.unmount());
-});
-
-
-it.each([true, false])("continues after the native alert result (granted=%s)", async granted => {
-  mock.requestPermission.mockResolvedValue(granted);
-  mock.values.set("onboarding-draft:v7:a", JSON.stringify({ step: 2 }));
-  let r!: ReactTestRenderer;
-  await act(async () => { r = create(createElement(Onboarding)); });
-  await act(async () => r.root.findByType("EventRegistration" as never).props.onView());
-  expect(mock.requestPermission).not.toHaveBeenCalled();
-  expect(mock.replace).not.toHaveBeenCalled();
-  await choose(r, "Turn on notifications");
-
-  expect(mock.requestPermission).toHaveBeenCalledTimes(1);
-  if (granted) {
-    expect(mock.scheduleReminder).toHaveBeenCalledWith("a", expect.objectContaining({ sport: "running", waveStart: expect.any(String) }));
-    expect(mock.enablePush).toHaveBeenCalledWith(expect.objectContaining({ userId: "a" }), "rival_moves");
-  } else {
-    expect(mock.scheduleReminder).not.toHaveBeenCalled();
-    expect(mock.enablePush).not.toHaveBeenCalled();
-  }
-  expect(mock.replace).toHaveBeenCalledWith("/today");
   await act(async () => r.unmount());
 });

@@ -1,22 +1,91 @@
 import { describe, expect, it } from "vitest";
-import { guestIntroForAccount, parseGuestIntroDraft, ONBOARDING_GROWTH, ONBOARDING_STEPS, ONBOARDING_FEATURES, hasCompletedOnboardingIntro, onboardingCrewPreview, ONBOARDING_VITALS_METRICS, fitOnboardingCanvas, onboardingGrowthScore, onboardingCrewReplay } from "./onboarding-journey";
+import {
+  ONBOARDING_FEATURES,
+  ONBOARDING_GROWTH,
+  ONBOARDING_LOOK_PRESETS,
+  ONBOARDING_OVERTAKE_BONUS,
+  ONBOARDING_RHYTHMS,
+  ONBOARDING_SETUP_STEPS,
+  ONBOARDING_STEPS,
+  ONBOARDING_VITALS_METRICS,
+  fitOnboardingCanvas,
+  guestIntroForAccount,
+  hasCompletedOnboardingIntro,
+  onboardingCountryAndUnitsFromLocale,
+  onboardingCrewGoal,
+  onboardingCrewPreview,
+  onboardingCrewReplay,
+  onboardingGrowthScore,
+  onboardingPreviewScore,
+  onboardingWorldCircuitForSport,
+  onboardingWorldModel,
+  parseGuestIntroDraft,
+} from "./onboarding-journey";
 
-const draft = { sport: "walking", name: "Taylor", city: "Boston", countryCode: "US" };
+const draft = { sport: "walking" as const, name: "Taylor", city: "Boston", countryCode: "US" };
+
 describe("guest profile handoff", () => {
   it("keeps only profile preparation and rejects invalid stored drafts", () => {
     expect(parseGuestIntroDraft(JSON.stringify({ ...draft, score: 2200, onboardingCompleted: true }))).toEqual(draft);
+    expect(parseGuestIntroDraft(JSON.stringify({ ...draft, rhythm: "dedicated", lookId: "cyclist", overtookAlex: true }))).toEqual({
+      ...draft,
+      rhythm: "dedicated",
+      lookId: "cyclist",
+      overtookAlex: true,
+    });
     expect(parseGuestIntroDraft("null")).toBeNull();
     expect(parseGuestIntroDraft("broken")).toBeNull();
     expect(parseGuestIntroDraft(JSON.stringify({ ...draft, sport: "swimming" }))).toBeNull();
     expect(parseGuestIntroDraft(JSON.stringify({ name: "Taylor", city: "", countryCode: "" }))).toEqual({ name: "Taylor", city: "", countryCode: "" });
     expect(parseGuestIntroDraft(JSON.stringify({ ...draft, name: "x".repeat(100), countryCode: "invalid" }))).toEqual({ ...draft, name: "x".repeat(80), countryCode: "" });
   });
+
   it("imports only for the intended signup account", () => {
     const parsed = parseGuestIntroDraft(JSON.stringify(draft));
     expect(guestIntroForAccount(parsed, " Taylor@EXAMPLE.com ", "taylor@example.com")).toEqual(draft);
     expect(guestIntroForAccount(parsed, "taylor@example.com", "someone@example.com")).toBeNull();
     expect(guestIntroForAccount(parsed, null, "taylor@example.com")).toBeNull();
     expect(guestIntroForAccount(parsed, "taylor@example.com", null)).toBeNull();
+  });
+});
+
+describe("10-screen onboarding architecture", () => {
+  it("exposes 5 pre-auth steps and 5 post-auth steps plus rhythm & look presets", () => {
+    expect(ONBOARDING_STEPS).toEqual(["sport", "rhythm", "look", "overtake", "account"]);
+    expect(ONBOARDING_SETUP_STEPS).toEqual(["studio", "wearables", "calibration", "alerts", "ticket"]);
+    expect(ONBOARDING_RHYTHMS.map((r) => r.id)).toEqual(["casual", "regular", "dedicated", "peak"]);
+    expect(ONBOARDING_RHYTHMS.find((r) => r.recommended)?.id).toBe("regular");
+    expect(ONBOARDING_LOOK_PRESETS).toHaveLength(5);
+    expect(onboardingPreviewScore("regular", false)).toBe(1250);
+    expect(onboardingPreviewScore("regular", true)).toBe(1250 + ONBOARDING_OVERTAKE_BONUS);
+  });
+
+  it("auto-detects country and units from locale hints", () => {
+    expect(onboardingCountryAndUnitsFromLocale({ regionCode: "GB", measurementSystem: "metric" })).toEqual({
+      countryCode: "GB",
+      units: "metric",
+    });
+    expect(onboardingCountryAndUnitsFromLocale({ languageTag: "en-US" })).toEqual({
+      countryCode: "US",
+      units: "us",
+    });
+    expect(onboardingCountryAndUnitsFromLocale({ languageTag: "fr-FR" })).toEqual({
+      countryCode: "FR",
+      units: "metric",
+    });
+    expect(onboardingCountryAndUnitsFromLocale({})).toEqual({
+      countryCode: "US",
+      units: "us",
+    });
+  });
+
+  it("builds real weekly city circuit and world model for each onboarding sport", () => {
+    const model = onboardingWorldModel("cycling", new Date("2026-12-19T12:00:00Z"));
+    expect(model.focusSport).toBe("cycling");
+    expect(model.pins.map((p) => p.sport)).toContain("cycling");
+    const circuit = onboardingWorldCircuitForSport("running", new Date("2026-12-19T12:00:00Z"));
+    expect(circuit.shortLabel.length).toBeGreaterThan(0);
+    expect(circuit.sportName).toBe("Running");
   });
 });
 
@@ -27,9 +96,9 @@ describe("onboarding growth", () => {
     expect(ONBOARDING_GROWTH.scores).toEqual([...ONBOARDING_GROWTH.scores].sort((a, b) => a - b));
     expect(ONBOARDING_GROWTH.pointLabels).toHaveLength(ONBOARDING_GROWTH.scores.length);
   });
-  it("keeps the same five onboarding stages and feature previews on both clients", () => {
-    expect(ONBOARDING_STEPS).toEqual(["sport", "athlete", "overtake", "growth", "account"]);
-    expect(ONBOARDING_FEATURES.map(feature => feature.id)).toEqual(["growth", "crews", "vitals"]);
+
+  it("keeps feature preview definitions intact", () => {
+    expect(ONBOARDING_FEATURES.map((feature) => feature.id)).toEqual(["growth", "crews", "vitals"]);
   });
 });
 
@@ -51,9 +120,9 @@ it("retains a bounded JPEG photo without importing arbitrary URLs or oversized d
 it("keeps the chosen name and photo in the crew preview without account writes", () => {
   const guest = { ...draft, sport: "strength" as const, photo: "data:image/jpeg;base64,/9j/" };
   const crew = onboardingCrewPreview(guest);
-  expect(crew.members.find(m => m.user_id === "you")).toEqual({ user_id: "you", display_name: "Taylor", avatar_url: guest.photo });
+  expect(crew.members.find((m) => m.user_id === "you")).toEqual({ user_id: "you", display_name: "Taylor", avatar_url: guest.photo });
   expect(crew.sport).toBe("strength");
-  expect(ONBOARDING_VITALS_METRICS.every(m => m.value.length > 0)).toBe(true);
+  expect(ONBOARDING_VITALS_METRICS.every((m) => m.value.length > 0)).toBe(true);
   expect(guest).not.toHaveProperty("healthRatings");
 });
 
@@ -63,17 +132,18 @@ it.each([[320, 480, 640], [320, 488, 900], [375, 589, 640], [390, 760, 1200], [4
   expect(fitted.height).toBeLessThanOrEqual(height + 1e-6);
   expect(fitted.scale).toBeGreaterThan(0);
 });
+
 it("replays presentation growth and crew progress without changing the guest draft", () => {
   expect(onboardingGrowthScore(0)).toBe(500);
-  expect(onboardingGrowthScore(.5)).toBe(1120);
+  expect(onboardingGrowthScore(0.5)).toBe(1120);
   expect(onboardingGrowthScore(1)).toBe(2000);
   const guest = { ...draft, sport: "running" as const };
-  expect(onboardingCrewReplay(guest, 0).entries.every(e => e.distance_m === 0)).toBe(true);
+  expect(onboardingCrewReplay(guest, 0).entries.every((e) => e.distance_m === 0)).toBe(true);
   expect(onboardingCrewReplay(guest, 1).entries).toEqual(onboardingCrewPreview(guest).entries);
   expect(guest).not.toHaveProperty("score");
 });
-it.each(["running", "cycling", "walking", "strength"] as const)("shows a sport-specific weekly crew goal at 60 percent for %s", async sport => {
-  const { onboardingCrewGoal } = await import("./onboarding-journey");
+
+it.each(["running", "cycling", "walking", "strength"] as const)("shows a sport-specific weekly crew goal at 60 percent for %s", async (sport) => {
   const guest = { sport, name: "Taylor", city: "", countryCode: "" };
   const expected = { running: "18/30 km", cycling: "54/90 km", walking: "12,000/20,000 steps", strength: "3/5 hrs" };
   expect(onboardingCrewGoal(guest, 1)).toBe(`Weekly goal: ${expected[sport]}`);

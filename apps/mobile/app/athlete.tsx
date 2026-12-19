@@ -176,8 +176,23 @@ const styles=useThemedStyles(stylesThemes);
         activities: [],
         linkStatus: "connected",
       });
-      setNote(`${trackerProvider} connected.`);
-      setHistoryOffer(trackerProvider);
+      if (user && !inlineConnections) {
+        void AsyncStorage.getItem(`onboarding-connect-return:${user.id}`).then((marker) => {
+          if (!marker || currentUser.current !== user.id) {
+            setNote(`${trackerProvider} connected.`);
+            setHistoryOffer(trackerProvider);
+            return;
+          }
+          void AsyncStorage.removeItem(`onboarding-connect-return:${user.id}`);
+          router.replace({ pathname: "/onboarding", params: { calibratedProvider: trackerProvider } });
+        }).catch(() => {
+          setNote(`${trackerProvider} connected.`);
+          setHistoryOffer(trackerProvider);
+        });
+      } else {
+        setNote(`${trackerProvider} connected.`);
+        setHistoryOffer(trackerProvider);
+      }
     } else if (tracker === "stub") {
       dispatch({ type: "link", provider: trackerProvider });
       setNote("Credentials are not set. Please try again later.");

@@ -18,6 +18,7 @@ import { WaveCountdown } from "../ui/wave-countdown";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { useThemeColors } from "../theme";
 import { CompeteIcon, CompeteSportBadge, EventArt } from "./compete-home-sections";
+import { CoursePreview } from "./event-home";
 
 function RuleFlipCard({
   item,
@@ -145,6 +146,8 @@ export function EventRegistration({
   busy = false,
   crew = false,
   ticketOnly = false,
+  showCourseMap = false,
+  hideTicketAction = false,
   onBack,
   error,
   onClaim,
@@ -156,6 +159,8 @@ export function EventRegistration({
   busy?: boolean;
   crew?: boolean;
   ticketOnly?: boolean;
+  showCourseMap?: boolean;
+  hideTicketAction?: boolean;
   onBack?: () => void;
   error?: string;
   onClaim(): void;
@@ -302,6 +307,11 @@ export function EventRegistration({
         <View style={{ padding: ticketOnly ? 14 : 22, gap: ticketOnly ? 10 : 16 }}>
           {back ? (
             <>
+              {showCourseMap && event !== "sleep" ? (
+                <View style={{ borderRadius: 14, overflow: "hidden" }}>
+                  <CoursePreview state={state} sport={event} queued={false} aspectRatio={2.4} blockingReady={false} />
+                </View>
+              ) : null}
               <View style={{ gap: 6 }}>
                 <AppText role="caption" secondary>YOUR WAVE STARTS IN</AppText>
                 {step === 1 || ticketOnly ? <WaveCountdown start={detail.start} now={now} prominent={!ticketOnly} /> : <AppText role="display">00:00:00</AppText>}
@@ -360,19 +370,21 @@ export function EventRegistration({
             </View>
           </View>
 
-          <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-          {onBack && <IconButton icon="back" label="Back" disabled={busy || claimPending} onPress={onBack} />}
-          <View style={{ flex: 1 }}><FocusButton
-            label={ticketOnly ? "Continue" : back ? `View ${Date.parse(detail.start) > now.getTime() ? "upcoming race" : "race"} →` : claimPending ? "Claiming your spot…" : "Claim your spot"}
-            disabled={busy || claimPending}
-            onPress={back ? onView : () => {
-              setClaiming(true);
-              requestAnimationFrame(() => {
-                onClaim();
-              });
-            }}
-          /></View>
-          </View>
+          {!hideTicketAction && (
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+            {onBack && <IconButton icon="back" label="Back" disabled={busy || claimPending} onPress={onBack} />}
+            <View style={{ flex: 1 }}><FocusButton
+              label={ticketOnly ? "Continue" : back ? `View ${Date.parse(detail.start) > now.getTime() ? "upcoming race" : "race"} →` : claimPending ? "Claiming your spot…" : "Claim your spot"}
+              disabled={busy || claimPending}
+              onPress={back ? onView : () => {
+                setClaiming(true);
+                requestAnimationFrame(() => {
+                  onClaim();
+                });
+              }}
+            /></View>
+            </View>
+          )}
         </View>
       </View>
     </Animated.View>
