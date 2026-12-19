@@ -16,10 +16,12 @@ export type CrewVenueProps = {
   onViewProfile: (id: string) => void;
   onToggleComparison: () => void;
   onUnavailable: () => void;
+  onParentScrollLock?: (locked: boolean) => void;
 };
 
-export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, onUnavailable }: CrewVenueProps) {
+export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, onUnavailable, onParentScrollLock }: CrewVenueProps) {
   const ref = useRef<WebView<object>>(null);
+  const held = useRef(false);
   const ready = useRef(false);
   const [loaded, setLoaded] = useState(false);
   const active = useSceneActive();
@@ -42,9 +44,20 @@ export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, 
     return () => clearTimeout(timeout);
   }, [active]);
   useEffect(() => { inject(); }, [model, active]);
+  const setScrollLock = (next: boolean) => {
+    held.current = next;
+    onParentScrollLock?.(next);
+  };
+  useEffect(() => {
+    if (!active) {
+      held.current = false;
+      onParentScrollLock?.(false);
+    }
+    return () => onParentScrollLock?.(false);
+  }, [active, onParentScrollLock]);
 
   return (
-    <CrewVenueGestureShell style={{ height: 310 }}>
+    <CrewVenueGestureShell style={{ height: 310 }} onParentScrollLock={onParentScrollLock}>
     {!loaded && (
       <View pointerEvents="none" style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
         <ActivityIndicator size="small" />
@@ -53,6 +66,9 @@ export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, 
     <WebView
       ref={ref}
       source={{ uri }}
+      onTouchStart={() => setScrollLock(true)}
+      onTouchEnd={() => setScrollLock(false)}
+      onTouchCancel={() => setScrollLock(false)}
       style={{ flex: 1, backgroundColor: "transparent", opacity: loaded ? 1 : 0 }}
       originWhitelist={[new URL(uri).origin]}
       onShouldStartLoadWithRequest={({ url }: { url: string }) => url === uri || url === "about:blank"}

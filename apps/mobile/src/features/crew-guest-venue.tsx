@@ -16,7 +16,7 @@ const emptyGuestModel = (reduced: boolean) => ({
 });
 
 /** Crew entry preview with no members on the lane. */
-export function CrewGuestVenue() {
+export function CrewGuestVenue({ onParentScrollLock }: { onParentScrollLock?: (locked: boolean) => void } = {}) {
   const reduced = useReducedMotion();
   const [unavailable, setUnavailable] = useState(false);
   if (unavailable) {
@@ -29,6 +29,7 @@ export function CrewGuestVenue() {
       onViewProfile={() => {}}
       onToggleComparison={() => {}}
       onUnavailable={() => setUnavailable(true)}
+      onParentScrollLock={onParentScrollLock}
     />
   );
 }
