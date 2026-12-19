@@ -648,10 +648,9 @@ function Setup({ preview }: { preview: boolean }) {
                 padding: "10px 12px",
                 background: "var(--app-action-tint)",
                 border: "1px solid var(--app-action-highlight)",
-                fontSize: 12.5,
               }}
             >
-              Connect Strava, Garmin, WHOOP, or Oura to import recent workouts automatically.
+              <AppText role="caption">Connect Strava, Garmin, WHOOP, or Oura to import recent workouts automatically.</AppText>
             </div>
           </div>
 
@@ -716,11 +715,11 @@ function Setup({ preview }: { preview: boolean }) {
 
       {step === 3 && (
         <>
-          <div style={{ textAlign: "center", paddingBlock: 8 }}>
+          <div style={{ textAlign: "center", paddingBlock: 8, display: "grid", gap: 2 }}>
             <AppText role="caption" secondary>
               {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
             </AppText>
-            <div style={{ fontSize: 48, fontWeight: 700, lineHeight: 1.05 }}>9:41</div>
+            <AppText role="hero">9:41</AppText>
           </div>
 
           <div style={{ display: "grid", gap: 12 }}>
@@ -737,7 +736,8 @@ function Setup({ preview }: { preview: boolean }) {
               },
             ].map((notif) => (
               <div key={notif.title} className="onboarding-notif-card">
-                <span
+                <AppText
+                  role="row"
                   style={{
                     width: 36,
                     height: 36,
@@ -746,18 +746,17 @@ function Setup({ preview }: { preview: boolean }) {
                     color: "var(--app-text-on-action)",
                     display: "grid",
                     placeItems: "center",
-                    fontWeight: 800,
                     flexShrink: 0,
                   }}
                 >
                   !
-                </span>
+                </AppText>
                 <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, fontWeight: 700, color: "var(--muted)" }}>
-                    <span>OVERTAEK</span>
-                    <span>{notif.time}</span>
+                  <div style={{ display: "flex", justifyContent: "space-between", color: "var(--muted)" }}>
+                    <AppText role="nav" secondary>OVERTAEK</AppText>
+                    <AppText role="nav" secondary>{notif.time}</AppText>
                   </div>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>{notif.title}</div>
+                  <div><AppText role="label">{notif.title}</AppText></div>
                   <AppText role="caption" secondary>{notif.body}</AppText>
                 </div>
               </div>

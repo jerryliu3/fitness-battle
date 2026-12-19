@@ -306,7 +306,7 @@ export function CompetitionMoment({
             backgroundColor: ended ? c.statusSuccess : c.actionPrimary,
           }}
         />
-        <AppText role="caption" style={{ fontWeight: "700" }}>
+        <AppText role="label">
           {ended ? "PASSED ALEX · +45 EFFORT EARNED" : "OVERTAKE READY · +45 EFFORT"}
         </AppText>
       </View>

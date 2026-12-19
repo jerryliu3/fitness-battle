@@ -463,7 +463,7 @@ export default function Welcome() {
                         }}
                       >
                         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.statusSuccess }} />
-                        <AppText role="caption" style={{ fontWeight: "700" }}>{`WK ${weekNumber}`}</AppText>
+                        <AppText role="label">{`WK ${weekNumber}`}</AppText>
                       </View>
                     )}
                   </View>
@@ -514,7 +514,7 @@ export default function Welcome() {
                       }}
                     >
                       <AppText role="caption" numberOfLines={1} style={{ flex: 1 }}>
-                        <AppText role="caption" style={{ color: colors.actionPrimary, fontWeight: "700" }}>{circuit.sportName}</AppText>
+                        <AppText role="label" style={{ color: colors.actionPrimary }}>{circuit.sportName}</AppText>
                         {` · ${circuit.location}`}
                       </AppText>
                       <AppText role="caption" secondary>{circuit.timeLeftLabel}</AppText>
@@ -563,12 +563,12 @@ export default function Welcome() {
                             <AppText role="label" numberOfLines={1} style={{ color: "#14161B", position: "absolute", bottom: 20 * scale, textAlign: "center" }}>
                               {sport.name}
                             </AppText>
-                            <AppText role="caption" numberOfLines={1} style={{ color: "#4B5563", position: "absolute", bottom: 6 * scale, fontSize: 11 * scale }}>
+                            <AppText role="nav" numberOfLines={1} style={{ color: "#4B5563", position: "absolute", bottom: 6 * scale }}>
                               {tileCircuit.shortLabel}
                             </AppText>
                             {selected && (
                               <View pointerEvents="none" style={{ position: "absolute", top: 8, right: 8, width: 22, height: 22, borderRadius: 11, backgroundColor: "#14161B", alignItems: "center", justifyContent: "center" }}>
-                                <AppText accessible={false} allowFontScaling={false} role="caption" style={{ color: "#ffffff", fontWeight: "700" }}>✓</AppText>
+                                <AppText accessible={false} allowFontScaling={false} role="nav" style={{ color: "#ffffff" }}>✓</AppText>
                               </View>
                             )}
                           </Pressable>
@@ -614,7 +614,7 @@ export default function Welcome() {
                               <AppText role="label">{item.label}</AppText>
                               {item.recommended && (
                                 <View style={{ backgroundColor: colors.actionTint, borderRadius: 99, paddingHorizontal: 7, paddingVertical: 2 }}>
-                                  <AppText role="caption" style={{ color: colors.ink, fontSize: 10, fontWeight: "700" }}>Recommended</AppText>
+                                  <AppText role="nav" style={{ color: colors.ink }}>Recommended</AppText>
                                 </View>
                               )}
                             </View>
@@ -653,7 +653,7 @@ export default function Welcome() {
                         {photoBusy ? "Reading photo…" : draft.photo && !draft.lookId ? "Change uploaded photo" : "Upload profile photo (optional)"}
                       </AppText>
                     </Pressable>
-                    <AppText role="caption" secondary style={{ textAlign: "center", letterSpacing: 1, fontWeight: "700" }}>
+                    <AppText role="label" secondary style={{ textAlign: "center" }}>
                       OR PICK AN ATHLETE LOOK
                     </AppText>
                     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>

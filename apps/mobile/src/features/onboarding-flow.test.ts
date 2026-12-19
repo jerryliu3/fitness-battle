@@ -124,6 +124,13 @@ const button = (r: ReactTestRenderer, label: string) =>
 const pressable = (r: ReactTestRenderer, label: string) =>
   r.root.findAllByType("Pressable" as never).find((node) => node.props.accessibilityLabel === label)!;
 
+async function waitForButton(r: ReactTestRenderer, label: string) {
+  for (let i = 0; i < 20 && !button(r, label); i++) {
+    await act(async () => new Promise((res) => setTimeout(res, 25)));
+  }
+  return button(r, label);
+}
+
 it.each([false, true])("walks Screens 6–10: Card Studio -> Wearable Primer -> Calibration -> Alerts -> Wave Pass (preview=%s)", async (preview) => {
   mock.preview = preview;
   let r!: ReactTestRenderer;
@@ -138,9 +145,9 @@ it.each([false, true])("walks Screens 6–10: Card Studio -> Wearable Primer -> 
   await act(async () => pressable(r, "Keep Provisional Score for now").props.onPress());
 
   // Screen 8: Career Calibration completes cleanly without fake numbers
-  await act(async () => new Promise((res) => setTimeout(res, 20)));
-  expect(button(r, "Continue")).toBeDefined();
-  await act(async () => button(r, "Continue").props.onPress());
+  const continueBtn = await waitForButton(r, "Continue");
+  expect(continueBtn).toBeDefined();
+  await act(async () => continueBtn.props.onPress());
 
   // Screen 9: Rivalry Alerts -> Not now
   await act(async () => pressable(r, "Not now").props.onPress());
@@ -173,8 +180,7 @@ it.each([false, true])("preserves the chosen photo and sport through registratio
 
   await act(async () => button(r, "Lock In Card").props.onPress());
   await act(async () => pressable(r, "Keep Provisional Score for now").props.onPress());
-  await act(async () => new Promise((res) => setTimeout(res, 20)));
-  await act(async () => button(r, "Continue").props.onPress());
+  await act(async () => (await waitForButton(r, "Continue")).props.onPress());
   await act(async () => pressable(r, "Not now").props.onPress());
   await act(async () => button(r, "Enter the Start Line").props.onPress());
 

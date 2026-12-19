@@ -314,8 +314,7 @@
   border-radius: 999px;
   background: var(--card, var(--app-surface-card));
   border: 1px solid var(--line, var(--app-border-subtle));
-  font: var(--type-caption);
-  font-weight: 700;
+  font: var(--type-label);
   white-space: nowrap;
 }
 
@@ -346,8 +345,7 @@
   position: absolute;
   inset: auto 0 8px;
   z-index: 1;
-  font: var(--type-caption);
-  font-size: 11px;
+  font: var(--type-nav);
   color: #4b5563;
 }
 
@@ -369,8 +367,7 @@
   border-radius: 50%;
   background: #14161b;
   color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
+  font: var(--type-nav);
   display: grid;
   place-items: center;
 }
@@ -413,13 +410,11 @@
   border-radius: 999px;
   background: var(--app-action-tint);
   color: var(--ink, var(--app-text-primary));
-  font-size: 11px;
-  font-weight: 700;
+  font: var(--type-nav);
 }
 
 .onboarding-rhythm-score {
   font: var(--type-heading);
-  font-weight: 700;
   color: var(--muted, var(--app-text-secondary));
 }
 
@@ -429,9 +424,7 @@
 
 .onboarding-look-label {
   text-align: center;
-  font: var(--type-caption);
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font: var(--type-label);
   color: var(--muted, var(--app-text-secondary));
 }
 
@@ -474,8 +467,7 @@
   border-radius: 999px;
   background: var(--card, var(--app-surface-card));
   border: 1px solid var(--action-primary, var(--app-action-primary));
-  font: var(--type-caption);
-  font-weight: 700;
+  font: var(--type-label);
 }
 
 .onboarding-overtake-pill[data-done="true"] {
@@ -509,8 +501,7 @@
   border: 1px solid var(--line, var(--app-border-subtle));
   background: var(--card, var(--app-surface-card));
   color: var(--ink, var(--app-text-primary));
-  font: var(--type-caption);
-  font-weight: 600;
+  font: var(--type-label);
   cursor: pointer;
 }
 
@@ -539,8 +530,7 @@
   border: 1.5px solid var(--line, var(--app-border-subtle));
   background: var(--paper, var(--app-surface-canvas));
   color: var(--ink, var(--app-text-primary));
-  font: var(--type-caption);
-  font-weight: 700;
+  font: var(--type-label);
   cursor: pointer;
 }
 

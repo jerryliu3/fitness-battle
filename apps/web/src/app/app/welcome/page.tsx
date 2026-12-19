@@ -401,8 +401,8 @@ function Welcome({ preview }: { preview: boolean }) {
                   onClick={() => setDraft((d) => ({ ...d, rhythm: item.id }))}
                 >
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>
-                      {item.label}
+                    <div>
+                      <AppText role="label">{item.label}</AppText>
                       {item.recommended && <span className="onboarding-rhythm-rec">Recommended</span>}
                     </div>
                     <AppText role="caption" secondary>{item.sub}</AppText>

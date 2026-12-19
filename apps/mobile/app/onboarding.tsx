@@ -739,7 +739,7 @@ export default function Onboarding() {
             </View>
             {step === 2 && calibDone && (
               <View style={{ backgroundColor: c.actionTint, borderWidth: 1, borderColor: c.actionPrimary, borderRadius: SHELL_RADIUS.pill, paddingHorizontal: 10, paddingVertical: 5, marginTop: 4 }}>
-                <AppText role="caption" style={{ color: c.ink, fontWeight: "700" }}>{liveRankName.toUpperCase()}</AppText>
+                <AppText role="label" style={{ color: c.ink }}>{liveRankName.toUpperCase()}</AppText>
               </View>
             )}
           </View>
@@ -768,7 +768,7 @@ export default function Onboarding() {
                   }}
                 >
                   <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: c.actionPrimary }} />
-                  <AppText role="caption" style={{ fontWeight: "600" }}>Edit Photo</AppText>
+                  <AppText role="label">Edit Photo</AppText>
                 </Pressable>
 
                 <Pressable
@@ -790,7 +790,7 @@ export default function Onboarding() {
                     paddingVertical: 8,
                   }}
                 >
-                  <AppText role="caption">Name: <AppText role="caption" style={{ fontWeight: "700" }}>{displayName}</AppText> ✎</AppText>
+                  <AppText role="caption">Name: <AppText role="label">{displayName}</AppText> ✎</AppText>
                 </Pressable>
 
                 <Pressable
@@ -809,7 +809,7 @@ export default function Onboarding() {
                     paddingVertical: 8,
                   }}
                 >
-                  <AppText role="caption" style={{ fontWeight: "600" }}>
+                  <AppText role="label">
                     {`${countryFlagEmoji(countryCode) ? `${countryFlagEmoji(countryCode)} ` : ""}${countryCode || "US"} · ${units === "us" ? "mi" : "km"}`}
                   </AppText>
                 </Pressable>
@@ -874,7 +874,7 @@ export default function Onboarding() {
                         }}
                       >
                         <IntegrationIcon provider={provider.id} />
-                        <AppText role="caption" style={{ fontWeight: "700", flex: 1 }} numberOfLines={1}>
+                        <AppText role="label" style={{ flex: 1 }} numberOfLines={1}>
                           {provider.name}
                         </AppText>
                       </Pressable>
@@ -894,7 +894,7 @@ export default function Onboarding() {
                     }}
                   >
                     <AppText role="caption">
-                      <AppText role="caption" style={{ fontWeight: "700" }}>No watch? </AppText>
+                      <AppText role="label">No watch? </AppText>
                       {Platform.OS === "ios"
                         ? "iPhone steps & runs count automatically via Apple Health."
                         : "Android steps & runs count automatically via Health Connect."}
@@ -905,11 +905,11 @@ export default function Onboarding() {
 
               <View style={{ gap: 8, paddingHorizontal: 4 }}>
                 <AppText role="caption" secondary>
-                  <AppText role="caption" style={{ color: c.actionPrimary, fontWeight: "700" }}>✓  </AppText>
+                  <AppText role="label" style={{ color: c.actionPrimary }}>✓  </AppText>
                   Pulls recent workout history so your home tab starts live
                 </AppText>
                 <AppText role="caption" secondary>
-                  <AppText role="caption" style={{ color: c.actionPrimary, fontWeight: "700" }}>✓  </AppText>
+                  <AppText role="label" style={{ color: c.actionPrimary }}>✓  </AppText>
                   Read-only access — we never post without permission
                 </AppText>
               </View>
@@ -978,12 +978,12 @@ export default function Onboarding() {
                       }}
                     >
                       <AppText role="caption" style={{ flex: 1 }}>
-                        <AppText role="caption" style={{ color: c.actionPrimary, fontWeight: "700" }}>
+                        <AppText role="label" style={{ color: c.actionPrimary }}>
                           {done ? "✓  " : "•  "}
                         </AppText>
                         {label}
                       </AppText>
-                      <AppText role="caption" style={{ fontWeight: "700", color: i === 2 && done ? c.actionPrimary : c.muted }}>
+                      <AppText role="label" style={{ color: i === 2 && done ? c.actionPrimary : c.muted }}>
                         {done ? value : "…"}
                       </AppText>
                     </View>
@@ -1002,10 +1002,10 @@ export default function Onboarding() {
           {step === 3 && (
             <View style={{ gap: 20, paddingTop: 12 }}>
               <View style={{ alignItems: "center", gap: 2 }}>
-                <AppText role="caption" secondary style={{ fontWeight: "600" }}>
+                <AppText role="label" secondary>
                   {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
                 </AppText>
-                <AppText role="hero" style={{ fontSize: 52, lineHeight: 58 }}>
+                <AppText role="hero">
                   9:41
                 </AppText>
               </View>
@@ -1042,8 +1042,8 @@ export default function Onboarding() {
                     </View>
                     <View style={{ flex: 1, gap: 2 }}>
                       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                        <AppText role="caption" secondary style={{ fontWeight: "700", fontSize: 11 }}>OVERTAEK</AppText>
-                        <AppText role="caption" secondary style={{ fontSize: 11 }}>{notif.time}</AppText>
+                        <AppText role="nav" secondary>OVERTAEK</AppText>
+                        <AppText role="nav" secondary>{notif.time}</AppText>
                       </View>
                       <AppText role="label">{notif.title}</AppText>
                       <AppText role="caption" secondary>{notif.body}</AppText>
@@ -1092,7 +1092,7 @@ export default function Onboarding() {
                 </View>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Keep Provisional Score for now" disabled={wearableBusy} onPress={skipWearables} style={{ alignItems: "center", paddingVertical: 6 }}>
-                <AppText role="caption" secondary style={{ fontWeight: "600" }}>Keep Provisional Score for now</AppText>
+                <AppText role="label" secondary>Keep Provisional Score for now</AppText>
               </Pressable>
             </>
           )}
@@ -1114,7 +1114,7 @@ export default function Onboarding() {
                 </View>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Not now" disabled={alertsBusy} onPress={() => void handleAlertsChoice(false)} style={{ alignItems: "center", paddingVertical: 6 }}>
-                <AppText role="caption" secondary style={{ fontWeight: "600" }}>Not now</AppText>
+                <AppText role="label" secondary>Not now</AppText>
               </Pressable>
             </>
           )}
