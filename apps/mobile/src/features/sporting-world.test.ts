@@ -181,6 +181,22 @@ describe("SportingWorld (mobile)", () => {
     expect(onSelectPin).toHaveBeenCalledWith(secondPin, "tap");
   });
 
+  it("renders the globe at world scale before there are destinations", async () => {
+    await act(async () => {
+      renderer = create(createElement(SportingWorldGlobeNative, {
+        pins: [],
+        selectedId: "",
+        zoom: 0.65,
+        earthZoom: 0.65,
+        onSelectPin: vi.fn(),
+      }));
+    });
+
+    expect(renderer.root.findByType("MapView" as never).props.projection).toBe("globe");
+    expect(renderer.root.findByType("Camera" as never).props.defaultSettings.zoomLevel).toBe(0.65);
+    expect(renderer.root.findByType("ShapeSource" as never).props.shape.features).toEqual([]);
+  });
+
   it("formats special pin labels with ★ and preserves pin highlight state on SportingWorldGlobeNative", async () => {
     const pins: SportingWorldPin[] = [
       {

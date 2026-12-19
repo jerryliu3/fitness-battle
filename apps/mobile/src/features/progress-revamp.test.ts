@@ -6,6 +6,7 @@ import { freshState, reduceCompete, type Activity, type CompeteState } from "@fi
 const mock = vi.hoisted(() => ({
   state: null as CompeteState | null,
   account: "one",
+  signedIn: true,
   push: vi.fn(),
   params: { view: undefined as string | undefined },
   atlas: [] as unknown[],
@@ -126,7 +127,7 @@ vi.mock("../lib/compete-store", () => ({
 
 vi.mock("../lib/auth", () => ({
   useAuth: () => ({
-    user: { id: "test-user", mode: "supabase" },
+    user: mock.signedIn ? { id: "test-user", mode: "supabase" } : null,
     offlineMode: false,
     accessToken: "tok",
   }),
@@ -231,6 +232,7 @@ const recordedActivity = (
 
 beforeEach(() => {
   mock.atlas = [];
+  mock.signedIn = true;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   vi.setSystemTime(now);
@@ -319,7 +321,8 @@ describe("Revamped Progress Screen & Spaces", () => {
       renderer = create(createElement(ProgressScreen));
     });
 
-    expect(renderer.root.findByType(JourneySpace)).toBeTruthy();
+    await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("No race destinations yet"));
+    expect(() => renderer.root.findByType(JourneySpace)).toThrow();
     expect(() => renderer.root.findByType(PerformanceSpace)).toThrow();
     expect(() => renderer.root.findByType(HealthLabSpace)).toThrow();
 
@@ -330,6 +333,16 @@ describe("Revamped Progress Screen & Spaces", () => {
 
     expect(renderer.root.findByType(HealthLabSpace)).toBeTruthy();
     expect(() => renderer.root.findByType(JourneySpace)).toThrow();
+  });
+
+  it("explains how to add destinations when signed out", async () => {
+    mock.signedIn = false;
+    mock.params.view = "journey";
+    await act(async () => { renderer = create(createElement(ProgressScreen)); });
+
+    const screen = JSON.stringify(renderer.toJSON());
+    expect(screen).toContain("No race destinations yet");
+    expect(screen).toContain("Sign in and finish a GPS race");
   });
 
   it("opens Journey on the requested horizon", async () => {
@@ -389,7 +402,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(report.props.activity).toMatchObject({ sport: "running", source: "strava" });
   });
 
-  it("opens the Atlas from Journey and drills from country to recorded races", async () => {
+  it("defaults to the Atlas in Journey and drills from country to recorded races", async () => {
     mock.atlas = [{
       sport: "running", periodStart: "2026-11-16T05:00:00Z", periodEnd: "2026-11-23T05:00:00Z",
       distanceM: 8400, place: 1, fieldSize: 8, courseName: "Central Park Outer Loop",
@@ -397,7 +410,6 @@ describe("Revamped Progress Screen & Spaces", () => {
     }];
     mock.params.view = "journey";
     await act(async () => { renderer = create(createElement(ProgressScreen)); });
-    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Atlas" }).props.onPress());
     await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop"));
     await act(async () => renderer.root.findByProps({ accessibilityLabel: "Countries" }).props.onPress());
     expect(JSON.stringify(renderer.toJSON())).toContain("United States");

@@ -14,6 +14,7 @@ import { nativeCourseMapAvailable } from "./deferred-course-map";
 const Globe = nativeCourseMapAvailable
   ? (require("./sporting-world-globe").default as typeof import("./sporting-world-globe").default)
   : null;
+const GLOBE_HEIGHT = 265;
 const countryLabels = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "region" }) : undefined;
 
 export function SportingAtlasSpace({ state }: { state: CompeteState }) {
@@ -27,7 +28,7 @@ export function SportingAtlasSpace({ state }: { state: CompeteState }) {
   const [selectedId, setSelectedId] = useState("");
   const [focus, setFocus] = useState(0);
   const { width } = useWindowDimensions();
-  const earthZoom = sportingWorldEarthZoom(width - 36);
+  const earthZoom = sportingWorldEarthZoom(Math.min(width - 40, GLOBE_HEIGHT - 12));
   const [zoom, setZoom] = useState(earthZoom);
 
   useEffect(() => {
@@ -71,12 +72,27 @@ export function SportingAtlasSpace({ state }: { state: CompeteState }) {
   return <View style={{ gap: 14 }}>
     <AppText role="heading" accessibilityRole="header">Sporting Atlas</AppText>
     <AppText role="caption" secondary>Credited virtual race distance</AppText>
-    {!account ? <AppText role="body" secondary>{offlineMode ? "Connect to load your race destinations." : "Race destinations are available for recorded accounts."}</AppText>
-      : !current ? <AppText role="body" secondary>Loading race destinations…</AppText>
-      : current.error ? <Pressable accessibilityRole="button" onPress={() => { setLoad(undefined); setRetry(value => value + 1); }}>
+    {Globe && mobileEnv.mapboxAccessToken ? <View style={{ height: GLOBE_HEIGHT, borderRadius: 20, overflow: "hidden", backgroundColor: c.soft }}>
+      <Globe key={selected ? "destinations" : "world"} pins={pins} selectedId={selected?.pin.id ?? ""}
+        zoom={zoom} earthZoom={earthZoom} focusRequest={focus}
+        onZoomChange={setZoom} onSelectPin={select} onAutoSelectPin={setSelectedId} />
+    </View> : null}
+    {account && !current ? <AppText role="body" secondary>Loading race destinations…</AppText>
+      : current?.error ? <Pressable accessibilityRole="button" onPress={() => { setLoad(undefined); setRetry(value => value + 1); }}>
         <AppText role="label">Couldn’t load race destinations. Try again</AppText>
       </Pressable>
-      : !selected ? <AppText role="body" secondary>{atlas.unmapped ? "Your recorded races don’t have an archived destination yet." : "Completed GPS races with a recorded course will appear here."}</AppText>
+      : !selected ? <View style={{ borderRadius: 18, padding: 14, gap: 4, backgroundColor: c.card, borderWidth: 1, borderColor: c.line }}>
+        <AppText role="label">No race destinations yet</AppText>
+        <AppText role="body" secondary>
+          {offlineMode
+            ? "Connect to load your race destinations."
+            : !user
+              ? "Sign in and finish a GPS race with a recorded course to add your first destination."
+              : atlas.unmapped
+                ? "Your recorded races don’t have an archived destination yet."
+                : "Finish a GPS race with a recorded course to add your first destination."}
+        </AppText>
+      </View>
       : <>
         <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 10 }}>
           <AppText role="value">{distance(total)}</AppText>
@@ -85,11 +101,6 @@ export function SportingAtlasSpace({ state }: { state: CompeteState }) {
         <FocusSegments compact label="Group destinations" value={group}
           options={[{ value: "city", label: "Cities" }, { value: "country", label: "Countries" }]}
           onChange={value => { setGroup(value); setSelectedId(""); setFocus(count => count + 1); }} />
-        {Globe && mobileEnv.mapboxAccessToken ? <View style={{ height: 265, borderRadius: 20, overflow: "hidden", backgroundColor: c.soft }}>
-          <Globe pins={pins} selectedId={selected.pin.id}
-            zoom={zoom} earthZoom={earthZoom} focusRequest={focus}
-            onZoomChange={setZoom} onSelectPin={select} onAutoSelectPin={setSelectedId} />
-        </View> : null}
         <View style={{ borderRadius: 18, padding: 14, gap: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.line }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <AppText role="heading" style={{ flex: 1 }}>{selected.pin.title}</AppText>

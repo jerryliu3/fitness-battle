@@ -142,16 +142,13 @@ export default function SportingWorldGlobeNative({
   }, [pullOffset]);
 
   const initialCameraSettings = useMemo(
-    () =>
-      selected
-        ? {
-            centerCoordinate: selected.coordinate,
-            zoomLevel: zoom,
-            padding: { paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 },
-            pitch: 0,
-            heading: 0,
-          }
-        : undefined,
+    () => ({
+      centerCoordinate: selected?.coordinate ?? [0, 20],
+      zoomLevel: zoom,
+      padding: { paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 },
+      pitch: 0,
+      heading: 0,
+    }),
     // Frozen on initial mount so React re-renders never snap the Mapbox camera back.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -213,8 +210,6 @@ export default function SportingWorldGlobeNative({
     }),
     [pins, activeHighlightId],
   );
-
-  if (!selected) return null;
 
   return (
     <Reanimated.View pointerEvents="box-none" style={[{ flex: 1, backgroundColor: "transparent" }, pullStyle]}>

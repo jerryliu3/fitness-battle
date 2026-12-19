@@ -54,7 +54,8 @@ export function ProgressScreen({
     return "performance";
   };
 
-  const [journeyView, setJourneyView] = useState<"journal" | "atlas">("journal");
+  const journalHorizon = rawHorizon === "week" || rawHorizon === "month" || rawHorizon === "year" ? rawHorizon : undefined;
+  const [journeyView, setJourneyView] = useState<"journal" | "atlas">(journalHorizon ? "journal" : "atlas");
   const [space, setSpace] = useState<ProgressTabSpace>(() => resolveSpace(rawView));
 
   // Keep legacy and deep link routes functioning cleanly
@@ -62,6 +63,10 @@ export function ProgressScreen({
     if (!rawView) return;
     setSpace(resolveSpace(rawView));
   }, [rawView]);
+
+  useEffect(() => {
+    if (journalHorizon) setJourneyView("journal");
+  }, [journalHorizon, rawView]);
 
   if (!state) return null;
 
@@ -102,7 +107,7 @@ export function ProgressScreen({
                     onChange={setJourneyView} />
                   {journeyView === "atlas" ? <SportingAtlasSpace state={state} /> : <JourneySpace
                     state={state}
-                    initialHorizon={rawHorizon === "month" || rawHorizon === "year" ? rawHorizon : "week"}
+                    initialHorizon={journalHorizon}
                   />}
                 </View>
               )}
