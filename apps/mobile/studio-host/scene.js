@@ -49,7 +49,7 @@ let requestId = 0;
 let pendingPair;
 let currentPair;
 let published;
-let state = { primary: "cycling", secondary: "running", active: false, reduced: false, minutes: null, focus: null };
+let state = { primary: "cycling", secondary: "running", active: false, reduced: false, minutes: null, selected: 3, focus: null };
 const allowed = new Set(["cycling", "running", "strength", "none"]);
 
 function currentMinutes() {
@@ -69,7 +69,7 @@ function clockAndGeometry(anchors, panes, mode, minutes) {
   clock.querySelector("#minute").style.rotate = (minutes * 6 % 360) + "deg";
   const isNight = nightScene(minutes);
   art.classList.toggle("night", isNight);
-  const selectedIdx = state.focus;
+  const selectedIdx = state.selected;
   pins.forEach((pin, i) => {
     const [px, py] = anchors[i];
     const visiblePin = mode !== "loading" && px >= 3 && px <= 97 && py >= 3 && py <= 81;
@@ -218,10 +218,14 @@ window.setStudio = next => {
     minutes: next.minutes === null ? null : Number.isFinite(next.minutes)
       ? ((next.minutes % 1440) + 1440) % 1440 : state.minutes,
     focus: next.focus === null || (Number.isInteger(next.focus) && next.focus >= 0 && next.focus < 5) ? next.focus : state.focus,
+    selected: Number.isInteger(next.selected) && next.selected >= 0 && next.selected < 5
+      ? next.selected
+      : (Number.isInteger(next.focus) && next.focus >= 0 && next.focus < 5 ? next.focus : state.selected),
   };
   const sceneChanged = previous.primary !== state.primary || previous.secondary !== state.secondary ||
     previous.active !== state.active || previous.reduced !== state.reduced ||
-    previous.minutes !== state.minutes || previous.focus !== state.focus;
+    previous.minutes !== state.minutes || previous.focus !== state.focus ||
+    previous.selected !== state.selected;
   if (previous.focus !== state.focus || previous.reduced !== state.reduced) updateFocus(previous.focus !== state.focus);
   if (sceneChanged) refreshLifecycle();
 };
