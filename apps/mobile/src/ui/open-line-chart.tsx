@@ -11,11 +11,12 @@ import { useChartTween } from "./use-chart-tween";
 import { ChartScrubber } from "./chart-scrubber";
 import { useSceneActive } from "./use-scene-active";
 
-export function OpenLineChart({ chart: targetChart, label, unit, range, onRangeChange, includeYear = true, live = false, openHero = false, footerAction, showAxes = true, showDateRange = false, hideSummary = false, hideRangeToggle = false, hideTrendLine = false, volume, uniformAspect = false, onSelectionChange }: {
+export function OpenLineChart({ chart: targetChart, label, unit, range, onRangeChange, includeYear = true, live = false, openHero = false, footerAction, showAxes = true, showDateRange = false, hideSummary = false, hideRangeToggle = false, hideTrendLine = false, volume, uniformAspect = false, onSelectionChange, onDeckScrollLock }: {
   chart: OpenLineModel; showAxes?: boolean; showDateRange?: boolean; label: string; unit: string; range: OpenLineRange | EffortHistoryRange;
   onRangeChange: (range: OpenLineRange) => void; includeYear?: boolean; live?: boolean; openHero?: boolean; footerAction?: ReactNode;
   volume?: readonly { x: number; width: number; hours: number }[];
   hideSummary?: boolean; hideRangeToggle?: boolean; hideTrendLine?: boolean; uniformAspect?: boolean; onSelectionChange?: (point: ChartDatum | undefined) => void;
+  onDeckScrollLock?: (locked: boolean) => void;
 }) {
 const c=useThemeColors();
 const { mode } = useAppTheme();
@@ -88,6 +89,7 @@ const s=useThemedStyles(sThemes);
       dotColor={c.tennis}
       dotBorderColor={dotBorderColor}
       label={label}
+      onDeckScrollLock={onDeckScrollLock}
       onSelectionChange={point => { setSelectedId(point?.id); onSelectionChange?.(point); }}
       hideSummary={hideSummary}
       renderSummary={hideSummary ? undefined : point => (

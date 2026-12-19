@@ -218,9 +218,7 @@ window.setStudio = next => {
     minutes: next.minutes === null ? null : Number.isFinite(next.minutes)
       ? ((next.minutes % 1440) + 1440) % 1440 : state.minutes,
     focus: next.focus === null || (Number.isInteger(next.focus) && next.focus >= 0 && next.focus < 5) ? next.focus : state.focus,
-    selected: Number.isInteger(next.selected) && next.selected >= 0 && next.selected < 5
-      ? next.selected
-      : (Number.isInteger(next.focus) && next.focus >= 0 && next.focus < 5 ? next.focus : state.selected),
+    selected: Number.isInteger(next.selected) && next.selected >= 0 && next.selected < 5 ? next.selected : state.selected,
   };
   const sceneChanged = previous.primary !== state.primary || previous.secondary !== state.secondary ||
     previous.active !== state.active || previous.reduced !== state.reduced ||

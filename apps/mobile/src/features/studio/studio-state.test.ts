@@ -1,6 +1,7 @@
 import { freshState, type Activity, type SportId } from "@fitness-battle/shared";
 import { describe, expect, it } from "vitest";
 import {
+  studioAnchorForPage,
   studioDeckCover,
   studioEquipment,
   studioHeaderMerge,
@@ -54,6 +55,16 @@ describe("Personal Studio equipment", () => {
       running,
     ] };
     expect(studioTraining(state, now)).toEqual([running, cycling]);
+  });
+});
+
+describe("studioAnchorForPage", () => {
+  it("maps each deck page to its world anchor", () => {
+    expect(studioAnchorForPage(0)).toBe(3);
+    expect(studioAnchorForPage(1)).toBe(1);
+    expect(studioAnchorForPage(4)).toBe(2);
+    expect(studioAnchorForPage(-2)).toBe(3);
+    expect(studioAnchorForPage(99)).toBe(2);
   });
 });
 
