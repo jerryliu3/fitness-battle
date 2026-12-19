@@ -16,9 +16,27 @@ it("renders distinct options for the four independent controls", () => {
     const variants = options.map((_, i) => {
       const svg = portraitSvg({ ...initialPortrait(), [field]: i });
       expect(svg).not.toMatch(/undefined|NaN/);
-      for (const color of portraitSwatch(field, i) ?? []) expect(svg).toContain(color);
+      if (field === "color") {
+        for (const color of portraitSwatch(field, i) ?? []) expect(svg).toContain(color);
+      }
       return svg;
     });
     expect(new Set(variants).size).toBe(variants.length);
   }
+});
+
+it("provides unique character artwork for every style, activity and skin tone", () => {
+  const layers = new Set<string>();
+  for (let face = 0; face < 2; face++) {
+    for (let activity = 0; activity < 5; activity++) {
+      for (let tone = 0; tone < 8; tone++) {
+        const svg = portraitSvg({ face, activity, tone, color: 0 });
+        const layer = svg.match(/data:image\/png;base64,([^"]+)/)?.[1];
+        expect(layer).toMatch(/^iVBORw0KGgo/);
+        expect(portraitSvg({ face, activity, tone, color: 5 })).toContain(layer);
+        layers.add(layer!);
+      }
+    }
+  }
+  expect(layers.size).toBe(80);
 });
