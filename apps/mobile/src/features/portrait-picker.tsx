@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
-import { Pressable, View, useWindowDimensions } from "react-native";
-import Svg, { Defs, LinearGradient, Stop, Circle, SvgXml } from "react-native-svg";
+import { Image, Pressable, View, useWindowDimensions } from "react-native";
+import Svg, { Defs, LinearGradient, Stop, Circle, Rect } from "react-native-svg";
 import {
-  initialPortrait, isGuestPhoto, portraitGroups, portraitSvg,
+  initialPortrait, isGuestPhoto, portraitGroups, portraitImage, portraitSvg,
   portraitSwatch, type Portrait, type SportId,
 } from "@fitness-battle/shared";
 import { useThemeColors } from "../theme";
@@ -11,8 +11,15 @@ import { FocusButton, FocusSheet } from "../ui/focus";
 import { PortraitExport } from "./portrait-export";
 
 function Preview({ portrait, size }: { portrait: Portrait; size: number }) {
+  const [light, dark] = portraitSwatch("color", portrait.color)!;
   return <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden" }}>
-    <SvgXml xml={portraitSvg(portrait)} width={size} height={size} />
+    <Svg width={size} height={size} style={{ position: "absolute" }}>
+      <Defs><LinearGradient id="portraitBackground" x1="75%" y1="0%" x2="22%" y2="100%">
+        <Stop offset="0" stopColor={light} /><Stop offset="1" stopColor={dark} />
+      </LinearGradient></Defs>
+      <Rect width={size} height={size} fill="url(#portraitBackground)" />
+    </Svg>
+    <Image source={{ uri: portraitImage(portrait) }} style={{ width: size, height: size }} />
   </View>;
 }
 
@@ -57,7 +64,6 @@ export function PortraitPicker({ sport, onClose, onChoose }: {
               <View style={ring(selected)}>
                 <Preview portrait={{ ...portrait, activity: i }} size={Math.min(46, (width - 64) / 5 - 8)} />
               </View>
-              <AppText role="caption" numberOfLines={1} adjustsFontSizeToFit>{name}</AppText>
             </Pressable>;
             return <Pressable key={name} accessibilityRole="button" accessibilityLabel={name}
               accessibilityState={{ selected }} disabled={busy} onPress={() => setPortrait({ ...portrait, [field]: i })}
@@ -72,7 +78,7 @@ export function PortraitPicker({ sport, onClose, onChoose }: {
                   </LinearGradient></Defs>
                   <Circle cx={16} cy={16} r={16} fill={`url(#${name})`} />
                 </Svg>
-              </View> : <AppText style={{ color: selected ? c.paper : c.ink }}>{name}</AppText>}
+              </View> : <AppText style={{ color: selected ? c.paper : c.ink }}>{i === 0 ? "♂" : "♀"} {name}</AppText>}
             </Pressable>;
           })}
         </View>
