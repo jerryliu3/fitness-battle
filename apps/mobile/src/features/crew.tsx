@@ -120,7 +120,7 @@ function inviteLink(code: string): string {
   return crewInviteHttpsUrl(PUBLIC_SHARE_ORIGIN, code);
 }
 
-export function CrewHub({ membersOnly = false, crewId = "" }: { membersOnly?: boolean; crewId?: string } = {}) {
+export function CrewHub({ membersOnly = false, crewId = "", onParentScrollLock }: { membersOnly?: boolean; crewId?: string; onParentScrollLock?: (locked: boolean) => void } = {}) {
 const c=useThemeColors();
 const f=useFocusStyles();
   const headerAction = {
@@ -579,7 +579,7 @@ const f=useFocusStyles();
       {!inviteCode ? (
         solo ? (
         <SectionStack divided={false}>
-          <CrewGuestVenue />
+          <CrewGuestVenue onParentScrollLock={onParentScrollLock} />
           <View style={f.section}>
             {user && <Text style={f.kicker}>Your people</Text>}
             <AppText accessibilityRole="header" role="display">Make room for your people.</AppText>
@@ -616,7 +616,7 @@ const f=useFocusStyles();
                 <Pressable accessibilityRole="button" accessibilityLabel="Crew settings" onPress={() => open("manage")} style={headerAction}><AppIcon name="settings" size={20} /></Pressable>
               </View>}
           </View>
-          <CrewOverview crewId={crew.id} crewName={crew.name} key={`${user?.id}:${crew.id}`} members={members} entries={entries} sport={crew.sport} format={crew.format} targetSessions={crew.target_sessions} targetHours={crew.target_hours ?? 10} targetDistanceM={crew.journey_km * 1000} previousDistanceM={previousDistanceM} units={state?.units} now={(state ? competeNow(state) : new Date()).toISOString()} displayTimeZone={state ? accountTimeZone(state) : undefined} hiddenIds={hiddenIds} onSelectMember={id => setViewingMember(members.find(m => m.user_id === id) ?? null)} onViewMembers={() => open("members")} />
+          <CrewOverview crewId={crew.id} crewName={crew.name} key={`${user?.id}:${crew.id}`} members={members} entries={entries} sport={crew.sport} format={crew.format} targetSessions={crew.target_sessions} targetHours={crew.target_hours ?? 10} targetDistanceM={crew.journey_km * 1000} previousDistanceM={previousDistanceM} units={state?.units} now={(state ? competeNow(state) : new Date()).toISOString()} displayTimeZone={state ? accountTimeZone(state) : undefined} hiddenIds={hiddenIds} onSelectMember={id => setViewingMember(members.find(m => m.user_id === id) ?? null)} onViewMembers={() => open("members")} onParentScrollLock={onParentScrollLock} />
         </SectionStack>
         )
       ) : null}

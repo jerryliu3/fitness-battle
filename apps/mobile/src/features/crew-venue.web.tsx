@@ -8,9 +8,10 @@ export function CrewVenue({
   onViewProfile,
   onToggleComparison,
   onUnavailable,
+  onParentScrollLock,
 }: CrewVenueProps) {
   return (
-    <CrewVenueGestureShell style={{ height: 310 }}>
+    <CrewVenueGestureShell style={{ height: 310 }} onParentScrollLock={onParentScrollLock}>
       <CrewScene
         model={model}
         onSelect={onSelect}
