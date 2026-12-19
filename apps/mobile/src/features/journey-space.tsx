@@ -1,3 +1,4 @@
+import { ActivityAtlasSpace } from "./activity-atlas-space";
 import { IconButton } from "../ui/icon-button";
 import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
 import { useAuth } from "../lib/auth";
@@ -57,7 +58,8 @@ export function JourneySpace({
   const s = useThemedStyles(sThemes);
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
-  const atlasLoad = useSportingAtlasRaces(state);
+  const [atlasView, setAtlasView] = useState<"activities" | "races">("activities");
+  const atlasLoad = useSportingAtlasRaces(state, atlasView === "races");
   const [atlasGroup, setAtlasGroup] = useState<"city" | "country">("city");
   const [atlasSelectedId, setAtlasSelectedId] = useState("");
   const [atlasFocus, setAtlasFocus] = useState(0);
@@ -306,8 +308,12 @@ export function JourneySpace({
       <View style={{ gap: 12 }}>
         <View style={{ gap: 4 }}>
           <AppText role="heading" accessibilityRole="header">Sporting Atlas</AppText>
-          <AppText role="caption" secondary>Race destinations in this {horizon}</AppText>
+          <FocusSegments compact label="Atlas view" value={atlasView}
+            options={[{ value: "activities", label: "Activities" }, { value: "races", label: "Race destinations" }]}
+            onChange={setAtlasView} />
         </View>
+        {atlasView === "activities" ? <ActivityAtlasSpace state={state} /> : <>
+        <AppText role="caption" secondary>Race destinations in this {horizon}</AppText>
         <SportingAtlasGlobe
           fullBleed
           pins={atlasPins}
@@ -331,6 +337,7 @@ export function JourneySpace({
           selectedId={atlasSelectedId}
           onSelect={selectAtlasPin}
         />
+        </>}
       </View>
 
       {/* Horizon calendar & training */}

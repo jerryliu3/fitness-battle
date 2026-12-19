@@ -340,6 +340,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     mock.params.view = "journey";
     await act(async () => { renderer = create(createElement(ProgressScreen)); });
 
+    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Race destinations" }).props.onPress());
     const screen = JSON.stringify(renderer.toJSON());
     expect(screen).toContain("No race destinations in this period");
     expect(screen).toContain("Sign in and finish a GPS race");
@@ -410,6 +411,8 @@ describe("Revamped Progress Screen & Spaces", () => {
     }];
     mock.params = { view: "journey", horizon: "year" };
     await act(async () => { renderer = create(createElement(ProgressScreen)); });
+    expect(JSON.stringify(renderer.toJSON())).toContain("No GPS routes yet");
+    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Race destinations" }).props.onPress());
     await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop"));
     await act(async () => renderer.root.findByProps({ accessibilityLabel: "Countries" }).props.onPress());
     expect(JSON.stringify(renderer.toJSON())).toContain("United States");

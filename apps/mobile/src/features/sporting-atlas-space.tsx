@@ -11,10 +11,6 @@ import { FocusSegments } from "../ui/focus";
 import { AppText } from "../ui/section";
 import { nativeCourseMapAvailable } from "./deferred-course-map";
 
-const Globe = nativeCourseMapAvailable
-  ? (require("./sporting-world-globe").default as typeof import("./sporting-world-globe").default)
-  : null;
-
 const countryLabels = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "region" }) : undefined;
 
 export function atlasDestinationPins(
@@ -38,14 +34,14 @@ function atlasCountries(atlas: ReturnType<typeof sportingAtlasDestinations>) {
   return [...entries.values()].sort((a, b) => b.distanceM - a.distanceM);
 }
 
-export function useSportingAtlasRaces(state: CompeteState) {
+export function useSportingAtlasRaces(state: CompeteState, enabled = true) {
   const { user, accessToken, offlineMode } = useAuth();
   const account = user?.mode === "supabase" && user.dataOrigin !== "synthetic" && !offlineMode && accessToken ? user.id : null;
   const [load, setLoad] = useState<{ account: string; races: SportingAtlasRace[]; error: boolean }>();
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (!account || !accessToken) return;
+    if (!enabled || !account || !accessToken) return;
     const abort = new AbortController();
     void import("../lib/supabase").then(async ({ supabase }) => {
       const { data, error } = await supabase.rpc("sporting_atlas_results").abortSignal(abort.signal);
@@ -55,7 +51,7 @@ export function useSportingAtlasRaces(state: CompeteState) {
       if (!abort.signal.aborted) setLoad({ account, races: [], error: true });
     });
     return () => abort.abort();
-  }, [account, accessToken, retry]);
+  }, [account, accessToken, retry, enabled]);
 
   const current = account && load?.account === account ? load : undefined;
   return { account, current, offlineMode, user, retryAtlas: () => { setLoad(undefined); setRetry((value) => value + 1); } };
@@ -94,6 +90,9 @@ export function SportingAtlasGlobe({
   height?: number;
 }) {
   const c = useThemeColors();
+  const Globe = nativeCourseMapAvailable
+    ? (require("./sporting-world-globe").default as typeof import("./sporting-world-globe").default)
+    : null;
   const { width } = useWindowDimensions();
   const stageWidth = fullBleed ? width : width - 40;
   const height = heightOverride ?? Math.max(280, Math.min(stageWidth * 0.75, 400));
