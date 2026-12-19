@@ -6,7 +6,7 @@ import { Modal, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import {
-  ONBOARDING_SETUP_TITLES as titles, detectDeviceTimeZone, guestIntroForAccount, SPORTS,
+  ONBOARDING_SETUP_TITLES as titles, detectDeviceTimeZone, guestIntroForAccount, sportById, SPORTS,
   type ProfileGender, type SportId, type UnitSystem,
 } from "@fitness-battle/shared";
 import { TrackerConnections } from "./athlete";
@@ -18,9 +18,13 @@ import { IconButton } from "../src/ui/icon-button";
 import { AppText } from "../src/ui/section";
 import { OnboardingCanvas } from "../src/ui/onboarding-canvas";
 import { MotionStep } from "../src/ui/motion-step";
-import { FocusButton, FocusSegments, useFocusStyles } from "../src/ui/focus";
+import { FocusButton, FocusSegments, FocusSheet, useFocusStyles } from "../src/ui/focus";
 import { EventRegistration } from "../src/features/event-registration";
-import { NotificationOptInStrip } from "../src/features/notification-opt-in";
+import { requestNativeNotificationPermission } from "../src/lib/expo-push-register";
+import { dismissNotificationOptIn, enableNativePush } from "../src/lib/push-notifications";
+import { scheduleWaveStartReminder } from "../src/lib/wave-start-reminder";
+import { AppIcon } from "../src/ui/app-icon";
+import { useThemeColors } from "../src/theme";
 import { decodePhoto } from "../src/lib/profile-photo";
 import { uploadNativeProfileAvatar } from "../src/lib/avatar-upload";
 import { useReducedMotion } from "../src/ui/use-reduced-motion";
@@ -30,9 +34,10 @@ import { useCompeteStore } from "../src/lib/compete-store";
 
 export default function Onboarding() {
   const f = useFocusStyles();
+  const c = useThemeColors();
   const reduced = useReducedMotion();
-  const { state, canWrite, dispatch } = useCompeteStore();
-  const { user, offlineMode } = useAuth();
+  const { state, canWrite, dispatch, debugActive } = useCompeteStore();
+  const { user, accessToken, offlineMode } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ preview?: string; sport?: string; invite?: string }>();
   const preview = params.preview === "1";
@@ -43,6 +48,9 @@ export default function Onboarding() {
   useBootLoading(!preview && (!state || !ready));
   const [step, setStep] = useState(0);
   const [registered, setRegistered] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertsPending, setAlertsPending] = useState(false);
+  const alertChoice = useRef<{ enable: boolean; accountId?: string } | null>(null);
   const [saving, setSaving] = useState(false), [saveError, setSaveError] = useState<string | null>(null);
   const owner = useRef(user?.id);
   owner.current = user?.id;
@@ -55,6 +63,8 @@ export default function Onboarding() {
   const [timezone, setTimezone] = useState(() => detectDeviceTimeZone());
   const [guestImported, setGuestImported] = useState(false);
   const finished = useRef(false);
+  const enrollments = useRef(state?.enrollments);
+  enrollments.current = state?.enrollments;
 
   useEffect(() => {
     if (!state) return;
@@ -147,6 +157,38 @@ export default function Onboarding() {
     router.replace(completionRoute);
   }
 
+  function chooseAlerts(enable: boolean) {
+    if (alertChoice.current) return;
+    alertChoice.current = { enable, accountId: user?.id };
+    setAlertsPending(true);
+    setAlertsOpen(false);
+  }
+
+  async function finishAfterAlerts() {
+    const choice = alertChoice.current;
+    if (!choice) return;
+    if (!preview && user && choice.accountId === owner.current) {
+      if (choice.enable && !debugActive && user.dataOrigin !== "synthetic") {
+        try {
+          if (await requestNativeNotificationPermission() && owner.current === user.id) {
+            const wave = enrollments.current?.find(enrollment => enrollment.sport === sport);
+            if (wave) await scheduleWaveStartReminder(user.id, wave).catch(() => {});
+            if (user.mode === "supabase" && !offlineMode && owner.current === user.id) {
+              void enableNativePush({ userId: user.id, localOnly: false, accessToken }, "rival_moves").catch(() => {});
+            }
+          }
+        } catch {
+          // Registration can finish even if the device notification service is unavailable.
+        }
+      } else if (!choice.enable) {
+        void dismissNotificationOptIn().catch(() => {});
+      }
+    }
+    alertChoice.current = null;
+    setAlertsPending(false);
+    if (preview || choice.accountId === owner.current) await finish();
+  }
+
   const content = (
     <SafeAreaProvider><SafeAreaView style={f.safe} edges={["top", "bottom"]}>
         <OnboardingProgress index={step} count={titles.length} />
@@ -179,14 +221,11 @@ export default function Onboarding() {
               event={sport}
               registered={registered}
               ticketOnly
-              busy={saving || (!preview && !canWrite)}
+              busy={saving || alertsPending || (!preview && !canWrite)}
               error={saveError ?? undefined}
               onBack={back}
-              onClaim={finish}
-              onView={finish}
-              aboveBarcode={registered && !preview ? (
-                <NotificationOptInStrip surface="onboarding_registration" variant="recap" />
-              ) : undefined}
+              onClaim={() => setAlertsOpen(true)}
+              onView={() => setAlertsOpen(true)}
             />
           </>}
           {step < 2 && <View style={{ flexDirection: "row", gap: 12 }}>
@@ -196,6 +235,27 @@ export default function Onboarding() {
           </View>}
         </MotionStep></View>
         </OnboardingCanvas>
+        <FocusSheet
+          modal={false}
+          open={alertsOpen}
+          title="Catch the start"
+          onClose={() => chooseAlerts(false)}
+          onClosed={() => void finishAfterAlerts()}
+        >
+          <View style={{ gap: 14 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: c.actionSoft }}>
+                <AppIcon name="notifications" size={22} color={c.ink} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <AppText role="label">{sportById(sport).name}</AppText>
+                <AppText role="body" secondary>Get an alert when your wave starts and when your race position changes.</AppText>
+              </View>
+            </View>
+            <FocusButton label="Turn on notifications" onPress={() => chooseAlerts(true)} />
+            <FocusButton label="Maybe later" secondary onPress={() => chooseAlerts(false)} />
+          </View>
+        </FocusSheet>
     </SafeAreaView></SafeAreaProvider>
   );
   if (!bootOpened) return content;

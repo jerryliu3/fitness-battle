@@ -24,6 +24,7 @@ import { Platform } from "react-native";
 import { mobileEnv } from "./env";
 import { registerExpoPushToken } from "./expo-push-register";
 import { supabase } from "./supabase";
+import { reconcileWaveStartReminders } from "./wave-start-reminder";
 
 export type SyncIdentity = {
   userId: string;
@@ -216,6 +217,7 @@ export async function disableNativePush(
   return enqueueWrite(async () => {
     const prefs = await loadNotificationPreferences();
     const saved = await saveNotificationPreferences(unregisterPush(prefs));
+    await reconcileWaveStartReminders(null, []).catch(() => {});
     return persistRemote(saved, identity, { clearDevices: true });
   });
 }

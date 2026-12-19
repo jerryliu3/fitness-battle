@@ -60,9 +60,7 @@ export function useNotificationOptIn(
 
   const copy = notificationOptInCopy(surface, context);
   const eligible =
-    prefs && promptState
-      ? canShowNotificationOptIn(prefs, promptState)
-      : surface === "onboarding_registration";
+    prefs && promptState && canShowNotificationOptIn(prefs, promptState);
   const visible = context?.debug ? !previewDismissed : eligible;
 
   async function accept() {

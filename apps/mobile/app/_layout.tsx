@@ -41,6 +41,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "../global.css";
 // Registers the foreground notification handler and background health sync task.
 import "../src/lib/expo-push-register";
+import { reconcileWaveStartReminders } from "../src/lib/wave-start-reminder";
 import { registerBackgroundHealthSync } from "../src/lib/background-health-sync";
 import { AthleteBlocksProvider, useAthleteBlocks } from "../src/lib/athlete-blocks";
 import { AuthProvider, useAuth } from "../src/lib/auth";
@@ -119,7 +120,16 @@ function pathFromNotificationResponse(
 }
 
 function NotificationNavigation() {
-  const { refresh } = useCompeteStore();
+  const { refresh, state, accountKey, loadStatus, debugActive } = useCompeteStore();
+  const { user, loading } = useAuth();
+  const userId = user?.id ?? null;
+  const enrollments = state?.enrollments;
+  useEffect(() => {
+    if (loading || debugActive) return;
+    if (userId && (accountKey !== userId || !enrollments || (loadStatus !== "ready" && loadStatus !== "local"))) return;
+    void reconcileWaveStartReminders(userId, enrollments ?? []).catch(() => {});
+  }, [userId, loading, debugActive, accountKey, loadStatus, enrollments]);
+
   useEffect(() => {
     // Browser study previews do not have a native notification response API.
     if (Platform.OS === "web") return;
