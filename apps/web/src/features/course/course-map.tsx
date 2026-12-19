@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCoordinate, raceCourseFinishHeading, raceFinishMarkerVisibleAlongRoute, courseInitialZoom, MEDAL_GOLD, RACE_OVERLAY_WIDTH_PIXELS, raceCoursePathWidthPixels, RACE_SEPARATE_WIDTH_PIXELS, RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCoordinate, raceCourseFinishHeading, raceFinishMarkerVisibleAlongRoute, courseInitialZoom, MEDAL_GOLD, RACE_OVERLAY_WIDTH_PIXELS, raceCoursePathWidthPixels, RACE_SEPARATE_WIDTH_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { createRaceFinishMarkerElement } from "./race-finish-marker";
 import { CourseCallout } from "./course-callout";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
@@ -16,9 +16,6 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   course: RaceCourse; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; extraControls?: ReactNode;
   finishRouteMetres?: number | null;
 }) {
-  const [dismissed, setDismissed] = useState<string[]>([]);
-  useEffect(() => { setDismissed([]); }, [course, cardSessionKey]);
-  useEffect(() => { setDismissed(ids => ids.filter(id => id !== selectedId)); }, [selectedId, focusRequest]);
   const container = useRef<HTMLDivElement>(null), map = useRef<mapboxgl.Map | null>(null);
   const [ready, setReady] = useState(false), [error, setError] = useState(""), [flat, setFlat] = useState(initialFlat), [following, setFollowing] = useState(true);
   const [cameraZoom, setCameraZoom] = useState<number>(() => courseInitialZoom(course.coordinates[0][1], 600, initialFlat ? 0 : COURSE_CHASE_PITCH));
@@ -70,11 +67,8 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       const s = latest.current.scene;
       instance.addSource("course-baseline", { type: "geojson", data: { type: "FeatureCollection", features: [...s.courseBaseline.features] } });
       instance.addSource("completed", { type: "geojson", data: s.trails });
-      instance.addSource("athletes", { type: "geojson", data: s.markers });
       instance.addLayer({ id: "course-baseline-line", type: "line", source: "course-baseline", slot: "middle", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": mode === "dark" ? "#e8edf0" : "#142b3b", "line-opacity": 0.25, "line-width": sharedLane ? RACE_OVERLAY_WIDTH_PIXELS + 2 : RACE_SEPARATE_WIDTH_PIXELS + 2 } });
       instance.addLayer({ id: "completed-line", type: "line", source: "completed", slot: "middle", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "priority"] }, paint: { "line-color": ["get", "color"], "line-emissive-strength": 1, "line-width": sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS } });
-      instance.addLayer({ id: "athlete-dots", type: "circle", source: "athletes", slot: "top", filter: ["!=", ["get", "mystery"], true], layout: { "circle-sort-key": ["case", ["get", "selected"], 2, ["get", "you"], 1, 0], visibility: sharedLane ? "none" : "visible" }, paint: { "circle-radius": ["case", ["get", "selected"], RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS], "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1 } });
-      instance.on("click", "athlete-dots", event => { const id = event.features?.[0]?.properties?.id; if (typeof id === "string") latest.current.onSelect(id); });
       setReady(true); setError(""); setCameraZoom(instance.getZoom());
       const prepared = () => { if (!initialized) { initialized = true; latest.current.onReady?.(); if (latest.current.onSnapshot) { try { latest.current.onSnapshot(instance.getCanvas().toDataURL("image/png")); } catch {} } } };
       instance.on("idle", prepared);
@@ -122,12 +116,6 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     (instance.getSource("completed") as mapboxgl.GeoJSONSource).setData(scene.trails);
   }, [ready, scene.trails]);
   useEffect(() => {
-    const instance = map.current;
-    const athletes = instance?.getSource("athletes") as mapboxgl.GeoJSONSource | undefined;
-    if (!ready || !athletes) return;
-    athletes.setData(scene.markers);
-  }, [ready, scene.markers]);
-  useEffect(() => {
     const pathWidth = replay
       ? raceCoursePathWidthPixels(cameraZoom)
       : sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS;
@@ -137,9 +125,6 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       map.current?.setPaintProperty("completed-line", "line-opacity", 1);
     }
   }, [ready, sharedLane, replay, cameraZoom]);
-  useEffect(() => {
-    if (ready) map.current?.setLayoutProperty("athlete-dots", "visibility", sharedLane ? "none" : "visible");
-  }, [ready, sharedLane]);
   useEffect(() => { if (!followAthlete && camera.current?.following) { camera.current.interrupt(false); setFollowing(false); } }, [followAthlete]);
   const lastFocus = useRef<{ course: RaceCourse; id: string; request: number; following: boolean; session?: string | number | boolean } | null>(null);
   useEffect(() => {
@@ -204,8 +189,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     {ready && map.current ? scene.callouts.map(lane => {
       const subdetail = courseAthleteSubdetail(lanes, lane, unit);
       const selected = lane.id === selectedId;
-      const profileNodes = sharedLane || Boolean(lane.mystery);
-      return <CourseCallout spherical={!flat} anchorMode={profileNodes ? "shadow" : "center"} hideCard={profileNodes} zoom={cameraZoom} key={lane.id} map={map.current!} lane={lane} coordinate={lane.coordinate} layout={lane.callout} passStrength={reduced.current ? 0 : replay?.passEffects.find(pass => pass.id === lane.id)?.strength ?? 0} detail={courseAthleteDetail(lanes, lane, unit)} subdetail={subdetail} selected={profileNodes ? selected : selected && !dismissed.includes(lane.id)} gold={selected} profileNodes={profileNodes} onDismiss={!onSnapshot && !profileNodes && selected ? () => setDismissed(ids => [...ids, lane.id]) : undefined} onSelect={onSelect} />;
+      return <CourseCallout spherical={!flat} anchorMode="shadow" hideCard zoom={cameraZoom} key={lane.id} map={map.current!} lane={lane} coordinate={lane.coordinate} layout={lane.callout} passStrength={reduced.current ? 0 : replay?.passEffects.find(pass => pass.id === lane.id)?.strength ?? 0} detail={courseAthleteDetail(lanes, lane, unit)} subdetail={subdetail} selected={selected} gold={selected} onSelect={onSelect} />;
     }) : null}
     {error ? <p role="alert" className="fb-copy" style={{ position: "absolute", left: 8, right: 8, bottom: controlsBottom + 100, padding: 12, background: "white" }}>{error}</p> : null}
     {!replay && <details className="geographic-map-controls">

@@ -6,11 +6,10 @@ import { useAppTheme } from "../theme";
 import { useAuth } from "../lib/auth";
 import Svg, { G } from "react-native-svg";
 import { AthleteNode, athleteNodeDiameter } from "./athlete-node";
-import { AthletePennant } from "./athlete-pennant";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, CircleLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
+import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
 import {
   COURSE_CHASE_PITCH,
   COURSE_MARKER_GROUND_CLEARANCE,
@@ -40,8 +39,6 @@ import {
   raceCoursePathWidthPixels,
   RACE_OVERLAY_WIDTH_PIXELS,
   RACE_SEPARATE_WIDTH_PIXELS,
-  RACE_SELECTED_RADIUS_PIXELS,
-  RACE_ATHLETE_RADIUS_PIXELS,
   type CourseDistanceTarget,
   type RaceCourse,
   type ArenaSceneLane,
@@ -157,14 +154,6 @@ const { colors: appearanceColors } = useAppTheme();
     ? raceCourseFinishHeading(course, scene.finishRouteMetres)
     : 0;
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
-  const visibleMarkers = useMemo(() => {
-    const features = scene.markers.features.filter((feature) => {
-      if (hiddenIds.includes(String(feature.id))) return false;
-      if (!sharedLane && feature.properties?.mystery) return false;
-      return true;
-    });
-    return features.length === scene.markers.features.length && !hiddenIds.length ? scene.markers : { ...scene.markers, features };
-  }, [scene.markers, hiddenIds, sharedLane]);
   const fallbackCenter = queuedStart ? course.coordinates[0] : scene.selected?.coordinate ?? course.coordinates[0];
   const selectedOffset = queuedStart ? 0 : scene.selected?.lateralMetres;
   const startLine = queuedStart && !overlaysHidden
@@ -641,18 +630,7 @@ const { colors: appearanceColors } = useAppTheme();
   ).map(lane => {
     const detail = courseAthleteDetail(displayLanes, lane, unit);
     const isDismissed = dismissed.includes(lane.id);
-    if (!sharedLane && !lane.mystery) {
-      if (isDismissed || (positionLock && lane.id !== selectedId)) return null;
-      return <MarkerView key={lane.id} coordinate={lane.coordinate} isSelected={syncReplayMarkers && lane.id === scene.selected?.id} priority={replayMarkerPriority.get(lane.id)} anchor={{ x: lane.callout.left ? 1 : 0, y: lane.callout.originY / lane.callout.height }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
-        <View collapsable={false} pointerEvents="box-none" style={{ width: 170, height: lane.callout.height }}>
-          <Svg width={170} height={lane.callout.height} viewBox={`0 0 170 ${lane.callout.height}`} pointerEvents="none"><G transform={`translate(${lane.callout.originX} ${lane.callout.originY})`}>
-            <AthletePennant lane={lane} x={lane.callout.left ? -158 : 12} y={lane.callout.y} detail={detail} prefix={`${prefix}-${lane.id}`} />
-          </G></Svg>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} onTouchStart={stopMarkerTouch} onPress={() => selectMarker(lane.id)} style={{ position: "absolute", left: 12, top: lane.callout.cardTop, width: 146, height: 46 }} />
-          {!onSnapshot && lane.id === selectedId ? <Pressable accessibilityRole="button" accessibilityLabel={`Hide ${lane.name} card`} onTouchStart={stopMarkerTouch} onPress={() => { if (canPressMarker()) setDismissed(ids => ids.includes(lane.id) ? ids : [...ids, lane.id]); }} hitSlop={8} style={{ position: "absolute", right: 4, top: lane.callout.cardTop - 8, width: 28, height: 28, borderRadius: 14, backgroundColor: appearanceColors.card, alignItems: "center", justifyContent: "center" }}><AppText role="label">−</AppText></Pressable> : null}
-        </View>
-      </MarkerView>;
-    }
+    if (!sharedLane && (isDismissed || (positionLock && lane.id !== selectedId))) return null;
     const now = new Date();
     const subdetail = courseAthleteSubdetail(lanes, lane, unit, now);
     const subdetailLive = courseAthleteSubdetailLive(lane, now);
@@ -827,24 +805,6 @@ const { colors: appearanceColors } = useAppTheme();
           />
         </MarkerView>
       ) : null}
-      {!sharedLane && !queuedStart && !onSnapshot && syncReplayMarkers ? [...visibleMarkers.features].sort((a, b) => a.properties.id.localeCompare(b.properties.id)).map(feature => {
-        const { id, selected, color } = feature.properties;
-        const diameter = 2 * (selected ? RACE_SELECTED_RADIUS_PIXELS : RACE_ATHLETE_RADIUS_PIXELS);
-        return <MarkerView key={id + "-dot"} coordinate={feature.geometry.coordinates} isSelected={id === scene.selected?.id} priority={replayMarkerPriority.get(id)} allowOverlap allowOverlapWithPuck allowZElevate={false}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${feature.properties.name}`} hitSlop={12}
-            onPress={() => selectMarker(id)} style={{ width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: color, borderWidth: 1, borderColor: "#fff" }} />
-        </MarkerView>;
-      }) : null}
-      {(!sharedLane && !queuedStart && !syncReplayMarkers) || onSnapshot ? <ShapeSource id="athletes" shape={visibleMarkers} onPress={event => { const id = event.features[0]?.properties?.id; if (typeof id === "string") onSelect(id); }}>
-        <CircleLayer id="athlete-dots" slot="top" style={{
-          circleSortKey: ["case", ["get", "selected"], 2, ["get", "you"], 1, 0],
-          circleRadius: onSnapshot ? 5.5 : ["case", ["get", "selected"], RACE_SELECTED_RADIUS_PIXELS, RACE_ATHLETE_RADIUS_PIXELS],
-          circleColor: onSnapshot ? ["case", ["get", "selected"], appearanceColors.podiumGold, appearanceColors.brandSilver] : ["get", "color"],
-          circleEmissiveStrength: 1,
-          circleStrokeColor: "#ffffff",
-          circleStrokeWidth: onSnapshot ? 1.6 : 1,
-        }} />
-      </ShapeSource> : null}
       {!reduced && replay ? replay.passEffects.filter(pass => !hiddenIds.includes(pass.id)).map(pass => {
         const lane = scene.callouts.find(lane => lane.id === pass.id);
         const loss = pass.kind === "loss";

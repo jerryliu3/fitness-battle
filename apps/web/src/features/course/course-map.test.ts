@@ -47,6 +47,7 @@ it("keeps one map instance, suspends following for user input and resumes on sel
   await act(async () => renderer.root.findAllByType("button").find(node => node.props.children === "Shared lane: on")!.props.onClick());
   expect(instance.setPaintProperty).toHaveBeenCalledWith("completed-line", "line-width", 4);
   expect(instance.setPaintProperty).toHaveBeenCalledWith("completed-line", "line-opacity", 1);
+  expect(renderer.root.findAllByType("CourseCallout" as never).every(label => label.props.anchorMode === "shadow" && label.props.hideCard)).toBe(true);
   await act(async () => renderer.root.findAllByType("button").find(node => node.props.children === "Shared lane: off")!.props.onClick());
   instance.getSource("completed").setData.mockClear();
   await act(async () => instance.emit("idle"));
