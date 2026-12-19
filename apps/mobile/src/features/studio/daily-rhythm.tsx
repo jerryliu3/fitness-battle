@@ -313,6 +313,7 @@ export function DailyRhythm({
     });
 
   const endAngle = (chosenMinute / 1440) * 360;
+  const [startX, startY] = rhythmDialPoint(0);
   const [endX, endY] = rhythmDialPoint(endAngle);
   const endColor = activeEvent
     ? cobaltEventColor(activeEvent.kind, isDark)
@@ -457,6 +458,7 @@ export function DailyRhythm({
                       strokeWidth={SW}
                     />
                   ))}
+                  <Circle cx={startX} cy={startY} r={SW / 2} fill={activeRuns[0]!.color} />
                   <Circle cx={endX} cy={endY} r={SW / 2} fill={activeRuns.at(-1)!.color} />
                 </>
               )}
