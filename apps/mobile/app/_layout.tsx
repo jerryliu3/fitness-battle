@@ -61,8 +61,9 @@ import { BootGate } from "../src/ui/boot-gate";
 import { LaunchGate } from "../src/ui/launch-gate";
 import { useReducedMotion } from "../src/ui/use-reduced-motion";
 import { NavigationWarmup } from "../src/lib/navigation-warmup";
-import { applyExpoUpdateOnLaunch } from "../src/lib/expo-ota";
 import { OfflineNotice } from "../src/ui/offline-notice";
+import { AppUpdatePrompts } from "../src/ui/app-update-prompts";
+import { ImmersiveExperienceProvider } from "../src/ui/immersive-experience";
 
 function WeeklyRecapNavigation() {
   const path = usePathname();
@@ -181,7 +182,6 @@ const SHELL_COLORS=useThemeColors();
   const fontError = urbanistError ?? dmError ?? nunitoError;
 
   useEffect(() => {
-    void applyExpoUpdateOnLaunch();
     void flushOtaCrashReport();
   }, []);
 
@@ -250,29 +250,32 @@ const SHELL_COLORS=useThemeColors();
                 <MobileScreenTracker />
                 <AthleteBlocksProvider>
                   <ToastProvider>
-                    <CompeteProvider navigationReady={fontsLoaded && screensMounted} externalOverlay>
-                      {screensMounted ? (
-                        <BootGate>
-                          <NotificationNavigation />
-                          <BlockPrivacyGate>
-                            <LiveFieldRefresh />
-                            <BackgroundHealthSync />
-                            <NavigationWarmup />
-                            <OnboardingNavigation />
-                            <OfflineNotice />
-                            <Stack
-                              screenOptions={{
-                                headerShown: false,
-                                contentStyle: { backgroundColor: SHELL_COLORS.paper },
-                                animation: reduced ? "none" : Platform.OS === "ios" ? "default" : "slide_from_right",
-                              }}
-                            />
-                            <WeeklyRecapNavigation />
-                            <CompeteSyncOverlay />
-                          </BlockPrivacyGate>
-                        </BootGate>
-                      ) : null}
-                    </CompeteProvider>
+                    <ImmersiveExperienceProvider>
+                      <CompeteProvider navigationReady={fontsLoaded && screensMounted} externalOverlay>
+                        {screensMounted ? (
+                          <BootGate>
+                            <NotificationNavigation />
+                            <BlockPrivacyGate>
+                              <LiveFieldRefresh />
+                              <BackgroundHealthSync />
+                              <NavigationWarmup />
+                              <OnboardingNavigation />
+                              <OfflineNotice />
+                              <AppUpdatePrompts />
+                              <Stack
+                                screenOptions={{
+                                  headerShown: false,
+                                  contentStyle: { backgroundColor: SHELL_COLORS.paper },
+                                  animation: reduced ? "none" : Platform.OS === "ios" ? "default" : "slide_from_right",
+                                }}
+                              />
+                              <WeeklyRecapNavigation />
+                              <CompeteSyncOverlay />
+                            </BlockPrivacyGate>
+                          </BootGate>
+                        ) : null}
+                      </CompeteProvider>
+                    </ImmersiveExperienceProvider>
                   </ToastProvider>
                 </AthleteBlocksProvider>
               </LaunchGate>
