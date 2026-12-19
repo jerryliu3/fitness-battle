@@ -12,10 +12,13 @@ export function WeekChart({
   state,
   ready = true,
   hideTitle = false,
+  onDeckScrollLock,
 }: {
   state: CompeteState;
   ready?: boolean;
   hideTitle?: boolean;
+  /** While true, the home studio deck pager should not horizontal-scroll. */
+  onDeckScrollLock?: (locked: boolean) => void;
 }) {
   const s = useThemedStyles(sThemes);
   const { user } = useAuth();
@@ -53,6 +56,7 @@ export function WeekChart({
           onRangeChange={changeRange}
           hideRangeToggle={!hideTitle}
           includeYear={false}
+          onDeckScrollLock={onDeckScrollLock}
         />
       </View>
     </ChartFrame>
