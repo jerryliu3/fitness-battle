@@ -5,8 +5,8 @@ import {
   type Activity, type CompeteState,
 } from "@fitness-battle/shared";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type ViewProps } from "react";
-import { AppState, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type NativeSyntheticEvent, type ViewProps } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -266,17 +266,17 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   ];
 
   const webControls: ViewProps = Platform.OS === "web" ? {
-    onKeyDown: event => {
-      const { key } = event.nativeEvent as { key?: string };
+    onKeyDown: (event: NativeSyntheticEvent<{ key?: string }> & { preventDefault(): void }) => {
+      const { key } = event.nativeEvent;
       if (key === "ArrowLeft" || key === "ArrowRight") {
         event.preventDefault();
         goToPage(pageIndexRef.current + (key === "ArrowLeft" ? -1 : 1), true);
       }
     },
-    onPointerDown: event => {
+    onPointerDown: (event: NativeSyntheticEvent<{ pointerType?: string; clientX: number; clientY: number }>) => {
       if (event.nativeEvent.pointerType === "mouse") mouseStart.current = { x: event.nativeEvent.clientX, y: event.nativeEvent.clientY };
     },
-    onPointerUp: event => {
+    onPointerUp: (event: NativeSyntheticEvent<{ clientX: number; clientY: number }>) => {
       if (mouseStart.current === undefined) return;
       const distance = event.nativeEvent.clientX - mouseStart.current.x;
       const vertical = event.nativeEvent.clientY - mouseStart.current.y;
