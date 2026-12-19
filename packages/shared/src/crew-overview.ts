@@ -55,6 +55,17 @@ function crewMetricUnit(metric: CrewContractMetric, units?: UnitSystem): string 
 }
 
 /** Chronological activity events; equal timestamps still replay one event at a time. */
+/** Member whose activity is currently animating during weekly replay scrub/playback. */
+export function crewReplayHighlightMember(
+  events: readonly { user_id: string }[],
+  progress: number,
+): string | null {
+  if (!events.length || progress >= 1) return null;
+  const cursor = Math.max(0, Math.min(1, progress)) * events.length;
+  const step = Math.min(events.length - 1, Math.floor(cursor));
+  return events[step]!.user_id;
+}
+
 export function crewReplayEvents(input: CrewOverviewInput, entries: CrewOverviewInput["entries"]) {
   const week = weeklyPeriodBounds(new Date(input.now));
   const members = new Set(input.members.map(m => m.user_id));

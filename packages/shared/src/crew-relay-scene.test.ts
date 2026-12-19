@@ -79,6 +79,16 @@ it("renders athlete relay segments as one continuous shape without white divider
   expect(Number(secondFaceX[1])).toBeLessThanOrEqual(Number(firstFaceX[2]));
 });
 
+it("dims non-focused relay segments in collective gold mode when a member is highlighted", () => {
+  const model = crewRelay(
+    [{ id: "a", name: "A", value: 40, sessions: 1 }, { id: "b", name: "B", value: 20, sessions: 1 }],
+    100,
+  );
+  const scene = crewRelayScene(model, 320, "focus", true, { collectiveGold: true, highlightMemberId: "a" });
+  expect(scene.segments[0]!.nodes[1]!.attrs.fill).toBe("#d4a62a");
+  expect(scene.segments[1]!.nodes[1]!.attrs.fill).toBe("#7d8c7a");
+});
+
 it("renders collective gold fill and dark-mode unfilled track material when requested", () => {
   const model = crewRelay(
     [{ id: "a", name: "A", value: 40, sessions: 1 }, { id: "b", name: "B", value: 20, sessions: 1 }],

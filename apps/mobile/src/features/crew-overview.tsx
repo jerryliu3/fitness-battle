@@ -7,6 +7,7 @@ import {
   CREW_INVITE_WEEKLY_PLACEHOLDER,
   crewOverview,
   crewReplayEvents,
+  crewReplayHighlightMember,
   PARTICIPANT_SELECTED_GOLD,
   readCrewReplay,
   resolveCrewWeekMetric,
@@ -171,6 +172,17 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   const selectFrame = (value: number) => { if (!events.length) return; setPlaying(false); setFrame(Math.max(0, Math.min(1, value))); };
   const scrubTrack = (locationX: number) => selectFrame(locationX / Math.max(1, trackWidth));
   const selectMember = (id: string | null) => setSelectedMemberId(current => current === id ? null : id);
+  const trackSegments = useMemo(
+    () => full.relay.model.segments.map(segment => ({
+      id: segment.id,
+      start: segment.start,
+      fraction: segment.fraction,
+      color: segment.color,
+    })),
+    [full.relay.model.segments],
+  );
+  const replayFocusId = frame < 1 && events.length ? crewReplayHighlightMember(events, frame) : null;
+  const focusMemberId = replayFocusId ?? selectedMemberId;
   const members = input.members
     .filter(member => !hiddenIds.includes(member.user_id))
     .sort((a, b) => a.user_id.localeCompare(b.user_id))
@@ -182,7 +194,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         name: member.display_name,
         label: `${member.display_name}, ${view.volume(value)}`,
         fraction: contribution?.fraction ?? 0,
-
+        avatarUrl: member.avatar_url ?? null,
       };
     });
   const selected = members.find(member => member.id === selectedMemberId);
@@ -204,16 +216,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
       </AppText>
     </View>
   ) : (
-    <View style={[f.card, { gap: 8, padding: 14, borderRadius: 22, overflow: "hidden" }]}>
-      {!venueUnavailable && <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
-        <Svg width="100%" height="100%">
-          <Defs><LinearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor={mode === "dark" ? "#34443d" : "#e0e8dc"} />
-            <Stop offset="100%" stopColor={mode === "dark" ? "#233831" : "#c4d2c4"} />
-          </LinearGradient></Defs>
-          <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
-        </Svg>
-      </View>}
+    <View style={[f.card, { gap: 8, padding: 14, borderRadius: 22, overflow: "hidden", backgroundColor: venueUnavailable ? c.card : "transparent" }]}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
           <AppText role="heading" numberOfLines={2} style={{ flexShrink: 1 }}>{contract?.title ?? "Exercise"}</AppText>
@@ -248,62 +251,76 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         </View>
       </View>
 
-      {venueUnavailable ? <CrewRelay
-        {...overviewInput}
-        entries={view.entries}
-        model={view.relay.model}
-        compact
-        collectiveGold
-        selectedMemberId={selectedMemberId}
-        hiddenIds={hiddenIds}
-        onSelectMember={selectMember}
-      /> : <View style={{ marginHorizontal: -12 }}>
-        <CrewVenue
-          model={{
-            type: "crew-scene",
-            lanes,
-            profileAction: true,
-            comparisonOpen: compareOpen,
-            progress: view.relay.model.segments.reduce((sum, segment) => sum + segment.fraction, 0),
-            finish: view.relay.model.finish,
-            selected: selectedMemberId,
-            reducedMotion: reduced,
-            members,
-          }}
-          onSelect={selectMember}
-          onViewProfile={onSelectMember}
-          onToggleComparison={() => setCompareOpen(open => !open)}
-          onUnavailable={() => setVenueUnavailable(true)}
-          onParentScrollLock={onParentScrollLock}
-        />
-      </View>}
-      {selected && <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <View accessibilityLiveRegion="polite" style={{ flex: 1 }}>
-          <AppText role="label">{selected.name}</AppText>
-          <AppText role="caption" secondary>
-            {full.volume(weeklyContributions.get(selected.id) ?? 0)} this week
-          </AppText>
-        </View>
-        {venueUnavailable && <Pressable accessibilityRole="button" accessibilityLabel={`View profile for ${selected.name}`} onPress={() => onSelectMember(selected.id)}
-          style={{ minHeight: 44, justifyContent: "center" }}>
-          <AppText role="label">View profile</AppText>
-        </Pressable>}
-      </View>}
-
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause replay" : "Replay this week"} accessibilityState={{ selected: playing }} onPress={() => { if (!events.length) return; if (!playing && frame === 1) setFrame(0); setPlaying(!playing); }} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: PARTICIPANT_SELECTED_GOLD, alignItems: "center", justifyContent: "center" }}>
-          <AppIcon name={playing ? "pause" : "play"} size={16} color="#223730" />
-        </Pressable>
-        <View accessible accessibilityRole="adjustable" accessibilityLabel="Weekly replay timeline" accessibilityState={{ disabled: !events.length }} accessibilityValue={{ min: 0, max: 100, now: Math.round(frame * 100), text: view.replayLabel }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={e => selectFrame(frame + (e.nativeEvent.actionName === "increment" ? 0.05 : -0.05))} onLayout={e => setTrackWidth(e.nativeEvent.layout.width)} onStartShouldSetResponder={() => events.length > 0} onResponderTerminationRequest={() => false} onResponderGrant={e => scrubTrack(e.nativeEvent.locationX)} onResponderMove={e => scrubTrack(e.nativeEvent.locationX)} style={{ flex: 1, height: 44, justifyContent: "center" }}>
-          <View pointerEvents="none" style={{ height: 4, borderRadius: 4, backgroundColor: c.line }}>
-            <View style={{ height: 4, width: `${frame * 100}%`, borderRadius: 4, backgroundColor: PARTICIPANT_SELECTED_GOLD }} />
+      <View style={{ marginHorizontal: -14, marginBottom: -14, paddingHorizontal: 14, paddingBottom: 14, gap: 8, overflow: "hidden" }}>
+        {!venueUnavailable && <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+          <Svg width="100%" height="100%">
+            <Defs><LinearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
+              <Stop offset="0%" stopColor={mode === "dark" ? "#34443d" : "#e0e8dc"} />
+              <Stop offset="100%" stopColor={mode === "dark" ? "#233831" : "#c4d2c4"} />
+            </LinearGradient></Defs>
+            <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
+          </Svg>
+        </View>}
+        {venueUnavailable ? <CrewRelay
+          {...overviewInput}
+          entries={view.entries}
+          model={view.relay.model}
+          compact
+          collectiveGold
+          selectedMemberId={selectedMemberId}
+          highlightMemberId={focusMemberId}
+          hiddenIds={hiddenIds}
+          onSelectMember={selectMember}
+        /> : <View style={{ marginHorizontal: -14 }}>
+          <CrewVenue
+            model={{
+              type: "crew-scene",
+              lanes,
+              profileAction: true,
+              comparisonOpen: compareOpen,
+              progress: view.relay.model.segments.reduce((sum, segment) => sum + segment.fraction, 0),
+              finish: view.relay.model.finish,
+              selected: selectedMemberId,
+              highlightMemberId: focusMemberId,
+              trackSegments,
+              reducedMotion: reduced,
+              members,
+            }}
+            onSelect={selectMember}
+            onViewProfile={onSelectMember}
+            onToggleComparison={() => setCompareOpen(open => !open)}
+            onUnavailable={() => setVenueUnavailable(true)}
+            onParentScrollLock={onParentScrollLock}
+          />
+        </View>}
+        {selected && <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View accessibilityLiveRegion="polite" style={{ flex: 1 }}>
+            <AppText role="label">{selected.name}</AppText>
+            <AppText role="caption" secondary>
+              {full.volume(weeklyContributions.get(selected.id) ?? 0)} this week
+              {full.relay.model.total > 0 ? ` · ${((full.relay.model.segments.find(segment => segment.id === selected.id)?.share ?? 0) * 100).toFixed(1)}% of crew` : ""}
+            </AppText>
           </View>
-          <View pointerEvents="none" style={{ position: "absolute", left: `${frame * 100}%`, marginLeft: -6, width: 12, height: 12, borderRadius: 6, backgroundColor: PARTICIPANT_SELECTED_GOLD, borderWidth: 2, borderColor: c.card }} />
-        </View>
-        <AppText role="caption" secondary>{view.replayLabel}</AppText>
-      </View>
+          {venueUnavailable && <Pressable accessibilityRole="button" accessibilityLabel={`View profile for ${selected.name}`} onPress={() => onSelectMember(selected.id)}
+            style={{ minHeight: 44, justifyContent: "center" }}>
+            <AppText role="label">View profile</AppText>
+          </Pressable>}
+        </View>}
 
-      {compareOpen && !venueUnavailable && comparison.length > 0 && <View style={{ borderTopWidth: 1, borderTopColor: c.line }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause replay" : "Replay this week"} accessibilityState={{ selected: playing }} onPress={() => { if (!events.length) return; if (!playing && frame === 1) setFrame(0); setPlaying(!playing); }} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: PARTICIPANT_SELECTED_GOLD, alignItems: "center", justifyContent: "center" }}>
+            <AppIcon name={playing ? "pause" : "play"} size={16} color="#223730" />
+          </Pressable>
+          <View accessible accessibilityRole="adjustable" accessibilityLabel="Weekly replay timeline" accessibilityState={{ disabled: !events.length }} accessibilityValue={{ min: 0, max: 100, now: Math.round(frame * 100), text: view.replayLabel }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={e => selectFrame(frame + (e.nativeEvent.actionName === "increment" ? 0.05 : -0.05))} onLayout={e => setTrackWidth(e.nativeEvent.layout.width)} onStartShouldSetResponder={() => events.length > 0} onResponderTerminationRequest={() => false} onResponderGrant={e => scrubTrack(e.nativeEvent.locationX)} onResponderMove={e => scrubTrack(e.nativeEvent.locationX)} style={{ flex: 1, height: 44, justifyContent: "center" }}>
+            <View pointerEvents="none" style={{ height: 4, borderRadius: 4, backgroundColor: c.line }}>
+              <View style={{ height: 4, width: `${frame * 100}%`, borderRadius: 4, backgroundColor: PARTICIPANT_SELECTED_GOLD }} />
+            </View>
+            <View pointerEvents="none" style={{ position: "absolute", left: `${frame * 100}%`, marginLeft: -6, width: 12, height: 12, borderRadius: 6, backgroundColor: PARTICIPANT_SELECTED_GOLD, borderWidth: 2, borderColor: c.card }} />
+          </View>
+          <AppText role="caption" secondary>{view.replayLabel}</AppText>
+        </View>
+
+        {compareOpen && !venueUnavailable && comparison.length > 0 && <View style={{ borderTopWidth: 1, borderTopColor: c.line }}>
         {comparison.map(member => {
           const label = full.volume(member.value);
           const isSelected = selectedMemberId === member.id;
@@ -319,7 +336,8 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
             <AppText role={isSelected ? "label" : "caption"} style={{ minWidth: 53, textAlign: "right" }}>{label}</AppText>
           </Pressable>;
         })}
-      </View>}
+        </View>}
+      </View>
 
       {!contract ? (
         <View style={{ paddingTop: 4, gap: 8 }}>

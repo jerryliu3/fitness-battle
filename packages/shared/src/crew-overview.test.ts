@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { crewLineup, crewOverview, crewReplayEvents, readCrewReplay, type CrewOverviewInput } from "./crew-overview";
+import { crewLineup, crewOverview, crewReplayEvents, crewReplayHighlightMember, readCrewReplay, type CrewOverviewInput } from "./crew-overview";
 const input: CrewOverviewInput = {
   now: "2026-11-11T18:00:00Z", sport: "running", format: "volume", targetSessions: 4, targetDistanceM: 1000, units: "metric",
   members: [{ user_id: "a", display_name: "Alice" }, { user_id: "b", display_name: "Bob" }],
@@ -16,6 +16,13 @@ it("smoothly replays individual contributions even when all timestamps match", (
   expect(before.finish).toBe(after.finish);
   expect(before.segments.map(s => [s.id, s.color])).toEqual(after.segments.map(s => [s.id, s.color]));
 });
+it("highlights the active replay contributor while scrubbing", () => {
+  const events = crewReplayEvents(input, input.entries);
+  expect(crewReplayHighlightMember(events, 0)).toBe("a");
+  expect(crewReplayHighlightMember(events, 0.6)).toBe("b");
+  expect(crewReplayHighlightMember(events, 1)).toBeNull();
+});
+
 it("omits future, out-of-week and non-member replay events", () => {
   const extra = [
     { ...input.entries[0]!, started_at: "2026-11-08T12:00:00Z" },

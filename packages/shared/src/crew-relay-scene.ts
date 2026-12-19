@@ -9,6 +9,7 @@ const path = (
 export type CrewRelaySceneOptions = {
   collectiveGold?: boolean;
   dark?: boolean;
+  highlightMemberId?: string | null;
 };
 
 export function crewRelayScene(
@@ -22,6 +23,7 @@ export function crewRelayScene(
     left = 16;
   const dark = Boolean(options?.dark);
   const collectiveGold = Boolean(options?.collectiveGold);
+  const highlightMemberId = options?.highlightMemberId ?? null;
   const point = (fraction: number, back = false, bottom = false) => ({
     x: left + fraction * length + (back ? 24 : 0),
     y:
@@ -52,9 +54,16 @@ export function crewRelayScene(
       // Slightly overlap non-leading segments so consecutive polygons never expose an anti-aliased seam.
       const start = i > 0 ? Math.max(0, s.start - seamOverlap) : s.start;
       const end = s.start + s.fraction;
-      const fillTopStart = collectiveGold ? "#f5d366" : s.color;
-      const fillTopEnd = collectiveGold ? "#e3b63c" : s.color;
-      const fillFace = collectiveGold ? "#d4a62a" : s.color;
+      const emphasized = !highlightMemberId || highlightMemberId === s.id;
+      const fillTopStart = collectiveGold
+        ? emphasized ? "#f5d366" : dark ? "#3d4a45" : "#9aa89a"
+        : s.color;
+      const fillTopEnd = collectiveGold
+        ? emphasized ? "#e3b63c" : dark ? "#2d3632" : "#849384"
+        : s.color;
+      const fillFace = collectiveGold
+        ? emphasized ? "#d4a62a" : dark ? "#252c28" : "#7d8c7a"
+        : s.color;
       return {
         id: s.id,
         nodes: [
