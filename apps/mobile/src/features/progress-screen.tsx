@@ -8,7 +8,6 @@ import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useCompeteStore } from "../lib/compete-store";
 import { PerformanceSpace } from "./performance-space";
-import { SportingAtlasSpace } from "./sporting-atlas-space";
 import { JourneySpace } from "./journey-space";
 import { HealthLabSpace } from "./health-lab-space";
 
@@ -55,7 +54,6 @@ export function ProgressScreen({
   };
 
   const journalHorizon = rawHorizon === "week" || rawHorizon === "month" || rawHorizon === "year" ? rawHorizon : undefined;
-  const [journeyView, setJourneyView] = useState<"journal" | "atlas">(journalHorizon ? "journal" : "atlas");
   const [space, setSpace] = useState<ProgressTabSpace>(() => resolveSpace(rawView));
 
   // Keep legacy and deep link routes functioning cleanly
@@ -63,10 +61,6 @@ export function ProgressScreen({
     if (!rawView) return;
     setSpace(resolveSpace(rawView));
   }, [rawView]);
-
-  useEffect(() => {
-    if (journalHorizon) setJourneyView("journal");
-  }, [journalHorizon, rawView]);
 
   if (!state) return null;
 
@@ -99,17 +93,9 @@ export function ProgressScreen({
             {tabs}
             <MotionStep identity={space}>
               {space === "performance" ? (
-                <PerformanceSpace state={state} onOpenJourney={() => { setJourneyView("journal"); setSpace("journey"); }} />
+                <PerformanceSpace state={state} onOpenJourney={() => setSpace("journey")} />
               ) : (
-                <View style={{ gap: 16 }}>
-                  <FocusSegments compact label="Journey view" value={journeyView}
-                    options={[{ value: "journal", label: "Journal" }, { value: "atlas", label: "Atlas" }]}
-                    onChange={setJourneyView} />
-                  {journeyView === "atlas" ? <SportingAtlasSpace state={state} /> : <JourneySpace
-                    state={state}
-                    initialHorizon={journalHorizon}
-                  />}
-                </View>
+                <JourneySpace state={state} initialHorizon={journalHorizon ?? "week"} />
               )}
             </MotionStep>
           </SectionStack>

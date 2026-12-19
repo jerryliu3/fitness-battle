@@ -1,14 +1,21 @@
 import { IconButton } from "../ui/icon-button";
 import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
 import { useAuth } from "../lib/auth";
-import { ChoicePicker } from "../ui/choice-picker";
+import { FocusSegments } from "../ui/focus";
 import { JOURNEY_HORIZON_CHOICES } from "./progress-filters";
+import {
+  atlasDestinationPins,
+  atlasRaceOverlapsHorizon,
+  SportingAtlasDetails,
+  SportingAtlasGlobe,
+  useSportingAtlasRaces,
+} from "./sporting-atlas-space";
 import { ActivityDetailSheet } from "./activity-detail-sheet";
 import { AppText } from "../ui/section";
 import { ActivityListRow } from "../ui/activity-list-row";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import {
   withColorOpacity,
   accountTimeZone,
@@ -30,6 +37,8 @@ import {
   trainingRangeNavigation,
   trainingYearAnchor,
   weeklyPeriodBounds,
+  sportingAtlasDestinations,
+  sportingWorldEarthZoom,
   type Activity,
   type CompeteState,
 } from "@fitness-battle/shared";
@@ -47,6 +56,12 @@ export function JourneySpace({
   const c = useThemeColors();
   const s = useThemedStyles(sThemes);
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
+  const atlasLoad = useSportingAtlasRaces(state);
+  const [atlasGroup, setAtlasGroup] = useState<"city" | "country">("city");
+  const [atlasSelectedId, setAtlasSelectedId] = useState("");
+  const [atlasFocus, setAtlasFocus] = useState(0);
+  const [atlasZoom, setAtlasZoom] = useState(() => sportingWorldEarthZoom(windowWidth));
 
   const { user } = useAuth();
   const now = useMemo(() => competeNow(state), [state]);
@@ -228,6 +243,45 @@ export function JourneySpace({
     return list.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   }, [state.activities, selectedDayKey, displayTz]);
 
+  const horizonWindow = useMemo(() => {
+    if (horizon === "week") {
+      const end = shiftZonedDay(calendarDays.monday, 7, displayTz);
+      return { start: calendarDays.monday, end };
+    }
+    if (horizon === "month") {
+      const start = startOfZonedDay(monthAnchor, displayTz);
+      const end = shiftTrainingMonth(monthAnchor, 1, displayTz);
+      return { start, end };
+    }
+    const yearStr = dayKey(yearAnchor).slice(0, 4);
+    return {
+      start: startOfZonedDay(new Date(`${yearStr}-01-01T12:00:00Z`), displayTz),
+      end: startOfZonedDay(new Date(`${Number(yearStr) + 1}-01-01T12:00:00Z`), displayTz),
+    };
+  }, [horizon, calendarDays.monday, monthAnchor, yearAnchor, displayTz]);
+
+  const horizonRaces = useMemo(() => {
+    const races = atlasLoad.current?.races ?? [];
+    return races.filter((race) => atlasRaceOverlapsHorizon(race, horizonWindow.start, horizonWindow.end));
+  }, [atlasLoad.current?.races, horizonWindow]);
+
+  const horizonAtlas = useMemo(() => sportingAtlasDestinations(horizonRaces), [horizonRaces]);
+
+  const atlasPins = useMemo(
+    () => atlasDestinationPins(horizonAtlas, atlasGroup),
+    [horizonAtlas, atlasGroup],
+  );
+
+  useEffect(() => {
+    setAtlasSelectedId("");
+    setAtlasFocus((value) => value + 1);
+  }, [horizon, horizonRaces.length]);
+
+  const selectAtlasPin = (id: string) => {
+    setAtlasSelectedId(id);
+    setAtlasFocus((value) => value + 1);
+  };
+
   const journalDays = new Map<string, Activity[]>();
   for (const activity of selectedDayKey ? recentActivities : recentActivities.slice(0, 5)) {
     const date = dayKey(new Date(activity.startedAt), displayTz);
@@ -238,27 +292,48 @@ export function JourneySpace({
 
   return (
     <View style={s.container}>
-      {/* 1. Horizon Toggle */}
-      <View style={s.horizonRow}>
-        <ChoicePicker
-          systemMenu
-          compact
-          label="Time horizon"
-          value={horizon}
-          options={JOURNEY_HORIZON_CHOICES}
-          onChange={(next) => {
-            setHorizon(next);
-            setSelectedDayKey(null);
-          }}
+      <FocusSegments
+        compact
+        label="Time horizon"
+        value={horizon}
+        options={JOURNEY_HORIZON_CHOICES}
+        onChange={(next) => {
+          setHorizon(next);
+          setSelectedDayKey(null);
+        }}
+      />
+
+      <View style={{ gap: 12 }}>
+        <View style={{ gap: 4 }}>
+          <AppText role="heading" accessibilityRole="header">Sporting Atlas</AppText>
+          <AppText role="caption" secondary>Race destinations in this {horizon}</AppText>
+        </View>
+        <SportingAtlasGlobe
+          fullBleed
+          pins={atlasPins}
+          selectedId={atlasSelectedId}
+          focusRequest={atlasFocus}
+          zoom={atlasZoom}
+          onZoomChange={setAtlasZoom}
+          onSelectPin={selectAtlasPin}
+          onAutoSelectPin={setAtlasSelectedId}
+        />
+        <SportingAtlasDetails
+          state={state}
+          atlas={horizonAtlas}
+          account={atlasLoad.account}
+          current={atlasLoad.current}
+          offlineMode={atlasLoad.offlineMode}
+          user={atlasLoad.user}
+          onRetry={atlasLoad.retryAtlas}
+          group={atlasGroup}
+          onGroupChange={(value) => { setAtlasGroup(value); setAtlasSelectedId(""); setAtlasFocus((count) => count + 1); }}
+          selectedId={atlasSelectedId}
+          onSelect={selectAtlasPin}
         />
       </View>
 
-      {horizon === "week" && (
-        <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }} onPress={() => { setHorizon("month"); setSelectedDayKey(null); }}>
-          <AppText role="label">Open calendar</AppText>
-        </Pressable>
-      )}
-      {/* 2. Horizon Visual Experience */}
+      {/* Horizon calendar & training */}
       {/* 2A. Week Horizon: 7-Day Day Strip */}
       {horizon === "week" && (
         <View style={s.card}>

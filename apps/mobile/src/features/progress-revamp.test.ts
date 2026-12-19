@@ -8,7 +8,7 @@ const mock = vi.hoisted(() => ({
   account: "one",
   signedIn: true,
   push: vi.fn(),
-  params: { view: undefined as string | undefined },
+  params: {} as { view?: string; horizon?: string },
   atlas: [] as unknown[],
 }));
 
@@ -237,7 +237,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(now);
   mock.account = "one";
-  mock.params = { view: undefined };
+  mock.params = {};
 
   const base = freshState(now);
   const opted = reduceCompete(base, {
@@ -321,8 +321,8 @@ describe("Revamped Progress Screen & Spaces", () => {
       renderer = create(createElement(ProgressScreen));
     });
 
-    await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("No race destinations yet"));
-    expect(() => renderer.root.findByType(JourneySpace)).toThrow();
+    await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("Sporting Atlas"));
+    expect(renderer.root.findByType(JourneySpace)).toBeTruthy();
     expect(() => renderer.root.findByType(PerformanceSpace)).toThrow();
     expect(() => renderer.root.findByType(HealthLabSpace)).toThrow();
 
@@ -341,7 +341,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     await act(async () => { renderer = create(createElement(ProgressScreen)); });
 
     const screen = JSON.stringify(renderer.toJSON());
-    expect(screen).toContain("No race destinations yet");
+    expect(screen).toContain("No race destinations in this period");
     expect(screen).toContain("Sign in and finish a GPS race");
   });
 
@@ -408,7 +408,7 @@ describe("Revamped Progress Screen & Spaces", () => {
       distanceM: 8400, place: 1, fieldSize: 8, courseName: "Central Park Outer Loop",
       city: "New York", countryCode: "US", coordinate: [-73.97, 40.76],
     }];
-    mock.params.view = "journey";
+    mock.params = { view: "journey", horizon: "year" };
     await act(async () => { renderer = create(createElement(ProgressScreen)); });
     await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop"));
     await act(async () => renderer.root.findByProps({ accessibilityLabel: "Countries" }).props.onPress());
@@ -426,8 +426,9 @@ describe("Revamped Progress Screen & Spaces", () => {
 
     const json = JSON.stringify(renderer.toJSON());
     expect(json).toContain("Week");
-    expect(json).toContain("Open calendar");
+    expect(json).toContain("Month");
     expect(json).toContain("Recent Activities");
+    expect(json).not.toContain("Open calendar");
     expect(json).not.toContain("Past Competition Results");
   });
 
