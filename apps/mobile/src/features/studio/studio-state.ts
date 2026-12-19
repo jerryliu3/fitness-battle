@@ -7,6 +7,9 @@ export interface StudioVisualState {
   secondary: Equipment;
   active: boolean;
   reduced: boolean;
+  /** World anchor (0–4) for the pin that matches the visible deck page. */
+  selected: number;
+  /** World anchor to frame, or null for the wide room overview. */
   focus: number | null;
   minutes?: number | null;
   titleAlpha?: number;

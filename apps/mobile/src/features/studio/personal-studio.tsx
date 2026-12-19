@@ -76,8 +76,9 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const [visible, setVisible] = useState(true);
   const [foreground, setForeground] = useState(AppState.currentState !== "background");
   const [now, setNow] = useState(() => new Date());
-  const [selection, setSelection] = useState<{ index: number; focus: number | null }>({ index: 0, focus: null });
-  const { index } = selection;
+  const [index, setIndex] = useState(0);
+  const [zoomed, setZoomed] = useState(false);
+  const anchor = PAGE_TO_ANCHOR[index];
   const titleHandoff = useDerivedValue(
     () => studioTitleHandoff(scrollOffset.value, deckRest, headerHeight + 48, obscured.value, drift.value),
     [deckRest, headerHeight],
@@ -141,28 +142,22 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
     };
   }, [deckRest, heroHeight]);
 
-  function select(next: number) {
+  function goToPage(next: number, zoom = true) {
     if (next < 0 || next >= studioPanels.length) return;
-    if (next === index) {
-      if (selection.focus !== next) setSelection({ index: next, focus: next });
-      return;
-    }
     pending.current = next;
     if (scrollEnd.current !== null) clearTimeout(scrollEnd.current);
-    setSelection({ index: next, focus: next });
+    setIndex(next);
+    setZoomed(zoom);
     deck.current?.scrollTo({ x: next * width, animated: !reduced });
   }
 
-  function toggleHotspot(page: number) {
-    if (selection.focus === page) {
-      setSelection({ index: page, focus: null });
-      return;
-    }
-    select(page);
+  function onHotspot(page: number) {
+    if (page !== index) goToPage(page, true);
+    else setZoomed(true);
   }
 
-  const dismissFocus = useCallback(() => {
-    setSelection(current => (current.focus === null ? current : { index: current.index, focus: null }));
+  const zoomOut = useCallback(() => {
+    setZoomed(false);
   }, []);
 
   const verticalScroll = useMemo(() => Gesture.Native(), []);
@@ -172,7 +167,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
     .simultaneousWithExternalGesture(verticalScroll)
     .onEnd(event => {
       if (Math.abs(event.translationX) > 36) {
-        scheduleOnRN(select, index + (event.translationX < 0 ? 1 : -1));
+        scheduleOnRN(goToPage, index + (event.translationX < 0 ? 1 : -1), true);
       }
     }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -181,9 +176,9 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const sceneDismissTap = useMemo(() => Gesture.Tap()
     .maxDuration(250)
     .onEnd((_event, success) => {
-      if (success) scheduleOnRN(dismissFocus);
+      if (success) scheduleOnRN(zoomOut);
     }),
-  [dismissFocus]);
+  [zoomOut]);
 
   const sceneGestures = useMemo(
     () => Gesture.Simultaneous(sceneSwipeGesture, sceneDismissTap),
@@ -194,7 +189,8 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
     const next = Math.max(0, Math.min(studioPanels.length - 1, Math.round(offset / width)));
     if (pending.current !== null && next !== pending.current) return;
     pending.current = null;
-    setSelection(current => current.index === next ? current : { index: next, focus: next });
+    setIndex(next);
+    setZoomed(true);
   }
 
   const sessions = studioTraining(state, now);
@@ -291,7 +287,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
       const { key } = event.nativeEvent as { key?: string };
       if (key === "ArrowLeft" || key === "ArrowRight") {
         event.preventDefault();
-        select(index + (key === "ArrowLeft" ? -1 : 1));
+        goToPage(index + (key === "ArrowLeft" ? -1 : 1), true);
       }
     },
     onPointerDown: event => {
@@ -302,7 +298,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
       const distance = event.nativeEvent.clientX - mouseStart.current.x;
       const vertical = event.nativeEvent.clientY - mouseStart.current.y;
       mouseStart.current = undefined;
-      if (Math.abs(distance) > 44 && Math.abs(distance) > 1.3 * Math.abs(vertical)) select(index - Math.sign(distance));
+      if (Math.abs(distance) > 44 && Math.abs(distance) > 1.3 * Math.abs(vertical)) goToPage(index - Math.sign(distance), true);
     },
     onPointerLeave: () => { mouseStart.current = undefined; },
   } : {};
@@ -342,7 +338,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const deckContent = (
     <>
       {Platform.OS === "web" ? (
-        <Pressable style={{ height: deckRest }} onPress={dismissFocus} {...webControls} />
+        <Pressable style={{ height: deckRest }} onPress={zoomOut} {...webControls} />
       ) : (
         <GestureDetector gesture={sceneGestures}>
           <View style={{ height: deckRest }} />
@@ -355,7 +351,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
           accessibilityRole="tablist"
           accessibilityLabel="Information selection"
           style={styles.pagination}
-          onPress={dismissFocus}
+          onPress={zoomOut}
           {...webControls}
         >
           {studioPanels.map((name, page) => (
@@ -366,7 +362,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
               accessibilityLabel={name}
               aria-selected={index === page}
               accessibilityState={{ selected: index === page }}
-              onPress={() => select(page)}
+              onPress={() => goToPage(page, true)}
               style={[styles.dotTarget, { width: dotButtonWidth }]}
             >
               <View style={{
@@ -388,15 +384,15 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
 
   const hotspotOverlay = (
     <Animated.View pointerEvents={visible ? "box-none" : "none"} style={[styles.hotspotLayer, { width }, hotspotClipStyle]}>
-      {selection.focus !== null ? (
+      {zoomed ? (
         <Pressable
           style={StyleSheet.absoluteFill}
-          onPress={dismissFocus}
+          onPress={zoomOut}
           accessibilityRole="button"
-          accessibilityLabel="Dismiss studio selection"
+          accessibilityLabel="Show full room"
         />
       ) : null}
-      <StudioHotspots width={width} renderHeight={renderHeight} frame={frame} index={index} onSelect={toggleHotspot} />
+      <StudioHotspots width={width} renderHeight={renderHeight} frame={frame} index={index} onSelect={onHotspot} />
     </Animated.View>
   );
 
@@ -411,7 +407,8 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
           secondary,
           active: foreground && focused && visible,
           reduced,
-          focus: selection.focus === null ? null : PAGE_TO_ANCHOR[selection.focus],
+          selected: anchor,
+          focus: zoomed ? anchor : null,
           minutes: index === 0 ? inspectedMinute : null,
           titleAlpha,
         }} />

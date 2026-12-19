@@ -50,7 +50,9 @@
     el("preview").classList.toggle("dark", el("dark").checked);
     frame.contentWindow.postMessage({ studio: {
       primary: el("wall").value, secondary: el("floor").value, minutes: local.checked ? null : minutes,
-      reduced: el("reduced").checked, active: true, focus: el("focus").value === "" ? null : Number(el("focus").value),
+      reduced: el("reduced").checked, active: true,
+      focus: el("focus").value === "" ? null : Number(el("focus").value),
+      selected: el("focus").value === "" ? 3 : Number(el("focus").value),
     } }, "*");
   }
   function stop() {
