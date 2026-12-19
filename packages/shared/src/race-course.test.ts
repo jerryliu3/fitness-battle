@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { courseReplayPose, courseTravelFraction, createRaceCourse, raceCourseFinishCheckerFill, raceCoursePosition, raceFinishMarkerVisibleAlongRoute, raceCourseTrail, raceEffortMetres, createCourseCamera, type CourseCameraPose } from "./race-course";
+import { courseReplayPose, courseTravelFraction, createRaceCourse, raceCourseFinishCheckerFill, raceCoursePosition, raceCourseRacerPosition, raceFinishMarkerVisibleAlongRoute, raceCourseTrail, raceEffortMetres, createCourseCamera, type CourseCameraPose } from "./race-course";
 const course = createRaceCourse("City", [[0, 0], [.001, 0], [.001, .002]]);
 describe("race courses", () => {
   it("indexes distance, removes duplicates and preserves distance units", () => {
@@ -7,7 +7,10 @@ describe("race courses", () => {
     expect(duplicate.metres).toHaveLength(2);
     expect(raceCoursePosition(course, -20).coordinate).toEqual([0, 0]);
     expect(raceCoursePosition(course, course.metres[1]).coordinate[0]).toBeCloseTo(.001);
-    expect(raceCourseTrail(course, 200)).toHaveLength(3);
+    const trail = raceCourseTrail(course, 200);
+    expect(trail.length).toBeGreaterThan(2);
+    expect(trail[0]).toEqual(raceCourseRacerPosition(course, 0, 0).coordinate);
+    expect(trail.at(-1)).toEqual(raceCoursePosition(course, 200).coordinate);
     expect(raceEffortMetres(1, "mi")).toBe(1609.344);
     expect(raceEffortMetres(1200, "steps")).toBe(1200);
     expect(raceEffortMetres(10, "pts")).toBeNull();

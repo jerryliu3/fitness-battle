@@ -83,9 +83,38 @@ export function raceCourseRacerPosition(course: RaceCourse, progress: number, la
   const coordinate = fraction === 1 ? b : fraction === 0 ? a : destination(point(a), distance(a, b, { units: "meters" }) * fraction, bearing(a, b), { units: "meters" }).geometry.coordinates as LngLat;
   return { ...position, coordinate, lateralMetres };
 }
+function trailSampleStepMetres(course: RaceCourse): number {
+  return Math.max(12, Math.min(42, course.length / 180));
+}
+
+function dedupeTrailCoordinates(coordinates: readonly LngLat[]): LngLat[] {
+  const out: LngLat[] = [];
+  for (const coordinate of coordinates) {
+    if (!out.length || distance(out.at(-1)!, coordinate, { units: "meters" }) >= 0.35) out.push(coordinate);
+  }
+  return out;
+}
+
+function sampledRaceCourseTrail(
+  course: RaceCourse,
+  progress: number,
+  lateralMetres: number,
+): LngLat[] {
+  const position = raceCourseRacerPosition(course, progress, lateralMetres);
+  if (position.metres === 0) return [];
+  const step = trailSampleStepMetres(course);
+  const coordinates: LngLat[] = [];
+  for (let metres = 0; metres < position.routeMetres; metres += step) {
+    coordinates.push(raceCourseRacerPosition(course, metres, lateralMetres).coordinate);
+  }
+  coordinates.push(position.coordinate);
+  return dedupeTrailCoordinates(coordinates);
+}
+
 export function raceCourseTrail(course: RaceCourse, progress: number, lateralMetres = 0): LngLat[] {
   const position = raceCourseRacerPosition(course, progress, lateralMetres);
   if (position.metres === 0) return [];
+  if (position.metres < course.length) return sampledRaceCourseTrail(course, progress, lateralMetres);
   const coordinates: LngLat[] = [];
   if (position.metres >= course.length) {
     // One full traversal plus the current partial leg covers all earned scenery.
