@@ -19,6 +19,10 @@ export const studioPanels = ["Daily Rhythm", "Weekly training", "Latest activity
 export const PAGE_TO_ANCHOR = [3, 1, 0, 4, 2] as const;
 export const ANCHOR_TO_PAGE = [2, 1, 4, 0, 3] as const;
 
+export function studioAnchorForPage(page: number): number {
+  return PAGE_TO_ANCHOR[Math.max(0, Math.min(PAGE_TO_ANCHOR.length - 1, page))]!;
+}
+
 function equipment(sport?: SportId): Equipment {
   return sport && sport !== "walking" ? sport : "none";
 }

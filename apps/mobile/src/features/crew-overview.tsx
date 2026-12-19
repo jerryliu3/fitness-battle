@@ -93,8 +93,9 @@ type Props = CrewOverviewInput & {
   onViewMembers: () => void;
   hiddenIds: readonly string[];
   invitePreview?: boolean;
+  onParentScrollLock?: (locked: boolean) => void;
 };
-export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, hiddenIds, invitePreview = false, ...input }: Props) {
+export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, hiddenIds, invitePreview = false, onParentScrollLock, ...input }: Props) {
   const c = useThemeColors();
   const { mode } = useAppTheme();
   const gradientId = useId().replace(/[^a-z0-9]/gi, "");
@@ -273,6 +274,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
           onViewProfile={onSelectMember}
           onToggleComparison={() => setCompareOpen(open => !open)}
           onUnavailable={() => setVenueUnavailable(true)}
+          onParentScrollLock={onParentScrollLock}
         />
       </View>}
       {selected && <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>

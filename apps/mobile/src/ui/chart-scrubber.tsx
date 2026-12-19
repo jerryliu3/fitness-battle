@@ -14,7 +14,7 @@ const DIRECTION_LOCK_PX = 4;
 /** One touch surface, shared by line and bar charts. Vertical drags yield to the page. */
 export function ChartScrubber({
   points, width, height, plotTop, plotBottom, children, onSelect, label, summaryOnSelection = false, hideSummary = false, renderSummary, onSelectionChange, selectedPointId,
-  dotColor, dotBorderColor, isSelectedHollow = false, hideSelectionDot = false, showTopLabel = true, uniformAspect = false,
+  dotColor, dotBorderColor, isSelectedHollow = false, hideSelectionDot = false, showTopLabel = true, uniformAspect = false, onDeckScrollLock,
 }: {
   points: readonly ChartDatum[];
   width: number;
@@ -35,6 +35,7 @@ export function ChartScrubber({
   hideSelectionDot?: boolean;
   showTopLabel?: boolean;
   uniformAspect?: boolean;
+  onDeckScrollLock?: (locked: boolean) => void;
 }) {
 const c=useThemeColors();
 
@@ -50,6 +51,9 @@ const c=useThemeColors();
   const viewport = { left: (layoutWidth - width * scale) / 2, width: width * scale };
   const latest = useRef({ points, width, viewport, onSelect, onSelectionChange });
   latest.current = { points, width, viewport, onSelect, onSelectionChange };
+  const deckScrollLock = useRef(onDeckScrollLock);
+  deckScrollLock.current = onDeckScrollLock;
+  const setDeckScrollLock = (locked: boolean) => deckScrollLock.current?.(locked);
   const inspect = (locationX: number, feedback = true) => {
     const current = latest.current;
     if (!current.viewport.width) return;
@@ -70,6 +74,12 @@ const c=useThemeColors();
     setSelectedId(null);
     latest.current.onSelectionChange?.(undefined);
   };
+  const endPlotTouch = (clear = true) => {
+    setDeckScrollLock(false);
+    if (clear) clearSelection();
+  };
+  const endPlotTouchRef = useRef(endPlotTouch);
+  endPlotTouchRef.current = endPlotTouch;
   const shouldOwnPan = (gesture: { dx: number; dy: number }) =>
     Math.max(Math.abs(gesture.dx), Math.abs(gesture.dy)) >= DIRECTION_LOCK_PX
     && Math.abs(gesture.dx) >= Math.abs(gesture.dy);
@@ -84,15 +94,15 @@ const c=useThemeColors();
       if (!direction.current && Math.max(Math.abs(gesture.dx), Math.abs(gesture.dy)) >= DIRECTION_LOCK_PX) {
         direction.current = Math.abs(gesture.dx) >= Math.abs(gesture.dy) ? "horizontal" : "vertical";
         if (direction.current === "vertical") {
-          clearSelection();
+          endPlotTouchRef.current();
           return;
         }
       }
       if (direction.current === "horizontal") inspectRef.current(event.nativeEvent.locationX);
     },
     onPanResponderTerminationRequest: () => direction.current !== "horizontal",
-    onPanResponderRelease: () => { clearSelection(); },
-    onPanResponderTerminate: () => { clearSelection(); },
+    onPanResponderRelease: () => endPlotTouchRef.current(),
+    onPanResponderTerminate: () => endPlotTouchRef.current(),
   }), []);
   const move = (step: number) => {
     const index = points.findIndex(point => point.id === (selectedPointId ?? selectedId));
@@ -110,6 +120,7 @@ const c=useThemeColors();
     <View
       {...responder.panHandlers}
       onTouchStart={event => {
+        setDeckScrollLock(true);
         touchStart.current = {
           x: event.nativeEvent.pageX,
           y: event.nativeEvent.pageY,
@@ -121,11 +132,11 @@ const c=useThemeColors();
         const start = touchStart.current;
         if (start && !direction.current && Math.abs(event.nativeEvent.pageX - start.x) < DIRECTION_LOCK_PX && Math.abs(event.nativeEvent.pageY - start.y) < DIRECTION_LOCK_PX) inspectRef.current(start.locationX);
         touchStart.current = null;
-        clearSelection();
+        endPlotTouchRef.current();
       }}
       onTouchCancel={() => {
         touchStart.current = null;
-        clearSelection();
+        endPlotTouchRef.current();
       }}
       onLayout={event => setLayoutWidth(event.nativeEvent.layout.width)}
       accessible

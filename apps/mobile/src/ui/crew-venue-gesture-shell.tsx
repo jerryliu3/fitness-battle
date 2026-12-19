@@ -1,29 +1,27 @@
-import { useMemo, type ReactNode } from "react";
-import { PanResponder, View, type StyleProp, type ViewStyle } from "react-native";
+import { useRef, type ReactNode } from "react";
+import { View, type StyleProp, type ViewStyle } from "react-native";
 
-/** Keep parent ScrollViews from stealing pans while orbiting the crew WebView scene. */
+/** While the crew scene is touched, parent Field scroll should stay still (see AthleteCrest). */
 export function CrewVenueGestureShell({
   children,
   style,
+  onParentScrollLock,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
+  onParentScrollLock?: (locked: boolean) => void;
 }) {
-  const panHandlers = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onStartShouldSetPanResponderCapture: () => true,
-        onMoveShouldSetPanResponderCapture: () => true,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderMove: () => {},
-        onPanResponderRelease: () => {},
-        onPanResponderTerminate: () => {},
-      }).panHandlers,
-    [],
-  );
+  const lock = useRef(onParentScrollLock);
+  lock.current = onParentScrollLock;
+  const setLock = (held: boolean) => lock.current?.(held);
   return (
-    <View style={style} collapsable={false} {...panHandlers}>
+    <View
+      style={style}
+      collapsable={false}
+      onTouchStart={() => setLock(true)}
+      onTouchEnd={() => setLock(false)}
+      onTouchCancel={() => setLock(false)}
+    >
       {children}
     </View>
   );
