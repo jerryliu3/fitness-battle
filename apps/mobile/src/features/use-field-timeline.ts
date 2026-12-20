@@ -156,7 +156,7 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     [rawScrubberMarkers],
   );
   const previousPlaybackCursor = useRef(0);
-  const wasTrackingPlayback = useRef(false);
+  const wasHistoricalPlayback = useRef(false);
   const passPulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const passChipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const passSeq = useRef(0);
@@ -191,20 +191,19 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
       setReplayPassEffects([]);
       setPassChip(null);
       previousPlaybackCursor.current = cursor;
-      wasTrackingPlayback.current = false;
+      wasHistoricalPlayback.current = false;
       return;
     }
+    const enteredFromLive = !wasHistoricalPlayback.current;
+    wasHistoricalPlayback.current = true;
     if (!playing && !scrubbing) {
       previousPlaybackCursor.current = cursor;
-      wasTrackingPlayback.current = false;
       return;
     }
-    const wasTracking = wasTrackingPlayback.current;
-    wasTrackingPlayback.current = true;
     const prev = previousPlaybackCursor.current;
     previousPlaybackCursor.current = cursor;
-    // Initial touch-down on the scrubber jumps to a spot without playing every passed marker in between.
-    if (!wasTracking && scrubbing && !playing) return;
+    // Initial jump from Live touches down without flashing every passed marker in between.
+    if (enteredFromLive && scrubbing && !playing) return;
     const crossed = prev !== cursor
       ? competitionReplayMarkersCrossedBidirectional(rawScrubberMarkers, prev, cursor)
       : [];
