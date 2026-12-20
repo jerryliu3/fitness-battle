@@ -27,9 +27,9 @@ const state = freshState();
 vi.mock("@/components/compete-context", () => ({ useCompete: () => ({ state }) }));
 vi.mock("@/ui/section", () => ({ AppHeading: "h1", AppParagraph: "p", AppText: "span" }));
 vi.mock("@/ui/back-button", () => ({ BackButton: "BackButton" }));
-vi.mock("@/features/arena/sporting-world", () => ({ SportingWorld: "SportingWorld" }));
 vi.mock("@/components/social-auth-buttons", () => ({ SocialAuthButtons: "SocialAuthButtons" }));
 vi.mock("./onboarding-athlete", () => ({ OnboardingAthlete: "OnboardingAthlete" }));
+vi.mock("./onboarding-globe-stage", () => ({ OnboardingGlobeStage: "OnboardingGlobeStage" }));
 vi.mock("./onboarding-overtake", () => ({ OnboardingOvertake: "OnboardingOvertake" }));
 
 import Welcome from "@/app/app/welcome/page";
@@ -55,26 +55,27 @@ it("walks Screens 1–5 in preview mode without writing storage or calling signU
   let r!: ReactTestRenderer;
   await act(async () => { r = create(createElement(Welcome)); });
 
-  expect(r.root.findByType("h1").props.children).toBe("What moves you?");
-  expect(r.root.findByType("SportingWorld" as never)).toBeDefined();
-  expect(r.root.findAllByType("a").find((n) => n.props.children === "I already have an account")!.props.href).toBe("/login?from=onboarding&preview=1");
+  const globeStage = () => r.root.findByType("OnboardingGlobeStage" as never);
+  expect(globeStage().props.stage).toBe(0);
+  expect(globeStage().props.loginHref).toBe("/login?from=onboarding&preview=1");
 
-  // Select Cycling and join wave
-  const cyclingBtn = r.root.findAllByType("button").find((b) => b.props.className === "onboarding-sport" && b.findAll((n) => n.children.includes("Cycling")).length > 0)!;
-  await act(async () => cyclingBtn.props.onClick());
-  const joinBtn = r.root.findAllByType("button").find((b) => /Cycling Wave$/.test(buttonText(b)))!;
-  await act(async () => joinBtn.props.onClick());
+  // Transition Screen 0 -> Screen 1, select Cycling, and continue
+  await act(async () => globeStage().props.onStageChange(1));
+  expect(globeStage().props.stage).toBe(1);
+  await act(async () => globeStage().props.onSelectSport("cycling"));
+  await act(async () => globeStage().props.onContinue());
 
-  // Screen 2: Rhythm
+  // Screen 2: Rhythm shows blank card (no score/rank/avatar) until Continue
   expect(r.root.findByType("OnboardingAthlete" as never).props.step).toBe("rhythm");
-  const dedicatedBtn = r.root.findAllByType("button").find((b) => b.props.className === "onboarding-rhythm-card" && b.findAll((n) => n.children.includes("1,650")).length > 0)!;
+  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBeNull();
+  const dedicatedBtn = r.root.findAllByType("button").find((b) => b.props.className === "onboarding-rhythm-card" && b.findAll((n) => n.children.includes("5–6 sessions / week")).length > 0)!;
   await act(async () => dedicatedBtn.props.onClick());
-  await new Promise((res) => setTimeout(res, 130));
-  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(1650);
   await act(async () => r.root.findAllByType("button").find((b) => buttonText(b) === "Continue")!.props.onClick());
 
-  // Screen 3: Race Look
+  // Screen 3: Race Look fills in preview Effort Score
+  await new Promise((res) => setTimeout(res, 130));
   expect(r.root.findByType("OnboardingAthlete" as never).props.step).toBe("look");
+  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(1650);
   await act(async () => r.root.findAllByType("button").find((b) => buttonText(b) === "Continue")!.props.onClick());
 
   // Screen 4: Interactive Overtake
@@ -101,8 +102,9 @@ it("shows email confirmation inline after signup and preserves invitation", asyn
   let r!: ReactTestRenderer;
   await act(async () => { r = create(createElement(Welcome)); });
 
-  expect(r.root.findAllByType("a").find((n) => n.props.children === "I already have an account")!.props.href).toContain("next=%2Fapp%2Farena%3Finvite%3Dcrew");
-  await act(async () => r.root.findAllByType("button").find((b) => /Wave$/.test(buttonText(b)))!.props.onClick());
+  expect(r.root.findByType("OnboardingGlobeStage" as never).props.loginHref).toContain("next=%2Fapp%2Farena%3Finvite%3Dcrew");
+  await act(async () => r.root.findByType("OnboardingGlobeStage" as never).props.onStageChange(1));
+  await act(async () => r.root.findByType("OnboardingGlobeStage" as never).props.onContinue());
   await act(async () => r.root.findAllByType("button").find((b) => buttonText(b) === "Continue")!.props.onClick());
   await act(async () => r.root.findAllByType("button").find((b) => buttonText(b) === "Continue")!.props.onClick());
   await act(async () => r.root.findByType("OnboardingOvertake" as never).props.onComplete());

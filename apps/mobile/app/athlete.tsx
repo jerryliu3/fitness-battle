@@ -35,8 +35,8 @@ import { Clipboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SignInTrackBackdrop, SignInTrackHero } from "../src/ui/sign-in-track-hero";
 import { AccountActions } from "../src/features/account-actions";
+import { AuthEntryForm } from "../src/features/auth-entry-form";
 import { LegalLinks } from "../src/features/legal-links";
-import { SocialAuthButtons } from "../src/features/social-auth-buttons";
 import { SettingsRow } from "../src/ui/settings-row";
 import { FitnessHistoryImport } from "../src/features/fitness-history-import";
 import { DataSyncActions } from "../src/features/data-sync-actions";
@@ -490,68 +490,29 @@ const styles=useThemedStyles(stylesThemes);
                 </Text>
               </View>
 
-              {!offlineMode && !emailExpanded ? (
-                <SocialAuthButtons
-                  busy={authBusy}
-                  onApple={() => void submitSocial("apple")}
-                  onGoogle={() => void submitSocial("google")}
-                  onEmail={() => {
-                    setAuthNote(null);
-                    setEmailExpanded(true);
-                  }}
-                />
-              ) : (
-                <View style={{ gap: 10 }}>
-                  <TextInput
-                    style={f.input}
-                    placeholderTextColor={SHELL_COLORS.muted}
-                    value={email}
-                    onChangeText={setEmail}
-                    accessibilityLabel="Email"
-                    placeholder="Email"
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    autoComplete="email"
-                    editable={!authBusy}
-                  />
-                  <TextInput
-                    style={f.input}
-                    placeholderTextColor={SHELL_COLORS.muted}
-                    value={password}
-                    onChangeText={setPassword}
-                    accessibilityLabel="Password"
-                    placeholder="Password"
-                    secureTextEntry
-                    autoCapitalize="none"
-                    autoComplete="password"
-                    editable={!authBusy}
-                    onSubmitEditing={() => {
-                      if (!authBusy && email.trim() && password.length > 0) void submitAuth();
-                    }}
-                  />
-                  <FocusButton
-                    label={authBusy ? "Working…" : "Continue"}
-                    disabled={authBusy}
-                    onPress={() => void submitAuth()}
-                  />
-                  {!offlineMode ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Back"
-                      disabled={authBusy}
-                      onPress={() => {
-                        setAuthNote(null);
-                        setEmailExpanded(false);
-                      }}
-                      style={{ minHeight: 40, paddingVertical: 6, alignItems: "center", justifyContent: "center" }}
-                    >
-                      <Text style={styles.copy}>Back</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              )}
-              {authNote ? <Text style={styles.copy}>{authNote}</Text> : null}
-              <LegalLinks consent />
+              <AuthEntryForm
+                socialEnabled={!offlineMode}
+                emailExpanded={emailExpanded}
+                email={email}
+                password={password}
+                busy={authBusy}
+                submitLabel={authBusy ? "Working…" : "Continue"}
+                error={authNote}
+                showEmailBackButton={!offlineMode}
+                onChangeEmail={setEmail}
+                onChangePassword={setPassword}
+                onApple={() => void submitSocial("apple")}
+                onGoogle={() => void submitSocial("google")}
+                onExpandEmail={() => {
+                  setAuthNote(null);
+                  setEmailExpanded(true);
+                }}
+                onBackFromEmail={() => {
+                  setAuthNote(null);
+                  setEmailExpanded(false);
+                }}
+                onSubmitEmail={() => void submitAuth()}
+              />
             </View>
           </ScrollView>
         </SafeAreaView>

@@ -21,16 +21,25 @@ export function SportingWorld({
   selectedPinId,
   focusRequest = 0,
   embeddedHeight,
+  zoomScale = 1,
+  cameraDurationMs = 360,
+  interactive = true,
+  onMapGestureBegin,
   onSelectPin,
 }: {
   model: SportingWorldModel;
   selectedPinId: string;
   focusRequest?: number;
   embeddedHeight?: number;
+  zoomScale?: number;
+  cameraDurationMs?: number;
+  interactive?: boolean;
+  onMapGestureBegin?: () => void;
   onSelectPin: (pin: SportingWorldPin, source: "tap" | "auto") => void;
 }) {
   const dark = useAppearanceMode() === "dark";
-  const [zoom, setZoom] = useState<number>(SPORTING_WORLD_ZOOM.earth);
+  const [baseZoom, setBaseZoom] = useState<number>(SPORTING_WORLD_ZOOM.earth);
+  const zoom = Number((baseZoom + Math.log2(Math.max(0.5, zoomScale))).toFixed(2));
   const activePin = model.pins.find((p) => p.id === selectedPinId) ?? model.pins[0];
   const canRenderGlobe = Boolean(webEnv.mapboxAccessToken);
 
@@ -40,7 +49,14 @@ export function SportingWorld({
   };
 
   return (
-    <section className="sporting-world-section" aria-label="World competition globe" style={embeddedHeight ? { margin: 0 } : undefined}>
+    <section
+      className="sporting-world-section"
+      aria-label="World competition globe"
+      style={{
+        ...(embeddedHeight ? { margin: 0 } : undefined),
+        pointerEvents: interactive ? undefined : "none",
+      }}
+    >
       <div className="sporting-world-stage" style={embeddedHeight ? { height: embeddedHeight, minHeight: embeddedHeight } : undefined}>
         {canRenderGlobe && activePin ? (
           <GlobeCanvas
@@ -49,10 +65,15 @@ export function SportingWorld({
             highlightedId={activePin.id}
             focusRequest={focusRequest}
             zoom={zoom}
+            cameraDurationMs={cameraDurationMs}
+            interactive={interactive}
             dark={dark}
+            onMapGestureBegin={onMapGestureBegin}
             onSelectPin={(id) => handlePinEvent(id, "tap")}
             onAutoSelectPin={(id) => handlePinEvent(id, "auto")}
-            onZoomChange={setZoom}
+            onZoomChange={(next) => {
+              if (zoomScale === 1) setBaseZoom(next);
+            }}
           />
         ) : activePin ? (
           <div className="sporting-world-fallback">

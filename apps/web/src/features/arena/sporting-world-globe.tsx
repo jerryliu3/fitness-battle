@@ -13,7 +13,10 @@ export default function SportingWorldGlobeWeb({
   highlightedId,
   focusRequest = 0,
   zoom,
+  cameraDurationMs = 360,
+  interactive = true,
   dark,
+  onMapGestureBegin,
   onSelectPin,
   onAutoSelectPin,
   onZoomChange,
@@ -23,7 +26,10 @@ export default function SportingWorldGlobeWeb({
   highlightedId?: string | null;
   focusRequest?: number;
   zoom: number;
+  cameraDurationMs?: number;
+  interactive?: boolean;
   dark: boolean;
+  onMapGestureBegin?: () => void;
   onSelectPin: (id: string) => void;
   onAutoSelectPin?: (id: string) => void;
   onZoomChange: (zoom: number) => void;
@@ -34,8 +40,10 @@ export default function SportingWorldGlobeWeb({
   const markersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
   const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
   const activeHighlight = highlightedId === undefined ? selected?.id ?? null : highlightedId;
-  const callbacksRef = useRef({ onSelectPin, onAutoSelectPin, onZoomChange });
-  callbacksRef.current = { onSelectPin, onAutoSelectPin, onZoomChange };
+  const callbacksRef = useRef({ onSelectPin, onAutoSelectPin, onZoomChange, onMapGestureBegin });
+  callbacksRef.current = { onSelectPin, onAutoSelectPin, onZoomChange, onMapGestureBegin };
+  const cameraDurationRef = useRef(cameraDurationMs);
+  cameraDurationRef.current = cameraDurationMs;
   const currentPinIdRef = useRef(activeHighlight ?? selected?.id ?? "");
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
@@ -94,6 +102,7 @@ export default function SportingWorldGlobeWeb({
 
     map.on("movestart", (event) => {
       userInteractedRef.current = Boolean(event.originalEvent);
+      if (event.originalEvent) callbacksRef.current.onMapGestureBegin?.();
     });
 
     map.on("moveend", () => {
@@ -141,13 +150,30 @@ export default function SportingWorldGlobeWeb({
   }, [dark]);
 
   useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (interactive) {
+      map.dragPan.enable();
+      map.scrollZoom.enable();
+      map.touchZoomRotate.enable();
+      map.doubleClickZoom.enable();
+    } else {
+      map.dragPan.disable();
+      map.scrollZoom.disable();
+      map.touchZoomRotate.disable();
+      map.doubleClickZoom.disable();
+    }
+  }, [interactive]);
+
+  useEffect(() => {
     if (focusRequest === 0) return;
     const map = mapRef.current;
     if (!map || !selected) return;
     currentPinIdRef.current = selected.id;
-    programmaticUntilRef.current = Date.now() + 550;
-    map.easeTo({ center: selected.coordinate, zoom: lastReportedZoomRef.current, duration: 360 });
-  }, [focusRequest]);
+    programmaticUntilRef.current = Date.now() + cameraDurationRef.current + 180;
+    lastReportedZoomRef.current = zoom;
+    map.easeTo({ center: selected.coordinate, zoom, duration: cameraDurationRef.current });
+  }, [focusRequest, zoom]);
 
   useEffect(() => {
     const map = mapRef.current;

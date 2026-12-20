@@ -53,6 +53,23 @@ export interface TelemetryEventMap {
     sport?: string;
     source?: string;
   };
+  onboarding_screen_0_viewed: Record<string, never>;
+  onboarding_screen_0_cta_tapped: {
+    displayed_city: string;
+    sport: string;
+  };
+  onboarding_screen_1_viewed: Record<string, never>;
+  globe_manual_dragged: {
+    screen: string;
+  };
+  globe_pin_tapped: {
+    city: string;
+    sport: string;
+  };
+  sport_card_selected: {
+    city: string;
+    sport: string;
+  };
 }
 
 export type TelemetryEventName = keyof TelemetryEventMap;

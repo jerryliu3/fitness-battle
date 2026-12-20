@@ -28,6 +28,8 @@ export default function SportingWorldGlobeNative({
   focusRequest = 0,
   zoom,
   earthZoom,
+  cameraDurationMs = 360,
+  interactive = true,
   scrollY,
   pullOffset,
   paddingTop = 0,
@@ -44,6 +46,8 @@ export default function SportingWorldGlobeNative({
   focusRequest?: number;
   zoom: number;
   earthZoom: number;
+  cameraDurationMs?: number;
+  interactive?: boolean;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
   paddingTop?: number;
@@ -79,20 +83,21 @@ export default function SportingWorldGlobeNative({
   useEffect(() => {
     if (focusRequest <= 0 || !selected) return;
     currentPinIdRef.current = selected.id;
-    programmaticCameraUntilRef.current = Date.now() + 550;
+    currentZoomRef.current = zoom;
+    programmaticCameraUntilRef.current = Date.now() + cameraDurationMs + 180;
     scrollBaseZoomRef.current = null;
     cameraRef.current?.setCamera({
       centerCoordinate: selected.coordinate,
-      zoomLevel: currentZoomRef.current,
+      zoomLevel: zoom,
       padding: paddingRef.current,
       pitch: 0,
       heading: 0,
       animationMode: "easeTo",
-      animationDuration: 360,
+      animationDuration: cameraDurationMs,
     });
-    // Center only when focusRequest explicitly increments from carousel selection.
+    // Center only when focusRequest explicitly increments from selection/transition.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusRequest]);
+  }, [focusRequest, zoom]);
 
   const applyScrollCamera = (y: number) => {
     const basePadding = paddingRef.current;
@@ -224,6 +229,9 @@ export default function SportingWorldGlobeNative({
         attributionEnabled={false}
         scaleBarEnabled={false}
         pitchEnabled={false}
+        scrollEnabled={interactive}
+        zoomEnabled={interactive}
+        rotateEnabled={interactive}
         onCameraChanged={({ properties, gestures }) => {
           const isUserGesture = Boolean(gestures?.isGestureActive);
           if (isUserGesture && !prevGestureActiveRef.current) {

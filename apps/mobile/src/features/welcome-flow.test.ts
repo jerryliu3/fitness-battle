@@ -24,6 +24,7 @@ vi.mock("react-native", () => ({
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 vi.mock("react-native-svg", () => ({
   default: "Svg",
+  Circle: "Circle",
   Defs: "Defs",
   LinearGradient: "LinearGradient",
   Rect: "Rect",
@@ -48,13 +49,14 @@ vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("../ui/onboarding-progress", () => ({ OnboardingProgress: "OnboardingProgress" }));
 vi.mock("../ui/material-panel", () => ({ MaterialPanel: "MaterialPanel" }));
 vi.mock("./onboarding-athlete", () => ({ OnboardingAthlete: "OnboardingAthlete" }));
-vi.mock("./sporting-world", () => ({ SportingWorld: "SportingWorld" }));
+vi.mock("./onboarding-globe-stage", () => ({ OnboardingGlobeStage: "OnboardingGlobeStage" }));
 vi.mock("./portrait-export", () => ({ PortraitExport: "PortraitExport" }));
 vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: mock.pick }));
 vi.mock("./onboarding-overtake", () => ({ OnboardingOvertake: "OnboardingOvertake" }));
 vi.mock("../lib/onboarding-course", () => ({ prefetchOnboardingCourseFromApi: vi.fn(async () => null) }));
 vi.mock("./legal-links", () => ({ LegalLinks: "LegalLinks" }));
 vi.mock("./social-auth-buttons", () => ({ SocialAuthButtons: "SocialAuthButtons" }));
+vi.mock("../ui/sign-in-track-hero", () => ({ SignInTrackBackdrop: "SignInTrackBackdrop" }));
 vi.mock("../ui/onboarding-canvas", () => ({
   OnboardingCanvas: ({ children, ...props }: { children: unknown }) =>
     createElement("Canvas", props, typeof children === "function" ? children(1) : children),
@@ -80,27 +82,30 @@ it("walks through World Circuit -> Rhythm -> Race Look -> Interactive Overtake -
       )!.props.onPress(),
     );
 
-  // Screen 1: Globe + 2x2 sports; selecting Cycling updates globe and CTA
-  expect(r.root.findByType("SportingWorld" as never)).toBeDefined();
-  await act(async () =>
-    r.root.findAllByType("Pressable" as never).find((n) => n.props.accessibilityLabel === "Cycling")!.props.onPress(),
-  );
-  const joinBtn = r.root.findAllByType("FocusButton" as never).find((n) => /Cycling Wave$/.test(n.props.label));
-  expect(joinBtn).toBeDefined();
-  await pressBtn(/Cycling Wave$/);
+  // Screen 0 -> Screen 1 persistent globe stage; selecting Cycling and continuing
+  const globeStage = () => r.root.findByType("OnboardingGlobeStage" as never);
+  expect(globeStage().props.stage).toBe(0);
+  await act(async () => globeStage().props.onStageChange(1));
+  expect(globeStage().props.stage).toBe(1);
+  await act(async () => globeStage().props.onSelectSport("cycling"));
+  expect(globeStage().props.selectedSport).toBe("cycling");
+  await act(async () => globeStage().props.onContinue());
 
-  // Screen 2: Weekly Rhythm updates preview Effort Score on the persistent 3D card
+  // Screen 2: Weekly Rhythm shows blank card (no score/rank/avatar) until Continue
   const persistentCard = r.root.findByType("OnboardingAthlete" as never);
   expect(persistentCard.props.step).toBe("rhythm");
+  expect(persistentCard.props.model.score).toBeNull();
+  expect(persistentCard.props.model.rank).toBeNull();
+  expect(persistentCard.props.model.avatarUrl).toBeNull();
   await act(async () =>
     r.root.findAllByType("Pressable" as never).find((n) => /5–6 sessions/.test(n.props.accessibilityLabel ?? ""))!.props.onPress(),
   );
-  await new Promise((res) => setTimeout(res, 140));
-  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(1650);
   await pressBtn("Continue");
 
-  // Screen 3: Set Your Race Look (photo upload + 5 bust presets)
+  // Screen 3: Set Your Race Look fills in preview Effort Score + photo upload & inline customizer
+  await new Promise((res) => setTimeout(res, 140));
   expect(r.root.findByType("OnboardingAthlete" as never).props.step).toBe("look");
+  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(1650);
   await act(async () =>
     r.root.findAllByType("Pressable" as never).find((n) => n.props.accessibilityLabel === "Upload profile photo (optional)")!.props.onPress(),
   );
@@ -148,12 +153,10 @@ it("warms one GPS replay before sport selection and retains it when Cycling is s
   await act(async () => { r = create(createElement(Welcome)); });
   const warmReplay = r.root.findByType("OnboardingOvertake" as never);
   expect(warmReplay.props).toMatchObject({ active: false, sport: "running" });
-  await act(async () =>
-    r.root.findAllByType("Pressable" as never).find((n) => n.props.accessibilityLabel === "Cycling")!.props.onPress(),
-  );
-  await act(async () =>
-    r.root.findAllByType("FocusButton" as never).find((n) => /Cycling Wave$/.test(n.props.label))!.props.onPress(),
-  );
+  const globeStage = () => r.root.findByType("OnboardingGlobeStage" as never);
+  await act(async () => globeStage().props.onStageChange(1));
+  await act(async () => globeStage().props.onSelectSport("cycling"));
+  await act(async () => globeStage().props.onContinue());
   expect(r.root.findByType("OnboardingOvertake" as never)).toBe(warmReplay);
   expect(warmReplay.props).toMatchObject({ active: false, sport: "cycling" });
   await act(async () => r.unmount());

@@ -102,6 +102,7 @@
 }
 .photo { display: block; object-fit: cover; pointer-events: none; }
 .portrait > span { display: grid; place-items: center; font: 400 15cqi var(--font-display),sans-serif; }
+.portrait > span[data-empty="true"] { background: #142b3b0f; border: 1.5px dashed #142b3b2e; }
 .wreath { position: absolute; z-index: 1; max-width: none; pointer-events: none; }
 .identity { position: absolute; top: 61cqi; left: 9cqi; right: 9cqi; text-align: center; z-index: 3; }
 .crest .identity h2 { font: 400 9.5cqi/1.05 var(--font-display),sans-serif; text-transform: uppercase; margin: .5cqi 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
