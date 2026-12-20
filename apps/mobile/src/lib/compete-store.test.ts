@@ -22,7 +22,9 @@ const mock = vi.hoisted(() => ({
     },
     loading: false,
     offlineMode: false,
+    accessToken: undefined as string | null | undefined,
   },
+  refreshSession: undefined as undefined | (() => Promise<{ data: { session: { user: { id: string }; access_token: string } | null } }>),
   values: new Map<string, string>(),
   pathname: "/arena",
   router: { navigate: vi.fn() },
@@ -45,6 +47,8 @@ vi.mock("./supabase", () => ({
             : null,
         },
       }),
+      refreshSession: async () =>
+        mock.refreshSession ? mock.refreshSession() : { data: { session: null } },
     },
   },
 }));
@@ -153,6 +157,8 @@ beforeEach(() => {
   mock.auth.user = null;
   mock.auth.loading = false;
   mock.auth.offlineMode = false;
+  mock.auth.accessToken = undefined;
+  mock.refreshSession = undefined;
   seenNames.length = 0;
   fetcher = vi
     .fn()
@@ -822,4 +828,67 @@ it("allows debug events in release builds for alice@example.com without saving",
     expect(mock.values.get(accountStorageKeys("alice").state)).not.toContain("Debug Only");
     expect(mock.values.has(accountStorageKeys("alice").dirty)).toBe(false);
   } finally { vi.stubGlobal("__DEV__", true); }
+});
+
+it("suppresses unsolicited load error toasts during sign-in hydration and transient load failures", async () => {
+  login("Alice");
+  let resolve!: (response: Response) => void;
+  fetcher.mockImplementationOnce(() => new Promise<Response>((done) => { resolve = done; }));
+  await mount();
+  expect(api.loadStatus).toBe("local");
+  expect(api.canWrite).toBe(false);
+  expect(api.saveError).toBeNull();
+  await act(async () => {
+    api.dispatch({ type: "set-city", city: "Premature edit" });
+  });
+  expect(api.state?.city).not.toBe("Premature edit");
+  expect(api.saveError).toBeNull();
+  await act(async () => {
+    resolve(Response.json({ error: "unavailable" }, { status: 503 }));
+    await flush();
+  });
+  expect(api.loadStatus).toBe("failed");
+  expect(api.canWrite).toBe(false);
+  expect(api.saveError).toBeNull();
+  await act(async () => {
+    expect(await api.refresh()).toBe(true);
+  });
+  expect(api.loadStatus).toBe("ready");
+  expect(api.canWrite).toBe(true);
+  expect(api.saveError).toBeNull();
+});
+
+it("refreshes the session and retries once when initial sign-in load gets 401", async () => {
+  login("Alice");
+  mock.auth.accessToken = "stale-token";
+  mock.refreshSession = vi.fn(async () => ({
+    data: { session: { user: { id: "Alice" }, access_token: "fresh-token" } },
+  }));
+  fetcher.mockResolvedValueOnce(Response.json({ error: "authentication_required" }, { status: 401 }));
+  await mount();
+  expect(mock.refreshSession).toHaveBeenCalledTimes(1);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect((fetcher.mock.calls[1]![1] as RequestInit).headers).toMatchObject({
+    Authorization: "Bearer fresh-token",
+  });
+  expect(api.loadStatus).toBe("ready");
+  expect(api.saveError).toBeNull();
+});
+
+it("recovers automatically when accessToken arrives after a transient session_changed load failure", async () => {
+  login("Alice");
+  mock.auth.accessToken = null;
+  vi.spyOn(await import("./supabase").then((m) => m.supabase.auth), "getSession").mockResolvedValueOnce({
+    data: { session: null },
+  } as never);
+  await mount();
+  expect(api.loadStatus).toBe("failed");
+  expect(api.saveError).toBeNull();
+  mock.auth.accessToken = "arrived-token";
+  await act(async () => {
+    renderer.update(element());
+    await flush();
+  });
+  expect(api.loadStatus).toBe("ready");
+  expect(api.saveError).toBeNull();
 });

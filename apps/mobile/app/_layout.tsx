@@ -30,7 +30,13 @@ import {
   useFonts as useNunito,
 } from "@expo-google-fonts/nunito-sans";
 import * as Notifications from "expo-notifications";
-import { router, Stack, usePathname } from "expo-router";
+import {
+  ErrorBoundary as ExpoErrorBoundary,
+  router,
+  Stack,
+  usePathname,
+  type ErrorBoundaryProps,
+} from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { HeroUINativeProvider } from "heroui-native/provider";
@@ -287,5 +293,10 @@ const SHELL_COLORS=useThemeColors();
   );
 }
 
-export { ErrorBoundary } from "expo-router";
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  useEffect(() => {
+    Sentry.captureException(props.error);
+  }, [props.error]);
+  return <ExpoErrorBoundary {...props} />;
+}
 export default Sentry.wrap(RootLayout);

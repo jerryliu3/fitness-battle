@@ -4,7 +4,7 @@ import { CrewVenuePrefetch } from "../../src/features/crew-venue-prefetch";
 import { CoursePreviewPrefetch } from "../../src/features/event-home";
 import type { CompeteEvent } from "@fitness-battle/shared";
 import { ArenaScreen } from "./arena";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "expo-router";
 import { useAppTheme } from "../../src/appearance";
 import { useThemeColors } from "../../src/theme";
@@ -29,11 +29,19 @@ export default function TabLayout() {
   const reduced = useReducedMotion();
   const slide = useRef(new Animated.Value(width)).current;
   useEffect(() => { Animated.timing(slide, { toValue: immersive && compete ? 0 : width, duration: reduced ? 0 : 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); return () => slide.stopAnimation(); }, [immersive, compete, width, reduced, slide]);
-  const closeEvent = () => Animated.timing(slide, { toValue: width, duration: reduced ? 0 : 280, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
+  const closeEvent = useCallback(() => Animated.timing(slide, { toValue: width, duration: reduced ? 0 : 280, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
     if (!finished) return;
     setImmersive(false);
-  });
-  const experience = { event, immersive: immersive && compete, enter: (account: string, sport: CompeteEvent) => { setEvent({ account, sport }); setImmersive(true); }, close: closeEvent };
+  }), [slide, width, reduced]);
+  const enterEvent = useCallback((account: string, sport: CompeteEvent) => {
+    setEvent({ account, sport });
+    setImmersive(true);
+  }, []);
+  const immersiveActive = immersive && compete;
+  const experience = useMemo(
+    () => ({ event, immersive: immersiveActive, enter: enterEvent, close: closeEvent }),
+    [event, immersiveActive, enterEvent, closeEvent],
+  );
   const host = <Animated.View pointerEvents={experience.immersive ? "auto" : "none"} accessibilityElementsHidden={!experience.immersive} importantForAccessibility={experience.immersive ? "auto" : "no-hide-descendants"} style={{ position: "absolute", inset: 0, transform: [{ translateX: slide }], zIndex: 100 }}><ArenaScreen persistent /></Animated.View>;
   const { pending, required } = useOnboardingRequired();
   const { user } = useAuth();

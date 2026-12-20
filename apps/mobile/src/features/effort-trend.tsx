@@ -1,5 +1,5 @@
 import { useFocusStyles } from "../ui/focus";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { effortScoreLine, type CompeteState, type ScoreTrack } from "@fitness-battle/shared";
 import { useScoreTrackLens } from "../lib/score-track-lens";
 import { useAuth } from "../lib/auth";
@@ -19,7 +19,10 @@ const f=useFocusStyles();
   const [lens, setLens] = useState<{ scope: string; track: ScoreTrack } | null>(null);
   const [range, setRange] = useState<EffortHistoryRange>("fourWeeks");
   const track = lens?.scope === scope ? lens.track : defaultTrack;
-  const chart = effortScoreLine(state, track, range, undefined, user?.createdAt, "all");
+  const chart = useMemo(
+    () => effortScoreLine(state, track, range, undefined, user?.createdAt, "all"),
+    [state, track, range, user?.createdAt],
+  );
   return <ChartFrame><View style={f.section}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
       <ChoicePicker compact systemMenu label="Effort chart score track" value={track} options={SCORE_TRACK_CHOICES} onChange={nextTrack => setLens({ scope, track: nextTrack })} />
