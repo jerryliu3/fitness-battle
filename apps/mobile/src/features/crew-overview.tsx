@@ -8,8 +8,6 @@ import {
   crewOverview,
   crewReplayEvents,
   crewReplayHighlightMember,
-  crewMemberRouteFraction,
-  crewRouteProgress,
   PARTICIPANT_SELECTED_GOLD,
   readCrewReplay,
   resolveCrewWeekMetric,
@@ -196,11 +194,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         id: member.user_id,
         name: member.display_name,
         label: `${member.display_name}, ${view.volume(value)}`,
-        fraction: crewMemberRouteFraction(
-          value,
-          view.relay.model.total,
-          view.relay.model.target,
-        ),
+        fraction: contribution?.fraction ?? 0,
         avatarUrl: member.avatar_url ?? null,
       };
     });
@@ -262,15 +256,17 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         onLayout={(event) => setChartPanelHeight(event.nativeEvent.layout.height)}
         style={{ marginHorizontal: -14, marginBottom: -14, paddingHorizontal: 14, paddingBottom: 14, gap: 8, overflow: "hidden" }}
       >
-        {!venueUnavailable && chartPanelHeight > 0 ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: chartPanelHeight }}>
-          <Svg width="100%" height={chartPanelHeight}>
-            <Defs><LinearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
-              <Stop offset="0%" stopColor={mode === "dark" ? "#34443d" : "#e0e8dc"} />
-              <Stop offset="100%" stopColor={mode === "dark" ? "#233831" : "#c4d2c4"} />
-            </LinearGradient></Defs>
-            <Rect width="100%" height={chartPanelHeight} fill={`url(#${gradientId})`} />
-          </Svg>
-        </View> : null}
+        {!venueUnavailable && chartPanelHeight > 0 ? (
+          <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: chartPanelHeight }}>
+            <Svg width="100%" height={chartPanelHeight}>
+              <Defs><LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2={chartPanelHeight} gradientUnits="userSpaceOnUse">
+                <Stop offset="0" stopColor={mode === "dark" ? "#34443d" : "#e0e8dc"} />
+                <Stop offset="1" stopColor={mode === "dark" ? "#233831" : "#c4d2c4"} />
+              </LinearGradient></Defs>
+              <Rect width="100%" height={chartPanelHeight} fill={`url(#${gradientId})`} />
+            </Svg>
+          </View>
+        ) : null}
         {venueUnavailable ? <CrewRelay
           {...overviewInput}
           entries={view.entries}
@@ -288,7 +284,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
               lanes,
               profileAction: true,
               comparisonOpen: compareOpen,
-              progress: crewRouteProgress(view.relay.model.total, view.relay.model.target),
+              progress: view.relay.model.segments.reduce((sum, segment) => sum + segment.fraction, 0),
               finish: view.relay.model.finish,
               selected: selectedMemberId,
               highlightMemberId: focusMemberId,

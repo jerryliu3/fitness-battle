@@ -1,5 +1,4 @@
 import type { CrewRelayModel } from "./compete/crew-relay";
-import { crewMemberRouteFraction, crewRouteProgress } from "./compete/crew-relay";
 
 export const OVAL_VIEWBOX_WIDTH = 320;
 export const OVAL_VIEWBOX_HEIGHT = 176;
@@ -80,24 +79,45 @@ export function buildCrewOvalScene(
   model: CrewRelayModel,
   target: number | null,
 ): CrewOvalTrackScene {
-  const progressFraction = crewRouteProgress(model.total, target);
+  const progressFraction = target && target > 0
+    ? Math.max(0, Math.min(1, model.total / target))
+    : model.total > 0
+      ? Math.min(0.82, 0.12 + Math.log10(1 + model.total) * 0.14)
+      : 0;
 
   const progressPath = ovalArcPath(0, progressFraction, 114, 50);
 
-  const rosterSegments = [...model.segments].sort((a, b) => a.id.localeCompare(b.id));
-  const inactive = rosterSegments.filter((segment) => segment.value <= 0);
+  // Place pins along cumulative progress, preserving small minimum separation on zero/tied members
+  const rawCount = model.segments.length;
+  const activeSegments = model.segments.filter((s) => s.value > 0);
+  const scale = target && target > 0 ? target : Math.max(1, model.total * 1.25);
+
+  let cumulative = 0;
+  const sortedForTrack = [...model.segments].sort((a, b) => b.value - a.value || a.id.localeCompare(b.id));
+  const rawPositions = new Map<string, number>();
+
+  for (const seg of sortedForTrack) {
+    if (seg.value > 0) {
+      cumulative += seg.value;
+      const t = Math.min(0.95, Math.max(0.04, cumulative / scale));
+      rawPositions.set(seg.id, t);
+    }
+  }
+
+  // Spread inactive or overlapping pins cleanly near start apron / ahead of 0
+  let fallbackIndex = 0;
   const usedPositions: number[] = [];
-  const pins: OvalPin[] = rosterSegments.map((seg) => {
-    let t =
-      seg.value > 0
-        ? Math.min(0.96, Math.max(0.04, crewMemberRouteFraction(seg.value, model.total, target)))
-        : 0;
-    if (t <= 0) {
-      const slot = inactive.findIndex((row) => row.id === seg.id);
-      t = 0.88 - (slot + 1) / Math.max(2, inactive.length + 1) * 0.22;
+  const pins: OvalPin[] = sortedForTrack.map((seg) => {
+    let t = rawPositions.get(seg.id);
+    if (t === undefined) {
+      const slot = (fallbackIndex + 1) / Math.max(2, rawCount - activeSegments.length + 1);
+      t = 0.88 - slot * 0.22;
+      fallbackIndex += 1;
     } else {
       for (const prev of usedPositions) {
-        if (Math.abs(t - prev) < 0.055) t = Math.min(0.96, prev + 0.055);
+        if (Math.abs(t - prev) < 0.055) {
+          t = Math.min(0.96, prev + 0.055);
+        }
       }
     }
     usedPositions.push(t);

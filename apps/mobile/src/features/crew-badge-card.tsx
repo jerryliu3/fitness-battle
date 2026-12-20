@@ -78,9 +78,17 @@ export function CrewBadgeCard({ crewName, badges, units }: {
       {coverSize.width > 0 && coverSize.height > 0 ? (
         <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={coverSize.width} height={coverSize.height}>
           <Defs>
-            <RadialGradient id={coverGradient} cx="100%" cy="0%" rx="88%" ry="92%">
-              <Stop offset="0%" stopColor="#315767" />
-              <Stop offset="72%" stopColor="#315767" stopOpacity={0} />
+            <RadialGradient
+              id={coverGradient}
+              gradientUnits="userSpaceOnUse"
+              cx={coverSize.width}
+              cy={0}
+              rx={coverSize.width * 0.88}
+              ry={coverSize.height * 0.92}
+            >
+              <Stop offset="0" stopColor="#315767" />
+              <Stop offset="0.72" stopColor="#315767" stopOpacity={0} />
+              <Stop offset="1" stopColor="#315767" stopOpacity={0} />
             </RadialGradient>
           </Defs>
           <Rect x="0" y="0" width={coverSize.width} height={coverSize.height} fill="#173340" />
@@ -123,7 +131,7 @@ export function CrewBadgeCard({ crewName, badges, units }: {
 }
 
 const styles = StyleSheet.create({
-  cover: { alignSelf: "stretch", width: "100%", overflow: "hidden", borderWidth: 1, borderColor: "#527988", borderRadius: 22, padding: 18, gap: 12 },
+  cover: { position: "relative", alignSelf: "stretch", width: "100%", overflow: "hidden", borderWidth: 1, borderColor: "#527988", borderRadius: 22, padding: 18, gap: 12, backgroundColor: "#173340" },
   coverEdge: { position: "absolute", top: 5, bottom: 5, left: 5, right: 5, borderWidth: 1, borderColor: "#ead89145", borderRadius: 17 },
   slots: { flexDirection: "row", justifyContent: "space-around", gap: 6 },
   seal: { width: 46, height: 46, borderWidth: 1, alignItems: "center", justifyContent: "center" },
