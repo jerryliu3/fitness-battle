@@ -324,6 +324,23 @@ function monotoneCubicPath(points: readonly { x: number; y: number }[]): string 
   return commands.join(" ");
 }
 
+/** Step-over-step PR improvement percent versus the prior personal best (not the first). */
+export function personalRecordStepImprovementPct(
+  rows: readonly RecordAttempt[],
+  activityId: string,
+): number | null {
+  if (rows.length < 2) return null;
+  const distanceId = rows[0]!.distanceId;
+  const increasing = isIncreasingRecord(distanceId);
+  const index = rows.findIndex((row) => row.activityId === activityId);
+  if (index <= 0) return null;
+  const previous = recordAttemptValue(rows[index - 1]!);
+  const current = recordAttemptValue(rows[index]!);
+  const gain = increasing ? current - previous : previous - current;
+  if (!(previous > 0) || !(gain > 0)) return null;
+  return (gain / previous) * 100;
+}
+
 /** Plot the dated record improvements without extending past the last record. */
 export function personalRecordChart(
   rows: readonly RecordAttempt[],
@@ -348,8 +365,8 @@ export function personalRecordChart(
       return true;
     });
   if (!rows.length) return null;
-  const left = 14,
-    right = width - 54,
+  const left = 52,
+    right = width - 14,
     top = 18,
     bottom = height - 34;
   const values = rows.map(recordAttemptValue);

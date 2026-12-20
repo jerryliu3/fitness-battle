@@ -10,6 +10,7 @@ import { SPORT_IDS } from "./compete/sports";
 import { APP_TIMEZONE, accountTimeZone, dayKey, shiftAppDay, shiftZonedDay, startOfZonedDay, weeklyPeriodBounds } from "./period";
 import type { ChartDatum } from "./chart-scrubber";
 import { earliestDataDate, type TrainingBucket } from "./training-view";
+import { computeNiceAxisTicks } from "./chart-geometry";
 
 export type OpenLineRange = "week" | "fourWeeks" | "year";
 export type EffortHistoryRange = OpenLineRange | "twelveWeeks" | "twentyFourWeeks";
@@ -57,6 +58,8 @@ export interface OpenLineTimeline {
   zeroMin?: boolean;
   clampYToZero?: boolean;
   timeZone?: string;
+  /** Round Y-axis bounds and tick labels to readable steps (effort score charts). */
+  niceYAxis?: boolean;
 }
 
 /** Presentation only: no smoothing, interpolation of observations, or scoring writes. */
@@ -74,9 +77,23 @@ export function openLineModel(
   const padding = Math.max(1, (high - low) * .12);
   // Score histories use a local domain; cumulative hour charts retain a zero floor.
   const floorZero = Boolean(zeroMin || timeline?.zeroMin);
-  const paddedMin = Math.floor(floorZero ? Math.min(0, low) : low - padding);
-  const min = timeline?.clampYToZero ? Math.max(0, paddedMin) : paddedMin;
-  const max = Math.ceil(high + padding);
+  const clampY = Boolean(timeline?.clampYToZero);
+  let min: number;
+  let max: number;
+  let yTickValues: number[];
+  if (timeline?.niceYAxis && values.length) {
+    const axis = computeNiceAxisTicks(low, high, clampY || floorZero);
+    min = clampY ? Math.max(0, axis.yMin) : axis.yMin;
+    max = axis.yMax;
+    yTickValues = axis.ticks;
+  } else {
+    const paddedMin = Math.floor(floorZero ? Math.min(0, low) : low - padding);
+    min = clampY ? Math.max(0, paddedMin) : paddedMin;
+    max = Math.ceil(high + padding);
+    yTickValues = [min, Math.min(max, min + Math.ceil((max - min) / 2)), max].filter(
+      (value, index, ticks) => ticks.indexOf(value) === index,
+    );
+  }
   const y = (value: number) => bottom - (value - min) / (max - min || 1) * (bottom - top);
   const x = (i: number) => left + i / Math.max(1, slots - 1) * (right - left);
   const displayTz = timeline?.timeZone ?? APP_TIMEZONE;
@@ -138,7 +155,7 @@ export function openLineModel(
   const trendLine = trendPts.join(" ");
 
   return { width, height, top, bottom, left, right, points: points.filter((_, i) => rows[i]?.inspectable !== false), line, trendLine, segments, xTicks,
-    yTicks: values.length ? [min, Math.min(max, min + Math.ceil((max - min) / 2)), max].filter((value, i, ticks) => ticks.indexOf(value) === i).map(value => ({ y: y(value), label: String(value) })) : [],
+    yTicks: values.length ? yTickValues.map(value => ({ y: y(value), label: String(Math.round(value)) })) : [],
     value: rows.length ? format(rows[rows.length - 1]!.value) : format(0),
     date: rows.length ? `${date(rows[0]!.date)} – ${date(rows[rows.length - 1]!.date)}` : "No data",
   };
@@ -616,6 +633,7 @@ export function effortScoreLine(
     step: false,
     clampYToZero: true,
     timeZone: displayTz,
+    niceYAxis: true,
   });
   const startDayPosition = calendarPosition(timelineStart, displayTz);
   const totalDays = calendarPosition(timelineEnd, displayTz) - startDayPosition;

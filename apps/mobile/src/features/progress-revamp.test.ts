@@ -209,6 +209,7 @@ vi.mock("../ui/focus", () => ({
 
 import { ProgressScreen } from "./progress-screen";
 import { PerformanceSpace } from "./performance-space";
+import { RecordChart } from "./record-chart";
 import { JourneySpace } from "./journey-space";
 import { HealthLabSpace } from "./health-lab-space";
 
@@ -384,32 +385,25 @@ describe("Revamped Progress Screen & Spaces", () => {
     // PR Progression rendered in Performance
     expect(json).toContain("PR Progression");
     expect(json).toContain("31:00"); // current PR
-    expect(json).toContain("34:20"); // initial PR
-    expect(json).toContain("View activity");
+    expect(json).toMatch(/\+.*10.*%/); // step-over-step from 34:20
 
-    // Tapping a record row selects it without immediately opening ActivityDetailSheet
-    const oldRow = renderer.root.findAllByType("Pressable" as never).find((node) =>
-      node.findAll((child) => child.children?.includes("34:20")).length > 0,
-    );
-    expect(oldRow).toBeTruthy();
+    const recordChart = renderer.root.findByType(RecordChart as never);
     await act(async () => {
-      oldRow!.props.onPress();
+      recordChart.props.onSelect("run-0");
     });
-    const afterTapJson = JSON.stringify(renderer.toJSON());
-    expect(afterTapJson).toContain("Selected PR");
-    expect(oldRow!.props.accessibilityState?.selected).toBe(true);
+    const afterSelectJson = JSON.stringify(renderer.toJSON());
+    expect(afterSelectJson).toContain("Selected PR");
+    expect(afterSelectJson).toContain("34:20");
 
-    // Inline "View activity" button inside a row with an existing activity opens ActivityDetailSheet
-    const latestRow = renderer.root.findAllByType("Pressable" as never).find((node) =>
-      node.findAll((child) => child.children?.includes("31:00")).length > 0,
-    );
-    expect(latestRow).toBeTruthy();
-    const viewActivityBtn = latestRow!.findAllByType("Pressable" as never).find((node) =>
+    await act(async () => {
+      recordChart.props.onSelect("run-1");
+    });
+    const viewActivityBtn = renderer.root.findAllByType("Pressable" as never).find((node) =>
       node.props.accessibilityLabel?.startsWith("View activity from"),
     );
     expect(viewActivityBtn).toBeTruthy();
     await act(async () => {
-      viewActivityBtn!.props.onPress({ stopPropagation: vi.fn() });
+      viewActivityBtn!.props.onPress();
     });
     const report = renderer.root.findByType("ActivityFocusedReport" as never);
     expect(report.props.activity).toMatchObject({ sport: "running", source: "strava" });

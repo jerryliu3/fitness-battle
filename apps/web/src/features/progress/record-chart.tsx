@@ -54,9 +54,6 @@ export function RecordChart({
         <ChartText x={chart.left} y={12} fill="var(--muted)">
           {chart.kind === "distance" ? "Distance" : chart.kind === "duration" ? "Duration" : "Finish time"}
         </ChartText>
-        <ChartText x={chart.right + 8} y={12} fill="var(--muted)">
-          {chart.increasing ? "↑ further" : "↓ faster"}
-        </ChartText>
         {chart.ticks.map((t) => (
           <g key={t.seconds}>
             <line
@@ -67,9 +64,9 @@ export function RecordChart({
               stroke="var(--line, #e0e5dc)"
             />
             <ChartText
-              x={chart.right + 8}
+              x={chart.left - 8}
               y={t.y + 4}
-              textAnchor="start"
+              textAnchor="end"
               fill="var(--muted, #616c63)"
 
             >

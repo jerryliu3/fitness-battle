@@ -3,7 +3,7 @@ import { ChoicePicker } from "../ui/choice-picker";
 import { BenchmarkChart } from "../ui/benchmark-chart";
 import { RecordChart } from "./record-chart";
 import { ActivityDetailSheet } from "./activity-detail-sheet";
-import { AppText, StatusBadge } from "../ui/section";
+import { AppText } from "../ui/section";
 import { OpenLineChart } from "../ui/open-line-chart";
 import { ChartSvg } from "../ui/chart-text";
 import { useScoreTrackLens } from "../lib/score-track-lens";
@@ -20,10 +20,9 @@ import {
   competitionTrack,
   effortScoreComparison,
   effortScoreLine,
-  formatClockTime,
   formatRecordValue,
-  isIncreasingRecord,
   personalRecordHistory,
+  personalRecordStepImprovementPct,
   recordAttemptValue,
   recordSpecsForSport,
   SPORT_IDS,
@@ -128,7 +127,6 @@ export function PerformanceSpace({
       )
     : undefined;
   const displayedEffortValue = inspectedEffort?.value ?? effortChart.value;
-  const displayedEffortDate = inspectedEffort?.label ?? effortChart.date;
   const displayedVolumeHours = (inspectedBucket?.hours ?? trainingHours).toFixed(1);
 
   const profileSummary = useMemo(
@@ -228,24 +226,19 @@ export function PerformanceSpace({
   const selectedRecord = activeDistanceRows.find(record => record.activityId === selectedRecordId);
   const resetPrInspection = () => { setSelectedRecordId(undefined); setScrubbedPRPoint(undefined); };
 
-  const prSummary = useMemo(() => {
-    if (!activeDistanceRows.length || !activeDistance) return null;
-    const initial = activeDistanceRows[0]!;
-    const latest = activeDistanceRows.at(-1)!;
-    const initialVal = recordAttemptValue(initial);
-    const latestVal = recordAttemptValue(latest);
-    const increasing = isIncreasingRecord(activeDistance.distanceId);
-    const delta = increasing ? latestVal - initialVal : initialVal - latestVal;
-    const pct = initialVal > 0 ? (delta / initialVal) * 100 : 0;
-    return {
-      latest,
-      increasing,
-      delta,
-      pct,
-    };
-  }, [activeDistanceRows, activeDistance]);
-
-  const targetPRId = activePRPoint?.id ?? selectedRecord?.activityId ?? prSummary?.latest.activityId;
+  const latestPrRecord = activeDistanceRows.at(-1);
+  const displayPrActivityId =
+    activePRPoint?.id ?? selectedRecord?.activityId ?? latestPrRecord?.activityId;
+  const displayPrRecord = displayPrActivityId
+    ? activeDistanceRows.find((row) => row.activityId === displayPrActivityId)
+    : latestPrRecord;
+  const displayPrPct = useMemo(() => {
+    if (!displayPrActivityId) return null;
+    return personalRecordStepImprovementPct(activeDistanceRows, displayPrActivityId);
+  }, [activeDistanceRows, displayPrActivityId]);
+  const inspectedPrActivity = displayPrActivityId
+    ? state.activities.find((activity) => activity.id === displayPrActivityId)
+    : undefined;
 
   const radarCx = 140;
   const radarCy = 104;
@@ -282,13 +275,6 @@ export function PerformanceSpace({
             setInspectedEffort(undefined);
           }}
         />
-        <AppText
-          role="caption"
-          secondary
-          accessibilityLiveRegion={inspectedEffort ? "polite" : undefined}
-        >
-          {displayedEffortDate}
-        </AppText>
         <View style={s.chartHeaderRow}>
           <View style={{ flex: 1, gap: 2, minWidth: 115 }}>
             <AppText role="caption" secondary>Effort score</AppText>
@@ -603,105 +589,45 @@ export function PerformanceSpace({
           ) : null}
 
           {/* PR Headline & Progression Summary */}
-          {prSummary ? (
+          {displayPrRecord ? (
             <View style={{ gap: 12 }}>
-              <View style={s.prHeadlineRow}>
-                <View style={{ gap: 2, flex: 1 }}>
-                  <AppText role="caption" secondary>{activePRPoint || selectedRecord ? "Selected PR" : "Current PR"}</AppText>
+              <View style={{ gap: 2 }}>
+                <AppText role="caption" secondary>
+                  {activePRPoint || selectedRecord ? "Selected PR" : "Current PR"}
+                </AppText>
+                <View style={s.valueRow}>
                   <AppText role="hero" style={{ fontVariant: ["tabular-nums"] }}>
-                    {activePRPoint?.value ?? formatRecordValue(recordAttemptValue(selectedRecord ?? prSummary.latest), prSummary.latest.distanceId, state.units)}
+                    {activePRPoint?.value
+                      ?? formatRecordValue(
+                        recordAttemptValue(displayPrRecord),
+                        displayPrRecord.distanceId,
+                        state.units,
+                      )}
                   </AppText>
-                  {prSummary.delta > 0 ? (
-                    <AppText role="label" style={{ color: c.tennis }}>
-                      {`${prSummary.increasing ? "+" : ""}${formatRecordValue(prSummary.delta, prSummary.latest.distanceId, state.units)} ${prSummary.increasing ? "better" : "faster"} than first record`}
-                    </AppText>
-                  ) : null}
-                </View>
-
-                {prSummary.delta > 0 && (
-                  <View style={{ alignItems: "flex-end", gap: 2 }}>
-                    <AppText role="caption" secondary>
-                      {!prSummary.increasing ? "↓ faster" : "↑ further"}
-                    </AppText>
-                    <View style={s.gainPill}>
+                  {displayPrPct != null ? (
+                    <View style={s.prTrendPill}>
                       <AppText role="label" style={{ color: c.tennis }}>
-                        {prSummary.increasing ? "+" : "-"}
-                        {prSummary.pct.toFixed(1)}%
+                        +{displayPrPct.toFixed(0)}%
                       </AppText>
                     </View>
-                  </View>
-                )}
+                  ) : null}
+                </View>
               </View>
 
               <RecordChart key={`${resolvedPrSport}:${resolvedPrSpecId}`} rows={activeDistanceRows}
                 selected={selectedRecord?.activityId} now={now} units={state.units} displayTimeZone={displayTz}
                 onSelect={setSelectedRecordId} onSelectionChange={setScrubbedPRPoint} />
 
-              {/* Recent records list highlights PR on chart; inline button opens activity */}
-              <View style={{ gap: 6, marginTop: 4 }}>
-                <AppText role="caption" secondary>Recent records</AppText>
-                {[...activeDistanceRows].reverse().slice(0, 5).map((attempt) => {
-                  const found = state.activities.find((a) => a.id === attempt.activityId);
-                  const isHighlighted = targetPRId === attempt.activityId;
-                  return (
-                    <Pressable
-                      key={`${attempt.activityId}:${attempt.startedAt}`}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isHighlighted }}
-                      onPress={() => {
-                        setScrubbedPRPoint(undefined);
-                        setSelectedRecordId(attempt.activityId);
-                      }}
-                      style={({ pressed }) => [
-                        s.inspectedPRBox,
-                        { marginTop: 0 },
-                        isHighlighted && { borderColor: c.tennis, backgroundColor: c.actionTint },
-                        pressed && { opacity: 0.78 },
-                      ]}
-                    >
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <AppText role="label" style={{ fontVariant: ["tabular-nums"] }}>
-                          {formatRecordValue(recordAttemptValue(attempt), attempt.distanceId, state.units)}
-                        </AppText>
-                        <AppText role="caption" secondary>
-                          {formatActivityDate(attempt.startedAt)}
-                        </AppText>
-                      </View>
-                      {found ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`View activity from ${formatActivityDate(attempt.startedAt)}`}
-                          hitSlop={6}
-                          onPress={(event) => {
-                            event?.stopPropagation?.();
-                            setScrubbedPRPoint(undefined);
-                            setSelectedRecordId(attempt.activityId);
-                            setInspectedActivity(found);
-                          }}
-                          style={({ pressed }) => [
-                            s.inlineViewBtn,
-                            isHighlighted && { backgroundColor: c.actionPrimary, borderColor: c.actionPrimary },
-                            pressed && { opacity: 0.78 },
-                          ]}
-                        >
-                          <AppText
-                            role="label"
-                            style={{
-                              color: isHighlighted ? c.textOnAction : c.ink,
-                            }}
-                          >
-                            View activity
-                          </AppText>
-                        </Pressable>
-                      ) : (
-                        <StatusBadge tone="neutral">
-                          {attempt.verified ? "GPS" : "Manual"}
-                        </StatusBadge>
-                      )}
-                    </Pressable>
-                  );
-                })}
-              </View>
+              {inspectedPrActivity ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`View activity from ${formatActivityDate(displayPrRecord.startedAt)}`}
+                  onPress={() => setInspectedActivity(inspectedPrActivity)}
+                  style={({ pressed }) => [s.inlineViewBtn, { alignSelf: "flex-start" }, pressed && { opacity: 0.78 }]}
+                >
+                  <AppText role="label">View activity</AppText>
+                </Pressable>
+              ) : null}
             </View>
           ) : (
             <View style={{ marginVertical: 8, justifyContent: "center" }}>
@@ -835,29 +761,12 @@ const sThemes = createThemedStyles((themeColors) => {
     inlinePicker: { alignSelf: "flex-start", maxWidth: "100%", flexShrink: 1 },
     inlinePickerEnd: { alignSelf: "flex-end", maxWidth: "58%", flexShrink: 1 },
     prDistanceCarousel: { flexDirection: "row", gap: 7, alignItems: "center" },
-    prHeadlineRow: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "flex-start",
+    prTrendPill: {
+      paddingHorizontal: 10,
       paddingVertical: 4,
-    },
-    gainPill: {
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: 10,
+      borderRadius: 99,
       backgroundColor: c.actionTint,
-    },
-    inspectedPRBox: {
-      marginTop: 8,
-      padding: 12,
-      borderRadius: 14,
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: c.line,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 10,
+      alignSelf: "center",
     },
     inlineViewBtn: {
       minHeight: 32,
