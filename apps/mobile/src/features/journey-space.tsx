@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PanResponder, Platform, Pressable, ScrollView, SectionList, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import BottomSheet, { BottomSheetSectionList, BottomSheetScrollView, type BottomSheetBackgroundProps } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   accountTimeZone, activityAtlasRoutes, atlasCameraFrame, clampTrainingAnchor, clubDuration, competeNow,
@@ -11,6 +12,9 @@ import {
 import { mobileEnv } from "../lib/env";
 import { useAuth } from "../lib/auth";
 import { useThemeColors } from "../theme";
+import { CompactActivityRow } from "../ui/activity-list-row";
+import { IconButton } from "../ui/icon-button";
+import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
 import { AppIcon } from "../ui/app-icon";
 import { FocusTextButton } from "../ui/focus";
 import { useReducedMotion } from "../ui/use-reduced-motion";
@@ -22,16 +26,23 @@ import { JOURNEY_HORIZON_CHOICES } from "./progress-filters";
 import { atlasDestinationPins, atlasRaceOverlapsHorizon, SportingAtlasDetails, useSportingAtlasRaces } from "./sporting-atlas-space";
 import { useAtlasProfilePlace } from "./use-atlas-profile-place";
 
-type Sheet = "peek" | "expanded" | "closed";
 const EMPTY: LngLat = [0, 20];
-const PEEK_HEIGHT = 150;
+const PEEK_HEIGHT = 154;
+
+function AtlasSheetBackground({ style }: BottomSheetBackgroundProps) {
+  const hud = useMapHud();
+  return <View pointerEvents="none" style={[style, styles.sheetBackground, hud.chrome]}>
+    <MapHudBackdrop radius={24} />
+  </View>;
+}
 
 export function JourneySpace({ state, initialHorizon = "week" }: {
   state: CompeteState;
   initialHorizon?: TrainingRange;
 }) {
   const c = useThemeColors();
-  const { user } = useAuth();
+  const hud = useMapHud();
+  const { user, accessToken } = useAuth();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const bottom = Platform.OS === "ios" ? Math.max(insets.bottom, 56) + 8 : Math.max(insets.bottom, 10) + 74;
@@ -45,12 +56,17 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
   const [capsuleOpen, setCapsuleOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [layer, setLayer] = useState<"activities" | "races">("activities");
-  const [sheet, setSheet] = useState<Sheet>("peek");
-  const reopenSheet = useRef<Exclude<Sheet, "closed">>("peek");
+  const [sheetIndex, setSheetIndex] = useState(0);
+  const sheetRef = useRef<BottomSheet>(null);
+  const reopenSheet = useRef(0);
+  const onSheetChange = useCallback((index: number) => {
+    if (index >= 0) reopenSheet.current = index;
+    setSheetIndex(index);
+  }, []);
   const [selected, setSelected] = useState<string | null>(null);
   const [report, setReport] = useState(false);
-  const [replaying, setReplaying] = useState(false);
-  const stopReplay = useCallback(() => setReplaying(false), []);
+  const [replay, setReplay] = useState<"idle" | "playing" | "paused">("idle");
+  const stopReplay = useCallback(() => setReplay("idle"), []);
   const [raceId, setRaceId] = useState("");
   const [group, setGroup] = useState<"city" | "country">("city");
   const [height, setHeight] = useState(0);
@@ -86,9 +102,10 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
   const AtlasMap = available && !failed
     ? (require("./activity-atlas-map").default as typeof import("./activity-atlas-map").default)
     : null;
-  const sheetHeight = sheet === "expanded" ? Math.max(190, (height - bottom) * 0.70) : PEEK_HEIGHT;
+  const snapPoints = useMemo(() => [PEEK_HEIGHT, Math.max(PEEK_HEIGHT + 1, Math.floor((height - bottom) * 0.70))], [height, bottom]);
+  const sheetHeight = snapPoints[Math.max(0, sheetIndex)] ?? PEEK_HEIGHT;
   const topPadding = 98;
-  const historyPadding = bottom + (sheet === "closed" ? 50 : sheetHeight);
+  const historyPadding = bottom + (sheetIndex < 0 ? 50 : sheetHeight);
   const detailPadding = bottom + 92;
   const earthZoom = sportingWorldEarthZoom(Math.min(width, Math.max(220, height - bottom - PEEK_HEIGHT)));
   const viewport = useMemo(() => ({
@@ -116,17 +133,17 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
     appliedFrame.current = frameKey;
     setSelected(null);
     setReport(false);
-    setReplaying(false);
+    setReplay("idle");
     setRaceId("");
     previousCamera.current = null;
     currentCamera.current = null;
-    setTarget({ ...periodFrame, duration: 1150 });
+    setTarget({ ...periodFrame, heading: 0, duration: 1150 });
   }, [frameKey, height, periodFrame]);
 
   const selectActivity = useCallback((id: string) => {
     if (!selected) previousCamera.current = currentCamera.current ?? target;
     setReport(false);
-    setReplaying(false);
+    setReplay("idle");
     setSelected(id);
   }, [selected, target]);
   // Stable map callback keeps the history ShapeSource mounted on selection.
@@ -141,10 +158,16 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
     if (pin) setTarget({ center: pin.coordinate, zoom: Math.max(currentCamera.current?.zoom ?? 0, 5) });
   }, [pins]);
 
-  const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 12,
-    onPanResponderRelease: (_, gesture) => setSheet(gesture.dy < 0 ? "expanded" : "peek"),
-  }), []);
+  const sheetHandle = useCallback(() => (
+    <View accessible accessibilityRole="adjustable" accessibilityLabel="Activity sheet"
+      accessibilityActions={[{ name: "increment", label: "Expand" }, { name: "decrement", label: "Collapse" }]}
+      onAccessibilityAction={event => {
+        if (event.nativeEvent.actionName === "increment") sheetRef.current?.expand();
+        else sheetRef.current?.collapse();
+      }} style={styles.handleTarget}>
+      <View style={[styles.handle, { backgroundColor: hud.muted ?? c.muted }]} />
+    </View>
+  ), [c.muted, hud.muted]);
   const date = useMemo(() => new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: tz }), [tz]);
   const sections = useMemo(() => {
     const groups = new Map<string, Activity[]>();
@@ -168,30 +191,34 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
     activity.distanceM > 0 ? `${formatDistanceM(activity.distanceM, state.units)} ${distanceUnitLabel(state.units)}` : null,
     clubDuration(activity.movingSec),
   ].filter(Boolean).join(" · ");
-  const expanded = sheet === "expanded";
-  const toggleSheet = () => setSheet(expanded ? "peek" : "expanded");
   const layerName = layer === "activities" ? "Activities" : "Race destinations";
   const count = layer === "activities" ? activities.length : races.cities.reduce((sum, city) => sum + city.races.length, 0);
   const countLabel = layer === "activities" ? (count === 1 ? "1 activity" : `${count} activities`) : (count === 1 ? "1 race" : `${count} races`);
-  const surface = { backgroundColor: c.card, borderColor: c.line };
+  const inlineReplay = Boolean(chosenRoute && AtlasMap && !reducedMotion);
+  const toggleReplay = () => {
+    if (replay === "playing") { setReplay("paused"); return; }
+    if (replay === "idle" && chosenRoute) {
+      setTarget({ ...atlasCameraFrame(chosenRoute.lines.flat(), detailViewport, earthZoom, EMPTY), heading: 0 });
+    }
+    setReplay("playing");
+  };
   const row = (activity: Activity) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${sportById(activity.sport).name}, ${date.format(new Date(activity.startedAt))}, ${summarize(activity)}`}
-      style={[styles.activity, { borderColor: c.line }]} onPress={() => {
+    <CompactActivityRow title={sportById(activity.sport).name} metadata={summarize(activity)}
+      accessibilityLabel={`${sportById(activity.sport).name}, ${date.format(new Date(activity.startedAt))}, ${summarize(activity)}`}
+      activity={activity} history={state.activities} showGraphic={false}
+      accessToken={accessToken} prefetchActivity={activity} divider onPress={() => {
         selectActivity(activity.id);
         const route = routes.find(item => item.activity.id === activity.id);
-        if (route) setTarget(atlasCameraFrame(route.lines.flat(), detailViewport, earthZoom, EMPTY));
-      }}>
-      <AppText role="row" style={styles.grow}>{sportById(activity.sport).name}</AppText>
-      <AppText role="caption" secondary>{summarize(activity)}</AppText>
-    </Pressable>
+        if (route) setTarget({ ...atlasCameraFrame(route.lines.flat(), detailViewport, earthZoom, EMPTY), heading: 0 });
+      }} />
   );
 
   return (
     <View style={[styles.stage, { backgroundColor: c.soft }]} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
       {AtlasMap ? <AtlasMap routes={routes} pins={pins} layer={layer} profile={profile} target={target} selected={chosenRoute?.activity.id ?? null}
-        raceId={raceId} replaying={replaying} onReplayFinish={stopReplay} onSelect={onRoutePress} onSelectRace={selectRace} onCameraIdle={onCameraIdle}
+        raceId={raceId} replay={replay} onReplayFinish={stopReplay} onSelect={onRoutePress} onSelectRace={selectRace} onCameraIdle={onCameraIdle}
         paddingTop={topPadding} paddingBottom={chosen ? detailPadding : historyPadding}
-        attributionBottom={bottom + 6 + (chosen || sheet === "closed" ? 0 : sheetHeight)}
+        attributionBottom={bottom + 6 + (chosen || sheetIndex < 0 ? 0 : sheetHeight)}
         onError={onMapError} /> : (
         <View style={styles.unavailable}>
           <AppText secondary>Activity map unavailable.</AppText>
@@ -199,117 +226,106 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
         </View>
       )}
       <View pointerEvents="box-none" style={styles.top}>
-        <View style={[styles.capsule, surface]}>
-          <View style={styles.controls}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Previous ${horizon}`} accessibilityState={{ disabled: !navigation.prevAllowed }}
-              disabled={!navigation.prevAllowed} onPress={() => move(-1)} style={[styles.icon, !navigation.prevAllowed && styles.disabled]}>
-              <AppText role="heading">‹</AppText>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${horizon}`} accessibilityState={{ expanded: capsuleOpen }}
-              style={[styles.grow, styles.date]} onPress={() => { setMenuOpen(false); setCapsuleOpen(open => !open); }}>
-              <AppText role="heading" style={styles.dateLabel} numberOfLines={1} adjustsFontSizeToFit>{title}</AppText>
-              <View style={capsuleOpen ? styles.chevronUp : styles.chevronDown}>
-                <AppIcon name="chevron" size={14} color={c.muted} />
-              </View>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Next ${horizon}`} accessibilityState={{ disabled: !navigation.nextAllowed }}
-              disabled={!navigation.nextAllowed} onPress={() => move(1)} style={[styles.icon, !navigation.nextAllowed && styles.disabled]}>
-              <AppText role="heading">›</AppText>
-            </Pressable>
-          </View>
+        <View style={[styles.capsule, styles.controls, hud.chrome]}>
+          <MapHudBackdrop radius={14} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Previous ${horizon}`} accessibilityState={{ disabled: !navigation.prevAllowed }}
+            disabled={!navigation.prevAllowed} onPress={() => move(-1)} style={[styles.icon, !navigation.prevAllowed && styles.disabled]}>
+            <AppIcon name="back" size={18} color={hud.ink} />
+          </Pressable>
+          <AppText role="heading" numberOfLines={1} adjustsFontSizeToFit style={[styles.dateLabel, { color: hud.ink }]}>{title}</AppText>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Next ${horizon}`} accessibilityState={{ disabled: !navigation.nextAllowed }}
+            disabled={!navigation.nextAllowed} onPress={() => move(1)} style={[styles.icon, !navigation.nextAllowed && styles.disabled]}>
+            <AppIcon name="forward" size={18} color={hud.ink} />
+          </Pressable>
+        </View>
+        <View pointerEvents="box-none" style={styles.controls}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Date range, ${horizon}`} accessibilityState={{ expanded: capsuleOpen }}
+            onPress={() => { setMenuOpen(false); setCapsuleOpen(open => !open); }} style={[styles.icon, styles.glassButton, hud.chrome]}>
+            <MapHudBackdrop radius={22} />
+            <AppIcon name="calendar" size={19} color={hud.ink} />
+          </Pressable>
+          <View pointerEvents="none" style={styles.grow} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Map options, showing ${layerName.toLowerCase()}`}
+            accessibilityState={{ expanded: menuOpen }} onPress={() => { setCapsuleOpen(false); setMenuOpen(open => !open); }}
+            style={[styles.mapOption, hud.chrome]}>
+            <MapHudBackdrop radius={12} />
+            <AppText role="label" style={{ color: hud.ink }}>{layerName} ▾</AppText>
+          </Pressable>
         </View>
         {capsuleOpen && (
-          <View accessibilityRole="radiogroup" accessibilityLabel="Time horizon" style={[styles.dateOptions, surface]}>
-              {JOURNEY_HORIZON_CHOICES.map(({ value, label }) => (
-                <Pressable key={value} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: value === horizon }}
-                  style={styles.dateOption} onPress={() => setHorizon(value)}>
-                  <AppText role={value === horizon ? "label" : "body"}>{label}</AppText>
-                  {value === horizon && <AppText role="label">✓</AppText>}
-                </Pressable>
-              ))}
+          <View accessibilityRole="radiogroup" accessibilityLabel="Time horizon" style={[styles.menu, styles.dateOptions, hud.chrome]}>
+            <MapHudBackdrop radius={12} />
+            {JOURNEY_HORIZON_CHOICES.map(({ value, label }) => (
+              <Pressable key={value} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: value === horizon }}
+                style={styles.dateOption} onPress={() => setHorizon(value)}>
+                <AppText role={value === horizon ? "label" : "body"} style={{ color: hud.ink }}>{label}</AppText>
+                {value === horizon && <AppText role="label" style={{ color: hud.accent }}>✓</AppText>}
+              </Pressable>
+            ))}
           </View>
         )}
-        <Pressable accessibilityRole="button" accessibilityLabel={`Map options, showing ${layerName.toLowerCase()}`}
-          accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(open => !open)} style={[styles.mapOption, surface]}>
-          <AppText role="label">{layerName} ▾</AppText>
-        </Pressable>
-        {menuOpen && <View style={[styles.menu, surface]}>
+        {menuOpen && <View style={[styles.menu, hud.chrome]}>
+          <MapHudBackdrop radius={12} />
           {(["activities", "races"] as const).map(value => (
-            <Pressable key={value} accessibilityRole="radio" accessibilityLabel={value === "activities" ? "Show activities" : "Show race destinations"} accessibilityState={{ checked: layer === value }} style={styles.menuRow}
+            <Pressable key={value} accessibilityRole="radio" accessibilityLabel={value === "activities" ? "Show activities" : "Show race destinations"}
+              accessibilityState={{ checked: layer === value }} style={styles.menuRow}
               onPress={() => { setLayer(value); setMenuOpen(false); }}>
-              <AppText role="label">{value === "activities" ? "Activities" : "Race destinations"}{layer === value ? " ✓" : ""}</AppText>
+              <AppText role="label" style={{ color: hud.ink }}>{value === "activities" ? "Activities" : "Race destinations"}{layer === value ? " ✓" : ""}</AppText>
             </Pressable>
           ))}
           {layer === "races" && <FocusTextButton label={group === "city" ? "Group by country" : "Group by city"} onPress={() => {
             setGroup(group === "city" ? "country" : "city"); setRaceId(""); setMenuOpen(false);
           }} />}
-          {AtlasMap && <FocusTextButton label="World" onPress={() => {
-            setTarget({ center: periodFrame.center, zoom: earthZoom, duration: 1150 }); setMenuOpen(false);
-          }} />}
         </View>}
       </View>
 
-      {sheet !== "closed" && (
-        <View pointerEvents={chosen ? "none" : "auto"} accessibilityElementsHidden={Boolean(chosen)}
-          importantForAccessibility={chosen ? "no-hide-descendants" : "auto"}
-          style={[styles.sheet, surface, { bottom, height: sheetHeight, opacity: chosen ? 0 : 1 }]}>
-          <View {...pan.panHandlers} collapsable={false} style={styles.handleTarget}>
-            <View style={[styles.handle, { backgroundColor: c.muted }]} />
+      <View pointerEvents={chosen || sheetIndex < 0 ? "none" : "box-none"}
+        accessibilityElementsHidden={Boolean(chosen) || sheetIndex < 0}
+        importantForAccessibility={chosen || sheetIndex < 0 ? "no-hide-descendants" : "auto"}
+        style={[StyleSheet.absoluteFill, styles.sheetHost, chosen && styles.hidden]}>
+        <BottomSheet ref={sheetRef} index={sheetIndex} snapPoints={snapPoints} bottomInset={bottom}
+          enableDynamicSizing={false} enablePanDownToClose onChange={onSheetChange}
+          backgroundComponent={AtlasSheetBackground} handleComponent={sheetHandle}>
+          <View style={[styles.controls, styles.sheetHeader]}>
+            <AppText role="heading" style={[styles.grow, { color: hud.ink }]}>{layerName}</AppText>
+            <AppText role="caption" style={{ color: hud.muted }}>{countLabel}</AppText>
+            <Pressable style={styles.icon} accessibilityRole="button" accessibilityLabel="Close history sheet"
+              onPress={() => sheetRef.current?.close()}><AppText role="heading" style={{ color: hud.ink }}>×</AppText></Pressable>
           </View>
-          <View style={styles.controls}>
-            <Pressable accessibilityRole="button" accessibilityLabel={expanded ? "Collapse history sheet" : "Expand history sheet"}
-              accessibilityState={{ expanded }} onPress={toggleSheet} style={[styles.grow, styles.sheetTitle]}>
-              <AppText role="heading" style={styles.grow}>{layerName}</AppText>
-              <AppText role="label" style={{ color: c.ink }}>{expanded ? "Collapse" : "View all"}</AppText>
-              <View style={expanded ? styles.chevronDown : styles.chevronUp}>
-                <AppIcon name="chevron" size={14} color={c.muted} />
-              </View>
-            </Pressable>
-            <Pressable style={styles.icon} accessibilityRole="button" accessibilityLabel="Close history sheet" onPress={() => {
-              reopenSheet.current = sheet;
-              setSheet("closed");
-            }}><AppText role="heading">×</AppText></Pressable>
-          </View>
-          {layer === "activities" ? (
-            !expanded ? activities[0] ? <View><AppText role="caption" secondary>{countLabel}</AppText>{row(activities[0])}</View> : (
-              <AppText secondary>No activities in this period.</AppText>
-            ) : <SectionList style={styles.grow} sections={sections} keyExtractor={activity => activity.id} renderItem={({ item }) => row(item)}
-              renderSectionHeader={({ section }) => <AppText role="caption" secondary style={{ paddingTop: 10 }}>{section.title}</AppText>}
-              stickySectionHeadersEnabled={false} ListEmptyComponent={<AppText secondary>No activities in this period.</AppText>} />
-          ) : <ScrollView style={styles.grow} scrollEnabled={expanded}><SportingAtlasDetails
-            state={state} atlas={races} account={raceLoad.account} current={raceLoad.current}
-            offlineMode={raceLoad.offlineMode} user={raceLoad.user} onRetry={raceLoad.retryAtlas}
-            group={group} onGroupChange={value => { setGroup(value); setRaceId(""); }}
-            selectedId={raceId} onSelect={selectRace} /></ScrollView>}
-        </View>
-      )}
-      {!chosen && sheet === "closed" && <Pressable accessibilityRole="button" accessibilityLabel={`Open history, ${countLabel}`}
-        onPress={() => setSheet(reopenSheet.current)} style={[styles.open, { bottom: bottom + 8, backgroundColor: c.actionPrimary }]}>
-        <AppText role="label" style={{ color: c.textOnAction }}>{countLabel}</AppText>
+          {layer === "activities" ? <BottomSheetSectionList sections={sections} keyExtractor={activity => activity.id}
+            renderItem={({ item }) => row(item)} contentContainerStyle={styles.sheetContent}
+            renderSectionHeader={({ section }) => <AppText role="caption" style={{ paddingTop: 10, color: hud.muted }}>{section.title}</AppText>}
+            stickySectionHeadersEnabled={false} ListEmptyComponent={<AppText secondary>No activities in this period.</AppText>} />
+            : <BottomSheetScrollView contentContainerStyle={styles.sheetContent}><SportingAtlasDetails
+              state={state} atlas={races} account={raceLoad.account} current={raceLoad.current}
+              offlineMode={raceLoad.offlineMode} user={raceLoad.user} onRetry={raceLoad.retryAtlas}
+              group={group} onGroupChange={value => { setGroup(value); setRaceId(""); }}
+              selectedId={raceId} onSelect={selectRace} /></BottomSheetScrollView>}
+        </BottomSheet>
+      </View>
+      {!chosen && sheetIndex < 0 && <Pressable accessibilityRole="button" accessibilityLabel={`Open history, ${countLabel}`}
+        onPress={() => sheetRef.current?.snapToIndex(reopenSheet.current)} style={[styles.open, { bottom: bottom + 8 }, hud.chrome]}>
+        <MapHudBackdrop radius={24} />
+        <AppText role="label" style={{ color: hud.ink }}>{countLabel}</AppText>
       </Pressable>}
-      {chosen && <View style={[styles.detail, surface, { bottom: bottom + 8 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="View activity report" style={styles.grow} onPress={() => {
-          stopReplay(); setReport(true);
-        }}>
-          <AppText role="row">{sportById(chosen.sport).name}</AppText>
-          <AppText role="caption" secondary>{date.format(new Date(chosen.startedAt))}</AppText>
-        </Pressable>
-        <Pressable accessibilityRole="button" style={[styles.replay, { backgroundColor: c.actionPrimary }]} onPress={() => {
-          if (!chosenRoute || !AtlasMap || reducedMotion) { setReport(true); return; }
-          if (replaying) { stopReplay(); return; }
-          setTarget(atlasCameraFrame(chosenRoute.lines.flat(), detailViewport, earthZoom, EMPTY));
-          setReplaying(true);
-        }}>
-          <AppText role="label" style={{ color: c.textOnAction }}>
-            {replaying ? "Stop replay" : chosenRoute ? "Replay route" : "View activity"}
-          </AppText>
+      {chosen && <View style={[styles.detail, { bottom: bottom + 8 }, hud.chrome]}>
+        <MapHudBackdrop radius={14} />
+        {inlineReplay && <IconButton glass icon={replay === "playing" ? "pause" : "play"}
+          label={replay === "playing" ? "Pause route preview" : "Play route preview"} onPress={toggleReplay} />}
+        <View style={styles.grow}>
+          <AppText role="row" numberOfLines={1} style={{ color: hud.ink }}>{sportById(chosen.sport).name}</AppText>
+          <AppText role="caption" numberOfLines={1} style={{ color: hud.muted }}>{date.format(new Date(chosen.startedAt))}</AppText>
+        </View>
+        <Pressable accessibilityRole="button" style={[styles.replay, hud.chrome]} onPress={() => { stopReplay(); setReport(true); }}>
+          <MapHudBackdrop radius={12} />
+          <AppText role="label" style={{ color: hud.ink }}>{chosenRoute ? "View full replay" : "View activity"}</AppText>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Close activity details" style={styles.icon} onPress={() => {
           setSelected(null);
           stopReplay();
           if (previousCamera.current) setTarget({ ...previousCamera.current });
           previousCamera.current = null;
-        }}><AppText role="heading">×</AppText></Pressable>
+        }}><AppText role="heading" style={{ color: hud.ink }}>×</AppText></Pressable>
       </View>}
       {report && chosen && <ActivityDetailSheet activity={chosen} state={state} onClose={() => setReport(false)} />}
     </View>
@@ -322,23 +338,23 @@ const styles = StyleSheet.create({
   top: { position: "absolute", top: 10, left: 12, right: 12, gap: 6, zIndex: 3 },
   capsule: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 4 },
   controls: { flexDirection: "row", alignItems: "center" },
-  date: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
-  dateOptions: { alignSelf: "center", borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, width: "65%" },
-  dateOption: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  dateLabel: { flexShrink: 1 },
-  chevronDown: { transform: [{ rotate: "90deg" }] },
-  chevronUp: { transform: [{ rotate: "-90deg" }] },
+  dateLabel: { flex: 1, minWidth: 0, textAlign: "center" },
+  dateOptions: { alignSelf: "flex-start", minWidth: 145 },
+  dateOption: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 20 },
+  glassButton: { borderRadius: 22 },
   icon: { minWidth: 44, minHeight: 44, justifyContent: "center", alignItems: "center" },
   disabled: { opacity: 0.35 },
   grow: { flex: 1, minWidth: 0 },
   mapOption: { alignSelf: "flex-end", borderRadius: 10, borderWidth: 1, minHeight: 44, paddingHorizontal: 10, justifyContent: "center" },
   menu: { alignSelf: "flex-end", borderRadius: 12, borderWidth: 1, paddingHorizontal: 12 },
   menuRow: { minHeight: 44, justifyContent: "center" },
-  sheet: { position: "absolute", left: 0, right: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, paddingHorizontal: 16, paddingBottom: 10, zIndex: 2 },
-  sheetTitle: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5 },
-  handleTarget: { minHeight: 26, alignItems: "center", justifyContent: "center" },
-  handle: { width: 34, height: 4, borderRadius: 2 },
-  activity: { minHeight: 48, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center" },
+  sheetHost: { zIndex: 2 },
+  sheetBackground: { borderRadius: 24 },
+  sheetHeader: { paddingLeft: 16, paddingRight: 8 },
+  sheetContent: { paddingHorizontal: 16, paddingBottom: 16 },
+  hidden: { opacity: 0 },
+  handleTarget: { minHeight: 24, alignItems: "center", justifyContent: "center" },
+  handle: { width: 40, height: 4, borderRadius: 2 },
   open: { position: "absolute", alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 24 },
   replay: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12, justifyContent: "center" },
   detail: { position: "absolute", left: 12, right: 12, paddingLeft: 12, paddingVertical: 5, borderRadius: 14, borderWidth: 1,

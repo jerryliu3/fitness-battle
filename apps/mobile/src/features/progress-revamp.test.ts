@@ -12,6 +12,26 @@ const mock = vi.hoisted(() => ({
   atlas: [] as unknown[],
 }));
 
+vi.mock("@gorhom/bottom-sheet", async () => {
+  const { forwardRef, useImperativeHandle } = await import("react");
+  return {
+    default: forwardRef(({ children, handleComponent: Handle, index, onChange }: any, ref) => {
+      useImperativeHandle(ref, () => ({
+        close: () => onChange(-1), snapToIndex: onChange, expand: () => onChange(1), collapse: () => onChange(0),
+      }));
+      return createElement("BottomSheet", { index, onChange }, index >= 0 ? [createElement(Handle, { key: "handle" }), ...children] : null);
+    }),
+    BottomSheetSectionList: ({ sections, renderItem }: any) =>
+      createElement("SectionList", { sections, renderItem }),
+    BottomSheetScrollView: "ScrollView",
+  };
+});
+
+vi.mock("../ui/activity-list-row", () => ({
+  CompactActivityRow: ({ accessibilityLabel, onPress }: { accessibilityLabel: string; onPress: () => void }) =>
+    createElement("Pressable", { accessibilityLabel, onPress }),
+}));
+
 vi.mock("react-native", () => ({
   useColorScheme: () => "light",
   AppState: { currentState: "active", addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
@@ -426,17 +446,13 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop");
   });
 
-  it("keeps the date capsule expanded when changing scope and filters the history", async () => {
+  it("keeps the date picker open when changing scope and filters the history", async () => {
     const activity = recordedActivity("old", 1800, "cycling", 8000);
     mock.state!.activities.push({ ...activity, startedAt: "2026-11-02T05:20:00Z" });
-    await act(async () => {
-      renderer = create(createElement(JourneySpace, { state: mock.state! }));
-    });
-    const capsule = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityState?.expanded === false && node.props.accessibilityLabel.endsWith(", week"))!;
-    await act(async () => capsule.props.onPress());
+    await act(async () => { renderer = create(createElement(JourneySpace, { state: mock.state! })); });
+    await pressJourneyControl("Date range, week");
     await pressJourneyControl("Month");
-    expect(renderer.root.findByProps({ accessibilityLabel: "November 2026, month" }).props.accessibilityState.expanded).toBe(true);
-    await pressJourneyControl("Expand history sheet");
+    expect(renderer.root.findByProps({ accessibilityLabel: "Date range, month" }).props.accessibilityState.expanded).toBe(true);
     expect(renderer.root.findByType("SectionList" as never).props.sections.flatMap((section: {data: Activity[]}) => section.data).map((a: Activity) => a.id)).toContain("old");
     await pressJourneyControl("Week");
     const sections = renderer.root.findByType("SectionList" as never).props.sections;
@@ -444,34 +460,35 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(sections[0].title).toContain("Tuesday, Nov 10");
   });
 
-  it("exposes all six activities through View all and keeps the selected card compact", async () => {
+  it("puts all six activities in the sheet and keeps the selected card compact", async () => {
     const activities = Array.from({ length: 6 }, (_, index) => recordedActivity(`route-${index}`, 1800, "running", 5000));
     const state = { ...mock.state!, activities };
     await act(async () => { renderer = create(createElement(JourneySpace, { state })); });
-    expect(JSON.stringify(renderer.toJSON())).toContain("View all");
-    await pressJourneyControl("Expand history sheet");
-    const sections = renderer.root.findByType("SectionList" as never).props.sections;
+    const sheet = renderer.root.findByType("BottomSheet" as never);
+    await act(async () => sheet.props.onChange(1));
+    const list = renderer.root.findByType("SectionList" as never);
+    const sections = list.props.sections;
     expect(sections.flatMap((section: {data: Activity[]}) => section.data)).toHaveLength(6);
-    await pressJourneyControl("Collapse history sheet");
-    const activity = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel?.startsWith("Running,"))!;
-    await act(async () => activity.props.onPress());
-    const detail = renderer.root.findByProps({ accessibilityLabel: "View activity report" });
-    const copy = JSON.stringify(detail.children.map(child => typeof child === "string" ? child : child.props.children));
+    const row = list.props.renderItem({ item: activities[5] });
+    await act(async () => row.props.onPress());
+    const copy = JSON.stringify(renderer.toJSON());
     expect(copy).toContain("Tuesday, Nov 10");
-    expect(copy).not.toContain("km");
+    expect(copy).toContain("View activity");
     expect(copy).not.toContain("30m");
   });
 
-  it("restores the activity sheet after closing a selected workout", async () => {
+  it("restores the sheet detent after activity details and from the compact button", async () => {
     await act(async () => { renderer = create(createElement(JourneySpace, { state: mock.state! })); });
-    const activity = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel?.startsWith("Running,"))!;
-    await act(async () => activity.props.onPress());
+    const sheet = renderer.root.findByType("BottomSheet" as never);
+    await act(async () => sheet.props.onChange(1));
+    const row = renderer.root.findByType("SectionList" as never).props.renderItem({ item: mock.state!.activities[0] });
+    await act(async () => row.props.onPress());
     expect(renderer.root.findByProps({ importantForAccessibility: "no-hide-descendants" })).toBeTruthy();
     await pressJourneyControl("Close activity details");
-    expect(renderer.root.findByProps({ accessibilityLabel: "Expand history sheet" }).props.accessibilityState.expanded).toBe(false);
+    expect(sheet.props.index).toBe(1);
     await pressJourneyControl("Close history sheet");
     await pressJourneyControl("Open history, 2 activities");
-    expect(renderer.root.findByProps({ accessibilityLabel: "Expand history sheet" }).props.accessibilityState.expanded).toBe(false);
+    expect(sheet.props.index).toBe(1);
   });
 
   it("HealthLabSpace shows recorded measurements and an unavailable state without generated readings", async () => {

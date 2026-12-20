@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import Mapbox, { Camera, CircleLayer, LineLayer, MapView, ShapeSource, StyleImport, SymbolLayer } from "@rnmapbox/maps";
 import {
-  activityAtlasHeat, ATLAS_HEAT_COLORS, sportingWorldAngularDistanceRad, type AtlasRoute, type LngLat, type SportingWorldPin,
+  activityAtlasHeat, atlasHeatRanks, ATLAS_HEAT_COLORS, sportingWorldAngularDistanceRad, type AtlasRoute, type LngLat, type SportingWorldPin,
 } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { useThemeColors } from "../theme";
@@ -15,26 +15,33 @@ export interface AtlasCameraTarget {
   center: LngLat;
   zoom: number;
   duration?: number;
+  heading?: number;
 }
 
-function AtlasReplayMarker({ lines, color, onFinish }: {
-  lines: LngLat[][]; color: string; onFinish: () => void;
+function AtlasReplayMarker({ lines, color, running, onFinish }: {
+  lines: LngLat[][]; color: string; running: boolean; onFinish: () => void;
 }) {
   const points = useMemo(() => lines.flat(), [lines]);
   const [position, setPosition] = useState(points[0]);
-  useEffect(() => {
+  const elapsed = useRef(0);
+  const distances = useMemo(() => {
     const distances = [0];
     for (let index = 1; index < points.length; index++) {
       distances.push(distances[index - 1] + sportingWorldAngularDistanceRad(points[index - 1], points[index]));
     }
+    return distances;
+  }, [points]);
+  useEffect(() => {
+    if (!running) return;
     const total = distances[distances.length - 1];
-    let start: number | undefined;
+    let previous: number | undefined;
     let last = -Infinity;
     let segment = 1;
     let frame: number;
     const tick = (time: number) => {
-      start ??= time;
-      const progress = Math.min(1, (time - start) / 6500);
+      elapsed.current += previous === undefined ? 0 : time - previous;
+      previous = time;
+      const progress = Math.min(1, elapsed.current / 6500);
       if (progress === 1) { onFinish(); return; }
       if (time - last >= 32) {
         last = time;
@@ -51,7 +58,7 @@ function AtlasReplayMarker({ lines, color, onFinish }: {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [points, onFinish]);
+  }, [points, distances, running, onFinish]);
 
   return <ShapeSource id="atlas-replay-position" shape={{ type: "Point", coordinates: position }}>
     <CircleLayer id="atlas-replay-marker" slot="top" style={{
@@ -61,7 +68,7 @@ function AtlasReplayMarker({ lines, color, onFinish }: {
 }
 
 export default function ActivityAtlasMap({
-  routes, pins, layer, profile, target, selected, raceId, replaying, onReplayFinish, onSelect, onSelectRace, onCameraIdle, paddingTop, paddingBottom, attributionBottom, onError,
+  routes, pins, layer, profile, target, selected, raceId, replay, onReplayFinish, onSelect, onSelectRace, onCameraIdle, paddingTop, paddingBottom, attributionBottom, onError,
 }: {
   routes: AtlasRoute[];
   pins: readonly SportingWorldPin[];
@@ -71,7 +78,7 @@ export default function ActivityAtlasMap({
   selected: string | null;
   onSelect: (id: string) => void;
   raceId: string;
-  replaying: boolean;
+  replay: "idle" | "playing" | "paused";
   onReplayFinish: () => void;
   onSelectRace: (id: string) => void;
   onCameraIdle: (target: AtlasCameraTarget) => void;
@@ -85,8 +92,8 @@ export default function ActivityAtlasMap({
   const reducedMotion = useReducedMotion();
   const sceneActive = useSceneActive();
   useEffect(() => {
-    if (replaying && (!sceneActive || reducedMotion)) onReplayFinish();
-  }, [replaying, sceneActive, reducedMotion, onReplayFinish]);
+    if (replay !== "idle" && (!sceneActive || reducedMotion)) onReplayFinish();
+  }, [replay, sceneActive, reducedMotion, onReplayFinish]);
   const camera = useRef<ComponentRef<typeof Camera>>(null);
   const defaultCenter: LngLat = routes[0]?.lines[0][0] ?? profile?.coordinate ?? [0, 20];
   const initial = useRef({ centerCoordinate: defaultCenter, zoomLevel: 1.1 });
@@ -97,13 +104,14 @@ export default function ActivityAtlasMap({
   const routeLayer = useMemo(() => {
     if (layer !== "activities") return null;
     const { detail, overview } = activityAtlasHeat(routes);
+    const ranks = atlasHeatRanks(detail);
     const hasStreetDetail = detail !== overview;
     const scales = hasStreetDetail ? [overview, detail] : [overview];
     const paths: GeoJSON.FeatureCollection<GeoJSON.MultiLineString> = {
       type: "FeatureCollection",
       features: scales.flatMap<GeoJSON.Feature<GeoJSON.MultiLineString>>((lines, scale) => lines.map(({ activityId, visits, lines: coordinates }) => ({
         type: "Feature",
-        properties: { id: activityId, visits, scale },
+        properties: { id: activityId, visits, scale, intensity: ranks.get(visits) ?? 0 },
         geometry: { type: "MultiLineString", coordinates },
       }))),
     };
@@ -118,8 +126,8 @@ export default function ActivityAtlasMap({
             minZoomLevel={scale === 1 ? 9 : undefined}
             maxZoomLevel={hasStreetDetail && scale === 0 ? 9 : undefined}
             style={{
-              lineColor: ["interpolate", ["linear"], ["get", "visits"],
-                1, ATLAS_HEAT_COLORS.low, 4, ATLAS_HEAT_COLORS.medium, 8, ATLAS_HEAT_COLORS.high],
+              lineColor: ["interpolate", ["linear"], ["get", "intensity"],
+                0, ATLAS_HEAT_COLORS.low, 0.5, ATLAS_HEAT_COLORS.medium, 1, ATLAS_HEAT_COLORS.high],
               lineSortKey: ["get", "visits"],
               lineWidth: glow ? ["interpolate", ["linear"], ["zoom"], 2, 12, 8, 10, 14, 8]
                 : ["interpolate", ["linear"], ["zoom"], 2, 6, 8, 4.5, 14, 3, 18, 4],
@@ -150,6 +158,7 @@ export default function ActivityAtlasMap({
     camera.current.setCamera({
       centerCoordinate: target.center,
       zoomLevel: target.zoom,
+      heading: target.heading,
       padding: { paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 },
       animationMode: reducedMotion ? "none" : "easeTo",
       animationDuration: reducedMotion ? 0 : (target.duration ?? 500),
@@ -163,13 +172,12 @@ export default function ActivityAtlasMap({
       styleURL="mapbox://styles/mapbox/standard"
       projection="globe"
       pitchEnabled={false}
-      rotateEnabled={false}
       logoPosition={{ bottom: attributionBottom, left: 8 }}
       attributionPosition={{ bottom: attributionBottom, right: 8 }}
       onMapIdle={({ properties }) => {
         const [lng, lat] = properties.center;
         if (Number.isFinite(lng) && Number.isFinite(lat) && Number.isFinite(properties.zoom)) {
-          onCameraIdle({ center: [lng, lat], zoom: properties.zoom });
+          onCameraIdle({ center: [lng, lat], zoom: properties.zoom, heading: properties.heading });
         }
       }}
       scaleBarEnabled={false}
@@ -201,14 +209,14 @@ export default function ActivityAtlasMap({
         type: "MultiLineString", coordinates: highlight.lines,
       }}>
         <LineLayer id="activity-atlas-highlight-casing" slot="middle"
-          style={{ lineColor: "#142b3b", lineWidth: 9, lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round" }}
+          style={{ lineColor: "#ffffff", lineWidth: 9, lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round" }}
         />
         <LineLayer id="activity-atlas-highlight-line" slot="middle"
           style={{ lineColor: c.podiumGold, lineWidth: 5.5, lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round" }}
         />
       </ShapeSource>}
-      {loaded && sceneActive && !reducedMotion && replaying && highlight && (
-        <AtlasReplayMarker key={highlight.activity.id} lines={highlight.lines} color={c.podiumGold} onFinish={onReplayFinish} />
+      {loaded && sceneActive && !reducedMotion && replay !== "idle" && highlight && (
+        <AtlasReplayMarker key={highlight.activity.id} lines={highlight.lines} running={replay === "playing"} color={c.podiumGold} onFinish={onReplayFinish} />
       )}
       {profile && <ShapeSource id="activity-atlas-profile" shape={{
         type: "Feature", properties: { label: profile.label },
