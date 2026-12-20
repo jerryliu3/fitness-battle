@@ -14,7 +14,7 @@ export function useChartTween<T>(
 
   useEffect(() => {
     if (lastKeyRef.current === transitionKey) {
-      setDisplayed(target);
+      if (!Object.is(displayedRef.current, target)) setDisplayed(target);
       return;
     }
     const from = displayedRef.current;

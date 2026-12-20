@@ -3,17 +3,14 @@ import {
   useCallback,
   useContext,
   useLayoutEffect,
-  useMemo,
   useState,
   type ReactNode,
 } from "react";
 
 type HoldToken = symbol;
 
-const ImmersiveExperienceContext = createContext<{
-  hold: () => () => void;
-  blocking: boolean;
-} | null>(null);
+const ImmersiveHoldContext = createContext<(() => () => void) | null>(null);
+const ImmersiveBlockingContext = createContext(false);
 
 export function ImmersiveExperienceProvider({ children }: { children: ReactNode }) {
   const [tokens, setTokens] = useState(() => new Set<HoldToken>());
@@ -34,26 +31,24 @@ export function ImmersiveExperienceProvider({ children }: { children: ReactNode 
       });
     };
   }, []);
-  const value = useMemo(
-    () => ({ hold, blocking: tokens.size > 0 }),
-    [hold, tokens],
-  );
   return (
-    <ImmersiveExperienceContext.Provider value={value}>
-      {children}
-    </ImmersiveExperienceContext.Provider>
+    <ImmersiveHoldContext.Provider value={hold}>
+      <ImmersiveBlockingContext.Provider value={tokens.size > 0}>
+        {children}
+      </ImmersiveBlockingContext.Provider>
+    </ImmersiveHoldContext.Provider>
   );
 }
 
 /** Register a fullscreen product moment that should run before update prompts. */
 export function useImmersiveExperienceHold(active: boolean): void {
-  const ctx = useContext(ImmersiveExperienceContext);
+  const hold = useContext(ImmersiveHoldContext);
   useLayoutEffect(() => {
-    if (!active || !ctx) return;
-    return ctx.hold();
-  }, [active, ctx]);
+    if (!active || !hold) return;
+    return hold();
+  }, [active, hold]);
 }
 
 export function useImmersiveExperienceBlocking(): boolean {
-  return useContext(ImmersiveExperienceContext)?.blocking ?? false;
+  return useContext(ImmersiveBlockingContext);
 }

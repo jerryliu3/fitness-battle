@@ -14,7 +14,11 @@ export function ChartSvg({ children, onLayout, width = "100%", height, style, ..
   const scale = props.preserveAspectRatio === "none" ? { x: sx, y: sy } : { x: Math.min(sx, sy), y: Math.min(sx, sy) };
   // Svg forwards onLayout to its inner G: that reports artwork bounds, not
   // the viewport. Measuring it makes label scaling depend on the labels themselves.
-  return <View style={[{ width: width as DimensionValue, height: height as DimensionValue }, style]} onLayout={event => { setSize(event.nativeEvent.layout); onLayout?.(event); }}>
+  return <View style={[{ width: width as DimensionValue, height: height as DimensionValue }, style]} onLayout={event => {
+    const next = event.nativeEvent.layout;
+    setSize(prev => (prev.width === next.width && prev.height === next.height ? prev : next));
+    onLayout?.(event);
+  }}>
     <ChartScale.Provider value={{ ...scale, width: size.width || Infinity }}><Svg {...props} width="100%" height="100%">{children}</Svg></ChartScale.Provider>
   </View>;
 }

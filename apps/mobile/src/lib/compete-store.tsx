@@ -132,6 +132,42 @@ interface CompeteContextValue {
   resetDebugState?: () => void;
 }
 
+type RefreshableAuth = {
+  refreshSession?: () => Promise<{
+    data?: { session?: { user?: { id?: string }; access_token?: string } | null };
+  }>;
+};
+
+async function refreshSessionToken(expectedUserId: string): Promise<string | null> {
+  try {
+    const refreshed = await (supabase.auth as RefreshableAuth).refreshSession?.();
+    const session = refreshed?.data?.session;
+    return session?.user?.id === expectedUserId && session.access_token
+      ? session.access_token
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchCompeteWithAuthRetry(
+  initialAccount: { userId: string; token: string },
+  canRetry: () => boolean,
+  etag?: string | null,
+): Promise<Response> {
+  const send = (token: string) =>
+    fetchWithTimeout(`${mobileEnv.apiUrl}/api/compete`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(etag ? { "If-None-Match": etag } : {}),
+      },
+    });
+  const response = await send(initialAccount.token);
+  if (response.status !== 401 || !canRetry()) return response;
+  const refreshedToken = await refreshSessionToken(initialAccount.userId);
+  return refreshedToken ? send(refreshedToken) : response;
+}
+
 async function competeAccount(preferred?: {
   userId?: string | null;
   token?: string | null;
@@ -261,6 +297,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
   const debugActiveRef = useRef(false);
   const debugStepRef = useRef(0);
   const preDebugStateRef = useRef<CompeteState | null>(null);
+  const loadedAttemptTokenRef = useRef<string | null>(null);
   stateRef.current = state;
 
   const readBaselineItem = useCallback((key: string): string | null => {
@@ -292,6 +329,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     setSaveConflict(false);
     markLoadReady(false);
     hydrationPending.current = true;
+    loadedAttemptTokenRef.current = null;
     setLoadStatus("loading");
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = null;
@@ -362,17 +400,23 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
       }
       if (live) {
         try {
-          const account = await competeAccount({
+          loadedAttemptTokenRef.current = currentAuth.accessToken ?? null;
+          let account = await competeAccount({
             userId: currentAuth.user?.id,
             token: currentAuth.accessToken,
           });
+          if (!account || account.userId !== owner) {
+            const refreshedToken = owner ? await refreshSessionToken(owner) : null;
+            if (refreshedToken && owner) {
+              account = { userId: owner, token: refreshedToken };
+            }
+          }
           if (!account || account.userId !== owner)
             throw new Error("session_changed");
-          const response = await fetchWithTimeout(
-            `${mobileEnv.apiUrl}/api/compete`,
-            {
-              headers: { Authorization: `Bearer ${account.token}` },
-            },
+          loadedAttemptTokenRef.current = account.token;
+          const response = await fetchCompeteWithAuthRetry(
+            account,
+            () => alive && accountRef.current === owner,
           );
           reportNetworkSuccess();
           if (!response.ok) throw Object.assign(new Error("load_failed"), { status: response.status });
@@ -424,12 +468,6 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
           if (alive) {
             setLoadStatus("failed");
             setStandingsStale(true);
-            const sessionPending = (error as Error).message === "session_changed";
-            if (!(hasCache && isTransportError(error)) && !sessionPending) {
-              setSaveError(
-                "Your account could not load. Refresh your account before making changes.",
-              );
-            }
           }
         }
       }
@@ -459,6 +497,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         markLoadReady(true);
         lastRefresh.current = Date.now();
         setLoadStatus("ready");
+        if (!unsavedRef.current) setSaveError(null);
       }
       setState(next);
     })().catch(() => {
@@ -600,15 +639,12 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
             writeBaselineItem,
           );
         }
-        const response = await fetchWithTimeout(
-            `${mobileEnv.apiUrl}/api/compete`,
-            {
-              headers: {
-                Authorization: `Bearer ${account.token}`,
-                ...(etagRef.current ? { "If-None-Match": etagRef.current } : {}),
-              },
-            },
-          );
+        loadedAttemptTokenRef.current = account.token;
+        const response = await fetchCompeteWithAuthRetry(
+          account,
+          () => account.userId === accountRef.current,
+          etagRef.current,
+        );
         reportNetworkSuccess();
         if (response.status === 304) {
           const nextEtag = response.headers?.get("etag");
@@ -984,6 +1020,20 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
   }, [loadStatus, scheduleSave]);
 
   useEffect(() => {
+    if (
+      !owner ||
+      auth.offlineMode ||
+      !auth.accessToken ||
+      auth.accessToken === loadedAttemptTokenRef.current ||
+      loadStatus !== "failed"
+    ) {
+      return;
+    }
+    loadedAttemptTokenRef.current = auth.accessToken;
+    void refreshRef.current();
+  }, [owner, auth.offlineMode, auth.accessToken, loadStatus]);
+
+  useEffect(() => {
     if (!owner || auth.offlineMode) return;
     return subscribeNetworkReconnect(() => {
       if (loadStatus === "failed" || standingsStale || unsavedRef.current) {
@@ -1008,9 +1058,11 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         !authRef.current.offlineMode &&
         (action.type !== "set-avatar" || hydrationPending.current)
       ) {
-        setSaveError(
-          "Your account could not load. Refresh your account before making changes.",
-        );
+        if (!hydrationPending.current) {
+          setSaveError(
+            "Your account could not load. Refresh your account before making changes.",
+          );
+        }
         return;
       }
       const id = accountRef.current;
@@ -1267,19 +1319,20 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     </Suspense>
   ) : null;
 
+  const hasSettledStatus = loadStatus === "ready" || loadStatus === "local" || debugActive;
+  const canWrite = Boolean(state) && (loadReady.current || debugActive) && hasSettledStatus && !auth.loading;
+  const canWriteLocal =
+    canWrite ||
+    (Boolean(state) &&
+      !auth.loading &&
+      ((hasSettledStatus && (!owner || auth.offlineMode)) ||
+        (loadStatus === "failed" && hasCacheRef.current)));
+
   return (
     <CompeteContext.Provider
       value={{
-        canWrite:
-          Boolean(state) &&
-          (loadReady.current || debugActive) &&
-          (loadStatus === "ready" || loadStatus === "local" || debugActive) &&
-          !auth.loading,
-        canWriteLocal:
-          Boolean(state) &&
-          (loadReady.current || !owner || auth.offlineMode || (loadStatus === "failed" && hasCacheRef.current) || debugActive) &&
-          (loadStatus === "ready" || loadStatus === "local" || (loadStatus === "failed" && hasCacheRef.current) || debugActive) &&
-          !auth.loading,
+        canWrite,
+        canWriteLocal,
         loadStatus,
         state,
         accountKey: accountRef.current ?? "device",
