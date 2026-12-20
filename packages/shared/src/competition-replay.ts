@@ -489,6 +489,9 @@ export function competitionReplayCrossingPassEffects(
   index: CompetitionReplayIndex,
 ): CourseReplayFrame["passEffects"] {
   return crossed.flatMap((marker) => {
+    if (marker.peerIds?.length) {
+      return marker.peerIds.map((id) => ({ id, strength: 0.96, kind: marker.kind }));
+    }
     const id = competitionReplayMarkerPulseTarget(index, marker);
     if (!id) return [];
     return [{ id, strength: 0.96, kind: marker.kind }];
