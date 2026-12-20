@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { applyDebugEvent } from "./compete/debug-events";
 import { freshState } from "./compete/engine";
-import { competitionMomentFeedEntries, competitionMoments, competitionMomentProgressSummary, competitionMomentScene, competitionMomentSnapshots, momentStorageKey, photoFinishFrame, selectedSyncActions } from "./competition-moments";
+import { competitionMomentFeedEntries, competitionMoments, competitionMomentProgressSummary, competitionMomentScene, competitionMomentSnapshots, momentStorageKey, photoFinishFrame, resolveCompetitionMoment, selectedSyncActions } from "./competition-moments";
 const pinned = new Date("2026-10-24T18:00:00Z");
 const state = { ...freshState(pinned), demoNow: pinned.toISOString() };
 function fixture(event: "overtake" | "overtaken") {
@@ -111,6 +111,20 @@ it("converts committed replay distances without changing the count or ranking", 
   expect(display.plan.youAfter).toBeCloseTo(metric.plan.youAfter / 1.609344);
   expect(display.lanes[0].value).toBeCloseTo(metric.lanes[0].value / 1.609344);
   expect(overtakeMomentForUnits(metric, "metric")).toBe(metric);
+});
+
+it("drops a queued progress replay once the arena baseline already caught up", () => {
+  const { result } = fixture("overtake");
+  const snapshot = competitionMomentSnapshots(result.state, "a")[0];
+  const baseline = JSON.parse(snapshot.value);
+  const you = snapshot.lanes.find(lane => lane.you)!;
+  baseline.values[you.id] = you.value - .05;
+  const baselineKey = snapshot.key;
+  const read = (key: string) => (key === baselineKey ? JSON.stringify(baseline) : null);
+  const [queued] = competitionMoments(result.state, "a", read);
+  expect(queued).toBeDefined();
+  baseline.values[you.id] = you.value;
+  expect(resolveCompetitionMoment(queued!, result.state, "a", read)).toBeNull();
 });
 
 it("replays positive distance without a pass and finishes at the updated field position", () => {

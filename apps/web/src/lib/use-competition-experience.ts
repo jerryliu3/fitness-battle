@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { competitionMoments, competitionMomentSnapshots, momentStorageKey, type CompetitionMoment, type CompeteState } from "@fitness-battle/shared";
+import {
+  arenaBaselineStorageKey,
+  competitionMoments,
+  competitionMomentSnapshots,
+  competitionTrack,
+  momentStorageKey,
+  resolveCompetitionMoment,
+  serializeArenaBaseline,
+  type CompetitionMoment,
+  type CompeteState,
+} from "@fitness-battle/shared";
 
 /** Root-owned event queue. Scene browsing and event acknowledgement are independent. */
 export function useCompetitionExperience(
@@ -21,14 +31,20 @@ export function useCompetitionExperience(
     const c = current.current;
     const readValue = (key: string) => cache.current.get(key) ?? c.read(key);
     const moments = quiet ? [] : competitionMoments(next, c.account, readValue);
-    for (const snapshot of competitionMomentSnapshots(next, c.account)) {
-      cache.current.set(snapshot.key, snapshot.value);
-      c.write(snapshot.key, snapshot.value);
-    }
-    if (moments.length) setQueue(previous => {
-      const existing = previous.account === c.account ? previous.moments : [];
+    setQueue(previous => {
+      const existing = (previous.account === c.account ? previous.moments : [])
+        .map((moment) => (moment.id.startsWith("overtake:") ? moment : resolveCompetitionMoment(moment, next, c.account, readValue)))
+        .filter((moment): moment is CompetitionMoment => moment !== null);
       const ids = new Set(existing.map(m => m.id));
-      return { account: c.account, moments: [...existing, ...moments.filter(m => !ids.has(m.id))] };
+      const merged = [...existing, ...moments.filter(m => !ids.has(m.id))];
+      const pendingSports = new Set(merged.map(m => m.sport));
+      for (const snapshot of competitionMomentSnapshots(next, c.account)) {
+        if (quiet || !pendingSports.has(snapshot.sport)) {
+          cache.current.set(snapshot.key, snapshot.value);
+          c.write(snapshot.key, snapshot.value);
+        }
+      }
+      return { account: c.account, moments: merged };
     });
   }, []);
   useEffect(() => { if (state) observe(state); }, [state, account, observe]);
@@ -43,7 +59,20 @@ export function useCompetitionExperience(
     if (next) observe(next, true);
   }, [observe]);
   const acknowledge = useCallback(() => {
+    const c = current.current;
+    const currentMoment = queue.account === account ? queue.moments[0] : null;
+    if (currentMoment?.periodStart) {
+      const track = competitionTrack(currentMoment.sport);
+      const key = momentStorageKey(arenaBaselineStorageKey(c.account, currentMoment.sport, track));
+      const value = serializeArenaBaseline(
+        currentMoment.periodStart,
+        currentMoment.lanes.map((lane) => ({ id: lane.id, value: lane.value, ghost: false })),
+        currentMoment.unit,
+      );
+      cache.current.set(key, value);
+      c.write(key, value);
+    }
     setQueue(previous => previous.account === current.current.account ? { ...previous, moments: previous.moments.slice(1) } : { account: current.current.account, moments: [] });
-  }, []);
+  }, [account, queue]);
   return { moment: queue.account === account ? queue.moments[0] ?? null : null, remaining: queue.account === account ? queue.moments.length : 0, observe, prime, clear, acknowledge };
 }
