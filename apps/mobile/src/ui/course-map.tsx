@@ -34,8 +34,7 @@ import {
   raceCourseScene,
   courseInitialZoom,
   coursePortraitRadius,
-  RACE_OVERLAY_WIDTH_PIXELS,
-  RACE_SEPARATE_WIDTH_PIXELS,
+  raceCourseLineWidthExpression,
   type CourseDistanceTarget,
   type RaceCourse,
   type ArenaSceneLane,
@@ -196,7 +195,7 @@ const { colors: appearanceColors } = useAppTheme();
       geometry: { type: "LineString" as const, coordinates },
     };
   }, [course, replayActive, replayProgressMetres, replayLateralMetres, scene.finishRouteMetres]);
-  const routeLineWidth = sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS;
+  const routeLineWidth = useMemo(() => [...raceCourseLineWidthExpression(sharedLane)], [sharedLane]);
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
   const fallbackCenter = queuedStart ? course.coordinates[0] : scene.selected?.coordinate ?? course.coordinates[0];
   const selectedOffset = queuedStart ? 0 : scene.selected?.lateralMetres;
@@ -660,7 +659,6 @@ const { colors: appearanceColors } = useAppTheme();
   const replayCallouts = syncReplayMarkers
     ? [...scene.callouts].sort((a, b) => a.id.localeCompare(b.id))
     : scene.callouts;
-  const selectedAtStepsStart = positionLock && followAthlete && sharedLane && unit === "steps" && scene.selected?.metres === 0;
   // Replay gestures can start over a portrait on either native platform.
   const trackMarkerTouches = syncReplayMarkers || (Platform.OS === "android" && replayActive && positionLock);
   const stopMarkerTouch = trackMarkerTouches ? undefined : (event: { stopPropagation: () => void }) => event.stopPropagation();
@@ -671,14 +669,10 @@ const { colors: appearanceColors } = useAppTheme();
     onSelect(id);
   };
   const renderCallouts = () => !queuedStart ? replayCallouts.filter(lane =>
-    // In the shared lane, zero-progress portraits otherwise cover the
-    // selected portrait at ordinary map zoom.
-    (!selectedAtStepsStart || lane.metres > 0 || lane.id === scene.selected?.id) &&
     !hiddenIds.includes(lane.id) && (!overlaysHidden || (replay && (lane.id === selectedId || (!positionLock && lane.id === replay.nearestId)))),
   ).map(lane => {
     const detail = courseAthleteDetail(displayLanes, lane, unit);
     const isDismissed = dismissed.includes(lane.id);
-    if (!sharedLane && (isDismissed || (positionLock && lane.id !== selectedId))) return null;
     const now = new Date();
     const subdetail = courseAthleteSubdetail(lanes, lane, unit, now);
     const subdetailLive = courseAthleteSubdetailLive(lane, now);
@@ -703,7 +697,7 @@ const { colors: appearanceColors } = useAppTheme();
       </View>
     );
     return (
-      <MarkerView key={lane.id} coordinate={lane.coordinate} isSelected={syncReplayMarkers && lane.id === scene.selected?.id} priority={replayMarkerPriority.get(lane.id)} anchor={{ x: nodeX / boxWidth, y: nodeY / boxHeight }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
+      <MarkerView key={lane.id} coordinate={lane.coordinate} isSelected={syncReplayMarkers && lane.id === scene.selected?.id} priority={syncReplayMarkers ? replayMarkerPriority.get(lane.id) : (selected ? 1 : 0)} anchor={{ x: nodeX / boxWidth, y: nodeY / boxHeight }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
         {content}
       </MarkerView>
     );
@@ -811,7 +805,7 @@ const { colors: appearanceColors } = useAppTheme();
           <LineLayer id="course-baseline-line" slot="middle" style={{
             lineColor: appearanceColors.ink,
             lineOpacity: 0.28,
-            lineWidth: sharedLane ? RACE_OVERLAY_WIDTH_PIXELS + 1 : RACE_SEPARATE_WIDTH_PIXELS + 2,
+            lineWidth: routeLineWidth,
             lineEmissiveStrength: 1,
             lineCap: "round",
             lineJoin: "round",
@@ -840,7 +834,8 @@ const { colors: appearanceColors } = useAppTheme();
             slot="top"
             style={{
               fillColor: ["get", "fill"],
-              fillOpacity: 0.94,
+              fillOpacity: 1,
+              fillEmissiveStrength: 1,
             }}
           />
         </ShapeSource>
@@ -855,8 +850,9 @@ const { colors: appearanceColors } = useAppTheme();
               textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
               textSize: ["interpolate", ["exponential", 2], ["zoom"], 14, 5, 16, 13, 19, 96],
               textColor: MEDAL_GOLD.srgb,
-              textHaloColor: appearanceColors.paper,
-              textHaloWidth: 1.5,
+              textHaloColor: "#ffffff",
+              textHaloWidth: 1.8,
+              textEmissiveStrength: 1,
               textPitchAlignment: "map",
               textRotationAlignment: "map",
               textRotate: ["get", "bearing"],

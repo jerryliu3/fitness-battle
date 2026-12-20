@@ -3,6 +3,7 @@ import { PointsTimeline } from "../../src/features/points-timeline";
 import { CompetitionPanel } from "../../src/features/competition-panel";
 import { BroadcastFeedOverlay, RaceBroadcastToggles, useRaceBroadcastState } from "../../src/features/race-broadcast";
 import { CompetitionTimelineProvider, CompetitionTimelineControls } from "../../src/features/competition-timeline-context";
+import { ReplayFocusProvider } from "../../src/features/replay-focus-context";
 import { EventRegistration } from "../../src/features/event-registration";
 import { SpecialEventFullscreen } from "../../src/features/special-event-fullscreen";
 import { SpecialEventRegistrationSheet } from "../../src/features/special-event-sheet";
@@ -372,7 +373,7 @@ const f=useFocusStyles();
       {persistent && experience.immersive && <View style={{ position: "absolute", top: insets.top + 54, right: 16, zIndex: 20 }}>{courseOptions}</View>}
       {persistent && experience.immersive && selectedSport && selectedSport !== "sleep" && !queued && (
         <BroadcastFeedOverlay visible={broadcast.showFeedOverlay}>
-          <RaceUpdates state={state} sport={selectedSport} active variant="overlay" maxRows={3} />
+          <RaceUpdates state={state} sport={selectedSport} active variant="overlay" maxRows={4} />
         </BroadcastFeedOverlay>
       )}
       {!persistent ? (
@@ -602,13 +603,13 @@ const f=useFocusStyles();
     </SafeAreaView>
   );
   return (
-    <CompetitionSheetHeight><CompetitionTimelineProvider state={state} selection={{ sport: selectedSport && selectedSport !== "sleep" ? selectedSport : state.primary, track, periodStart: headerPeriod.startsAt.toISOString(), periodEnd: headerPeriod.endsAt.toISOString() }} enabled={persistent && Boolean(selectedSport) && !metricImmersive && !queued} active={focused && experience.immersive}>
+    <ReplayFocusProvider><CompetitionSheetHeight><CompetitionTimelineProvider state={state} selection={{ sport: selectedSport && selectedSport !== "sleep" ? selectedSport : state.primary, track, periodStart: headerPeriod.startsAt.toISOString(), periodEnd: headerPeriod.endsAt.toISOString() }} enabled={persistent && Boolean(selectedSport) && !metricImmersive && !queued} active={focused && experience.immersive}>
       {scopedPointsTheme ? (
         <ScopedThemeProvider mode={pointsMode} onChangeMode={setPointsThemeOverride}>
           {content}
         </ScopedThemeProvider>
       ) : content}
-    </CompetitionTimelineProvider></CompetitionSheetHeight>
+    </CompetitionTimelineProvider></CompetitionSheetHeight></ReplayFocusProvider>
   );
 }
 

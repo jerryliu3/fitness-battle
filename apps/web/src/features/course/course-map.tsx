@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCheckerFill, raceCourseFinishLabelFeature, courseInitialZoom, MEDAL_GOLD, RACE_OVERLAY_WIDTH_PIXELS, RACE_SEPARATE_WIDTH_PIXELS, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCheckerFill, raceCourseFinishLabelFeature, raceCourseLineWidthExpression, courseInitialZoom, MEDAL_GOLD, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { CourseCallout } from "./course-callout";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
 import { useAppearanceMode } from "@/theme/appearance-provider";
@@ -81,9 +81,9 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       instance.addSource("completed", { type: "geojson", data: s.trails });
       instance.addSource("course-finish-checker", { type: "geojson", data: latest.current.finishCheckerGeoJson });
       instance.addSource("course-finish-label", { type: "geojson", data: latest.current.finishLabelGeoJson });
-      instance.addLayer({ id: "course-baseline-line", type: "line", source: "course-baseline", slot: "middle", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": mode === "dark" ? "#e8edf0" : "#142b3b", "line-opacity": 0.25, "line-width": sharedLane ? RACE_OVERLAY_WIDTH_PIXELS + 2 : RACE_SEPARATE_WIDTH_PIXELS + 2 } });
-      instance.addLayer({ id: "completed-line", type: "line", source: "completed", slot: "middle", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "priority"] }, paint: { "line-color": ["get", "color"], "line-emissive-strength": 1, "line-width": sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS } });
-      instance.addLayer({ id: "course-finish-checker-fill", type: "fill", source: "course-finish-checker", slot: "middle", paint: { "fill-color": ["get", "fill"], "fill-opacity": 0.94 } });
+      instance.addLayer({ id: "course-baseline-line", type: "line", source: "course-baseline", slot: "middle", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": mode === "dark" ? "#e8edf0" : "#142b3b", "line-opacity": 0.25, "line-width": [...raceCourseLineWidthExpression(sharedLane)] } });
+      instance.addLayer({ id: "completed-line", type: "line", source: "completed", slot: "middle", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "priority"] }, paint: { "line-color": ["get", "color"], "line-emissive-strength": 1, "line-width": [...raceCourseLineWidthExpression(sharedLane)] } });
+      instance.addLayer({ id: "course-finish-checker-fill", type: "fill", source: "course-finish-checker", slot: "middle", paint: { "fill-color": ["get", "fill"], "fill-opacity": 1, "fill-emissive-strength": 1 } });
       instance.addLayer({
         id: "course-finish-label-text",
         type: "symbol",
@@ -101,8 +101,9 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
         },
         paint: {
           "text-color": MEDAL_GOLD.srgb,
-          "text-halo-color": mode === "dark" ? "#15171d" : "#fafaf7",
-          "text-halo-width": 1.5,
+          "text-halo-color": "#ffffff",
+          "text-halo-width": 1.8,
+          "text-emissive-strength": 1,
         },
       });
       setReady(true); setError(""); setCameraZoom(instance.getZoom());
@@ -139,7 +140,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     (instance.getSource("completed") as mapboxgl.GeoJSONSource).setData(scene.trails);
   }, [ready, scene.trails]);
   useEffect(() => {
-    const pathWidth = sharedLane ? RACE_OVERLAY_WIDTH_PIXELS : RACE_SEPARATE_WIDTH_PIXELS;
+    const pathWidth = [...raceCourseLineWidthExpression(sharedLane)];
     if (ready) {
       map.current?.setPaintProperty("completed-line", "line-width", pathWidth);
       map.current?.setPaintProperty("completed-line", "line-color", replay ? MEDAL_GOLD.srgb : ["get", "color"]);
