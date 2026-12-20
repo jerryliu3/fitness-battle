@@ -38,7 +38,9 @@ async function main() {
       const path = `presets/v1/${portrait.face}-${portrait.activity}-${portrait.tone}-${portrait.color}.jpg`;
       let avatarUrl = uploads.get(path);
       if (!avatarUrl) {
-        const jpeg = await sharp(Buffer.from(portraitSvg(portrait))).jpeg({ quality: 90 }).toBuffer();
+        const jpeg = await sharp(Buffer.from(portraitSvg(portrait)), { density: 288 })
+          .jpeg({ quality: 95, mozjpeg: true })
+          .toBuffer();
         const bucket = db.storage.from("avatars");
         const { error: uploadError } = await bucket.upload(path, jpeg, { contentType: "image/jpeg", upsert: true });
         if (uploadError) throw uploadError;

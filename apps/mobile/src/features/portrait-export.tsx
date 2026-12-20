@@ -1,3 +1,4 @@
+import { PORTRAIT_EXPORT_SIZE } from "@fitness-battle/shared";
 import { useEffect } from "react";
 import { View } from "react-native";
 import WebView from "react-native-webview";
@@ -11,11 +12,14 @@ export function PortraitExport({ svg, onResult }: ExportProps) {
     const timer = setTimeout(() => onResult(""), 10000);
     return () => clearTimeout(timer);
   }, [onResult]);
-  const html = `<canvas width="512" height="512"></canvas><script>
+  const html = `<canvas width="${PORTRAIT_EXPORT_SIZE}" height="${PORTRAIT_EXPORT_SIZE}"></canvas><script>
     const image = new Image(), canvas = document.querySelector("canvas");
     image.onload = () => {
-      canvas.getContext("2d").drawImage(image, 0, 0);
-      window.ReactNativeWebView.postMessage(canvas.toDataURL("image/jpeg", 0.94));
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      window.ReactNativeWebView.postMessage(canvas.toDataURL("image/jpeg", 0.95));
     };
     image.onerror = () => window.ReactNativeWebView.postMessage("");
     image.src = "data:image/svg+xml,${encodeURIComponent(svg)}";
