@@ -99,7 +99,7 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
         setPlaying(false);
         return;
       }
-      if (!steps || now - published >= 32) {
+      if (now - published >= 32) {
         published = now;
         setElapsed(next);
       }
