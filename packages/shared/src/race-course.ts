@@ -124,9 +124,9 @@ function chaikinSmooth(coordinates: readonly LngLat[], iterations = 1, pinEnd?: 
   return current;
 }
 
-function smoothDisplayCoordinates(coordinates: readonly LngLat[], pinEnd?: LngLat): LngLat[] {
+function smoothDisplayCoordinates(coordinates: readonly LngLat[], pinEnd?: LngLat, iterationsOverride?: number): LngLat[] {
   if (coordinates.length < 4) return [...coordinates];
-  const iterations = coordinates.length > 240 ? 1 : 2;
+  const iterations = iterationsOverride ?? (coordinates.length > 240 ? 1 : 2);
   return chaikinSmooth(coordinates, iterations, pinEnd);
 }
 
@@ -175,7 +175,8 @@ export function raceCourseDisplayLine(
   const from = Math.max(0, Math.min(fromMetres, to));
   if (to <= from) return [];
   const sampled = sampleRaceCourseDisplayLineParts(course, from, to, lateralMetres, step);
-  const smoothedBody = sampled.body.length < 4 ? sampled.body : smoothDisplayCoordinates(sampled.body, sampled.body.at(-1));
+  const iterations = Math.ceil(course.length / step) > 240 ? 1 : 2;
+  const smoothedBody = sampled.body.length < 4 ? sampled.body : smoothDisplayCoordinates(sampled.body, sampled.body.at(-1), iterations);
   if (!smoothedBody.length) return [sampled.end];
   const tail = smoothedBody.at(-1)!;
   if (distance(tail, sampled.end, { units: "meters" }) >= 0.35) {

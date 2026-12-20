@@ -468,7 +468,6 @@ const { colors: appearanceColors } = useAppTheme();
   }, [canAlignReplayHeading, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, syncReplayFollow, cancelHeadingFrame]);
   const updateReplayFollow = useRef<(() => void) | null>(null);
   const wasNativeScrubbing = useRef(false);
-  const lastReplayCameraCommit = useRef(0);
   const [followLongitude, followLatitude] = replayFocus.current.athlete?.coordinate ?? [];
   const setFollowCenter = useCallback((center: CourseCameraPose["center"], nativeFollow: boolean) => {
     ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING,
@@ -543,11 +542,6 @@ const { colors: appearanceColors } = useAppTheme();
             routePosition = athlete;
           }
           if (center[0] !== commandedCenter?.[0] || center[1] !== commandedCenter?.[1]) {
-            if (replayPlaying && !scrubbing && now - lastReplayCameraCommit.current < 280) {
-              if (glide) raf = requestAnimationFrame(tick);
-              return;
-            }
-            lastReplayCameraCommit.current = now;
             commandedCenter = center;
             setFollowCenter(center, syncReplayFollow && !glide);
           }
@@ -581,7 +575,7 @@ const { colors: appearanceColors } = useAppTheme();
       updateReplayFollow.current = null;
       cancelAnimationFrame(raf);
     };
-  }, [active, ready, course, replayActive, replayPlaying, reduced, positionLock, mapFollowing, scrubbing, syncReplayFollow, setFollowCenter]);
+  }, [active, ready, course, replayActive, reduced, positionLock, mapFollowing, scrubbing, syncReplayFollow, setFollowCenter]);
   // Commit the followed center alongside the marker coordinates. Only a
   // selection glide (or the cinematic camera) needs a separate animation loop.
   useLayoutEffect(() => {
