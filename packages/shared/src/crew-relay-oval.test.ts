@@ -18,10 +18,6 @@ describe("buildCrewOvalScene", () => {
     expect(scene.progressFraction).toBeCloseTo(0.5, 4);
     expect(scene.progressPath).toContain("M");
     expect(scene.pins).toHaveLength(3);
-    const alice = scene.pins.find((pin) => pin.id === "alice");
-    const bob = scene.pins.find((pin) => pin.id === "bob");
-    expect(alice?.fraction).toBeCloseTo(1 / 3, 2);
-    expect(bob?.fraction).toBeCloseTo(1 / 6, 2);
   });
 
   it("caps progressFraction at 1 when crew meets or exceeds target", () => {

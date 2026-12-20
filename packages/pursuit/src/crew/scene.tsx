@@ -135,10 +135,15 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
       const step = (now - renderedAt) / 290;
       blend = data.reducedMotion ? end : blend + Math.sign(end - blend) * Math.min(step, Math.abs(end - blend));
       renderedAt = now;
-      const progress = Math.max(0, Math.min(1, data.progress));
-      const fractions = data.members.map(member => Math.max(0, Math.min(1, member.fraction)));
+      const lap = (fraction: number) => Math.min(1, fraction / (data.finish || 1));
+      const progress = lap(data.progress);
+      const fractions = data.members.map(member => lap(member.fraction));
       const highlightMemberId = data.highlightMemberId ?? data.selected ?? null;
-      const trackSegments = data.trackSegments ?? [];
+      const trackSegments = (data.trackSegments ?? []).map(segment => {
+        const arcStart = lap(segment.start);
+        const arcEnd = lap(segment.start + segment.fraction);
+        return { ...segment, start: arcStart, fraction: Math.max(0, arcEnd - arcStart) };
+      });
       const key = JSON.stringify([progress, fractions, blend, highlightMemberId, trackSegments, data.members.map(m => m.id)]);
       if (key !== trackKey) {
         if (track) { scene.remove(track); dispose(track); }
@@ -164,15 +169,28 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
       const bounds = element!.getBoundingClientRect();
       const pins = Array.from(element!.querySelectorAll<HTMLElement>("[data-member]"));
       const selectedIndex = data.profileAction ? data.members.findIndex(member => member.id === data.selected) : -1;
+      const profile = profileButton.current;
+      if (profile && selectedIndex < 0) profile.style.visibility = "hidden";
       const ease = blend * blend * (3 - 2 * blend);
       pins.forEach((pin, index) => {
-        const route = fractions[index] ?? 0;
-        const laneOffset = ease * (0.3 - (index + 0.5) * laneWidth);
-        const world = crewTrackPoint(route, laneOffset).setY(0.6);
+        const fraction = fractions[index];
+        if (fraction == null) return;
+        const twoRows = data.members.length > 5;
+        const rowSize = twoRows ? Math.ceil(data.members.length / 2) : data.members.length;
+        const front = index >= rowSize;
+        const columns = front ? data.members.length - rowSize : rowSize;
+        const column = index % rowSize;
+        const spread = Math.min(1.72, 7 / Math.max(1, columns - 1));
+        const team = new Vector3(
+          (column - (columns - 1) / 2) * spread + (twoRows ? front ? 0.28 : -0.28 : 0),
+          twoRows && !front ? 1.5 : 0.68 + (column % 2) * 0.24,
+          front ? 3.04 : twoRows ? 2.15 : 2.68,
+        );
+        const lane = crewTrackPoint(fraction, 0.3 - (index + 0.5) * laneWidth).setY(0.6);
+        const world = fraction > 0 ? team.clone().lerp(lane, ease) : team;
         const point = project(world);
-        const center = clampMarkerPoint(point.x, point.y, bounds.width, bounds.height);
+        const center = clampMarker(point.x, point.y, bounds.width, bounds.height);
         positionMarker(pin, center.x, center.y);
-        const profile = profileButton.current;
         if (index !== selectedIndex || !profile) return;
         const width = profile.offsetWidth;
         const height = profile.offsetHeight;
@@ -267,7 +285,7 @@ function positionMarker(node: HTMLElement, x: number, y: number) {
   node.style.top = y + "px";
 }
 
-function clampMarkerPoint(x: number, y: number, width: number, height: number) {
+function clampMarker(x: number, y: number, width: number, height: number) {
   return {
     x: Math.max(MARKER_SIZE / 2, Math.min(width - MARKER_SIZE / 2, x)),
     y: Math.max(MARKER_SIZE / 2, Math.min(height - MARKER_SIZE / 2, y)),
