@@ -22,6 +22,7 @@ export type GlobeStage = 0 | 1;
 
 const TRANSITION = { duration: 0.56, ease: [0.22, 1, 0.36, 1] as const };
 const AUTO_CYCLE_MS = 3200;
+const CITY_ZOOM = 6.8;
 
 export function OnboardingGlobeStage({
   stage,
@@ -43,6 +44,7 @@ export function OnboardingGlobeStage({
   const reduced = useReducedMotion();
   const [focusRequest, setFocusRequest] = useState(0);
   const [cameraDurationMs, setCameraDurationMs] = useState(560);
+  const [animationMode, setAnimationMode] = useState<"easeTo" | "flyTo">("easeTo");
   const [hasDraggedGlobe, setHasDraggedGlobe] = useState(false);
   const dragLoggedRef = useRef(false);
 
@@ -59,6 +61,7 @@ export function OnboardingGlobeStage({
     const timer = setInterval(() => {
       const idx = SPORTS.findIndex((s) => s.id === selectedSport);
       const next = SPORTS[(idx + 1) % SPORTS.length]!;
+      setAnimationMode("easeTo");
       setCameraDurationMs(850);
       onSelectSport(next.id);
       setFocusRequest((n) => n + 1);
@@ -71,13 +74,15 @@ export function OnboardingGlobeStage({
       displayed_city: circuit.shortLabel,
       sport: selectedSport,
     });
-    setCameraDurationMs(560);
+    setAnimationMode("flyTo");
+    setCameraDurationMs(1100);
     setFocusRequest((n) => n + 1);
     onStageChange(1);
   }
 
   function backToLanding() {
-    setCameraDurationMs(560);
+    setAnimationMode("flyTo");
+    setCameraDurationMs(900);
     setFocusRequest((n) => n + 1);
     onStageChange(0);
   }
@@ -90,7 +95,8 @@ export function OnboardingGlobeStage({
     } else {
       trackWebEvent("sport_card_selected", { city: nextCircuit.shortLabel, sport });
     }
-    setCameraDurationMs(420);
+    setAnimationMode("flyTo");
+    setCameraDurationMs(1400);
     onSelectSport(sport);
     setFocusRequest((n) => n + 1);
   }
@@ -107,26 +113,22 @@ export function OnboardingGlobeStage({
 
   return (
     <div className="onboarding-globe-stage">
-      {/* 1. Single persistent globe — NEVER unmounts between Screen 0 and Screen 1 */}
-      <motion.div
+      {/* 1. Single persistent full-container globe — NEVER unmounts or clips between Screen 0 and Screen 1 */}
+      <div
         className="onboarding-globe-persistent"
-        animate={{
-          y: stage === 0 ? 48 : 88,
-          scale: stage === 0 ? 1 : 0.74,
-        }}
-        transition={transition}
         style={{
-          transformOrigin: "center top",
           pointerEvents: stage === 1 ? "auto" : "none",
         }}
       >
         <SportingWorld
+          lightPins
           model={worldModel}
           selectedPinId={worldModel.defaultSelectedId}
           focusRequest={focusRequest}
-          embeddedHeight={320}
-          zoomScale={stage === 1 ? 1.38 : 1}
+          embeddedHeight={620}
+          zoomOverride={stage === 1 ? CITY_ZOOM : undefined}
           cameraDurationMs={cameraDurationMs}
+          animationMode={animationMode}
           interactive={stage === 1}
           onMapGestureBegin={handleFirstDrag}
           onSelectPin={(pin, source) => {
@@ -139,7 +141,7 @@ export function OnboardingGlobeStage({
             }
           }}
         />
-      </motion.div>
+      </div>
 
       {/* 2. Screen 0 Overlay — Ambient Live Global Arena */}
       <motion.div

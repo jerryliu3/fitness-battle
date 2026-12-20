@@ -14,6 +14,8 @@ export default function SportingWorldGlobeWeb({
   focusRequest = 0,
   zoom,
   cameraDurationMs = 360,
+  animationMode = "easeTo",
+  lightPins = false,
   interactive = true,
   dark,
   onMapGestureBegin,
@@ -27,6 +29,8 @@ export default function SportingWorldGlobeWeb({
   focusRequest?: number;
   zoom: number;
   cameraDurationMs?: number;
+  animationMode?: "easeTo" | "flyTo";
+  lightPins?: boolean;
   interactive?: boolean;
   dark: boolean;
   onMapGestureBegin?: () => void;
@@ -44,6 +48,8 @@ export default function SportingWorldGlobeWeb({
   callbacksRef.current = { onSelectPin, onAutoSelectPin, onZoomChange, onMapGestureBegin };
   const cameraDurationRef = useRef(cameraDurationMs);
   cameraDurationRef.current = cameraDurationMs;
+  const animationModeRef = useRef(animationMode);
+  animationModeRef.current = animationMode;
   const currentPinIdRef = useRef(activeHighlight ?? selected?.id ?? "");
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
@@ -172,7 +178,9 @@ export default function SportingWorldGlobeWeb({
     currentPinIdRef.current = selected.id;
     programmaticUntilRef.current = Date.now() + cameraDurationRef.current + 180;
     lastReportedZoomRef.current = zoom;
-    map.easeTo({ center: selected.coordinate, zoom, duration: cameraDurationRef.current });
+    const opts = { center: selected.coordinate, zoom, duration: cameraDurationRef.current };
+    if (animationModeRef.current === "flyTo") map.flyTo(opts);
+    else map.easeTo(opts);
   }, [focusRequest, zoom]);
 
   useEffect(() => {
@@ -190,13 +198,16 @@ export default function SportingWorldGlobeWeb({
       btn.dataset.kind = pin.kind;
       btn.dataset.registered = pin.registered ? "true" : "false";
       btn.dataset.selected = isSelected ? "true" : "false";
+      if (lightPins) btn.dataset.lightPins = "true";
       btn.setAttribute("aria-label", `${labelText}, ${pin.status ?? "Open"}`);
       btn.onclick = (e) => {
         e.stopPropagation();
         currentPinIdRef.current = pin.id;
-        programmaticUntilRef.current = Date.now() + 550;
+        programmaticUntilRef.current = Date.now() + cameraDurationRef.current + 180;
         userInteractedRef.current = false;
-        map.easeTo({ center: pin.coordinate, zoom: lastReportedZoomRef.current, duration: 360 });
+        const opts = { center: pin.coordinate, zoom: lastReportedZoomRef.current, duration: cameraDurationRef.current };
+        if (animationModeRef.current === "flyTo") map.flyTo(opts);
+        else map.easeTo(opts);
         callbacksRef.current.onSelectPin(pin.id);
       };
       if (isSelected) {

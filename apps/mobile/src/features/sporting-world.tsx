@@ -30,7 +30,12 @@ export function SportingWorld({
   embeddedHeight,
   fillParent = false,
   zoomScale = 1,
+  zoomOverride,
   cameraDurationMs = 360,
+  animationMode = "easeTo",
+  lightPins = false,
+  paddingTop = 0,
+  paddingBottom = 0,
   interactive = true,
   scrollY,
   pullOffset,
@@ -44,7 +49,12 @@ export function SportingWorld({
   embeddedHeight?: number;
   fillParent?: boolean;
   zoomScale?: number;
+  zoomOverride?: number;
   cameraDurationMs?: number;
+  animationMode?: "easeTo" | "flyTo";
+  lightPins?: boolean;
+  paddingTop?: number;
+  paddingBottom?: number;
   interactive?: boolean;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
@@ -64,7 +74,7 @@ export function SportingWorld({
         ? Math.round(Math.min(embeddedHeight * 0.92, windowWidth * 0.92))
         : Math.round(Math.min(stageHeight - 12, windowWidth * 0.85)),
   );
-  const earthZoom = Number((baseEarthZoom + Math.log2(Math.max(0.5, zoomScale))).toFixed(2));
+  const earthZoom = zoomOverride ?? Number((baseEarthZoom + Math.log2(Math.max(0.5, zoomScale))).toFixed(2));
   const canRenderGlobe =
     Boolean(NativeGlobeModule) && Boolean(mobileEnv.mapboxAccessToken) && !offlineMode;
   const NativeGlobe = canRenderGlobe ? NativeGlobeModule : null;
@@ -117,6 +127,10 @@ export function SportingWorld({
           zoom={earthZoom}
           earthZoom={baseEarthZoom}
           cameraDurationMs={cameraDurationMs}
+          animationMode={animationMode}
+          lightPins={lightPins}
+          paddingTop={paddingTop}
+          paddingBottom={paddingBottom}
           interactive={interactive}
           scrollY={scrollY}
           pullOffset={pullOffset}

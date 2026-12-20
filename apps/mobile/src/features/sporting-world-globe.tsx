@@ -29,6 +29,8 @@ export default function SportingWorldGlobeNative({
   zoom,
   earthZoom,
   cameraDurationMs = 360,
+  animationMode = "easeTo",
+  lightPins = false,
   interactive = true,
   scrollY,
   pullOffset,
@@ -47,6 +49,8 @@ export default function SportingWorldGlobeNative({
   zoom: number;
   earthZoom: number;
   cameraDurationMs?: number;
+  animationMode?: "easeTo" | "flyTo";
+  lightPins?: boolean;
   interactive?: boolean;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
@@ -73,6 +77,10 @@ export default function SportingWorldGlobeNative({
   const prevGestureActiveRef = useRef(false);
   const paddingRef = useRef({ paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 });
   paddingRef.current = { paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 };
+  const cameraDurationRef = useRef(cameraDurationMs);
+  cameraDurationRef.current = cameraDurationMs;
+  const animationModeRef = useRef(animationMode);
+  animationModeRef.current = animationMode;
 
   useEffect(() => {
     if (selected?.id && Date.now() >= programmaticCameraUntilRef.current) {
@@ -84,7 +92,7 @@ export default function SportingWorldGlobeNative({
     if (focusRequest <= 0 || !selected) return;
     currentPinIdRef.current = selected.id;
     currentZoomRef.current = zoom;
-    programmaticCameraUntilRef.current = Date.now() + cameraDurationMs + 180;
+    programmaticCameraUntilRef.current = Date.now() + cameraDurationRef.current + 180;
     scrollBaseZoomRef.current = null;
     cameraRef.current?.setCamera({
       centerCoordinate: selected.coordinate,
@@ -92,8 +100,8 @@ export default function SportingWorldGlobeNative({
       padding: paddingRef.current,
       pitch: 0,
       heading: 0,
-      animationMode: "easeTo",
-      animationDuration: cameraDurationMs,
+      animationMode: animationModeRef.current,
+      animationDuration: cameraDurationRef.current,
     });
     // Center only when focusRequest explicitly increments from selection/transition.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -304,8 +312,8 @@ export default function SportingWorldGlobeNative({
               padding: paddingRef.current,
               pitch: 0,
               heading: 0,
-              animationMode: "easeTo",
-              animationDuration: 360,
+              animationMode: animationModeRef.current,
+              animationDuration: cameraDurationRef.current,
             });
             onSelectPin(hitId);
           }}
@@ -327,15 +335,21 @@ export default function SportingWorldGlobeNative({
             style={{
               circleSortKey: ["case", ["==", ["get", "selected"], 1], 3, ["==", ["get", "registered"], 1], 2, 1],
               circleRadius: ["case", ["==", ["get", "selected"], 1], 6.5, 4.75],
-              circleColor: ["case", ["==", ["get", "registered"], 1], c.podiumGold, "#142b3b"],
+              circleColor: lightPins
+                ? c.white
+                : ["case", ["==", ["get", "registered"], 1], c.podiumGold, "#142b3b"],
               circleEmissiveStrength: 1,
-              circleStrokeColor: [
-                "case",
-                ["all", ["==", ["get", "selected"], 1], ["==", ["get", "registered"], 0]],
-                c.podiumGold,
-                c.white,
-              ],
-              circleStrokeWidth: 2,
+              circleStrokeColor: lightPins
+                ? ["case", ["==", ["get", "selected"], 1], c.podiumGold, c.white]
+                : [
+                    "case",
+                    ["all", ["==", ["get", "selected"], 1], ["==", ["get", "registered"], 0]],
+                    c.podiumGold,
+                    c.white,
+                  ],
+              circleStrokeWidth: lightPins
+                ? ["case", ["==", ["get", "selected"], 1], 2.5, 2]
+                : 2,
             }}
           />
           <SymbolLayer

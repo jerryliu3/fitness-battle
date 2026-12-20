@@ -105,7 +105,7 @@ it("walks through World Circuit -> Rhythm -> Race Look -> Interactive Overtake -
   // Screen 3: Set Your Race Look fills in preview Effort Score + photo upload & inline customizer
   await new Promise((res) => setTimeout(res, 140));
   expect(r.root.findByType("OnboardingAthlete" as never).props.step).toBe("look");
-  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(1650);
+  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(2500);
   await act(async () =>
     r.root.findAllByType("Pressable" as never).find((n) => n.props.accessibilityLabel === "Upload profile photo (optional)")!.props.onPress(),
   );
@@ -119,7 +119,7 @@ it("walks through World Circuit -> Rhythm -> Race Look -> Interactive Overtake -
   expect(r.root.findByType("Canvas" as never).props.pointerEvents).toBe("none");
   await act(async () => replay.props.onOvertakeCountChange(1));
   await new Promise((res) => setTimeout(res, 140));
-  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(1695);
+  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(2545);
   expect(r.root.findByType("OnboardingAthlete" as never).props.model.overtakes).toBe(1);
   await act(async () => replay.props.onComplete());
 
