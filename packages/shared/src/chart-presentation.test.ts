@@ -119,9 +119,12 @@ it("uses 84 and 168 Eastern days for 12-week and 24-week effort histories", () =
     { id: "near", sport: "running", track: "open", occurredAt: "2026-10-01T12:00:00Z", scoreBefore: 1000, scoreAfter: 1080 },
     { id: "far", sport: "running", track: "open", occurredAt: "2026-07-01T12:00:00Z", scoreBefore: 900, scoreAfter: 950 },
   ];
-  expect(effortScoreLine(state, "open", "twelveWeeks", now).points.some(p => p.id === "near")).toBe(true);
-  expect(effortScoreLine(state, "open", "twelveWeeks", now).points.some(p => p.id === "far")).toBe(false);
-  expect(effortScoreLine(state, "open", "twentyFourWeeks", now).points.some(p => p.id === "far")).toBe(true);
+  const twelveWeek = effortScoreLine(state, "open", "twelveWeeks", now);
+  const twentyFourWeek = effortScoreLine(state, "open", "twentyFourWeeks", now);
+  expect(twelveWeek.points.some(p => p.value === "1080")).toBe(true);
+  expect(twelveWeek.date).not.toMatch(/Jul/);
+  expect(twentyFourWeek.points.some(p => p.value === "950")).toBe(true);
+  expect(twentyFourWeek.date).toMatch(/Jul/);
   expect(effortScoreLine(state, "open", "year", now).date).not.toBe(effortScoreLine(state, "open", "twelveWeeks", now).date);
 });
 
@@ -435,15 +438,13 @@ it("replays the rollout week from dated workouts and the frozen opening score af
     distanceM: 7 * 1609.344, source: "strava", verified: true, avgHr: null,
   }];
   const chart = effortScoreLine(state, "open", "fourWeeks", now);
-  const monday = Date.parse("2026-11-24T04:59:59.999Z");
-  const tuesday = Date.parse("2026-11-25T04:59:59.999Z");
-  const mondayPoint = chart.points.find(point => point.id === `backfill-projection:${monday}`);
-  const tuesdayPoint = chart.points.find(point => point.id === `backfill-projection:${tuesday}`);
-  expect(mondayPoint).toMatchObject({ label: "Nov 23", value: "250" });
+  const mondayPoint = chart.points.find(point => point.label === "Nov 23");
+  const tuesdayPoint = chart.points.find(point => point.label === "Nov 24");
+  expect(mondayPoint).toMatchObject({ value: "250" });
   expect(tuesdayPoint?.label).toBe("Nov 24");
   expect(Number(tuesdayPoint?.value)).toBeGreaterThan(Number(mondayPoint?.value));
-  expect(chart.points.some(point => point.id === `backfill-projection:${Date.parse("2026-11-30T04:59:59.999Z")}`)).toBe(true);
-  expect(chart.points.filter(point => point.id.startsWith("backfill-projection:")).every(point => !point.label.startsWith("Dec"))).toBe(true);
+  expect(chart.points.some(point => point.label === "Nov 29")).toBe(true);
+  expect(chart.points.filter((point) => point.id !== "current").every((point) => !point.label.startsWith("Dec"))).toBe(true);
 });
 
 it("uses the peak score across sports when the effort filter is all sports", () => {
@@ -457,4 +458,42 @@ it("uses the peak score across sports when the effort filter is all sports", () 
   expect(Number(all.value)).toBeGreaterThanOrEqual(Number(running.value));
   expect(Number(all.value)).toBeGreaterThanOrEqual(Number(cycling.value));
   expect(Number(all.value)).toBe(Math.max(Number(running.value), Number(cycling.value)));
+});
+
+it("does not zigzag to zero on the all-sports effort chart from mismatched timestamps", () => {
+  const now = new Date("2026-12-19T17:00:00Z");
+  const state = freshState(now);
+  state.ratings.find((r) => r.sport === "running")!.openElo = 2800;
+  state.ratings.find((r) => r.sport === "cycling")!.openElo = 400;
+  state.ratings.find((r) => r.sport === "walking")!.openElo = 0;
+  state.effortScoreEvents = [
+    { id: "run", sport: "running", track: "open", occurredAt: "2026-12-10T20:00:00Z", scoreBefore: 2400, scoreAfter: 2800 },
+    { id: "cycle", sport: "cycling", track: "open", occurredAt: "2026-12-12T05:00:00Z", scoreBefore: 350, scoreAfter: 400 },
+  ];
+  const chart = effortScoreLine(state, "open", "fourWeeks", now, null, "all");
+  const values = chart.points.map((point) => Number(point.value));
+  expect(values.every((value) => value >= 0)).toBe(true);
+  expect(values.filter((value) => value === 0).length).toBeLessThanOrEqual(1);
+  for (let i = 1; i < values.length; i++) {
+    const jump = Math.abs(values[i]! - values[i - 1]!);
+    expect(jump).toBeLessThan(1500);
+  }
+});
+
+it("collapses month effort history to at most one inspectable point per calendar day", () => {
+  const now = new Date("2026-10-22T22:00:00Z");
+  const state = freshState(now);
+  state.ratings[0]!.openElo = 1002;
+  state.effortScoreEvents = [
+    { id: "1", sport: "running", track: "open", occurredAt: "2026-10-22T12:00:00Z", scoreBefore: 1000, scoreAfter: 1001 },
+    { id: "2", sport: "running", track: "open", occurredAt: "2026-10-22T20:00:00Z", scoreBefore: 1001, scoreAfter: 1002 },
+  ];
+  const chart = effortScoreLine(state, "open", "fourWeeks", now, "2026-10-16T04:00:00Z");
+  const dayCounts = new Map<string, number>();
+  for (const point of chart.points) {
+    if (point.id === "baseline" || point.id === "current") continue;
+    const day = point.label;
+    dayCounts.set(day, (dayCounts.get(day) ?? 0) + 1);
+  }
+  expect([...dayCounts.values()].every((count) => count <= 1)).toBe(true);
 });
