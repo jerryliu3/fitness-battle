@@ -349,9 +349,10 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     setFieldNotice(null);
     setReturnGain(0);
     void (async () => {
-      const [raw, syncedRaw] = await Promise.all([
+      const [raw, syncedRaw, dirtyRaw] = await Promise.all([
         AsyncStorage.getItem(keys.state),
         AsyncStorage.getItem(keys.lastSyncedAt),
+        AsyncStorage.getItem(keys.dirty),
       ]);
       let next = rollClock(freshState());
       let hasCache = false;
@@ -379,7 +380,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
           next = { ...next, activities: [...next.activities.filter(a => !ids.has(a.id)), ...incoming.map(a => ({ ...a, disposition: existing.get(a.id)?.disposition ?? a.disposition }))] };
         } catch { /* Optional local fixtures; ordinary offline state remains available. */ }
       }
-      const dirty = hasCache && (await AsyncStorage.getItem(keys.dirty)) === "1";
+      const dirty = hasCache && dirtyRaw === "1";
       hasCacheRef.current = hasCache;
       if (!hasCache) await AsyncStorage.removeItem(keys.dirty);
       const currentAuth = authRef.current;

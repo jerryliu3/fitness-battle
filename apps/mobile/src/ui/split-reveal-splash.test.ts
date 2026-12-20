@@ -139,9 +139,9 @@ describe("SplitRevealSplash", () => {
     await act(async () => {
       mocks.listeners.get("change")?.("active");
     });
-    await advance(570);
+    await advance(450);
     expect(onComplete).not.toHaveBeenCalled();
-    await advance(250);
+    await advance(200);
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
@@ -176,7 +176,7 @@ describe("SplitRevealSplash", () => {
     await act(async () => {
       renderer.update(createElement(SplitRevealSplash, { ready: true, onComplete }));
     });
-    await advance(249);
+    await advance(199);
     expect(onComplete).not.toHaveBeenCalled();
     await advance(1);
     expect(onComplete).toHaveBeenCalledTimes(1);
