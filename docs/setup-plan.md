@@ -253,8 +253,9 @@ a valid account-scoped disk snapshot can satisfy display readiness while the
 server revision loads; account writes remain gated until validation completes.
 Auxiliary Home/Crew reads warm in parallel and no longer hold the native launch
 cover. Web still waits for initial Home/Crew reads, fonts and eagerly loaded images;
-native waits for the application container layout and initial Home images. Request errors reveal the
-existing error/retry UI. Home/Crew reads are bounded by transport timeouts.
+native waits for the application container layout. Header avatars and static
+route previews load independently of the native launch cover. Request errors
+reveal the existing error/retry UI. Home/Crew reads are bounded by transport timeouts.
 `useBootLoading` registers essential readiness with the platform boot gate; auxiliary
 reads should render cached content and refresh in the background. Once opened, later account
 reloads and background refreshes keep the application mounted without replaying

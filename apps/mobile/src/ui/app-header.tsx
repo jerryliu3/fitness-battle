@@ -1,7 +1,6 @@
 import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
 import { UserAvatar } from "./user-avatar";
 import { textStyle } from "./section";
-import { useBootImage } from "./boot-readiness";
 import { EffortRail } from "../features/effort-rail";
 
 import { usePathname, useRouter } from "expo-router";
@@ -33,7 +32,6 @@ const insets = useSafeInsets();
   const { user } = useAuth();
   const { state, debugActive, triggerDebugEvent, resetDebugState } = useCompeteStore();
   const showDebugMenu = canAccessDebugMenu(__DEV__, user);
-  const imageSettled = useBootImage(state?.avatarUrl?.trim() || null);
   const [debugOpen, setDebugOpen] = useState(false);
   const [specialPreview, setSpecialPreview] = useState<DebugSpecialEventPreviewId | null>(null);
   const router = useRouter();
@@ -91,7 +89,6 @@ const insets = useSafeInsets();
                   </Animated.View>
                 </View>
               ) : <AppIcon name="person" size={18} color={c.muted} />}
-              onLoadEnd={imageSettled}
             />
           </Pressable>
           <View style={s.effort}>
