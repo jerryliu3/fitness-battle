@@ -185,7 +185,7 @@ it("keeps overtake pass effects alive across scrubber release and subsequent cur
   await act(async () => seekAt(2.0, true));
   expect(timeline().replayPassEffects).toHaveLength(1);
   expect(timeline().replayPassEffects[0]).toMatchObject({ id: "peer", kind: "gain" });
-  const seq = timeline().replayPassEffects[0]!.seq;
+  const seq = timeline().replayPassEffects[0]!.seq!;
   expect(seq).toBeTypeOf("number");
   // Releasing the scrubber must NOT immediately drop the overtake bubble.
   await act(async () => seekAt(2.0, false));
@@ -193,4 +193,8 @@ it("keeps overtake pass effects alive across scrubber release and subsequent cur
   expect(timeline().replayPassEffects[0]!.seq).toBe(seq);
   await act(async () => { vi.advanceTimersByTime(1100); });
   expect(timeline().replayPassEffects).toEqual([]);
+  // Re-grabbing the scrubber and dragging back across the marker replays the animation with a new seq.
+  await act(async () => seekAt(1.5, true));
+  expect(timeline().replayPassEffects).toHaveLength(1);
+  expect(timeline().replayPassEffects[0]!.seq).toBeGreaterThan(seq);
 });
