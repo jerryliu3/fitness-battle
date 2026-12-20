@@ -9,6 +9,7 @@ export function accountStorageKeys(id: string | null) {
     state: `fb-compete-v2:${scope}`,
     dirty: `fb-compete-dirty-v2:${scope}`,
     seen: `fb-counted-seen-v2:${scope}`,
+    lastSyncedAt: `fb-compete-last-synced-v2:${scope}`,
   };
 }
 const isPlaceholderName = (value: string) => {

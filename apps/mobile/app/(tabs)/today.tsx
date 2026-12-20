@@ -1,12 +1,14 @@
-import { type Activity } from "@fitness-battle/shared";
+import { SHELL_SPACING, type Activity } from "@fitness-battle/shared";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActivityDetailSheet } from "../../src/features/activity-detail-sheet";
+import { HomeShellSkeleton } from "../../src/features/studio/home-shell-skeleton";
 import { PersonalStudio } from "../../src/features/studio/personal-studio";
 import { useCompeteStore } from "../../src/lib/compete-store";
+import { useThemeColors } from "../../src/theme";
 import { useBootLoading } from "../../src/ui/boot-readiness";
 import { useFocusStyles } from "../../src/ui/focus";
 import { AppText } from "../../src/ui/section";
@@ -14,7 +16,8 @@ import { Toast } from "../../src/ui/toast";
 
 export default function Home() {
   const f = useFocusStyles();
-  const { state, dispatch, accountKey } = useCompeteStore();
+  const colors = useThemeColors();
+  const { state, dispatch, accountKey, loadStatus } = useCompeteStore();
   const scrollOffset = useSharedValue(0);
   const deckGesture = useMemo(() => Gesture.Native(), []);
   const [removed, setRemoved] = useState<Activity | null>(null);
@@ -27,11 +30,17 @@ export default function Home() {
     setInspectedActivity(null);
   }, [accountKey]);
 
-  if (!state) return (
-    <SafeAreaView style={f.safe}>
-      <AppText role="body" secondary>Loading your week…</AppText>
-    </SafeAreaView>
-  );
+  if (!state) {
+    return (
+      <SafeAreaView style={[f.safe, { flex: 1, backgroundColor: colors.paper }]} edges={[]}>
+        {loadStatus === "loading" ? <HomeShellSkeleton /> : (
+          <View style={{ padding: SHELL_SPACING.page }}>
+            <AppText role="body" secondary>Loading your week…</AppText>
+          </View>
+        )}
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={f.safe} edges={[]}>

@@ -208,7 +208,7 @@ describe("mobile account lifecycle", () => {
     fetcher.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
     await mount();
     expect(api.state?.name).toBe("Cached Alice");
-    expect(api.loadStatus).toBe("loading");
+    expect(api.loadStatus).toBe("local");
     expect(api.canWrite).toBe(false);
     await act(async () => { api.dispatch({ type: "set-city", city: "Blocked during hydration" }); });
     expect(api.state?.city).not.toBe("Blocked during hydration");

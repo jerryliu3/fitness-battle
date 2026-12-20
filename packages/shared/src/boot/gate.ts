@@ -8,10 +8,7 @@ export function isCompeteDataReady(loadStatus: CompeteLoadStatus, state: unknown
   return !(loadStatus === "loading" && !state);
 }
 
-/**
- * Keep the splash until both the overtake animation and compete data are ready.
- * Animation always runs to completion even when data is already available.
- */
+/** Legacy boot splash gate (logo-race / ember). Launch cover uses interruptible strike + fade. */
 export function shouldShowBootSplash(dataReady: boolean, animationDone: boolean): boolean {
   return !dataReady || !animationDone;
 }

@@ -120,6 +120,8 @@ interface CompeteContextValue {
   fieldNotice: FieldNotice | null;
   dismissFieldNotice: () => void;
   standingsStale: boolean;
+  lastSyncedAt: number | null;
+  homeBackgroundSyncing: boolean;
   refresh: (options?: { ifStale?: boolean; skipSyncReview?: boolean }) => Promise<boolean>;
   saveError: string | null;
   saving: boolean;
@@ -236,6 +238,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
   const [returnGain, setReturnGain] = useState(0);
   const [fieldNotice, setFieldNotice] = useState<FieldNotice | null>(null);
   const [standingsStale, setStandingsStale] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const stateRef = useRef<CompeteState | null>(null);
   const accountRef = useRef<string | null>(owner);
   accountRef.current = owner;
@@ -268,6 +271,12 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     baselineCacheRef.current.set(key, value);
     void AsyncStorage.setItem(key, value);
   }, []);
+
+  const touchLastSyncedAt = useCallback(async () => {
+    const at = Date.now();
+    setLastSyncedAt(at);
+    if (owner) await AsyncStorage.setItem(keys.lastSyncedAt, String(at));
+  }, [owner, keys.lastSyncedAt]);
 
   useEffect(() => {
     if (auth.loading) return;
@@ -302,9 +311,14 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     setFieldNotice(null);
     setReturnGain(0);
     void (async () => {
-      const raw = await AsyncStorage.getItem(keys.state);
+      const [raw, syncedRaw] = await Promise.all([
+        AsyncStorage.getItem(keys.state),
+        AsyncStorage.getItem(keys.lastSyncedAt),
+      ]);
       let next = rollClock(freshState());
       let hasCache = false;
+      let syncedAt = syncedRaw ? Number(syncedRaw) : null;
+      if (syncedAt != null && !Number.isFinite(syncedAt)) syncedAt = null;
       if (raw) {
         try {
           const parsed = JSON.parse(raw);
@@ -337,12 +351,14 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
       let remoteLoaded = false;
       // Render this account's durable snapshot while validating the server revision.
       // Writes and competition reveals remain gated by loadReady until that succeeds.
-      if (hasCache && live && alive && accountRef.current === owner) {
+      if (alive && accountRef.current === owner) {
         const cached = hydrateAccountIdentity(next, currentAuth.user, live);
         loadedOwnerRef.current = owner;
         stateRef.current = cached;
         setState(cached);
-        setStandingsStale(true);
+        setLastSyncedAt(syncedAt);
+        setLoadStatus("local");
+        if (live) setStandingsStale(hasCache);
       }
       if (live) {
         try {
@@ -401,13 +417,15 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
           if (alive) {
             remoteLoaded = true;
             setStandingsStale(false);
+            await touchLastSyncedAt();
           }
         } catch (error) {
           reportNetworkFailure(error);
           if (alive) {
             setLoadStatus("failed");
             setStandingsStale(true);
-            if (!(hasCache && isTransportError(error))) {
+            const sessionPending = (error as Error).message === "session_changed";
+            if (!(hasCache && isTransportError(error)) && !sessionPending) {
               setSaveError(
                 "Your account could not load. Refresh your account before making changes.",
               );
@@ -600,6 +618,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
           lastRefresh.current = Date.now();
           setStandingsStale(false);
           setSaveError(null);
+          await touchLastSyncedAt();
           return true;
         }
         if (!response.ok) {
@@ -623,6 +642,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
           lastRefresh.current = Date.now();
           setStandingsStale(false);
           setSaveError(null);
+          await touchLastSyncedAt();
           return true;
         }
         if (
@@ -684,6 +704,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         if (!unsavedRef.current) setSaveError(null);
         setStandingsStale(false);
         lastRefresh.current = Date.now();
+        await touchLastSyncedAt();
         return true;
       } catch (error) {
         reportNetworkFailure(error);
@@ -1249,8 +1270,16 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
   return (
     <CompeteContext.Provider
       value={{
-        canWrite: Boolean(state) && (loadStatus === "ready" || loadStatus === "local" || debugActive) && !auth.loading,
-        canWriteLocal: Boolean(state) && (loadStatus === "ready" || loadStatus === "local" || (loadStatus === "failed" && hasCacheRef.current) || debugActive) && !auth.loading,
+        canWrite:
+          Boolean(state) &&
+          (loadReady.current || debugActive) &&
+          (loadStatus === "ready" || loadStatus === "local" || debugActive) &&
+          !auth.loading,
+        canWriteLocal:
+          Boolean(state) &&
+          (loadReady.current || !owner || auth.offlineMode || (loadStatus === "failed" && hasCacheRef.current) || debugActive) &&
+          (loadStatus === "ready" || loadStatus === "local" || (loadStatus === "failed" && hasCacheRef.current) || debugActive) &&
+          !auth.loading,
         loadStatus,
         state,
         accountKey: accountRef.current ?? "device",
@@ -1267,6 +1296,13 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         fieldNotice,
         dismissFieldNotice,
         standingsStale,
+        lastSyncedAt,
+        homeBackgroundSyncing: Boolean(
+          owner &&
+          !auth.offlineMode &&
+          standingsStale &&
+          (loadStatus === "local" || loadStatus === "ready"),
+        ),
         refresh,
         saveError,
         saving,

@@ -1,9 +1,18 @@
 import { APP_COLORS, type ColorMode } from "../appearance";
 
-// The route completes before the readiness gate releases the exit.
+// The route completes before the readiness gate releases the exit (full sequence — weekly recap / studies).
 export const SPLIT_REVEAL_HOLD = 2380;
 export const SPLIT_REVEAL_END = SPLIT_REVEAL_HOLD + 870;
 export const SPLIT_REVEAL_EXIT = SPLIT_REVEAL_HOLD + 380;
+
+/** Launch splash: arrow strike through the O (virtual ms when roll + cut match the logo lockup). */
+export const SPLIT_REVEAL_LAUNCH_STRIKE_AT = 1800;
+export const SPLIT_REVEAL_LAUNCH_STRIKE_MS = 450;
+export const SPLIT_REVEAL_LAUNCH_FADE_MS = 250;
+export const SPLIT_REVEAL_LAUNCH_TOTAL_MS =
+  SPLIT_REVEAL_LAUNCH_STRIKE_MS + SPLIT_REVEAL_LAUNCH_FADE_MS;
+/** Wall-clock fallback before the breathe loop appears on blocking boot. */
+export const SPLIT_REVEAL_LAUNCH_BREATHE_AFTER_MS = 900;
 const EXIT = SPLIT_REVEAL_EXIT;
 const phase = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t-a)/(b-a)));
 const ramp = (t: number, a: number, b: number) => {

@@ -6,9 +6,15 @@ import {
   type SpecialEventEdition,
 } from "@fitness-battle/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  useAnimatedProps,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Circle, Defs, G, Path, RadialGradient, Stop, Text as SvgText } from "react-native-svg";
 import { playCue } from "../../lib/haptics";
@@ -28,6 +34,9 @@ import {
   unwrapAngleDelta,
   type RhythmEvent,
 } from "./daily-rhythm-model";
+import { useHomeRhythmSync } from "./use-home-rhythm-sync";
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const { viewBoxWidth: VW, viewBoxHeight: VH, cx: CX, cy: CY, radius: R, strokeWidth: SW } = RHYTHM_LAYOUT;
@@ -91,6 +100,15 @@ export function DailyRhythm({
     () => buildDailyRhythmModel({ state, now, crewActivities, editions, userId }),
     [state, now, crewActivities, editions, userId],
   );
+  const livingSync = useHomeRhythmSync(state, now, model.nowMinute);
+  const gapWave = useSharedValue(0);
+  useEffect(() => {
+    if (livingSync?.showGap && !livingSync.syncFailed) {
+      gapWave.value = withRepeat(withTiming(1, { duration: 2000, easing: Easing.linear }), -1, false);
+    } else {
+      gapWave.value = 0;
+    }
+  }, [livingSync?.showGap, livingSync?.syncFailed, gapWave]);
 
   const [inspected, setInspected] = useState<{ minute: number; eventId: string | null } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -112,7 +130,9 @@ export function DailyRhythm({
   } | null>(null);
   const lastHapticRef = useRef(0);
 
-  const chosenMinute = inspected ? Math.min(inspected.minute, model.nowMinute) : model.nowMinute;
+  const liveNowMinute =
+    livingSync && !inspected ? livingSync.displayMinute : model.nowMinute;
+  const chosenMinute = inspected ? Math.min(inspected.minute, model.nowMinute) : liveNowMinute;
   useEffect(() => {
     gestureChosenMinute.value = chosenMinute;
   }, [chosenMinute, gestureChosenMinute]);
@@ -329,8 +349,18 @@ export function DailyRhythm({
       ? "Sleep"
       : activeEvent.label
     : atNow
-      ? "Now"
+      ? livingSync?.showSpinner
+        ? "Syncing"
+        : livingSync?.syncFailed
+          ? "Offline"
+          : "Now"
       : "Earlier today";
+
+  const gapArcProps = useAnimatedProps(() => {
+    "worklet";
+    const pulse = 0.22 + gapWave.value * 0.14;
+    return { strokeOpacity: pulse };
+  });
 
   const inspectionHrSeries = model.hrSeriesEndingAt(chosenMinute);
   const showContextPanel =
@@ -445,6 +475,20 @@ export function DailyRhythm({
                   opacity={0.64}
                 />
               ))}
+
+              {livingSync?.showGap ? (
+                <AnimatedPath
+                  animatedProps={gapArcProps}
+                  d={arcPath(
+                    (livingSync.anchorMinute / 1440) * 360,
+                    (livingSync.targetMinute / 1440) * 360 + 0.25,
+                  )}
+                  fill="none"
+                  stroke={isDark ? "rgba(244, 249, 252, 0.55)" : "rgba(255, 255, 255, 0.72)"}
+                  strokeWidth={SW}
+                  strokeLinecap="round"
+                />
+              ) : null}
 
               {/* Active fill */}
               {activeRuns.length > 0 && (
@@ -566,6 +610,11 @@ export function DailyRhythm({
           <Text style={[textStyle("caption"), styles.centerSub, { color: c.muted }]} numberOfLines={1}>
             {centerSubtitle}
           </Text>
+          {livingSync?.showSpinner ? (
+            <View style={styles.syncRow} accessibilityLiveRegion="polite">
+              <ActivityIndicator size="small" color={c.muted} style={{ transform: [{ scale: 0.72 }] }} />
+            </View>
+          ) : null}
         </Pressable>
       </View>
 
@@ -765,6 +814,7 @@ const styles = StyleSheet.create({
   },
   centerTime: { fontVariant: ["tabular-nums"] },
   centerSub: { maxWidth: 128, textAlign: "center" },
+  syncRow: { marginTop: 2, height: 14, alignItems: "center", justifyContent: "center" },
   contextWrap: {
     width: "100%",
     gap: RHYTHM_LAYOUT.contextGap,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, AppState, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, AppState, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -8,6 +8,7 @@ import Animated, {
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -19,6 +20,10 @@ import {
   SPLIT_REVEAL_EXIT,
   SPLIT_REVEAL_GOLD,
   SPLIT_REVEAL_HOLD,
+  SPLIT_REVEAL_LAUNCH_BREATHE_AFTER_MS,
+  SPLIT_REVEAL_LAUNCH_FADE_MS,
+  SPLIT_REVEAL_LAUNCH_STRIKE_AT,
+  SPLIT_REVEAL_LAUNCH_STRIKE_MS,
 } from "@fitness-battle/shared/boot";
 import { useAppTheme } from "../appearance";
 
@@ -54,12 +59,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: SPLIT_REVEAL_GOLD,
   },
-  spinnerWrap: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    alignItems: "center",
-  },
 });
 
 function workletPhase(t: number, a: number, b: number) {
@@ -93,6 +92,7 @@ function workletMotion(t: number) {
   };
 }
 
+/** Full curtain split — kept for weekly recap; not used on app launch. */
 function useCurtainStyle(time: SharedValue<number>, cx: number, side: -1 | 1) {
   return useAnimatedStyle(() => {
     "worklet";
@@ -112,8 +112,10 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
   const { mode, colors } = useAppTheme();
   const window = useWindowDimensions();
   const [size, setSize] = useState({ width: window.width ?? 0, height: window.height ?? 0 });
-  const [waiting, setWaiting] = useState(false);
+  const [breathe, setBreathe] = useState(false);
   const time = useSharedValue(0);
+  const shellOpacity = useSharedValue(1);
+  const breathePhase = useSharedValue(0);
   const latest = useRef({ ready, onComplete });
   latest.current = { ready, onComplete };
   const controls = useRef<{ resumeExit: () => void }>({ resumeExit: () => {} });
@@ -124,91 +126,111 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
     let completed = false;
     let reduced = false;
     let preferenceChanged = false;
-    let holdReached = false;
-    let exiting = false;
-    let currentTarget = SPLIT_REVEAL_HOLD;
+    let phase: "strike" | "wait" | "fade" = "strike";
+    let strikeDone = false;
     let progressMs = 0;
     let activeSince: number | null = null;
+    const mountedAt = Date.now();
+    let breatheTimer: ReturnType<typeof setTimeout> | null = null;
 
     function finish() {
       cancelAnimation(time);
+      cancelAnimation(shellOpacity);
+      cancelAnimation(breathePhase);
       running = false;
       activeSince = null;
-      progressMs = SPLIT_REVEAL_END;
-      time.value = SPLIT_REVEAL_END;
+      if (breatheTimer) clearTimeout(breatheTimer);
       if (!disposed && !completed) {
         completed = true;
         latest.current.onComplete();
       }
     }
 
-    function onSegmentDone(target: number) {
-      running = false;
-      activeSince = null;
-      progressMs = target;
-      if (disposed || completed) return;
-      if (target === SPLIT_REVEAL_HOLD) {
-        holdReached = true;
-        if (latest.current.ready) {
-          exiting = true;
-          setWaiting(false);
-          startTo(SPLIT_REVEAL_END);
-        } else {
-          setWaiting(true);
-        }
-        return;
-      }
-      finish();
+    function beginFade() {
+      if (disposed || completed || !strikeDone || phase === "fade") return;
+      phase = "fade";
+      setBreathe(false);
+      if (breatheTimer) clearTimeout(breatheTimer);
+      cancelAnimation(breathePhase);
+      shellOpacity.value = withTiming(
+        0,
+        { duration: SPLIT_REVEAL_LAUNCH_FADE_MS, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never },
+        (finished) => {
+          "worklet";
+          if (finished) scheduleOnRN(finish);
+        },
+      );
     }
 
-    function startTo(target: number) {
+    function beginWait() {
+      if (disposed || completed) return;
+      phase = "wait";
+      const elapsed = Date.now() - mountedAt;
+      const delay = Math.max(0, SPLIT_REVEAL_LAUNCH_BREATHE_AFTER_MS - elapsed);
+      if (breatheTimer) clearTimeout(breatheTimer);
+      breatheTimer = setTimeout(() => {
+        if (!disposed && phase === "wait" && !latest.current.ready) setBreathe(true);
+      }, delay);
+      if (latest.current.ready) beginFade();
+    }
+
+    function onStrikeDone() {
+      running = false;
+      activeSince = null;
+      strikeDone = true;
+      progressMs = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
+      time.value = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
+      if (disposed || completed) return;
+      if (latest.current.ready) beginFade();
+      else beginWait();
+    }
+
+    function startStrike() {
       if (disposed || completed) return;
       if (reduced) {
         cancelAnimation(time);
-        running = false;
-        activeSince = null;
-        progressMs = SPLIT_REVEAL_HOLD;
-        time.value = SPLIT_REVEAL_HOLD;
-        holdReached = true;
-        if (latest.current.ready) finish();
-        else setWaiting(true);
+        strikeDone = true;
+        progressMs = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
+        time.value = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
+        if (latest.current.ready) beginFade();
+        else beginWait();
         return;
       }
       if (running || AppState.currentState !== "active") return;
-      currentTarget = target;
-      const remaining = Math.max(0, target - progressMs);
+      const remaining = Math.max(0, SPLIT_REVEAL_LAUNCH_STRIKE_AT - progressMs);
       if (remaining === 0) {
-        onSegmentDone(target);
+        onStrikeDone();
         return;
       }
       running = true;
       activeSince = Date.now();
+      const duration =
+        progressMs === 0
+          ? SPLIT_REVEAL_LAUNCH_STRIKE_MS
+          : (remaining / SPLIT_REVEAL_LAUNCH_STRIKE_AT) * SPLIT_REVEAL_LAUNCH_STRIKE_MS;
       time.value = withTiming(
-        target,
-        { duration: remaining, easing: Easing.linear, reduceMotion: ReduceMotion.Never },
+        SPLIT_REVEAL_LAUNCH_STRIKE_AT,
+        { duration, easing: Easing.linear, reduceMotion: ReduceMotion.Never },
         (finished) => {
           "worklet";
-          if (finished) scheduleOnRN(onSegmentDone, target);
+          if (finished) scheduleOnRN(onStrikeDone);
         },
       );
     }
 
     controls.current.resumeExit = () => {
-      if (disposed || completed || !holdReached) return;
+      if (disposed || completed) return;
       if (reduced) {
         finish();
         return;
       }
-      if (!exiting) {
-        exiting = true;
-        setWaiting(false);
-        startTo(SPLIT_REVEAL_END);
-      }
+      if (!strikeDone) return;
+      beginFade();
     };
 
     function pause() {
       if (activeSince !== null) {
-        progressMs = Math.min(currentTarget, progressMs + Math.max(0, Date.now() - activeSince));
+        progressMs = Math.min(SPLIT_REVEAL_LAUNCH_STRIKE_AT, progressMs + Math.max(0, Date.now() - activeSince));
         activeSince = null;
       }
       if (running) {
@@ -223,27 +245,24 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
         pause();
         return;
       }
-      if (exiting) startTo(SPLIT_REVEAL_END);
-      else if (!holdReached) startTo(SPLIT_REVEAL_HOLD);
+      if (phase === "strike") startStrike();
+      else if (phase === "fade") beginFade();
     }
 
-    // Start the UI-thread animation immediately without waiting for async bridge latency.
-    startTo(SPLIT_REVEAL_HOLD);
+    startStrike();
 
     void AccessibilityInfo.isReduceMotionEnabled()
       .then((value) => {
         if (disposed || preferenceChanged) return;
         reduced = value;
-        if (reduced) startTo(SPLIT_REVEAL_HOLD);
+        if (reduced) startStrike();
       })
       .catch(() => {});
 
     const preference = AccessibilityInfo.addEventListener("reduceMotionChanged", (value) => {
       preferenceChanged = true;
       reduced = value;
-      if (reduced) startTo(SPLIT_REVEAL_HOLD);
-      else if (exiting) startTo(SPLIT_REVEAL_END);
-      else if (!holdReached) startTo(SPLIT_REVEAL_HOLD);
+      startStrike();
     });
     const app = AppState.addEventListener("change", handleAppState);
 
@@ -251,11 +270,27 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
       disposed = true;
       running = false;
       activeSince = null;
+      if (breatheTimer) clearTimeout(breatheTimer);
       cancelAnimation(time);
+      cancelAnimation(shellOpacity);
+      cancelAnimation(breathePhase);
       preference.remove();
       app.remove();
     };
-  }, [time]);
+  }, [time, shellOpacity, breathePhase]);
+
+  useEffect(() => {
+    if (breathe) {
+      breathePhase.value = withRepeat(
+        withTiming(1, { duration: 2000, easing: Easing.inOut(Easing.sin) }),
+        -1,
+        true,
+      );
+    } else {
+      cancelAnimation(breathePhase);
+      breathePhase.value = 0;
+    }
+  }, [breathe, breathePhase]);
 
   useEffect(() => {
     if (ready) controls.current.resumeExit();
@@ -270,9 +305,15 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
   const background = mode === "dark" ? colors.paper : "#fff";
   const mark = mode === "dark" ? colors.ink : "#000";
 
-  const preSplitStyle = useAnimatedStyle(() => {
+  const shellStyle = useAnimatedStyle(() => ({
+    opacity: shellOpacity.value,
+  }));
+
+  const breatheStyle = useAnimatedStyle(() => {
     "worklet";
-    return { opacity: time.value >= SPLIT_REVEAL_EXIT ? 0 : 1 };
+    const pulse = breathePhase.value;
+    const glow = 0.96 + pulse * 0.04;
+    return { opacity: glow, transform: [{ scale: 0.985 + pulse * 0.03 }] };
   });
 
   const leftCurtainStyle = useCurtainStyle(time, cx, -1);
@@ -374,7 +415,10 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
     >
       {width > 0 && height > 0 ? (
         <>
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: background }, preSplitStyle]}>
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: background }, shellStyle]}
+          >
             <Svg width={width} height={height} style={StyleSheet.absoluteFill} accessible={false}>
               <AnimatedPath
                 animatedProps={trailProps}
@@ -388,8 +432,16 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
             <Animated.View
               pointerEvents="none"
               style={[
-                { position: "absolute", left: cx - RING_HALF, top: cy - RING_HALF, width: RING_BOX, height: RING_BOX, overflow: "visible" },
+                {
+                  position: "absolute",
+                  left: cx - RING_HALF,
+                  top: cy - RING_HALF,
+                  width: RING_BOX,
+                  height: RING_BOX,
+                  overflow: "visible",
+                },
                 ringBoxStyle,
+                breatheStyle,
               ]}
             >
               <Animated.View style={[styles.clipBox, uncutOuterStyle]}>
@@ -414,6 +466,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
               style={[
                 { position: "absolute", left: -arrowBox / 2, top: -arrowBox / 2, width: arrowBox, height: arrowBox },
                 arrowStyle,
+                breatheStyle,
               ]}
             >
               <Svg width={arrowBox} height={arrowBox} viewBox="124 -49 112 112" accessible={false}>
@@ -422,6 +475,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
             </Animated.View>
           </Animated.View>
 
+          {/* Curtain split retained for weekly recap reuse — never entered during launch timing. */}
           <Animated.View
             pointerEvents="none"
             style={[
@@ -445,12 +499,6 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
       ) : (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]} />
       )}
-
-      {waiting && !ready && width > 0 && height > 0 ? (
-        <View pointerEvents="none" style={[styles.spinnerWrap, { top: Math.max(24, cy - 88 * scale) }]}>
-          <ActivityIndicator size="small" color={colors.ink} accessibilityLabel="Loading your data" />
-        </View>
-      ) : null}
     </View>
   );
 }
