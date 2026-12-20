@@ -1,3 +1,4 @@
+import { markLaunch } from "../src/lib/launch-timing";
 import { Sentry } from "../src/lib/sentry";
 import {
   flushOtaCrashReport,
@@ -6,6 +7,7 @@ import {
 } from "../src/lib/ota-crash";
 
 installOtaCrashHandler();
+markLaunch("root-module-initialized");
 import { MedalGoldStyles } from "../src/ui/medal-gold-styles";
 import { NavigationAppearance } from "../src/ui/navigation-appearance";
 import { AppearanceSync } from "../src/ui/appearance-sync";
@@ -188,11 +190,13 @@ const SHELL_COLORS=useThemeColors();
   const fontError = urbanistError ?? dmError ?? nunitoError;
 
   useEffect(() => {
+    markLaunch("root-mounted");
     void flushOtaCrashReport();
   }, []);
 
   useEffect(() => {
     if (!fontsLoaded) return;
+    markLaunch("fonts-ready");
     // Let the font fallback commit before mounting the navigation stack.
     const frame = requestAnimationFrame(() => setScreensMounted(true));
     return () => cancelAnimationFrame(frame);

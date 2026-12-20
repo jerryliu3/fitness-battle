@@ -75,8 +75,7 @@ describe("native boot gate", () => {
     mock.state = {};
     mock.privacyReady = true;
     await act(async () => renderer.update(launch()));
-    await frames();
-    // Even after background loading finishes, the splash stays up until the full animation completes.
+    // Announce readiness without waiting for JS animation frames. The splash still completes its strike.
     expect(covered()).toBe(true);
     expect(mock.prepared).toBe(true);
     expect(renderer.root.find(node => (node.type as unknown) === "splash")).toBe(splash);

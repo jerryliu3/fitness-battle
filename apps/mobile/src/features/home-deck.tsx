@@ -421,7 +421,7 @@ export function HomeDeck({
   const [dismissedKeys, setDismissedKeys] = useState<string[]>(() => memoryDismissed.get(storageKey) ?? []);
   const [dismissedLoaded, setDismissedLoaded] = useState(() => memoryDismissed.has(storageKey));
   const [hiddenForSession, setHiddenForSession] = useState(() => sessionExpired.has(storageKey));
-  useBootLoading(!dismissedLoaded);
+  useBootLoading(!dismissedLoaded, "home-deck-dismissals");
 
   const swipingRef = useRef(false);
   const dismissalAnimation = useRef<Animated.CompositeAnimation | null>(null);

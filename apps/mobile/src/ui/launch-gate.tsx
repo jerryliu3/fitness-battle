@@ -1,3 +1,4 @@
+import { markLaunch, writeLaunchTiming } from "../lib/launch-timing";
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useAuth } from "../lib/auth";
@@ -52,6 +53,12 @@ export function LaunchGate({
 
   const ready = !loading && destinationReady && preparedAccount === accountKey;
   const opened = launchFinished && openedAccount === accountKey;
+  useEffect(() => {
+    if (!loading) markLaunch("auth-ready");
+  }, [loading]);
+  useEffect(() => {
+    if (opened) writeLaunchTiming();
+  }, [opened]);
   const launch = useMemo(() => ({ opened, destinationReady, prepare }), [opened, destinationReady, prepare]);
   return <BootOpenedContext.Provider value={opened}>
     <LaunchReadyContext.Provider value={launch}>

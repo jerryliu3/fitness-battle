@@ -1,3 +1,4 @@
+import { markLaunch } from "../lib/launch-timing";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { isCompeteDataReady } from "@fitness-battle/shared/boot";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
@@ -36,12 +37,17 @@ export function BootGate({ children }: { children: ReactNode }) {
       }
       return;
     }
+    markLaunch("gate-first-ready");
+    if (prepare) {
+      // Native launch already waits for layout and screen requests beneath the cover.
+      markLaunch("destination-prepared");
+      lastPrepared.current = true;
+      prepare(true);
+      return;
+    }
     let second = 0;
     const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => {
-        lastPrepared.current = true;
-        prepare ? prepare(true) : setOpened(true);
-      });
+      second = requestAnimationFrame(() => setOpened(true));
     });
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
   }, [opened, launch?.opened, canPrepare, prepare]);

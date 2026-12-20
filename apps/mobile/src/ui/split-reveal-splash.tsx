@@ -1,3 +1,4 @@
+import { markLaunch } from "../lib/launch-timing";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, StyleSheet, useWindowDimensions } from "react-native";
 import Animated, {
@@ -51,6 +52,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
   complete.current = onComplete;
 
   useEffect(() => {
+    markLaunch("splash-mounted");
     const subscription = AppState.addEventListener("change", (state) => setForeground(state === "active"));
     return () => subscription.remove();
   }, []);
@@ -64,7 +66,10 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
   }, [elapsed]), false);
 
   useEffect(() => {
-    if (revealed) return;
+    if (revealed) {
+      markLaunch("strike-finished");
+      return;
+    }
     if (reduced) {
       elapsed.value = STRIKE_MS;
       setRevealed(true);
@@ -78,6 +83,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
   useEffect(() => {
     if (!foreground || !revealed || completed.current || (!ready && !exiting.current)) return;
     exiting.current = true;
+    markLaunch("fade-started");
     function finish() {
       if (completed.current) return;
       completed.current = true;

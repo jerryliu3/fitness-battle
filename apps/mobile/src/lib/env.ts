@@ -34,6 +34,7 @@ const configuredApiUrl =
   process.env.EXPO_PUBLIC_API_URL ?? extra.apiUrl ?? "http://localhost:3000";
 
 export const mobileEnv = {
+  traceLaunch: process.env.EXPO_PUBLIC_TRACE_LAUNCH === "true",
   supabaseUrl:
     process.env.EXPO_PUBLIC_SUPABASE_URL ??
     extra.supabaseUrl ??

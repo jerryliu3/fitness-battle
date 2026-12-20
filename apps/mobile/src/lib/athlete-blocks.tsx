@@ -1,3 +1,4 @@
+import { markLaunch } from "./launch-timing";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "./auth";
@@ -43,6 +44,7 @@ export function AthleteBlocksProvider({ children }: { children: ReactNode }) {
       const cached = parseCachedBlocks(await AsyncStorage.getItem(blocksStorageKey(owner)));
       if (current.current !== owner || sequence.current !== attempt) return;
       if (cached) {
+        markLaunch("privacy-cache-ready");
         hasCached = true;
         setSnapshot(previous =>
           previous.owner === owner && previous.ready
@@ -79,6 +81,7 @@ export function AthleteBlocksProvider({ children }: { children: ReactNode }) {
       }
       reportNetworkSuccess();
       void AsyncStorage.setItem(blocksStorageKey(owner), JSON.stringify(blocks)).catch(() => {});
+      markLaunch("privacy-remote-ready");
       setSnapshot({ owner, blocks, ready: true, error: "" });
     } catch (error) {
       reportNetworkFailure(error);

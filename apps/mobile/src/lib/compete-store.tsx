@@ -1,3 +1,4 @@
+import { markLaunch } from "./launch-timing";
 import { Toast } from "../ui/toast";
 import { useBootLoading, useBootOpened } from "../ui/boot-readiness";
 import { playCue, playPattern } from "./haptics";
@@ -203,7 +204,7 @@ const CompeteContext = createContext<CompeteContextValue | null>(null);
 const CompeteOverlayContext = createContext<(() => ReactNode) | null>(null);
 
 function SyncReviewLoadingFallback() {
-  useBootLoading(true);
+  useBootLoading(true, "sync-review-module");
   return <Text accessibilityLiveRegion="polite">Opening today’s recap…</Text>;
 }
 
@@ -391,6 +392,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
       // Render this account's durable snapshot while validating the server revision.
       // Writes and competition reveals remain gated by loadReady until that succeeds.
       if (alive && accountRef.current === owner) {
+        markLaunch(hasCache ? "account-cache-ready" : "account-cache-miss");
         const cached = hydrateAccountIdentity(next, currentAuth.user, live);
         loadedOwnerRef.current = owner;
         stateRef.current = cached;
