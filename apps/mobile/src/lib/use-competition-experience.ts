@@ -1,6 +1,16 @@
 import { usePathname } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { competitionMoments, competitionMomentSnapshots, momentStorageKey, type CompetitionMoment, type CompeteState } from "@fitness-battle/shared";
+import {
+  arenaBaselineStorageKey,
+  competitionMoments,
+  competitionMomentSnapshots,
+  competitionTrack,
+  momentStorageKey,
+  resolveCompetitionMoment,
+  serializeArenaBaseline,
+  type CompetitionMoment,
+  type CompeteState,
+} from "@fitness-battle/shared";
 
 function receiptIds(raw: string | null): string[] {
   try {
@@ -41,14 +51,20 @@ export function useCompetitionExperience(
     const moments = quiet ? [] : c.authoritativeOvertakes
       ? [...detected.filter(moment => !moment.plan.hasOvertake), ...committed]
       : detected;
-    for (const snapshot of competitionMomentSnapshots(next, c.account)) {
-      cache.current.set(snapshot.key, snapshot.value);
-      c.write(snapshot.key, snapshot.value);
-    }
-    if (moments.length) setQueue(previous => {
-      const existing = previous.account === c.account ? previous.moments : [];
+    setQueue(previous => {
+      const existing = (previous.account === c.account ? previous.moments : [])
+        .map((moment) => (moment.id.startsWith("overtake:") ? moment : resolveCompetitionMoment(moment, next, c.account, readValue)))
+        .filter((moment): moment is CompetitionMoment => moment !== null);
       const ids = new Set(existing.map(m => m.id));
-      return { account: c.account, moments: [...existing, ...moments.filter(m => !ids.has(m.id))] };
+      const merged = [...existing, ...moments.filter(m => !ids.has(m.id))];
+      const pendingSports = new Set(merged.map(m => m.sport));
+      for (const snapshot of competitionMomentSnapshots(next, c.account)) {
+        if (quiet || !pendingSports.has(snapshot.sport)) {
+          cache.current.set(snapshot.key, snapshot.value);
+          c.write(snapshot.key, snapshot.value);
+        }
+      }
+      return { account: c.account, moments: merged };
     });
   }, []);
   useEffect(() => { if (state) observe(state); }, [state, account, observe]);
@@ -64,12 +80,23 @@ export function useCompetitionExperience(
   }, [observe]);
   const visibleMoment = queue.account === account ? queue.moments.find(moment => moment.plan.youAfter > moment.plan.youBefore || onCompete) ?? null : null;
   const acknowledge = useCallback(() => {
+    const c = current.current;
     if (visibleMoment?.id.startsWith("overtake:")) {
-      const c = current.current;
       const seen = receiptIds(c.read(`fb-overtake-seen:${c.account}`));
       c.write(`fb-overtake-seen:${c.account}`, JSON.stringify([...new Set([...seen, visibleMoment.id])].slice(-100)));
     }
+    if (visibleMoment?.periodStart) {
+      const track = competitionTrack(visibleMoment.sport);
+      const key = momentStorageKey(arenaBaselineStorageKey(c.account, visibleMoment.sport, track));
+      const value = serializeArenaBaseline(
+        visibleMoment.periodStart,
+        visibleMoment.lanes.map((lane) => ({ id: lane.id, value: lane.value, ghost: false })),
+        visibleMoment.unit,
+      );
+      cache.current.set(key, value);
+      c.write(key, value);
+    }
     setQueue(previous => previous.account === current.current.account ? { ...previous, moments: previous.moments.filter(moment => moment.id !== visibleMoment?.id) } : { account: current.current.account, moments: [] });
-  }, [visibleMoment?.id]);
+  }, [visibleMoment?.id, visibleMoment?.periodStart, visibleMoment?.sport, visibleMoment?.lanes, visibleMoment?.unit]);
   return { moment: visibleMoment, remaining: queue.account === account ? queue.moments.length : 0, observe, prime, clear, acknowledge };
 }

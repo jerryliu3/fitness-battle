@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, expect, it, vi } from "vitest";
-import { applyDebugEvent, freshState, type CompeteState } from "@fitness-battle/shared";
+import { applyDebugEvent, competitionMomentSnapshots, freshState, type CompeteState } from "@fitness-battle/shared";
 import { useCompetitionExperience } from "./use-competition-experience";
 let renderer: ReactTestRenderer;
 let experience: ReturnType<typeof useCompetitionExperience>;
@@ -27,6 +27,25 @@ it("queues movement above any tab, deduplicates refresh, and requires acknowledg
   expect(experience.moment).toBeNull();
   await act(async () => experience.observe(result.state));
   expect(experience.moment).toBeNull();
+});
+it("defers the replay sport baseline until acknowledgement", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await act(async () => { renderer = create(createElement(Harness)); });
+  const result = applyDebugEvent(initial, "overtake", "a");
+  const snapshot = competitionMomentSnapshots(result.state, "a")[0];
+  const you = snapshot.lanes.find(lane => lane.you)!;
+  const stale = JSON.parse(snapshot.value);
+  stale.values[you.id] = you.value - .05;
+  const staleValue = JSON.stringify(stale);
+  await act(async () => {
+    write(snapshot.key, staleValue);
+    experience.prime({ [snapshot.arenaKey]: staleValue });
+    experience.observe(result.state);
+  });
+  expect(experience.moment).not.toBeNull();
+  expect(saved.get(snapshot.key)).toBe(staleValue);
+  await act(async () => experience.acknowledge());
+  expect(saved.get(snapshot.key)).toBe(snapshot.value);
 });
 it("quiet application and account switches do not leak an event", async () => {
   await act(async () => { renderer = create(createElement(Harness)); });

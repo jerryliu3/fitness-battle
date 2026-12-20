@@ -61,6 +61,28 @@ export function competitionMoments(state: CompeteState, account: string, read: (
   });
 }
 
+function momentQueueSlot(id: string, sport: SportId, periodStart: string | undefined): string {
+  const period = periodStart ?? "";
+  if (id.endsWith(":you")) return `${sport}:${period}:you`;
+  if (id.endsWith(":rivals")) return `${sport}:${period}:rivals`;
+  return `${sport}:${period}`;
+}
+
+/** Reconcile a queued moment with the latest field and baseline (drops stale replays after background refresh). */
+export function resolveCompetitionMoment(
+  moment: CompetitionMoment,
+  state: CompeteState,
+  account: string,
+  read: (key: string) => string | null,
+): CompetitionMoment | null {
+  const slot = momentQueueSlot(moment.id, moment.sport, moment.periodStart);
+  return (
+    competitionMoments(state, account, read).find(
+      (row) => momentQueueSlot(row.id, row.sport, row.periodStart) === slot,
+    ) ?? null
+  );
+}
+
 /** Exclude before reducing, so deselected volume never awards a milestone first. */
 export function selectedSyncActions(actions: Action[], selected: readonly string[]): Action[] {
   const ids = new Set(selected);

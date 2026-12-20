@@ -33,6 +33,25 @@ it("opens no-pass progress over Home and acknowledges it once", async () => {
   await act(async () => { experience.acknowledge(); experience.observe(result.state); });
   expect(experience.moment).toBeNull();
 });
+it("defers the replay sport baseline until acknowledgement", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  await act(async () => { renderer = create(createElement(Harness)); });
+  const result = applyDebugEvent(initial, "overtake", "a");
+  const snapshot = competitionMomentSnapshots(result.state, "a")[0];
+  const you = snapshot.lanes.find(lane => lane.you)!;
+  const stale = JSON.parse(snapshot.value);
+  stale.values[you.id] = you.value - .05;
+  const staleValue = JSON.stringify(stale);
+  await act(async () => {
+    write(snapshot.key, staleValue);
+    experience.prime({ [snapshot.arenaKey]: staleValue });
+    experience.observe(result.state);
+  });
+  expect(experience.moment).not.toBeNull();
+  expect(saved.get(snapshot.key)).toBe(staleValue);
+  await act(async () => experience.acknowledge());
+  expect(saved.get(snapshot.key)).toBe(snapshot.value);
+});
 it("waits for committed passes, queues all sports, and deduplicates acknowledgement and recovery", async () => {
   await act(async () => { renderer = create(createElement(Harness)); });
   const result = applyDebugEvent(initial, "overtake", "a");
