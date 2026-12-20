@@ -2,6 +2,9 @@ import { expect, it } from "vitest";
 import {
   crewMemberRelayColor,
   crewRelay,
+  crewVenueMemberRoute,
+  crewVenueRouteProgress,
+  crewVenueRouteSegments,
   crewWeekRelay,
   filterCrewMembersWithPeriodActivity,
   crewMemberWeekValue,
@@ -26,6 +29,26 @@ it("maps roster relay colors by sorted member id, including inactive members", (
     crewMemberRelayColor("zeta", ids.slice().reverse()),
   );
 });
+it("maps 3D venue paint to weekly route progress instead of relay stripes", () => {
+  const relay = crewRelay(
+    [
+      { id: "a", name: "A", value: 1, sessions: 1 },
+      { id: "b", name: "B", value: 126, sessions: 4 },
+      { id: "c", name: "C", value: 9, sessions: 2 },
+    ],
+    100,
+  );
+  expect(crewVenueRouteProgress(relay)).toBe(1);
+  expect(crewVenueMemberRoute(relay, 126, relay.segments[1]!.fraction)).toBe(1);
+  const route = crewVenueRouteSegments(relay);
+  expect(route[0]!.start).toBe(0);
+  expect(route[0]!.fraction).toBeCloseTo(0.01);
+  expect(route[1]!.fraction).toBeCloseTo(0.99);
+  expect(route.map((segment) => segment.fraction).reduce((a, b) => a + b, 0)).toBeCloseTo(1);
+  expect(relay.segments[2]!.start).toBeGreaterThan(0.1);
+  expect(route.find((segment) => segment.id === "c")).toBeUndefined();
+});
+
 it("represents over-goal distance and zero contributors without overflow", () => {
   const relay = crewRelay(
     [

@@ -180,11 +180,9 @@ export function createCrewTrack(
     const outer = -0.075 + width / 2;
     const inner = -0.075 - width / 2;
     const dimGold = 0xa89458;
+    const progressGold = 0xe5ae42;
     const trackGrey = 0x82978d;
-    if (highlightId) {
-      paintBand(routeProgress, outer, inner, dimGold, 0.031);
-    }
-    let paintedGroup = false;
+    paintBand(routeProgress, outer, inner, highlightId ? dimGold : progressGold, highlightId ? 0.031 : 0.030);
     for (const segment of segments) {
       const segStart = clamp01(segment.start);
       const segSpan = clamp01(segment.fraction);
@@ -198,10 +196,6 @@ export function createCrewTrack(
         ? memberColor
         : new Color(memberColor).lerp(new Color(trackGrey), 0.58).getHex();
       paintArc(segStart, arcSpan, outer, inner, tone, emphasized ? 0.035 : 0.033);
-      paintedGroup = true;
-    }
-    if (!paintedGroup && !highlightId) {
-      paintBand(routeProgress, outer, inner, 0xe5ae42, 0.032);
     }
   }
 
@@ -219,7 +213,9 @@ export function createCrewTrack(
         : emphasized
           ? new Color(0x82978d).lerp(new Color(memberColor), blend).getHex()
           : new Color(memberColor).lerp(new Color(0x82978d), 0.72).getHex();
-      paintBand(fraction, edge - 0.015 * blend, edge - (width - 0.018) * blend, color, 0.034);
+      const laneSpan = clamp01(fraction);
+      if (laneSpan <= 0) return;
+      paintBand(laneSpan, edge - 0.015 * blend, edge - (width - 0.018) * blend, color, 0.034);
     });
   }
   return world;

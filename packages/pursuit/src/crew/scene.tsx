@@ -8,14 +8,14 @@ export type CrewSceneMember = {
   id: string;
   name: string;
   label: string;
-  fraction: number;
-  /** Lap progress along the weekly route, capped at 0–1 when target is met. */
-  lapFraction?: number;
+  /** Lap progress along the weekly route (0 = finish gate), capped at 1. */
+  routeFraction: number;
   avatarUrl?: string | null;
 };
 
 export type CrewSceneTrackSegment = {
   id: string;
+  /** Route space: 0 = finish gate. */
   start: number;
   fraction: number;
   color: string;
@@ -24,7 +24,6 @@ export type CrewSceneTrackSegment = {
 export interface CrewSceneModel {
   type: "crew-scene";
   progress: number;
-  finish: number | null;
   selected: string | null;
   highlightMemberId?: string | null;
   members: CrewSceneMember[];
@@ -140,8 +139,6 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
       blend = data.reducedMotion ? end : blend + Math.sign(end - blend) * Math.min(step, Math.abs(end - blend));
       renderedAt = now;
       const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
-      const finishLap = data.finish && data.finish > 0 ? data.finish : 1;
-      const toLap = (fraction: number) => clamp01(fraction / finishLap);
       const backdrop = data.backdrop ?? "#c4d2c4";
       if (clearColor !== backdrop) {
         clearColor = backdrop;
@@ -151,13 +148,13 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
         element.style.backgroundColor = backdrop;
       }
       const progress = clamp01(data.progress);
-      const fractions = data.members.map(member => clamp01(member.lapFraction ?? toLap(member.fraction)));
+      const fractions = data.members.map(member => clamp01(member.routeFraction));
       const highlightMemberId = data.highlightMemberId ?? data.selected ?? null;
-      const trackSegments = (data.trackSegments ?? []).map(segment => {
-        const arcStart = toLap(segment.start);
-        const arcEnd = toLap(segment.start + segment.fraction);
-        return { ...segment, start: arcStart, fraction: clamp01(arcEnd - arcStart) };
-      });
+      const trackSegments = (data.trackSegments ?? []).map(segment => ({
+        ...segment,
+        start: clamp01(segment.start),
+        fraction: clamp01(segment.fraction),
+      }));
       const key = JSON.stringify([progress, fractions, blend, highlightMemberId, trackSegments, data.members.map(m => m.id)]);
       if (key !== trackKey) {
         if (track) { scene.remove(track); dispose(track); }

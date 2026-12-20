@@ -332,6 +332,9 @@ export {
 } from "./highlights";
 export {
   crewRelay,
+  crewVenueRouteProgress,
+  crewVenueMemberRoute,
+  crewVenueRouteSegments,
   crewMemberRelayColor,
   crewWeekRelay,
   crewRelayIsEmpty,

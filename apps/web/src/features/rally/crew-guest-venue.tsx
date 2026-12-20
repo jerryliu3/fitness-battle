@@ -15,7 +15,6 @@ export function CrewGuestVenue() {
             profileAction: false,
             comparisonOpen: false,
             progress: 0,
-            finish: null,
             selected: null,
             reducedMotion: Boolean(reduced),
             members: [],
