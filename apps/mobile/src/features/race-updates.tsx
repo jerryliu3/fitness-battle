@@ -1,5 +1,5 @@
 import { type ComponentRef, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import Animated, { FadeIn, FadeInUp, LinearTransition, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInUp, LinearTransition, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useCompetitionTimeline } from "./competition-timeline-context";
@@ -23,6 +23,7 @@ export function RaceUpdates({
   revealCount,
   variant = "sheet",
   maxRows = 4,
+  onDismiss,
 }: {
   state: CompeteState;
   sport: SportId;
@@ -31,6 +32,7 @@ export function RaceUpdates({
   revealCount?: number;
   variant?: "sheet" | "overlay";
   maxRows?: number;
+  onDismiss?: () => void;
 }) {
   const c = useThemeColors();
   const timeline = useCompetitionTimeline();
@@ -92,7 +94,7 @@ export function RaceUpdates({
   const scrimId = `race-updates-scrim-${useId().replace(/:/g, "")}`;
   const [scrollBounds, setScrollBounds] = useState({ content: 0, viewport: 0 });
   const canScroll = scrollBounds.content > scrollBounds.viewport + 2;
-  const collapsedHeight = 62;
+  const collapsedHeight = 0;
   const defaultHeight = maxRows * 38 + 34;
   const expandedHeight = Math.max(defaultHeight + 96, Math.round((windowHeight || 844) * 0.44));
   const feedHeight = useSharedValue(defaultHeight);
@@ -126,7 +128,11 @@ export function RaceUpdates({
         const projected = feedHeight.value - event.velocityY * 0.12;
         const stops = [collapsedHeight, defaultHeight, expandedHeight];
         const target = stops.reduce((best, value) => (Math.abs(value - projected) < Math.abs(best - projected) ? value : best), defaultHeight);
-        feedHeight.value = withTiming(target, { duration: feedDuration });
+        feedHeight.value = withTiming(target, { duration: feedDuration }, (finished) => {
+          if (finished && target === 0 && onDismiss) {
+            runOnJS(onDismiss)();
+          }
+        });
       });
     const tap = Gesture.Tap()
       .maxDistance(5)
@@ -138,7 +144,7 @@ export function RaceUpdates({
         feedHeight.value = withTiming(next, { duration: feedDuration });
       });
     return Gesture.Race(pan, tap);
-  }, [collapsedHeight, defaultHeight, expandedHeight, feedDuration, feedDragStart, feedHeight]);
+  }, [collapsedHeight, defaultHeight, expandedHeight, feedDuration, feedDragStart, feedHeight, onDismiss]);
   const overlayContainerStyle = useAnimatedStyle(() => ({
     maxHeight: feedHeight.value,
   }));
@@ -170,17 +176,19 @@ export function RaceUpdates({
           pointerEvents="box-none"
           style={[{ borderRadius: 16, overflow: "hidden" }, overlayContainerStyle]}
         >
-          <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
-            <Svg width="100%" height="100%">
-              <Defs>
-                <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
-                  <Stop offset="0%" stopColor="#0b141c" stopOpacity={0.04} />
-                  <Stop offset="40%" stopColor="#0b141c" stopOpacity={0.14} />
-                  <Stop offset="100%" stopColor="#0b141c" stopOpacity={0.24} />
-                </LinearGradient>
-              </Defs>
-              <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
-            </Svg>
+          <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(11, 20, 28, 0.04)" }]}>
+            <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: defaultHeight }}>
+              <Svg width="100%" height="100%">
+                <Defs>
+                  <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
+                    <Stop offset="0%" stopColor="#0b141c" stopOpacity={0} />
+                    <Stop offset="40%" stopColor="#0b141c" stopOpacity={0.1} />
+                    <Stop offset="100%" stopColor="#0b141c" stopOpacity={0.2} />
+                  </LinearGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
+              </Svg>
+            </View>
           </View>
           {handleGesture ? <GestureDetector gesture={handleGesture}>{handleBar}</GestureDetector> : handleBar}
           <FadeMask fadeHeight={38} pointerEvents={canScroll ? "auto" : "box-none"} style={{ flexShrink: 1 }}>

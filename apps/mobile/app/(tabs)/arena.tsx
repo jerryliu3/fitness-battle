@@ -373,7 +373,7 @@ const f=useFocusStyles();
       {persistent && experience.immersive && <View style={{ position: "absolute", top: insets.top + 54, right: 16, zIndex: 20 }}>{courseOptions}</View>}
       {persistent && experience.immersive && selectedSport && selectedSport !== "sleep" && !queued && (
         <BroadcastFeedOverlay visible={broadcast.showFeedOverlay}>
-          <RaceUpdates state={state} sport={selectedSport} active variant="overlay" maxRows={4} />
+          <RaceUpdates state={state} sport={selectedSport} active variant="overlay" maxRows={4} onDismiss={broadcast.toggleFeed} />
         </BroadcastFeedOverlay>
       )}
       {!persistent ? (

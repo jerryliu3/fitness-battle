@@ -142,7 +142,7 @@ it("renders overlay updates inside FadeMask with avatars, 2-line captions, no ti
     expect(scroll.props.overScrollMode).toBe("never");
     expect(renderer.root.findAllByType("LinearGradient" as never)).toHaveLength(1);
     const stops = renderer.root.findAllByType("Stop" as never);
-    expect(stops.map((stop) => stop.props.stopOpacity)).toEqual([0.04, 0.14, 0.24]);
+    expect(stops.map((stop) => stop.props.stopOpacity)).toEqual([0, 0.1, 0.2]);
     const handle = renderer.root.findAllByType("View" as never).find((v) => v.props.accessibilityLabel === "Resize live feed");
     expect(handle).toBeDefined();
     const rows = renderer.root.findAllByType("AnimatedRow" as never).filter((row) => row.props.style?.flexDirection === "row");
