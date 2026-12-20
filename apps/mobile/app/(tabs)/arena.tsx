@@ -93,7 +93,13 @@ const f=useFocusStyles();
   const exploreYRef = useRef(0);
   const categoryYRef = useRef<Partial<Record<CompeteCategory, number>>>({});
   const scrollSeqRef = useRef(0);
-  const [selectedPinState, setSelectedPinState] = useState<{ account: string; pinId: string; targetKey: string | null }>({ account: "", pinId: "", targetKey: null });
+  const [selectedPinState, setSelectedPinState] = useState<{
+    account: string;
+    globePinId: string;
+    eventsPinId: string;
+    targetKey: string | null;
+  }>({ account: "", globePinId: "", eventsPinId: "", targetKey: null });
+  const pendingEventsPinRef = useRef<SportingWorldPin | null>(null);
   const [globeFocusRequest, setGlobeFocusRequest] = useState(0);
   const [enrolledScrollReq, setEnrolledScrollReq] = useState<{ index: number; seq: number } | null>(null);
   const [specialScrollReq, setSpecialScrollReq] = useState<{ index: number; seq: number } | null>(null);
@@ -242,12 +248,16 @@ const f=useFocusStyles();
     },
     { specialEvents: featuredEditions },
   );
-  const activePinId =
-    selectedPinState.account === accountKey && worldModel.pins.some(pin => pin.id === selectedPinState.pinId)
-      ? selectedPinState.pinId
+  const globePinId =
+    selectedPinState.account === accountKey && worldModel.pins.some(pin => pin.id === selectedPinState.globePinId)
+      ? selectedPinState.globePinId
+      : worldModel.defaultSelectedId;
+  const eventsPinId =
+    selectedPinState.account === accountKey && worldModel.pins.some(pin => pin.id === selectedPinState.eventsPinId)
+      ? selectedPinState.eventsPinId
       : worldModel.defaultSelectedId;
   const preferredTargetKey = selectedPinState.account === accountKey ? selectedPinState.targetKey : null;
-  const selectedTarget = resolveSportingWorldTarget(worldModel.pins, activePinId, preferredTargetKey);
+  const selectedTarget = resolveSportingWorldTarget(worldModel.pins, eventsPinId, preferredTargetKey);
   const cityByEvent = Object.fromEntries(worldModel.events.map(item => [item.id, item.shortLabel])) as Partial<Record<CompeteEvent, string>>;
   const cityByEdition = Object.fromEntries(worldModel.specialPins.map(item => [item.editionId, item.shortLabel])) as Record<string, string>;
   const orderedEnrolledKeys: CompeteEvent[] = [
@@ -260,14 +270,19 @@ const f=useFocusStyles();
     const clamped = Math.max(0, Math.min(rawSectionY, maxBrowse));
     eventsBrowseOffset.value = withTiming(clamped, { duration: 280 });
   };
-  const handleSelectPin = (pin: SportingWorldPin, source: "tap" | "auto") => {
+  const syncEventsToPin = (pin: SportingWorldPin, source: "tap" | "auto") => {
     const nextTarget = resolveSportingWorldTarget(worldModel.pins, pin.id, source === "tap" ? pin.targetKey : preferredTargetKey) ?? {
       pinId: pin.id,
       section: pin.targetSection,
       targetKey: pin.targetKey,
       categoryId: pin.categoryId,
     };
-    setSelectedPinState({ account: accountKey, pinId: pin.id, targetKey: nextTarget.targetKey });
+    setSelectedPinState({
+      account: accountKey,
+      globePinId: pin.id,
+      eventsPinId: pin.id,
+      targetKey: nextTarget.targetKey,
+    });
     if (nextTarget.section === "enrolled") {
       const idx = orderedEnrolledKeys.indexOf(nextTarget.targetKey as CompeteEvent);
       if (idx >= 0) {
@@ -296,9 +311,26 @@ const f=useFocusStyles();
       scrollEventsContainerTo(exploreYRef.current + (categoryYRef.current[nextTarget.categoryId] ?? 0));
     }
   };
+  const handleSelectPin = (pin: SportingWorldPin, source: "tap" | "auto") => {
+    setSelectedPinState(prev => ({ ...prev, account: accountKey, globePinId: pin.id }));
+    if (source === "tap") {
+      pendingEventsPinRef.current = null;
+      syncEventsToPin(pin, source);
+      return;
+    }
+    pendingEventsPinRef.current = pin;
+  };
+  const commitPendingEventsPin = () => {
+    const pin = pendingEventsPinRef.current;
+    if (!pin) return;
+    pendingEventsPinRef.current = null;
+    if (pin.id === eventsPinId) return;
+    syncEventsToPin(pin, "auto");
+  };
   const focusGlobeFromCarousel = (pin: SportingWorldPin | undefined) => {
     if (!pin) return;
-    setSelectedPinState({ account: accountKey, pinId: pin.id, targetKey: pin.targetKey });
+    pendingEventsPinRef.current = null;
+    setSelectedPinState({ account: accountKey, globePinId: pin.id, eventsPinId: pin.id, targetKey: pin.targetKey });
     setGlobeFocusRequest(req => req + 1);
   };
   const queue = selectedSport ? competitionQueue(state, selectedSport, now) : null;
@@ -379,11 +411,12 @@ const f=useFocusStyles();
         <>
           <SportingWorld
             model={worldModel}
-            selectedPinId={activePinId}
+            selectedPinId={globePinId}
             focusRequest={globeFocusRequest}
             headerOffsetTop={SHELL_SPACING.md + headerHeight + SHELL_SPACING.section}
             scrollY={globeScrollY}
             pullOffset={pullOffset}
+            onMapGestureEnd={commitPendingEventsPin}
             onSelectPin={handleSelectPin}
           />
           <CompeteHomeScroll

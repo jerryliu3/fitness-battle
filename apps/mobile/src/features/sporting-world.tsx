@@ -30,6 +30,7 @@ export function SportingWorld({
   embeddedHeight,
   scrollY,
   pullOffset,
+  onMapGestureEnd,
   onSelectPin,
 }: {
   model: SportingWorldModel;
@@ -39,6 +40,7 @@ export function SportingWorld({
   embeddedHeight?: number;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
+  onMapGestureEnd?: () => void;
   onSelectPin: (pin: SportingWorldPin, source: "tap" | "auto") => void;
 }) {
   const c = useThemeColors();
@@ -102,6 +104,7 @@ export function SportingWorld({
           scrollY={scrollY}
           pullOffset={pullOffset}
           logoPosition={logoPosition}
+          onMapGestureEnd={onMapGestureEnd}
           onSelectPin={(pinId) => handlePinEvent(pinId, "tap")}
           onAutoSelectPin={(pinId) => handlePinEvent(pinId, "auto")}
         />

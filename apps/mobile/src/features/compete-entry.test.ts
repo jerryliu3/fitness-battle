@@ -148,6 +148,17 @@ it("keeps queued cancellation off the event home", async () => {
   await act(async () => globe.props.onSelectPin(strengthPin, "tap"));
   expect(renderer.root.findByType("ExploreEvents" as never).props.selectedEventKey).toBe("strength");
 });
+it("keeps Your Events steady during a map pan and commits when the gesture ends", async () => {
+  mock.state = reduceCompete(mock.state!, { type: "opt-in", sport: "walking" });
+  await act(async () => { renderer = create(createElement(ArenaScreen)); });
+  const globe = renderer.root.findByType("SportingWorld" as never);
+  const strengthPin = globe.props.model.pins.find((p: { sport: string }) => p.sport === "strength");
+  expect(renderer.root.findByType("ExploreEvents" as never).props.selectedEventKey).not.toBe("strength");
+  await act(async () => globe.props.onSelectPin(strengthPin, "auto"));
+  expect(renderer.root.findByType("ExploreEvents" as never).props.selectedEventKey).not.toBe("strength");
+  await act(async () => globe.props.onMapGestureEnd());
+  expect(renderer.root.findByType("ExploreEvents" as never).props.selectedEventKey).toBe("strength");
+});
 it("opens queued Recovery as a destination and cancels its health registration", async () => {
   mock.event = "sleep";
   mock.immersive = true;
