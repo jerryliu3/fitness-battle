@@ -11,7 +11,7 @@ describe("mobile account state", () => {
     const keys = [null, "alice", "bob"].flatMap((id) =>
       Object.values(accountStorageKeys(id)),
     );
-    expect(new Set(keys).size).toBe(9);
+    expect(new Set(keys).size).toBe(12);
   });
   it("repairs Guest names while preserving independently edited profile names", () => {
     expect(nameForAccount("Guest", "Alice", "alice@example.com")).toBe("Alice");

@@ -424,7 +424,8 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
           if (alive) {
             setLoadStatus("failed");
             setStandingsStale(true);
-            if (!(hasCache && isTransportError(error))) {
+            const sessionPending = (error as Error).message === "session_changed";
+            if (!(hasCache && isTransportError(error)) && !sessionPending) {
               setSaveError(
                 "Your account could not load. Refresh your account before making changes.",
               );
@@ -1269,8 +1270,16 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
   return (
     <CompeteContext.Provider
       value={{
-        canWrite: Boolean(state) && (loadStatus === "ready" || loadStatus === "local" || debugActive) && !auth.loading,
-        canWriteLocal: Boolean(state) && (loadStatus === "ready" || loadStatus === "local" || (loadStatus === "failed" && hasCacheRef.current) || debugActive) && !auth.loading,
+        canWrite:
+          Boolean(state) &&
+          (loadReady.current || debugActive) &&
+          (loadStatus === "ready" || loadStatus === "local" || debugActive) &&
+          !auth.loading,
+        canWriteLocal:
+          Boolean(state) &&
+          (loadReady.current || !owner || auth.offlineMode || (loadStatus === "failed" && hasCacheRef.current) || debugActive) &&
+          (loadStatus === "ready" || loadStatus === "local" || (loadStatus === "failed" && hasCacheRef.current) || debugActive) &&
+          !auth.loading,
         loadStatus,
         state,
         accountKey: accountRef.current ?? "device",

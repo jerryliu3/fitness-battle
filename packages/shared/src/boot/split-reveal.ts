@@ -5,8 +5,8 @@ export const SPLIT_REVEAL_HOLD = 2380;
 export const SPLIT_REVEAL_END = SPLIT_REVEAL_HOLD + 870;
 export const SPLIT_REVEAL_EXIT = SPLIT_REVEAL_HOLD + 380;
 
-/** Launch splash: arrow strike through the O (virtual timeline ms in the choreography below). */
-export const SPLIT_REVEAL_LAUNCH_STRIKE_AT = 1520;
+/** Launch splash: arrow strike through the O (virtual ms when roll + cut match the logo lockup). */
+export const SPLIT_REVEAL_LAUNCH_STRIKE_AT = 1800;
 export const SPLIT_REVEAL_LAUNCH_STRIKE_MS = 450;
 export const SPLIT_REVEAL_LAUNCH_FADE_MS = 250;
 export const SPLIT_REVEAL_LAUNCH_TOTAL_MS =

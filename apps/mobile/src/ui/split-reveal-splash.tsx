@@ -127,6 +127,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
     let reduced = false;
     let preferenceChanged = false;
     let phase: "strike" | "wait" | "fade" = "strike";
+    let strikeDone = false;
     let progressMs = 0;
     let activeSince: number | null = null;
     const mountedAt = Date.now();
@@ -146,7 +147,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
     }
 
     function beginFade() {
-      if (disposed || completed || phase === "fade") return;
+      if (disposed || completed || !strikeDone || phase === "fade") return;
       phase = "fade";
       setBreathe(false);
       if (breatheTimer) clearTimeout(breatheTimer);
@@ -176,6 +177,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
     function onStrikeDone() {
       running = false;
       activeSince = null;
+      strikeDone = true;
       progressMs = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
       time.value = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
       if (disposed || completed) return;
@@ -187,6 +189,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
       if (disposed || completed) return;
       if (reduced) {
         cancelAnimation(time);
+        strikeDone = true;
         progressMs = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
         time.value = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
         if (latest.current.ready) beginFade();
@@ -221,7 +224,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
         finish();
         return;
       }
-      if (phase === "strike" && progressMs < SPLIT_REVEAL_LAUNCH_STRIKE_AT) return;
+      if (!strikeDone) return;
       beginFade();
     };
 
