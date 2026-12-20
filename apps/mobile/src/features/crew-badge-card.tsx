@@ -1,5 +1,5 @@
-import { useId, useState, type LayoutChangeEvent } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useId, useState } from "react";
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import { APP_TIMEZONE, crewBadgeCollection, type CrewBadgeReceipt, type UnitSystem } from "@fitness-battle/shared";
 import { useThemeColors } from "../theme";
