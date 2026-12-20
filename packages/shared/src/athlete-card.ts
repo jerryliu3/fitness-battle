@@ -1,6 +1,7 @@
 import { readAccountEffort } from './compete/effort-account';
 import { RANK_NAMES } from './compete/effort-score';
 import { athleteLocationLine } from "./countries";
+import { RANK_SYMBOLS, type RankSymbolId } from "./rank-symbols";
 import { clubAchievements, clubDuration, clubLifetimeTotals, clubWeekSummary } from "./club-summary";
 import {
   competeNow,
@@ -12,6 +13,7 @@ import {
   initialsFromName,
   isIncreasingRecord,
   personalRecordHistory,
+  effectiveRankSymbol,
   rankForElo,
   recordAttemptValue,
   recordSpecFor,
@@ -63,6 +65,8 @@ export interface AthleteCardModel {
   sport: string;
   score: number | null;
   rank: string | null;
+  /** Selected unlocked card design (material + laurel); the plaque still names the actual rank. */
+  design?: RankSymbolId;
   records: AthleteCardHighlightItem[];
   personalBests?: AthleteCardHighlightItem[];
   podiums?: number;
@@ -314,6 +318,7 @@ export function athleteCardModel(state: CompeteState, now = competeNow(state)): 
       time: catalog.get("stat:time")!.value,
     },
     displayTimeZone: accountTimeZone(state),
+    ...(state.rankSymbol ? { design: effectiveRankSymbol(state) } : {}),
   };
 }
 
@@ -329,7 +334,8 @@ export function parseAthleteCardMessage(value: unknown): { model: AthleteCardMod
     !(m.memberSince === undefined || m.memberSince === null || typeof m.memberSince === "string") ||
     !(m.avatarUrl === null || typeof m.avatarUrl === "string") ||
     !(m.score === null || (typeof m.score === "number" && Number.isFinite(m.score))) ||
-    !(m.rank === null || typeof m.rank === "string") || typeof m.streakActive !== "boolean" ||
+    !(m.rank === null || typeof m.rank === "string") ||
+    !(m.design === undefined || RANK_SYMBOLS.some(symbol => symbol.id === m.design)) || typeof m.streakActive !== "boolean" ||
     !(m.podiums === undefined || (typeof m.podiums === "number" && Number.isInteger(m.podiums) && m.podiums >= 0)) ||
     !(m.personalBests === undefined || (Array.isArray(m.personalBests) && m.personalBests.length <= 3 && m.personalBests.every(r => r &&
       typeof r.label === "string" && typeof r.value === "string" && typeof r.date === "string" &&

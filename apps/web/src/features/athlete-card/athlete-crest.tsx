@@ -57,8 +57,8 @@ export const AthleteCrest = memo(function AthleteCrest({ model, active = true, a
   const flag = countryFlagEmoji(model.countryCode);
   const personalBests = model.personalBests ?? [];
   const brand = assets?.brand ?? "/brand/overtaek/mark-transparent.png";
-  const rank = rankSymbolForRankName(model.rank);
-  return <section className={styles.crest} aria-label="Athlete card" data-still={still}>
+  const rank = model.design ?? rankSymbolForRankName(model.rank);
+  return <section className={styles.crest} aria-label="Athlete card" data-still={still} data-rank={model.rank || model.design ? rank : undefined}>
     <div ref={rotation.stage} className={styles.stage} style={cardOptics(REST_POSE) as CSSProperties} {...rotation.stageHandlers}>
       <div className={styles.shadow} aria-hidden="true" />
       <div className={styles.object} style={{ "--clip": CLIP, aspectRatio: `${WIDTH} / ${HEIGHT}` } as CSSProperties} tabIndex={0} role="group" aria-label={`${model.name} athlete card`} {...rotation.cardHandlers}>
@@ -77,7 +77,8 @@ export const AthleteCrest = memo(function AthleteCrest({ model, active = true, a
             <img className={styles.wreath} src={assets?.[rank] ?? `/rank-symbols/${rank}.png`} alt="" draggable={false} style={WREATH_FRAME} />
           </div>
           <div className={styles.identity} data-long-name={model.name.length > 18}><h2 title={model.name}>{model.name}</h2></div>
-          <div className={styles.stats}>
+          <div className={styles.stats} data-badge={Boolean(model.rank)}>
+            {model.rank ? <div className={styles.plaque}><span>{model.rank}</span></div> : null}
             {model.records.length ? <div className={styles.records} style={{ gridTemplateColumns: `repeat(${Math.min(3, model.records.length)}, 1fr)` }}>{model.records.slice(0, 3).map(r => <Stat key={r.id ?? r.label} value={r.value} label={!r.kind || r.kind === "record" ? `${r.label} PB` : r.label} />)}</div> : <p className={styles.noRecords}>No highlights selected</p>}
           </div>
           <div className={styles.brand}><BrandMark src={brand} /></div>

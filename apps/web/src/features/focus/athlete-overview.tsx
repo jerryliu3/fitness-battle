@@ -11,6 +11,9 @@ import {
   clubLifetimeTotals,
   defaultAthleteCardHighlightIds,
   distanceUnitLabel,
+  effectiveRankSymbol,
+  RANK_SYMBOLS,
+  unlockedRankSymbols,
   formatDistanceM,
   type CompeteState,
   type ProfileGender,
@@ -56,6 +59,8 @@ export function AthleteOverview({
   const unit = distanceUnitLabel(state.units);
   const highlightCatalog = athleteCardHighlightCatalog(state);
   const activeHighlightIds = cardHighlights ?? defaultAthleteCardHighlightIds(state);
+  const unlockedDesigns = unlockedRankSymbols(state);
+  const activeDesign = effectiveRankSymbol(state);
 
   useEffect(() => setCardHighlights(state.cardHighlights), [state.cardHighlights]);
 
@@ -197,6 +202,29 @@ export function AthleteOverview({
                           onClick={() => toggleHighlight(item.id)}
                         >
                           {item.label}: {item.value}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div style={{ marginBottom: 12 }}>
+                  <AppText role="field">Card design</AppText>
+                  <div role="radiogroup" aria-label="Card design" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6, marginTop: 6 }}>
+                    {RANK_SYMBOLS.map((symbol) => {
+                      const unlocked = unlockedDesigns.includes(symbol.id);
+                      const selected = activeDesign === symbol.id;
+                      return (
+                        <button
+                          key={symbol.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          disabled={!unlocked}
+                          className={selected ? "fb-btn" : "fb-btn-line"}
+                          style={{ ...typographyStyle("caption"), padding: "6px 8px", opacity: unlocked ? 1 : 0.45 }}
+                          onClick={() => dispatch({ type: "set-rank-symbol", rankSymbol: symbol.id })}
+                        >
+                          {unlocked ? symbol.name : `${symbol.name} · Locked`}
                         </button>
                       );
                     })}

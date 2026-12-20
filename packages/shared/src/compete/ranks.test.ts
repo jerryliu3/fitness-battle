@@ -8,7 +8,26 @@ import {
   rankSymbolForRankName,
   rankSymbolForScore,
   effectiveRankSymbol,
+  unlockedRankSymbols,
 } from "./ranks";
+import { createEmptyEffortState } from "./effort-score";
+import type { EffortAccounts } from "./effort-account";
+
+describe("card design unlocks", () => {
+  const accounts = (officialRankIndex: number, peakRankIndex?: number): EffortAccounts => ({
+    running: { nextWeek: "2026-12-14", state: { ...createEmptyEffortState(), officialRankIndex, peakRankIndex } },
+  });
+  it("unlocks every design up to the peak rank, surviving demotion", () => {
+    expect(unlockedRankSymbols({ effortAccounts: accounts(2, 6) })).toEqual(RANK_BANDS.slice(0, 7).map(b => b.id));
+    expect(unlockedRankSymbols({ effortAccounts: accounts(3) })).toHaveLength(4);
+    expect(unlockedRankSymbols(null)).toEqual(["beginner"]);
+  });
+  it("honors only unlocked selections", () => {
+    const effortAccounts = accounts(1, 5);
+    expect(effectiveRankSymbol({ primary: "running", effortAccounts, rankSymbol: "elite" })).toBe("elite");
+    expect(effectiveRankSymbol({ primary: "running", effortAccounts, rankSymbol: "champion" })).toBe("rookie");
+  });
+});
 
 describe("fitness-style ranks", () => {
   it("orders Beginner → Champion with nine visual ranks", () => {
@@ -74,7 +93,8 @@ describe("fitness-style ranks", () => {
     expect(rankSymbolForRankName("Strong")).toBe("athlete");
     expect(rankSymbolForRankName("Master")).toBe("master");
     expect(effectiveRankSymbol(null)).toBe("beginner");
-    expect(effectiveRankSymbol({ rankSymbol: "elite", primary: "run" })).toBe("elite");
+    // A selected design applies only once unlocked by the peak official rank.
+    expect(effectiveRankSymbol({ rankSymbol: "elite", primary: "run" })).toBe("beginner");
     expect(effectiveRankSymbol({
       primary: "run",
       ratings: [{ sport: "run", openElo: 2500, verifiedElo: 7500 }],

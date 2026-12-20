@@ -2,6 +2,9 @@ import {
   athleteCardHighlightCatalog,
   ATHLETE_CARD_HIGHLIGHT_LIMIT,
   defaultAthleteCardHighlightIds,
+  effectiveRankSymbol,
+  RANK_SYMBOLS,
+  unlockedRankSymbols,
   type Action,
   type AthleteCardHighlightKind,
   type AthleteCardHighlightOption,
@@ -96,6 +99,8 @@ export function AthleteProfileEditor({
     [catalog, filter],
   );
   const gridRows = useMemo(() => chunkRows(visibleCatalog, 3), [visibleCatalog]);
+  const unlockedDesigns = unlockedRankSymbols(state);
+  const activeDesign = effectiveRankSymbol(state);
 
   const dirty =
     name.trim() !== state.name ||
@@ -285,7 +290,50 @@ export function AthleteProfileEditor({
         </View>
       </View>
 
-
+      <View style={{ gap: 10 }}>
+        <SectionHeader title="Card design" subtitle="Unlocked by your highest rank" />
+        <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+          {chunkRows([...RANK_SYMBOLS], 3).map((row, rowIndex) => (
+            <View key={rowIndex} style={{ flexDirection: "row", gap: 8 }}>
+              {row.map((symbol) => {
+                const unlocked = unlockedDesigns.includes(symbol.id);
+                const selected = activeDesign === symbol.id;
+                return (
+                  <Pressable
+                    key={symbol.id}
+                    accessibilityRole="radio"
+                    accessibilityLabel={unlocked ? symbol.name : `${symbol.name}, locked`}
+                    accessibilityState={{ checked: selected, disabled: !unlocked }}
+                    disabled={!unlocked}
+                    onPress={() => dispatch({ type: "set-rank-symbol", rankSymbol: symbol.id })}
+                    style={({ pressed }) => ({
+                      flex: 1,
+                      minWidth: 0,
+                      minHeight: 44,
+                      padding: 10,
+                      borderRadius: SHELL_RADIUS.card,
+                      borderWidth: 1,
+                      borderColor: selected ? c.ink : c.line,
+                      backgroundColor: selected ? c.actionSoft : c.card,
+                      justifyContent: "center",
+                      opacity: pressed ? 0.78 : unlocked ? 1 : 0.45,
+                    })}
+                  >
+                    <AppText role="caption" numberOfLines={1} style={{ color: c.ink }}>
+                      {symbol.name}
+                    </AppText>
+                    {unlocked ? null : (
+                      <AppText role="caption" secondary numberOfLines={1}>
+                        Locked
+                      </AppText>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+        </View>
+      </View>
     </View>
   );
 }

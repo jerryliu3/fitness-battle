@@ -189,6 +189,19 @@ and the counted weekly streak. No percentile is inferred from ratings. Missing
 photos use initials; no cutout processing is required. See the
 [implementation review](reviews/athlete-crest/README.md).
 
+Rank materials (December 19): the crest alloy follows the card design —
+Beginner matte sand, Rookie brushed copper, Active polished silver/teal rim,
+Challenger rose gold/emerald rim, Athlete gilded gold, Elite cobalt/gold,
+Master ruby/antique gold, Olympian obsidian/24K gold and Champion prismatic
+celestial gold. Tiers only swap pigment, rim, ink and rule tokens (`data-rank`
+in `athlete-crest.module.css`); bevel, optics and layout stay shared. The rule
+under the name carries a struck-metal plaque naming the actual rank.
+Edit profile offers a Card design picker: every design at or below the
+athlete's peak official rank (any sport, `peakRankIndex` in effort state,
+never lowered by demotion) is selectable; higher ones show Locked. The choice
+(`rankSymbol`, `athlete_prefs.rank_symbol`) sets material and laurel; the
+reducer ignores locked selections. Demo Marcus is seeded at Champion.
+
 The November 16 layout refinement keeps the existing finish and interactions.
 The front shows the country flag and three selected highlights in one row;
 competition metrics move to the back. Defaults prioritize available primary-sport
