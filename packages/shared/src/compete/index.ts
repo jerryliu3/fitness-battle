@@ -336,6 +336,8 @@ export {
   crewWeekRelay,
   crewRelayIsEmpty,
   crewRelayRosterFootnote,
+  crewRouteProgress,
+  crewMemberRouteFraction,
   crewEntryTotals,
   crewMemberWeekValue,
   resolveCrewWeekMetric,

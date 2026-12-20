@@ -174,13 +174,13 @@ export function createCrewTrack(
       paintBand(progress, outer, inner, brightGold, 0.032);
     } else {
       paintBand(progress, outer, inner, dimGold, 0.031);
-      const focus = segments.find(segment => segment.id === highlightId);
-      if (focus && focus.fraction > 0) {
-        const arcStart = focus.start;
-        const arcEnd = Math.min(progress, focus.start + focus.fraction);
-        const arcSpan = Math.max(0, arcEnd - arcStart);
-        const tone = trackColor(focus.color, brightGold);
-        paintArc(arcStart, arcSpan, outer, inner, tone, 0.035);
+      const focusIndex = paintOptions?.memberIds.indexOf(highlightId) ?? -1;
+      const memberProgress = focusIndex >= 0 ? lanes[focusIndex] ?? 0 : 0;
+      if (memberProgress > 0) {
+        const focus = segments.find(segment => segment.id === highlightId);
+        const tone = trackColor(focus?.color ?? "", brightGold);
+        const arcSpan = Math.min(progress, memberProgress);
+        paintArc(0, arcSpan, outer, inner, tone, 0.035);
       }
     }
   }

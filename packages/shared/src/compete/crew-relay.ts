@@ -72,6 +72,26 @@ export function crewRelayIsEmpty(model: CrewRelayModel): boolean {
   return model.segments.length === 0;
 }
 
+/** Crew-wide progress along the weekly route (0–1), against contract target when set. */
+export function crewRouteProgress(total: number, target: number | null): number {
+  const safeTotal = Number.isFinite(total) ? Math.max(0, total) : 0;
+  if (target != null && target > 0) return Math.min(1, safeTotal / target);
+  return safeTotal > 0 ? 1 : 0;
+}
+
+/** Per-member progress along the same route scale (independent lanes, not relay stripe offsets). */
+export function crewMemberRouteFraction(
+  value: number,
+  total: number,
+  target: number | null,
+): number {
+  const safeValue = Number.isFinite(value) ? Math.max(0, value) : 0;
+  if (target != null && target > 0) return Math.min(1, safeValue / target);
+  const safeTotal = Number.isFinite(total) ? Math.max(0, total) : 0;
+  if (safeTotal > 0) return Math.min(1, safeValue / safeTotal);
+  return 0;
+}
+
 export function crewRelayRosterFootnote(
   sessions: boolean,
   inactiveCount: number,

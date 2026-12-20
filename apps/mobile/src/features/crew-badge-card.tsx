@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import { APP_TIMEZONE, crewBadgeCollection, type CrewBadgeReceipt, type UnitSystem } from "@fitness-battle/shared";
 import { useThemeColors } from "../theme";
@@ -62,23 +62,33 @@ export function CrewBadgeCard({ crewName, badges, units }: {
   const c = useThemeColors();
   const coverGradient = useId().replace(/[^a-z0-9]/gi, "");
   const [open, setOpen] = useState(false);
+  const [coverSize, setCoverSize] = useState({ width: 0, height: 0 });
+  const onCoverLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    if (width !== coverSize.width || height !== coverSize.height) setCoverSize({ width, height });
+  };
   if (!badges) return null;
   const collection = crewBadgeCollection(badges, units);
   const count = collection.filter(badge => badge.receipt).length;
 
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={`Crew Passport, ${count} of ${collection.length} badges earned`}
-      onPress={() => setOpen(true)} style={({ pressed }) => [styles.cover, { opacity: pressed ? 0.85 : 1 }]}>
-      <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
-        <Defs>
-          <RadialGradient id={coverGradient} cx="100%" cy="0%" rx="88%" ry="92%">
-            <Stop offset="0%" stopColor="#315767" />
-            <Stop offset="72%" stopColor="#315767" stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill="#173340" />
-        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${coverGradient})`} />
-      </Svg>
+      onPress={() => setOpen(true)} onLayout={onCoverLayout}
+      style={({ pressed }) => [styles.cover, { opacity: pressed ? 0.85 : 1 }]}>
+      {coverSize.width > 0 && coverSize.height > 0 ? (
+        <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={coverSize.width} height={coverSize.height}>
+          <Defs>
+            <RadialGradient id={coverGradient} cx="100%" cy="0%" rx="88%" ry="92%">
+              <Stop offset="0%" stopColor="#315767" />
+              <Stop offset="72%" stopColor="#315767" stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect x="0" y="0" width={coverSize.width} height={coverSize.height} fill="#173340" />
+          <Rect x="0" y="0" width={coverSize.width} height={coverSize.height} fill={`url(#${coverGradient})`} />
+        </Svg>
+      ) : (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#173340" }]} />
+      )}
       <View style={styles.coverEdge} pointerEvents="none" />
       <AppText role="display" style={{ color: "#faf5df" }}>Crew Passport</AppText>
       <View style={styles.slots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
