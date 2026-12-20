@@ -23,10 +23,8 @@ import { useAppTheme } from "../appearance";
 import { useReducedMotionPreference } from "./use-reduced-motion";
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
-const OPENING_MS = 75;
 const STRIKE_MS = 450;
-const REVEAL_MS = STRIKE_MS + 120;
-const FADE_MS = 250;
+const FADE_MS = 200;
 const ARTBOARD_SIZE = 320;
 const VIEW_BOX = "-160 -160 320 320";
 
@@ -59,16 +57,16 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
 
   const revealClock = useFrameCallback(useCallback(({ timeSincePreviousFrame }) => {
     "worklet";
-    if (elapsed.value >= REVEAL_MS) return;
+    if (elapsed.value >= STRIKE_MS) return;
     // Preserve the strike if a startup frame stalls while the destination mounts.
-    elapsed.value = Math.min(REVEAL_MS, elapsed.value + Math.min(timeSincePreviousFrame ?? 0, 1000 / 30));
-    if (elapsed.value >= REVEAL_MS) scheduleOnRN(setRevealed, true);
+    elapsed.value = Math.min(STRIKE_MS, elapsed.value + Math.min(timeSincePreviousFrame ?? 0, 1000 / 30));
+    if (elapsed.value >= STRIKE_MS) scheduleOnRN(setRevealed, true);
   }, [elapsed]), false);
 
   useEffect(() => {
     if (revealed) return;
     if (reduced) {
-      elapsed.value = REVEAL_MS;
+      elapsed.value = STRIKE_MS;
       setRevealed(true);
       return;
     }
@@ -104,7 +102,7 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
   const mark = mode === "dark" ? colors.ink : "#000";
 
   const flight = useDerivedValue(() => {
-    const t = Math.max(0, Math.min(1, (elapsed.value - OPENING_MS) / (STRIKE_MS - OPENING_MS)));
+    const t = Math.max(0, Math.min(1, elapsed.value / STRIKE_MS));
     // Ease both ends of the diagonal flight. At rest both paths use the original logo coordinates.
     return { offset: -164 * (1 - t * t * (3 - 2 * t)), opacity: Math.min(1, t * 6) };
   });

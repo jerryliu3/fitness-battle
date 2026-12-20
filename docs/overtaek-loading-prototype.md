@@ -4,7 +4,7 @@
 
 Mobile plays the circle and diagonal arrow strike once per launch. The strike
 finishes on the complete Overtaek logo and fades over Welcome or the prepared
-signed-in destination. The animation and fade take about 820 ms when the
+signed-in destination. The animation and fade take about 650 ms when the
 destination is ready. If readiness takes longer, the complete logo stays
 visible. Reduce Motion shows the complete logo and dismisses it without a fade.
 

@@ -42,7 +42,7 @@ export default function TabLayout() {
     () => ({ event, immersive: immersiveActive, enter: enterEvent, close: closeEvent }),
     [event, immersiveActive, enterEvent, closeEvent],
   );
-  const host = <Animated.View pointerEvents={experience.immersive ? "auto" : "none"} accessibilityElementsHidden={!experience.immersive} importantForAccessibility={experience.immersive ? "auto" : "no-hide-descendants"} style={{ position: "absolute", inset: 0, transform: [{ translateX: slide }], zIndex: 100 }}><ArenaScreen persistent /></Animated.View>;
+  const host = event && <Animated.View pointerEvents={experience.immersive ? "auto" : "none"} accessibilityElementsHidden={!experience.immersive} importantForAccessibility={experience.immersive ? "auto" : "no-hide-descendants"} style={{ position: "absolute", inset: 0, transform: [{ translateX: slide }], zIndex: 100 }}><ArenaScreen persistent /></Animated.View>;
   const { pending, required } = useOnboardingRequired();
   const { user } = useAuth();
   const { state, accountKey } = useCompeteStore();
@@ -67,7 +67,6 @@ export default function TabLayout() {
       tabBar={(props) => <PhoneTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        lazy: false,
         freezeOnBlur: true,
         tabBarShowLabel: true,
         sceneStyle: { backgroundColor: SHELL_COLORS.paper },

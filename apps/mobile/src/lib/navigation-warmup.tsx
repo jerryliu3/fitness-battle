@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter, type Href } from "expo-router";
 import { AppState, Platform } from "react-native";
+import { useBootOpened } from "../ui/boot-readiness";
 import { useCompeteStore } from "./compete-store";
 
-// Tabs already mount eagerly on iOS and Android/web. Warm only likely lightweight child stacks.
+// Warm likely lightweight child stacks after the launch cover opens.
 export const NESTED_PREFETCH: Record<string, readonly Href[]> = {
   "/today": ["/week"],
   "/you": ["/progress-history", "/progress-achievements"],
@@ -13,7 +14,8 @@ export function NavigationWarmup() {
   const pathname = usePathname();
   const router = useRouter();
   const { state, accountKey } = useCompeteStore();
-  const ready = state !== null;
+  const bootOpened = useBootOpened();
+  const ready = bootOpened && state !== null;
   const warmed = useRef(new Set<string>());
   useEffect(() => { warmed.current.clear(); }, [accountKey]);
   useEffect(() => {
