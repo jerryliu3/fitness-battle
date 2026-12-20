@@ -182,6 +182,20 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
     })),
     [full.relay.model.segments],
   );
+  const venueBackdrop = mode === "dark" ? "#233831" : "#c4d2c4";
+  const venueProgress = useMemo(() => {
+    const { total, target, finish, segments } = view.relay.model;
+    if (target != null && target > 0) return Math.min(1, Math.max(0, total / target));
+    const relaySum = segments.reduce((sum, segment) => sum + segment.fraction, 0);
+    if (finish != null && finish > 0) return Math.min(1, Math.max(0, relaySum / finish));
+    return Math.min(1, Math.max(0, relaySum));
+  }, [view.relay.model]);
+  const memberLapFraction = useCallback((value: number, relayFraction: number) => {
+    const { target, finish } = view.relay.model;
+    if (target != null && target > 0) return Math.min(1, Math.max(0, value / target));
+    if (finish != null && finish > 0) return Math.min(1, Math.max(0, relayFraction / finish));
+    return Math.min(1, Math.max(0, relayFraction));
+  }, [view.relay.model]);
   const replayFocusId = frame < 1 && events.length ? crewReplayHighlightMember(events, frame) : null;
   const focusMemberId = replayFocusId ?? selectedMemberId;
   const members = input.members
@@ -190,11 +204,13 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
     .map(member => {
       const contribution = view.relay.model.segments.find(segment => segment.id === member.user_id);
       const value = contribution?.value ?? 0;
+      const relayFraction = contribution?.fraction ?? 0;
       return {
         id: member.user_id,
         name: member.display_name,
         label: `${member.display_name}, ${view.volume(value)}`,
-        fraction: contribution?.fraction ?? 0,
+        fraction: relayFraction,
+        lapFraction: memberLapFraction(value, relayFraction),
         avatarUrl: member.avatar_url ?? null,
       };
     });
@@ -263,7 +279,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
                 <Stop offset="0" stopColor={mode === "dark" ? "#34443d" : "#e0e8dc"} />
                 <Stop offset="1" stopColor={mode === "dark" ? "#233831" : "#c4d2c4"} />
               </LinearGradient></Defs>
-              <Rect width="100%" height={chartPanelHeight} fill={`url(#${gradientId})`} />
+              <Rect width="100%" height={chartPanelHeight + 2} fill={`url(#${gradientId})`} />
             </Svg>
           </View>
         ) : null}
@@ -277,19 +293,20 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
           highlightMemberId={focusMemberId}
           hiddenIds={hiddenIds}
           onSelectMember={selectMember}
-        /> : <View style={{ marginHorizontal: -14 }}>
+        /> : <View style={{ marginHorizontal: -14, backgroundColor: venueBackdrop }}>
           <CrewVenue
             model={{
               type: "crew-scene",
               lanes,
               profileAction: true,
               comparisonOpen: compareOpen,
-              progress: view.relay.model.segments.reduce((sum, segment) => sum + segment.fraction, 0),
+              progress: venueProgress,
               finish: view.relay.model.finish,
               selected: selectedMemberId,
               highlightMemberId: focusMemberId,
               trackSegments,
               reducedMotion: reduced,
+              backdrop: venueBackdrop,
               members,
             }}
             onSelect={selectMember}

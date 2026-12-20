@@ -56,8 +56,10 @@ export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, 
     return () => onParentScrollLock?.(false);
   }, [active, onParentScrollLock]);
 
+  const backdrop = model.backdrop ?? "#c4d2c4";
+
   return (
-    <CrewVenueGestureShell style={{ height: 310 }} onParentScrollLock={onParentScrollLock}>
+    <CrewVenueGestureShell style={{ height: 310, backgroundColor: backdrop }} onParentScrollLock={onParentScrollLock}>
     {!loaded && (
       <View pointerEvents="none" style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
         <ActivityIndicator size="small" />
@@ -69,7 +71,7 @@ export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, 
       onTouchStart={() => setScrollLock(true)}
       onTouchEnd={() => setScrollLock(false)}
       onTouchCancel={() => setScrollLock(false)}
-      style={{ flex: 1, backgroundColor: "transparent", opacity: loaded ? 1 : 0 }}
+      style={{ flex: 1, backgroundColor: backdrop, opacity: loaded ? 1 : 0 }}
       originWhitelist={[new URL(uri).origin]}
       onShouldStartLoadWithRequest={({ url }: { url: string }) => url === uri || url === "about:blank"}
       scrollEnabled={false}

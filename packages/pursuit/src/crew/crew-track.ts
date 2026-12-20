@@ -145,6 +145,10 @@ function trackColor(hex: string, fallback = 0xe5ae42) {
   }
 }
 
+function clamp01(value: number) {
+  return Math.min(1, Math.max(0, value));
+}
+
 export function createCrewTrack(
   progress: number,
   lanes: readonly number[],
@@ -156,46 +160,65 @@ export function createCrewTrack(
   },
 ) {
   const world = new Group();
+  const routeProgress = clamp01(progress);
+  const laneProgress = lanes.map(lane => clamp01(lane));
   const paintBand = (fraction: number, outer: number, inner: number, color: number, y: number) => {
-    if (fraction > 0) surface(world, band(outer, inner, fraction), color, y);
+    const span = clamp01(fraction);
+    if (span > 0) surface(world, band(outer, inner, span), color, y);
   };
   const paintArc = (start: number, span: number, outer: number, inner: number, color: number, y: number) => {
-    if (span > 0) surface(world, bandArc(outer, inner, start, span), color, y);
+    const arcStart = clamp01(start);
+    const arcSpan = clamp01(span);
+    if (arcSpan > 0) surface(world, bandArc(outer, inner, arcStart, arcSpan), color, y);
   };
   const highlightId = paintOptions?.highlightId ?? null;
   const segments = paintOptions?.segments ?? [];
-  if (blend < 1 && progress > 0) {
+  const individual = blend >= 0.999;
+
+  if (blend < 1 && routeProgress > 0) {
     const width = 0.43 * (1 - blend);
     const outer = -0.075 + width / 2;
     const inner = -0.075 - width / 2;
-    const brightGold = 0xe5ae42;
     const dimGold = 0xa89458;
-    if (!highlightId) {
-      paintBand(progress, outer, inner, brightGold, 0.032);
-    } else {
-      paintBand(progress, outer, inner, dimGold, 0.031);
-      const focus = segments.find(segment => segment.id === highlightId);
-      if (focus && focus.fraction > 0) {
-        const arcStart = focus.start;
-        const arcEnd = Math.min(progress, focus.start + focus.fraction);
-        const arcSpan = Math.max(0, arcEnd - arcStart);
-        const tone = trackColor(focus.color, brightGold);
-        paintArc(arcStart, arcSpan, outer, inner, tone, 0.035);
-      }
+    const trackGrey = 0x82978d;
+    if (highlightId) {
+      paintBand(routeProgress, outer, inner, dimGold, 0.031);
+    }
+    let paintedGroup = false;
+    for (const segment of segments) {
+      const segStart = clamp01(segment.start);
+      const segSpan = clamp01(segment.fraction);
+      if (segSpan <= 0) continue;
+      const arcEnd = Math.min(routeProgress, segStart + segSpan);
+      const arcSpan = clamp01(arcEnd - segStart);
+      if (arcSpan <= 0) continue;
+      const memberColor = trackColor(segment.color);
+      const emphasized = !highlightId || segment.id === highlightId;
+      const tone = emphasized
+        ? memberColor
+        : new Color(memberColor).lerp(new Color(trackGrey), 0.58).getHex();
+      paintArc(segStart, arcSpan, outer, inner, tone, emphasized ? 0.035 : 0.033);
+      paintedGroup = true;
+    }
+    if (!paintedGroup && !highlightId) {
+      paintBand(routeProgress, outer, inner, 0xe5ae42, 0.032);
     }
   }
+
   if (blend > 0) {
-    const width = 0.78 / Math.max(1, lanes.length);
-    lanes.forEach((fraction, index) => {
+    const width = 0.78 / Math.max(1, laneProgress.length);
+    laneProgress.forEach((fraction, index) => {
       const memberId = paintOptions?.memberIds[index];
       const edge = -0.075 + (0.3 - index * width + 0.075) * blend;
       if (index) surface(world, band(edge + 0.006, edge - 0.006), 0xb2c1b3, 0.028);
       const segment = segments.find(row => row.id === memberId);
-      const base = segment ? trackColor(segment.color) : index === 0 ? 0xe5ae42 : 0xb2c9b7;
-      const emphasized = !highlightId || memberId === highlightId;
-      const color = emphasized
-        ? new Color(0x82978d).lerp(new Color(base), blend).getHex()
-        : new Color(base).lerp(new Color(0x82978d), 0.72).getHex();
+      const memberColor = trackColor(segment?.color ?? "", index === 0 ? 0xe5ae42 : 0xb2c9b7);
+      const emphasized = individual || !highlightId || memberId === highlightId;
+      const color = individual
+        ? memberColor
+        : emphasized
+          ? new Color(0x82978d).lerp(new Color(memberColor), blend).getHex()
+          : new Color(memberColor).lerp(new Color(0x82978d), 0.72).getHex();
       paintBand(fraction, edge - 0.015 * blend, edge - (width - 0.018) * blend, color, 0.034);
     });
   }
