@@ -11,6 +11,7 @@ import {
 import { mobileEnv } from "../lib/env";
 import { useAuth } from "../lib/auth";
 import { useThemeColors } from "../theme";
+import { AppIcon } from "../ui/app-icon";
 import { FocusSegments, FocusTextButton } from "../ui/focus";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { AppText } from "../ui/section";
@@ -204,8 +205,10 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${horizon}`} accessibilityState={{ expanded: capsuleOpen }}
               style={[styles.grow, styles.date]} onPress={() => { setMenuOpen(false); setCapsuleOpen(open => !open); }}>
-              <AppText role="heading" numberOfLines={1} adjustsFontSizeToFit>{title}</AppText>
-              <AppText role="caption" secondary>{horizon[0].toUpperCase() + horizon.slice(1)} {capsuleOpen ? "▴" : "▾"}</AppText>
+              <AppText role="heading" style={styles.dateLabel} numberOfLines={1} adjustsFontSizeToFit>{title}</AppText>
+              <View style={capsuleOpen ? styles.chevronUp : styles.chevronDown}>
+                <AppIcon name="chevron" size={14} color={c.muted} />
+              </View>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={`Next ${horizon}`} accessibilityState={{ disabled: !navigation.nextAllowed }}
               disabled={!navigation.nextAllowed} onPress={() => move(1)} style={[styles.icon, !navigation.nextAllowed && styles.disabled]}>
@@ -314,7 +317,10 @@ const styles = StyleSheet.create({
   top: { position: "absolute", top: 10, left: 12, right: 12, gap: 6 },
   capsule: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 4 },
   controls: { flexDirection: "row", alignItems: "center" },
-  date: { minHeight: 48, alignItems: "center", justifyContent: "center" },
+  date: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
+  dateLabel: { flexShrink: 1 },
+  chevronDown: { transform: [{ rotate: "90deg" }] },
+  chevronUp: { transform: [{ rotate: "-90deg" }] },
   icon: { minWidth: 44, minHeight: 44, justifyContent: "center", alignItems: "center" },
   disabled: { opacity: 0.35 },
   grow: { flex: 1, minWidth: 0 },
