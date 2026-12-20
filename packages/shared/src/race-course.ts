@@ -130,16 +130,13 @@ function smoothDisplayCoordinates(coordinates: readonly LngLat[], pinEnd?: LngLa
   return chaikinSmooth(coordinates, iterations, pinEnd);
 }
 
-function sampleRaceCourseDisplayLine(
+function sampleRaceCourseDisplayLineParts(
   course: RaceCourse,
-  fromMetres: number,
-  toMetres: number,
-  lateralMetres = 0,
-): LngLat[] {
-  const to = Math.max(0, Math.min(toMetres, course.length));
-  const from = Math.max(0, Math.min(fromMetres, to));
-  if (to <= from) return [];
-  const step = trailSampleStepMetres(course);
+  from: number,
+  to: number,
+  lateralMetres: number,
+  step: number,
+): { body: LngLat[]; end: LngLat } {
   const coordinates: LngLat[] = [raceCourseRacerPosition(course, from, lateralMetres).coordinate];
   const firstStep = Math.floor(from / step + 1) * step;
   for (let metres = firstStep; metres < to; metres += step) {
@@ -149,6 +146,19 @@ function sampleRaceCourseDisplayLine(
   const body = dedupeTrailCoordinates(coordinates);
   const last = body.at(-1);
   if (last && distance(last, end, { units: "meters" }) < 0.35) body.pop();
+  return { body, end };
+}
+
+function sampleRaceCourseDisplayLine(
+  course: RaceCourse,
+  fromMetres: number,
+  toMetres: number,
+  lateralMetres = 0,
+): LngLat[] {
+  const to = Math.max(0, Math.min(toMetres, course.length));
+  const from = Math.max(0, Math.min(fromMetres, to));
+  if (to <= from) return [];
+  const { body, end } = sampleRaceCourseDisplayLineParts(course, from, to, lateralMetres, trailSampleStepMetres(course));
   body.push(end);
   return body;
 }
@@ -160,8 +170,20 @@ export function raceCourseDisplayLine(
   toMetres: number,
   lateralMetres = 0,
 ): LngLat[] {
-  const line = sampleRaceCourseDisplayLine(course, fromMetres, toMetres, lateralMetres);
-  return line.length < 4 ? line : smoothDisplayCoordinates(line, line.at(-1));
+  const step = trailSampleStepMetres(course);
+  const to = Math.max(0, Math.min(toMetres, course.length));
+  const from = Math.max(0, Math.min(fromMetres, to));
+  if (to <= from) return [];
+  const sampled = sampleRaceCourseDisplayLineParts(course, from, to, lateralMetres, step);
+  const smoothedBody = sampled.body.length < 4 ? sampled.body : smoothDisplayCoordinates(sampled.body, sampled.body.at(-1));
+  if (!smoothedBody.length) return [sampled.end];
+  const tail = smoothedBody.at(-1)!;
+  if (distance(tail, sampled.end, { units: "meters" }) >= 0.35) {
+    smoothedBody.push(sampled.end);
+  } else {
+    smoothedBody[smoothedBody.length - 1] = sampled.end;
+  }
+  return smoothedBody;
 }
 
 export function raceCourseTrail(course: RaceCourse, progress: number, lateralMetres = 0): LngLat[] {
