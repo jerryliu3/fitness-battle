@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { AmbientLight, CircleGeometry, DirectionalLight, Mesh, MeshBasicMaterial, OrthographicCamera, Raycaster, Scene, TOUCH, Vector2, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, CircleGeometry, Color, DirectionalLight, Mesh, MeshBasicMaterial, OrthographicCamera, Raycaster, Scene, TOUCH, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createCrewClubhouse, createCrewLandscape } from "./clubhouse";
 import { CREW_TRACK_SURFACE, createCrewTrack, createCrewTrackBase, crewTrackPoint } from "./crew-track";
@@ -9,6 +9,8 @@ export type CrewSceneMember = {
   name: string;
   label: string;
   fraction: number;
+  /** Lap progress along the weekly route, capped at 0–1 when target is met. */
+  lapFraction?: number;
   avatarUrl?: string | null;
 };
 
@@ -31,6 +33,7 @@ export interface CrewSceneModel {
   lanes?: boolean;
   profileAction?: boolean;
   comparisonOpen?: boolean;
+  backdrop?: string;
 }
 
 export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, onUnavailable }: {
@@ -71,6 +74,7 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
       return;
     }
     const scene = new Scene();
+    let clearColor = "";
     const cameraSpan = 6.95;
     const camera = new OrthographicCamera(-cameraSpan, cameraSpan, 5, -5, 0.1, 100);
     camera.position.set(-7, 12, 18);
@@ -135,14 +139,24 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
       const step = (now - renderedAt) / 290;
       blend = data.reducedMotion ? end : blend + Math.sign(end - blend) * Math.min(step, Math.abs(end - blend));
       renderedAt = now;
-      const lap = (fraction: number) => Math.min(1, fraction / (data.finish || 1));
-      const progress = lap(data.progress);
-      const fractions = data.members.map(member => lap(member.fraction));
+      const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+      const finishLap = data.finish && data.finish > 0 ? data.finish : 1;
+      const toLap = (fraction: number) => clamp01(fraction / finishLap);
+      const backdrop = data.backdrop ?? "#c4d2c4";
+      if (clearColor !== backdrop) {
+        clearColor = backdrop;
+        const tone = new Color(backdrop);
+        scene.background = tone;
+        renderer.setClearColor(tone, 1);
+        element.style.backgroundColor = backdrop;
+      }
+      const progress = clamp01(data.progress);
+      const fractions = data.members.map(member => clamp01(member.lapFraction ?? toLap(member.fraction)));
       const highlightMemberId = data.highlightMemberId ?? data.selected ?? null;
       const trackSegments = (data.trackSegments ?? []).map(segment => {
-        const arcStart = lap(segment.start);
-        const arcEnd = lap(segment.start + segment.fraction);
-        return { ...segment, start: arcStart, fraction: Math.max(0, arcEnd - arcStart) };
+        const arcStart = toLap(segment.start);
+        const arcEnd = toLap(segment.start + segment.fraction);
+        return { ...segment, start: arcStart, fraction: clamp01(arcEnd - arcStart) };
       });
       const key = JSON.stringify([progress, fractions, blend, highlightMemberId, trackSegments, data.members.map(m => m.id)]);
       if (key !== trackKey) {
@@ -232,7 +246,7 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
   }, []);
   useEffect(() => { redraw.current(); }, [model]);
 
-  return <div ref={root} className="crew-venue"
+  return <div ref={root} className="crew-venue" style={{ backgroundColor: model.backdrop ?? "#c4d2c4" }}
     onPointerDownCapture={event => {
       sceneTap.current = event.isPrimary && event.button === 0 && event.target instanceof HTMLCanvasElement
         ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
