@@ -43,10 +43,7 @@ vi.mock("react-native", () => ({
 }));
 
 vi.mock("react-native-reanimated", () => ({
-  default: {
-    View: "AnimatedView",
-    createAnimatedComponent: (component: unknown) => component,
-  },
+  default: { View: "AnimatedView" },
   Easing: {
     linear: "linear",
     out: (easing: string) => easing,
@@ -60,7 +57,7 @@ vi.mock("react-native-reanimated", () => ({
     return ref.current;
   },
   useAnimatedStyle: (read: () => Record<string, unknown>) => read(),
-  useAnimatedProps: (read: () => Record<string, unknown>) => read(),
+  useAnimatedReaction: () => {},
   withTiming: (
     toValue: number,
     config?: { duration?: number },
@@ -86,15 +83,12 @@ vi.mock("react-native-worklets", () => ({
 }));
 
 vi.mock("react-native-svg", () => ({
-  default: "Svg",
-  Circle: "Circle",
-  Path: "Path",
+  SvgXml: "SvgXml",
 }));
 
 import {
-  SPLIT_REVEAL_ARROW,
-  SPLIT_REVEAL_CUT_RING,
   SPLIT_REVEAL_LAUNCH_FADE_MS,
+  SPLIT_REVEAL_LAUNCH_LOCKUP_MS,
   SPLIT_REVEAL_LAUNCH_STRIKE_MS,
 } from "@fitness-battle/shared/boot";
 import { SplitRevealSplash } from "./split-reveal-splash";
@@ -141,7 +135,7 @@ describe("SplitRevealSplash", () => {
     await act(async () => {
       mocks.listeners.get("change")?.();
     });
-    await advance(SPLIT_REVEAL_LAUNCH_STRIKE_MS + SPLIT_REVEAL_LAUNCH_FADE_MS + 50);
+    await advance(SPLIT_REVEAL_LAUNCH_STRIKE_MS + SPLIT_REVEAL_LAUNCH_LOCKUP_MS + SPLIT_REVEAL_LAUNCH_FADE_MS + 50);
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
@@ -155,7 +149,9 @@ describe("SplitRevealSplash", () => {
         nativeEvent: { layout: { width: 390, height: 844 } },
       });
     });
-    expect(renderer.root.findByType("Circle" as never).props.stroke).toBe("#f4f6f9");
+    const xml = renderer.root.findByType("SvgXml" as never).props.xml as string;
+    expect(xml).toContain('fill="#0b0c10"');
+    expect(xml).toContain('stroke="#f4f6f9"');
   });
 
   it("snaps immediately when Reduce Motion resolves true mid-flight", async () => {
