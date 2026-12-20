@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import {
-  initialPortrait, portraitGroups, portraitSvg,
+  initialPortrait, portraitGroups, portraitSvg, portraitSvgDataUri,
   portraitSwatch, type Portrait, type SportId,
 } from "@fitness-battle/shared";
 import { Sheet } from "@/ui/sheet";
@@ -12,7 +12,7 @@ function Preview({ portrait, size }: { portrait: Portrait; size: number }) {
   // Render local vector artwork without an image optimization request.
   // eslint-disable-next-line @next/next/no-img-element
   return <img alt="" width={size} height={size} className={styles.preview}
-    src={`data:image/svg+xml,${encodeURIComponent(portraitSvg(portrait))}`} />;
+    src={portraitSvgDataUri(portrait)} />;
 }
 
 export function PortraitPicker({ sport, onClose, onChoose }: {

@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
-import Svg, { Defs, Image as SvgImage, LinearGradient, Stop, Circle, Rect } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Stop, Circle, SvgXml } from "react-native-svg";
 import {
-  initialPortrait, isGuestPhoto, portraitGroups, portraitImage, portraitSvg,
+  initialPortrait, isGuestPhoto, portraitGroups, portraitSvg,
   portraitSwatch, type Portrait, type SportId,
 } from "@fitness-battle/shared";
 import { useThemeColors } from "../theme";
@@ -10,16 +10,10 @@ import { AppText } from "../ui/section";
 import { FocusButton, FocusSheet } from "../ui/focus";
 import { PortraitExport } from "./portrait-export";
 
-function Preview({ portrait, size, gradientId = "portraitBackground" }: { portrait: Portrait; size: number; gradientId?: string }) {
-  const [light, dark] = portraitSwatch("color", portrait.color)!;
+/** Same SVG document as export/web so toggling options matches the saved avatar. */
+function Preview({ portrait, size }: { portrait: Portrait; size: number }) {
   return <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden" }}>
-    <Svg width={size} height={size} viewBox="0 0 256 256">
-      <Defs><LinearGradient id={gradientId} x1="75%" y1="0%" x2="22%" y2="100%">
-        <Stop offset="0" stopColor={light} /><Stop offset="1" stopColor={dark} />
-      </LinearGradient></Defs>
-      <Rect width={256} height={256} fill={`url(#${gradientId})`} />
-      <SvgImage href={portraitImage(portrait)} width={256} height={256} preserveAspectRatio="xMidYMid slice" />
-    </Svg>
+    <SvgXml xml={portraitSvg(portrait)} width={size} height={size} />
   </View>;
 }
 
@@ -62,7 +56,7 @@ export function PortraitPicker({ sport, onClose, onChoose }: {
               onPress={() => setPortrait({ ...portrait, activity: i })}
               style={{ flex: 1, alignItems: "center", gap: 3 }}>
               <View style={ring(selected)}>
-                <Preview portrait={{ ...portrait, activity: i }} gradientId={`activity-${i}`} size={Math.min(46, (width - 64) / 5 - 8)} />
+                <Preview portrait={{ ...portrait, activity: i }} size={Math.min(46, (width - 64) / 5 - 8)} />
               </View>
             </Pressable>;
             return <Pressable key={name} accessibilityRole="button" accessibilityLabel={name}
