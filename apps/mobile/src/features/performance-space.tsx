@@ -121,9 +121,15 @@ export function PerformanceSpace({
   );
 
   const trainingHours = effortChart.volume.reduce((total, bucket) => total + bucket.hours, 0);
-  const inspectedBucket = inspectedEffort && effortChart.volume.find(bucket =>
-    inspectedEffort.x >= bucket.x && inspectedEffort.x < bucket.x + bucket.width,
-  );
+  const inspectedBucket = inspectedEffort
+    ? effortChart.volume.find(
+        (bucket) =>
+          inspectedEffort.x >= bucket.x && inspectedEffort.x < bucket.x + bucket.width,
+      )
+    : undefined;
+  const displayedEffortValue = inspectedEffort?.value ?? effortChart.value;
+  const displayedEffortDate = inspectedEffort?.label ?? effortChart.date;
+  const displayedVolumeHours = (inspectedBucket?.hours ?? trainingHours).toFixed(1);
 
   const profileSummary = useMemo(
     () => athleteProfileSummary(state, now, displayTz),
@@ -251,24 +257,24 @@ export function PerformanceSpace({
     <View style={s.container}>
       {/* 1. Effort Score Hero Chart */}
       <View style={s.chartCard}>
-        <View style={s.chartHeaderRow}>
-          <AppText role="heading" style={{ flex: 1 }}>Training story</AppText>
+        <View style={s.sectionHeaderRow}>
+          <AppText role="heading" style={{ flex: 1, flexShrink: 1 }}>Training story</AppText>
+          {effortSportChoices.length > 0 ? (
+            <View style={s.inlinePickerEnd}>
+              <ChoicePicker
+                compact
+                systemMenu
+                label="Effort sport"
+                value={resolvedEffortSport}
+                options={effortSportChoices}
+                onChange={(next) => {
+                  setEffortSport(next);
+                  setInspectedEffort(undefined);
+                }}
+              />
+            </View>
+          ) : null}
         </View>
-        {effortSportChoices.length > 0 ? (
-          <View style={s.inlinePicker}>
-            <ChoicePicker
-              compact
-              systemMenu
-              label="Effort sport"
-              value={resolvedEffortSport}
-              options={effortSportChoices}
-              onChange={(next) => {
-                setEffortSport(next);
-                setInspectedEffort(undefined);
-              }}
-            />
-          </View>
-        ) : null}
         <EffortHistoryRangeToggle
           value={effortRange}
           onChange={(next) => {
@@ -276,26 +282,32 @@ export function PerformanceSpace({
             setInspectedEffort(undefined);
           }}
         />
-        <AppText role="caption" secondary>{effortChart.date}</AppText>
+        <AppText
+          role="caption"
+          secondary
+          accessibilityLiveRegion={inspectedEffort ? "polite" : undefined}
+        >
+          {displayedEffortDate}
+        </AppText>
         <View style={s.chartHeaderRow}>
           <View style={{ flex: 1, gap: 2, minWidth: 115 }}>
-            <AppText role="caption" secondary>
-              {resolvedEffortSport === "all" ? "Peak effort score" : "Effort score"}
-            </AppText>
+            <AppText role="caption" secondary>Effort score</AppText>
             <View style={s.valueRow}>
-              <AppText role="hero" style={{ fontVariant: ["tabular-nums"] }}>{effortChart.value}</AppText>
-              {scoreComparison && <View style={s.trendPill}>
+              <AppText role="hero" style={{ fontVariant: ["tabular-nums"] }}>{displayedEffortValue}</AppText>
+              {scoreComparison && !inspectedEffort ? <View style={s.trendPill}>
                 <AppText role="label" style={{ color: c.tennis }}>
                   {scoreComparison.pct > 0 ? "+" : ""}{scoreComparison.pct.toFixed(0)}%
                 </AppText>
-              </View>}
+              </View> : null}
             </View>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Training volume details"
             accessibilityState={{ expanded: showVolumeDetails }} onPress={() => setShowVolumeDetails(current => !current)}
             style={[s.volumeReading, { borderLeftColor: c.line }]}>
             <AppText role="caption" secondary>Training volume</AppText>
-            <AppText role="value" style={{ fontVariant: ["tabular-nums"] }}>{trainingHours.toFixed(1)} h</AppText>
+            <View style={s.valueRow}>
+              <AppText role="hero" style={{ fontVariant: ["tabular-nums"] }}>{displayedVolumeHours} h</AppText>
+            </View>
           </Pressable>
         </View>
 
@@ -320,9 +332,6 @@ export function PerformanceSpace({
             <View style={s.legendItem}><View style={[s.legendMark, { height: 8, backgroundColor: c.muted, opacity: 0.45 }]} /><AppText role="caption" secondary>Training hours</AppText></View>
             {effortChart.trendLine ? <AppText role="caption" secondary>– – Trend</AppText> : null}
           </View>
-          {inspectedEffort && <AppText role="caption" accessibilityLiveRegion="polite">
-            {inspectedEffort.label} · {inspectedEffort.value} score · {(inspectedBucket?.hours ?? 0).toFixed(1)} h in interval
-          </AppText>}
         </View>
       </View>
 
@@ -543,11 +552,9 @@ export function PerformanceSpace({
       {/* 4. PR Progression Section */}
           <View style={s.prCard}>
           <View style={s.sectionHeaderRow}>
-            <AppText role="heading">PR Progression</AppText>
-          </View>
-          {prSports.length > 0 ? (
-            <View style={s.pickerRow}>
-              <View style={s.inlinePicker}>
+            <AppText role="heading" style={{ flex: 1, flexShrink: 1 }}>PR Progression</AppText>
+            {prSports.length > 0 ? (
+              <View style={s.inlinePickerEnd}>
                 <ChoicePicker
                   compact
                   systemMenu
@@ -564,35 +571,35 @@ export function PerformanceSpace({
                   }}
                 />
               </View>
-              {prSpecChoices.length > 0 ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  accessibilityRole="tablist"
-                  accessibilityLabel="PR distance"
-                  contentContainerStyle={s.prDistanceCarousel}
-                >
-                  {prSpecChoices.map((spec) => {
-                    const selected = resolvedPrSpecId === spec.id;
-                    return (
-                      <Pressable
-                        key={spec.id}
-                        accessibilityRole="tab"
-                        accessibilityState={{ selected }}
-                        accessibilityLabel={spec.label}
-                        onPress={() => {
-                          setSelectedPrSpecId(spec.id);
-                          resetPrInspection();
-                        }}
-                        style={[f.chip, selected ? f.chipActive : null]}
-                      >
-                        <AppText role="label">{spec.label}</AppText>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              ) : null}
-            </View>
+            ) : null}
+          </View>
+          {prSpecChoices.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              accessibilityRole="tablist"
+              accessibilityLabel="PR distance"
+              contentContainerStyle={s.prDistanceCarousel}
+            >
+              {prSpecChoices.map((spec) => {
+                const selected = resolvedPrSpecId === spec.id;
+                return (
+                  <Pressable
+                    key={spec.id}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={spec.label}
+                    onPress={() => {
+                      setSelectedPrSpecId(spec.id);
+                      resetPrInspection();
+                    }}
+                    style={[f.chip, selected ? f.chipActive : null]}
+                  >
+                    <AppText role="label">{spec.label}</AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           ) : null}
 
           {/* PR Headline & Progression Summary */}
@@ -826,7 +833,7 @@ const sThemes = createThemedStyles((themeColors) => {
       alignItems: "center",
     },
     inlinePicker: { alignSelf: "flex-start", maxWidth: "100%", flexShrink: 1 },
-    pickerRow: { flexDirection: "column", gap: 10 },
+    inlinePickerEnd: { alignSelf: "flex-end", maxWidth: "58%", flexShrink: 1 },
     prDistanceCarousel: { flexDirection: "row", gap: 7, alignItems: "center" },
     prHeadlineRow: {
       flexDirection: "row",
