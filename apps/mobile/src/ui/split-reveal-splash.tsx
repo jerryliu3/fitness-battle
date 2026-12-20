@@ -1,265 +1,154 @@
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, AppState, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, StyleSheet, useWindowDimensions } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
   ReduceMotion,
-  useAnimatedReaction,
+  useAnimatedProps,
   useAnimatedStyle,
+  useDerivedValue,
+  useFrameCallback,
+  useReducedMotion,
   useSharedValue,
-  withRepeat,
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { SvgXml } from "react-native-svg";
+import Svg, { Circle, ClipPath, Defs, G, Path, Rect } from "react-native-svg";
 import {
-  splitRevealSvg,
-  SPLIT_REVEAL_LAUNCH_BREATHE_AFTER_MS,
-  SPLIT_REVEAL_LAUNCH_FADE_MS,
-  SPLIT_REVEAL_LAUNCH_LOCKUP_MS,
-  SPLIT_REVEAL_LAUNCH_STRIKE_AT,
-  SPLIT_REVEAL_LAUNCH_STRIKE_MS,
+  SPLIT_REVEAL_ARROW,
+  SPLIT_REVEAL_CUT_RING,
+  SPLIT_REVEAL_GOLD,
 } from "@fitness-battle/shared/boot";
 import { useAppTheme } from "../appearance";
+import { useReducedMotionPreference } from "./use-reduced-motion";
 
-const SPLASH_SVG_ID = "overtaek-boot-splash";
+const AnimatedRect = Animated.createAnimatedComponent(Rect);
+const OPENING_MS = 75;
+const STRIKE_MS = 450;
+const REVEAL_MS = STRIKE_MS + 120;
+const FADE_MS = 250;
+const ARTBOARD_SIZE = 320;
+const VIEW_BOX = "-160 -160 320 320";
+
+const styles = StyleSheet.create({
+  cover: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});
 
 export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onComplete: () => void }) {
   const { mode, colors } = useAppTheme();
-  const window = useWindowDimensions();
-  const [size, setSize] = useState({ width: window.width ?? 0, height: window.height ?? 0 });
-  const [breathe, setBreathe] = useState(false);
-  const time = useSharedValue(0);
-  const shellOpacity = useSharedValue(1);
-  const pulse = useSharedValue(0);
-  const [frame, setFrame] = useState({ time: 0, pulse: 0 });
-  const latest = useRef({ ready, onComplete });
-  latest.current = { ready, onComplete };
-  const controls = useRef<{ resumeExit: () => void }>({ resumeExit: () => {} });
-
-  useAnimatedReaction(
-    () => ({ time: time.value, pulse: pulse.value }),
-    (next, prev) => {
-      if (prev && next.time === prev.time && next.pulse === prev.pulse) return;
-      scheduleOnRN(setFrame, next);
-    },
-  );
+  const { width, height } = useWindowDimensions();
+  const launchReducedMotion = useReducedMotion();
+  const reduced = useReducedMotionPreference() ?? launchReducedMotion;
+  const [foreground, setForeground] = useState(() => AppState.currentState === "active" || AppState.currentState == null);
+  const [revealed, setRevealed] = useState(false);
+  const elapsed = useSharedValue(0);
+  const exit = useSharedValue(0);
+  const exiting = useRef(false);
+  const completed = useRef(false);
+  const complete = useRef(onComplete);
+  complete.current = onComplete;
 
   useEffect(() => {
-    let disposed = false;
-    let running = false;
-    let completed = false;
-    let reduced = false;
-    let preferenceChanged = false;
-    let phase: "strike" | "wait" | "fade" = "strike";
-    let strikeDone = false;
-    let progressMs = 0;
-    let activeSince: number | null = null;
-    const mountedAt = Date.now();
-    let breatheTimer: ReturnType<typeof setTimeout> | null = null;
-    let lockupTimer: ReturnType<typeof setTimeout> | null = null;
+    const subscription = AppState.addEventListener("change", (state) => setForeground(state === "active"));
+    return () => subscription.remove();
+  }, []);
 
+  const revealClock = useFrameCallback(useCallback(({ timeSincePreviousFrame }) => {
+    "worklet";
+    if (elapsed.value >= REVEAL_MS) return;
+    // Preserve the strike if a startup frame stalls while the destination mounts.
+    elapsed.value = Math.min(REVEAL_MS, elapsed.value + Math.min(timeSincePreviousFrame ?? 0, 1000 / 30));
+    if (elapsed.value >= REVEAL_MS) scheduleOnRN(setRevealed, true);
+  }, [elapsed]), false);
+
+  useEffect(() => {
+    if (revealed) return;
+    if (reduced) {
+      elapsed.value = REVEAL_MS;
+      setRevealed(true);
+      return;
+    }
+    if (!foreground) return;
+    revealClock.setActive(true);
+    return () => revealClock.setActive(false);
+  }, [elapsed, foreground, reduced, revealClock, revealed]);
+
+  useEffect(() => {
+    if (!foreground || !revealed || completed.current || (!ready && !exiting.current)) return;
+    exiting.current = true;
     function finish() {
-      cancelAnimation(time);
-      cancelAnimation(shellOpacity);
-      cancelAnimation(pulse);
-      running = false;
-      activeSince = null;
-      if (breatheTimer) clearTimeout(breatheTimer);
-      if (lockupTimer) clearTimeout(lockupTimer);
-      if (!disposed && !completed) {
-        completed = true;
-        latest.current.onComplete();
-      }
+      if (completed.current) return;
+      completed.current = true;
+      complete.current();
     }
-
-    function beginFade() {
-      if (disposed || completed || !strikeDone || phase === "fade") return;
-      phase = "fade";
-      setBreathe(false);
-      if (breatheTimer) clearTimeout(breatheTimer);
-      cancelAnimation(pulse);
-      pulse.value = 0;
-      shellOpacity.value = withTiming(
-        0,
-        { duration: SPLIT_REVEAL_LAUNCH_FADE_MS, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never },
-        (finished) => {
-          "worklet";
-          if (finished) scheduleOnRN(finish);
-        },
-      );
+    if (reduced) {
+      finish();
+      return;
     }
+    exit.value = withTiming(
+      1,
+      { duration: FADE_MS * (1 - exit.value), easing: Easing.linear, reduceMotion: ReduceMotion.Never },
+      (finished) => {
+        if (finished) scheduleOnRN(finish);
+      },
+    );
+    return () => cancelAnimation(exit);
+  }, [exit, foreground, ready, reduced, revealed]);
 
-    function beginWait() {
-      if (disposed || completed) return;
-      phase = "wait";
-      const elapsed = Date.now() - mountedAt;
-      const delay = Math.max(0, SPLIT_REVEAL_LAUNCH_BREATHE_AFTER_MS - elapsed);
-      if (breatheTimer) clearTimeout(breatheTimer);
-      breatheTimer = setTimeout(() => {
-        if (!disposed && phase === "wait" && !latest.current.ready) setBreathe(true);
-      }, delay);
-      if (latest.current.ready) beginFade();
-    }
-
-    function afterLockup() {
-      lockupTimer = null;
-      if (disposed || completed) return;
-      if (latest.current.ready) beginFade();
-      else beginWait();
-    }
-
-    function onStrikeDone() {
-      running = false;
-      activeSince = null;
-      strikeDone = true;
-      progressMs = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
-      time.value = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
-      if (disposed || completed) return;
-      if (lockupTimer) clearTimeout(lockupTimer);
-      lockupTimer = setTimeout(afterLockup, SPLIT_REVEAL_LAUNCH_LOCKUP_MS);
-    }
-
-    function startStrike() {
-      if (disposed || completed) return;
-      if (reduced) {
-        cancelAnimation(time);
-        strikeDone = true;
-        progressMs = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
-        time.value = SPLIT_REVEAL_LAUNCH_STRIKE_AT;
-        if (latest.current.ready) beginFade();
-        else beginWait();
-        return;
-      }
-      if (running || AppState.currentState !== "active") return;
-      const remaining = Math.max(0, SPLIT_REVEAL_LAUNCH_STRIKE_AT - progressMs);
-      if (remaining === 0) {
-        onStrikeDone();
-        return;
-      }
-      running = true;
-      activeSince = Date.now();
-      const duration =
-        progressMs === 0
-          ? SPLIT_REVEAL_LAUNCH_STRIKE_MS
-          : (remaining / SPLIT_REVEAL_LAUNCH_STRIKE_AT) * SPLIT_REVEAL_LAUNCH_STRIKE_MS;
-      time.value = withTiming(
-        SPLIT_REVEAL_LAUNCH_STRIKE_AT,
-        { duration, easing: Easing.linear, reduceMotion: ReduceMotion.Never },
-        (finished) => {
-          "worklet";
-          if (finished) scheduleOnRN(onStrikeDone);
-        },
-      );
-    }
-
-    controls.current.resumeExit = () => {
-      if (disposed || completed) return;
-      if (reduced) {
-        finish();
-        return;
-      }
-      if (!strikeDone) return;
-      beginFade();
-    };
-
-    function pause() {
-      if (activeSince !== null) {
-        progressMs = Math.min(SPLIT_REVEAL_LAUNCH_STRIKE_AT, progressMs + Math.max(0, Date.now() - activeSince));
-        activeSince = null;
-      }
-      if (running) {
-        running = false;
-        cancelAnimation(time);
-      }
-      time.value = progressMs;
-    }
-
-    function handleAppState() {
-      if (AppState.currentState !== "active") {
-        pause();
-        return;
-      }
-      if (phase === "strike") startStrike();
-      else if (phase === "fade") beginFade();
-    }
-
-    startStrike();
-
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((value) => {
-        if (disposed || preferenceChanged) return;
-        reduced = value;
-        if (reduced) startStrike();
-      })
-      .catch(() => {});
-
-    const preference = AccessibilityInfo.addEventListener("reduceMotionChanged", (value) => {
-      preferenceChanged = true;
-      reduced = value;
-      startStrike();
-    });
-    const app = AppState.addEventListener("change", handleAppState);
-
-    return () => {
-      disposed = true;
-      running = false;
-      activeSince = null;
-      if (breatheTimer) clearTimeout(breatheTimer);
-      if (lockupTimer) clearTimeout(lockupTimer);
-      cancelAnimation(time);
-      cancelAnimation(shellOpacity);
-      cancelAnimation(pulse);
-      preference.remove();
-      app.remove();
-    };
-  }, [time, shellOpacity, pulse]);
-
-  useEffect(() => {
-    if (breathe) {
-      pulse.value = withRepeat(
-        withTiming(1, { duration: 2000, easing: Easing.inOut(Easing.sin) }),
-        -1,
-        true,
-      );
-    } else {
-      cancelAnimation(pulse);
-      pulse.value = 0;
-    }
-  }, [breathe, pulse]);
-
-  useEffect(() => {
-    if (ready) controls.current.resumeExit();
-  }, [ready]);
-
-  const { width, height } = size;
-  const shellStyle = useAnimatedStyle(() => ({
-    opacity: shellOpacity.value,
-  }));
+  const size = Math.min(265, width * 0.65, height * 0.65);
   const surface = mode === "dark" ? colors.paper : "#fff";
-  const scene =
-    width > 0 && height > 0
-      ? splitRevealSvg(width, height, frame.time, frame.pulse, SPLASH_SVG_ID, mode)
-      : null;
+  const mark = mode === "dark" ? colors.ink : "#000";
+
+  const flight = useDerivedValue(() => {
+    const t = Math.max(0, Math.min(1, (elapsed.value - OPENING_MS) / (STRIKE_MS - OPENING_MS)));
+    // Ease both ends of the diagonal flight. At rest both paths use the original logo coordinates.
+    return { offset: -164 * (1 - t * t * (3 - 2 * t)), opacity: Math.min(1, t * 6) };
+  });
+  const cutEdge = useDerivedValue(() => {
+    // Project the arrow tip (179, 8) onto the strike axis in the centered view box.
+    return (179 - 8 + 2 * flight.value.offset) * Math.SQRT1_2 - 12;
+  });
+  const uncutClip = useAnimatedProps(() => ({ x: cutEdge.value }));
+  const cutClip = useAnimatedProps(() => ({ width: 240 + cutEdge.value }));
+  const arrowStyle = useAnimatedStyle(() => {
+    const translation = flight.value.offset * size / ARTBOARD_SIZE;
+    return {
+      opacity: flight.value.opacity,
+      transform: [{ translateX: translation }, { translateY: -translation }],
+    };
+  });
+  const coverStyle = useAnimatedStyle(() => ({ opacity: 1 - exit.value * exit.value * (3 - 2 * exit.value) }));
 
   return (
-    <View
-      style={StyleSheet.absoluteFill}
+    <Animated.View
+      style={[styles.cover, { backgroundColor: surface }, coverStyle]}
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel="Loading Overtaek"
-      onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}
     >
-      <Animated.View
-        pointerEvents="none"
-        style={[StyleSheet.absoluteFill, { backgroundColor: surface }, shellStyle]}
-      >
-        {scene ? (
-          <SvgXml xml={scene} width={width} height={height} accessible={false} />
-        ) : (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: surface }]} />
-        )}
+      <Svg width={size} height={size} viewBox={VIEW_BOX} accessible={false}>
+        <Defs>
+          <ClipPath id="launch-uncut">
+            <AnimatedRect x={-123} y={-100} width={350} height={200} transform="rotate(-45)" animatedProps={uncutClip} />
+          </ClipPath>
+          <ClipPath id="launch-cut">
+            <AnimatedRect x={-240} y={-100} width={117} height={200} transform="rotate(-45)" animatedProps={cutClip} />
+          </ClipPath>
+        </Defs>
+        <Circle r={69.35} fill="none" stroke={mark} strokeWidth={24.2} clipPath="url(#launch-uncut)" />
+        <G clipPath="url(#launch-cut)">
+          <Path d={SPLIT_REVEAL_CUT_RING} fill={mark} transform="translate(-95 -95)" />
+        </G>
+      </Svg>
+      <Animated.View pointerEvents="none" style={[styles.cover, arrowStyle]}>
+        <Svg width={size} height={size} viewBox={VIEW_BOX} accessible={false}>
+          <Path d={SPLIT_REVEAL_ARROW} fill={SPLIT_REVEAL_GOLD} transform="translate(-95 -95)" />
+        </Svg>
       </Animated.View>
-    </View>
+    </Animated.View>
   );
 }

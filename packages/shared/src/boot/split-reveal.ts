@@ -5,18 +5,6 @@ export const SPLIT_REVEAL_HOLD = 2380;
 export const SPLIT_REVEAL_END = SPLIT_REVEAL_HOLD + 870;
 export const SPLIT_REVEAL_EXIT = SPLIT_REVEAL_HOLD + 380;
 
-/**
- * Launch splash: arrow strike through the O (shared `splitRevealSvg` virtual clock).
- * Stops with cut ring + arrow visible, before the ring group drops (1480) and trail (1650+).
- */
-export const SPLIT_REVEAL_LAUNCH_STRIKE_AT = 1380;
-export const SPLIT_REVEAL_LAUNCH_STRIKE_MS = 450;
-export const SPLIT_REVEAL_LAUNCH_LOCKUP_MS = 120;
-export const SPLIT_REVEAL_LAUNCH_FADE_MS = 250;
-export const SPLIT_REVEAL_LAUNCH_TOTAL_MS =
-  SPLIT_REVEAL_LAUNCH_STRIKE_MS + SPLIT_REVEAL_LAUNCH_LOCKUP_MS + SPLIT_REVEAL_LAUNCH_FADE_MS;
-/** Wall-clock fallback before the breathe loop appears on blocking boot. */
-export const SPLIT_REVEAL_LAUNCH_BREATHE_AFTER_MS = 900;
 const EXIT = SPLIT_REVEAL_EXIT;
 const phase = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t-a)/(b-a)));
 const ramp = (t: number, a: number, b: number) => {

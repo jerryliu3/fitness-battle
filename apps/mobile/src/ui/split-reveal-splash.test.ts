@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   active: true,
   reduced: false,
   mode: "light" as "light" | "dark",
-  listeners: new Map<string, (value?: boolean) => void>(),
+  listeners: new Map<string, (value?: boolean | string) => void>(),
   timers: new Set<ReturnType<typeof setTimeout>>(),
 }));
 
@@ -21,7 +21,6 @@ vi.mock("../appearance", () => ({
 }));
 
 vi.mock("react-native", () => ({
-  View: "View",
   useWindowDimensions: () => ({ width: 390, height: 844 }),
   StyleSheet: { absoluteFill: {}, create: <T,>(styles: T) => styles },
   AppState: {
@@ -43,21 +42,27 @@ vi.mock("react-native", () => ({
 }));
 
 vi.mock("react-native-reanimated", () => ({
-  default: { View: "AnimatedView" },
-  Easing: {
-    linear: "linear",
-    out: (easing: string) => easing,
-    cubic: "cubic",
-    inOut: (easing: string) => easing,
-    sin: "sin",
-  },
+  default: { View: "AnimatedView", createAnimatedComponent: (component: string) => component },
+  Easing: { linear: "linear" },
   ReduceMotion: { Never: "never" },
+  useReducedMotion: () => mocks.reduced,
+  useFrameCallback: (callback: (frame: { timeSincePreviousFrame: number }) => void) => {
+    const ref = useRef({
+      interval: null as ReturnType<typeof setInterval> | null,
+      setActive(active: boolean) {
+        if (this.interval) clearInterval(this.interval);
+        this.interval = active ? setInterval(() => callback({ timeSincePreviousFrame: 10 }), 10) : null;
+      },
+    });
+    return ref.current;
+  },
   useSharedValue: (value: number) => {
     const ref = useRef({ value });
     return ref.current;
   },
   useAnimatedStyle: (read: () => Record<string, unknown>) => read(),
-  useAnimatedReaction: () => {},
+  useAnimatedProps: (read: () => Record<string, unknown>) => read(),
+  useDerivedValue: (read: () => unknown) => ({ value: read() }),
   withTiming: (
     toValue: number,
     config?: { duration?: number },
@@ -71,7 +76,6 @@ vi.mock("react-native-reanimated", () => ({
     mocks.timers.add(timer);
     return toValue;
   },
-  withRepeat: (animation: unknown) => animation,
   cancelAnimation: () => {
     for (const timer of mocks.timers) clearTimeout(timer);
     mocks.timers.clear();
@@ -83,14 +87,16 @@ vi.mock("react-native-worklets", () => ({
 }));
 
 vi.mock("react-native-svg", () => ({
-  SvgXml: "SvgXml",
+  default: "Svg",
+  Circle: "Circle",
+  ClipPath: "ClipPath",
+  Defs: "Defs",
+  G: "G",
+  Path: "Path",
+  Rect: "Rect",
 }));
 
-import {
-  SPLIT_REVEAL_LAUNCH_FADE_MS,
-  SPLIT_REVEAL_LAUNCH_LOCKUP_MS,
-  SPLIT_REVEAL_LAUNCH_STRIKE_MS,
-} from "@fitness-battle/shared/boot";
+import { SPLIT_REVEAL_ARROW, SPLIT_REVEAL_CUT_RING } from "@fitness-battle/shared/boot";
 import { SplitRevealSplash } from "./split-reveal-splash";
 
 let renderer: ReactTestRenderer;
@@ -108,6 +114,7 @@ beforeEach(() => {
 afterEach(async () => {
   if (renderer) await act(async () => renderer.unmount());
   expect(mocks.listeners.size).toBe(0);
+  expect(mocks.timers.size).toBe(0);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -119,23 +126,22 @@ async function advance(ms: number) {
 }
 
 describe("SplitRevealSplash", () => {
-  it("pauses when backgrounded and resumes cleanly on foreground", async () => {
+  it("waits in the background and completes one reveal on foreground", async () => {
     const onComplete = vi.fn();
-    await act(async () => {
-      renderer = create(createElement(SplitRevealSplash, { ready: true, onComplete }));
-    });
     mocks.active = false;
     await act(async () => {
-      mocks.listeners.get("change")?.();
+      renderer = create(createElement(SplitRevealSplash, { ready: true, onComplete }));
     });
     await advance(10_000);
     expect(onComplete).not.toHaveBeenCalled();
 
     mocks.active = true;
     await act(async () => {
-      mocks.listeners.get("change")?.();
+      mocks.listeners.get("change")?.("active");
     });
-    await advance(SPLIT_REVEAL_LAUNCH_STRIKE_MS + SPLIT_REVEAL_LAUNCH_LOCKUP_MS + SPLIT_REVEAL_LAUNCH_FADE_MS + 50);
+    await advance(570);
+    expect(onComplete).not.toHaveBeenCalled();
+    await advance(250);
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
@@ -144,17 +150,39 @@ describe("SplitRevealSplash", () => {
     await act(async () => {
       renderer = create(createElement(SplitRevealSplash, { ready: false, onComplete: vi.fn() }));
     });
-    await act(async () => {
-      renderer.root.findAllByType("View" as never)[0].props.onLayout({
-        nativeEvent: { layout: { width: 390, height: 844 } },
-      });
-    });
-    const xml = renderer.root.findByType("SvgXml" as never).props.xml as string;
-    expect(xml).toContain('fill="#0b0c10"');
-    expect(xml).toContain('stroke="#f4f6f9"');
+    const cover = renderer.root.findAllByType("AnimatedView" as never)[0];
+    expect(cover.props.style).toContainEqual({ backgroundColor: "#0b0c10" });
+    expect(renderer.root.findByType("Circle" as never).props.stroke).toBe("#f4f6f9");
   });
 
-  it("snaps immediately when Reduce Motion resolves true mid-flight", async () => {
+  it("holds the complete logo until the destination is ready", async () => {
+    const onComplete = vi.fn();
+    await act(async () => {
+      renderer = create(createElement(SplitRevealSplash, { ready: false, onComplete }));
+    });
+    await advance(5_000);
+    const [uncut, cut] = renderer.root.findAllByType("Rect" as never);
+    expect(uncut.props.animatedProps.x).toBeGreaterThan(81.45);
+    expect(cut.props.animatedProps.width + cut.props.x).toBeCloseTo(uncut.props.animatedProps.x);
+    expect(renderer.root.findAllByType("Path" as never).map((path) => path.props.d)).toEqual([
+      SPLIT_REVEAL_CUT_RING,
+      SPLIT_REVEAL_ARROW,
+    ]);
+    const arrow = renderer.root.findAllByType("AnimatedView" as never)[1];
+    expect(arrow.props.style[1].opacity).toBe(1);
+    expect(arrow.props.style[1].transform[0].translateX).toBeCloseTo(0);
+    expect(onComplete).not.toHaveBeenCalled();
+
+    await act(async () => {
+      renderer.update(createElement(SplitRevealSplash, { ready: true, onComplete }));
+    });
+    await advance(249);
+    expect(onComplete).not.toHaveBeenCalled();
+    await advance(1);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the complete mark and skips the fade with Reduce Motion", async () => {
     mocks.reduced = true;
     const onComplete = vi.fn();
     await act(async () => {

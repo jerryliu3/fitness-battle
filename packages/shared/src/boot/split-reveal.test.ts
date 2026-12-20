@@ -6,7 +6,6 @@ import {
   SPLIT_REVEAL_CUT_RING,
   SPLIT_REVEAL_END,
   SPLIT_REVEAL_HOLD,
-  SPLIT_REVEAL_LAUNCH_STRIKE_AT,
 } from "./split-reveal";
 
 describe("split reveal", () => {
@@ -16,13 +15,6 @@ describe("split reveal", () => {
     const exiting = advanceSplitReveal(SPLIT_REVEAL_HOLD, 16, true);
     expect(exiting).toBeGreaterThan(SPLIT_REVEAL_HOLD);
     expect(advanceSplitReveal(exiting, 1000, false)).toBe(SPLIT_REVEAL_END);
-  });
-
-  it("keeps the launch strike on the completed mark before trail or post-cut exit", () => {
-    const launch = splitRevealSvg(270, 440, SPLIT_REVEAL_LAUNCH_STRIKE_AT, 0, "launch");
-    expect(launch).not.toContain("-trail");
-    expect(launch).toContain(SPLIT_REVEAL_ARROW);
-    expect(launch).toContain("A81.45 81.45");
   });
 
   it("clears the logo before the camera rolls up from the diagonal", () => {
