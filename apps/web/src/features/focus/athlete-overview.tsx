@@ -17,6 +17,7 @@ import {
   formatDistanceM,
   type CompeteState,
   type ProfileGender,
+  type RankSymbolId,
 } from "@fitness-battle/shared";
 import { CountryCombobox } from "@/ui/country-combobox";
 import { useEffect, useState } from "react";
@@ -44,6 +45,7 @@ export function AthleteOverview({
   const [gender, setGender] = useState<ProfileGender | "">(state.gender ?? "");
   const [countryCode, setCountryCode] = useState(state.countryCode ?? "");
   const [cardHighlights, setCardHighlights] = useState<string[] | undefined>(state.cardHighlights);
+  const [rankSymbol, setRankSymbol] = useState<RankSymbolId | null>(state.rankSymbol ?? null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -52,17 +54,19 @@ export function AthleteOverview({
     setCity(state.city);
     setGender(state.gender ?? "");
     setCountryCode(state.countryCode ?? "");
+    setRankSymbol(state.rankSymbol ?? null);
     setEditing(true);
-  }, [openProfileEdit, state.name, state.city, state.gender, state.countryCode]);
+  }, [openProfileEdit, state.name, state.city, state.gender, state.countryCode, state.rankSymbol]);
 
   const season = clubLifetimeTotals(state);
   const unit = distanceUnitLabel(state.units);
   const highlightCatalog = athleteCardHighlightCatalog(state);
   const activeHighlightIds = cardHighlights ?? defaultAthleteCardHighlightIds(state);
   const unlockedDesigns = unlockedRankSymbols(state);
-  const activeDesign = effectiveRankSymbol(state);
+  const activeDesign = effectiveRankSymbol(editing ? { ...state, rankSymbol } : state);
 
   useEffect(() => setCardHighlights(state.cardHighlights), [state.cardHighlights]);
+  useEffect(() => setRankSymbol(state.rankSymbol ?? null), [state.rankSymbol]);
 
   function saveHighlights(next: string[] | undefined) {
     setCardHighlights(next);
@@ -89,6 +93,7 @@ export function AthleteOverview({
           gender: gender || null,
           countryCode: countryCode || null,
           cardHighlights,
+          rankSymbol,
         }
       : state,
   );
@@ -97,7 +102,7 @@ export function AthleteOverview({
     <>
       {showProfile ? (
         <>
-          {!editing ? <AthleteCrest key={email ?? "guest"} model={previewModel} /> : null}
+          <AthleteCrest key={email ?? "guest"} model={previewModel} />
           {editing ? (
             <section
               className="focus-profile-card is-editing"
@@ -154,6 +159,9 @@ export function AthleteOverview({
                       dispatch({ type: "set-city", city: city.trim() });
                       dispatch({ type: "set-gender", gender: gender || null });
                       dispatch({ type: "set-country", countryCode: countryCode || null });
+                      if (rankSymbol !== (state.rankSymbol ?? null)) {
+                        dispatch({ type: "set-rank-symbol", rankSymbol });
+                      }
                       setEditing(false);
                     }}
                   >
@@ -169,6 +177,7 @@ export function AthleteOverview({
                       setGender(state.gender ?? "");
                       setCountryCode(state.countryCode ?? "");
                       setCardHighlights(state.cardHighlights);
+                      setRankSymbol(state.rankSymbol ?? null);
                       setProfileError(null);
                       setEditing(false);
                     }}
@@ -222,7 +231,7 @@ export function AthleteOverview({
                           disabled={!unlocked}
                           className={selected ? "fb-btn" : "fb-btn-line"}
                           style={{ ...typographyStyle("caption"), padding: "6px 8px", opacity: unlocked ? 1 : 0.45 }}
-                          onClick={() => dispatch({ type: "set-rank-symbol", rankSymbol: symbol.id })}
+                          onClick={() => setRankSymbol(symbol.id)}
                         >
                           {unlocked ? symbol.name : `${symbol.name} · Locked`}
                         </button>
@@ -242,6 +251,7 @@ export function AthleteOverview({
                 setGender(state.gender ?? "");
                 setCountryCode(state.countryCode ?? "");
                 setCardHighlights(state.cardHighlights);
+                setRankSymbol(state.rankSymbol ?? null);
                 setEditing(true);
               }
             }}>Edit profile</button>

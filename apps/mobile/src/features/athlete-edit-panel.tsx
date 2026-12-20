@@ -10,6 +10,7 @@ import {
   type AthleteCardHighlightOption,
   type CompeteState,
   type ProfileGender,
+  type RankSymbolId,
 } from "@fitness-battle/shared";
 import { TextField } from "../ui/text-field";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
@@ -27,6 +28,7 @@ export type AthleteProfileDraft = {
   name: string;
   city: string;
   cardHighlights?: string[];
+  rankSymbol?: RankSymbolId | null;
   gender?: ProfileGender | null;
   countryCode?: string | null;
 };
@@ -74,6 +76,7 @@ export function AthleteProfileEditor({
   const [gender, setGender] = useState<ProfileGender | null>(state.gender ?? null);
   const [countryCode, setCountryCode] = useState(state.countryCode ?? "");
   const [highlights, setHighlights] = useState<string[] | undefined>(state.cardHighlights);
+  const [rankSymbol, setRankSymbol] = useState<RankSymbolId | null>(state.rankSymbol ?? null);
   const [filter, setFilter] = useState<FilterKind>("all");
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const [error, setError] = useState<string | null>(null);
@@ -84,10 +87,11 @@ export function AthleteProfileEditor({
       name: name.trim() || state.name,
       city: city.trim(),
       cardHighlights: highlights,
+      rankSymbol,
       gender,
       countryCode: countryCode || null,
     });
-  }, [name, city, gender, countryCode, highlights, state.name, onDraftChange]);
+  }, [name, city, gender, countryCode, highlights, rankSymbol, state.name, onDraftChange]);
 
   const catalog = useMemo(() => athleteCardHighlightCatalog(state), [state]);
   const activeIds = useMemo(
@@ -100,13 +104,14 @@ export function AthleteProfileEditor({
   );
   const gridRows = useMemo(() => chunkRows(visibleCatalog, 3), [visibleCatalog]);
   const unlockedDesigns = unlockedRankSymbols(state);
-  const activeDesign = effectiveRankSymbol(state);
+  const activeDesign = effectiveRankSymbol({ ...state, rankSymbol });
 
   const dirty =
     name.trim() !== state.name ||
     city.trim() !== state.city ||
     gender !== (state.gender ?? null) ||
-    (countryCode || null) !== (state.countryCode ?? null);
+    (countryCode || null) !== (state.countryCode ?? null) ||
+    rankSymbol !== (state.rankSymbol ?? null);
 
   function saveHighlights(next: string[] | undefined) {
     setHighlights(next);
@@ -143,6 +148,9 @@ export function AthleteProfileEditor({
     }
     if ((countryCode || null) !== (state.countryCode ?? null)) {
       dispatch({ type: "set-country", countryCode: countryCode || null });
+    }
+    if (rankSymbol !== (state.rankSymbol ?? null)) {
+      dispatch({ type: "set-rank-symbol", rankSymbol });
     }
     onSaved?.("Profile updated.");
   }
@@ -305,7 +313,7 @@ export function AthleteProfileEditor({
                     accessibilityLabel={unlocked ? symbol.name : `${symbol.name}, locked`}
                     accessibilityState={{ checked: selected, disabled: !unlocked }}
                     disabled={!unlocked}
-                    onPress={() => dispatch({ type: "set-rank-symbol", rankSymbol: symbol.id })}
+                    onPress={() => setRankSymbol(symbol.id)}
                     style={({ pressed }) => ({
                       flex: 1,
                       minWidth: 0,
