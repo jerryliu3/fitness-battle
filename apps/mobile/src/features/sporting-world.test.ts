@@ -98,7 +98,6 @@ vi.mock("@rnmapbox/maps", () => ({
   ShapeSource: "ShapeSource",
   StyleImport: "StyleImport",
   SymbolLayer: "SymbolLayer",
-  MarkerView: "MarkerView",
 }));
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ offlineMode: false }) }));
 vi.mock("../lib/compete-store", () => ({ useCompeteStore: () => ({ debugActive: false }) }));

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type ComponentProps, type ComponentRef } from "react";
-import { Animated, Easing, StyleSheet, View } from "react-native";
+import { Animated, Easing } from "react-native";
 import Reanimated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Mapbox, {
@@ -7,14 +7,13 @@ import Mapbox, {
   Camera,
   CircleLayer,
   MapView,
-  MarkerView,
   ShapeSource,
   StyleImport,
+  SymbolLayer,
 } from "@rnmapbox/maps";
 import { selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { useThemeColors } from "../theme";
-import { AppText } from "../ui/section";
 import { useLocalLightPreset } from "../ui/use-local-light-preset";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
@@ -174,11 +173,12 @@ export default function SportingWorldGlobeNative({
     return () => loop.stop();
   }, [pulse, reduced]);
 
+  // Endpoints are fully transparent so the loop restart does not flash.
   const pulseRadius = useMemo(
     () =>
       pulse.interpolate({
-        inputRange: [0, 0.65, 0.9, 1],
-        outputRange: [5, 14, 21, 21],
+        inputRange: [0, 0.65, 1],
+        outputRange: [5, 14, 21],
       }),
     [pulse],
   );
@@ -187,17 +187,11 @@ export default function SportingWorldGlobeNative({
       reduced
         ? 0.35
         : pulse.interpolate({
-            inputRange: [0, 0.35, 0.65, 0.9, 1],
-            outputRange: [0.5, 0.48, 0.18, 0, 0],
+            inputRange: [0, 0.12, 0.65, 1],
+            outputRange: [0, 0.5, 0.18, 0],
           }),
     [pulse, reduced],
   );
-
-  const selectedPin = pins.find((p) => p.id === activeHighlightId);
-  const selectedLabel =
-    selectedPin && selectedPin.kind === "special"
-      ? `★ ${selectedPin.shortLabel}`
-      : selectedPin?.shortLabel;
 
   const pinShape = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
     () => ({
@@ -336,40 +330,25 @@ export default function SportingWorldGlobeNative({
               circleStrokeWidth: 2,
             }}
           />
+          <SymbolLayer
+            id="sporting-world-label"
+            slot="top"
+            filter={["==", ["get", "selected"], 1]}
+            style={{
+              textField: ["get", "shortLabel"],
+              textSize: 12.5,
+              textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
+              textColor: c.white,
+              textHaloColor: "#142b3b",
+              textHaloWidth: 2.5,
+              textAnchor: "bottom",
+              textOffset: [0, -1.35],
+              textAllowOverlap: true,
+              textIgnorePlacement: true,
+            }}
+          />
         </ShapeSource>
-        {selectedPin && selectedLabel ? (
-          <MarkerView
-            coordinate={selectedPin.coordinate}
-            anchor={{ x: 0.5, y: 1.55 }}
-            allowOverlap
-            allowOverlapWithPuck
-          >
-            <View
-              style={[
-                styles.markerPill,
-                {
-                  borderColor: selectedPin.kind === "special" ? c.podiumGold : "rgba(20, 43, 59, 0.14)",
-                  backgroundColor: c.white,
-                },
-              ]}
-            >
-              <AppText role="label" numberOfLines={1}>
-                {selectedLabel}
-              </AppText>
-            </View>
-          </MarkerView>
-        ) : null}
       </MapView>
     </Reanimated.View>
   );
 }
-
-const styles = StyleSheet.create({
-  markerPill: {
-    maxWidth: 168,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-});
