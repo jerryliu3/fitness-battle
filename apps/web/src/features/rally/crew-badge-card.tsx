@@ -27,12 +27,11 @@ export function CrewBadgeCard({ crewName, badges, units }: {
   const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: APP_TIMEZONE });
   return <>
     <button type="button" className="crew-passport-cover" onClick={() => setOpen(true)}>
-      <span className="crew-passport-name">{crewName}</span>
       <strong className="crew-passport-title">Crew Passport</strong>
       <span className="crew-passport-slots">{collection.map(badge => <Seal key={badge.code} badge={badge} />)}</span>
       <span className="crew-passport-footer"><span>{count} of {collection.length} earned</span><strong>View badges →</strong></span>
     </button>
-    <Sheet open={open} onClose={() => setOpen(false)} title="Crew Passport" body={crewName} fullScreen>
+    <Sheet open={open} onClose={() => setOpen(false)} title={crewName} body="" fullScreen>
       <p>{count} of {collection.length} earned</p>
       <ul className="crew-passport-catalog">
         {collection.map(badge => <li key={badge.code}>

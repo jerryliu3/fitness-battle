@@ -11,7 +11,7 @@ import { EffortHistoryRangeToggle, TrainingVolumeRangeToggle } from "./chart-ran
 import { useFocusStyles } from "../ui/focus";
 import { useAuth } from "../lib/auth";
 import { useId, useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Defs, Line, LinearGradient, Path, Polygon, Circle, Stop } from "react-native-svg";
 import {
   accountTimeZone,
@@ -255,17 +255,19 @@ export function PerformanceSpace({
           <AppText role="heading" style={{ flex: 1 }}>Training story</AppText>
         </View>
         {effortSportChoices.length > 0 ? (
-          <ChoicePicker
-            compact
-            systemMenu
-            label="Effort sport"
-            value={resolvedEffortSport}
-            options={effortSportChoices}
-            onChange={(next) => {
-              setEffortSport(next);
-              setInspectedEffort(undefined);
-            }}
-          />
+          <View style={s.inlinePicker}>
+            <ChoicePicker
+              compact
+              systemMenu
+              label="Effort sport"
+              value={resolvedEffortSport}
+              options={effortSportChoices}
+              onChange={(next) => {
+                setEffortSport(next);
+                setInspectedEffort(undefined);
+              }}
+            />
+          </View>
         ) : null}
         <EffortHistoryRangeToggle
           value={effortRange}
@@ -342,17 +344,19 @@ export function PerformanceSpace({
           </View>
           <View style={{ gap: 8 }}>
             {effortSportChoices.length > 0 ? (
-              <ChoicePicker
-                compact
-                systemMenu
-                label="Volume sport"
-                value={resolvedVolumeSport}
-                options={effortSportChoices}
-                onChange={(next) => {
-                  setVolumeSport(next);
-                  setInspectedVolume(undefined);
-                }}
-              />
+              <View style={s.inlinePicker}>
+                <ChoicePicker
+                  compact
+                  systemMenu
+                  label="Volume sport"
+                  value={resolvedVolumeSport}
+                  options={effortSportChoices}
+                  onChange={(next) => {
+                    setVolumeSport(next);
+                    setInspectedVolume(undefined);
+                  }}
+                />
+              </View>
             ) : null}
             <TrainingVolumeRangeToggle
               value={volumeRange}
@@ -537,31 +541,37 @@ export function PerformanceSpace({
       </View>
 
       {/* 4. PR Progression Section */}
-        <View style={{ gap: 12 }}>
+          <View style={s.prCard}>
           <View style={s.sectionHeaderRow}>
             <AppText role="heading">PR Progression</AppText>
           </View>
-
-          <View style={s.prCard}>
           {prSports.length > 0 ? (
             <View style={s.pickerRow}>
-              <ChoicePicker
-                compact
-                systemMenu
-                label="PR sport"
-                value={resolvedPrSport}
-                options={prSports.map((id) => ({
-                  value: id,
-                  label: TRAINING_SPORT_CHOICES.find((o) => o.value === id)?.label ?? id,
-                }))}
-                onChange={(next) => {
-                  setSelectedPrSport(next);
-                  setSelectedPrSpecId("");
-                  resetPrInspection();
-                }}
-              />
+              <View style={s.inlinePicker}>
+                <ChoicePicker
+                  compact
+                  systemMenu
+                  label="PR sport"
+                  value={resolvedPrSport}
+                  options={prSports.map((id) => ({
+                    value: id,
+                    label: TRAINING_SPORT_CHOICES.find((o) => o.value === id)?.label ?? id,
+                  }))}
+                  onChange={(next) => {
+                    setSelectedPrSport(next);
+                    setSelectedPrSpecId("");
+                    resetPrInspection();
+                  }}
+                />
+              </View>
               {prSpecChoices.length > 0 ? (
-                <View style={f.chipRow} accessibilityRole="tablist" accessibilityLabel="PR distance">
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  accessibilityRole="tablist"
+                  accessibilityLabel="PR distance"
+                  contentContainerStyle={s.prDistanceCarousel}
+                >
                   {prSpecChoices.map((spec) => {
                     const selected = resolvedPrSpecId === spec.id;
                     return (
@@ -580,7 +590,7 @@ export function PerformanceSpace({
                       </Pressable>
                     );
                   })}
-                </View>
+                </ScrollView>
               ) : null}
             </View>
           ) : null}
@@ -697,8 +707,6 @@ export function PerformanceSpace({
             </View>
           )}
         </View>
-      </View>
-
       <ActivityDetailSheet
         activity={inspectedActivity}
         units={state.units}
@@ -817,7 +825,9 @@ const sThemes = createThemedStyles((themeColors) => {
       justifyContent: "space-between",
       alignItems: "center",
     },
-    pickerRow: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+    inlinePicker: { alignSelf: "flex-start", maxWidth: "100%", flexShrink: 1 },
+    pickerRow: { flexDirection: "column", gap: 10 },
+    prDistanceCarousel: { flexDirection: "row", gap: 7, alignItems: "center" },
     prHeadlineRow: {
       flexDirection: "row",
       justifyContent: "space-between",

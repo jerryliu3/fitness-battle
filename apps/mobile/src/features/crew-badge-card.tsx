@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import { APP_TIMEZONE, crewBadgeCollection, type CrewBadgeReceipt, type UnitSystem } from "@fitness-battle/shared";
 import { useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
@@ -60,6 +60,7 @@ export function CrewBadgeCard({ crewName, badges, units }: {
   units?: UnitSystem;
 }) {
   const c = useThemeColors();
+  const coverGradient = useId().replace(/[^a-z0-9]/gi, "");
   const [open, setOpen] = useState(false);
   if (!badges) return null;
   const collection = crewBadgeCollection(badges, units);
@@ -68,8 +69,17 @@ export function CrewBadgeCard({ crewName, badges, units }: {
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={`Crew Passport, ${count} of ${collection.length} badges earned`}
       onPress={() => setOpen(true)} style={({ pressed }) => [styles.cover, { opacity: pressed ? 0.85 : 1 }]}>
+      <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
+        <Defs>
+          <RadialGradient id={coverGradient} cx="100%" cy="0%" rx="88%" ry="92%">
+            <Stop offset="0%" stopColor="#315767" />
+            <Stop offset="72%" stopColor="#315767" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill="#173340" />
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${coverGradient})`} />
+      </Svg>
       <View style={styles.coverEdge} pointerEvents="none" />
-      <AppText role="label" numberOfLines={1} style={{ color: "#ead891" }}>{crewName}</AppText>
       <AppText role="display" style={{ color: "#faf5df" }}>Crew Passport</AppText>
       <View style={styles.slots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {collection.map(badge => <Seal key={badge.code} badge={badge} muted="#b5c9d0" />)}
@@ -79,9 +89,8 @@ export function CrewBadgeCard({ crewName, badges, units }: {
         <AppText role="label" style={{ color: "#f7c948" }}>View badges →</AppText>
       </View>
     </Pressable>
-    <FocusSheet open={open} onClose={() => setOpen(false)} title="Crew Passport" fullScreen>
+    <FocusSheet open={open} onClose={() => setOpen(false)} title={crewName} fullScreen>
       <View style={styles.collectionHeader}>
-        <AppText role="display" accessibilityRole="header" style={styles.centered}>{crewName}</AppText>
         <View style={[styles.collectionCount, { backgroundColor: c.soft, borderColor: c.line }]}>
           <AppIcon name="trophy" size={15} color={c.muted} />
           <AppText role="label">{count} of {collection.length} earned</AppText>
@@ -104,7 +113,7 @@ export function CrewBadgeCard({ crewName, badges, units }: {
 }
 
 const styles = StyleSheet.create({
-  cover: { backgroundColor: "#173340", borderWidth: 1, borderColor: "#527988", borderRadius: 22, padding: 18, gap: 12 },
+  cover: { alignSelf: "stretch", width: "100%", overflow: "hidden", borderWidth: 1, borderColor: "#527988", borderRadius: 22, padding: 18, gap: 12 },
   coverEdge: { position: "absolute", top: 5, bottom: 5, left: 5, right: 5, borderWidth: 1, borderColor: "#ead89145", borderRadius: 17 },
   slots: { flexDirection: "row", justifyContent: "space-around", gap: 6 },
   seal: { width: 46, height: 46, borderWidth: 1, alignItems: "center", justifyContent: "center" },
