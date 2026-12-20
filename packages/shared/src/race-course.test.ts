@@ -1,6 +1,6 @@
 import { bearing } from "@turf/turf";
 import { describe, expect, it, vi } from "vitest";
-import { courseReplayPose, courseTravelFraction, createRaceCourse, raceCourseDisplayLine, raceCourseFinishCheckerFill, raceCourseFinishLabelFeature, raceCoursePosition, raceCourseRacerPosition, raceFinishMarkerVisibleAlongRoute, raceCourseTrail, raceEffortMetres, createCourseCamera, type CourseCameraPose } from "./race-course";
+import { courseReplayPose, courseTravelFraction, createRaceCourse, raceCourseDisplayLine, raceCourseFinishCheckerFill, raceCourseFinishLabelFeature, raceCoursePosition, raceCourseRacerPosition, raceCourseTrail, raceEffortMetres, createCourseCamera, type CourseCameraPose } from "./race-course";
 import type { LngLat } from "./routeGeoUtils";
 const course = createRaceCourse("City", [[0, 0], [.001, 0], [.001, .002]]);
 describe("race courses", () => {
@@ -63,12 +63,6 @@ describe("race courses", () => {
       expect(trail.at(-1)).toEqual(raceCoursePosition(course, progress).coordinate);
     }
   });
-  it("hides the finish marker until the camera is near the goal along-route", () => {
-    expect(raceFinishMarkerVisibleAlongRoute(100, 2000, 16, 60)).toBe(false);
-    expect(raceFinishMarkerVisibleAlongRoute(1985, 2000, 16, 60)).toBe(true);
-    expect(raceFinishMarkerVisibleAlongRoute(100, 2000, 12.5, 20)).toBe(true);
-  });
-
   it("builds a ground checker fill and oriented Goal label for the finish band", () => {
     const finish = raceCourseFinishCheckerFill(course, course.length * 0.9, 15);
     const finishZoomedIn = raceCourseFinishCheckerFill(course, course.length * 0.9, 21);

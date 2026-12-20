@@ -205,28 +205,6 @@ export function raceCourseFinishHeading(course: RaceCourse, routeMetres: number)
   return raceCourseRacerPosition(course, Math.min(routeMetres, course.length), 0).heading;
 }
 
-/** Keep weekly finish markers legible when zoomed far out on the geographic field. */
-export function raceFinishMarkerScale(zoom: number): number {
-  if (!Number.isFinite(zoom)) return 1;
-  return Math.max(1, Math.min(1.6, 0.84 + (zoom - 11) * 0.075));
-}
-
-/** Street chase only: show Goal when finish is within the near ground footprint. */
-export function raceFinishMarkerVisibleAlongRoute(
-  progressMetres: number,
-  finishMetres: number,
-  zoom: number,
-  pitch: number,
-): boolean {
-  const ahead = finishMetres - progressMetres;
-  if (ahead <= 12) return true;
-  if (!Number.isFinite(zoom) || !Number.isFinite(pitch)) return true;
-  if (zoom <= 13.25 || pitch < 28) return true;
-  const metresAhead =
-    48 * 2 ** Math.max(0, 15.4 - Math.max(10, Math.min(20, zoom))) * (pitch >= 56 ? 1 : 1.3);
-  return ahead <= metresAhead;
-}
-
 const FINISH_CHECK_LIGHT = "#ffffff";
 const FINISH_CHECK_DARK = "#111418";
 

@@ -689,9 +689,6 @@ const f=useFocusStyles();
                       paddingHorizontal: 12,
                       borderRadius: 24,
                       overflow: "hidden",
-                      backgroundColor: "rgba(20, 20, 19, 0.72)",
-                      borderWidth: 1,
-                      borderColor: "rgba(255, 255, 255, 0.16)",
                       ...hud.chrome,
                     }}
                   >

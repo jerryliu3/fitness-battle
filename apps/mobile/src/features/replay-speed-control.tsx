@@ -12,7 +12,6 @@ const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as c
 export function ReplaySpeedControl({
   speed,
   onSelect,
-  floating = false,
   fixedWidth = false,
 }: {
   speed: number;
@@ -37,9 +36,6 @@ export function ReplaySpeedControl({
     overflow: "hidden" as const,
     justifyContent: "center" as const,
     alignItems: "center" as const,
-    backgroundColor: floating && !hud.light ? "rgba(20, 20, 19, 0.72)" : undefined,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.2)",
     ...hud.chrome,
   };
   const choose = (next: number) => {
