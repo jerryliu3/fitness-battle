@@ -72,6 +72,71 @@ export function crewRelayIsEmpty(model: CrewRelayModel): boolean {
   return model.segments.length === 0;
 }
 
+/** Crew-wide lap progress (0 = finish line, 1 = full weekly route). */
+export function crewVenueRouteProgress(model: CrewRelayModel): number {
+  const { total, target, finish, segments } = model;
+  const safeTotal = Number.isFinite(total) ? Math.max(0, total) : 0;
+  if (target != null && target > 0) return Math.min(1, safeTotal / target);
+  const relaySpan = segments.reduce((sum, segment) => sum + segment.fraction, 0);
+  if (finish != null && finish > 0) return Math.min(1, Math.max(0, relaySpan / finish));
+  return Math.min(1, Math.max(0, relaySpan));
+}
+
+/** Per-member lap progress on the same route scale as `crewVenueRouteProgress`. */
+export function crewVenueMemberRoute(
+  model: CrewRelayModel,
+  value: number,
+  relayStripeFraction: number,
+): number {
+  const { target, finish } = model;
+  const safeValue = Number.isFinite(value) ? Math.max(0, value) : 0;
+  const safeRelay = Number.isFinite(relayStripeFraction) ? Math.max(0, relayStripeFraction) : 0;
+  if (target != null && target > 0) return Math.min(1, safeValue / target);
+  if (finish != null && finish > 0) return Math.min(1, safeRelay / finish);
+  return Math.min(1, safeRelay);
+}
+
+/** Contiguous colored slices for the 3D track — route space, not relay-stripe layout. */
+export function crewVenueRouteSegments(model: CrewRelayModel) {
+  const { segments, target, total, finish } = model;
+  if (target != null && target > 0) {
+    const routeCap = Math.min(1, Math.max(0, total / target));
+    let offset = 0;
+    return segments
+      .filter((segment) => segment.value > 0)
+      .map((segment) => {
+        const span = Math.min(routeCap - offset, Math.max(0, segment.value / target));
+        const row = {
+          id: segment.id,
+          start: offset,
+          fraction: span,
+          color: segment.color,
+        };
+        offset += span;
+        return row;
+      })
+      .filter((segment) => segment.fraction > 0);
+  }
+  const finishNorm = finish != null && finish > 0 ? finish : 1;
+  const relaySpan = segments.reduce((sum, segment) => sum + segment.fraction, 0);
+  const routeCap = Math.min(1, Math.max(0, relaySpan / finishNorm));
+  let offset = 0;
+  return segments
+    .filter((segment) => segment.fraction > 0)
+    .map((segment) => {
+      const span = Math.min(routeCap - offset, Math.max(0, segment.fraction / finishNorm));
+      const row = {
+        id: segment.id,
+        start: offset,
+        fraction: span,
+        color: segment.color,
+      };
+      offset += span;
+      return row;
+    })
+    .filter((segment) => segment.fraction > 0);
+}
+
 export function crewRelayRosterFootnote(
   sessions: boolean,
   inactiveCount: number,

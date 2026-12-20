@@ -8,6 +8,9 @@ import {
   crewOverview,
   crewReplayEvents,
   crewReplayHighlightMember,
+  crewVenueMemberRoute,
+  crewVenueRouteProgress,
+  crewVenueRouteSegments,
   PARTICIPANT_SELECTED_GOLD,
   readCrewReplay,
   resolveCrewWeekMetric,
@@ -173,44 +176,24 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   const selectFrame = (value: number) => { if (!events.length) return; setPlaying(false); setFrame(Math.max(0, Math.min(1, value))); };
   const scrubTrack = (locationX: number) => selectFrame(locationX / Math.max(1, trackWidth));
   const selectMember = (id: string | null) => setSelectedMemberId(current => current === id ? null : id);
-  const trackSegments = useMemo(
-    () => full.relay.model.segments.map(segment => ({
-      id: segment.id,
-      start: segment.start,
-      fraction: segment.fraction,
-      color: segment.color,
-    })),
-    [full.relay.model.segments],
-  );
+  const relayModel = view.relay.model;
+  const trackSegments = useMemo(() => crewVenueRouteSegments(relayModel), [relayModel]);
   const venueBackdrop = mode === "dark" ? "#233831" : "#c4d2c4";
-  const venueProgress = useMemo(() => {
-    const { total, target, finish, segments } = view.relay.model;
-    if (target != null && target > 0) return Math.min(1, Math.max(0, total / target));
-    const relaySum = segments.reduce((sum, segment) => sum + segment.fraction, 0);
-    if (finish != null && finish > 0) return Math.min(1, Math.max(0, relaySum / finish));
-    return Math.min(1, Math.max(0, relaySum));
-  }, [view.relay.model]);
-  const memberLapFraction = useCallback((value: number, relayFraction: number) => {
-    const { target, finish } = view.relay.model;
-    if (target != null && target > 0) return Math.min(1, Math.max(0, value / target));
-    if (finish != null && finish > 0) return Math.min(1, Math.max(0, relayFraction / finish));
-    return Math.min(1, Math.max(0, relayFraction));
-  }, [view.relay.model]);
+  const venueProgress = useMemo(() => crewVenueRouteProgress(relayModel), [relayModel]);
   const replayFocusId = frame < 1 && events.length ? crewReplayHighlightMember(events, frame) : null;
   const focusMemberId = replayFocusId ?? selectedMemberId;
   const members = input.members
     .filter(member => !hiddenIds.includes(member.user_id))
     .sort((a, b) => a.user_id.localeCompare(b.user_id))
     .map(member => {
-      const contribution = view.relay.model.segments.find(segment => segment.id === member.user_id);
+      const contribution = relayModel.segments.find(segment => segment.id === member.user_id);
       const value = contribution?.value ?? 0;
-      const relayFraction = contribution?.fraction ?? 0;
+      const relayStripeFraction = contribution?.fraction ?? 0;
       return {
         id: member.user_id,
         name: member.display_name,
         label: `${member.display_name}, ${view.volume(value)}`,
-        fraction: relayFraction,
-        lapFraction: memberLapFraction(value, relayFraction),
+        routeFraction: crewVenueMemberRoute(relayModel, value, relayStripeFraction),
         avatarUrl: member.avatar_url ?? null,
       };
     });
@@ -301,7 +284,6 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
               profileAction: true,
               comparisonOpen: compareOpen,
               progress: venueProgress,
-              finish: view.relay.model.finish,
               selected: selectedMemberId,
               highlightMemberId: focusMemberId,
               trackSegments,

@@ -9,10 +9,9 @@ const emptyGuestModel = (reduced: boolean) => ({
   profileAction: false,
   comparisonOpen: false,
   progress: 0,
-  finish: null,
   selected: null,
   reducedMotion: reduced,
-  members: [] as { id: string; name: string; label: string; fraction: number }[],
+  members: [] as { id: string; name: string; label: string; routeFraction: number }[],
 });
 
 /** Crew entry preview with no members on the lane. */

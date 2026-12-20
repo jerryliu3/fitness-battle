@@ -1,4 +1,5 @@
 import type { CrewRelayModel } from "./compete/crew-relay";
+import { crewVenueRouteProgress } from "./compete/crew-relay";
 
 export const OVAL_VIEWBOX_WIDTH = 320;
 export const OVAL_VIEWBOX_HEIGHT = 176;
@@ -79,11 +80,12 @@ export function buildCrewOvalScene(
   model: CrewRelayModel,
   target: number | null,
 ): CrewOvalTrackScene {
-  const progressFraction = target && target > 0
-    ? Math.max(0, Math.min(1, model.total / target))
-    : model.total > 0
-      ? Math.min(0.82, 0.12 + Math.log10(1 + model.total) * 0.14)
-      : 0;
+  const progressFraction =
+    target != null && target > 0
+      ? crewVenueRouteProgress({ ...model, target })
+      : model.total > 0
+        ? Math.min(0.82, 0.12 + Math.log10(1 + model.total) * 0.14)
+        : 0;
 
   const progressPath = ovalArcPath(0, progressFraction, 114, 50);
 
