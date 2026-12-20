@@ -135,15 +135,10 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
       const step = (now - renderedAt) / 290;
       blend = data.reducedMotion ? end : blend + Math.sign(end - blend) * Math.min(step, Math.abs(end - blend));
       renderedAt = now;
-      const lap = (fraction: number) => Math.min(1, fraction / (data.finish || 1));
-      const progress = lap(data.progress);
-      const fractions = data.members.map(member => lap(member.fraction));
+      const progress = Math.max(0, Math.min(1, data.progress));
+      const fractions = data.members.map(member => Math.max(0, Math.min(1, member.fraction)));
       const highlightMemberId = data.highlightMemberId ?? data.selected ?? null;
-      const trackSegments = (data.trackSegments ?? []).map(segment => {
-        const arcStart = lap(segment.start);
-        const arcEnd = lap(segment.start + segment.fraction);
-        return { ...segment, start: arcStart, fraction: Math.max(0, arcEnd - arcStart) };
-      });
+      const trackSegments = data.trackSegments ?? [];
       const key = JSON.stringify([progress, fractions, blend, highlightMemberId, trackSegments, data.members.map(m => m.id)]);
       if (key !== trackKey) {
         if (track) { scene.remove(track); dispose(track); }
@@ -167,44 +162,23 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
       renderer.render(scene, camera);
       const laneWidth = 0.78 / Math.max(1, data.members.length);
       const bounds = element!.getBoundingClientRect();
-      const occupied: MarkerBounds[] = [];
       const pins = Array.from(element!.querySelectorAll<HTMLElement>("[data-member]"));
       const selectedIndex = data.profileAction ? data.members.findIndex(member => member.id === data.selected) : -1;
-      const order = pins.map((_, index) => index);
-      if (selectedIndex >= 0) {
-        order.splice(selectedIndex, 1);
-        order.unshift(selectedIndex);
-      }
-      order.forEach(index => {
-        const pin = pins[index];
-        if (!pin) return;
-        const fraction = fractions[index];
-        if (fraction == null) return;
-        const twoRows = data.members.length > 5;
-        const rowSize = twoRows ? Math.ceil(data.members.length / 2) : data.members.length;
-        const front = index >= rowSize;
-        const columns = front ? data.members.length - rowSize : rowSize;
-        const column = index % rowSize;
-        const spread = Math.min(1.72, 7 / Math.max(1, columns - 1));
-        const team = new Vector3(
-          (column - (columns - 1) / 2) * spread + (twoRows ? front ? 0.28 : -0.28 : 0),
-          twoRows && !front ? 1.5 : 0.68 + (column % 2) * 0.24,
-          front ? 3.04 : twoRows ? 2.15 : 2.68,
-        );
-        const lane = crewTrackPoint(fraction, 0.3 - (index + 0.5) * laneWidth).setY(0.6);
-        const point = project(fraction > 0 ? team.lerp(lane, blend * blend * (3 - 2 * blend)) : team);
-        const slot = markerSlot(point, occupied, bounds.width, bounds.height);
-        occupied.push(slot);
-        const center = slot.x + slot.width / 2;
-        positionMarker(pin, center, slot.y + slot.height / 2);
+      const ease = blend * blend * (3 - 2 * blend);
+      pins.forEach((pin, index) => {
+        const route = fractions[index] ?? 0;
+        const laneOffset = ease * (0.3 - (index + 0.5) * laneWidth);
+        const world = crewTrackPoint(route, laneOffset).setY(0.6);
+        const point = project(world);
+        const center = clampMarkerPoint(point.x, point.y, bounds.width, bounds.height);
+        positionMarker(pin, center.x, center.y);
         const profile = profileButton.current;
         if (index !== selectedIndex || !profile) return;
         const width = profile.offsetWidth;
         const height = profile.offsetHeight;
-        const x = Math.max(3, Math.min(bounds.width - width - 3, center - width / 2));
-        const below = slot.y + slot.height + 5;
-        const y = below + height <= bounds.height ? below : slot.y - height - 5;
-        occupied.push({ x, y, width, height });
+        const x = Math.max(3, Math.min(bounds.width - width - 3, center.x - width / 2));
+        const below = center.y + MARKER_SIZE / 2 + 5;
+        const y = below + height <= bounds.height ? below : center.y - MARKER_SIZE / 2 - height - 5;
         positionMarker(profile, x + width / 2, y + height / 2);
         profile.style.visibility = "visible";
       });
@@ -286,39 +260,18 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
   </div>;
 }
 
-type MarkerBounds = { x: number; y: number; width: number; height: number };
 const MARKER_SIZE = 27;
-const MARKER_GAP = 3;
-const MARKER_STEP = MARKER_SIZE + MARKER_GAP;
 
 function positionMarker(node: HTMLElement, x: number, y: number) {
   node.style.left = x + "px";
   node.style.top = y + "px";
 }
 
-function markerSlot(point: { x: number; y: number }, occupied: MarkerBounds[], width: number, height: number): MarkerBounds {
-  const x = Math.max(0, Math.min(width - MARKER_SIZE, point.x - MARKER_SIZE / 2));
-  const y = Math.max(0, Math.min(height - MARKER_SIZE, point.y - MARKER_SIZE / 2));
-  const fits = (left: number, top: number) =>
-    left >= 0 && top >= 0 && left + MARKER_SIZE <= width && top + MARKER_SIZE <= height &&
-    occupied.every(rect => left + MARKER_STEP <= rect.x || left >= rect.x + rect.width + MARKER_GAP ||
-      top + MARKER_STEP <= rect.y || top >= rect.y + rect.height + MARKER_GAP);
-  if (fits(x, y)) return { x, y, width: MARKER_SIZE, height: MARKER_SIZE };
-
-  // A crowded start can put all eight lane anchors in the same few pixels.
-  // Find the nearest free slot while keeping the controls and gates clear.
-  let nearest = { x, y, width: MARKER_SIZE, height: MARKER_SIZE };
-  let distance = Infinity;
-  for (let top = MARKER_GAP; top + MARKER_SIZE <= height; top += MARKER_STEP) {
-    for (let left = MARKER_GAP; left + MARKER_SIZE <= width; left += MARKER_STEP) {
-      const offset = (left - x) ** 2 + (top - y) ** 2;
-      if (offset < distance && fits(left, top)) {
-        nearest = { x: left, y: top, width: MARKER_SIZE, height: MARKER_SIZE };
-        distance = offset;
-      }
-    }
-  }
-  return nearest;
+function clampMarkerPoint(x: number, y: number, width: number, height: number) {
+  return {
+    x: Math.max(MARKER_SIZE / 2, Math.min(width - MARKER_SIZE / 2, x)),
+    y: Math.max(MARKER_SIZE / 2, Math.min(height - MARKER_SIZE / 2, y)),
+  };
 }
 
 function dispose(root: Scene | ReturnType<typeof createCrewTrack>) {

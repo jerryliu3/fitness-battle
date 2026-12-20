@@ -7,6 +7,8 @@ import {
   crewMemberWeekValue,
   crewRelayIsEmpty,
   crewRelayRosterFootnote,
+  crewRouteProgress,
+  crewMemberRouteFraction,
 } from "./crew-relay";
 it("keeps member identity and ribbon colors stable when API row order changes",()=>{
  const a={id:"a",name:"A",value:10,sessions:1},b={id:"b",name:"B",value:20,sessions:2};
@@ -96,4 +98,12 @@ it("keeps final roster colors as teammates begin contributing during playback", 
       expect(segment.color).toBe(crewMemberRelayColor(segment.id, members.map(m => m.user_id)));
     }
   }
+});
+
+it("measures route progress against the weekly target, not relay stripe offsets", () => {
+  expect(crewRouteProgress(80, 100)).toBe(0.8);
+  expect(crewRouteProgress(120, 100)).toBe(1);
+  expect(crewMemberRouteFraction(80, 120, 100)).toBe(0.8);
+  expect(crewMemberRouteFraction(100, 120, 100)).toBe(1);
+  expect(crewMemberRouteFraction(60, 120, null)).toBe(0.5);
 });
