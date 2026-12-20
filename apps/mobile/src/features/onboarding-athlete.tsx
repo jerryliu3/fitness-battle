@@ -6,10 +6,10 @@ import { AthleteCrest } from "./athlete-crest";
 
 const targets: Record<OnboardingStep, { x: number; y: number; width: number }> = {
   sport: { x: 55, y: 56, width: 250 },
-  rhythm: { x: 87, y: 74, width: 186 },
-  look: { x: 68, y: 78, width: 224 },
+  rhythm: { x: 87, y: 70, width: 186 },
+  look: { x: 102, y: 4, width: 156 },
   overtake: { x: 244, y: 0, width: 100 },
-  account: { x: 60, y: 70, width: 240 },
+  account: { x: 78, y: 58, width: 204 },
 };
 
 /** One scene stays mounted; only the layout bounds and in-memory model change. */

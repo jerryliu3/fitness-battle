@@ -76,6 +76,7 @@ export type GuestIntroDraft = {
   sport?: SportId;
   rhythm?: OnboardingRhythmId;
   lookId?: string;
+  portrait?: Portrait;
   overtookAlex?: boolean;
   name: string;
   city: string;
@@ -103,6 +104,20 @@ export function isGuestPhoto(value: unknown): value is string {
 const RHYTHM_IDS = new Set<string>(ONBOARDING_RHYTHMS.map((r) => r.id));
 const LOOK_IDS = new Set<string>(ONBOARDING_LOOK_PRESETS.map((p) => p.id));
 
+function parseGuestPortrait(value: unknown): Portrait | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const p = value as Partial<Portrait>;
+  if (
+    typeof p.face === "number" && Number.isInteger(p.face) && p.face >= 0 && p.face < 2 &&
+    typeof p.tone === "number" && Number.isInteger(p.tone) && p.tone >= 0 && p.tone < 8 &&
+    typeof p.activity === "number" && Number.isInteger(p.activity) && p.activity >= 0 && p.activity < 5 &&
+    typeof p.color === "number" && Number.isInteger(p.color) && p.color >= 0 && p.color < 6
+  ) {
+    return { face: p.face, tone: p.tone, activity: p.activity, color: p.color };
+  }
+  return undefined;
+}
+
 /** Device-local profile preparation. Never carries competition facts or permissions. */
 export function parseGuestIntroDraft(raw: string | null): GuestIntroDraft | null {
   if (!raw) return null;
@@ -111,10 +126,12 @@ export function parseGuestIntroDraft(raw: string | null): GuestIntroDraft | null
     if (!value || typeof value !== "object") return null;
     const draft = value as Partial<GuestIntroDraft>;
     if (draft.sport !== undefined && !SPORT_IDS.includes(draft.sport as SportId)) return null;
+    const portrait = parseGuestPortrait(draft.portrait);
     return {
       ...(SPORT_IDS.includes(draft.sport as SportId) ? { sport: draft.sport as SportId } : {}),
       ...(typeof draft.rhythm === "string" && RHYTHM_IDS.has(draft.rhythm) ? { rhythm: draft.rhythm as OnboardingRhythmId } : {}),
       ...(typeof draft.lookId === "string" && LOOK_IDS.has(draft.lookId) ? { lookId: draft.lookId } : {}),
+      ...(portrait ? { portrait } : {}),
       ...(draft.overtookAlex === true ? { overtookAlex: true } : {}),
       name: typeof draft.name === "string" ? draft.name.slice(0, 80) : "",
       ...(isGuestPhoto(draft.photo) ? { photo: draft.photo } : {}),
@@ -148,8 +165,27 @@ export function onboardingPreviewScore(rhythm?: OnboardingRhythmId | null, overt
 
 export function onboardingAthleteCard(
   draft: GuestIntroDraft,
-  options?: { previewScore?: number | null; overtakes?: number; rank?: string | null },
+  options?: { previewScore?: number | null; overtakes?: number; rank?: string | null; blank?: boolean },
 ): AthleteCardModel {
+  if (options?.blank) {
+    return {
+      ...athleteCardModelForPeer({
+        name: "",
+        city: "",
+        avatarUrl: null,
+        sport: draft.sport ? SPORTS.find(s => s.id === draft.sport)!.name : undefined,
+        score: null,
+        overtakes: 0,
+      }),
+      initials: "",
+      rank: null,
+      records: [],
+      personalBests: [],
+      lifetime: { distance: "—", activities: "—", time: "—" },
+      countryCode: null,
+      location: "",
+    };
+  }
   const score = options?.previewScore === undefined ? null : options.previewScore;
   const rank = options?.rank !== undefined
     ? options.rank

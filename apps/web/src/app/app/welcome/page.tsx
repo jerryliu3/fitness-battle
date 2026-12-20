@@ -10,33 +10,31 @@ import {
   GUEST_SIGNUP_PENDING_KEY,
   ONBOARDING_LOOK_PRESETS,
   ONBOARDING_RHYTHMS,
-  ONBOARDING_SPORT_TILES as sportTiles,
   ONBOARDING_STEPS,
   ONBOARDING_TITLES,
-  SPORTS,
-  currentWeekNumber,
   guestIntroForAccount,
+  initialPortrait,
   isGuestPhoto,
   onboardingAthleteCard,
   onboardingPortrait,
   onboardingPreviewScore,
   onboardingWorldCircuitForSport,
-  onboardingWorldModel,
+  portraitGroups,
   portraitSvg,
-  sportById,
+  portraitSwatch,
   type GuestIntroDraft,
-  type OnboardingLookPreset,
   type OnboardingRhythmId,
   type OnboardingStep,
+  type Portrait,
   type SportId,
 } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { SocialAuthButtons } from "@/components/social-auth-buttons";
 import { useCompete } from "@/components/compete-context";
 import { OnboardingAthlete } from "@/features/club/onboarding-athlete";
+import { OnboardingGlobeStage, type GlobeStage } from "@/features/club/onboarding-globe-stage";
 import { uploadWebProfileAvatar } from "@/lib/profile/avatar-upload";
 import { OnboardingOvertake } from "@/features/club/onboarding-overtake";
-import { SportingWorld } from "@/features/arena/sporting-world";
 import { resolveSafePostLoginPath } from "@/lib/auth/login-redirect";
 import { readGuestIntroDraft } from "@/lib/guest-intro";
 import { BackButton } from "@/ui/back-button";
@@ -58,7 +56,7 @@ function Welcome({ preview }: { preview: boolean }) {
   const [step, setStep] = useState<OnboardingStep>("sport");
   const [draft, setDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
   const [cardDraft, setCardDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
-  const [globeFocusRequest, setGlobeFocusRequest] = useState(0);
+  const [globeStage, setGlobeStage] = useState<GlobeStage>(0);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -75,9 +73,8 @@ function Welcome({ preview }: { preview: boolean }) {
   const overtookAlex = Boolean(draft.overtookAlex);
   const existingPhoto = !preview && user ? state?.avatarUrl : undefined;
 
-  const worldModel = useMemo(() => onboardingWorldModel(selectedSport), [selectedSport]);
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
-  const weekNumber = useMemo(() => currentWeekNumber(new Date()), []);
+  const activePortrait = useMemo(() => draft.portrait ?? initialPortrait(selectedSport), [draft.portrait, selectedSport]);
   const previewScore = useMemo(
     () => onboardingPreviewScore(selectedRhythm, overtookAlex),
     [selectedRhythm, overtookAlex],
@@ -90,12 +87,14 @@ function Welcome({ preview }: { preview: boolean }) {
           ...cardDraft,
           photo: cardDraft.photo ?? existingPhoto ?? undefined,
         },
-        {
-          previewScore,
-          overtakes: overtookAlex ? 1 : 0,
-        },
+        step === "rhythm"
+          ? { blank: true }
+          : {
+              previewScore,
+              overtakes: overtookAlex ? 1 : 0,
+            },
       ),
-    [cardDraft, existingPhoto, previewScore, overtookAlex],
+    [cardDraft, existingPhoto, previewScore, overtookAlex, step],
   );
 
   useEffect(() => {
@@ -133,7 +132,7 @@ function Welcome({ preview }: { preview: boolean }) {
   useEffect(() => { top.current?.scrollIntoView({ block: "start" }); }, [step]);
 
   useEffect(() => {
-    if (!ready || !selectedSport || !sportById(selectedSport).gps) return;
+    if (!ready || !selectedSport) return;
     void fetch("/api/routes/onboarding-course", { cache: "force-cache" })
       .then((response) => (response.ok ? response.json() : Promise.reject()))
       .then((body) => import("@fitness-battle/shared").then(({ prefetchOnboardingCourse }) => prefetchOnboardingCourse(async () => body)))
@@ -178,21 +177,21 @@ function Welcome({ preview }: { preview: boolean }) {
     if (nextStep) setStep(nextStep);
   }
 
-  function selectSport(sport: SportId) {
+  const selectSport = (sport: SportId) => {
     setDraft((d) => ({ ...d, sport }));
-    setGlobeFocusRequest((n) => n + 1);
-  }
+  };
 
-  async function selectLookPreset(preset: OnboardingLookPreset) {
+  async function updatePortrait(field: keyof Portrait, value: number) {
     setPhotoBusy(true);
     setError(null);
-    setDraft((d) => ({ ...d, lookId: preset.id }));
+    const nextPortrait: Portrait = { ...activePortrait, [field]: value };
+    setDraft((d) => ({ ...d, portrait: nextPortrait, lookId: undefined }));
     try {
-      const file = new File([portraitSvg(preset.portrait)], "portrait.svg", { type: "image/svg+xml" });
+      const file = new File([portraitSvg(nextPortrait)], "portrait.svg", { type: "image/svg+xml" });
       const photo = await uploadWebProfileAvatar({ file });
       if (isGuestPhoto(photo)) {
-        setDraft((d) => ({ ...d, lookId: preset.id, photo }));
-        setCardDraft((d) => ({ ...d, lookId: preset.id, photo }));
+        setDraft((d) => ({ ...d, portrait: nextPortrait, lookId: undefined, photo }));
+        setCardDraft((d) => ({ ...d, portrait: nextPortrait, lookId: undefined, photo }));
       }
     } catch {
       // Keep default portrait fallback if rasterization fails in tests or headless mode.
@@ -306,84 +305,44 @@ function Welcome({ preview }: { preview: boolean }) {
 
   return (
     <section ref={top} className="onboarding fb-stack">
-      <div className="onboarding-progress" role="img" aria-label={`Step ${index + 1} of ${steps.length}`}>
-        {steps.map((s, i) => <span key={s} data-complete={i <= index} />)}
-      </div>
+      {step !== "sport" && (
+        <div className="onboarding-progress" role="img" aria-label={`Step ${index + 1} of ${steps.length}`}>
+          {steps.map((s, i) => <span key={s} data-complete={i <= index} />)}
+        </div>
+      )}
 
       <OnboardingAthlete model={card} step={step} root={top} />
 
-      <div className="onboarding-heading" data-compact={step === "overtake"}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <AppHeading level={1} role="display">
-            {step === "overtake" && overtookAlex ? "Overtake complete!" : ONBOARDING_TITLES[step]}
-          </AppHeading>
-          <AppParagraph typographyRole="caption" style={{ color: "var(--muted)", marginTop: 4 }}>
-            {step === "sport"
-              ? "Pick your sport to join this week's live city wave."
-              : step === "rhythm"
+      {step !== "sport" && step !== "look" && (
+        <div className="onboarding-heading" data-compact={step === "overtake"}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <AppHeading level={1} role="display">
+              {step === "overtake" && overtookAlex ? "Overtake complete!" : ONBOARDING_TITLES[step]}
+            </AppHeading>
+            <AppParagraph typographyRole="caption" style={{ color: "var(--muted)", marginTop: 4 }}>
+              {step === "rhythm"
                 ? "Sets your starting Effort Score before syncing a watch."
-                : step === "look"
-                  ? "You'll see yourself on your card and live overtakes."
-                  : step === "overtake"
-                    ? overtookAlex
-                      ? "You surged past Alex into #1 and earned +45 Effort."
-                      : "Race your level. Hold below to surge past Alex and make the next overtake yours."
-                    : `Save your card and lock your spot in ${circuit.shortLabel}'s wave.`}
-          </AppParagraph>
+                : step === "overtake"
+                  ? overtookAlex
+                    ? "You surged past Alex into #1 and earned +45 Effort."
+                    : "Race your level. Hold below to surge past Alex and make the next overtake yours."
+                  : `Save your card and lock your spot in ${circuit.shortLabel}'s wave.`}
+            </AppParagraph>
+          </div>
+          {step === "overtake" && <div data-card-slot className="onboarding-card-slot-small" />}
         </div>
-        {step === "sport" && (
-          <span className="onboarding-live-pill">
-            <span className="onboarding-live-dot" aria-hidden="true" />
-            WK {weekNumber}
-          </span>
-        )}
-        {step === "overtake" && <div data-card-slot className="onboarding-card-slot-small" />}
-      </div>
+      )}
 
       {step === "sport" && (
-        <>
-          <SportingWorld
-            model={worldModel}
-            selectedPinId={worldModel.defaultSelectedId}
-            focusRequest={globeFocusRequest}
-            embeddedHeight={220}
-            onSelectPin={(pin) => {
-              if (SPORTS.some((s) => s.id === pin.sport)) selectSport(pin.sport as SportId);
-            }}
-          />
-          <div className="onboarding-globe-meta">
-            <span>
-              <strong style={{ color: "var(--app-action-primary)" }}>{circuit.sportName}</strong> · <strong>{circuit.location}</strong>
-            </span>
-            <AppText role="caption" secondary>{circuit.timeLeftLabel}</AppText>
-          </div>
-          <div className="onboarding-sports">
-            {SPORTS.map((sport) => {
-              const selected = selectedSport === sport.id;
-              const tileCircuit = onboardingWorldCircuitForSport(sport.id);
-              return (
-                <button
-                  type="button"
-                  key={sport.id}
-                  className="onboarding-sport"
-                  style={{ background: sportTiles[sport.id].background }}
-                  aria-pressed={selected}
-                  onClick={() => selectSport(sport.id)}
-                >
-                  {selected && <span className="onboarding-sport-check" aria-hidden="true">✓</span>}
-                  <span aria-hidden className="onboarding-sport-emoji" data-mirror={sportTiles[sport.id].mirror ? "true" : undefined}>
-                    {sportTiles[sport.id].emoji}
-                  </span>
-                  <span className="onboarding-sport-label">{sport.name}</span>
-                  <span className="onboarding-sport-loc">{tileCircuit.shortLabel}</span>
-                </button>
-              );
-            })}
-          </div>
-          <button type="button" className="fb-btn" onClick={() => void next()}>
-            {`Join ${circuit.shortLabel} ${circuit.sportName} Wave`}
-          </button>
-        </>
+        <OnboardingGlobeStage
+          stage={globeStage}
+          selectedSport={selectedSport}
+          loginHref={`/login?from=onboarding${preview ? "&preview=1" : ""}${nextQuery ? `&${nextQuery}` : ""}`}
+          showSignIn={!authenticatedIntro}
+          onStageChange={setGlobeStage}
+          onSelectSport={selectSport}
+          onContinue={() => void next()}
+        />
       )}
 
       {step === "rhythm" && (
@@ -407,7 +366,6 @@ function Welcome({ preview }: { preview: boolean }) {
                     </div>
                     <AppText role="caption" secondary>{item.sub}</AppText>
                   </div>
-                  <span className="onboarding-rhythm-score">{item.score.toLocaleString("en-US")}</span>
                 </button>
               );
             })}
@@ -419,7 +377,7 @@ function Welcome({ preview }: { preview: boolean }) {
         <>
           <div data-card-slot className="onboarding-card-slot-large" />
           <label className="onboarding-photo fb-btn fb-btn-secondary">
-            {photoBusy ? "Reading photo…" : draft.photo && !draft.lookId ? "Change uploaded photo" : "Upload profile photo (optional)"}
+            {photoBusy ? "Reading photo…" : draft.photo && !draft.portrait ? "Change uploaded photo" : "Upload profile photo (optional)"}
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp"
@@ -432,21 +390,40 @@ function Welcome({ preview }: { preview: boolean }) {
               }}
             />
           </label>
-          <div className="onboarding-look-label">OR PICK AN ATHLETE LOOK</div>
-          <div className="onboarding-look-presets">
-            {ONBOARDING_LOOK_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className="onboarding-look-btn"
-                aria-label={`${preset.label} look`}
-                aria-pressed={draft.lookId === preset.id}
-                disabled={photoBusy}
-                onClick={() => void selectLookPreset(preset)}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img alt="" src={`data:image/svg+xml,${encodeURIComponent(portraitSvg(preset.portrait))}`} />
-              </button>
+          <div className="onboarding-portrait-rows">
+            {portraitGroups.map(({ field, label, options }) => (
+              <div key={field} role="group" aria-label={label} className="onboarding-portrait-row">
+                <AppText role="nav" secondary>{label}</AppText>
+                <div className={field === "face" ? "onboarding-portrait-pills" : "onboarding-portrait-swatches"}>
+                  {options.map((name, i) => {
+                    const swatch = portraitSwatch(field, i);
+                    const selected = activePortrait[field] === i;
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        aria-label={name}
+                        aria-pressed={selected}
+                        disabled={photoBusy}
+                        className={field === "activity" ? "onboarding-look-btn" : swatch ? "onboarding-swatch-btn" : "onboarding-gender-btn"}
+                        onClick={() => void updatePortrait(field, i)}
+                      >
+                        {field === "activity" && (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img alt="" src={`data:image/svg+xml,${encodeURIComponent(portraitSvg({ ...activePortrait, activity: i }))}`} />
+                        )}
+                        {swatch && (
+                          <span
+                            className="onboarding-swatch-dot"
+                            style={{ background: swatch.length === 1 ? swatch[0] : `linear-gradient(205deg,${swatch.join(",")})` }}
+                          />
+                        )}
+                        {field === "face" && <AppText role="label">{i === 0 ? "♂" : "♀"} {name}</AppText>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             ))}
           </div>
         </>
@@ -468,6 +445,7 @@ function Welcome({ preview }: { preview: boolean }) {
 
       {step === "account" && (
         <>
+          <div className="onboarding-account-rings" aria-hidden="true" />
           <div data-card-slot className="onboarding-card-slot-save" />
           {socialEnabled && !emailExpanded ? (
             <>
@@ -513,12 +491,6 @@ function Welcome({ preview }: { preview: boolean }) {
             Continue
           </button>
         </div>
-      )}
-
-      {step === "sport" && !authenticatedIntro && (
-        <Link className="fb-btn-ghost" prefetch href={`/login?from=onboarding${preview ? "&preview=1" : ""}${nextQuery ? `&${nextQuery}` : ""}`}>
-          I already have an account
-        </Link>
       )}
     </section>
   );

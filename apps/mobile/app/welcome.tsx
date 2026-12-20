@@ -1,39 +1,34 @@
 import { OnboardingProgress } from "../src/ui/onboarding-progress";
 import { MaterialPanel } from "../src/ui/material-panel";
-import { SportingWorld } from "../src/features/sporting-world";
+import { OnboardingGlobeStage, type GlobeStage } from "../src/features/onboarding-globe-stage";
 import { PortraitExport } from "../src/features/portrait-export";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Image, Pressable, TextInput, View } from "react-native";
+import { Image, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from "react-native-svg";
 import {
   EMPTY_GUEST_INTRO,
   GUEST_OAUTH_SIGNUP_PENDING,
   GUEST_SIGNUP_PENDING_KEY,
-  ONBOARDING_LOOK_PRESETS,
   ONBOARDING_RHYTHMS,
-  ONBOARDING_SPORT_EMOJI_SCALE,
-  ONBOARDING_SPORT_TILES as sportTiles,
   ONBOARDING_STEPS,
   ONBOARDING_TITLES,
-  SPORTS,
-  currentWeekNumber,
   guestIntroForAccount,
+  initialPortrait,
   isGuestPhoto,
   onboardingAthleteCard,
   onboardingPortrait,
   onboardingPreviewScore,
   onboardingWorldCircuitForSport,
-  onboardingWorldModel,
+  portraitGroups,
   portraitImage,
   portraitSvg,
   portraitSwatch,
-  sportById,
-  type OnboardingLookPreset,
   type OnboardingRhythmId,
   type OnboardingStep,
+  type Portrait,
   type SportId,
 } from "@fitness-battle/shared";
 import { prefetchOnboardingCourseFromApi } from "../src/lib/onboarding-course";
@@ -41,8 +36,8 @@ import { OnboardingCanvas, ONBOARDING_CANVAS } from "../src/ui/onboarding-canvas
 import { OnboardingAthlete } from "../src/features/onboarding-athlete";
 import * as ImagePicker from "expo-image-picker";
 import { OnboardingOvertake } from "../src/features/onboarding-overtake";
-import { LegalLinks } from "../src/features/legal-links";
-import { SocialAuthButtons } from "../src/features/social-auth-buttons";
+import { AuthEntryForm } from "../src/features/auth-entry-form";
+import { SignInTrackBackdrop } from "../src/ui/sign-in-track-hero";
 import { IconButton } from "../src/ui/icon-button";
 import { AppIcon } from "../src/ui/app-icon";
 import { GUEST_INTRO_DRAFT_KEY, readGuestIntroDraft, type GuestIntroDraft } from "../src/lib/guest-intro";
@@ -50,24 +45,24 @@ import { useAuth } from "../src/lib/auth";
 import { useCompeteStore } from "../src/lib/compete-store";
 import { playCue } from "../src/lib/haptics";
 import { SHELL_RADIUS, useThemeColors } from "../src/theme";
-import { FocusButton, useFocusStyles } from "../src/ui/focus";
+import { FocusButton } from "../src/ui/focus";
 import { useBootLoading } from "../src/ui/boot-readiness";
 import { AppText } from "../src/ui/section";
 
-function LookPresetThumb({ preset, size }: { preset: OnboardingLookPreset; size: number }) {
-  const [light, dark] = portraitSwatch("color", preset.portrait.color)!;
+function PortraitThumb({ portrait, size, gradientId }: { portrait: Portrait; size: number; gradientId: string }) {
+  const [light, dark] = portraitSwatch("color", portrait.color)!;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden" }}>
       <Svg width={size} height={size} style={{ position: "absolute" }}>
         <Defs>
-          <SvgLinearGradient id={`look_${preset.id}`} x1="75%" y1="0%" x2="22%" y2="100%">
+          <SvgLinearGradient id={gradientId} x1="75%" y1="0%" x2="22%" y2="100%">
             <Stop offset="0" stopColor={light} />
             <Stop offset="1" stopColor={dark} />
           </SvgLinearGradient>
         </Defs>
-        <Rect width={size} height={size} fill={`url(#look_${preset.id})`} />
+        <Rect width={size} height={size} fill={`url(#${gradientId})`} />
       </Svg>
-      <Image source={{ uri: portraitImage(preset.portrait) }} style={{ width: size, height: size }} />
+      <Image source={{ uri: portraitImage(portrait) }} style={{ width: size, height: size }} />
     </View>
   );
 }
@@ -81,7 +76,6 @@ export default function Welcome() {
   const socialEnabled = offlineMode === false && !preview;
   const setupRoute = invite ? { pathname: "/onboarding" as const, params: { invite } } : "/onboarding";
   const colors = useThemeColors();
-  const f = useFocusStyles();
   const accountId = preview ? undefined : user?.id;
   const waitingForProfile = !preview && (loading || Boolean(user && !state));
   const [ready, setReady] = useState(false);
@@ -89,9 +83,8 @@ export default function Welcome() {
   useBootLoading(!preview && (loading || !ready));
   const [draft, setDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
   const [cardDraft, setCardDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
-  const [globeFocusRequest, setGlobeFocusRequest] = useState(0);
-  const [pendingLookExport, setPendingLookExport] = useState<OnboardingLookPreset | null>(null);
-  const [overtakeVisit, setOvertakeVisit] = useState(0);
+  const [globeStage, setGlobeStage] = useState<GlobeStage>(0);
+  const [pendingPortraitExport, setPendingPortraitExport] = useState<{ key: number; portrait: Portrait } | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -107,9 +100,8 @@ export default function Welcome() {
   const overtookAlex = Boolean(draft.overtookAlex);
   const existingPhoto = !preview && user ? state?.avatarUrl : undefined;
 
-  const worldModel = useMemo(() => onboardingWorldModel(selectedSport), [selectedSport]);
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
-  const weekNumber = useMemo(() => currentWeekNumber(new Date()), []);
+  const activePortrait = useMemo(() => draft.portrait ?? initialPortrait(selectedSport), [draft.portrait, selectedSport]);
   const previewScore = useMemo(
     () => onboardingPreviewScore(selectedRhythm, overtookAlex),
     [selectedRhythm, overtookAlex],
@@ -122,12 +114,14 @@ export default function Welcome() {
           ...cardDraft,
           photo: cardDraft.photo ?? existingPhoto ?? undefined,
         },
-        {
-          previewScore,
-          overtakes: overtookAlex ? 1 : 0,
-        },
+        step === "rhythm"
+          ? { blank: true }
+          : {
+              previewScore,
+              overtakes: overtookAlex ? 1 : 0,
+            },
       ),
-    [cardDraft, existingPhoto, previewScore, overtookAlex],
+    [cardDraft, existingPhoto, previewScore, overtookAlex, step],
   );
 
   useEffect(() => {
@@ -184,6 +178,10 @@ export default function Welcome() {
     }
   }, []);
 
+  const selectSport = useCallback((sport: SportId) => {
+    setDraft((d) => ({ ...d, sport }));
+  }, []);
+
   if (!preview && user && state?.onboardingCompleted) {
     return <Redirect href={invite ? { pathname: "/field", params: { invite } } : "/today"} />;
   }
@@ -218,22 +216,17 @@ export default function Welcome() {
     if (nextStep) setStep(nextStep);
   }
 
-  function selectSport(sport: SportId) {
-    void playCue("selection");
-    setDraft((d) => ({ ...d, sport }));
-    setGlobeFocusRequest((n) => n + 1);
-  }
-
   function selectRhythm(rhythm: OnboardingRhythmId) {
     void playCue("selection");
     setDraft((d) => ({ ...d, rhythm }));
   }
 
-  function selectLookPreset(preset: OnboardingLookPreset) {
+  function updatePortrait(field: keyof Portrait, value: number) {
     void playCue("selection");
     setError(null);
-    setDraft((d) => ({ ...d, lookId: preset.id }));
-    setPendingLookExport(preset);
+    const nextPortrait: Portrait = { ...activePortrait, [field]: value };
+    setDraft((d) => ({ ...d, portrait: nextPortrait, lookId: undefined }));
+    setPendingPortraitExport((prev) => ({ key: (prev?.key ?? 0) + 1, portrait: nextPortrait }));
   }
 
   async function choosePhoto() {
@@ -250,7 +243,7 @@ export default function Welcome() {
       if (result.canceled) return;
       const photo = `data:image/jpeg;base64,${result.assets[0]?.base64 ?? ""}`;
       if (!isGuestPhoto(photo)) throw new Error("Choose a smaller photo.");
-      setPendingLookExport(null);
+      setPendingPortraitExport(null);
       setDraft((d) => ({ ...d, photo, lookId: undefined }));
       setCardDraft((d) => ({ ...d, photo, lookId: undefined }));
     } catch (err) {
@@ -371,54 +364,61 @@ export default function Welcome() {
 
   const warmingBeforeSelection = step === "sport" && !user;
   const replaySport = warmingBeforeSelection ? "running" : selectedSport;
-  const geographicReplay = replaySport && sportById(replaySport).gps;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.paper, overflow: "hidden" }}>
-      {pendingLookExport && (
+      {pendingPortraitExport && (
         <PortraitExport
-          key={pendingLookExport.id}
-          svg={portraitSvg(pendingLookExport.portrait)}
+          key={pendingPortraitExport.key}
+          svg={portraitSvg(pendingPortraitExport.portrait)}
           onResult={(url) => {
             if (isGuestPhoto(url)) {
               setDraft((d) => ({ ...d, photo: url }));
               setCardDraft((d) => ({ ...d, photo: url }));
             }
-            setPendingLookExport(null);
+            setPendingPortraitExport(null);
           }}
         />
       )}
 
-      {(step === "overtake" || (geographicReplay && (warmingBeforeSelection || step === "rhythm" || step === "look"))) && (
-        <View
-          pointerEvents={step === "overtake" ? "auto" : "none"}
-          accessibilityElementsHidden={step !== "overtake"}
-          importantForAccessibility={step === "overtake" ? "auto" : "no-hide-descendants"}
-          style={{ position: "absolute", inset: 0, opacity: step === "overtake" ? 1 : 0 }}
-        >
-          <OnboardingOvertake
-            key={`${geographicReplay ? "gps" : replaySport}:${overtakeVisit}`}
-            active={step === "overtake"}
-            interactiveHold
-            initialCompleted={overtookAlex}
-            sport={replaySport}
-            name={draft.name.trim() || "You"}
-            photo={draft.photo ?? existingPhoto ?? onboardingPortrait(draft)}
-            onOvertakeCountChange={handleOvertakeCountChange}
-            onBack={() => {
-              setOvertakeVisit((value) => value + 1);
-              setStep("look");
-            }}
-            onComplete={() => void next()}
-          />
-        </View>
-      )}
+      {step === "account" && <SignInTrackBackdrop active />}
+
+      <View
+        pointerEvents={step === "overtake" ? "auto" : "none"}
+        accessibilityElementsHidden={step !== "overtake"}
+        importantForAccessibility={step === "overtake" ? "auto" : "no-hide-descendants"}
+        style={{ position: "absolute", inset: 0, opacity: step === "overtake" ? 1 : 0 }}
+      >
+        <OnboardingOvertake
+          key="onboarding-overtake-3d"
+          active={step === "overtake"}
+          interactiveHold
+          initialCompleted={overtookAlex}
+          sport={replaySport}
+          name={draft.name.trim() || "You"}
+          photo={draft.photo ?? existingPhoto ?? onboardingPortrait(draft)}
+          onOvertakeCountChange={handleOvertakeCountChange}
+          onBack={() => setStep("look")}
+          onComplete={() => void next()}
+        />
+      </View>
 
       <SafeAreaView pointerEvents="box-none" style={{ flex: 1 }} edges={["top", "bottom"]}>
-        <OnboardingProgress index={index} count={steps.length} />
+        {step !== "sport" && <OnboardingProgress index={index} count={steps.length} />}
+        {step === "sport" ? (
+          <OnboardingGlobeStage
+            stage={globeStage}
+            selectedSport={selectedSport}
+            stepCount={steps.length}
+            showSignIn={!user || preview}
+            onStageChange={setGlobeStage}
+            onSelectSport={selectSport}
+            onContinue={() => void next()}
+            onSignIn={() => void signInExisting()}
+          />
+        ) : (
         <OnboardingCanvas height={ONBOARDING_CANVAS.height} pointerEvents={step === "overtake" ? "none" : "box-none"}>
           {(scale) => {
-            const field = { ...f.input, minHeight: 0, height: 46 * scale, paddingVertical: 8 * scale };
             const box = (top: number, height: number) => ({
               position: "absolute" as const,
               left: 16 * scale,
@@ -431,41 +431,18 @@ export default function Welcome() {
               <>
                 <OnboardingAthlete layoutScale={scale} model={card} step={step} onInteractionChange={setCardHeld} />
 
-                {step !== "overtake" && (
-                  <View pointerEvents="none" style={{ ...box(8, 58), flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                {step !== "overtake" && step !== "look" && (
+                  <View pointerEvents="none" style={{ ...box(8, 56), flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
                     <View style={{ flex: 1 }}>
                       <AppText role="display" accessibilityRole="header" maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>
                         {ONBOARDING_TITLES[step]}
                       </AppText>
                       <AppText role="caption" secondary numberOfLines={2} maxFontSizeMultiplier={1.2}>
-                        {step === "sport"
-                          ? "Pick your sport to join this week's live city wave."
-                          : step === "rhythm"
-                            ? "Sets your starting Effort Score before syncing a watch."
-                            : step === "look"
-                              ? "You'll see yourself on your card and live overtakes."
-                              : `Save your card and lock your spot in ${circuit.shortLabel}'s wave.`}
+                        {step === "rhythm"
+                          ? "Sets your starting Effort Score before syncing a watch."
+                          : `Save your card and lock your spot in ${circuit.shortLabel}'s wave.`}
                       </AppText>
                     </View>
-                    {step === "sport" && (
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: 5,
-                          backgroundColor: colors.card,
-                          borderWidth: 1,
-                          borderColor: colors.line,
-                          borderRadius: SHELL_RADIUS.pill,
-                          paddingHorizontal: 10,
-                          paddingVertical: 5,
-                          marginTop: 2,
-                        }}
-                      >
-                        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.statusSuccess }} />
-                        <AppText role="label">{`WK ${weekNumber}`}</AppText>
-                      </View>
-                    )}
                   </View>
                 )}
 
@@ -485,106 +462,6 @@ export default function Welcome() {
                   </View>
                 )}
 
-                {step === "sport" && (
-                  <>
-                    <View style={box(68, 174)}>
-                      <SportingWorld
-                        model={worldModel}
-                        selectedPinId={worldModel.defaultSelectedId}
-                        focusRequest={globeFocusRequest}
-                        embeddedHeight={172 * scale}
-                        onSelectPin={(pin) => {
-                          if (SPORTS.some((s) => s.id === pin.sport)) {
-                            selectSport(pin.sport as SportId);
-                          }
-                        }}
-                      />
-                    </View>
-                    <View
-                      style={{
-                        ...box(246, 36),
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        backgroundColor: colors.card,
-                        borderWidth: 1,
-                        borderColor: colors.line,
-                        borderRadius: 12,
-                        paddingHorizontal: 12 * scale,
-                      }}
-                    >
-                      <AppText role="caption" numberOfLines={1} style={{ flex: 1 }}>
-                        <AppText role="label" style={{ color: colors.actionPrimary }}>{circuit.sportName}</AppText>
-                        {` · ${circuit.location}`}
-                      </AppText>
-                      <AppText role="caption" secondary>{circuit.timeLeftLabel}</AppText>
-                    </View>
-
-                    <View style={box(290, 224)}>
-                      {SPORTS.map((sport, idx) => {
-                        const selected = selectedSport === sport.id;
-                        const tileCircuit = onboardingWorldCircuitForSport(sport.id);
-                        return (
-                          <Pressable
-                            key={sport.id}
-                            accessibilityRole="button"
-                            accessibilityLabel={sport.name}
-                            accessibilityState={{ selected }}
-                            onPress={() => selectSport(sport.id)}
-                            style={{
-                              width: 158 * scale,
-                              height: 106 * scale,
-                              alignItems: "center",
-                              justifyContent: "center",
-                              borderRadius: 20,
-                              borderWidth: 2,
-                              borderColor: selected ? colors.actionPrimary : "transparent",
-                              backgroundColor: sportTiles[sport.id].background,
-                              position: "absolute",
-                              start: (idx % 2) * 170 * scale,
-                              top: Math.floor(idx / 2) * 114 * scale,
-                              paddingBottom: 14 * scale,
-                            }}
-                          >
-                            <AppText
-                              accessible={false}
-                              allowFontScaling={false}
-                              role="display"
-                              style={{
-                                textAlign: "center",
-                                includeFontPadding: false,
-                                transform: sportTiles[sport.id].mirror
-                                  ? [{ scale: ONBOARDING_SPORT_EMOJI_SCALE * 0.68 * scale }, { scaleX: -1 }]
-                                  : [{ scale: ONBOARDING_SPORT_EMOJI_SCALE * 0.68 * scale }],
-                              }}
-                            >
-                              {sportTiles[sport.id].emoji}
-                            </AppText>
-                            <AppText role="label" numberOfLines={1} style={{ color: "#14161B", position: "absolute", bottom: 20 * scale, textAlign: "center" }}>
-                              {sport.name}
-                            </AppText>
-                            <AppText role="nav" numberOfLines={1} style={{ color: "#4B5563", position: "absolute", bottom: 6 * scale }}>
-                              {tileCircuit.shortLabel}
-                            </AppText>
-                            {selected && (
-                              <View pointerEvents="none" style={{ position: "absolute", top: 8, right: 8, width: 22, height: 22, borderRadius: 11, backgroundColor: "#14161B", alignItems: "center", justifyContent: "center" }}>
-                                <AppText accessible={false} allowFontScaling={false} role="nav" style={{ color: "#ffffff" }}>✓</AppText>
-                              </View>
-                            )}
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-
-                    <View style={{ ...box(526, 108), gap: 8 * scale }}>
-                      <FocusButton fit label={`Join ${circuit.shortLabel} ${circuit.sportName} Wave`} onPress={() => void next()} />
-                      {(!user || preview) && (
-                        <FocusButton fit secondary label="I already have an account" onPress={() => void signInExisting()} />
-                      )}
-                    </View>
-                  </>
-                )}
-
                 {step === "rhythm" && (
                   <View style={{ ...box(328, 248), gap: 8 * scale }}>
                     {ONBOARDING_RHYTHMS.map((item) => {
@@ -593,7 +470,7 @@ export default function Welcome() {
                         <Pressable
                           key={item.id}
                           accessibilityRole="button"
-                          accessibilityLabel={`${item.label}, ${item.score} effort`}
+                          accessibilityLabel={`${item.label}, ${item.sub}`}
                           accessibilityState={{ selected }}
                           onPress={() => selectRhythm(item.id)}
                           style={{
@@ -602,7 +479,7 @@ export default function Welcome() {
                             borderColor: selected ? colors.actionPrimary : colors.line,
                             borderRadius: 14,
                             paddingHorizontal: 14 * scale,
-                            paddingVertical: 9 * scale,
+                            paddingVertical: 10 * scale,
                             flexDirection: "row",
                             alignItems: "center",
                             justifyContent: "space-between",
@@ -620,9 +497,6 @@ export default function Welcome() {
                             </View>
                             <AppText role="caption" secondary numberOfLines={1}>{item.sub}</AppText>
                           </View>
-                          <AppText role="heading" style={{ color: selected ? colors.ink : colors.muted }}>
-                            {item.score.toLocaleString("en-US")}
-                          </AppText>
                         </Pressable>
                       );
                     })}
@@ -630,144 +504,165 @@ export default function Welcome() {
                 )}
 
                 {step === "look" && (
-                  <View style={{ ...box(392, 180), gap: 12 * scale }}>
+                  <View style={{ ...box(222, 350), gap: 8 * scale }}>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={draft.photo ? "Change uploaded photo" : "Upload profile photo (optional)"}
                       disabled={photoBusy}
                       onPress={() => void choosePhoto()}
                       style={{
-                        height: 48 * scale,
-                        borderRadius: 14,
+                        height: 36 * scale,
+                        borderRadius: SHELL_RADIUS.pill,
                         backgroundColor: colors.card,
                         borderWidth: 1,
                         borderColor: colors.line,
                         flexDirection: "row",
                         alignItems: "center",
                         justifyContent: "center",
-                        gap: 8,
+                        gap: 6,
                       }}
                     >
-                      <AppIcon name="edit" size={18} color={colors.ink} />
-                      <AppText role="label">
-                        {photoBusy ? "Reading photo…" : draft.photo && !draft.lookId ? "Change uploaded photo" : "Upload profile photo (optional)"}
+                      <AppIcon name="edit" size={15} color={colors.ink} />
+                      <AppText role="caption">
+                        {photoBusy ? "Reading photo…" : draft.photo && !draft.portrait ? "Change uploaded photo" : "Upload profile photo (optional)"}
                       </AppText>
                     </Pressable>
-                    <AppText role="label" secondary style={{ textAlign: "center" }}>
-                      OR PICK AN ATHLETE LOOK
-                    </AppText>
-                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                      {ONBOARDING_LOOK_PRESETS.map((preset) => {
-                        const selected = draft.lookId === preset.id;
-                        return (
-                          <Pressable
-                            key={preset.id}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${preset.label} look`}
-                            accessibilityState={{ selected }}
-                            onPress={() => selectLookPreset(preset)}
-                            style={{
-                              width: 58 * scale,
-                              height: 58 * scale,
-                              borderRadius: 29 * scale,
-                              padding: 2,
-                              borderWidth: 2,
-                              borderColor: selected ? colors.actionPrimary : colors.line,
-                              backgroundColor: colors.card,
-                              alignItems: "center",
-                              justifyContent: "center",
-                            }}
-                          >
-                            <LookPresetThumb preset={preset} size={50 * scale} />
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-                )}
 
-                {step === "account" && (socialEnabled && !emailExpanded ? (
-                  <>
-                    <View style={box(406, 160)}>
-                      <SocialAuthButtons
-                        scale={scale}
-                        busy={busy}
-                        onApple={() => void createSocialAccount("apple")}
-                        onGoogle={() => void createSocialAccount("google")}
-                        onEmail={() => {
-                          setError(null);
-                          setEmailExpanded(true);
-                        }}
-                      />
-                    </View>
-                    <View style={{ ...box(576, 52), flexDirection: "row", gap: 12, alignItems: "center" }}>
-                      {back}
-                      <View style={{ flex: 1, justifyContent: "center" }}>
-                        {error ? (
-                          <AppText role="caption" accessibilityRole="alert" numberOfLines={2} adjustsFontSizeToFit>{error}</AppText>
-                        ) : (
-                          <LegalLinks consent />
-                        )}
+                    {portraitGroups.map(({ field, label, options }) => (
+                      <View key={field} style={{ gap: 4 * scale }}>
+                        <AppText role="nav" secondary>{label}</AppText>
+                        <View style={{ flexDirection: "row", gap: 6 * scale, alignItems: "center", justifyContent: "space-between" }}>
+                          {options.map((name, i) => {
+                            const swatch = portraitSwatch(field, i);
+                            const selected = activePortrait[field] === i;
+                            if (field === "activity") {
+                              return (
+                                <Pressable
+                                  key={name}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={name}
+                                  accessibilityState={{ selected }}
+                                  onPress={() => updatePortrait("activity", i)}
+                                  style={{
+                                    borderWidth: 2,
+                                    borderRadius: 999,
+                                    padding: 2,
+                                    borderColor: selected ? colors.actionPrimary : "transparent",
+                                  }}
+                                >
+                                  <PortraitThumb portrait={{ ...activePortrait, activity: i }} gradientId={`look-style-${i}`} size={40 * scale} />
+                                </Pressable>
+                              );
+                            }
+                            if (swatch) {
+                              const swatchPx = Math.round(28 * scale);
+                              return (
+                                <Pressable
+                                  key={name}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={name}
+                                  accessibilityState={{ selected }}
+                                  onPress={() => updatePortrait(field, i)}
+                                  style={{
+                                    borderWidth: 2,
+                                    borderRadius: 999,
+                                    padding: 2,
+                                    borderColor: selected ? colors.ink : "transparent",
+                                  }}
+                                >
+                                  <Svg width={swatchPx} height={swatchPx} viewBox="0 0 32 32">
+                                    <Defs>
+                                      <SvgLinearGradient id={`sw-${field}-${i}`} x1="75%" y1="0%" x2="22%" y2="100%">
+                                        <Stop offset="0" stopColor={swatch[0]} />
+                                        <Stop offset="1" stopColor={swatch[1] ?? swatch[0]} />
+                                      </SvgLinearGradient>
+                                    </Defs>
+                                    <Circle cx={16} cy={16} r={16} fill={`url(#sw-${field}-${i})`} />
+                                  </Svg>
+                                </Pressable>
+                              );
+                            }
+                            return (
+                              <Pressable
+                                key={name}
+                                accessibilityRole="button"
+                                accessibilityLabel={name}
+                                accessibilityState={{ selected }}
+                                onPress={() => updatePortrait(field, i)}
+                                style={{
+                                  flex: 1,
+                                  height: 36 * scale,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  borderRadius: 999,
+                                  backgroundColor: selected ? colors.ink : colors.card,
+                                  borderColor: selected ? colors.ink : colors.line,
+                                  borderWidth: 1,
+                                }}
+                              >
+                                <AppText role="label" style={{ color: selected ? colors.paper : colors.ink }}>
+                                  {i === 0 ? "♂" : "♀"} {name}
+                                </AppText>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
                       </View>
-                    </View>
-                  </>
-                ) : step === "account" ? (
-                  <>
-                    <View style={box(408, 46)}>
-                      <TextInput
-                        maxFontSizeMultiplier={1.2}
-                        accessibilityLabel="Email"
-                        placeholder="Email"
-                        style={field}
-                        value={email}
-                        onChangeText={setEmail}
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                        autoComplete="email"
-                        editable={!confirmation}
-                      />
-                    </View>
-                    <View style={box(464, 46)}>
-                      <TextInput
-                        maxFontSizeMultiplier={1.2}
-                        accessibilityLabel="Password"
-                        placeholder="Password"
-                        style={field}
-                        value={password}
-                        onChangeText={setPassword}
-                        secureTextEntry
-                        autoCapitalize="none"
-                        autoComplete="new-password"
-                        editable={!confirmation}
-                      />
-                    </View>
-                    {!error && !confirmation && <View style={box(520, 32)}><LegalLinks consent /></View>}
-                  </>
-                ) : null)}
-
-                {(error || confirmation) && !(step === "account" && socialEnabled && !emailExpanded) && (
-                  <View style={box(544, 36)}>
-                    <AppText role="caption" accessibilityRole="alert" numberOfLines={2} adjustsFontSizeToFit>
-                      {error ?? "Check your email to confirm your account and continue setup."}
-                    </AppText>
+                    ))}
                   </View>
                 )}
 
-                {step !== "sport" && step !== "overtake" && !(step === "account" && socialEnabled && !emailExpanded) && (
+                {step === "account" && (
+                  <View style={box(348, 280)}>
+                    <AuthEntryForm
+                      scale={scale}
+                      socialEnabled={socialEnabled}
+                      emailExpanded={emailExpanded}
+                      email={email}
+                      password={password}
+                      busy={busy}
+                      fieldsEditable={!confirmation}
+                      submitLabel={busy ? "Creating…" : "Continue"}
+                      submitDisabled={confirmation || !email.trim() || password.length < 6}
+                      error={error}
+                      notice={confirmation ? "Check your email to confirm your account and continue setup." : null}
+                      passwordAutoComplete="new-password"
+                      emailBackControl={back}
+                      socialFooter={
+                        <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+                          {back}
+                          <View style={{ flex: 1 }}>
+                            {error ? (
+                              <AppText role="caption" accessibilityRole="alert" numberOfLines={2} adjustsFontSizeToFit style={{ color: colors.statusError }}>
+                                {error}
+                              </AppText>
+                            ) : null}
+                          </View>
+                        </View>
+                      }
+                      onChangeEmail={setEmail}
+                      onChangePassword={setPassword}
+                      onApple={() => void createSocialAccount("apple")}
+                      onGoogle={() => void createSocialAccount("google")}
+                      onExpandEmail={() => {
+                        setError(null);
+                        setEmailExpanded(true);
+                      }}
+                      onSubmitEmail={() => void createAccount()}
+                    />
+                  </View>
+                )}
+
+                {step !== "overtake" && step !== "account" && (
                   <View style={box(584, 52)}>
-                    {step === "account"
-                      ? actions(
-                          busy ? "Creating…" : "Continue",
-                          () => void createAccount(),
-                          busy || confirmation || !email.trim() || password.length < 6,
-                        )
-                      : actions("Continue", () => void next(), photoBusy)}
+                    {actions("Continue", () => void next(), photoBusy)}
                   </View>
                 )}
               </>
             );
           }}
         </OnboardingCanvas>
+        )}
       </SafeAreaView>
     </View>
   );

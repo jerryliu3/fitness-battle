@@ -28,8 +28,13 @@ export function SportingWorld({
   focusRequest = 0,
   headerOffsetTop = 0,
   embeddedHeight,
+  fillParent = false,
+  zoomScale = 1,
+  cameraDurationMs = 360,
+  interactive = true,
   scrollY,
   pullOffset,
+  onMapGestureBegin,
   onSelectPin,
 }: {
   model: SportingWorldModel;
@@ -37,8 +42,13 @@ export function SportingWorld({
   focusRequest?: number;
   headerOffsetTop?: number;
   embeddedHeight?: number;
+  fillParent?: boolean;
+  zoomScale?: number;
+  cameraDurationMs?: number;
+  interactive?: boolean;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
+  onMapGestureBegin?: () => void;
   onSelectPin: (pin: SportingWorldPin, source: "tap" | "auto") => void;
 }) {
   const c = useThemeColors();
@@ -47,9 +57,14 @@ export function SportingWorld({
 
   const activePin = model.pins.find((p) => p.id === selectedPinId) ?? model.pins[0];
   const stageHeight = embeddedHeight ?? sportingWorldStageHeight(windowWidth);
-  const earthZoom = sportingWorldEarthZoom(
-    embeddedHeight ? Math.round(embeddedHeight * 0.88) : Math.round(Math.min(stageHeight - 12, windowWidth * 0.85)),
+  const baseEarthZoom = sportingWorldEarthZoom(
+    fillParent
+      ? Math.round(windowWidth * 0.92)
+      : embeddedHeight
+        ? Math.round(Math.min(embeddedHeight * 0.92, windowWidth * 0.92))
+        : Math.round(Math.min(stageHeight - 12, windowWidth * 0.85)),
   );
+  const earthZoom = Number((baseEarthZoom + Math.log2(Math.max(0.5, zoomScale))).toFixed(2));
   const canRenderGlobe =
     Boolean(NativeGlobeModule) && Boolean(mobileEnv.mapboxAccessToken) && !offlineMode;
   const NativeGlobe = canRenderGlobe ? NativeGlobeModule : null;
@@ -57,7 +72,7 @@ export function SportingWorld({
   const halfSpan = Math.round(stageHeight / 2 + 24);
   const containerTop = globeCenterY - halfSpan;
   const containerHeight = halfSpan * 2;
-  const logoPosition = embeddedHeight
+  const logoPosition = fillParent || embeddedHeight
     ? { bottom: 6, left: 12 }
     : { top: Math.max(12, halfSpan + stageHeight / 2 - 28), left: 16 };
 
@@ -77,19 +92,21 @@ export function SportingWorld({
   if (NativeGlobe && activePin) {
     return (
       <View
-        pointerEvents="box-none"
+        pointerEvents={interactive ? "box-none" : "none"}
         style={
-          embeddedHeight
-            ? { width: "100%", height: embeddedHeight, overflow: "hidden", backgroundColor: "transparent" }
-            : {
-                position: "absolute",
-                top: containerTop,
-                left: 0,
-                right: 0,
-                height: containerHeight,
-                zIndex: 1,
-                backgroundColor: "transparent",
-              }
+          fillParent
+            ? { flex: 1, width: "100%", overflow: "hidden", backgroundColor: "transparent" }
+            : embeddedHeight
+              ? { width: "100%", height: embeddedHeight, overflow: "hidden", backgroundColor: "transparent" }
+              : {
+                  position: "absolute",
+                  top: containerTop,
+                  left: 0,
+                  right: 0,
+                  height: containerHeight,
+                  zIndex: 1,
+                  backgroundColor: "transparent",
+                }
         }
       >
         <NativeGlobe
@@ -98,10 +115,13 @@ export function SportingWorld({
           highlightedId={activePin.id}
           focusRequest={focusRequest}
           zoom={earthZoom}
-          earthZoom={earthZoom}
+          earthZoom={baseEarthZoom}
+          cameraDurationMs={cameraDurationMs}
+          interactive={interactive}
           scrollY={scrollY}
           pullOffset={pullOffset}
           logoPosition={logoPosition}
+          onMapGestureBegin={onMapGestureBegin}
           onSelectPin={(pinId) => handlePinEvent(pinId, "tap")}
           onAutoSelectPin={(pinId) => handlePinEvent(pinId, "auto")}
         />
@@ -113,27 +133,36 @@ export function SportingWorld({
     <View
       pointerEvents="box-none"
       style={
-        embeddedHeight
+        fillParent
           ? {
+              flex: 1,
               width: "100%",
-              height: embeddedHeight,
               paddingHorizontal: SHELL_SPACING.page,
               justifyContent: "center",
               alignItems: "center",
               gap: 10,
             }
-          : {
-              position: "absolute",
-              top: Math.max(0, headerOffsetTop),
-              left: 0,
-              right: 0,
-              height: stageHeight,
-              zIndex: 2,
-              paddingHorizontal: SHELL_SPACING.page,
-              justifyContent: "center",
-              alignItems: "center",
-              gap: 10,
-            }
+          : embeddedHeight
+            ? {
+                width: "100%",
+                height: embeddedHeight,
+                paddingHorizontal: SHELL_SPACING.page,
+                justifyContent: "center",
+                alignItems: "center",
+                gap: 10,
+              }
+            : {
+                position: "absolute",
+                top: Math.max(0, headerOffsetTop),
+                left: 0,
+                right: 0,
+                height: stageHeight,
+                zIndex: 2,
+                paddingHorizontal: SHELL_SPACING.page,
+                justifyContent: "center",
+                alignItems: "center",
+                gap: 10,
+              }
       }
     >
       {activePin ? (

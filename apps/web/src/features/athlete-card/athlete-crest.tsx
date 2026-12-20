@@ -93,13 +93,13 @@ export const AthleteCrest = memo(function AthleteCrest({ model, active = true, a
           <div className={styles.sport}><strong>{model.sport}</strong><span>Primary sport</span></div>
           {flag ? <span className={styles.flag} role="img" aria-label={countryName(model.countryCode) ?? model.countryCode!}>{flag}</span> : null}
           {model.memberSince ? <span className={styles.since}>{model.memberSince.replace(/^Since /, "Since\n")}</span> : null}
-          <div className={styles.portrait}>{photo ? <img className={styles.photo} src={model.avatarUrl!} alt="" draggable={false} onError={() => setFailedPhoto(model.avatarUrl)} /> : <span aria-hidden="true">{model.initials}</span>}
-            <img className={styles.wreath} src={assets?.[rank] ?? `/rank-symbols/${rank}.png`} alt="" draggable={false} style={WREATH_FRAME} />
+          <div className={styles.portrait}>{photo ? <img className={styles.photo} src={model.avatarUrl!} alt="" draggable={false} onError={() => setFailedPhoto(model.avatarUrl)} /> : model.initials ? <span aria-hidden="true">{model.initials}</span> : <span aria-hidden="true" data-empty="true" />}
+            {model.rank !== null ? <img className={styles.wreath} src={assets?.[rank] ?? `/rank-symbols/${rank}.png`} alt="" draggable={false} style={WREATH_FRAME} /> : null}
           </div>
           <div className={styles.identity} data-long-name={model.name.length > 18}><h2 title={model.name}>{model.name}</h2></div>
           <div className={styles.stats} data-badge={Boolean(model.rank)}>
             {model.rank ? <div className={styles.plaque}><span>{model.rank}</span></div> : null}
-            {model.records.length ? <div className={styles.records} style={{ gridTemplateColumns: `repeat(${Math.min(3, model.records.length)}, 1fr)` }}>{model.records.slice(0, 3).map(r => <Stat key={r.id ?? r.label} value={r.value} label={!r.kind || r.kind === "record" ? `${r.label} PB` : r.label} />)}</div> : <p className={styles.noRecords}>No highlights selected</p>}
+            {model.records.length ? <div className={styles.records} style={{ gridTemplateColumns: `repeat(${Math.min(3, model.records.length)}, 1fr)` }}>{model.records.slice(0, 3).map(r => <Stat key={r.id ?? r.label} value={r.value} label={!r.kind || r.kind === "record" ? `${r.label} PB` : r.label} />)}</div> : model.score === null && model.rank === null && !model.name ? null : <p className={styles.noRecords}>No highlights selected</p>}
           </div>
           <div className={styles.brand}><BrandMark src={brand} /></div>
         </div>

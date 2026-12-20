@@ -97,12 +97,16 @@ export function CompetitionMoment({
   const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(0);
   const reduced = useReducedMotion();
-  const [viewDimension, setViewDimension] = useState<FieldViewDimension>(() =>
-    normalizeCompeteFieldView(moment.sport, dimension),
+  const [rawViewDimension, setRawViewDimension] = useState<FieldViewDimension>(() =>
+    interactiveHold ? "4d" : normalizeCompeteFieldView(moment.sport, dimension),
   );
-  useEffect(() => setViewDimension(normalizeCompeteFieldView(moment.sport, dimension)), [dimension, moment.sport]);
+  useEffect(() => {
+    setRawViewDimension(interactiveHold ? "4d" : normalizeCompeteFieldView(moment.sport, dimension));
+  }, [dimension, interactiveHold, moment.sport]);
+  const viewDimension: FieldViewDimension = interactiveHold ? "4d" : rawViewDimension;
   const chooseView = (next: FieldViewDimension) => {
-    setViewDimension(normalizeCompeteFieldView(moment.sport, next));
+    if (interactiveHold) return;
+    setRawViewDimension(normalizeCompeteFieldView(moment.sport, next));
   };
   const [mapChrome, setMapChrome] = useState<Partial<Record<FieldMapChromeSlot, ReactNode>> | null>(null);
   const { following, setFollowing, focusRequest, focus, toggleFollow } = useCourseFollow();
@@ -135,7 +139,7 @@ export function CompetitionMoment({
   const confirmed = useRef(false);
   const progressRef = useRef(progress);
   const lastReduced = useRef(reduced);
-  const waitingForMap = viewDimension === "4d" && !sceneReady && !localMapFallback;
+  const waitingForMap = viewDimension === "4d" && !sceneReady && (!localMapFallback || interactiveHold);
   progressRef.current = progress;
   const passedBy = !moment.plan.hasOvertake && Boolean(moment.plan.passedByIds?.length);
   const count = passedBy ? moment.plan.passedByIds?.length ?? 0 : moment.plan.overtakenIds.length;
@@ -347,7 +351,7 @@ export function CompetitionMoment({
     </View>
   );
 
-  const showLocalTrack = localMapFallback && viewDimension === "4d" && !sceneReady;
+  const showLocalTrack = !interactiveHold && localMapFallback && viewDimension === "4d" && !sceneReady;
   const overlayControls = interactiveHold ? null : (
     <FieldArenaChromeStack slots={{
       view: <FieldViewSwitcher value={viewDimension} event={moment.sport} onChange={chooseView} />,
@@ -363,7 +367,7 @@ export function CompetitionMoment({
         style={StyleSheet.absoluteFill}
         pointerEvents="box-none"
       >
-        {viewDimension === "graph" && state ? (
+        {!interactiveHold && viewDimension === "graph" && state ? (
           <CompeteTimeSeriesChart
             state={state}
             sport={moment.sport}
@@ -393,7 +397,7 @@ export function CompetitionMoment({
               error={assigned.error}
               onRetry={assigned.retry}
               hiddenIds={hiddenIds}
-              onReady={() => { if (!localMapFallback || progressRef.current < MAP_REVEAL_PROGRESS_LIMIT) setSceneReady(true); }}
+              onReady={() => { if (interactiveHold || !localMapFallback || progressRef.current < MAP_REVEAL_PROGRESS_LIMIT) setSceneReady(true); }}
               replay={frame}
               replayPlaying={playing && !frame.done}
               optionsTop={null}
@@ -411,7 +415,7 @@ export function CompetitionMoment({
             />
           </View>
         ) : null}
-        {viewDimension === "2d" || showLocalTrack ? (
+        {!interactiveHold && (viewDimension === "2d" || showLocalTrack) ? (
           height > 0 && (
             <LaneTrack
               replayFocusIds={frame.replayFocusIds}

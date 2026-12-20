@@ -79,12 +79,16 @@ export function CompetitionMoment({
   const [appearance] = useFieldAppearance(user?.id ?? "guest", moment.sport);
   const reduced = useReducedMotion();
   const track = competitionTrack(moment.sport);
-  const [viewDimension, setViewDimension] = useState<FieldViewDimension>(() =>
-    normalizeCompeteFieldView(moment.sport, dimension),
+  const [rawViewDimension, setRawViewDimension] = useState<FieldViewDimension>(() =>
+    interactiveHold ? "4d" : normalizeCompeteFieldView(moment.sport, dimension),
   );
-  useEffect(() => setViewDimension(normalizeCompeteFieldView(moment.sport, dimension)), [dimension, moment.sport]);
+  useEffect(() => {
+    setRawViewDimension(interactiveHold ? "4d" : normalizeCompeteFieldView(moment.sport, dimension));
+  }, [dimension, interactiveHold, moment.sport]);
+  const viewDimension: FieldViewDimension = interactiveHold ? "4d" : rawViewDimension;
   const chooseView = (next: FieldViewDimension) => {
-    setViewDimension(normalizeCompeteFieldView(moment.sport, next));
+    if (interactiveHold) return;
+    setRawViewDimension(normalizeCompeteFieldView(moment.sport, next));
   };
   const assigned = useCompetitionCourse(
     moment.sport,
@@ -276,7 +280,7 @@ export function CompetitionMoment({
       aria-label="Field movement replay"
     >
       <div className="moment-replay-field">
-        {viewDimension === "graph" && state ? (
+        {!interactiveHold && viewDimension === "graph" && state ? (
           <CompeteTimeSeriesChart
             state={state}
             sport={moment.sport}
@@ -300,7 +304,7 @@ export function CompetitionMoment({
             focusRequest={0}
             onSelect={ignore}
           />
-        ) : viewDimension === "2d" ? (
+        ) : !interactiveHold && viewDimension === "2d" ? (
           <ArenaLanes
             playback
             replayFocusIds={frame.replayFocusIds}

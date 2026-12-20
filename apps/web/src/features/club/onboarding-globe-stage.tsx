@@ -1,0 +1,249 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import Link from "next/link";
+import {
+  ONBOARDING_SPORT_TILES as sportTiles,
+  ONBOARDING_TITLES,
+  SPORTS,
+  onboardingWorldCircuitForSport,
+  onboardingWorldModel,
+  type SportId,
+} from "@fitness-battle/shared";
+import { SPLIT_REVEAL_ARROW, SPLIT_REVEAL_CUT_RING } from "@fitness-battle/shared/boot";
+import { SportingWorld } from "@/features/arena/sporting-world";
+import { trackWebEvent } from "@/lib/analytics";
+import { BackButton } from "@/ui/back-button";
+import { AppHeading, AppParagraph, AppText } from "@/ui/section";
+import { SportActivityIcon } from "@/ui/sport-activity-icon";
+
+export type GlobeStage = 0 | 1;
+
+const TRANSITION = { duration: 0.56, ease: [0.22, 1, 0.36, 1] as const };
+const AUTO_CYCLE_MS = 3200;
+
+export function OnboardingGlobeStage({
+  stage,
+  selectedSport,
+  loginHref,
+  showSignIn,
+  onStageChange,
+  onSelectSport,
+  onContinue,
+}: {
+  stage: GlobeStage;
+  selectedSport: SportId;
+  loginHref: string;
+  showSignIn: boolean;
+  onStageChange: (next: GlobeStage) => void;
+  onSelectSport: (sport: SportId) => void;
+  onContinue: () => void;
+}) {
+  const reduced = useReducedMotion();
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [cameraDurationMs, setCameraDurationMs] = useState(560);
+  const [hasDraggedGlobe, setHasDraggedGlobe] = useState(false);
+  const dragLoggedRef = useRef(false);
+
+  const worldModel = useMemo(() => onboardingWorldModel(selectedSport), [selectedSport]);
+  const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
+
+  useEffect(() => {
+    if (stage === 0) trackWebEvent("onboarding_screen_0_viewed", {});
+    else trackWebEvent("onboarding_screen_1_viewed", {});
+  }, [stage]);
+
+  useEffect(() => {
+    if (stage !== 0) return;
+    const timer = setInterval(() => {
+      const idx = SPORTS.findIndex((s) => s.id === selectedSport);
+      const next = SPORTS[(idx + 1) % SPORTS.length]!;
+      setCameraDurationMs(850);
+      onSelectSport(next.id);
+      setFocusRequest((n) => n + 1);
+    }, AUTO_CYCLE_MS);
+    return () => clearInterval(timer);
+  }, [stage, selectedSport, onSelectSport]);
+
+  function enterWave() {
+    trackWebEvent("onboarding_screen_0_cta_tapped", {
+      displayed_city: circuit.shortLabel,
+      sport: selectedSport,
+    });
+    setCameraDurationMs(560);
+    setFocusRequest((n) => n + 1);
+    onStageChange(1);
+  }
+
+  function backToLanding() {
+    setCameraDurationMs(560);
+    setFocusRequest((n) => n + 1);
+    onStageChange(0);
+  }
+
+  function chooseSport(sport: SportId, source: "card" | "pin") {
+    const nextCircuit = onboardingWorldCircuitForSport(sport);
+    if (source === "pin") {
+      setHasDraggedGlobe(true);
+      trackWebEvent("globe_pin_tapped", { city: nextCircuit.shortLabel, sport });
+    } else {
+      trackWebEvent("sport_card_selected", { city: nextCircuit.shortLabel, sport });
+    }
+    setCameraDurationMs(420);
+    onSelectSport(sport);
+    setFocusRequest((n) => n + 1);
+  }
+
+  function handleFirstDrag() {
+    if (!dragLoggedRef.current) {
+      dragLoggedRef.current = true;
+      trackWebEvent("globe_manual_dragged", { screen: "onboarding_screen_1" });
+    }
+    if (!hasDraggedGlobe) setHasDraggedGlobe(true);
+  }
+
+  const transition = reduced ? { duration: 0 } : TRANSITION;
+
+  return (
+    <div className="onboarding-globe-stage">
+      {/* 1. Single persistent globe — NEVER unmounts between Screen 0 and Screen 1 */}
+      <motion.div
+        className="onboarding-globe-persistent"
+        animate={{
+          y: stage === 0 ? 48 : 88,
+          scale: stage === 0 ? 1 : 0.74,
+        }}
+        transition={transition}
+        style={{
+          transformOrigin: "center top",
+          pointerEvents: stage === 1 ? "auto" : "none",
+        }}
+      >
+        <SportingWorld
+          model={worldModel}
+          selectedPinId={worldModel.defaultSelectedId}
+          focusRequest={focusRequest}
+          embeddedHeight={320}
+          zoomScale={stage === 1 ? 1.38 : 1}
+          cameraDurationMs={cameraDurationMs}
+          interactive={stage === 1}
+          onMapGestureBegin={handleFirstDrag}
+          onSelectPin={(pin, source) => {
+            if (source === "auto") {
+              handleFirstDrag();
+              return;
+            }
+            if (SPORTS.some((s) => s.id === pin.sport)) {
+              chooseSport(pin.sport as SportId, "pin");
+            }
+          }}
+        />
+      </motion.div>
+
+      {/* 2. Screen 0 Overlay — Ambient Live Global Arena */}
+      <motion.div
+        className="onboarding-stage-overlay"
+        aria-hidden={stage !== 0}
+        inert={stage !== 0}
+        animate={{ opacity: stage === 0 ? 1 : 0, y: stage === 0 ? 0 : -16 }}
+        transition={transition}
+        style={{ pointerEvents: stage === 0 ? "auto" : "none" }}
+      >
+        <div className="onboarding-brand-bar">
+          <span className="onboarding-brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="6 4 180 180">
+              <path d={SPLIT_REVEAL_CUT_RING} fill="#111216" />
+              <path d={SPLIT_REVEAL_ARROW} fill="#FFFFFF" />
+            </svg>
+          </span>
+          <AppText role="label">OVERTAEK</AppText>
+        </div>
+
+        <div className="onboarding-landing-footer">
+          <div className="onboarding-ticker-pill">
+            <span className="onboarding-live-dot" aria-hidden="true" />
+            <AppText role="caption">{`${circuit.shortLabel} · ${circuit.sportName}`}</AppText>
+          </div>
+          <div className="onboarding-landing-copy">
+            <AppHeading level={1} role="display">Compete on effort, not pace.</AppHeading>
+            <AppParagraph typographyRole="body">
+              Weekly global waves. Real rivalries. Every workout counts.
+            </AppParagraph>
+          </div>
+          <button type="button" className="fb-btn" onClick={enterWave}>
+            Enter This Week’s Wave →
+          </button>
+          {showSignIn && (
+            <Link className="fb-btn-ghost" prefetch href={loginHref}>
+              I already have an account
+            </Link>
+          )}
+        </div>
+      </motion.div>
+
+      {/* 3. Screen 1 Overlay — Interactive Sport Selector */}
+      <motion.div
+        className="onboarding-stage-overlay"
+        aria-hidden={stage !== 1}
+        inert={stage !== 1}
+        animate={{ opacity: stage === 1 ? 1 : 0, y: stage === 1 ? 0 : 18 }}
+        transition={transition}
+        style={{ pointerEvents: "none" }}
+      >
+        <div className="onboarding-stage1-header">
+          <AppHeading level={1} role="display">{ONBOARDING_TITLES.sport}</AppHeading>
+          <AppParagraph typographyRole="caption">
+            Pick your sport to lock into this week’s city wave.
+          </AppParagraph>
+        </div>
+
+        <div className="onboarding-stage1-window">
+          <motion.span
+            className="onboarding-drag-hint"
+            animate={{ opacity: hasDraggedGlobe ? 0 : 1 }}
+            transition={{ duration: reduced ? 0 : 0.22 }}
+          >
+            <AppText role="nav" secondary>Drag globe or tap a pin</AppText>
+          </motion.span>
+        </div>
+
+        <div className="onboarding-stage1-footer" style={{ pointerEvents: stage === 1 ? "auto" : "none" }}>
+          <div className="onboarding-globe-meta">
+            <span>
+              <AppText role="label" style={{ color: "var(--app-action-primary)" }}>{circuit.sportName}</AppText>
+              <AppText role="caption">{` · ${circuit.location}`}</AppText>
+            </span>
+          </div>
+          <div className="onboarding-sports">
+            {SPORTS.map((sport) => {
+              const selected = selectedSport === sport.id;
+              const tileCircuit = onboardingWorldCircuitForSport(sport.id);
+              return (
+                <button
+                  type="button"
+                  key={sport.id}
+                  className="onboarding-sport"
+                  style={{ background: sportTiles[sport.id].background }}
+                  aria-pressed={selected}
+                  onClick={() => chooseSport(sport.id, "card")}
+                >
+                  {selected && <span className="onboarding-sport-check" aria-hidden="true">✓</span>}
+                  <SportActivityIcon sport={sport.id} size={24} />
+                  <span className="onboarding-sport-label">{sport.name}</span>
+                  <span className="onboarding-sport-loc">{tileCircuit.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="onboarding-actions">
+            <BackButton onClick={backToLanding} />
+            <button type="button" className="fb-btn" onClick={onContinue}>
+              {`Join ${circuit.shortLabel} ${circuit.sportName} Wave`}
+            </button>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}

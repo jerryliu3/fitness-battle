@@ -131,10 +131,10 @@ function RacerBead({
 }
 
 /** Full-bleed upper stadium track backdrop with warm radial tint and overtaking gold racer. */
-export const SignInTrackBackdrop = memo(function SignInTrackBackdrop() {
+export const SignInTrackBackdrop = memo(function SignInTrackBackdrop({ active: suppliedActive = true }: { active?: boolean } = {}) {
   const { mode, colors } = useAppTheme();
   const reduced = useReducedMotion();
-  const active = useSceneActive();
+  const active = useSceneActive() && suppliedActive;
   const rawId = useId().replace(/[^a-zA-Z0-9]/g, "");
   const { width, height: windowHeight } = useWindowDimensions();
   const stageWidth = Math.max(320, width);

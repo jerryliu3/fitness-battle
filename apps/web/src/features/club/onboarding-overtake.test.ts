@@ -24,9 +24,8 @@ it.each(["walking", "strength"] as const)("uses the captured %s volume on the de
   let r!: ReactTestRenderer;
   await act(async () => { r = create(createElement(OnboardingOvertake, { sport, onComplete: complete })); });
   const player = r.root.findByType("CompetitionMoment" as never);
-  expect(player.props.dimension).toBe(sport === "walking" ? "4d" : "graph");
+  expect(player.props.dimension).toBe("4d");
   expect(player.props.moment.unit).toBe(sport === "walking" ? "steps" : "hrs");
-  if (sport === "strength") expect(player.props.course).toBeNull();
   await act(async () => player.props.onConfirm());
   expect(complete).toHaveBeenCalledTimes(1);
   await act(async () => r.unmount());
