@@ -453,6 +453,24 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(sections[0].title).toContain("Tuesday, Nov 10");
   });
 
+  it("exposes all six activities through View all and keeps the selected card compact", async () => {
+    const activities = Array.from({ length: 6 }, (_, index) => recordedActivity(`route-${index}`, 1800, "running", 5000));
+    const state = { ...mock.state!, activities };
+    await act(async () => { renderer = create(createElement(JourneySpace, { state })); });
+    expect(JSON.stringify(renderer.toJSON())).toContain("View all");
+    await pressJourneyControl("Expand history sheet");
+    const sections = renderer.root.findByType("SectionList" as never).props.sections;
+    expect(sections.flatMap((section: {data: Activity[]}) => section.data)).toHaveLength(6);
+    await pressJourneyControl("Collapse history sheet");
+    const activity = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel?.startsWith("Running,"))!;
+    await act(async () => activity.props.onPress());
+    const detail = renderer.root.findByProps({ accessibilityLabel: "View activity report" });
+    const copy = JSON.stringify(detail.children.map(child => typeof child === "string" ? child : child.props.children));
+    expect(copy).toContain("Tuesday, Nov 10");
+    expect(copy).not.toContain("km");
+    expect(copy).not.toContain("30m");
+  });
+
   it("restores the activity sheet after closing a selected workout", async () => {
     await act(async () => { renderer = create(createElement(JourneySpace, { state: mock.state! })); });
     const activity = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel?.startsWith("Running,"))!;

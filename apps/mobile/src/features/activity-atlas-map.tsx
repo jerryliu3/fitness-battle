@@ -14,6 +14,7 @@ Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
 export interface AtlasCameraTarget {
   center: LngLat;
   zoom: number;
+  duration?: number;
 }
 
 function AtlasReplayMarker({ lines, color, onFinish }: {
@@ -111,8 +112,8 @@ export default function ActivityAtlasMap({
         const id = event.features?.[0]?.properties?.id;
         if (typeof id === "string") onSelect(id);
       }}>
-        {scales.map((_, scale) => (
-          <LineLayer key={scale} id={`activity-atlas-heat-${scale}`} slot="middle"
+        {scales.flatMap((_, scale) => [true, false].map(glow => (
+          <LineLayer key={`${scale}-${glow}`} id={`activity-atlas-heat-${scale}-${glow ? "glow" : "line"}`} slot="middle"
             filter={["==", ["get", "scale"], scale]}
             minZoomLevel={scale === 1 ? 9 : undefined}
             maxZoomLevel={hasStreetDetail && scale === 0 ? 9 : undefined}
@@ -120,14 +121,16 @@ export default function ActivityAtlasMap({
               lineColor: ["interpolate", ["linear"], ["get", "visits"],
                 1, ATLAS_HEAT_COLORS.low, 4, ATLAS_HEAT_COLORS.medium, 8, ATLAS_HEAT_COLORS.high],
               lineSortKey: ["get", "visits"],
-              lineWidth: ["interpolate", ["linear"], ["zoom"], 2, 5.5, 8, 4, 14, 2.75, 18, 4],
-              lineOpacity: 0.92,
+              lineWidth: glow ? ["interpolate", ["linear"], ["zoom"], 2, 12, 8, 10, 14, 8]
+                : ["interpolate", ["linear"], ["zoom"], 2, 6, 8, 4.5, 14, 3, 18, 4],
+              lineBlur: glow ? 3 : 0,
+              lineOpacity: glow ? 0.48 : 1,
               lineEmissiveStrength: 1,
               lineCap: "round",
               lineJoin: "round",
             }}
           />
-        ))}
+        )))}
       </ShapeSource>
     );
   }, [layer, onSelect, routes]);
@@ -149,7 +152,7 @@ export default function ActivityAtlasMap({
       zoomLevel: target.zoom,
       padding: { paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 },
       animationMode: reducedMotion ? "none" : "easeTo",
-      animationDuration: reducedMotion ? 0 : 500,
+      animationDuration: reducedMotion ? 0 : (target.duration ?? 500),
     });
   }, [target, loaded, paddingTop, paddingBottom, reducedMotion]);
 
@@ -173,7 +176,7 @@ export default function ActivityAtlasMap({
       onDidFinishLoadingMap={() => setLoaded(true)}
       onMapLoadingError={event => { if (event?.type === "style") onError(); }}
     >
-      <StyleImport id="basemap" existing config={{ lightPreset, theme: "monochrome", showPointOfInterestLabels: false, showTransitLabels: false, show3dObjects: false }} />
+      <StyleImport id="basemap" existing config={{ lightPreset, theme: "default", showPointOfInterestLabels: false, showTransitLabels: false, show3dObjects: false }} />
       <Camera
         ref={camera}
         defaultSettings={initial.current}

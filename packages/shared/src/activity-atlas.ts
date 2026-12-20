@@ -123,9 +123,9 @@ export function atlasCameraFrame(
 }
 
 export const ATLAS_HEAT_COLORS = {
-  low: "#5697C4",
-  medium: "#EDAD2C",
-  high: "#CD5227",
+  low: "#208CFF",
+  medium: "#FFBD2E",
+  high: "#FF642F",
 } as const;
 
 export interface AtlasHeatLine {
