@@ -24,6 +24,7 @@ import {
   recordAttemptValue,
   recordSpecFor,
   RANK_BANDS,
+  RANK_MATERIALS,
   type ProviderId,
   webProductPath,
   publicAthleteHttpsUrl,
@@ -700,8 +701,8 @@ const styles=useThemedStyles(stylesThemes);
                     padding: 12,
                     borderRadius: SHELL_RADIUS.card,
                     borderWidth: 1,
-                    borderColor: SHELL_COLORS.line,
-                    backgroundColor: SHELL_COLORS.card,
+                    borderColor: RANK_MATERIALS[band.id].rowBorder,
+                    backgroundColor: RANK_MATERIALS[band.id].rowTint,
                   },
                 ]}
               >
