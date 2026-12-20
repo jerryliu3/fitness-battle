@@ -42,7 +42,7 @@ begin
     ('f1111111-1111-4111-8111-111111110104', v_priya, 'strava', 'strava-act-priya-replay-fix-bike-01', v_cat_cycling, v_week_start + interval '2 days 18 hours', 41000, 'Replay fixture · Priya endurance', 5200, 'cycling', 41000, 146, true, 'recorded', 'counted', 'strava-act-priya-replay-fix-bike-01', 'Strava'),
     ('f1111111-1111-4111-8111-111111110105', v_alice, 'strava', 'strava-act-alice-replay-fix-bike-03', v_cat_cycling, v_week_start + interval '3 days 9 hours', 28000, 'Replay fixture · Thursday long spin', 4200, 'cycling', 28000, 142, true, 'recorded', 'counted', 'strava-act-alice-replay-fix-bike-03', 'Strava'),
     ('f1111111-1111-4111-8111-111111110106', v_test, 'strava', 'strava-act-test-replay-fix-bike-01', v_cat_cycling, v_week_start + interval '4 days 8 hours', 45000, 'Replay fixture · Test century chunk', 5600, 'cycling', 45000, 148, true, 'recorded', 'counted', 'strava-act-test-replay-fix-bike-01', 'Strava'),
-    ('f1111111-1111-4111-8111-111111110107', v_alice, 'strava', 'strava-act-alice-replay-fix-bike-04', v_cat_cycling, v_week_start + interval '4 days 20 hours', 26000, 'Replay fixture · Friday opener', 3900, 'cycling', 26000, 141, true, 'recorded', 'counted', 'strava-act-alice-replay-fix-bike-04', 'Strava'),
+    ('f1111111-1111-4111-8111-111111110107', v_alice, 'strava', 'strava-act-alice-replay-fix-bike-04', v_cat_cycling, v_week_start + interval '4 days 20 hours', 26000, 'Replay fixture · Friday opener', 3900, 'cycling', 26000, 141, true, 'recorded', 'counted', 'strava-act-alice-replay-fix-bike-04', 'Strava')
   on conflict (user_id, provider, external_id) do nothing;
 end;
 $$;
