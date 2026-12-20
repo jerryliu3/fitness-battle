@@ -81,8 +81,8 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       instance.addSource("completed", { type: "geojson", data: s.trails });
       instance.addSource("course-finish-checker", { type: "geojson", data: latest.current.finishCheckerGeoJson });
       instance.addSource("course-finish-label", { type: "geojson", data: latest.current.finishLabelGeoJson });
-      instance.addLayer({ id: "course-baseline-line", type: "line", source: "course-baseline", slot: "middle", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": mode === "dark" ? "#e8edf0" : "#142b3b", "line-opacity": 0.25, "line-width": [...raceCourseLineWidthExpression(sharedLane)] } });
-      instance.addLayer({ id: "completed-line", type: "line", source: "completed", slot: "middle", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "priority"] }, paint: { "line-color": ["get", "color"], "line-emissive-strength": 1, "line-width": [...raceCourseLineWidthExpression(sharedLane)] } });
+      instance.addLayer({ id: "course-baseline-line", type: "line", source: "course-baseline", slot: "middle", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": mode === "dark" ? "#e8edf0" : "#142b3b", "line-opacity": 0.25, "line-width": raceCourseLineWidthExpression(sharedLane) } });
+      instance.addLayer({ id: "completed-line", type: "line", source: "completed", slot: "middle", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "priority"] }, paint: { "line-color": ["get", "color"], "line-emissive-strength": 1, "line-width": raceCourseLineWidthExpression(sharedLane) } });
       instance.addLayer({ id: "course-finish-checker-fill", type: "fill", source: "course-finish-checker", slot: "middle", paint: { "fill-color": ["get", "fill"], "fill-opacity": 1, "fill-emissive-strength": 1 } });
       instance.addLayer({
         id: "course-finish-label-text",
@@ -140,9 +140,10 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     (instance.getSource("completed") as mapboxgl.GeoJSONSource).setData(scene.trails);
   }, [ready, scene.trails]);
   useEffect(() => {
-    const pathWidth = [...raceCourseLineWidthExpression(sharedLane)];
+    const pathWidth = raceCourseLineWidthExpression(sharedLane);
     if (ready) {
       map.current?.setPaintProperty("completed-line", "line-width", pathWidth);
+      map.current?.setPaintProperty("course-baseline-line", "line-width", pathWidth);
       map.current?.setPaintProperty("completed-line", "line-color", replay ? MEDAL_GOLD.srgb : ["get", "color"]);
       map.current?.setPaintProperty("completed-line", "line-opacity", 1);
     }

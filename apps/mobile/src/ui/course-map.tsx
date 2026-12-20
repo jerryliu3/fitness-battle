@@ -66,7 +66,7 @@ function PassEffectPulse({
   primaryColor: string;
   highlightColor: string;
 }) {
-  const progress = useRef(new Animated.Value(seq != null ? 0 : 1 - strength)).current;
+  const progress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (seq == null) return;
     progress.setValue(0);
@@ -80,22 +80,17 @@ function PassEffectPulse({
     return () => animation.stop();
   }, [seq, progress]);
 
-  if (seq == null) {
-    return (
-      <View pointerEvents="none" style={{ width: 100, height: 100, alignItems: "center", justifyContent: "center" }}>
-        <View style={{ width: 32 + 64 * (1 - strength), height: 32 + 64 * (1 - strength), borderRadius: 60, borderWidth: 4, borderColor: loss ? mutedColor : primaryColor, backgroundColor: loss ? "rgba(98,106,116,0.28)" : highlightColor, opacity: strength, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ ...textStyle("heading"), color: loss ? mutedColor : primaryColor, marginTop: -2 }}>{loss ? "-1" : "+1"}</Text>
-        </View>
-      </View>
-    );
-  }
-
-  const scale = progress.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0.42, 0.82, 1.08] });
-  const opacity = progress.interpolate({ inputRange: [0, 0.14, 0.7, 1], outputRange: [0, 1, 0.82, 0] });
+  const accent = loss ? mutedColor : primaryColor;
+  const scale = seq == null
+    ? (32 + 64 * (1 - strength)) / 88
+    : progress.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0.42, 0.82, 1.08] });
+  const opacity = seq == null
+    ? strength
+    : progress.interpolate({ inputRange: [0, 0.14, 0.7, 1], outputRange: [0, 1, 0.82, 0] });
   return (
     <View pointerEvents="none" style={{ width: 108, height: 108, alignItems: "center", justifyContent: "center" }}>
-      <Animated.View style={{ width: 88, height: 88, borderRadius: 44, borderWidth: 4, borderColor: loss ? mutedColor : primaryColor, backgroundColor: loss ? "rgba(98,106,116,0.28)" : highlightColor, opacity, transform: [{ scale }], alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ ...textStyle("heading"), color: loss ? mutedColor : primaryColor, marginTop: -2 }}>{loss ? "-1" : "+1"}</Text>
+      <Animated.View style={{ width: 88, height: 88, borderRadius: 44, borderWidth: 4, borderColor: accent, backgroundColor: loss ? "rgba(98,106,116,0.28)" : highlightColor, opacity, transform: [{ scale }], alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ ...textStyle("heading"), color: accent, marginTop: -2 }}>{loss ? "-1" : "+1"}</Text>
       </Animated.View>
     </View>
   );
@@ -195,7 +190,7 @@ const { colors: appearanceColors } = useAppTheme();
       geometry: { type: "LineString" as const, coordinates },
     };
   }, [course, replayActive, replayProgressMetres, replayLateralMetres, scene.finishRouteMetres]);
-  const routeLineWidth = useMemo(() => [...raceCourseLineWidthExpression(sharedLane)], [sharedLane]);
+  const routeLineWidth = useMemo(() => raceCourseLineWidthExpression(sharedLane), [sharedLane]);
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
   const fallbackCenter = queuedStart ? course.coordinates[0] : scene.selected?.coordinate ?? course.coordinates[0];
   const selectedOffset = queuedStart ? 0 : scene.selected?.lateralMetres;
