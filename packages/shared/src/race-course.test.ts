@@ -77,8 +77,14 @@ describe("race courses", () => {
     expect(label.features[0]?.properties.bearing).toBeCloseTo(90, 1);
 
     const southCourse = createRaceCourse("South", [[0, 0.02], [0, 0]]);
-    expect(raceCourseFinishLabelFeature(southCourse, southCourse.length * 0.5, false).features[0]?.properties.bearing).toBeCloseTo(180, 1);
-    expect(raceCourseFinishLabelFeature(southCourse, southCourse.length * 0.5, true).features[0]?.properties.bearing).toBeCloseTo(0, 1);
+    const south3d = raceCourseFinishLabelFeature(southCourse, southCourse.length * 0.5, false).features[0]!;
+    const south2d = raceCourseFinishLabelFeature(southCourse, southCourse.length * 0.5, true).features[0]!;
+    expect(south3d.properties.bearing).toBeCloseTo(180, 1);
+    expect(south2d.properties.bearing).toBeCloseTo(0, 1);
+    const midLat = raceCoursePosition(southCourse, southCourse.length * 0.5).coordinate[1];
+    // 3D places Goal just past the finish along travel (South), while north-up 2D places it on the North edge.
+    expect(south3d.geometry.coordinates[1]).toBeLessThan(midLat);
+    expect(south2d.geometry.coordinates[1]).toBeGreaterThan(midLat);
   });
 
   it("points the chase camera along the return leg without turning early", () => {

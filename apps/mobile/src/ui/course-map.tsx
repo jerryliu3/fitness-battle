@@ -176,11 +176,11 @@ const { colors: appearanceColors } = useAppTheme();
     [scene.courseBaseline],
   );
   const replayProgressMetres = scene.selected?.metres ?? 0;
-  const replayLateralMetres = scene.selected?.lateralMetres ?? 0;
+  const replayLateralMetres = sharedLane ? 0 : (scene.selected?.lateralMetres ?? 0);
   const replayRemainingRoute = useMemo(() => {
     if (!replayActive) return null;
     const finish = scene.finishRouteMetres ?? course.length;
-    const fromMetres = Math.min(finish - 0.5, replayProgressMetres + 6);
+    const fromMetres = Math.min(finish - 0.5, replayProgressMetres);
     if (fromMetres >= finish - 0.5) return null;
     const coordinates = raceCourseSubline(course, fromMetres, finish, replayLateralMetres);
     if (coordinates.length < 2) return null;
@@ -194,7 +194,7 @@ const { colors: appearanceColors } = useAppTheme();
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
   const fallbackCenter = queuedStart ? course.coordinates[0] : scene.selected?.coordinate ?? course.coordinates[0];
   const selectedOffset = queuedStart ? 0 : scene.selected?.lateralMetres;
-  const startLine = queuedStart && !overlaysHidden
+  const startLine = queuedStart
     ? scene.callouts.filter(lane => !hiddenIds.includes(lane.id)).sort((a, b) => a.id.localeCompare(b.id))
     : [];
   const viewer = startLine.findIndex(lane => lane.you);
@@ -664,7 +664,7 @@ const { colors: appearanceColors } = useAppTheme();
     onSelect(id);
   };
   const renderCallouts = () => !queuedStart ? replayCallouts.filter(lane =>
-    !hiddenIds.includes(lane.id) && (!overlaysHidden || (replay && (lane.id === selectedId || (!positionLock && lane.id === replay.nearestId)))),
+    !hiddenIds.includes(lane.id),
   ).map(lane => {
     const detail = courseAthleteDetail(displayLanes, lane, unit);
     const isDismissed = dismissed.includes(lane.id);
@@ -851,6 +851,8 @@ const { colors: appearanceColors } = useAppTheme();
               textPitchAlignment: "map",
               textRotationAlignment: "map",
               textRotate: ["get", "bearing"],
+              textAnchor: "bottom",
+              textOffset: [0, -0.45],
               textAllowOverlap: true,
               textIgnorePlacement: true,
             }}

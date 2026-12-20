@@ -591,6 +591,8 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
 -  
 +    if let coordinate = point?.coordinates, replayMotion.enqueue(coordinate) {
 +      map.scheduleReplayMarkers()
++    } else if bounds.size != .zero {
++      positionReplayPortrait()
 +    }
 +    return true
 +  }

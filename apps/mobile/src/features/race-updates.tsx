@@ -92,8 +92,8 @@ export function RaceUpdates({
   const scrimId = `race-updates-scrim-${useId().replace(/:/g, "")}`;
   const [scrollBounds, setScrollBounds] = useState({ content: 0, viewport: 0 });
   const canScroll = scrollBounds.content > scrollBounds.viewport + 2;
-  const collapsedHeight = 58;
-  const defaultHeight = maxRows * 38 + 26;
+  const collapsedHeight = 62;
+  const defaultHeight = maxRows * 38 + 34;
   const expandedHeight = Math.max(defaultHeight + 96, Math.round((windowHeight || 844) * 0.44));
   const feedHeight = useSharedValue(defaultHeight);
   const feedDragStart = useSharedValue<number | null>(null);
@@ -158,9 +158,10 @@ export function RaceUpdates({
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel="Resize live feed"
-        style={{ height: 18, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+        hitSlop={{ top: 8, bottom: 6 }}
+        style={{ height: 24, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
       >
-        <View style={{ width: 32, height: 3.5, borderRadius: 2, backgroundColor: "rgba(255, 255, 255, 0.44)" }} />
+        <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: "rgba(255, 255, 255, 0.5)" }} />
       </View>
     );
     return (
@@ -182,7 +183,7 @@ export function RaceUpdates({
             </Svg>
           </View>
           {handleGesture ? <GestureDetector gesture={handleGesture}>{handleBar}</GestureDetector> : handleBar}
-          <FadeMask fadeHeight={52} pointerEvents={canScroll ? "auto" : "box-none"} style={{ flexShrink: 1 }}>
+          <FadeMask fadeHeight={38} pointerEvents={canScroll ? "auto" : "box-none"} style={{ flexShrink: 1 }}>
             <ScrollView
               ref={overlayScrollRef}
               pointerEvents={canScroll ? "auto" : "none"}

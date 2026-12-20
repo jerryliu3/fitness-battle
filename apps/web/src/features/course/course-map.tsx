@@ -96,6 +96,8 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
           "text-pitch-alignment": "map",
           "text-rotation-alignment": "map",
           "text-rotate": ["get", "bearing"],
+          "text-anchor": "bottom",
+          "text-offset": [0, -0.45],
           "text-allow-overlap": true,
           "text-ignore-placement": true,
         },

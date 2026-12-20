@@ -3,6 +3,7 @@ vi.mock("react-native-reanimated", () => ({ default: { View: "AnimatedRow" }, Li
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("../ui/user-avatar", () => ({ UserAvatar: "UserAvatar" }));
 import { ReplayTimeline } from "./replay-timeline";
+import { FieldOverlayView } from "../ui/field-overlay-motion";
 import { CompetitionTimelineProvider, CompetitionTimelineControls } from "./competition-timeline-context";
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: null, offlineMode: true }) }));
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "" } }));
@@ -87,12 +88,20 @@ beforeEach(async () => {
 afterEach(async () => { await act(async () => renderer.unmount()); vi.useRealTimers(); vi.unstubAllGlobals(); });
 it("omits redundant floating live standings panel in immersive field while standings use the sheet", async () => {
   const onDetails = vi.fn();
-  await act(async () => renderer.update(createElement(CompetitionField, { sport: "running", track: "verified", persistent: true, backgroundMode: true, onDetails })));
+  const onOptionsChange = vi.fn();
+  await act(async () => renderer.update(createElement(CompetitionField, { sport: "running", track: "verified", persistent: true, backgroundMode: true, onDetails, onOptionsChange })));
   expect(renderer.root.findAllByType("IconButton" as never).filter(node => node.props.label === "Back to events")).toHaveLength(1);
   expect(renderer.root.findAll(node => node.props.label === "live standings")).toHaveLength(0);
   expect(renderer.root.findAll(node => node.props.label === "athlete panel")).toHaveLength(0);
   expect(renderer.root.findAllByType("Pressable" as never).some(node => node.props.accessibilityLabel === "Expand standings")).toBe(false);
   expect(field().props.fullscreen).toBe(true);
+  await act(async () => { root().props.onTouchStartCapture(); scene().props.onTouchStart(touch()); vi.advanceTimersByTime(450); });
+  const hiddenOverlays = renderer.root.findAllByType(FieldOverlayView).filter(node => node.props.hidden);
+  // Long press hides back button and distance rail (and published options wrap uses hidden=true), while leaving header visible outside FieldOverlayView.
+  expect(hiddenOverlays.length).toBeGreaterThanOrEqual(2);
+  const header = renderer.root.findByProps({ accessibilityRole: "header" });
+  expect(hiddenOverlays.some(overlay => overlay.findAllByProps({ accessibilityRole: "header" }).includes(header))).toBe(false);
+  expect(onOptionsChange.mock.calls.at(-1)?.[0]?.props?.hidden).toBe(true);
 });
 it("restores HUD and consumes a held athlete release without blocking the next gesture", async () => {
   await act(async () => { root().props.onTouchStartCapture(); scene().props.onTouchStart(touch()); vi.advanceTimersByTime(450); });

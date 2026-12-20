@@ -63,7 +63,7 @@ export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, l
           accessibilityRole="button"
           accessibilityLabel={marker.kind === "loss" ? "Jump to position lost" : "Jump to overtake"}
           onPress={() => onSeekMarker(marker.cursor!)}
-          style={{ position: "absolute", left: `${marker.fraction * 100}%`, marginLeft: -size / 2, top, padding: 4 }}
+          style={{ position: "absolute", left: `${marker.fraction * 100}%`, marginLeft: -size / 2 - 4, top: top - 4, padding: 4 }}
         >
           {dot}
         </Pressable>

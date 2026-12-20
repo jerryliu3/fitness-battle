@@ -848,6 +848,25 @@ it("keeps athlete node radius and route width identical between live and replay 
     textPitchAlignment: "map",
     textRotationAlignment: "map",
     textRotate: ["get", "bearing"],
+    textAnchor: "bottom",
+    textOffset: [0, -0.45],
   });
   expect(renderer.root.findAllByType("MarkerView" as never).some(m => m.props.accessibilityLabel === "Finish line")).toBe(false);
+
+  // Even when shared-lane racers are offset side-by-side at the starting line (0m),
+  // the remaining route still follows the centerline GPS road.
+  await act(async () => renderer.update(createElement(CourseMap, {
+    course,
+    lanes: [{ id: "you", name: "You", initials: "Y", you: true, value: 0 }, { id: "peer", name: "Peer", initials: "P", value: 0 }],
+    unit: "km",
+    selectedId: "you",
+    focusRequest: 0,
+    onSelect: vi.fn(),
+    replay: { nearestId: "peer", focus: 1, passEffects: [] },
+  })));
+  const remaining = renderer.root.findAllByType("ShapeSource" as never).find(n => n.props.id === "replay-remaining");
+  const remainingCoords = remaining?.props.shape?.geometry?.coordinates ?? [];
+  expect(remainingCoords.length).toBeGreaterThanOrEqual(2);
+  expect(remainingCoords[0]?.[0]).toBeCloseTo(0, 5);
+  expect(remainingCoords[0]?.[1]).toBeCloseTo(0, 5);
 });

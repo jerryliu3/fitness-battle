@@ -140,8 +140,9 @@ function sampleRaceCourseDisplayLine(
   const from = Math.max(0, Math.min(fromMetres, to));
   if (to <= from) return [];
   const step = trailSampleStepMetres(course);
-  const coordinates: LngLat[] = [];
-  for (let metres = from; metres < to; metres += step) {
+  const coordinates: LngLat[] = [raceCourseRacerPosition(course, from, lateralMetres).coordinate];
+  const firstStep = Math.floor(from / step + 1) * step;
+  for (let metres = firstStep; metres < to; metres += step) {
     coordinates.push(raceCourseRacerPosition(course, metres, lateralMetres).coordinate);
   }
   const end = raceCourseRacerPosition(course, to, lateralMetres).coordinate;
@@ -207,6 +208,7 @@ export function raceCourseFinishHeading(course: RaceCourse, routeMetres: number)
 
 const FINISH_CHECK_LIGHT = "#ffffff";
 const FINISH_CHECK_DARK = "#111418";
+const FINISH_HALF_ALONG_METRES = 2.8;
 
 /** Ground-hugging checker crosswalk across the roadway at the finish (fixed physical metres). */
 export function raceCourseFinishCheckerFill(
@@ -225,7 +227,7 @@ export function raceCourseFinishCheckerFill(
   const along = raceCourseFinishHeading(course, finishMetres);
   const cross = along + 90;
   const halfAcross = 10;
-  const halfAlong = 2.8;
+  const halfAlong = FINISH_HALF_ALONG_METRES;
   const corner = (alongSign: number, crossSign: number): LngLat =>
     destination(
       destination(point(center), halfAlong * alongSign, along, { units: "meters" }),
@@ -272,7 +274,7 @@ export function raceCourseFinishCheckerFill(
   return { type: "FeatureCollection", features };
 }
 
-/** Map-aligned Goal text feature positioned just past the finish crosswalk and oriented to the race heading. */
+/** Map-aligned Goal text feature anchored to the far edge of the finish crosswalk and oriented to the race heading. */
 export function raceCourseFinishLabelFeature(
   course: RaceCourse,
   finishMetres: number,
@@ -291,7 +293,7 @@ export function raceCourseFinishLabelFeature(
   const bearing = uprightNorth && normalized > 90 && normalized < 270
     ? (normalized + 180) % 360
     : normalized;
-  const coordinates = destination(point(center), 5.6, along, { units: "meters" }).geometry.coordinates as LngLat;
+  const coordinates = destination(point(center), FINISH_HALF_ALONG_METRES, bearing, { units: "meters" }).geometry.coordinates as LngLat;
   return {
     type: "FeatureCollection",
     features: [{
