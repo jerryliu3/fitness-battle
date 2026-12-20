@@ -2,7 +2,7 @@
 
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useReducedMotion } from "motion/react";
-import { APP_TIMEZONE, countryFlagEmoji, countryName, RANK_SYMBOL_GEOMETRY, rankSymbolForRankName, type AthleteCardModel } from "@fitness-battle/shared";
+import { APP_TIMEZONE, countryFlagEmoji, countryName, RANK_MATERIALS, RANK_SYMBOL_GEOMETRY, rankSymbolForRankName, type AthleteCardModel } from "@fitness-battle/shared";
 import { cardOptics, REST_POSE } from "./card-optics";
 import { useCardRotation } from "./use-card-rotation";
 import styles from "./athlete-crest.module.css";
@@ -69,7 +69,15 @@ export const AthleteCrest = memo(function AthleteCrest({ model, active = true, a
   const personalBests = model.personalBests ?? [];
   const brand = assets?.brand ?? "/brand/overtaek/mark-transparent.png";
   const rank = model.design ?? rankSymbolForRankName(model.rank);
-  return <section className={styles.crest} aria-label="Athlete card" data-still={still} data-rank={model.rank || model.design ? rank : undefined}>
+  const material = model.rank || model.design ? RANK_MATERIALS[rank] : null;
+  const materialVars = material ? ({
+    "--m1": material.surface,
+    "--m2": material.mid,
+    "--m3": material.deep,
+    "--rim": material.rim,
+    "--edge": material.edge,
+  } as CSSProperties) : undefined;
+  return <section className={styles.crest} aria-label="Athlete card" data-still={still} data-rank={material ? rank : undefined} style={materialVars}>
     <div ref={rotation.stage} className={styles.stage} style={cardOptics(REST_POSE) as CSSProperties} {...rotation.stageHandlers}>
       <div className={styles.shadow} aria-hidden="true" />
       <div className={styles.object} style={{ "--clip": CLIP, aspectRatio: `${WIDTH} / ${HEIGHT}` } as CSSProperties} tabIndex={0} role="group" aria-label={`${model.name} athlete card`} {...rotation.cardHandlers}>
