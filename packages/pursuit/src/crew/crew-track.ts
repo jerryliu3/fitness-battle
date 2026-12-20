@@ -174,6 +174,7 @@ export function createCrewTrack(
   const highlightId = paintOptions?.highlightId ?? null;
   const segments = paintOptions?.segments ?? [];
   const individual = blend >= 0.999;
+  const groupLane = blend < 0.001;
 
   if (blend < 1 && routeProgress > 0) {
     const width = 0.43 * (1 - blend);
@@ -192,10 +193,11 @@ export function createCrewTrack(
       if (arcSpan <= 0) continue;
       const memberColor = trackColor(segment.color);
       const emphasized = !highlightId || segment.id === highlightId;
-      const tone = emphasized
+      const tone = groupLane || emphasized
         ? memberColor
         : new Color(memberColor).lerp(new Color(trackGrey), 0.58).getHex();
-      paintArc(segStart, arcSpan, outer, inner, tone, emphasized ? 0.035 : 0.033);
+      const y = groupLane && highlightId && segment.id === highlightId ? 0.036 : emphasized ? 0.035 : 0.033;
+      paintArc(segStart, arcSpan, outer, inner, tone, y);
     }
   }
 

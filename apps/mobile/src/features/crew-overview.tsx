@@ -177,11 +177,14 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   const scrubTrack = (locationX: number) => selectFrame(locationX / Math.max(1, trackWidth));
   const selectMember = (id: string | null) => setSelectedMemberId(current => current === id ? null : id);
   const relayModel = view.relay.model;
-  const trackSegments = useMemo(() => crewVenueRouteSegments(relayModel), [relayModel]);
+  const paintRelayModel = frame >= 1 ? full.relay.model : relayModel;
+  const trackSegments = useMemo(() => crewVenueRouteSegments(paintRelayModel), [paintRelayModel]);
   const venueBackdrop = mode === "dark" ? "#233831" : "#c4d2c4";
-  const venueProgress = useMemo(() => crewVenueRouteProgress(relayModel), [relayModel]);
+  const venueProgress = useMemo(() => crewVenueRouteProgress(paintRelayModel), [paintRelayModel]);
   const replayFocusId = frame < 1 && events.length ? crewReplayHighlightMember(events, frame) : null;
   const focusMemberId = replayFocusId ?? selectedMemberId;
+  /** Group lane always shows every contributor; member focus only tints lanes in Individual. */
+  const venueHighlightMemberId = lanes ? focusMemberId : replayFocusId;
   const members = input.members
     .filter(member => !hiddenIds.includes(member.user_id))
     .sort((a, b) => a.user_id.localeCompare(b.user_id))
@@ -273,7 +276,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
           compact
           collectiveGold
           selectedMemberId={selectedMemberId}
-          highlightMemberId={focusMemberId}
+          highlightMemberId={venueHighlightMemberId}
           hiddenIds={hiddenIds}
           onSelectMember={selectMember}
         /> : <View style={{ marginHorizontal: -14, backgroundColor: venueBackdrop }}>
@@ -285,7 +288,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
               comparisonOpen: compareOpen,
               progress: venueProgress,
               selected: selectedMemberId,
-              highlightMemberId: focusMemberId,
+              highlightMemberId: venueHighlightMemberId,
               trackSegments,
               reducedMotion: reduced,
               backdrop: venueBackdrop,
