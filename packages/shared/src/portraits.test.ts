@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 import { SPORTS } from "./compete/sports";
-import { initialPortrait, portraitGroups, portraitSvg, portraitSwatch } from "./portraits";
+import { initialPortrait, portraitGroups, portraitSvg, portraitSwatch, presetAvatarStoragePath } from "./portraits";
+
+it("maps presets to stable storage paths", () => {
+  expect(presetAvatarStoragePath({ face: 1, activity: 2, tone: 3, color: 0 })).toBe("presets/v1/1-2-3-0.jpg");
+});
 
 it("starts on the athlete's sport and preserves the other choices", () => {
   for (const sport of SPORTS) {

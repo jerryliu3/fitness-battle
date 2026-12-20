@@ -37,6 +37,10 @@ export function portraitImage({ face, activity, tone }: Portrait) {
   return `data:image/png;base64,${portraitArt[face]![activity]![tone]!}`;
 }
 
+export function presetAvatarStoragePath(portrait: Portrait): string {
+  return `presets/v1/${portrait.face}-${portrait.activity}-${portrait.tone}-${portrait.color}.jpg`;
+}
+
 export function portraitSvg(portrait: Portrait) {
   const [light, dark] = gradients[portrait.color]!;
   const size = PORTRAIT_VIEW_SIZE;
@@ -47,4 +51,8 @@ export function portraitSvg(portrait: Portrait) {
     <rect width="${size}" height="${size}" fill="url(#sky)"/>
     <image width="${size}" height="${size}" preserveAspectRatio="xMidYMid slice" href="${portraitImage(portrait)}"/>
   </svg>`;
+}
+
+export function portraitSvgDataUri(portrait: Portrait): string {
+  return `data:image/svg+xml,${encodeURIComponent(portraitSvg(portrait))}`;
 }
