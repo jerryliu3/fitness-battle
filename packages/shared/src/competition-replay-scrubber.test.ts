@@ -146,4 +146,29 @@ describe("competitionReplayScrubberMarkers", () => {
     expect(yourMarkers.map((m) => [m.cursor, m.kind])).toEqual([[2, "gain"]]);
     expect(rivalMarkers.map((m) => [m.cursor, m.kind])).toEqual([[2, "loss"]]);
   });
+
+  it("emits pass effects for every peer overtaken in a single step", () => {
+    const replay: CompetitionReplay = {
+      sport: "running",
+      track: "verified",
+      periodStart: "2026-01-05T05:00:00.000Z",
+      periodEnd: "2026-01-12T05:00:00.000Z",
+      through: "2026-01-10T12:00:00.000Z",
+      scope: "field",
+      athletes: [
+        { id: "you", name: "You", you: true },
+        { id: "a", name: "A", you: false },
+        { id: "b", name: "B", you: false },
+      ],
+      events: [
+        { id: "e1", athleteId: "a", at: "2026-01-06T10:00:00.000Z", distanceM: 3000, movingSec: 1200, effort: 3000 },
+        { id: "e2", athleteId: "b", at: "2026-01-06T11:00:00.000Z", distanceM: 5000, movingSec: 1800, effort: 5000 },
+        { id: "e3", athleteId: "you", at: "2026-01-07T10:00:00.000Z", distanceM: 8000, movingSec: 2400, effort: 8000 },
+      ],
+    };
+    const index = indexCompetitionReplay(replay, "metric");
+    const markers = competitionReplayScrubberMarkers(index, "you");
+    expect(markers).toHaveLength(1);
+    expect(markers[0]!.peerIds?.slice().sort()).toEqual(["a", "b"]);
+  });
 });
