@@ -16,8 +16,19 @@ const WREATH_FRAME = {
   top: `${(-APERTURE.y / APERTURE.size) * 100}%`,
 };
 const POINTS = [[24, 0], [296, 0], [320, 28], [320, 284], [300, 338], [160, 408], [20, 338], [0, 284], [0, 28]];
+const POLY = POINTS.map(([x, y]) => `${x},${y}`).join(" ");
 const CLIP = `polygon(${POINTS.map(([x, y]) => `${x / WIDTH * 100}% ${y / HEIGHT * 100}%`).join(",")})`;
-function BrandMark({ src }: { src: string }) { return <img className={styles.logo} src={src} alt="Overtaek" draggable={false} />; }
+function ShieldFrame() {
+  return <svg className={styles.frame} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} fill="none" aria-hidden="true">
+    <polygon points={POLY} stroke="var(--rim)" strokeWidth="14" strokeLinejoin="miter" />
+    <polygon points={POLY} stroke="var(--bevel)" strokeWidth="2.5" strokeLinejoin="miter" transform="translate(160 204) scale(0.958 0.967) translate(-160 -204)" />
+    <polygon points={POLY} stroke="var(--rule)" strokeWidth="1.2" strokeLinejoin="miter" transform="translate(160 204) scale(0.935 0.948) translate(-160 -204)" />
+  </svg>;
+}
+function BrandMark({ src }: { src: string }) {
+  const mask = `url("${src}")`;
+  return <span className={styles.logo} role="img" aria-label="Overtaek" style={{ WebkitMaskImage: mask, maskImage: mask }} />;
+}
 function FittedValue({ value }: { value: string | number }) {
   const text = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -57,8 +68,8 @@ export const AthleteCrest = memo(function AthleteCrest({ model, active = true, a
   const flag = countryFlagEmoji(model.countryCode);
   const personalBests = model.personalBests ?? [];
   const brand = assets?.brand ?? "/brand/overtaek/mark-transparent.png";
-  const rank = rankSymbolForRankName(model.rank);
-  return <section className={styles.crest} aria-label="Athlete card" data-still={still}>
+  const rank = model.design ?? rankSymbolForRankName(model.rank);
+  return <section className={styles.crest} aria-label="Athlete card" data-still={still} data-rank={model.rank || model.design ? rank : undefined}>
     <div ref={rotation.stage} className={styles.stage} style={cardOptics(REST_POSE) as CSSProperties} {...rotation.stageHandlers}>
       <div className={styles.shadow} aria-hidden="true" />
       <div className={styles.object} style={{ "--clip": CLIP, aspectRatio: `${WIDTH} / ${HEIGHT}` } as CSSProperties} tabIndex={0} role="group" aria-label={`${model.name} athlete card`} {...rotation.cardHandlers}>
@@ -68,6 +79,7 @@ export const AthleteCrest = memo(function AthleteCrest({ model, active = true, a
           return <span key={i} className={styles.edge} style={{ left: `${x / WIDTH * 100}%`, top: `${y / HEIGHT * 100}%`, width: `${(Math.hypot(nx - x, ny - y) / WIDTH * 100 + .08).toFixed(6)}cqi`, "--turn": `${(angle * 180 / Math.PI).toFixed(6)}deg`, "--nx": Math.sin(angle).toFixed(6), "--ny": (-Math.cos(angle)).toFixed(6) } as CSSProperties} />;
         })}</div>
         <div className={`${styles.face} ${styles.front}`} aria-hidden={details} inert={details}>
+          <ShieldFrame />
           <svg className={styles.track} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} fill="none" aria-hidden="true">{[0, 1, 2, 3, 4, 5].map(i => <rect key={i} x={-114 - i * 15} y={96 - i * 15} width={385 + i * 30} height={460 + i * 30} rx={155 + i * 15} stroke="currentColor" transform="rotate(-28 160 224)" />)}</svg>
           <div className={styles.rating}><strong>{model.score === null ? "—" : model.score.toLocaleString("en-US")}</strong><span>Effort Score</span></div>
           <div className={styles.sport}><strong>{model.sport}</strong><span>Primary sport</span></div>
@@ -77,12 +89,14 @@ export const AthleteCrest = memo(function AthleteCrest({ model, active = true, a
             <img className={styles.wreath} src={assets?.[rank] ?? `/rank-symbols/${rank}.png`} alt="" draggable={false} style={WREATH_FRAME} />
           </div>
           <div className={styles.identity} data-long-name={model.name.length > 18}><h2 title={model.name}>{model.name}</h2></div>
-          <div className={styles.stats}>
+          <div className={styles.stats} data-badge={Boolean(model.rank)}>
+            {model.rank ? <div className={styles.plaque}><span>{model.rank}</span></div> : null}
             {model.records.length ? <div className={styles.records} style={{ gridTemplateColumns: `repeat(${Math.min(3, model.records.length)}, 1fr)` }}>{model.records.slice(0, 3).map(r => <Stat key={r.id ?? r.label} value={r.value} label={!r.kind || r.kind === "record" ? `${r.label} PB` : r.label} />)}</div> : <p className={styles.noRecords}>No highlights selected</p>}
           </div>
           <div className={styles.brand}><BrandMark src={brand} /></div>
         </div>
         <div className={`${styles.face} ${styles.back}`} aria-hidden={!details} inert={!details}>
+          <ShieldFrame />
           <div className={styles.reverse}>
             <header><h2 title={model.name}>{model.name}</h2><p className={styles.location}><span title={model.location}>{model.location}</span><span>{model.rank ?? "Athlete"}</span></p></header>
             <section className={styles.detailSection}>

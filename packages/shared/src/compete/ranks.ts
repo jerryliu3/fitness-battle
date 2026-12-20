@@ -1,4 +1,5 @@
 import type { RankSymbolId } from "../rank-symbols";
+import { peakRankIndex } from "./effort-score";
 
 export interface RankBand {
   id: RankSymbolId;
@@ -134,9 +135,17 @@ export function rankSymbolForRankName(name: string | null | undefined): RankSymb
   }
 }
 
-export function effectiveRankSymbol(state?: { rankSymbol?: RankSymbolId | null; ratings?: Array<{ sport: string; openElo?: number; verifiedElo?: number }>; effortAccounts?: import("./effort-account").EffortAccounts; primary?: string } | null): RankSymbolId {
+type RankSymbolState = { rankSymbol?: RankSymbolId | null; ratings?: Array<{ sport: string; openElo?: number; verifiedElo?: number }>; effortAccounts?: import("./effort-account").EffortAccounts; primary?: string };
+
+/** Card designs unlocked by the highest official rank held in any sport. */
+export function unlockedRankSymbols(state?: Pick<RankSymbolState, "effortAccounts"> | null): RankSymbolId[] {
+  const peak = Math.max(0, ...Object.values(state?.effortAccounts ?? {}).map(account => account ? peakRankIndex(account.state) : 0));
+  return RANK_BANDS.slice(0, peak + 1).map(band => band.id);
+}
+
+export function effectiveRankSymbol(state?: RankSymbolState | null): RankSymbolId {
   if (!state) return "beginner";
-  if (state.rankSymbol) return state.rankSymbol;
+  if (state.rankSymbol && unlockedRankSymbols(state).includes(state.rankSymbol)) return state.rankSymbol;
   const official = state.effortAccounts?.[state.primary as import("./sports").SportId];
   if(official) return RANK_BANDS[official.state.officialRankIndex]!.id;
   const rating = state.ratings?.find(r => r.sport === state.primary);

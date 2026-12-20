@@ -63,6 +63,8 @@ export interface EffortState {
   cumulativeNormalizedVolume: number;
   competitionOffsetPoints: number;
   officialRankIndex: number;
+  /** Highest official rank ever held; unlocks card designs. Absent on older saves (read via peakRankIndex). */
+  peakRankIndex?: number;
   consecutiveBelowRankWeeks: number;
   lastSettledWeekId: string | null;
 }
@@ -268,7 +270,7 @@ export function settleEffortWeek(sport: Sport, prior: EffortState, input: Weekly
       consecutiveBelowRankWeeks = 0;
     }
   }
-  const state: EffortState = { ...baseState, officialRankIndex, consecutiveBelowRankWeeks };
+  const state: EffortState = { ...baseState, officialRankIndex, peakRankIndex: Math.max(peakRankIndex(prior), officialRankIndex), consecutiveBelowRankWeeks };
   const after = getScoreBreakdown(sport, state);
   return {
     state, before, after,
@@ -288,7 +290,13 @@ export function createImportedEffortState(
   for (const w of [...weeks].sort((a,b) => a.weekId.localeCompare(b.weekId))) {
     s = settleEffortWeek(sport, s, w).state;
   }
-  return { ...s, officialRankIndex: getScoreBreakdown(sport,s).scoreBasedRankIndex, consecutiveBelowRankWeeks: 0 };
+  const officialRankIndex = getScoreBreakdown(sport,s).scoreBasedRankIndex;
+  return { ...s, officialRankIndex, peakRankIndex: Math.max(peakRankIndex(s), officialRankIndex), consecutiveBelowRankWeeks: 0 };
+}
+
+/** Highest official rank held; older saves fall back to the current official rank. */
+export function peakRankIndex(state: Pick<EffortState, 'officialRankIndex' | 'peakRankIndex'>): number {
+  return Math.max(state.peakRankIndex ?? 0, state.officialRankIndex);
 }
 
 /** Shared by previews and settlement; does not mutate the frozen input state. */

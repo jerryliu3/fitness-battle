@@ -38,6 +38,7 @@ import {
   type SleepNight,
   type SportId,
   type WaveEnrollment,
+  RANK_SYMBOLS,
 } from "@fitness-battle/shared";
 import { seatWeekFieldPin } from "./week-field";
 
@@ -404,6 +405,7 @@ export async function loadCompeteAccount(
     cardHighlights: Array.isArray((prefs as { card_highlights?: unknown }).card_highlights)
       ? ((prefs as { card_highlights?: unknown }).card_highlights as string[]).slice(0, 3)
       : undefined,
+    rankSymbol: RANK_SYMBOLS.find((symbol) => symbol.id === (prefs as { rank_symbol?: unknown }).rank_symbol)?.id ?? null,
   };
 
   if (ratingRows && ratingRows.length > 0) {

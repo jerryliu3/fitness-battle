@@ -1,6 +1,7 @@
 import { competeVolumeFromTotals } from "../compete-field-view";
 import { initializeEffortAccounts, settleAccountEffort, startAccountEffort } from './effort-account';
 import { placementRewardPoints } from './effort-score';
+import { unlockedRankSymbols } from './ranks';
 import { competitionPlace } from "../competition-place";
 import {
   APP_TIMEZONE,
@@ -1042,7 +1043,10 @@ function reduceCompeteAction(
       return { ...rolled, avatarUrl };
     }
     case "set-rank-symbol": {
-      return { ...rolled, rankSymbol: action.rankSymbol ?? null };
+      const rankSymbol = action.rankSymbol ?? null;
+      // Designs above the athlete's peak official rank stay locked.
+      if (rankSymbol && !unlockedRankSymbols(rolled).includes(rankSymbol)) return rolled;
+      return { ...rolled, rankSymbol };
     }
     case "set-card-highlights": {
       if (!Array.isArray(action.cardHighlights)) {

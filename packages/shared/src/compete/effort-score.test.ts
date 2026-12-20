@@ -74,6 +74,7 @@ describe('canonical effort score',()=>{
   const second=settleEffortWeek('running',first.state,{weekId:'2026-11-09',eligibleTrainingXp:trainingXpForVolume('running',0)});
   expect(second.state.officialRankIndex).toBeLessThan(5);
   expect(second.state.cumulativeNormalizedVolume).toBe(s.cumulativeNormalizedVolume);
+   expect(second.state.peakRankIndex).toBe(5);
  });
 });
 describe('read-only daily effort projection',()=>{
