@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  PORTRAIT_EXPORT_SIZE,
   buildAvatarCleanupPathsForProfileChange,
   getCanonicalAvatarObjectPath,
 } from "@fitness-battle/shared";
@@ -31,8 +32,10 @@ async function processImageFile(
       const img = new Image();
       img.onerror = () => reject(new Error("Failed to load image."));
       img.onload = () => {
-        let { width, height } = img;
-        if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
+        const presetPortrait = file.type === "image/svg+xml";
+        let width = presetPortrait ? PORTRAIT_EXPORT_SIZE : img.naturalWidth;
+        let height = presetPortrait ? PORTRAIT_EXPORT_SIZE : img.naturalHeight;
+        if (!presetPortrait && (width > MAX_DIMENSION || height > MAX_DIMENSION)) {
           if (width > height) {
             height = Math.round((height * MAX_DIMENSION) / width);
             width = MAX_DIMENSION;
@@ -49,8 +52,11 @@ async function processImageFile(
           reject(new Error("Could not initialize canvas context."));
           return;
         }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+        const quality = presetPortrait ? 0.95 : 0.9;
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
         canvas.toBlob(
           (blob) => {
             if (!blob) {
@@ -60,7 +66,7 @@ async function processImageFile(
             resolve({ blob, dataUrl });
           },
           "image/jpeg",
-          0.9,
+          quality,
         );
       };
       img.src = reader.result as string;

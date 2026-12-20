@@ -9,6 +9,11 @@ const gradients = [
 
 const activities = [...SPORTS, { id: "recovery", name: "Recovery" }];
 
+/** Vector viewBox size; character layers are 256×256 PNG with alpha. */
+export const PORTRAIT_VIEW_SIZE = 256;
+/** Raster export / upload resolution (SVG width scales the embedded art cleanly). */
+export const PORTRAIT_EXPORT_SIZE = 1024;
+
 export const portraitGroups = [
   { field: "face", label: "Gender", options: ["Male", "Female"] },
   { field: "tone", label: "Skin tone", options: ["Porcelain", "Sand", "Honey", "Caramel", "Chestnut", "Umber", "Espresso", "Ebony"] },
@@ -34,11 +39,12 @@ export function portraitImage({ face, activity, tone }: Portrait) {
 
 export function portraitSvg(portrait: Portrait) {
   const [light, dark] = gradients[portrait.color]!;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
+  const size = PORTRAIT_VIEW_SIZE;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${PORTRAIT_EXPORT_SIZE}" height="${PORTRAIT_EXPORT_SIZE}" viewBox="0 0 ${size} ${size}">
     <defs><linearGradient id="sky" x1="75%" y1="0%" x2="22%" y2="100%">
       <stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${dark}"/>
     </linearGradient></defs>
-    <rect width="256" height="256" fill="url(#sky)"/>
-    <image width="256" height="256" href="${portraitImage(portrait)}"/>
+    <rect width="${size}" height="${size}" fill="url(#sky)"/>
+    <image width="${size}" height="${size}" preserveAspectRatio="xMidYMid slice" href="${portraitImage(portrait)}"/>
   </svg>`;
 }
