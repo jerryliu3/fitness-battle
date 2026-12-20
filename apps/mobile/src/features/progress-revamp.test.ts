@@ -33,6 +33,7 @@ vi.mock("react-native", () => ({
   Modal: "Modal",
   Pressable: "Pressable",
   ScrollView: "ScrollView",
+  SectionList: "SectionList",
   Text: "Text",
   View: "View",
   Image: "Image",
@@ -183,6 +184,8 @@ vi.mock("../ui/choice-picker", () => ({
 }));
 
 vi.mock("../ui/focus", () => ({
+  FocusTextButton: ({ label, accessibilityLabel = label, onPress }: { label: string; accessibilityLabel?: string; onPress: () => void }) =>
+    createElement("Pressable", { accessibilityLabel, onPress }, label),
   useFocusStyles: () => ({ safe: {}, content: {}, chip: {}, chipActive: {}, row: {} }),
   FocusSegments: ({ options, value, onChange }: any) =>
     createElement(
@@ -300,6 +303,15 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
+async function pressJourneyControl(label: string) {
+  await act(async () => renderer.root.findByProps({ accessibilityLabel: label }).props.onPress());
+}
+
+async function selectRaceLayer() {
+  await pressJourneyControl("Map options, showing activities");
+  await pressJourneyControl("Show race destinations");
+}
+
 describe("Revamped Progress Screen & Spaces", () => {
   it("renders the 3 top-level spaces and defaults to Performance", async () => {
     await act(async () => {
@@ -321,7 +333,7 @@ describe("Revamped Progress Screen & Spaces", () => {
       renderer = create(createElement(ProgressScreen));
     });
 
-    await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("Sporting Atlas"));
+    expect(JSON.stringify(renderer.toJSON())).toContain("Map options, showing activities");
     expect(renderer.root.findByType(JourneySpace)).toBeTruthy();
     expect(() => renderer.root.findByType(PerformanceSpace)).toThrow();
     expect(() => renderer.root.findByType(HealthLabSpace)).toThrow();
@@ -340,7 +352,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     mock.params.view = "journey";
     await act(async () => { renderer = create(createElement(ProgressScreen)); });
 
-    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Race destinations" }).props.onPress());
+    await selectRaceLayer();
     const screen = JSON.stringify(renderer.toJSON());
     expect(screen).toContain("No race destinations in this period");
     expect(screen).toContain("Sign in and finish a GPS race");
@@ -411,10 +423,11 @@ describe("Revamped Progress Screen & Spaces", () => {
     }];
     mock.params = { view: "journey", horizon: "year" };
     await act(async () => { renderer = create(createElement(ProgressScreen)); });
-    expect(JSON.stringify(renderer.toJSON())).toContain("No GPS routes yet");
-    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Race destinations" }).props.onPress());
+    expect(JSON.stringify(renderer.toJSON())).toContain("Map options, showing activities");
+    await selectRaceLayer();
     await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop"));
-    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Countries" }).props.onPress());
+    await pressJourneyControl("Map options, showing race destinations");
+    await pressJourneyControl("Group by country");
     expect(JSON.stringify(renderer.toJSON())).toContain("United States");
     expect(JSON.stringify(renderer.toJSON())).not.toContain("Central Park Outer Loop");
     const city = renderer.root.findByProps({ accessibilityLabel: "Explore New York races" });
@@ -422,33 +435,34 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop");
   });
 
-  it("JourneySpace renders calendar strip and recent activities", async () => {
+  it("keeps the date capsule expanded when changing scope and filters the history", async () => {
+    const activity = recordedActivity("old", 1800, "cycling", 8000);
+    mock.state!.activities.push({ ...activity, startedAt: "2026-11-02T05:20:00Z" });
     await act(async () => {
       renderer = create(createElement(JourneySpace, { state: mock.state! }));
     });
-
-    const json = JSON.stringify(renderer.toJSON());
-    expect(json).toContain("Week");
-    expect(json).toContain("Month");
-    expect(json).toContain("Recent Activities");
-    expect(json).not.toContain("Open calendar");
-    expect(json).not.toContain("Past Competition Results");
+    const capsule = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityState?.expanded === false && node.props.accessibilityLabel.endsWith(", week"))!;
+    await act(async () => capsule.props.onPress());
+    await pressJourneyControl("Month");
+    expect(renderer.root.findByProps({ accessibilityLabel: "November 2026, month" }).props.accessibilityState.expanded).toBe(true);
+    await pressJourneyControl("Expand history sheet");
+    expect(renderer.root.findByType("SectionList" as never).props.sections.flatMap((section: {data: Activity[]}) => section.data).map((a: Activity) => a.id)).toContain("old");
+    await pressJourneyControl("Week");
+    const sections = renderer.root.findByType("SectionList" as never).props.sections;
+    expect(sections.flatMap((section: {data: Activity[]}) => section.data).map((a: Activity) => a.id)).not.toContain("old");
+    expect(sections[0].title).toContain("Tuesday, Nov 10");
   });
 
-  it("labels the selected Journey day in Eastern without shifting through UTC", async () => {
-    await act(async () => {
-      renderer = create(createElement(JourneySpace, { state: mock.state! }));
-    });
-    const tuesday = renderer.root.findAllByType("Pressable" as never).find((node) =>
-      String(node.props.accessibilityLabel ?? "").startsWith("Tue 10"),
-    );
-    expect(tuesday).toBeTruthy();
-    await act(async () => {
-      tuesday!.props.onPress();
-    });
-    const json = JSON.stringify(renderer.toJSON());
-    expect(json).toContain("Activities on Tue, Nov 10");
-    expect(json).not.toContain("Activities on Mon, Nov 9");
+  it("restores the activity sheet after closing a selected workout", async () => {
+    await act(async () => { renderer = create(createElement(JourneySpace, { state: mock.state! })); });
+    const activity = renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel?.startsWith("Running,"))!;
+    await act(async () => activity.props.onPress());
+    expect(renderer.root.findByProps({ importantForAccessibility: "no-hide-descendants" })).toBeTruthy();
+    await pressJourneyControl("Close activity details");
+    expect(renderer.root.findByProps({ accessibilityLabel: "Expand history sheet" }).props.accessibilityState.expanded).toBe(false);
+    await pressJourneyControl("Close history sheet");
+    await pressJourneyControl("Open history, 2 activities");
+    expect(renderer.root.findByProps({ accessibilityLabel: "Expand history sheet" }).props.accessibilityState.expanded).toBe(false);
   });
 
   it("HealthLabSpace shows recorded measurements and an unavailable state without generated readings", async () => {

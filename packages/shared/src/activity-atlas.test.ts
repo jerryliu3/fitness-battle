@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activityAtlasRoutes, atlasProfilePlace } from "./activity-atlas";
+import { activityAtlasHeat, atlasCameraFrame, activityAtlasRoutes, atlasProfilePlace } from "./activity-atlas";
 import type { Activity } from "./compete/sports";
 import { encodePolyline } from "./routeGeoUtils";
 
@@ -42,6 +42,54 @@ describe("activity atlas", () => {
       [[179 * sign, 10], [180 * sign, 11]],
       [[-180 * sign, 11], [-179 * sign, 12]],
     ]);
+  });
+
+  it("fits local paths, handles dateline routes, and falls back for worldwide history", () => {
+    const frame = (points: [number, number][]) => atlasCameraFrame(points, { width: 300, height: 320 }, 1, [0, 20]);
+    expect(frame([[-74.02, 40.71], [-73.97, 40.76]]).zoom).toBeGreaterThan(10);
+    expect(Math.abs(frame([[179, 10], [-179, 11]]).center[0])).toBeCloseTo(180);
+    expect(frame([[-74, 40], [0, 51], [139, 35]]).zoom).toBe(1);
+    expect(frame([])).toEqual({ center: [0, 20], zoom: 1 });
+  });
+
+  it("warms shared portions without counting repeated passes within one activity", () => {
+    const a: [number, number] = [0.0002, 0.0002];
+    const b: [number, number] = [0.0012, 0.0002];
+    const c: [number, number] = [0.0062, 0.0002];
+    const routes = [
+      { activity, lines: [[a, b, a, b, c]] },
+      { activity: { ...activity, id: "second" }, lines: [[a, b]] },
+    ];
+    const { overview, detail } = activityAtlasHeat(routes);
+    expect(overview.map(route => route.visits)).toEqual([2, 2]);
+    const first = detail.filter(route => route.activityId === activity.id);
+    expect(first.map(route => route.visits).sort()).toEqual([1, 2]);
+    expect(first.find(route => route.visits === 2)?.lines[0][0]).toEqual(a);
+    expect(first.find(route => route.visits === 1)?.lines[0].at(-1)).toEqual(c);
+    expect(detail.filter(route => route.activityId === "second").map(route => route.visits)).toEqual([2]);
+  });
+
+  it("keeps antimeridian pieces separate even when they have the same intensity", () => {
+    const lines: [number, number][][] = [
+      [[179.998, 10], [180, 10]],
+      [[-180, 10], [-179.998, 10]],
+    ];
+    const second = { ...activity, id: "second" };
+    expect(activityAtlasHeat([{ activity, lines }, { activity: second, lines }]).detail[0].lines).toHaveLength(2);
+    expect(activityAtlasHeat([])).toEqual({ detail: [], overview: [] });
+  });
+
+  it("keeps complete geometry in the sampled view for large histories", () => {
+    const point: [number, number] = [0.001, 0.001];
+    const line = Array.from({ length: 30_001 }, () => point);
+    const routes = [
+      { activity, lines: [line] },
+      { activity: { ...activity, id: "second" }, lines: [line] },
+    ];
+    const { overview, detail } = activityAtlasHeat(routes);
+    expect(detail).toBe(overview);
+    expect(overview.map(route => route.visits)).toEqual([2, 2]);
+    expect(overview[0].lines[0]).toBe(line);
   });
 
   it("uses a matching profile city and leaves uncatalogued places for geocoding", () => {
