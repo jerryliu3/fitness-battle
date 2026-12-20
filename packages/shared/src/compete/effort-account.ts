@@ -1,7 +1,8 @@
 import { eligibleTrainingXp } from './training-xp';
 import { mergeActivities } from './ledger';
 import { dayKey, shiftAppDay, weeklyPeriodBounds } from '../period';
-import { createEmptyEffortState, createStarterEffortState, effortBoostMultiplier, EFFORT_BOOST_DAYS, EFFORT_STARTER_WEEKS, getScoreBreakdown, settleEffortWeek, type EffortState } from './effort-score';
+import { createEmptyEffortState, createStarterEffortState, effortBoostMultiplier, EFFORT_BOOST_DAYS, EFFORT_STARTER_WEEKS, getScoreBreakdown, peakRankIndex, settleEffortWeek, type EffortState } from './effort-score';
+import { RANK_BANDS } from './ranks';
 import { effortStarterWeek, liveEffortFromActivities } from './effort-volume';
 import { countsForTraining } from './journal';
 import type { TimedMultiplier } from '../multiplier';
@@ -45,6 +46,14 @@ export interface SportEffortAccount {
   };
 }
 export type EffortAccounts = Partial<Record<SportId, SportEffortAccount>>;
+function peakRankIndexAcrossAccounts(accounts?: EffortAccounts): number {
+  let peak = 0;
+  for (const account of Object.values(accounts ?? {})) {
+    if (account) peak = Math.max(peak, peakRankIndex(account.state));
+  }
+  return peak;
+}
+
 const dateFor = (day:string)=>new Date(`${day}T12:00:00Z`);
 
 /** Canonical reset transform. Call with an Eastern Monday boundary and verified coverage. */
@@ -78,9 +87,13 @@ export function startAccountEffort(state: CompeteState, award: HistoryEffortAwar
         historyAnchor: { occurredAt: award.startsAt, score: getScoreBreakdown(sport, seeded).displayedScore },
       };
   }
+  const beforePeak = peakRankIndexAcrossAccounts(state.effortAccounts);
+  const afterPeak = peakRankIndexAcrossAccounts(effortAccounts);
+  const rankSymbol = afterPeak > beforePeak ? RANK_BANDS[afterPeak]?.id ?? state.rankSymbol : state.rankSymbol;
   return {
     ...state,
     effortAccounts,
+    rankSymbol,
     ratings: state.ratings.map(r => {
       const score = getScoreBreakdown(r.sport, effortAccounts[r.sport]!.state).displayedScore;
       return { ...r, openElo: score, verifiedElo: score };
@@ -139,7 +152,10 @@ export function settleAccountEffort(input:CompeteState,now:Date):CompeteState {
     }
     effortAccounts[sport]=account;
   }
-  return {...initialized,effortAccounts,periodResults,ratings:initialized.ratings.map(r=>{
+  const beforePeak = peakRankIndexAcrossAccounts(initialized.effortAccounts);
+  const afterPeak = peakRankIndexAcrossAccounts(effortAccounts);
+  const rankSymbol = afterPeak > beforePeak ? RANK_BANDS[afterPeak]?.id ?? initialized.rankSymbol : initialized.rankSymbol;
+  return {...initialized,effortAccounts,rankSymbol,periodResults,ratings:initialized.ratings.map(r=>{
     const score=getScoreBreakdown(r.sport,effortAccounts[r.sport]!.state).displayedScore;
     return {...r,openElo:score,verifiedElo:score};
   })};
