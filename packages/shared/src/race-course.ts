@@ -227,8 +227,8 @@ export function raceFinishMarkerVisibleAlongRoute(
   return ahead <= metresAhead;
 }
 
-const FINISH_CHECK_LIGHT = "#f5f6f0";
-const FINISH_CHECK_DARK = "#1a2f2c";
+const FINISH_CHECK_LIGHT = "#ffffff";
+const FINISH_CHECK_DARK = "#111418";
 
 /** Ground-hugging checker crosswalk across the roadway at the finish (fixed physical metres). */
 export function raceCourseFinishCheckerFill(

@@ -74,6 +74,7 @@ describe("race courses", () => {
     const finishZoomedIn = raceCourseFinishCheckerFill(course, course.length * 0.9, 21);
     expect(finish.features.length).toBe(16);
     expect(finish.features[0]?.geometry.type).toBe("Polygon");
+    expect(new Set(finish.features.map(f => f.properties.fill))).toEqual(new Set(["#ffffff", "#111418"]));
     expect(finishZoomedIn).toEqual(finish);
 
     const eastCourse = createRaceCourse("East", [[0, 0], [0.02, 0]]);

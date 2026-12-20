@@ -37,6 +37,13 @@ export function raceFinishMarkerBandWidth(pathWidthPx: number, zoom?: number): n
 }
 
 export const RACE_SEPARATE_WIDTH_PIXELS = 4;
+
+/** Zoom-scaled Mapbox line-width expression (~1 street lane at street zoom, sharp & thin zoomed out, capped max). */
+export function raceCourseLineWidthExpression(sharedLane = true) {
+  return sharedLane
+    ? (["interpolate", ["exponential", 2], ["zoom"], 13, 3, 16, 7, 19, 22, 20, 26] as const)
+    : (["interpolate", ["exponential", 2], ["zoom"], 13, 2, 16, 4, 19, 11, 20, 14] as const);
+}
 export const RACE_SELECTED_RADIUS_PIXELS = 9;
 export const RACE_ATHLETE_RADIUS_PIXELS = 7;
 export const RACE_LOCAL_RADIUS_METRES = 250;

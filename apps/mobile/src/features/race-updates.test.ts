@@ -5,13 +5,28 @@ import { freshState, indexCompetitionReplay } from "@fitness-battle/shared";
 import { RaceUpdates } from "./race-updates";
 
 const mocks = vi.hoisted(() => ({ timeline: {} as Record<string, unknown>, blocks: [] }));
-vi.mock("react-native", () => ({ View: "View", Pressable: "Pressable", ScrollView: "ScrollView", StyleSheet: { absoluteFill: {} } }));
+vi.mock("react-native", () => ({
+  View: "View",
+  Pressable: "Pressable",
+  ScrollView: "ScrollView",
+  StyleSheet: { absoluteFill: {} },
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
+}));
 vi.mock("react-native-svg", () => ({ default: "Svg", Defs: "Defs", LinearGradient: "LinearGradient", Rect: "Rect", Stop: "Stop" }));
+vi.mock("react-native-gesture-handler", () => ({
+  GestureDetector: "GestureDetector",
+  Gesture: {},
+}));
 vi.mock("../ui/fade-mask", () => ({ FadeMask: "FadeMask" }));
 vi.mock("react-native-reanimated", () => ({
   default: { View: "AnimatedRow" },
   FadeIn: { duration: () => "fade" },
+  FadeInUp: { duration: () => "fadeUp" },
   LinearTransition: { duration: () => "slide" },
+  cancelAnimation: () => {},
+  useSharedValue: (v: number) => ({ value: v }),
+  useAnimatedStyle: (fn: () => unknown) => fn(),
+  withTiming: (v: number) => v,
 }));
 vi.mock("./competition-timeline-context", () => ({ useCompetitionTimeline: () => mocks.timeline }));
 vi.mock("./use-event-activity", () => ({ useEventActivity: () => ({ rows: [], loading: false }) }));
@@ -120,13 +135,17 @@ it("renders overlay updates inside FadeMask with avatars, 2-line captions, no ti
   });
   try {
     const fadeMask = renderer.root.findByType("FadeMask" as never);
-    expect(fadeMask.props.fadeHeight).toBe(92);
+    expect(fadeMask.props.fadeHeight).toBe(52);
     const scroll = renderer.root.findByType("ScrollView" as never);
     expect(scroll.props.showsVerticalScrollIndicator).toBe(false);
     expect(scroll.props.bounces).toBe(false);
     expect(scroll.props.overScrollMode).toBe("never");
     expect(renderer.root.findAllByType("LinearGradient" as never)).toHaveLength(1);
-    const rows = renderer.root.findAllByType("AnimatedRow" as never);
+    const stops = renderer.root.findAllByType("Stop" as never);
+    expect(stops.map((stop) => stop.props.stopOpacity)).toEqual([0.04, 0.14, 0.24]);
+    const handle = renderer.root.findAllByType("View" as never).find((v) => v.props.accessibilityLabel === "Resize live feed");
+    expect(handle).toBeDefined();
+    const rows = renderer.root.findAllByType("AnimatedRow" as never).filter((row) => row.props.style?.flexDirection === "row");
     expect(rows).toHaveLength(4);
     expect(rows[0]!.props.style.backgroundColor).toBe("transparent");
     expect(rows[0]!.findByType("UserAvatar" as never).props.size).toBe(28);

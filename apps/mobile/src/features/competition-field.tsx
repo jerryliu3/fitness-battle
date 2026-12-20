@@ -259,8 +259,8 @@ const f=useFocusStyles();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const setReplayFocusAthleteId = useSetReplayFocusAthleteId();
   useEffect(() => {
-    setReplayFocusAthleteId(selectedId);
-  }, [selectedId, setReplayFocusAthleteId]);
+    if (!standingsOnly) setReplayFocusAthleteId(selectedId);
+  }, [standingsOnly, selectedId, setReplayFocusAthleteId]);
   useEffect(() => { onAthleteSelected?.(selectedId); }, [onAthleteSelected, selectedId]);
   const [profileAthlete, setProfileAthlete] = useState<AthleteProfileSelection | null>(null);
   useEffect(() => { if (selectedId && hiddenIds.includes(selectedId)) setSelectedId(null); }, [hiddenIds, selectedId]);
@@ -687,14 +687,27 @@ const f=useFocusStyles();
                       minHeight: 40,
                       paddingVertical: 5,
                       paddingHorizontal: 12,
-                      borderRadius: 999,
+                      borderRadius: 24,
+                      overflow: "hidden",
                       backgroundColor: "rgba(20, 20, 19, 0.72)",
                       borderWidth: 1,
                       borderColor: "rgba(255, 255, 255, 0.16)",
                       ...hud.chrome,
                     }}
                   >
-                    <MapHudBackdrop radius={999} />
+                    <MapHudBackdrop radius={24} />
+                    <View
+                      pointerEvents="none"
+                      accessible={false}
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        right: 0,
+                        bottom: 0,
+                        left: 0,
+                        backgroundColor: hud.light ? "rgba(255, 255, 255, 0.25)" : "rgba(20, 20, 19, 0.52)",
+                      }}
+                    />
                     {selectedName ? (
                       <UserAvatar src={selectedAvatarUrl} name={selectedName} size={28} highlight={headerSummary.isSelectedYou ? "gold" : false} />
                     ) : null}
