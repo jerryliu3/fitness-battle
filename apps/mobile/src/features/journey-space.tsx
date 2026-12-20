@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, ScrollView, SectionList, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  accountTimeZone, activityAtlasRoutes, ATLAS_HEAT_COLORS, atlasCameraFrame, clampTrainingAnchor, clubDuration, competeNow,
+  accountTimeZone, activityAtlasRoutes, atlasCameraFrame, clampTrainingAnchor, clubDuration, competeNow,
   countsForTraining, dayKey, distanceUnitLabel, earliestDataDate, formatDistanceM, formatWeeklyCompetitionRange,
   monthlyPeriodBounds, shiftTrainingMonth, shiftZonedDay, sportById, sportingAtlasDestinations,
   sportingWorldEarthZoom, trainingRangeNavigation, weeklyPeriodBounds,
@@ -12,7 +12,7 @@ import { mobileEnv } from "../lib/env";
 import { useAuth } from "../lib/auth";
 import { useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
-import { FocusSegments, FocusTextButton } from "../ui/focus";
+import { FocusTextButton } from "../ui/focus";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { AppText } from "../ui/section";
 import { ActivityDetailSheet } from "./activity-detail-sheet";
@@ -20,7 +20,7 @@ import type { AtlasCameraTarget } from "./activity-atlas-map";
 import { nativeCourseMapAvailable } from "./deferred-course-map";
 import { JOURNEY_HORIZON_CHOICES } from "./progress-filters";
 import { atlasDestinationPins, atlasRaceOverlapsHorizon, SportingAtlasDetails, useSportingAtlasRaces } from "./sporting-atlas-space";
-import { useAtlasPlaces } from "./use-atlas-places";
+import { useAtlasProfilePlace } from "./use-atlas-profile-place";
 
 type Sheet = "peek" | "expanded" | "closed";
 const EMPTY: LngLat = [0, 20];
@@ -82,12 +82,12 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
   const chosen = selected ? activities.find(activity => activity.id === selected) : undefined;
   const chosenRoute = selected ? routes.find(route => route.activity.id === selected) : undefined;
   const available = nativeCourseMapAvailable && Boolean(mobileEnv.mapboxAccessToken);
-  const { profile, startLabel } = useAtlasPlaces(state, chosenRoute?.lines[0][0], available);
+  const profile = useAtlasProfilePlace(state, available);
   const AtlasMap = available && !failed
     ? (require("./activity-atlas-map").default as typeof import("./activity-atlas-map").default)
     : null;
-  const sheetHeight = sheet === "expanded" ? Math.max(190, (height - bottom) * 0.60) : PEEK_HEIGHT;
-  const topPadding = capsuleOpen ? 150 : 98;
+  const sheetHeight = sheet === "expanded" ? Math.max(190, (height - bottom) * 0.70) : PEEK_HEIGHT;
+  const topPadding = 98;
   const historyPadding = bottom + (sheet === "closed" ? 50 : sheetHeight);
   const detailPadding = bottom + 92;
   const earthZoom = sportingWorldEarthZoom(Math.min(width, Math.max(220, height - bottom - PEEK_HEIGHT)));
@@ -120,7 +120,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
     setRaceId("");
     previousCamera.current = null;
     currentCamera.current = null;
-    setTarget(periodFrame);
+    setTarget({ ...periodFrame, duration: 1150 });
   }, [frameKey, height, periodFrame]);
 
   const selectActivity = useCallback((id: string) => {
@@ -168,6 +168,8 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
     activity.distanceM > 0 ? `${formatDistanceM(activity.distanceM, state.units)} ${distanceUnitLabel(state.units)}` : null,
     clubDuration(activity.movingSec),
   ].filter(Boolean).join(" · ");
+  const expanded = sheet === "expanded";
+  const toggleSheet = () => setSheet(expanded ? "peek" : "expanded");
   const layerName = layer === "activities" ? "Activities" : "Race destinations";
   const count = layer === "activities" ? activities.length : races.cities.reduce((sum, city) => sum + city.races.length, 0);
   const countLabel = layer === "activities" ? (count === 1 ? "1 activity" : `${count} activities`) : (count === 1 ? "1 race" : `${count} races`);
@@ -215,8 +217,18 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
               <AppText role="heading">›</AppText>
             </Pressable>
           </View>
-          {capsuleOpen && <FocusSegments compact label="Time horizon" value={horizon} options={JOURNEY_HORIZON_CHOICES} onChange={setHorizon} />}
         </View>
+        {capsuleOpen && (
+          <View accessibilityRole="radiogroup" accessibilityLabel="Time horizon" style={[styles.dateOptions, surface]}>
+              {JOURNEY_HORIZON_CHOICES.map(({ value, label }) => (
+                <Pressable key={value} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: value === horizon }}
+                  style={styles.dateOption} onPress={() => setHorizon(value)}>
+                  <AppText role={value === horizon ? "label" : "body"}>{label}</AppText>
+                  {value === horizon && <AppText role="label">✓</AppText>}
+                </Pressable>
+              ))}
+          </View>
+        )}
         <Pressable accessibilityRole="button" accessibilityLabel={`Map options, showing ${layerName.toLowerCase()}`}
           accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(open => !open)} style={[styles.mapOption, surface]}>
           <AppText role="label">{layerName} ▾</AppText>
@@ -231,24 +243,9 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
           {layer === "races" && <FocusTextButton label={group === "city" ? "Group by country" : "Group by city"} onPress={() => {
             setGroup(group === "city" ? "country" : "city"); setRaceId(""); setMenuOpen(false);
           }} />}
-          {AtlasMap && <>
-            {layer === "activities" && routes.length > 0 && (
-              <View style={styles.legend} accessible accessibilityLabel="Route density, blue for fewer activities, orange for more">
-                <AppText role="caption" secondary>Fewer</AppText>
-                {Object.values(ATLAS_HEAT_COLORS).map(color => (
-                  <View key={color} style={[styles.swatch, { backgroundColor: color }]} />
-                ))}
-                <AppText role="caption" secondary>More</AppText>
-              </View>
-            )}
-            <FocusTextButton label="Fit this period" onPress={() => { setTarget({ ...periodFrame }); setMenuOpen(false); }} />
-            <FocusTextButton label="World" onPress={() => {
-              setTarget({ center: periodFrame.center, zoom: earthZoom }); setMenuOpen(false);
-            }} />
-            {profile && <FocusTextButton label="Profile location" onPress={() => {
-              setTarget({ center: profile.coordinate, zoom: state.city.trim() ? 10 : 4 }); setMenuOpen(false);
-            }} />}
-          </>}
+          {AtlasMap && <FocusTextButton label="World" onPress={() => {
+            setTarget({ center: periodFrame.center, zoom: earthZoom, duration: 1150 }); setMenuOpen(false);
+          }} />}
         </View>}
       </View>
 
@@ -256,25 +253,30 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
         <View pointerEvents={chosen ? "none" : "auto"} accessibilityElementsHidden={Boolean(chosen)}
           importantForAccessibility={chosen ? "no-hide-descendants" : "auto"}
           style={[styles.sheet, surface, { bottom, height: sheetHeight, opacity: chosen ? 0 : 1 }]}>
-          <Pressable {...pan.panHandlers} accessibilityRole="button" accessibilityLabel={sheet === "expanded" ? "Collapse history sheet" : "Expand history sheet"}
-            accessibilityState={{ expanded: sheet === "expanded" }} onPress={() => setSheet(sheet === "expanded" ? "peek" : "expanded")} style={styles.handleTarget}>
-            <View style={[styles.handle, { backgroundColor: c.line }]} />
-          </Pressable>
+          <View {...pan.panHandlers} collapsable={false} style={styles.handleTarget}>
+            <View style={[styles.handle, { backgroundColor: c.muted }]} />
+          </View>
           <View style={styles.controls}>
-            <AppText role="heading" style={styles.grow}>{layerName}</AppText>
-            <AppText role="caption" secondary>{countLabel}</AppText>
+            <Pressable accessibilityRole="button" accessibilityLabel={expanded ? "Collapse history sheet" : "Expand history sheet"}
+              accessibilityState={{ expanded }} onPress={toggleSheet} style={[styles.grow, styles.sheetTitle]}>
+              <AppText role="heading" style={styles.grow}>{layerName}</AppText>
+              <AppText role="label" style={{ color: c.ink }}>{expanded ? "Collapse" : "View all"}</AppText>
+              <View style={expanded ? styles.chevronDown : styles.chevronUp}>
+                <AppIcon name="chevron" size={14} color={c.muted} />
+              </View>
+            </Pressable>
             <Pressable style={styles.icon} accessibilityRole="button" accessibilityLabel="Close history sheet" onPress={() => {
               reopenSheet.current = sheet;
               setSheet("closed");
             }}><AppText role="heading">×</AppText></Pressable>
           </View>
           {layer === "activities" ? (
-            sheet === "peek" ? activities[0] ? row(activities[0]) : (
+            !expanded ? activities[0] ? <View><AppText role="caption" secondary>{countLabel}</AppText>{row(activities[0])}</View> : (
               <AppText secondary>No activities in this period.</AppText>
-            ) : <SectionList sections={sections} keyExtractor={activity => activity.id} renderItem={({ item }) => row(item)}
+            ) : <SectionList style={styles.grow} sections={sections} keyExtractor={activity => activity.id} renderItem={({ item }) => row(item)}
               renderSectionHeader={({ section }) => <AppText role="caption" secondary style={{ paddingTop: 10 }}>{section.title}</AppText>}
               stickySectionHeadersEnabled={false} ListEmptyComponent={<AppText secondary>No activities in this period.</AppText>} />
-          ) : <ScrollView scrollEnabled={sheet === "expanded"}><SportingAtlasDetails
+          ) : <ScrollView style={styles.grow} scrollEnabled={expanded}><SportingAtlasDetails
             state={state} atlas={races} account={raceLoad.account} current={raceLoad.current}
             offlineMode={raceLoad.offlineMode} user={raceLoad.user} onRetry={raceLoad.retryAtlas}
             group={group} onGroupChange={value => { setGroup(value); setRaceId(""); }}
@@ -290,15 +292,18 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
           stopReplay(); setReport(true);
         }}>
           <AppText role="row">{sportById(chosen.sport).name}</AppText>
-          <AppText role="caption" secondary>{[date.format(new Date(chosen.startedAt)), startLabel, summarize(chosen)].filter(Boolean).join(" · ")}</AppText>
+          <AppText role="caption" secondary>{date.format(new Date(chosen.startedAt))}</AppText>
         </Pressable>
-        {chosenRoute && AtlasMap && !reducedMotion ? (
-          <FocusTextButton label={replaying ? "Stop replay" : "Replay route"} onPress={() => {
-            if (replaying) { stopReplay(); return; }
-            setTarget(atlasCameraFrame(chosenRoute.lines.flat(), detailViewport, earthZoom, EMPTY));
-            setReplaying(true);
-          }} />
-        ) : <FocusTextButton label={chosenRoute ? "Replay route" : "View activity"} onPress={() => setReport(true)} />}
+        <Pressable accessibilityRole="button" style={[styles.replay, { backgroundColor: c.actionPrimary }]} onPress={() => {
+          if (!chosenRoute || !AtlasMap || reducedMotion) { setReport(true); return; }
+          if (replaying) { stopReplay(); return; }
+          setTarget(atlasCameraFrame(chosenRoute.lines.flat(), detailViewport, earthZoom, EMPTY));
+          setReplaying(true);
+        }}>
+          <AppText role="label" style={{ color: c.textOnAction }}>
+            {replaying ? "Stop replay" : chosenRoute ? "Replay route" : "View activity"}
+          </AppText>
+        </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Close activity details" style={styles.icon} onPress={() => {
           setSelected(null);
           stopReplay();
@@ -314,10 +319,12 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
 const styles = StyleSheet.create({
   stage: { flex: 1, overflow: "hidden" },
   unavailable: { flex: 1, justifyContent: "center", alignItems: "center" },
-  top: { position: "absolute", top: 10, left: 12, right: 12, gap: 6 },
+  top: { position: "absolute", top: 10, left: 12, right: 12, gap: 6, zIndex: 3 },
   capsule: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 4 },
   controls: { flexDirection: "row", alignItems: "center" },
   date: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
+  dateOptions: { alignSelf: "center", borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, width: "65%" },
+  dateOption: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   dateLabel: { flexShrink: 1 },
   chevronDown: { transform: [{ rotate: "90deg" }] },
   chevronUp: { transform: [{ rotate: "-90deg" }] },
@@ -327,13 +334,13 @@ const styles = StyleSheet.create({
   mapOption: { alignSelf: "flex-end", borderRadius: 10, borderWidth: 1, minHeight: 44, paddingHorizontal: 10, justifyContent: "center" },
   menu: { alignSelf: "flex-end", borderRadius: 12, borderWidth: 1, paddingHorizontal: 12 },
   menuRow: { minHeight: 44, justifyContent: "center" },
-  legend: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 8 },
-  swatch: { width: 13, height: 4, borderRadius: 2 },
-  sheet: { position: "absolute", left: 0, right: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, paddingHorizontal: 16, paddingBottom: 10 },
-  handleTarget: { minHeight: 32, alignItems: "center", justifyContent: "center" },
+  sheet: { position: "absolute", left: 0, right: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, paddingHorizontal: 16, paddingBottom: 10, zIndex: 2 },
+  sheetTitle: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5 },
+  handleTarget: { minHeight: 26, alignItems: "center", justifyContent: "center" },
   handle: { width: 34, height: 4, borderRadius: 2 },
   activity: { minHeight: 48, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center" },
   open: { position: "absolute", alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 24 },
+  replay: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12, justifyContent: "center" },
   detail: { position: "absolute", left: 12, right: 12, paddingLeft: 12, paddingVertical: 5, borderRadius: 14, borderWidth: 1,
     flexDirection: "row", alignItems: "center", gap: 4 },
 });
