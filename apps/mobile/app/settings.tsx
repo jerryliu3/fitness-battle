@@ -27,16 +27,6 @@ const f=useFocusStyles();
         <SectionStack divided={false}>
           <View style={{ gap: 8 }}>
           <SettingsRow
-            title="Edit profile"
-            detail="Name, city & card"
-            onPress={() =>
-              router.push({
-                pathname: "/athlete-settings",
-                params: { panel: "profile" },
-              })
-            }
-          />
-          <SettingsRow
             title="Data Sync"
             detail="Trackers, device health & history"
             onPress={() =>
