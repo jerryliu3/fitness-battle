@@ -2,10 +2,15 @@
 
 ## Production split reveal
 
-Split Reveal plays once at native launch and once per web tab when opening
-the app, sign-in, or sign-up. It opens over Welcome for signed-out launches
-and over the mounted destination for signed-in launches. The fully drawn
-trail pulses while readiness checks settle. Reduced motion skips the exit.
+Mobile plays the circle and diagonal arrow strike once per launch. The strike
+finishes on the complete Overtaek logo and fades over Welcome or the prepared
+signed-in destination. The animation and fade take about 820 ms when the
+destination is ready. If readiness takes longer, the complete logo stays
+visible. Reduce Motion shows the complete logo and dismisses it without a fade.
+
+Web plays the full Split Reveal once per tab when opening the app, sign-in, or
+sign-up. The fully drawn trail pulses while readiness checks settle. Reduced
+motion skips the exit.
 
 Sign-in and account creation use their existing pending controls, then a
 lightweight wait if the destination is still loading. Existing accounts go

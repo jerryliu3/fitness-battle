@@ -872,9 +872,9 @@ camera flights on each update; explicit athlete selection retains its flight.
 
 Startup shows the canvas while bundled fonts load, followed by the launch animation
 running on the UI thread. Native account providers mount immediately and screens
-preload in the background beneath the cover; the animation completes in full before
-entering the home screen, keeping the same final logo frame with a spinner if
-background work is still settling.
+preload in the background beneath the cover. The arrow pierces the circle to
+form the Overtaek mark. The finished mark holds until the destination is ready,
+then the cover fades.
 The privacy read stays behind that cover; ordinary loading never shows safety-settings
 copy. Privacy failures still expose Retry and Sign out. The launch gate remains mounted
 across sign-in and foreground privacy refresh, so later reads do not replay startup.
