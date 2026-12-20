@@ -1,0 +1,44 @@
+# One-off / manual avatar preset refresh and profile backfill.
+# Required secrets: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+name: Backfill avatars
+
+on:
+  workflow_dispatch:
+    inputs:
+      refresh_presets:
+        description: Re-upload all presets/v1/*.jpg with current portrait renders
+        type: boolean
+        default: true
+      apply:
+        description: Write to Supabase (if false, dry run only)
+        type: boolean
+        default: true
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run backfill
+        working-directory: apps/web
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          args=(scripts/backfill-avatars.ts)
+          if [ "${{ inputs.refresh_presets }}" = "true" ]; then args+=(--refresh-presets); fi
+          if [ "${{ inputs.apply }}" = "true" ]; then args+=(--apply); fi
+          pnpm dlx tsx@4.20.5 "${args[@]}"
