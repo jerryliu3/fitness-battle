@@ -101,9 +101,9 @@ const clubColors=useThemeColors();
               stroke={clubColors.line}
             />
             <ChartText
-              x={chart.right + 8}
+              x={chart.left - 8}
               y={t.y + 4}
-              textAnchor="start"
+              textAnchor="end"
               fill={clubColors.muted}
             >
               {t.label}

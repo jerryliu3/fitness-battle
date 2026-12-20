@@ -8,6 +8,7 @@ import {
   LONGEST_DURATION_ID,
   personalRecordChart,
   personalRecordHistory,
+  personalRecordStepImprovementPct,
   recordAttemptValue,
   recordAttemptsForActivity,
   weeklyTraining,
@@ -171,6 +172,13 @@ describe("progress history", () => {
     expect(weeks[0]!.end).toBe("2026-11-02T05:00:00.000Z");
     expect(weeks.map((w) => w.partial)).toEqual([false, true]);
   });
+});
+
+it("reports step-over-step PR improvement versus the prior best", () => {
+  const a = recordAttemptsForActivity(run("first", "2026-10-01T12:00:00Z", 1600), now).find((r) => r.distanceId === "5k")!;
+  const b = { ...a, activityId: "second", startedAt: "2026-10-20T12:00:00Z", seconds: 1440, value: 1440 };
+  expect(personalRecordStepImprovementPct([a], a.activityId)).toBeNull();
+  expect(personalRecordStepImprovementPct([a, b], b.activityId)).toBeCloseTo(10, 5);
 });
 
 it("connects consecutive personal bests linearly without extending to today", () => {
