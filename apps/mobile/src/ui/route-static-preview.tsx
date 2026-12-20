@@ -2,7 +2,6 @@ import { MapHudBackdrop, useMapHud } from "./map-hud";
 import { useThemeColors } from "../theme";
 import { createThemedStyles, useThemedStyles, legacyColors, useLegacyColors } from "../theme";
 import { textStyle } from "./section";
-import { useBootImage } from "./boot-readiness";
 import { useEffect, useMemo, useState } from "react";
 import { View, Text, Image, TouchableOpacity, ActivityIndicator, type StyleProp, type ViewStyle } from "react-native";
 
@@ -118,7 +117,6 @@ const hud = useMapHud();
     setLoading(!(imageUrl && loadedPreviewUrls.has(imageUrl)));
   }, [imageUrl]);
 
-  const imageSettled = useBootImage(hasError ? null : imageUrl);
   const showSpinner = loading && !(imageUrl && loadedPreviewUrls.has(imageUrl));
 
   const content = (
@@ -137,12 +135,10 @@ const hud = useMapHud();
             onLoad={() => {
               if (imageUrl) loadedPreviewUrls.add(imageUrl);
               setLoading(false);
-              imageSettled();
             }}
             onLoadEnd={() => {
               if (imageUrl) loadedPreviewUrls.add(imageUrl);
               setLoading(false);
-              imageSettled();
             }}
             onError={() => {
               setLoading(false);
