@@ -227,6 +227,8 @@ export function FocusButton({
   label,
   accessibilityLabel,
   onPress,
+  onPressIn,
+  onPressOut,
   secondary = false,
   disabled = false,
   busy = false,
@@ -235,6 +237,8 @@ export function FocusButton({
   label: string;
   accessibilityLabel?: string;
   onPress: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
   secondary?: boolean;
   disabled?: boolean;
   busy?: boolean;
@@ -249,6 +253,8 @@ const f=useThemedStyles(fThemes);
       accessibilityLabel={accessibilityLabel ?? label}
       disabled={disabled || busy}
       accessibilityState={{ disabled: disabled || busy, busy }}
+      onPressIn={disabled || busy ? undefined : onPressIn}
+      onPressOut={disabled || busy ? undefined : onPressOut}
       onPress={() => {
         if (disabled || busy) return;
         void playCue("light");

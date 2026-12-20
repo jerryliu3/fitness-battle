@@ -65,6 +65,8 @@ export function CompetitionMoment({
   autoStart = true,
   active = true,
   localMapFallback = false,
+  interactiveHold = false,
+  initialCompleted = false,
   replayTuning,
 }: {
   moment: Moment;
@@ -80,6 +82,8 @@ export function CompetitionMoment({
   autoStart?: boolean;
   active?: boolean;
   localMapFallback?: boolean;
+  interactiveHold?: boolean;
+  initialCompleted?: boolean;
   replayTuning?: CompetitionReplayTuning;
 }) {
   const c = useThemeColors();
@@ -119,11 +123,14 @@ export function CompetitionMoment({
   const [sceneReady, setSceneReady] = useState(false);
   useEffect(() => setSceneReady(false), [viewDimension]);
 
-  const [progress, setProgress] = useState(reduced && active ? 1 : 0);
-  const [playing, setPlaying] = useState(autoStart);
+  const [progress, setProgress] = useState(
+    interactiveHold ? (initialCompleted ? 1 : 0) : reduced && active ? 1 : 0,
+  );
+  const [playing, setPlaying] = useState(interactiveHold ? false : autoStart);
+  const [holding, setHolding] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [replayGeneration, setReplayGeneration] = useState(0);
-  const previousCount = useRef(0);
+  const previousCount = useRef(initialCompleted ? 1 : 0);
   const previousFocus = useRef(0);
   const confirmed = useRef(false);
   const progressRef = useRef(progress);
@@ -136,18 +143,23 @@ export function CompetitionMoment({
     if (!active) return;
     if (lastReduced.current !== reduced) {
       lastReduced.current = reduced;
-      progressRef.current = 0;
-      setProgress(0);
+      if (!interactiveHold) {
+        progressRef.current = 0;
+        setProgress(0);
+      }
     }
-    if (reduced) {
+    if (reduced && !interactiveHold) {
       setProgress(1);
       return;
     }
     if (!playing || progressRef.current >= 1 || waitingForMap) return;
     const from = progressRef.current;
-    const duration = (replayTuning?.durationMs ?? (6500 + count * 2200) * (embedded ? 1.5 : 1)) / speed;
+    const baseDuration = interactiveHold
+      ? 1450
+      : replayTuning?.durationMs ?? (6500 + count * 2200) * (embedded ? 1.5 : 1);
+    const duration = baseDuration / speed;
     return startActivePlayback(duration * (1 - from), (next) => setProgress(from + (1 - from) * next));
-  }, [moment.id, active, reduced, count, playing, speed, embedded, waitingForMap, replayGeneration, replayTuning?.durationMs]);
+  }, [moment.id, active, reduced, count, playing, speed, embedded, waitingForMap, replayGeneration, replayTuning?.durationMs, interactiveHold]);
 
   const stopHaptics = useRef<() => void>(() => {});
   useEffect(() => () => stopHaptics.current(), [moment.id]);
@@ -248,7 +260,69 @@ export function CompetitionMoment({
     </View>
   );
 
-  const actionRow = (
+  const startInteractiveSurge = () => {
+    if (ended) {
+      confirm();
+      return;
+    }
+    setHolding(true);
+    if (reduced) {
+      setProgress(1);
+      setPlaying(false);
+      stopHaptics.current = playPattern("confirm");
+      return;
+    }
+    setSpeed(1.35);
+    setPlaying(true);
+    void playCue("light");
+  };
+
+  const endInteractiveSurge = () => {
+    setHolding(false);
+    setSpeed(1);
+  };
+
+  const actionRow = interactiveHold ? (
+    <View style={{ gap: 10 }}>
+      <View
+        style={{
+          alignSelf: "center",
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          backgroundColor: c.card,
+          borderWidth: 1,
+          borderColor: ended ? c.statusSuccess : c.actionPrimary,
+          borderRadius: 999,
+          paddingHorizontal: 14,
+          paddingVertical: 7,
+        }}
+      >
+        <View
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: 4,
+            backgroundColor: ended ? c.statusSuccess : c.actionPrimary,
+          }}
+        />
+        <AppText role="label">
+          {ended ? "PASSED ALEX · +45 EFFORT EARNED" : "OVERTAKE READY · +45 EFFORT"}
+        </AppText>
+      </View>
+      <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+        {onBack && <IconButton icon="back" label="Back" onPress={onBack} />}
+        <View style={{ flex: 1 }}>
+          <FocusButton
+            label={ended ? "Continue to Claim Card" : holding || playing ? "Surging past Alex…" : "Hold to Overtake Alex"}
+            onPressIn={ended ? undefined : startInteractiveSurge}
+            onPressOut={ended ? undefined : endInteractiveSurge}
+            onPress={ended ? confirm : startInteractiveSurge}
+          />
+        </View>
+      </View>
+    </View>
+  ) : (
     <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
       {onBack && <IconButton icon="back" label="Back" onPress={onBack} />}
       <IconButton icon={playbackIcon} label={playbackLabel} onPress={togglePlayback} haptic={false} />
@@ -274,7 +348,7 @@ export function CompetitionMoment({
   );
 
   const showLocalTrack = localMapFallback && viewDimension === "4d" && !sceneReady;
-  const overlayControls = (
+  const overlayControls = interactiveHold ? null : (
     <FieldArenaChromeStack slots={{
       view: <FieldViewSwitcher value={viewDimension} event={moment.sport} onChange={chooseView} />,
       ground: viewDimension === "2d" ? <FieldGroundSwitcher appearance={appearance} onChangeAppearance={setAppearance} /> : null,

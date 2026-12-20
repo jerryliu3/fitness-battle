@@ -6,6 +6,7 @@ import { AppHeading, AppParagraph, AppText } from "@/ui/section";
 import { motion, useReducedMotion } from "motion/react";
 import { WaveCountdown } from "@/ui/wave-countdown";
 import { CompeteIcon, EventArt } from "./event-home";
+import { CoursePreview } from "./course-preview";
 
 function TicketHeader({ event, tag, title, subtitle }: { event: CompeteEvent; tag: string; title: string; subtitle?: string }) {
   return (
@@ -45,6 +46,8 @@ export function EventRegistration({
   registered,
   crew = false,
   ticketOnly = false,
+  showCourseMap = false,
+  hideTicketAction = false,
   onBack,
   onClaim,
   onView,
@@ -56,6 +59,8 @@ export function EventRegistration({
   registered: boolean;
   crew?: boolean;
   ticketOnly?: boolean;
+  showCourseMap?: boolean;
+  hideTicketAction?: boolean;
   onBack?: () => void;
   onClaim(): void;
   onView(): void;
@@ -207,6 +212,11 @@ export function EventRegistration({
                   subtitle={detail.headline}
                 />
                 <div className="registration-ticket-body">
+                  {showCourseMap && event !== "sleep" && (
+                    <div className="registration-course-map" style={{ borderRadius: 12, overflow: "hidden", marginBottom: 12 }}>
+                      <CoursePreview sport={event} queued={false} state={state} />
+                    </div>
+                  )}
                   <div className="registration-ticket-countdown">
                     <AppText role="caption" secondary>YOUR WAVE STARTS IN</AppText>
                     {claimed && <WaveCountdown start={detail.start} now={now} />}
@@ -219,11 +229,13 @@ export function EventRegistration({
                     </div>
                   </div>
                   <TicketStub status="CONFIRMED" barcode={barcode} />
-                  <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                  {onBack && <BackButton disabled={busy || claimPending} onClick={onBack} />}
-                  <button type="button" className="fb-btn" style={{ flex: 1 }} disabled={busy} onClick={onView}>
-                    {ticketOnly ? "Continue" : `View ${Date.parse(detail.start) > now.getTime() ? "upcoming race" : "race"} →`}
-                  </button></div>
+                  {!hideTicketAction && (
+                    <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                    {onBack && <BackButton disabled={busy || claimPending} onClick={onBack} />}
+                    <button type="button" className="fb-btn" style={{ flex: 1 }} disabled={busy} onClick={onView}>
+                      {ticketOnly ? "Continue" : `View ${Date.parse(detail.start) > now.getTime() ? "upcoming race" : "race"} →`}
+                    </button></div>
+                  )}
                 </div>
               </div>
             </div>

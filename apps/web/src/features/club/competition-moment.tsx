@@ -54,6 +54,8 @@ export function CompetitionMoment({
   dimension = defaultCompeteFieldView(moment.sport),
   course = null,
   autoStart = true,
+  interactiveHold = false,
+  initialCompleted = false,
   replayTuning,
 }: {
   moment: Moment;
@@ -67,6 +69,8 @@ export function CompetitionMoment({
   dimension?: FieldViewDimension;
   course?: RaceCourse | null;
   autoStart?: boolean;
+  interactiveHold?: boolean;
+  initialCompleted?: boolean;
   replayTuning?: CompetitionReplayTuning;
 }) {
   const { user } = useAuth();
@@ -91,18 +95,21 @@ export function CompetitionMoment({
   );
   const [sceneReady, setSceneReady] = useState(false);
   useEffect(() => setSceneReady(false), [viewDimension]);
-  const [playing, setPlaying] = useState(autoStart);
+  const [playing, setPlaying] = useState(interactiveHold ? false : autoStart);
+  const [holding, setHolding] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [replayGeneration, setReplayGeneration] = useState(0);
-  const [progress, setProgress] = useState(reduced ? 1 : 0);
+  const [progress, setProgress] = useState(
+    interactiveHold ? (initialCompleted ? 1 : 0) : reduced ? 1 : 0,
+  );
   const [profileAthlete, setProfileAthlete] = useState<{
     lane: StandingsRowItem;
     rank: number;
     elo?: number;
   } | null>(null);
-  const previousCount = useRef(0);
+  const previousCount = useRef(initialCompleted ? 1 : 0);
   const confirmed = useRef(false);
-  const progressRef = useRef(reduced ? 1 : 0);
+  const progressRef = useRef(progress);
   const lastReduced = useRef(reduced);
   progressRef.current = progress;
 
@@ -112,18 +119,23 @@ export function CompetitionMoment({
   useEffect(() => {
     if (lastReduced.current !== reduced) {
       lastReduced.current = reduced;
-      progressRef.current = 0;
-      setProgress(0);
+      if (!interactiveHold) {
+        progressRef.current = 0;
+        setProgress(0);
+      }
     }
-    if (reduced) {
+    if (reduced && !interactiveHold) {
       setProgress(1);
       return;
     }
     if (!playing || progressRef.current >= 1 || (viewDimension === "4d" && !sceneReady)) return;
     let raf = 0;
     const from = progressRef.current;
+    const baseDuration = interactiveHold
+      ? 1450
+      : (replayTuning?.durationMs ?? (6500 + count * 2200) * (embedded ? 1.5 : 1));
+    const duration = baseDuration * (1 - from) / speed;
     const start = performance.now();
-    const duration = ((replayTuning?.durationMs ?? (6500 + count * 2200) * (embedded ? 1.5 : 1)) * (1 - from)) / speed;
     const tick = (now: number) => {
       const p = from + (1 - from) * Math.min(1, (now - start) / Math.max(duration, 1));
       setProgress(p);
@@ -131,7 +143,7 @@ export function CompetitionMoment({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [moment.id, reduced, count, playing, speed, embedded, viewDimension, sceneReady, replayGeneration, replayTuning?.durationMs]);
+  }, [moment.id, reduced, count, playing, speed, embedded, viewDimension, sceneReady, replayGeneration, replayTuning?.durationMs, interactiveHold]);
 
   const frame = competitionMomentScene(moment, progress, replayTuning);
   const summary = competitionMomentProgressSummary(moment, frame);
@@ -176,8 +188,55 @@ export function CompetitionMoment({
     setPlaying((value) => !value);
   };
 
+  const startInteractiveSurge = () => {
+    if (ended) {
+      confirm();
+      return;
+    }
+    setHolding(true);
+    if (reduced) {
+      setProgress(1);
+      setPlaying(false);
+      void playCue("success");
+      return;
+    }
+    setSpeed(1.35);
+    setPlaying(true);
+  };
+
+  const endInteractiveSurge = () => {
+    setHolding(false);
+    setSpeed(1);
+  };
+
   const continueLabel = remaining > 1 ? `Continue (${remaining - 1} more)` : "Continue";
-  const overviewControls = (
+  const overviewControls = interactiveHold ? (
+    <div className="moment-replay-overview" style={{ display: "grid", gap: 10 }}>
+      <div
+        className="onboarding-overtake-pill"
+        data-done={ended}
+      >
+        <span className="onboarding-overtake-dot" aria-hidden="true" />
+        <span>{ended ? "PASSED ALEX · +45 EFFORT EARNED" : "OVERTAKE READY · +45 EFFORT"}</span>
+      </div>
+      <div
+        className="moment-replay-overview-actions"
+        style={{ gridTemplateColumns: onBack ? "44px 1fr" : "1fr", alignItems: "center" }}
+      >
+        {onBack && <BackButton onClick={onBack} />}
+        <button
+          type="button"
+          className="fb-btn"
+          onPointerDown={ended ? undefined : startInteractiveSurge}
+          onPointerUp={ended ? undefined : endInteractiveSurge}
+          onPointerLeave={ended ? undefined : endInteractiveSurge}
+          onClick={ended ? confirm : startInteractiveSurge}
+        >
+          {ended ? "Continue to Claim Card" : holding || playing ? "Surging past Alex…" : "Hold to Overtake Alex"}
+        </button>
+      </div>
+    </div>
+  ) : (
     <div className="moment-replay-overview">
       <div className="moment-replay-overview-actions" style={onBack ? { gridTemplateColumns: "44px auto auto 1fr", alignItems: "center" } : undefined}>
         {onBack && <BackButton onClick={onBack} />}
@@ -259,13 +318,15 @@ export function CompetitionMoment({
         ) : null}
       </div>
 
-      <div className="compete-field-options" style={embedded ? { position: "absolute", top: 12, right: 12 } : undefined}>
-          <FieldViewSwitcher
-            value={viewDimension}
-            event={moment.sport}
-            onChange={chooseView}
-          />
-      </div>
+      {!interactiveHold && (
+        <div className="compete-field-options" style={embedded ? { position: "absolute", top: 12, right: 12 } : undefined}>
+            <FieldViewSwitcher
+              value={viewDimension}
+              event={moment.sport}
+              onChange={chooseView}
+            />
+        </div>
+      )}
 
       <header
         className="moment-replay-top"

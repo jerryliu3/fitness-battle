@@ -20,11 +20,13 @@ export function SportingWorld({
   model,
   selectedPinId,
   focusRequest = 0,
+  embeddedHeight,
   onSelectPin,
 }: {
   model: SportingWorldModel;
   selectedPinId: string;
   focusRequest?: number;
+  embeddedHeight?: number;
   onSelectPin: (pin: SportingWorldPin, source: "tap" | "auto") => void;
 }) {
   const dark = useAppearanceMode() === "dark";
@@ -38,8 +40,8 @@ export function SportingWorld({
   };
 
   return (
-    <section className="sporting-world-section" aria-label="World competition globe">
-      <div className="sporting-world-stage">
+    <section className="sporting-world-section" aria-label="World competition globe" style={embeddedHeight ? { margin: 0 } : undefined}>
+      <div className="sporting-world-stage" style={embeddedHeight ? { height: embeddedHeight, minHeight: embeddedHeight } : undefined}>
         {canRenderGlobe && activePin ? (
           <GlobeCanvas
             pins={model.pins}
