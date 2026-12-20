@@ -81,7 +81,7 @@ export default function Welcome() {
   const waitingForProfile = !preview && (loading || Boolean(user && !state));
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState<OnboardingStep>("sport");
-  useBootLoading(!preview && (loading || !ready));
+  useBootLoading(!preview && (loading || !ready), "welcome");
   const [draft, setDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
   const [cardDraft, setCardDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
   const [globeStage, setGlobeStage] = useState<GlobeStage>(0);

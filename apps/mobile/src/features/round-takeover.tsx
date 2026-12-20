@@ -72,7 +72,7 @@ export function RoundTakeover({
   const manualBreakdown = breakdownRequested ? settledWeekBreakdownTarget(state) : null;
   const breakdownTarget = manualBreakdown ?? (autoBreakdown && autoBreakdown.periodStart !== dismissedBreakdown ? autoBreakdown : null);
 
-  useBootLoading(dismissedBreakdown === undefined);
+  useBootLoading(dismissedBreakdown === undefined, "weekly-recap-dismissal");
   const recapVisible =
     ready &&
     ((!breakdownRequested && Boolean(reveal && reveal.key !== dismissedResult)) ||

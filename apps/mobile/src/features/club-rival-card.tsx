@@ -29,7 +29,7 @@ const s=useThemedStyles(sThemes);
 
   const router = useRouter();
   const { blocks } = useAthleteBlocks();
-  const imageSettled = useBootImage(alpineTrail);
+  const imageSettled = useBootImage(alpineTrail, "crew-rival-image");
   const sport =
     state.ratings.find((r) => r.sport === state.primary && r.optedIn)?.sport ??
     state.ratings.find((r) => r.optedIn)?.sport;

@@ -50,7 +50,7 @@ export default function TabLayout() {
   const cachedCompleted = Boolean(state && state.onboardingCompleted && (!user || accountKey === user.id));
   const bootOpened = useBootOpened();
   const waitingForOnboardingCheck = pending && !cachedCompleted;
-  useBootLoading(waitingForOnboardingCheck);
+  useBootLoading(waitingForOnboardingCheck, "tab-onboarding-check");
   if (waitingForOnboardingCheck) return <View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} />;
   if (required) return <Redirect href="/onboarding" />;
   const prefetch = bootOpened ? <><CoursePreviewPrefetch /><CrewVenuePrefetch /></> : null;

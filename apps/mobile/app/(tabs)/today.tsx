@@ -1,3 +1,4 @@
+import { markLaunch } from "../../src/lib/launch-timing";
 import { SHELL_SPACING, type Activity } from "@fitness-battle/shared";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -23,7 +24,7 @@ export default function Home() {
   const [removed, setRemoved] = useState<Activity | null>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [inspectedActivity, setInspectedActivity] = useState<Activity | null>(null);
-  useBootLoading(!state || !viewportHeight);
+  useBootLoading(!state || !viewportHeight, "home-layout");
 
   useEffect(() => {
     setRemoved(null);
@@ -44,7 +45,11 @@ export default function Home() {
 
   return (
     <SafeAreaView style={f.safe} edges={[]}>
-      <View style={{ flex: 1 }} onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}>
+      <View style={{ flex: 1 }} onLayout={event => {
+        const height = event.nativeEvent.layout.height;
+        if (height > 0) markLaunch("home-laid-out");
+        setViewportHeight(height);
+      }}>
         <PersonalStudio
           key={accountKey}
           state={state}

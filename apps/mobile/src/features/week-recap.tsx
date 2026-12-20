@@ -79,7 +79,7 @@ export function WeekRecap({ state, results, nonRaceWeek, debug = false, dispatch
 
   const currentResult = page.kind === "results" ? page.result : undefined;
   const waitingForReplay = Boolean(loadReplay && currentResult && !(currentResult.id in replays));
-  useBootLoading(inline && waitingForReplay);
+  useBootLoading(inline && waitingForReplay, "weekly-replay");
   useEffect(() => {
     if (!loadReplay || !currentResult || !waitingForReplay) return;
     let cancelled = false;

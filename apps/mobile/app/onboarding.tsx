@@ -90,7 +90,7 @@ export default function Onboarding() {
   const bootOpened = useBootOpened();
   const [ready, setReady] = useState(false);
   const [loadedKey, setLoadedKey] = useState("");
-  useBootLoading(!preview && (!state || !ready));
+  useBootLoading(!preview && (!state || !ready), "onboarding");
 
   const [step, setStep] = useState(0);
   const [registered, setRegistered] = useState(false);
