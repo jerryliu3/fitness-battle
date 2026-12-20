@@ -7,6 +7,7 @@ import { SPORTS, SPORT_IDS, type SportId, type UnitSystem } from "./compete/spor
 import { athleteCardModelForPeer, type AthleteCardModel } from "./athlete-card";
 import { athleteLocationLine, COUNTRY_OPTIONS } from "./countries";
 import { type Portrait } from "./portraits";
+import { type RankSymbolId } from "./rank-symbols";
 import { buildSportingWorldModel, sportingWorldEventCity, type SportingWorldModel } from "./sporting-world";
 import { weeklyPeriodBounds } from "./period";
 
@@ -49,10 +50,10 @@ export const ONBOARDING_SETUP_TITLES = [
 ] as const;
 
 export const ONBOARDING_RHYTHMS = [
-  { id: "casual", label: "1–2 sessions / week", sub: "Casual · Building consistency", score: 850, recommended: false },
-  { id: "regular", label: "3–4 sessions / week", sub: "Regular · Steady weekly climb", score: 1250, recommended: true },
-  { id: "dedicated", label: "5–6 sessions / week", sub: "Dedicated · Race-block volume", score: 1650, recommended: false },
-  { id: "peak", label: "7+ sessions / week", sub: "High-output · Peak training", score: 1950, recommended: false },
+  { id: "casual", label: "1–2 sessions / week", sub: "Casual · Building consistency", score: 850, design: "beginner" as RankSymbolId, recommended: false },
+  { id: "regular", label: "3–4 sessions / week", sub: "Regular · Steady weekly climb", score: 1250, design: "rookie" as RankSymbolId, recommended: true },
+  { id: "dedicated", label: "5–6 sessions / week", sub: "Dedicated · Race-block volume", score: 2500, design: "active" as RankSymbolId, recommended: false },
+  { id: "peak", label: "7+ sessions / week", sub: "High-output · Peak training", score: 3750, design: "challenger" as RankSymbolId, recommended: false },
 ] as const;
 
 export type OnboardingRhythmId = typeof ONBOARDING_RHYTHMS[number]["id"];
@@ -159,13 +160,18 @@ export function onboardingRhythmScore(rhythm?: OnboardingRhythmId | null): numbe
   return match.score;
 }
 
+export function onboardingRhythmDesign(rhythm?: OnboardingRhythmId | null): RankSymbolId {
+  const match = ONBOARDING_RHYTHMS.find((item) => item.id === rhythm) ?? ONBOARDING_RHYTHMS[1];
+  return match.design;
+}
+
 export function onboardingPreviewScore(rhythm?: OnboardingRhythmId | null, overtookAlex?: boolean): number {
   return onboardingRhythmScore(rhythm) + (overtookAlex ? ONBOARDING_OVERTAKE_BONUS : 0);
 }
 
 export function onboardingAthleteCard(
   draft: GuestIntroDraft,
-  options?: { previewScore?: number | null; overtakes?: number; rank?: string | null; blank?: boolean },
+  options?: { previewScore?: number | null; overtakes?: number; rank?: string | null; blank?: boolean; design?: RankSymbolId },
 ): AthleteCardModel {
   if (options?.blank) {
     return {
@@ -179,6 +185,7 @@ export function onboardingAthleteCard(
       }),
       initials: "",
       rank: null,
+      ...(options.design ? { design: options.design } : {}),
       records: [],
       personalBests: [],
       lifetime: { distance: "—", activities: "—", time: "—" },

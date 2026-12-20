@@ -292,8 +292,9 @@ export function CompetitionMoment({
         ) : null}
         {viewDimension === "4d" ? (
           <GeographicCourse
+            allowNonGpsUnit={interactiveHold}
             cardSessionKey={replayGeneration}
-            course={course ?? assigned.course ?? (debug ? DEMO_RACE_COURSE : null)}
+            course={course ?? assigned.course ?? (debug || interactiveHold ? DEMO_RACE_COURSE : null)}
             error={assigned.error}
             onRetry={assigned.retry}
             onReady={() => setSceneReady(true)}

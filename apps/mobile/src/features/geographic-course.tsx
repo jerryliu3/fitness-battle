@@ -15,9 +15,10 @@ class MapBoundary extends Component<{ children: ReactNode; onError?: () => void 
 }
 
 /** Presentation-only scene. The field/replay host owns the weekly course. */
-export function GeographicCourse({ presentationActive = true, trackBootLoading = true, cardSessionKey, initialFlat, onFlatChange, onFollowChange, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying, scrubbing, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onMapChromeChange, distanceTarget, finishRouteMetres = null, setPlaybackBlocked }: {
+export function GeographicCourse({ presentationActive = true, trackBootLoading = true, allowNonGpsUnit = false, cardSessionKey, initialFlat, onFlatChange, onFollowChange, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying, scrubbing, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onMapChromeChange, distanceTarget, finishRouteMetres = null, setPlaybackBlocked }: {
   presentationActive?: boolean;
   trackBootLoading?: boolean;
+  allowNonGpsUnit?: boolean;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; replayPlaying?: boolean; scrubbing?: boolean; hiddenIds?: readonly string[]; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; onFollowChange?: (following: boolean) => void;
@@ -45,7 +46,7 @@ export function GeographicCourse({ presentationActive = true, trackBootLoading =
   useBootLoading(trackBootLoading && nativeCourseMapAvailable && !onSnapshot && Boolean(mobileEnv.mapboxAccessToken) && !settled && !error);
   const prepared = () => { setSettledCourse(course); onReady?.(); };
 
-  if (!isGeographicCourseMapUnit(unit)) return null;
+  if (!allowNonGpsUnit && !isGeographicCourseMapUnit(unit)) return null;
   return <View style={{ flex: 1, minHeight: 0 }}>
     {!mobileEnv.mapboxAccessToken ? (
       <View style={{ flex: 1, minHeight: 0, justifyContent: "center", alignItems: "center", padding: 24 }}>

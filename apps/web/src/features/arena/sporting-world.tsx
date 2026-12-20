@@ -22,7 +22,10 @@ export function SportingWorld({
   focusRequest = 0,
   embeddedHeight,
   zoomScale = 1,
+  zoomOverride,
   cameraDurationMs = 360,
+  animationMode = "easeTo",
+  lightPins = false,
   interactive = true,
   onMapGestureBegin,
   onSelectPin,
@@ -32,14 +35,17 @@ export function SportingWorld({
   focusRequest?: number;
   embeddedHeight?: number;
   zoomScale?: number;
+  zoomOverride?: number;
   cameraDurationMs?: number;
+  animationMode?: "easeTo" | "flyTo";
+  lightPins?: boolean;
   interactive?: boolean;
   onMapGestureBegin?: () => void;
   onSelectPin: (pin: SportingWorldPin, source: "tap" | "auto") => void;
 }) {
   const dark = useAppearanceMode() === "dark";
   const [baseZoom, setBaseZoom] = useState<number>(SPORTING_WORLD_ZOOM.earth);
-  const zoom = Number((baseZoom + Math.log2(Math.max(0.5, zoomScale))).toFixed(2));
+  const zoom = zoomOverride ?? Number((baseZoom + Math.log2(Math.max(0.5, zoomScale))).toFixed(2));
   const activePin = model.pins.find((p) => p.id === selectedPinId) ?? model.pins[0];
   const canRenderGlobe = Boolean(webEnv.mapboxAccessToken);
 
@@ -66,13 +72,15 @@ export function SportingWorld({
             focusRequest={focusRequest}
             zoom={zoom}
             cameraDurationMs={cameraDurationMs}
+            animationMode={animationMode}
+            lightPins={lightPins}
             interactive={interactive}
             dark={dark}
             onMapGestureBegin={onMapGestureBegin}
             onSelectPin={(id) => handlePinEvent(id, "tap")}
             onAutoSelectPin={(id) => handlePinEvent(id, "auto")}
             onZoomChange={(next) => {
-              if (zoomScale === 1) setBaseZoom(next);
+              if (zoomOverride === undefined && zoomScale === 1) setBaseZoom(next);
             }}
           />
         ) : activePin ? (

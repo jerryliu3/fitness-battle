@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, View, useWindowDimensions } from "react-native";
+import { Pressable, View } from "react-native";
 import Reanimated, {
   cancelAnimation,
   Easing,
@@ -34,6 +34,7 @@ export type GlobeStage = 0 | 1;
 
 const TRANSITION_MS = 560;
 const AUTO_CYCLE_MS = 3200;
+const CITY_ZOOM = 6.8;
 const TRANSITION_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 
 export function OnboardingGlobeStage({
@@ -59,12 +60,11 @@ export function OnboardingGlobeStage({
   const isDark = mode === "dark";
   const reduced = useReducedMotion();
   const track = useTrackMobileEvent();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
   const [focusRequest, setFocusRequest] = useState(0);
   const [cameraDurationMs, setCameraDurationMs] = useState(560);
+  const [animationMode, setAnimationMode] = useState<"easeTo" | "flyTo">("easeTo");
   const [hasDraggedGlobe, setHasDraggedGlobe] = useState(false);
-  const [stageHeight, setStageHeight] = useState(windowHeight);
   const [screen0HeaderH, setScreen0HeaderH] = useState(56);
   const [screen0FooterH, setScreen0FooterH] = useState(250);
   const [screen1HeaderH, setScreen1HeaderH] = useState(96);
@@ -119,31 +119,13 @@ export function OnboardingGlobeStage({
     const timer = setInterval(() => {
       const idx = SPORTS.findIndex((s) => s.id === selectedSport);
       const next = SPORTS[(idx + 1) % SPORTS.length]!;
+      setAnimationMode("easeTo");
       setCameraDurationMs(850);
       onSelectSport(next.id);
       setFocusRequest((n) => n + 1);
     }, AUTO_CYCLE_MS);
     return () => clearInterval(timer);
   }, [stage, selectedSport, onSelectSport]);
-
-  const heroGlobeHeight = Math.round(Math.min(windowWidth * 1.02, Math.max(300, stageHeight * 0.56)));
-  const stage0CenterY = screen0HeaderH + Math.max(0, stageHeight - screen0HeaderH - screen0FooterH) * 0.5;
-  const stage1WindowH = Math.max(180, stageHeight - screen1HeaderH - screen1FooterH);
-  const stage1CenterY = screen1HeaderH + stage1WindowH * 0.5;
-  const stage1Scale = Number(Math.max(0.64, Math.min(0.86, (stage1WindowH / heroGlobeHeight) * 0.96)).toFixed(3));
-  const stage0TranslateY = stage0CenterY - heroGlobeHeight * 0.5;
-  const stage1TranslateY = stage1CenterY - heroGlobeHeight * 0.5;
-
-  const globeTransformStyle = useAnimatedStyle(() => {
-    "worklet";
-    const t = progress.value;
-    return {
-      transform: [
-        { translateY: interpolate(t, [0, 1], [stage0TranslateY, stage1TranslateY]) },
-        { scale: interpolate(t, [0, 1], [1, stage1Scale]) },
-      ],
-    };
-  });
 
   const screen0OverlayStyle = useAnimatedStyle(() => {
     "worklet";
@@ -178,14 +160,16 @@ export function OnboardingGlobeStage({
       displayed_city: circuit.shortLabel,
       sport: selectedSport,
     });
-    setCameraDurationMs(TRANSITION_MS);
+    setAnimationMode("flyTo");
+    setCameraDurationMs(1100);
     setFocusRequest((n) => n + 1);
     onStageChange(1);
   }
 
   function backToLanding() {
     void playCue("selection");
-    setCameraDurationMs(TRANSITION_MS);
+    setAnimationMode("flyTo");
+    setCameraDurationMs(900);
     setFocusRequest((n) => n + 1);
     onStageChange(0);
   }
@@ -199,7 +183,8 @@ export function OnboardingGlobeStage({
     } else {
       track("sport_card_selected", { city: nextCircuit.shortLabel, sport });
     }
-    setCameraDurationMs(420);
+    setAnimationMode("flyTo");
+    setCameraDurationMs(1400);
     onSelectSport(sport);
     setFocusRequest((n) => n + 1);
   }
@@ -216,33 +201,27 @@ export function OnboardingGlobeStage({
     <View
       pointerEvents="box-none"
       style={{ flex: 1, overflow: "hidden" }}
-      onLayout={(e) => {
-        const nextH = e.nativeEvent.layout.height;
-        if (nextH > 0) setStageHeight((prev) => (Math.abs(prev - nextH) > 1 ? nextH : prev));
-      }}
     >
-      {/* 1. Single persistent globe — NEVER unmounts between Screen 0 and Screen 1 */}
-      <Reanimated.View
+      {/* 1. Single persistent full-screen globe — NEVER unmounts or clips between Screen 0 and Screen 1 */}
+      <View
         pointerEvents={stage === 1 ? "box-none" : "none"}
-        style={[
-          {
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            height: heroGlobeHeight,
-            zIndex: 1,
-          },
-          globeTransformStyle,
-        ]}
+        style={{
+          position: "absolute",
+          inset: 0,
+          zIndex: 1,
+        }}
       >
         <SportingWorld
           fillParent
+          lightPins
           model={worldModel}
           selectedPinId={worldModel.defaultSelectedId}
           focusRequest={focusRequest}
-          zoomScale={stage === 1 ? 1.38 : 1}
+          zoomOverride={stage === 1 ? CITY_ZOOM : undefined}
           cameraDurationMs={cameraDurationMs}
+          animationMode={animationMode}
+          paddingTop={stage === 1 ? screen1HeaderH : screen0HeaderH}
+          paddingBottom={stage === 1 ? screen1FooterH : screen0FooterH}
           interactive={stage === 1}
           onMapGestureBegin={handleFirstDrag}
           onSelectPin={(pin, source) => {
@@ -255,7 +234,7 @@ export function OnboardingGlobeStage({
             }
           }}
         />
-      </Reanimated.View>
+      </View>
 
       {/* 2. Screen 0 Overlay — Ambient Live Global Arena */}
       <Reanimated.View

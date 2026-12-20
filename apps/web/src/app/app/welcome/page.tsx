@@ -18,6 +18,7 @@ import {
   onboardingAthleteCard,
   onboardingPortrait,
   onboardingPreviewScore,
+  onboardingRhythmDesign,
   onboardingWorldCircuitForSport,
   portraitGroups,
   portraitSvg,
@@ -88,13 +89,13 @@ function Welcome({ preview }: { preview: boolean }) {
           photo: cardDraft.photo ?? existingPhoto ?? undefined,
         },
         step === "rhythm"
-          ? { blank: true }
+          ? { blank: true, design: onboardingRhythmDesign(selectedRhythm) }
           : {
               previewScore,
               overtakes: overtookAlex ? 1 : 0,
             },
       ),
-    [cardDraft, existingPhoto, previewScore, overtookAlex, step],
+    [cardDraft, existingPhoto, previewScore, overtookAlex, step, selectedRhythm],
   );
 
   useEffect(() => {

@@ -75,7 +75,7 @@ it("walks Screens 1–5 in preview mode without writing storage or calling signU
   // Screen 3: Race Look fills in preview Effort Score
   await new Promise((res) => setTimeout(res, 130));
   expect(r.root.findByType("OnboardingAthlete" as never).props.step).toBe("look");
-  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(1650);
+  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(2500);
   await act(async () => r.root.findAllByType("button").find((b) => buttonText(b) === "Continue")!.props.onClick());
 
   // Screen 4: Interactive Overtake
@@ -83,7 +83,7 @@ it("walks Screens 1–5 in preview mode without writing storage or calling signU
   expect(overtake.props.interactiveHold).toBe(true);
   await act(async () => overtake.props.onOvertakeCountChange(1));
   await new Promise((res) => setTimeout(res, 130));
-  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(1695);
+  expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(2545);
   await act(async () => overtake.props.onComplete());
 
   // Screen 5: Account form in preview routes to onboarding preview

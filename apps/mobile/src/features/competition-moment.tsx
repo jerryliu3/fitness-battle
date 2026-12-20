@@ -392,8 +392,9 @@ export function CompetitionMoment({
             <GeographicCourse
               presentationActive={active}
               trackBootLoading={!localMapFallback}
+              allowNonGpsUnit={interactiveHold}
               cardSessionKey={replayGeneration}
-              course={course ?? assigned.course ?? (debug ? DEMO_RACE_COURSE : null)}
+              course={course ?? assigned.course ?? (debug || interactiveHold ? DEMO_RACE_COURSE : null)}
               error={assigned.error}
               onRetry={assigned.retry}
               hiddenIds={hiddenIds}
