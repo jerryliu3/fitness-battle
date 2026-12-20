@@ -209,7 +209,6 @@ vi.mock("../ui/focus", () => ({
 
 import { ProgressScreen } from "./progress-screen";
 import { PerformanceSpace } from "./performance-space";
-import { RecordChart } from "./record-chart";
 import { JourneySpace } from "./journey-space";
 import { HealthLabSpace } from "./health-lab-space";
 
@@ -368,7 +367,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(json).not.toContain("Workouts");
   });
 
-  it("PerformanceSpace displays Effort Score, Athlete Profile, Bentos, and PR Progression with View activity CTA", async () => {
+  it("PerformanceSpace displays Effort Score, Athlete Profile, Bentos, and Personal Bests with View activity CTA", async () => {
     await act(async () => {
       renderer = create(createElement(PerformanceSpace, { state: mock.state! }));
     });
@@ -382,22 +381,20 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(json).toContain("Training volume");
     expect(json).toContain("Training hours");
 
-    // PR Progression rendered in Performance
-    expect(json).toContain("PR Progression");
+    expect(json).toContain("Personal Bests");
     expect(json).toContain("31:00"); // current PR
-    expect(json).toMatch(/\+.*10.*%/); // step-over-step from 34:20
+    expect(json).toContain("34:20"); // prior PR in activity list
+    expect(json).toMatch(/-.*10.*%/); // time PR: step-over-step from 34:20
 
-    const recordChart = renderer.root.findByType(RecordChart as never);
+    const oldRow = renderer.root.findAllByType("Pressable" as never).find((node) =>
+      node.findAll((child) => child.children?.includes("34:20")).length > 0,
+    );
+    expect(oldRow).toBeTruthy();
     await act(async () => {
-      recordChart.props.onSelect("run-0");
+      oldRow!.props.onPress();
     });
-    const afterSelectJson = JSON.stringify(renderer.toJSON());
-    expect(afterSelectJson).toContain("Selected PR");
-    expect(afterSelectJson).toContain("34:20");
+    expect(oldRow!.props.accessibilityState?.selected).toBe(true);
 
-    await act(async () => {
-      recordChart.props.onSelect("run-1");
-    });
     const viewActivityBtn = renderer.root.findAllByType("Pressable" as never).find((node) =>
       node.props.accessibilityLabel?.startsWith("View activity from"),
     );
