@@ -169,7 +169,6 @@ export default function SportingWorldGlobeNative({
         easing: Easing.inOut(Easing.ease),
         useNativeDriver: false,
       }),
-      { resetBeforeIteration: true },
     );
     loop.start();
     return () => loop.stop();
