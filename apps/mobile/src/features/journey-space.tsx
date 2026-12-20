@@ -1,883 +1,333 @@
-import { ActivityAtlasSpace } from "./activity-atlas-space";
-import { IconButton } from "../ui/icon-button";
-import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
-import { useAuth } from "../lib/auth";
-import { FocusSegments } from "../ui/focus";
-import { JOURNEY_HORIZON_CHOICES } from "./progress-filters";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PanResponder, Platform, Pressable, ScrollView, SectionList, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  atlasDestinationPins,
-  atlasRaceOverlapsHorizon,
-  SportingAtlasDetails,
-  SportingAtlasGlobe,
-  useSportingAtlasRaces,
-} from "./sporting-atlas-space";
-import { ActivityDetailSheet } from "./activity-detail-sheet";
-import { AppText } from "../ui/section";
-import { ActivityListRow } from "../ui/activity-list-row";
-import { useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
-import { Pressable, View, useWindowDimensions } from "react-native";
-import {
-  withColorOpacity,
-  accountTimeZone,
-  trainingXpInPeriod,
-  startOfZonedDay,
-  competeNow,
-  countsForTraining,
-  dayKey,
-  defaultTrainingSports,
-  earliestDataDate,
-  formatAccountCalendarDate,
-  formatTrainingXp,
-  formatTrainingHours,
-  formatWeeklyCompetitionRange,
-  shiftZonedDay,
-  shiftTrainingMonth,
-  trainingAtlas,
-  trainingBuckets,
-  trainingRangeNavigation,
-  trainingYearAnchor,
-  weeklyPeriodBounds,
-  sportingAtlasDestinations,
-  sportingWorldEarthZoom,
-  type Activity,
-  type CompeteState,
+  accountTimeZone, activityAtlasRoutes, ATLAS_HEAT_COLORS, atlasCameraFrame, clampTrainingAnchor, clubDuration, competeNow,
+  countsForTraining, dayKey, distanceUnitLabel, earliestDataDate, formatDistanceM, formatWeeklyCompetitionRange,
+  monthlyPeriodBounds, shiftTrainingMonth, shiftZonedDay, sportById, sportingAtlasDestinations,
+  sportingWorldEarthZoom, trainingRangeNavigation, weeklyPeriodBounds,
+  type Activity, type CompeteState, type LngLat, type TrainingRange,
 } from "@fitness-battle/shared";
+import { mobileEnv } from "../lib/env";
+import { useAuth } from "../lib/auth";
+import { useThemeColors } from "../theme";
+import { FocusSegments, FocusTextButton } from "../ui/focus";
+import { useReducedMotion } from "../ui/use-reduced-motion";
+import { AppText } from "../ui/section";
+import { ActivityDetailSheet } from "./activity-detail-sheet";
+import type { AtlasCameraTarget } from "./activity-atlas-map";
+import { nativeCourseMapAvailable } from "./deferred-course-map";
+import { JOURNEY_HORIZON_CHOICES } from "./progress-filters";
+import { atlasDestinationPins, atlasRaceOverlapsHorizon, SportingAtlasDetails, useSportingAtlasRaces } from "./sporting-atlas-space";
+import { useAtlasPlaces } from "./use-atlas-places";
 
-type HorizonChoice = "week" | "month" | "year";
+type Sheet = "peek" | "expanded" | "closed";
+const EMPTY: LngLat = [0, 20];
+const PEEK_HEIGHT = 150;
 
-export function JourneySpace({
-  state,
-  initialHorizon = "week",
-}: {
+export function JourneySpace({ state, initialHorizon = "week" }: {
   state: CompeteState;
-  initialHorizon?: HorizonChoice;
+  initialHorizon?: TrainingRange;
 }) {
-  const { accessToken } = useAuth();
   const c = useThemeColors();
-  const s = useThemedStyles(sThemes);
-  const router = useRouter();
-  const { width: windowWidth } = useWindowDimensions();
-  const [atlasView, setAtlasView] = useState<"activities" | "races">("activities");
-  const atlasLoad = useSportingAtlasRaces(state, atlasView === "races");
-  const [atlasGroup, setAtlasGroup] = useState<"city" | "country">("city");
-  const [atlasSelectedId, setAtlasSelectedId] = useState("");
-  const [atlasFocus, setAtlasFocus] = useState(0);
-  const [atlasZoom, setAtlasZoom] = useState(() => sportingWorldEarthZoom(windowWidth));
-
   const { user } = useAuth();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const bottom = Platform.OS === "ios" ? Math.max(insets.bottom, 56) + 8 : Math.max(insets.bottom, 10) + 74;
+  const reducedMotion = useReducedMotion();
+  const tz = accountTimeZone(state);
   const now = useMemo(() => competeNow(state), [state]);
-  const displayTz = accountTimeZone(state);
   const earliest = useMemo(() => earliestDataDate(state, now, user?.createdAt), [state, now, user?.createdAt]);
+  const [horizon, setHorizon] = useState(initialHorizon);
+  const [anchor, setAnchor] = useState<Date | null>(null);
+  const viewed = anchor ?? now;
+  const [capsuleOpen, setCapsuleOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [layer, setLayer] = useState<"activities" | "races">("activities");
+  const [sheet, setSheet] = useState<Sheet>("peek");
+  const reopenSheet = useRef<Exclude<Sheet, "closed">>("peek");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [report, setReport] = useState(false);
+  const [replaying, setReplaying] = useState(false);
+  const stopReplay = useCallback(() => setReplaying(false), []);
+  const [raceId, setRaceId] = useState("");
+  const [group, setGroup] = useState<"city" | "country">("city");
+  const [height, setHeight] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [target, setTarget] = useState<AtlasCameraTarget | null>(null);
+  const currentCamera = useRef<AtlasCameraTarget | null>(null);
+  const previousCamera = useRef<AtlasCameraTarget | null>(null);
+  const raceLoad = useSportingAtlasRaces(layer === "races");
 
-  const [horizon, setHorizon] = useState<HorizonChoice>(initialHorizon);
-  const [dayOffset, setDayOffset] = useState(0);
-  const [monthOffset, setMonthOffset] = useState(0);
-  const [yearOffset, setYearOffset] = useState(0);
-  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
-  const [gridWidth, setGridWidth] = useState(320);
+  useEffect(() => { setHorizon(initialHorizon); }, [initialHorizon]);
+  const { startsAt, endsAt } = useMemo(() => {
+    if (horizon === "week") return weeklyPeriodBounds(viewed, tz);
+    const month = monthlyPeriodBounds(viewed, tz);
+    if (horizon === "month") return month;
+    const january = shiftTrainingMonth(month.startsAt, 1 - Number(dayKey(month.startsAt, tz).slice(5, 7)), tz);
+    return { startsAt: january, endsAt: shiftTrainingMonth(january, 12, tz) };
+  }, [horizon, viewed, tz]);
+  const start = startsAt.getTime();
+  const end = endsAt.getTime();
+  const activities = useMemo(() => state.activities.filter(activity => {
+    const at = Date.parse(activity.startedAt);
+    return at >= start && at < end && at <= now.getTime() && countsForTraining(activity);
+  }).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)), [state.activities, start, end, now]);
+  const routes = useMemo(() => activityAtlasRoutes(activities, now), [activities, now]);
+  const races = useMemo(() => sportingAtlasDestinations((raceLoad.current?.races ?? []).filter(
+    race => atlasRaceOverlapsHorizon(race, startsAt, endsAt),
+  )), [raceLoad.current?.races, startsAt, endsAt]);
+  const pins = useMemo(() => atlasDestinationPins(races, group), [races, group]);
+  const chosen = selected ? activities.find(activity => activity.id === selected) : undefined;
+  const chosenRoute = selected ? routes.find(route => route.activity.id === selected) : undefined;
+  const available = nativeCourseMapAvailable && Boolean(mobileEnv.mapboxAccessToken);
+  const { profile, startLabel } = useAtlasPlaces(state, chosenRoute?.lines[0][0], available);
+  const AtlasMap = available && !failed
+    ? (require("./activity-atlas-map").default as typeof import("./activity-atlas-map").default)
+    : null;
+  const sheetHeight = sheet === "expanded" ? Math.max(190, (height - bottom) * 0.60) : PEEK_HEIGHT;
+  const topPadding = capsuleOpen ? 150 : 98;
+  const historyPadding = bottom + (sheet === "closed" ? 50 : sheetHeight);
+  const detailPadding = bottom + 92;
+  const earthZoom = sportingWorldEarthZoom(Math.min(width, Math.max(220, height - bottom - PEEK_HEIGHT)));
+  const viewport = useMemo(() => ({
+    width: width - 64,
+    height: height - topPadding - historyPadding - 32,
+  }), [width, height, topPadding, historyPadding]);
+  const detailViewport = { width: viewport.width, height: height - topPadding - detailPadding - 32 };
 
-  // Activity modal inspection state
-  const [inspectedActivity, setInspectedActivity] = useState<Activity | null>(null);
+  const periodFrame = useMemo(() => {
+    function* points() {
+      if (layer === "races") {
+        for (const pin of pins) yield pin.coordinate;
+      } else {
+        for (const { lines } of routes) for (const line of lines) yield* line;
+      }
+    }
+    return atlasCameraFrame(points(), viewport, earthZoom, profile?.coordinate ?? EMPTY);
+  }, [layer, pins, routes, viewport, earthZoom, profile?.coordinate]);
 
+  // Account refreshes can rebuild the source. Only period, layer, and initial race load move the camera.
+  const frameKey = `${start}:${end}:${layer}:${layer === "races" ? Boolean(pins.length) : Boolean(routes.length)}`;
+  const appliedFrame = useRef("");
   useEffect(() => {
-    setHorizon(initialHorizon);
-    setSelectedDayKey(null);
-  }, [initialHorizon]);
+    if (!height || appliedFrame.current === frameKey) return;
+    appliedFrame.current = frameKey;
+    setSelected(null);
+    setReport(false);
+    setReplaying(false);
+    setRaceId("");
+    previousCamera.current = null;
+    currentCamera.current = null;
+    setTarget(periodFrame);
+  }, [frameKey, height, periodFrame]);
 
-  // --- 1. Week Horizon (7 days strip) ---
-  const calendarDays = useMemo(() => {
-    const week = weeklyPeriodBounds(shiftZonedDay(now, dayOffset * 7, displayTz), displayTz);
-    const monday = week.startsAt;
-    const days: Array<{
-      dayKey: string;
-      dateNum: number;
-      dayLabel: string;
-      hasActivity: boolean;
-      isToday: boolean;
-    }> = [];
+  const selectActivity = useCallback((id: string) => {
+    if (!selected) previousCamera.current = currentCamera.current ?? target;
+    setReport(false);
+    setReplaying(false);
+    setSelected(id);
+  }, [selected, target]);
+  // Stable map callback keeps the history ShapeSource mounted on selection.
+  const selectFromMap = useRef(selectActivity);
+  selectFromMap.current = selectActivity;
+  const onRoutePress = useCallback((id: string) => selectFromMap.current(id), []);
+  const onCameraIdle = useCallback((camera: AtlasCameraTarget) => { currentCamera.current = camera; }, []);
+  const onMapError = useCallback(() => setFailed(true), []);
+  const selectRace = useCallback((id: string) => {
+    setRaceId(id);
+    const pin = pins.find(item => item.id === id);
+    if (pin) setTarget({ center: pin.coordinate, zoom: Math.max(currentCamera.current?.zoom ?? 0, 5) });
+  }, [pins]);
 
-    const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const todayStr = dayKey(now, displayTz);
-
-    for (let i = 0; i < 7; i++) {
-      const d = shiftZonedDay(monday, i, displayTz);
-      const key = dayKey(d, displayTz);
-      const hasActivity = state.activities.some((a) => {
-        return countsForTraining(a) && dayKey(new Date(a.startedAt), displayTz) === key;
-      });
-
-      days.push({
-        dayKey: key,
-        dateNum: Number(key.slice(-2)),
-        dayLabel: labels[i] ?? "",
-        hasActivity,
-        isToday: key === todayStr,
-      });
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 12,
+    onPanResponderRelease: (_, gesture) => setSheet(gesture.dy < 0 ? "expanded" : "peek"),
+  }), []);
+  const date = useMemo(() => new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: tz }), [tz]);
+  const sections = useMemo(() => {
+    const groups = new Map<string, Activity[]>();
+    for (const activity of activities) {
+      const key = dayKey(new Date(activity.startedAt), tz);
+      const group = groups.get(key);
+      if (group) group.push(activity);
+      else groups.set(key, [activity]);
     }
-
-    return { days, monday };
-  }, [state.activities, now, dayOffset, displayTz]);
-
-  // Week summary
-  const weekSummary = useMemo(() => {
-    const startIso = calendarDays.monday.toISOString();
-    const endIso = shiftZonedDay(calendarDays.monday, 7, displayTz).toISOString();
-    const weekActs = state.activities.filter((a) => {
-      return (
-        countsForTraining(a) &&
-        a.startedAt >= startIso &&
-        a.startedAt < endIso
-      );
-    });
-    const hours = (weekActs.reduce((sum, a) => sum + Math.max(0, a.movingSec), 0) / 3600).toFixed(1);
-    const effort = trainingXpInPeriod(state, new Date(startIso), new Date(Math.min(Date.parse(endIso), now.getTime()+1)));
-    return { count: weekActs.length, hours, effort: formatTrainingXp(effort) };
-  }, [state.activities, state.dailyHealth, calendarDays.monday, now, displayTz]);
-
-  const { prevAllowed: weekPrevAllowed } = useMemo(
-    () => trainingRangeNavigation(calendarDays.monday, earliest, now, "week", displayTz),
-    [calendarDays.monday, earliest, now, displayTz],
-  );
-
-  // --- 2. Month Horizon (Training Atlas Heatmap) ---
-  const monthAnchor = useMemo(
-    () => shiftTrainingMonth(now, monthOffset, displayTz),
-    [now, monthOffset, displayTz],
-  );
-
-  const { prevAllowed: monthPrevAllowed, nextAllowed: monthNextAllowed } = useMemo(
-    () => trainingRangeNavigation(monthAnchor, earliest, now, "month", displayTz),
-    [monthAnchor, earliest, now, displayTz],
-  );
-
-  const monthCells = useMemo(() => {
-    return trainingAtlas(
-      state.activities,
-      defaultTrainingSports(),
-      monthAnchor,
-      now,
-      "open",
-      displayTz,
-    );
-  }, [state.activities, monthAnchor, now, displayTz]);
-
-  const monthColors = useMemo(
-    () => [c.card, withColorOpacity(c.actionPrimary, 0.2), withColorOpacity(c.actionPrimary, 0.4), withColorOpacity(c.actionPrimary, 0.6), c.actionPrimary],
-    [c],
-  );
-
-  const monthSummary = useMemo(() => {
-    const inMonthCells = monthCells.filter((cell) => cell.inMonth && !cell.future);
-    const sessions = inMonthCells.reduce((sum, cell) => sum + cell.sessions, 0);
-    const movingSec = inMonthCells.reduce((sum, cell) => sum + cell.movingSec, 0);
-    const hours = (movingSec / 3600).toFixed(1);
-    const monthDays = new Set(inMonthCells.map((cell) => cell.day));
-    const days = [...monthDays].sort();
-    const effort = formatTrainingXp(days.length ? trainingXpInPeriod(state,
-      startOfZonedDay(new Date(`${days[0]}T12:00:00Z`), displayTz),
-      new Date(Math.min(shiftZonedDay(startOfZonedDay(new Date(`${days.at(-1)}T12:00:00Z`), displayTz), 1, displayTz).getTime(), now.getTime()+1))) : 0);
-    return { sessions, hours, effort };
-  }, [monthCells, state.activities, state.dailyHealth, now, displayTz]);
-
-  // --- 3. Year Horizon (Annual Atlas & Monthly Progression) ---
-  const yearAnchor = useMemo(() => trainingYearAnchor(now, yearOffset, displayTz), [now, yearOffset, displayTz]);
-
-  const { prevAllowed: yearPrevAllowed, nextAllowed: yearNextAllowed } = useMemo(
-    () => trainingRangeNavigation(yearAnchor, earliest, now, "year", displayTz),
-    [yearAnchor, earliest, now, displayTz],
-  );
-
-  const yearBuckets = useMemo(() => {
-    const all = trainingBuckets(
-      state.activities,
-      defaultTrainingSports(),
-      "year",
-      yearAnchor,
-      now,
-      "open",
-      displayTz,
-    );
-    if (!earliest) return all;
-    const earliestDay = dayKey(earliest);
-    const anchorYear = dayKey(yearAnchor).slice(0, 4);
-    if (earliestDay.slice(0, 4) !== anchorYear) return all;
-    const earliestMonth = earliestDay.slice(0, 7);
-    return all.filter((b) => dayKey(new Date(b.start)).slice(0, 7) >= earliestMonth);
-  }, [state.activities, yearAnchor, earliest, now]);
-
-  const maxMonthSec = useMemo(() => {
-    return Math.max(3600, ...yearBuckets.map((b) => b.movingSec));
-  }, [yearBuckets]);
-
-  const yearSummary = useMemo(() => {
-    const yearStr = dayKey(yearAnchor).slice(0, 4);
-    const yearActs = state.activities.filter((a) => {
-      return (
-        countsForTraining(a) &&
-        dayKey(new Date(a.startedAt)).startsWith(yearStr) &&
-        Date.parse(a.startedAt) <= now.getTime()
-      );
-    });
-    const hours = (yearActs.reduce((sum, a) => sum + Math.max(0, a.movingSec), 0) / 3600).toFixed(0);
-    const distanceM = yearActs.reduce((sum, a) => sum + Math.max(0, a.distanceM), 0);
-    const effort = formatTrainingXp(trainingXpInPeriod(state, startOfZonedDay(new Date(`${yearStr}-01-01T12:00:00Z`), displayTz), new Date(Math.min(startOfZonedDay(new Date(`${Number(yearStr)+1}-01-01T12:00:00Z`), displayTz).getTime(),now.getTime()+1))));
-    const battles = state.periodResults.filter((r) =>
-      r.periodStart.startsWith(yearStr),
-    ).length;
-    return {
-      activities: yearActs.length,
-      hours,
-      distanceM,
-      battles,
-      effort,
-    };
-  }, [state.activities, state.dailyHealth, state.periodResults, yearAnchor, now, displayTz]);
-
-  // Filtered recent activities
-  const recentActivities = useMemo(() => {
-    let list = [...state.activities].filter((a) => countsForTraining(a));
-    if (selectedDayKey) {
-      list = list.filter(
-        (a) => dayKey(new Date(a.startedAt), displayTz) === selectedDayKey,
-      );
-    }
-    return list.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
-  }, [state.activities, selectedDayKey, displayTz]);
-
-  const horizonWindow = useMemo(() => {
-    if (horizon === "week") {
-      const end = shiftZonedDay(calendarDays.monday, 7, displayTz);
-      return { start: calendarDays.monday, end };
-    }
-    if (horizon === "month") {
-      const start = startOfZonedDay(monthAnchor, displayTz);
-      const end = shiftTrainingMonth(monthAnchor, 1, displayTz);
-      return { start, end };
-    }
-    const yearStr = dayKey(yearAnchor).slice(0, 4);
-    return {
-      start: startOfZonedDay(new Date(`${yearStr}-01-01T12:00:00Z`), displayTz),
-      end: startOfZonedDay(new Date(`${Number(yearStr) + 1}-01-01T12:00:00Z`), displayTz),
-    };
-  }, [horizon, calendarDays.monday, monthAnchor, yearAnchor, displayTz]);
-
-  const horizonRaces = useMemo(() => {
-    const races = atlasLoad.current?.races ?? [];
-    return races.filter((race) => atlasRaceOverlapsHorizon(race, horizonWindow.start, horizonWindow.end));
-  }, [atlasLoad.current?.races, horizonWindow]);
-
-  const horizonAtlas = useMemo(() => sportingAtlasDestinations(horizonRaces), [horizonRaces]);
-
-  const atlasPins = useMemo(
-    () => atlasDestinationPins(horizonAtlas, atlasGroup),
-    [horizonAtlas, atlasGroup],
-  );
-
-  useEffect(() => {
-    setAtlasSelectedId("");
-    setAtlasFocus((value) => value + 1);
-  }, [horizon, horizonRaces.length]);
-
-  const selectAtlasPin = (id: string) => {
-    setAtlasSelectedId(id);
-    setAtlasFocus((value) => value + 1);
+    return [...groups].map(([key, data]) => ({ key, title: date.format(new Date(data[0].startedAt)), data }));
+  }, [activities, date, tz]);
+  const navigation = trainingRangeNavigation(viewed, earliest, now, horizon, tz);
+  const move = (direction: number) => {
+    const next = horizon === "week" ? shiftZonedDay(viewed, direction * 7, tz)
+      : shiftTrainingMonth(viewed, direction * (horizon === "year" ? 12 : 1), tz);
+    setAnchor(clampTrainingAnchor(next, earliest, now, horizon, tz));
   };
-
-  const journalDays = new Map<string, Activity[]>();
-  for (const activity of selectedDayKey ? recentActivities : recentActivities.slice(0, 5)) {
-    const date = dayKey(new Date(activity.startedAt), displayTz);
-    const group = journalDays.get(date);
-    if (group) group.push(activity);
-    else journalDays.set(date, [activity]);
-  }
+  const title = horizon === "week" ? formatWeeklyCompetitionRange(startsAt, tz)
+    : startsAt.toLocaleDateString("en-US", { year: "numeric", ...(horizon === "month" ? { month: "long" } : {}), timeZone: tz });
+  const summarize = (activity: Activity) => [
+    activity.distanceM > 0 ? `${formatDistanceM(activity.distanceM, state.units)} ${distanceUnitLabel(state.units)}` : null,
+    clubDuration(activity.movingSec),
+  ].filter(Boolean).join(" · ");
+  const layerName = layer === "activities" ? "Activities" : "Race destinations";
+  const count = layer === "activities" ? activities.length : races.cities.reduce((sum, city) => sum + city.races.length, 0);
+  const countLabel = layer === "activities" ? (count === 1 ? "1 activity" : `${count} activities`) : (count === 1 ? "1 race" : `${count} races`);
+  const surface = { backgroundColor: c.card, borderColor: c.line };
+  const row = (activity: Activity) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${sportById(activity.sport).name}, ${date.format(new Date(activity.startedAt))}, ${summarize(activity)}`}
+      style={[styles.activity, { borderColor: c.line }]} onPress={() => {
+        selectActivity(activity.id);
+        const route = routes.find(item => item.activity.id === activity.id);
+        if (route) setTarget(atlasCameraFrame(route.lines.flat(), detailViewport, earthZoom, EMPTY));
+      }}>
+      <AppText role="row" style={styles.grow}>{sportById(activity.sport).name}</AppText>
+      <AppText role="caption" secondary>{summarize(activity)}</AppText>
+    </Pressable>
+  );
 
   return (
-    <View style={s.container}>
-      <FocusSegments
-        compact
-        label="Time horizon"
-        value={horizon}
-        options={JOURNEY_HORIZON_CHOICES}
-        onChange={(next) => {
-          setHorizon(next);
-          setSelectedDayKey(null);
-        }}
-      />
-
-      <View style={{ gap: 12 }}>
-        <View style={{ gap: 4 }}>
-          <AppText role="heading" accessibilityRole="header">Sporting Atlas</AppText>
-          <FocusSegments compact label="Atlas view" value={atlasView}
-            options={[{ value: "activities", label: "Activities" }, { value: "races", label: "Race destinations" }]}
-            onChange={setAtlasView} />
-        </View>
-        {atlasView === "activities" ? <ActivityAtlasSpace state={state} /> : <>
-        <AppText role="caption" secondary>Race destinations in this {horizon}</AppText>
-        <SportingAtlasGlobe
-          fullBleed
-          pins={atlasPins}
-          selectedId={atlasSelectedId}
-          focusRequest={atlasFocus}
-          zoom={atlasZoom}
-          onZoomChange={setAtlasZoom}
-          onSelectPin={selectAtlasPin}
-          onAutoSelectPin={setAtlasSelectedId}
-        />
-        <SportingAtlasDetails
-          state={state}
-          atlas={horizonAtlas}
-          account={atlasLoad.account}
-          current={atlasLoad.current}
-          offlineMode={atlasLoad.offlineMode}
-          user={atlasLoad.user}
-          onRetry={atlasLoad.retryAtlas}
-          group={atlasGroup}
-          onGroupChange={(value) => { setAtlasGroup(value); setAtlasSelectedId(""); setAtlasFocus((count) => count + 1); }}
-          selectedId={atlasSelectedId}
-          onSelect={selectAtlasPin}
-        />
-        </>}
-      </View>
-
-      {/* Horizon calendar & training */}
-      {/* 2A. Week Horizon: 7-Day Day Strip */}
-      {horizon === "week" && (
-        <View style={s.card}>
-          <View style={s.calendarNavRow}>
-            <IconButton
-              icon="back"
-              label="Previous week"
-              disabled={!weekPrevAllowed}
-              onPress={() => { setDayOffset((prev) => prev - 1); setSelectedDayKey(null); }}
-              haptic={false}
-            />
-
-            <AppText role="heading" style={s.periodLabel}>
-              {formatWeeklyCompetitionRange(calendarDays.monday)}
-            </AppText>
-
-            <IconButton
-              icon="forward"
-              label="Next week"
-              onPress={() => { setDayOffset((prev) => Math.min(0, prev + 1)); setSelectedDayKey(null); }}
-              disabled={dayOffset >= 0}
-              haptic={false}
-            />
-          </View>
-
-          {/* 7 Days Strip */}
-          <View style={s.stripRow}>
-            {calendarDays.days.map((item) => {
-              const isSelected = selectedDayKey === item.dayKey;
-              return (
-                <Pressable
-                  key={item.dayKey}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.dayLabel} ${item.dateNum}${item.hasActivity ? ", has activity" : ""}`}
-                  accessibilityState={{ selected: isSelected }}
-                  onPress={() =>
-                    setSelectedDayKey(isSelected ? null : item.dayKey)
-                  }
-                  style={[
-                    s.dayItem,
-                    isSelected && s.dayItemSelected,
-                    item.isToday && !isSelected && s.dayItemToday,
-                  ]}
-                >
-                  <AppText
-                    role="label"
-                    style={{
-                      color: isSelected ? c.card : c.muted,
-                    }}
-                  >
-                    {item.dayLabel}
-                  </AppText>
-
-                  <AppText
-                    role={item.isToday ? "value" : "label"}
-                    style={{
-                      color: isSelected ? c.card : c.ink,
-                    }}
-                  >
-                    {item.dateNum}
-                  </AppText>
-
-                  {/* Activity Indicator Dot */}
-                  <View
-                    style={[
-                      s.activityDot,
-                      item.hasActivity && (isSelected ? s.activityDotActiveSelected : s.activityDotActive),
-                    ]}
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Week Quick Stats */}
-          <View style={s.atlasStatsRow}>
-            <View style={s.statBox}>
-              <AppText role="value" style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
-                {weekSummary.count}
-              </AppText>
-              <AppText role="caption" secondary>Workouts</AppText>
-            </View>
-            <View style={s.statBox}>
-              <AppText role="value" style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
-                {weekSummary.hours}
-              </AppText>
-              <AppText role="caption" secondary>Hours</AppText>
-            </View>
-            <View style={s.statBox}>
-              <AppText role="value" style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
-                {weekSummary.effort}
-              </AppText>
-              <AppText role="caption" secondary>Training XP</AppText>
-            </View>
-          </View>
+    <View style={[styles.stage, { backgroundColor: c.soft }]} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
+      {AtlasMap ? <AtlasMap routes={routes} pins={pins} layer={layer} profile={profile} target={target} selected={chosenRoute?.activity.id ?? null}
+        raceId={raceId} replaying={replaying} onReplayFinish={stopReplay} onSelect={onRoutePress} onSelectRace={selectRace} onCameraIdle={onCameraIdle}
+        paddingTop={topPadding} paddingBottom={chosen ? detailPadding : historyPadding}
+        attributionBottom={bottom + 6 + (chosen || sheet === "closed" ? 0 : sheetHeight)}
+        onError={onMapError} /> : (
+        <View style={styles.unavailable}>
+          <AppText secondary>Activity map unavailable.</AppText>
+          {failed && <FocusTextButton label="Reload activity map" onPress={() => setFailed(false)} />}
         </View>
       )}
-
-      {/* 2B. Month Horizon: Monthly Training Heatmap */}
-      {horizon === "month" && (
-        <View style={s.card}>
-          <View style={s.calendarNavRow}>
-            <IconButton
-              icon="back"
-              label="Previous month"
-              disabled={!monthPrevAllowed}
-              onPress={() => { setMonthOffset((prev) => prev - 1); setSelectedDayKey(null); }}
-              haptic={false}
-            />
-
-            <AppText role="heading" style={s.periodLabel}>
-              {monthAnchor.toLocaleDateString("en-US", {
-                month: "long",
-                year: "numeric",
-                timeZone: displayTz,
-              })}
-            </AppText>
-
-            <IconButton
-              icon="forward"
-              label="Next month"
-              disabled={!monthNextAllowed}
-              onPress={() => { setMonthOffset((prev) => prev + 1); setSelectedDayKey(null); }}
-              haptic={false}
-            />
-          </View>
-
-          {/* Monthly Heatmap Calendar Grid */}
-          <View
-            onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}
-            style={{ width: "100%", gap: 4 }}
-          >
-            {/* Weekday headers */}
-            <View style={{ flexDirection: "row", gap: 4 }}>
-              {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
-                <AppText
-                  key={i}
-                  role="caption"
-                  secondary
-                  style={{
-                    width: (gridWidth - 24) / 7,
-                    textAlign: "center",
-                    paddingVertical: 2,
-                  }}
-                >
-                  {d}
-                </AppText>
-              ))}
-            </View>
-
-            {/* Heatmap cells */}
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
-              {monthCells.map((d) => {
-                const isSelected = selectedDayKey === d.day;
-                const cellW = (gridWidth - 24) / 7;
-                return (
-                  <Pressable
-                    key={d.day}
-                    disabled={!d.inMonth || d.future}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    accessibilityLabel={`${d.day}, ${formatTrainingHours(d.movingSec)} hours, ${d.sessions} ${d.sessions === 1 ? "session" : "sessions"}`}
-                    onPress={() => setSelectedDayKey(isSelected ? null : d.day)}
-                    style={[
-                      s.heatmapCell,
-                      {
-                        width: cellW,
-                        height: cellW,
-                        opacity: !d.inMonth ? 0 : d.future ? 0.25 : 1,
-                        backgroundColor: monthColors[d.intensity],
-                        borderWidth: isSelected ? 2 : 0,
-                        borderColor: c.tennis,
-                      },
-                    ]}
-                  >
-                    <AppText
-                      role={d.movingSec > 0 ? "label" : "caption"}
-                      style={{
-                        color: d.intensity >= 3 ? c.card : c.ink,
-                      }}
-                    >
-                      {d.inMonth ? d.label : ""}
-                    </AppText>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* Heatmap intensity legend */}
-            <View style={s.legendRow}>
-              <AppText role="caption" secondary>Less</AppText>
-              <View style={{ flexDirection: "row", gap: 3, alignItems: "center" }}>
-                {monthColors.map((color, idx) => (
-                  <View
-                    key={idx}
-                    style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: 2,
-                      backgroundColor: color,
-                      borderWidth: idx === 0 ? 1 : 0,
-                      borderColor: c.line,
-                    }}
-                  />
-                ))}
-              </View>
-              <AppText role="caption" secondary>More</AppText>
-            </View>
-          </View>
-
-          {/* Month Quick Stats */}
-          <View style={s.atlasStatsRow}>
-            <View style={s.statBox}>
-              <AppText role="value" style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
-                {monthSummary.sessions}
-              </AppText>
-              <AppText role="caption" secondary>Sessions</AppText>
-            </View>
-            <View style={s.statBox}>
-              <AppText role="value" style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
-                {monthSummary.hours}
-              </AppText>
-              <AppText role="caption" secondary>Hours</AppText>
-            </View>
-            <View style={s.statBox}>
-              <AppText role="value" style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
-                {monthSummary.effort}
-              </AppText>
-              <AppText role="caption" secondary>Training XP</AppText>
-            </View>
-          </View>
-        </View>
-      )}
-
-      {/* 2C. Year Horizon: Annual Training Atlas & Monthly Season Progression */}
-      {horizon === "year" && (
-        <View style={s.card}>
-          <View style={s.calendarNavRow}>
-            <IconButton
-              icon="back"
-              label="Previous year"
-              disabled={!yearPrevAllowed}
-              onPress={() => setYearOffset((prev) => prev - 1)}
-              haptic={false}
-            />
-
-            <AppText role="heading" style={s.periodLabel}>
-              {dayKey(yearAnchor).slice(0, 4)}
-            </AppText>
-
-            <IconButton
-              icon="forward"
-              label="Next year"
-              disabled={!yearNextAllowed}
-              onPress={() => setYearOffset((prev) => prev + 1)}
-              haptic={false}
-            />
-          </View>
-
-          {/* 12-Month Progression Bar Grid */}
-          <View style={s.yearBarsRow}>
-            {yearBuckets.map((bucket, i) => {
-              const barHeight =
-                bucket.movingSec > 0
-                  ? Math.max(6, Math.round((bucket.movingSec / maxMonthSec) * 44))
-                  : 3;
-              const hasActivity = bucket.movingSec > 0;
-              return (
-                <View key={bucket.start} style={s.yearMonthColumn}>
-                  <View style={s.yearBarSlot}>
-                    <View
-                      style={[
-                        s.yearBar,
-                        {
-                          height: barHeight,
-                          backgroundColor: hasActivity ? c.tennis : `${c.line}66`,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <AppText role="caption" secondary style={{ textAlign: "center" }}>
-                    {bucket.label.slice(0, 1)}
-                  </AppText>
-                </View>
-              );
-            })}
-          </View>
-
-          {/* Annual Atlas Overview Stats */}
-          <View style={s.atlasStatsRow}>
-            <View style={s.statBox}>
-              <AppText role="value" style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
-                {yearSummary.activities}
-              </AppText>
-              <AppText role="caption" secondary>Activities</AppText>
-            </View>
-            <View style={s.statBox}>
-              <AppText role="value" style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
-                {yearSummary.hours}
-              </AppText>
-              <AppText role="caption" secondary>Hours</AppText>
-            </View>
-            <View style={s.statBox}>
-              <AppText role="value" style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
-                {yearSummary.battles}
-              </AppText>
-              <AppText role="caption" secondary>Events</AppText>
-            </View>
-            <View style={s.statBox}>
-              <AppText role="value" style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
-                {yearSummary.effort}
-              </AppText>
-              <AppText role="caption" secondary>Training XP</AppText>
-            </View>
-          </View>
-        </View>
-      )}
-
-      {/* Recent Activities */}
-      <View style={{ gap: 12 }}>
-        <View style={s.sectionHeaderRow}>
-          <AppText role="heading">
-            {selectedDayKey
-              ? `Activities on ${formatAccountCalendarDate(state, selectedDayKey, { weekday: "short", month: "short", day: "numeric" })}`
-              : "Recent Activities"}
-          </AppText>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            {selectedDayKey && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear day filter"
-                onPress={() => setSelectedDayKey(null)}
-                style={s.textLink}
-              >
-                <AppText role="label" style={{ color: c.tennis }}>
-                  Clear filter
-                </AppText>
-              </Pressable>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="View full activity history"
-              onPress={() => router.push("/progress-history?tab=activities")}
-              style={s.textLink}
-            >
-              <AppText role="caption" secondary>View all →</AppText>
+      <View pointerEvents="box-none" style={styles.top}>
+        <View style={[styles.capsule, surface]}>
+          <View style={styles.controls}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Previous ${horizon}`} accessibilityState={{ disabled: !navigation.prevAllowed }}
+              disabled={!navigation.prevAllowed} onPress={() => move(-1)} style={[styles.icon, !navigation.prevAllowed && styles.disabled]}>
+              <AppText role="heading">‹</AppText>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${horizon}`} accessibilityState={{ expanded: capsuleOpen }}
+              style={[styles.grow, styles.date]} onPress={() => { setMenuOpen(false); setCapsuleOpen(open => !open); }}>
+              <AppText role="heading" numberOfLines={1} adjustsFontSizeToFit>{title}</AppText>
+              <AppText role="caption" secondary>{horizon[0].toUpperCase() + horizon.slice(1)} {capsuleOpen ? "▴" : "▾"}</AppText>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Next ${horizon}`} accessibilityState={{ disabled: !navigation.nextAllowed }}
+              disabled={!navigation.nextAllowed} onPress={() => move(1)} style={[styles.icon, !navigation.nextAllowed && styles.disabled]}>
+              <AppText role="heading">›</AppText>
             </Pressable>
           </View>
+          {capsuleOpen && <FocusSegments compact label="Time horizon" value={horizon} options={JOURNEY_HORIZON_CHOICES} onChange={setHorizon} />}
         </View>
-
-        {recentActivities.length === 0 ? (
-          <View style={[s.card, { paddingVertical: 24, alignItems: "center" }]}>
-            <AppText role="body" secondary>
-              {selectedDayKey
-                ? "No activities logged on this day."
-                : "No activities recorded yet. Complete your first workout to start your journey."}
-            </AppText>
-          </View>
-        ) : (
-          <View style={s.card}>
-            {[...journalDays].map(([date, activities], dayIndex) => (
-              <View key={date} style={dayIndex > 0 ? { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: c.line } : undefined}>
-                {!selectedDayKey && <AppText role="label" accessibilityRole="header">
-                  {formatAccountCalendarDate(state, date, { weekday: "long", month: "short", day: "numeric" })}
-                </AppText>}
-                {activities.map((activity, index) => <ActivityListRow
-                  key={activity.id}
-                  activity={activity}
-                  history={state.activities}
-                  units={state.units}
-                  accessToken={accessToken}
-                  surface="plain"
-                  divider={index < activities.length - 1}
-                  timeZone={displayTz}
-                  onPress={setInspectedActivity}
-                />)}
+        <Pressable accessibilityRole="button" accessibilityLabel={`Map options, showing ${layerName.toLowerCase()}`}
+          accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(open => !open)} style={[styles.mapOption, surface]}>
+          <AppText role="label">{layerName} ▾</AppText>
+        </Pressable>
+        {menuOpen && <View style={[styles.menu, surface]}>
+          {(["activities", "races"] as const).map(value => (
+            <Pressable key={value} accessibilityRole="radio" accessibilityLabel={value === "activities" ? "Show activities" : "Show race destinations"} accessibilityState={{ checked: layer === value }} style={styles.menuRow}
+              onPress={() => { setLayer(value); setMenuOpen(false); }}>
+              <AppText role="label">{value === "activities" ? "Activities" : "Race destinations"}{layer === value ? " ✓" : ""}</AppText>
+            </Pressable>
+          ))}
+          {layer === "races" && <FocusTextButton label={group === "city" ? "Group by country" : "Group by city"} onPress={() => {
+            setGroup(group === "city" ? "country" : "city"); setRaceId(""); setMenuOpen(false);
+          }} />}
+          {AtlasMap && <>
+            {layer === "activities" && routes.length > 0 && (
+              <View style={styles.legend} accessible accessibilityLabel="Route density, blue for fewer activities, orange for more">
+                <AppText role="caption" secondary>Fewer</AppText>
+                {Object.values(ATLAS_HEAT_COLORS).map(color => (
+                  <View key={color} style={[styles.swatch, { backgroundColor: color }]} />
+                ))}
+                <AppText role="caption" secondary>More</AppText>
               </View>
-            ))}
-          </View>
-        )}
+            )}
+            <FocusTextButton label="Fit this period" onPress={() => { setTarget({ ...periodFrame }); setMenuOpen(false); }} />
+            <FocusTextButton label="World" onPress={() => {
+              setTarget({ center: periodFrame.center, zoom: earthZoom }); setMenuOpen(false);
+            }} />
+            {profile && <FocusTextButton label="Profile location" onPress={() => {
+              setTarget({ center: profile.coordinate, zoom: state.city.trim() ? 10 : 4 }); setMenuOpen(false);
+            }} />}
+          </>}
+        </View>}
       </View>
 
-      <ActivityDetailSheet
-        activity={inspectedActivity}
-        state={state}
-        units={state.units}
-        onClose={() => setInspectedActivity(null)}
-      />
+      {sheet !== "closed" && (
+        <View pointerEvents={chosen ? "none" : "auto"} accessibilityElementsHidden={Boolean(chosen)}
+          importantForAccessibility={chosen ? "no-hide-descendants" : "auto"}
+          style={[styles.sheet, surface, { bottom, height: sheetHeight, opacity: chosen ? 0 : 1 }]}>
+          <Pressable {...pan.panHandlers} accessibilityRole="button" accessibilityLabel={sheet === "expanded" ? "Collapse history sheet" : "Expand history sheet"}
+            accessibilityState={{ expanded: sheet === "expanded" }} onPress={() => setSheet(sheet === "expanded" ? "peek" : "expanded")} style={styles.handleTarget}>
+            <View style={[styles.handle, { backgroundColor: c.line }]} />
+          </Pressable>
+          <View style={styles.controls}>
+            <AppText role="heading" style={styles.grow}>{layerName}</AppText>
+            <AppText role="caption" secondary>{countLabel}</AppText>
+            <Pressable style={styles.icon} accessibilityRole="button" accessibilityLabel="Close history sheet" onPress={() => {
+              reopenSheet.current = sheet;
+              setSheet("closed");
+            }}><AppText role="heading">×</AppText></Pressable>
+          </View>
+          {layer === "activities" ? (
+            sheet === "peek" ? activities[0] ? row(activities[0]) : (
+              <AppText secondary>No activities in this period.</AppText>
+            ) : <SectionList sections={sections} keyExtractor={activity => activity.id} renderItem={({ item }) => row(item)}
+              renderSectionHeader={({ section }) => <AppText role="caption" secondary style={{ paddingTop: 10 }}>{section.title}</AppText>}
+              stickySectionHeadersEnabled={false} ListEmptyComponent={<AppText secondary>No activities in this period.</AppText>} />
+          ) : <ScrollView scrollEnabled={sheet === "expanded"}><SportingAtlasDetails
+            state={state} atlas={races} account={raceLoad.account} current={raceLoad.current}
+            offlineMode={raceLoad.offlineMode} user={raceLoad.user} onRetry={raceLoad.retryAtlas}
+            group={group} onGroupChange={value => { setGroup(value); setRaceId(""); }}
+            selectedId={raceId} onSelect={selectRace} /></ScrollView>}
+        </View>
+      )}
+      {!chosen && sheet === "closed" && <Pressable accessibilityRole="button" accessibilityLabel={`Open history, ${countLabel}`}
+        onPress={() => setSheet(reopenSheet.current)} style={[styles.open, { bottom: bottom + 8, backgroundColor: c.actionPrimary }]}>
+        <AppText role="label" style={{ color: c.textOnAction }}>{countLabel}</AppText>
+      </Pressable>}
+      {chosen && <View style={[styles.detail, surface, { bottom: bottom + 8 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="View activity report" style={styles.grow} onPress={() => {
+          stopReplay(); setReport(true);
+        }}>
+          <AppText role="row">{sportById(chosen.sport).name}</AppText>
+          <AppText role="caption" secondary>{[date.format(new Date(chosen.startedAt)), startLabel, summarize(chosen)].filter(Boolean).join(" · ")}</AppText>
+        </Pressable>
+        {chosenRoute && AtlasMap && !reducedMotion ? (
+          <FocusTextButton label={replaying ? "Stop replay" : "Replay route"} onPress={() => {
+            if (replaying) { stopReplay(); return; }
+            setTarget(atlasCameraFrame(chosenRoute.lines.flat(), detailViewport, earthZoom, EMPTY));
+            setReplaying(true);
+          }} />
+        ) : <FocusTextButton label={chosenRoute ? "Replay route" : "View activity"} onPress={() => setReport(true)} />}
+        <Pressable accessibilityRole="button" accessibilityLabel="Close activity details" style={styles.icon} onPress={() => {
+          setSelected(null);
+          stopReplay();
+          if (previousCamera.current) setTarget({ ...previousCamera.current });
+          previousCamera.current = null;
+        }}><AppText role="heading">×</AppText></Pressable>
+      </View>}
+      {report && chosen && <ActivityDetailSheet activity={chosen} state={state} onClose={() => setReport(false)} />}
     </View>
   );
 }
 
-const sThemes = createThemedStyles((themeColors) => {
-  const c = themeColors;
-  return {
-    container: {
-      gap: 24,
-    },
-    horizonRow: {
-      alignItems: "center",
-    },
-    card: {
-      padding: 16,
-      borderRadius: 20,
-      backgroundColor: c.soft,
-      borderWidth: 1,
-      borderColor: c.line,
-      gap: 12,
-    },
-    periodLabel: { flexShrink: 1, textAlign: "center" },
-    calendarNavRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
-    stripRow: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      gap: 4,
-    },
-    dayItem: {
-      flex: 1,
-      minHeight: 64,
-      borderRadius: 14,
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: c.line,
-      alignItems: "center",
-      justifyContent: "center",
-      paddingVertical: 8,
-      gap: 3,
-    },
-    dayItemSelected: {
-      backgroundColor: c.ink,
-      borderColor: c.ink,
-    },
-    dayItemToday: {
-      borderColor: c.tennis,
-      borderWidth: 1.5,
-    },
-    activityDot: {
-      width: 4,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: "transparent",
-      marginTop: 2,
-    },
-    activityDotActive: {
-      backgroundColor: c.tennis,
-    },
-    activityDotActiveSelected: {
-      backgroundColor: c.card,
-    },
-    heatmapCell: {
-      borderRadius: 8,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    legendRow: {
-      flexDirection: "row",
-      justifyContent: "flex-end",
-      alignItems: "center",
-      gap: 6,
-      paddingTop: 8,
-    },
-    yearBarsRow: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "flex-end",
-      height: 70,
-      paddingHorizontal: 4,
-      paddingTop: 8,
-    },
-    yearMonthColumn: {
-      flex: 1,
-      alignItems: "center",
-      gap: 4,
-    },
-    yearBarSlot: {
-      height: 48,
-      justifyContent: "flex-end",
-      alignItems: "center",
-      width: "100%",
-    },
-    yearBar: {
-      width: 8,
-      borderRadius: 4,
-    },
-    atlasStatsRow: {
-      flexDirection: "row",
-      justifyContent: "space-around",
-      alignItems: "center",
-      paddingTop: 8,
-      borderTopWidth: 1,
-      borderTopColor: c.line,
-    },
-    statBox: {
-      flex: 1,
-      minWidth: 0,
-      alignItems: "center",
-      gap: 2,
-    },
-    sectionHeaderRow: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-    },
-    textLink: {
-      paddingVertical: 4,
-    },
-    resultContainer: {
-      borderRadius: 16,
-      backgroundColor: c.card,
-      borderWidth: 1,
-      borderColor: c.line,
-      overflow: "hidden",
-    },
-    resultHeaderRow: {
-      padding: 14,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-    },
-    placeBadge: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
-      backgroundColor: `${c.line}44`,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    expandedResultContent: {
-      padding: 14,
-      paddingTop: 0,
-      borderTopWidth: 1,
-      borderTopColor: c.line,
-    },
-  };
+const styles = StyleSheet.create({
+  stage: { flex: 1, overflow: "hidden" },
+  unavailable: { flex: 1, justifyContent: "center", alignItems: "center" },
+  top: { position: "absolute", top: 10, left: 12, right: 12, gap: 6 },
+  capsule: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 4 },
+  controls: { flexDirection: "row", alignItems: "center" },
+  date: { minHeight: 48, alignItems: "center", justifyContent: "center" },
+  icon: { minWidth: 44, minHeight: 44, justifyContent: "center", alignItems: "center" },
+  disabled: { opacity: 0.35 },
+  grow: { flex: 1, minWidth: 0 },
+  mapOption: { alignSelf: "flex-end", borderRadius: 10, borderWidth: 1, minHeight: 44, paddingHorizontal: 10, justifyContent: "center" },
+  menu: { alignSelf: "flex-end", borderRadius: 12, borderWidth: 1, paddingHorizontal: 12 },
+  menuRow: { minHeight: 44, justifyContent: "center" },
+  legend: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 8 },
+  swatch: { width: 13, height: 4, borderRadius: 2 },
+  sheet: { position: "absolute", left: 0, right: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, paddingHorizontal: 16, paddingBottom: 10 },
+  handleTarget: { minHeight: 32, alignItems: "center", justifyContent: "center" },
+  handle: { width: 34, height: 4, borderRadius: 2 },
+  activity: { minHeight: 48, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center" },
+  open: { position: "absolute", alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 24 },
+  detail: { position: "absolute", left: 12, right: 12, paddingLeft: 12, paddingVertical: 5, borderRadius: 14, borderWidth: 1,
+    flexDirection: "row", alignItems: "center", gap: 4 },
 });

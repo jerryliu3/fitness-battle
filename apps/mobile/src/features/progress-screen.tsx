@@ -77,14 +77,13 @@ export function ProgressScreen({
   return (
     <SafeAreaView style={f.safe} edges={["top"]}>
       <AmbientGoldWash />
-      {space === "health_lab" ? (
+      {space !== "performance" ? (
         <View style={{ flex: 1 }}>
           <View style={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 }}>{tabs}</View>
           <View style={{ flex: 1 }}>
-            <HealthLabSpace
-              state={state}
-              signedOut={accountKey === "device"}
-            />
+            {space === "journey"
+              ? <JourneySpace key={accountKey} state={state} initialHorizon={journalHorizon ?? "week"} />
+              : <HealthLabSpace state={state} signedOut={accountKey === "device"} />}
           </View>
         </View>
       ) : (
@@ -92,11 +91,7 @@ export function ProgressScreen({
           <SectionStack divided={false}>
             {tabs}
             <MotionStep identity={space}>
-              {space === "performance" ? (
-                <PerformanceSpace state={state} onOpenJourney={() => setSpace("journey")} />
-              ) : (
-                <JourneySpace key={accountKey} state={state} initialHorizon={journalHorizon ?? "week"} />
-              )}
+              <PerformanceSpace state={state} onOpenJourney={() => setSpace("journey")} />
             </MotionStep>
           </SectionStack>
         </ScrollView>

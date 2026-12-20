@@ -1,15 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, View, useWindowDimensions } from "react-native";
+import { Pressable, View } from "react-native";
 import {
-  accountTimeZone, distanceUnitLabel, formatDistanceM, sportById, sportingAtlasDestinations, sportingWorldEarthZoom,
-  type CompeteState, type SportingAtlasRace, type SportingWorldPin,
+  accountTimeZone, distanceUnitLabel, formatDistanceM, sportById, sportingAtlasDestinations,
+  type CompeteState, type SportingAtlasRace,
 } from "@fitness-battle/shared";
 import { useAuth } from "../lib/auth";
-import { mobileEnv } from "../lib/env";
 import { useThemeColors } from "../theme";
-import { FocusSegments } from "../ui/focus";
 import { AppText } from "../ui/section";
-import { nativeCourseMapAvailable } from "./deferred-course-map";
 
 const countryLabels = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "region" }) : undefined;
 
@@ -34,7 +31,7 @@ function atlasCountries(atlas: ReturnType<typeof sportingAtlasDestinations>) {
   return [...entries.values()].sort((a, b) => b.distanceM - a.distanceM);
 }
 
-export function useSportingAtlasRaces(state: CompeteState, enabled = true) {
+export function useSportingAtlasRaces(enabled: boolean) {
   const { user, accessToken, offlineMode } = useAuth();
   const account = user?.mode === "supabase" && user.dataOrigin !== "synthetic" && !offlineMode && accessToken ? user.id : null;
   const [load, setLoad] = useState<{ account: string; races: SportingAtlasRace[]; error: boolean }>();
@@ -66,63 +63,6 @@ export function atlasRaceOverlapsHorizon(
   const end = Date.parse(race.periodEnd);
   if (!Number.isFinite(start) || !Number.isFinite(end)) return true;
   return end > horizonStart.getTime() && start < horizonEnd.getTime();
-}
-
-export function SportingAtlasGlobe({
-  pins,
-  selectedId,
-  focusRequest,
-  zoom,
-  onZoomChange,
-  onSelectPin,
-  onAutoSelectPin,
-  fullBleed = false,
-  height: heightOverride,
-}: {
-  pins: readonly SportingWorldPin[];
-  selectedId: string;
-  focusRequest: number;
-  zoom: number;
-  onZoomChange: (zoom: number) => void;
-  onSelectPin: (id: string) => void;
-  onAutoSelectPin: (id: string) => void;
-  fullBleed?: boolean;
-  height?: number;
-}) {
-  const c = useThemeColors();
-  const Globe = nativeCourseMapAvailable
-    ? (require("./sporting-world-globe").default as typeof import("./sporting-world-globe").default)
-    : null;
-  const { width } = useWindowDimensions();
-  const stageWidth = fullBleed ? width : width - 40;
-  const height = heightOverride ?? Math.max(280, Math.min(stageWidth * 0.75, 400));
-  const earthZoom = sportingWorldEarthZoom(fullBleed ? width : Math.min(stageWidth, height - 12));
-
-  if (!Globe || !mobileEnv.mapboxAccessToken) return null;
-
-  return (
-    <View
-      style={{
-        height,
-        marginHorizontal: fullBleed ? -20 : 0,
-        borderRadius: fullBleed ? 0 : 20,
-        overflow: "hidden",
-        backgroundColor: c.soft,
-      }}
-    >
-      <Globe
-        key={pins.length ? "destinations" : "world"}
-        pins={pins}
-        selectedId={selectedId}
-        zoom={zoom}
-        earthZoom={earthZoom}
-        focusRequest={focusRequest}
-        onZoomChange={onZoomChange}
-        onSelectPin={onSelectPin}
-        onAutoSelectPin={onAutoSelectPin}
-      />
-    </View>
-  );
 }
 
 export function SportingAtlasDetails({
@@ -190,9 +130,6 @@ export function SportingAtlasDetails({
               {atlas.cities.length} {atlas.cities.length === 1 ? "destination" : "destinations"} · {raceCount} {raceCount === 1 ? "race" : "races"}
             </AppText>
           </View>
-          <FocusSegments compact label="Group destinations" value={group}
-            options={[{ value: "city", label: "Cities" }, { value: "country", label: "Countries" }]}
-            onChange={onGroupChange} />
           <View style={{ borderRadius: 18, padding: 14, gap: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.line }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <AppText role="heading" style={{ flex: 1 }}>{selected.pin.title}</AppText>
@@ -229,49 +166,6 @@ export function SportingAtlasDetails({
           )}
         </>
       )}
-    </View>
-  );
-}
-
-export function SportingAtlasSpace({ state }: { state: CompeteState }) {
-  const atlasLoad = useSportingAtlasRaces(state);
-  const [group, setGroup] = useState<"city" | "country">("city");
-  const [selectedId, setSelectedId] = useState("");
-  const [focus, setFocus] = useState(0);
-  const { width } = useWindowDimensions();
-  const [zoom, setZoom] = useState(() => sportingWorldEarthZoom(Math.min(width - 40, 253)));
-  const atlas = useMemo(() => sportingAtlasDestinations(atlasLoad.current?.races ?? []), [atlasLoad.current?.races]);
-  const countries = useMemo(() => atlasCountries(atlas), [atlas]);
-  const destinations = group === "city" ? atlas.cities : countries;
-  const pins = useMemo(() => destinations.map((item) => item.pin), [destinations]);
-  const select = (id: string) => { setSelectedId(id); setFocus((value) => value + 1); };
-
-  return (
-    <View style={{ gap: 14 }}>
-      <AppText role="heading" accessibilityRole="header">Sporting Atlas</AppText>
-      <AppText role="caption" secondary>Credited virtual race distance</AppText>
-      <SportingAtlasGlobe
-        pins={pins}
-        selectedId={selectedId}
-        focusRequest={focus}
-        zoom={zoom}
-        onZoomChange={setZoom}
-        onSelectPin={select}
-        onAutoSelectPin={setSelectedId}
-      />
-      <SportingAtlasDetails
-        state={state}
-        atlas={atlas}
-        account={atlasLoad.account}
-        current={atlasLoad.current}
-        offlineMode={atlasLoad.offlineMode}
-        user={atlasLoad.user}
-        onRetry={atlasLoad.retryAtlas}
-        group={group}
-        onGroupChange={(value) => { setGroup(value); setSelectedId(""); setFocus((count) => count + 1); }}
-        selectedId={selectedId}
-        onSelect={select}
-      />
     </View>
   );
 }
