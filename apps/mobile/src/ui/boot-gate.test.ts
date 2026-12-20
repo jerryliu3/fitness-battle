@@ -124,10 +124,10 @@ describe("native boot gate", () => {
     expect(waiting()).toBe(false);
     expect(mounts).toBe(1);
   });
-  it("waits for remote account hydration even when cached state is present", async () => {
+  it("prepares launch exit from cached account state while remote hydration finishes", async () => {
     mock.user = { id: "athlete" };
     mock.state = {};
-    mock.loadStatus = "loading";
+    mock.loadStatus = "local";
     const launch = () => createElement(LaunchGate, null, createElement(BootGate, null, createElement(Screen)));
     await act(async () => { renderer = create(launch()); });
     await act(async () => {
@@ -135,7 +135,7 @@ describe("native boot gate", () => {
     });
     await frames();
     expect(covered()).toBe(true);
-    expect(mock.prepared).toBe(false);
+    expect(mock.prepared).toBe(true);
     mock.loadStatus = "ready";
     await act(async () => renderer.update(launch()));
     await frames();
