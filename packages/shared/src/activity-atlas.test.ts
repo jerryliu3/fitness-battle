@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activityAtlasHeat, atlasCameraFrame, activityAtlasRoutes, atlasProfilePlace } from "./activity-atlas";
+import { activityAtlasHeat, atlasCameraFrame, atlasHeatRanks, activityAtlasRoutes, atlasProfilePlace } from "./activity-atlas";
 import type { Activity } from "./compete/sports";
 import { encodePolyline } from "./routeGeoUtils";
 
@@ -90,6 +90,13 @@ describe("activity atlas", () => {
     expect(detail).toBe(overview);
     expect(overview.map(route => route.visits)).toEqual([2, 2]);
     expect(overview[0].lines[0]).toBe(line);
+  });
+
+  it("spreads distinct scoped densities across the palette and keeps ties equal", () => {
+    const ranks = (...counts: number[]) => atlasHeatRanks(counts.map(visits => ({ activityId: "run", visits, lines: [] })));
+    expect([...ranks(2, 1, 1)]).toEqual([[1, 0], [2, 1]]);
+    expect([...ranks(9, 2, 30, 9)]).toEqual([[2, 0], [9, 0.5], [30, 1]]);
+    expect([...ranks(3, 3)]).toEqual([[3, 0]]);
   });
 
   it("uses a matching profile city and leaves uncatalogued places for geocoding", () => {

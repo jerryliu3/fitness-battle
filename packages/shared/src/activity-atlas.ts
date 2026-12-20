@@ -182,7 +182,7 @@ function overviewHeat(routes: readonly AtlasRoute[]): AtlasHeatLine[] {
   return routes.map(({ activity, lines }, index) => {
     let peak = 1;
     for (const cell of cellsByRoute[index]) peak = Math.max(peak, counts.get(cell) ?? 1);
-    return { activityId: activity.id, visits: Math.min(8, peak), lines };
+    return { activityId: activity.id, visits: peak, lines };
   });
 }
 
@@ -221,8 +221,7 @@ export function activityAtlasHeat(routes: readonly AtlasRoute[]): {
       let lastCount = 0;
       let run: LngLat[] = [];
       for (const { cell, coordinates } of line) {
-        // More than eight outings all render at the hottest stop.
-        const visits = Math.min(8, counts.get(cell) ?? 1);
+        const visits = counts.get(cell) ?? 1;
         peak = Math.max(peak, visits);
         if (visits === lastCount) {
           for (let i = 1; i < coordinates.length; i++) run.push(coordinates[i]);
@@ -239,4 +238,10 @@ export function activityAtlasHeat(routes: readonly AtlasRoute[]): {
     overview.push({ activityId: route.activity.id, visits: peak, lines: route.lines });
   }
   return { detail, overview };
+}
+
+/** Equal counts share a color. One density level stays at the cool end. */
+export function atlasHeatRanks(lines: readonly AtlasHeatLine[]): Map<number, number> {
+  const levels = [...new Set(lines.map(line => line.visits))].sort((a, b) => a - b);
+  return new Map(levels.map((visits, index) => [visits, index / Math.max(1, levels.length - 1)]));
 }

@@ -38,6 +38,7 @@ export function CompactActivityRow({
   prefetchActivity,
   accessToken,
   divider = false,
+  showGraphic = true,
   surface = "plain",
   onPress,
 }: {
@@ -50,6 +51,7 @@ export function CompactActivityRow({
   prefetchActivity?: Activity | null;
   accessToken: string | null;
   divider?: boolean;
+  showGraphic?: boolean;
   surface?: "plain" | "card" | "soft";
   onPress: () => void;
 }) {
@@ -84,12 +86,12 @@ export function CompactActivityRow({
         </AppText>
       </View>
       <View style={s.trailing}>
-        <ActivityLeadingGraphic
+        {showGraphic && <ActivityLeadingGraphic
           activity={activity}
           routeActivity={routeActivity}
           history={history}
           size={44}
-        />
+        />}
         <AppIcon name="chevron" size={12} color={c.muted} />
       </View>
     </Pressable>
