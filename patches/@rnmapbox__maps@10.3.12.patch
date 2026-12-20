@@ -551,7 +551,7 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
    }
  
    public func waitForStyleLoad() -> Bool {
-@@ -192,14 +216,63 @@
+@@ -192,14 +216,65 @@
  
    // MARK: - Create, update, and remove methods
  
@@ -591,6 +591,8 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
 -  
 +    if let coordinate = point?.coordinates, replayMotion.enqueue(coordinate) {
 +      map.scheduleReplayMarkers()
++    } else if bounds.size != .zero {
++      positionReplayPortrait()
 +    }
 +    return true
 +  }

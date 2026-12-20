@@ -168,11 +168,13 @@ const f=useFocusStyles();
     setSceneDimension(next);
   };
   const chooseViewRef = useRef(chooseView); chooseViewRef.current = chooseView;
+  const [overlaysHidden, setOverlaysHidden] = useState(false);
   const mapChromeRef = useRef<Partial<Record<FieldMapChromeSlot, ReactNode>>>({});
   const publishArenaOptions = useCallback(() => {
     if (!onOptionsChange) return;
     onOptionsChange(
       <FieldArenaChromeStack
+        hidden={overlaysHidden}
         slots={{
           view: backgroundMode && strengthVenue ? (
             <Pressable
@@ -211,7 +213,7 @@ const f=useFocusStyles();
         }}
       />,
     );
-  }, [onOptionsChange, sceneDimension, presentationEvent, chartView, onChartViewChange, appearance, setAppearance, backgroundMode, geographic, showingVenue, strengthVenue, hud.chrome, hud.ink]);
+  }, [onOptionsChange, overlaysHidden, sceneDimension, presentationEvent, chartView, onChartViewChange, appearance, setAppearance, backgroundMode, geographic, showingVenue, strengthVenue, hud.chrome, hud.ink]);
   useEffect(() => {
     if (!onOptionsChange) return;
     publishArenaOptions();
@@ -226,7 +228,6 @@ const f=useFocusStyles();
   );
   const [courseFlat, setCourseFlat] = useState(false);
   const [expanded, setExpanded] = useState(persistent);
-  const [overlaysHidden, setOverlaysHidden] = useState(false);
   const hold = useRef<ReturnType<typeof createFieldOverlayHold> | null>(null);
   if (!hold.current) hold.current = createFieldOverlayHold(setOverlaysHidden);
   useEffect(() => {
@@ -259,8 +260,8 @@ const f=useFocusStyles();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const setReplayFocusAthleteId = useSetReplayFocusAthleteId();
   useEffect(() => {
-    setReplayFocusAthleteId(selectedId);
-  }, [selectedId, setReplayFocusAthleteId]);
+    if (!standingsOnly) setReplayFocusAthleteId(selectedId);
+  }, [standingsOnly, selectedId, setReplayFocusAthleteId]);
   useEffect(() => { onAthleteSelected?.(selectedId); }, [onAthleteSelected, selectedId]);
   const [profileAthlete, setProfileAthlete] = useState<AthleteProfileSelection | null>(null);
   useEffect(() => { if (selectedId && hiddenIds.includes(selectedId)) setSelectedId(null); }, [hiddenIds, selectedId]);
@@ -642,7 +643,7 @@ const f=useFocusStyles();
           <View onTouchStartCapture={() => hold.current?.reset()} style={[f.safe, { flex: sceneDimension === "graph" && backgroundMode ? 1 : undefined, backgroundColor: sceneDimension === "graph" && backgroundMode ? c.paper : "#0b242c", position: "relative" }]}>
             {fieldContent}
             {queueOverlay}
-            {/* Top Bar HUD — back stays visible while map chrome is hidden */}
+            {/* Top Bar HUD — long press hides back button/rails/menus while keeping header & athletes visible */}
             <View
               pointerEvents="box-none"
               style={{
@@ -657,89 +658,105 @@ const f=useFocusStyles();
                 zIndex: 30,
               }}
             >
-              {backgroundMode ? <MaterialBack onPress={() => onExit?.()} /> : null}
-              <FieldOverlayView
-                hidden={overlaysHidden}
-                pointerEvents="box-none"
-                style={backgroundMode
-                  ? { position: "absolute", left: 52, right: 52, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }
-                  : { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}
-              >
-              {!backgroundMode ? (
-                <IconButton
-                  glass
-                  icon="back"
-                  label="Close full screen field"
-                  onPress={() => persistent ? onExit?.() : setExpanded(false)}
-                />
+              {backgroundMode ? (
+                <FieldOverlayView hidden={overlaysHidden}>
+                  <MaterialBack onPress={() => onExit?.()} />
+                </FieldOverlayView>
               ) : null}
               {backgroundMode ? (() => {
                 const selectedName = chartSleepMode ? focusedSleep?.name : focusedLane?.name;
                 const selectedAvatarUrl = chartSleepMode ? undefined : focusedLane?.avatarUrl;
                 return (
                   <View
-                    accessibilityRole="header"
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 10,
-                      maxWidth: "100%",
-                      minHeight: 40,
-                      paddingVertical: 5,
-                      paddingHorizontal: 12,
-                      borderRadius: 999,
-                      backgroundColor: "rgba(20, 20, 19, 0.72)",
-                      borderWidth: 1,
-                      borderColor: "rgba(255, 255, 255, 0.16)",
-                      ...hud.chrome,
-                    }}
+                    pointerEvents="box-none"
+                    style={{ position: "absolute", left: 52, right: 52, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}
                   >
-                    <MapHudBackdrop radius={999} />
-                    {selectedName ? (
-                      <UserAvatar src={selectedAvatarUrl} name={selectedName} size={28} highlight={headerSummary.isSelectedYou ? "gold" : false} />
-                    ) : null}
-                    <View style={{ minWidth: 0, flexShrink: 1 }}>
-                      <Text numberOfLines={1} style={{ ...textStyle("label"), color: hud.ink }}>
-                        {selectedName || eventTitle}
-                      </Text>
-                      {queued ? (
-                        <Text numberOfLines={1} style={{ ...textStyle("caption"), color: hud.muted }}>
-                          {`${eventTitle} · Upcoming`}
+                    <View
+                      accessibilityRole="header"
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 10,
+                        maxWidth: "100%",
+                        minHeight: 40,
+                        paddingVertical: 5,
+                        paddingHorizontal: 12,
+                        borderRadius: 24,
+                        overflow: "hidden",
+                        ...hud.chrome,
+                      }}
+                    >
+                      <MapHudBackdrop radius={24} />
+                      <View
+                        pointerEvents="none"
+                        accessible={false}
+                        style={{
+                          position: "absolute",
+                          top: 0,
+                          right: 0,
+                          bottom: 0,
+                          left: 0,
+                          backgroundColor: hud.light ? "rgba(255, 255, 255, 0.25)" : "rgba(20, 20, 19, 0.52)",
+                        }}
+                      />
+                      {selectedName ? (
+                        <UserAvatar src={selectedAvatarUrl} name={selectedName} size={28} highlight={headerSummary.isSelectedYou ? "gold" : false} />
+                      ) : null}
+                      <View style={{ minWidth: 0, flexShrink: 1 }}>
+                        <Text numberOfLines={1} style={{ ...textStyle("label"), color: hud.ink }}>
+                          {selectedName || eventTitle}
                         </Text>
-                      ) : (
-                        <Text
-                          numberOfLines={1}
-                          style={{
-                            ...textStyle("caption"),
-                            color: hud.muted,
-                            fontVariant: ["tabular-nums"],
-                          }}
-                        >
-                          {headerSummary.valueText}
-                        </Text>
-                      )}
+                        {queued ? (
+                          <Text numberOfLines={1} style={{ ...textStyle("caption"), color: hud.muted }}>
+                            {`${eventTitle} · Upcoming`}
+                          </Text>
+                        ) : (
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              ...textStyle("caption"),
+                              color: hud.muted,
+                              fontVariant: ["tabular-nums"],
+                            }}
+                          >
+                            {headerSummary.valueText}
+                          </Text>
+                        )}
+                      </View>
+                      {!queued ? (
+                        <>
+                          <View style={{ width: 1, alignSelf: "stretch", minHeight: 28, backgroundColor: hud.light ? "rgba(20, 43, 59, 0.14)" : "rgba(255, 255, 255, 0.18)" }} />
+                          <Text
+                            style={{
+                              ...textStyle("heading"),
+                              color: hud.ink,
+                              fontVariant: ["tabular-nums"],
+                              flexShrink: 0,
+                            }}
+                          >
+                            {headerSummary.rankText}
+                          </Text>
+                        </>
+                      ) : null}
                     </View>
-                    {!queued ? (
-                      <>
-                        <View style={{ width: 1, alignSelf: "stretch", minHeight: 28, backgroundColor: hud.light ? "rgba(20, 43, 59, 0.14)" : "rgba(255, 255, 255, 0.18)" }} />
-                        <Text
-                          style={{
-                            ...textStyle("heading"),
-                            color: hud.ink,
-                            fontVariant: ["tabular-nums"],
-                            flexShrink: 0,
-                          }}
-                        >
-                          {headerSummary.rankText}
-                        </Text>
-                      </>
-                    ) : null}
                   </View>
                 );
-              })() : null}
-              {!backgroundMode && onDetails ? <Pressable accessibilityRole="button" accessibilityLabel="Events & standings" onPress={onDetails} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: "rgba(20, 20, 19, 0.72)", ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Events & standings</Text></Pressable> : null}
-              {!onOptionsChange && !(backgroundMode && sceneDimension === "4d") && viewControls}
-              </FieldOverlayView>
+              })() : (
+                <FieldOverlayView
+                  hidden={overlaysHidden}
+                  pointerEvents="box-none"
+                  style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}
+                >
+                  <IconButton
+                    glass
+                    icon="back"
+                    label="Close full screen field"
+                    onPress={() => persistent ? onExit?.() : setExpanded(false)}
+                  />
+                  {onDetails ? <Pressable accessibilityRole="button" accessibilityLabel="Events & standings" onPress={onDetails} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: "rgba(20, 20, 19, 0.72)", ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Events & standings</Text></Pressable> : null}
+                  {!onOptionsChange && viewControls}
+                </FieldOverlayView>
+              )}
             </View>
 
             {!queued && sceneDimension !== "graph" && (sceneDimension !== "4d" || course) ? (

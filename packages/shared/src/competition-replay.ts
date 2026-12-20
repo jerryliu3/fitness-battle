@@ -359,7 +359,10 @@ export interface CompetitionReplayScrubberMarker {
   kind: "gain" | "loss";
   athleteId: string;
   places: number;
+  peerIds?: readonly string[];
 }
+
+const COMPARE_EPSILON = 1e-9;
 
 /** Highlight ticks for field replay scrubbers (position changes for the focused athlete). */
 export function competitionReplayScrubberMarkers(
@@ -375,24 +378,50 @@ export function competitionReplayScrubberMarkers(
   const through = Date.parse(index.replay.through);
   const span = through - periodStart;
   const markers: CompetitionReplayScrubberMarker[] = [];
-  let previousPlace: number | null = null;
+  // Track the last strict non-equal ordering per peer so starting-line ties never emit fake overtakes.
+  const lastSide = new Map<string, "ahead" | "behind">();
   const walking = index.replay.sport === "walking";
   for (let step = 0; step <= count; step++) {
     const timeMs = walking ? competitionReplayTimeMs(index, step) : undefined;
-    const row = competitionReplayFrame(index, step, timeMs).rows.find((entry) => entry.id === focus);
-    const place = row?.place ?? null;
-    if (place !== null && previousPlace !== null && place !== previousPlace && step > 0) {
+    const rows = competitionReplayFrame(index, step, timeMs).rows;
+    const focusRow = rows.find((entry) => entry.id === focus);
+    if (!focusRow) continue;
+    const gainedFrom: string[] = [];
+    const lostTo: string[] = [];
+    for (const peer of rows) {
+      if (peer.id === focus) continue;
+      const diff = focusRow.value - peer.value;
+      const side = diff > COMPARE_EPSILON ? "ahead" : diff < -COMPARE_EPSILON ? "behind" : undefined;
+      if (!side) continue;
+      const previous = lastSide.get(peer.id);
+      if (step > 0 && previous === "behind" && side === "ahead") gainedFrom.push(peer.id);
+      else if (step > 0 && previous === "ahead" && side === "behind") lostTo.push(peer.id);
+      lastSide.set(peer.id, side);
+    }
+    if (step > 0 && gainedFrom.length) {
       const markerTimeMs = competitionReplayTimeMs(index, step);
       markers.push({
-        id: `${focus}:${step}:${place}`,
+        id: `${focus}:${step}:gain:${focusRow.place}`,
         cursor: step,
         timeFraction: span > 0 ? Math.max(0, Math.min(1, (markerTimeMs - periodStart) / span)) : 0,
-        kind: place < previousPlace ? "gain" : "loss",
+        kind: "gain",
         athleteId: focus,
-        places: Math.abs(previousPlace - place),
+        places: gainedFrom.length,
+        peerIds: gainedFrom,
       });
     }
-    if (place !== null) previousPlace = place;
+    if (step > 0 && lostTo.length) {
+      const markerTimeMs = competitionReplayTimeMs(index, step);
+      markers.push({
+        id: `${focus}:${step}:loss:${focusRow.place}`,
+        cursor: step,
+        timeFraction: span > 0 ? Math.max(0, Math.min(1, (markerTimeMs - periodStart) / span)) : 0,
+        kind: "loss",
+        athleteId: focus,
+        places: lostTo.length,
+        peerIds: lostTo,
+      });
+    }
   }
   return markers;
 }
@@ -431,6 +460,7 @@ export function competitionReplayMarkerPulseTarget(
   index: CompetitionReplayIndex,
   marker: CompetitionReplayScrubberMarker,
 ): string | null {
+  if (marker.peerIds?.length) return marker.peerIds[0]!;
   const step = Math.max(1, Math.min(index.replay.events.length, Math.round(marker.cursor)));
   const walking = index.replay.sport === "walking";
   const timeMs = walking ? competitionReplayTimeMs(index, step) : undefined;
@@ -443,14 +473,14 @@ export function competitionReplayMarkerPulseTarget(
   if (marker.kind === "gain") {
     return (
       before
-        .filter((row) => row.id !== focus && row.place < focusBefore.place && (after.find((peer) => peer.id === row.id)?.place ?? 999) >= focusAfter.place)
-        .sort((a, b) => b.place - a.place)[0]?.id ?? null
+        .filter((row) => row.id !== focus && row.value > focusBefore.value + COMPARE_EPSILON && (after.find((peer) => peer.id === row.id)?.value ?? Infinity) < focusAfter.value - COMPARE_EPSILON)
+        .sort((a, b) => b.value - a.value)[0]?.id ?? null
     );
   }
   return (
     after
-      .filter((row) => row.id !== focus && row.place < focusAfter.place && (before.find((peer) => peer.id === row.id)?.place ?? 0) > focusBefore.place)
-      .sort((a, b) => a.place - b.place)[0]?.id ?? focus
+      .filter((row) => row.id !== focus && row.value > focusAfter.value + COMPARE_EPSILON && (before.find((peer) => peer.id === row.id)?.value ?? -Infinity) < focusBefore.value - COMPARE_EPSILON)
+      .sort((a, b) => a.value - b.value)[0]?.id ?? focus
   );
 }
 

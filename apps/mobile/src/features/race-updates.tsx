@@ -1,5 +1,6 @@
 import { type ComponentRef, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import Animated, { FadeIn, FadeInUp, LinearTransition } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInUp, LinearTransition, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useCompetitionTimeline } from "./competition-timeline-context";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
@@ -7,7 +8,7 @@ import { RankAvatar } from "../ui/rank-symbol";
 import { UserAvatar } from "../ui/user-avatar";
 import { FadeMask } from "../ui/fade-mask";
 import { useReducedMotion } from "../ui/use-reduced-motion";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
 import { AppText } from "../ui/section";
 import { useThemeColors } from "../theme";
@@ -21,7 +22,7 @@ export function RaceUpdates({
   moment,
   revealCount,
   variant = "sheet",
-  maxRows = 3,
+  maxRows = 4,
 }: {
   state: CompeteState;
   sport: SportId;
@@ -87,9 +88,60 @@ export function RaceUpdates({
   const previous = useRef<{ cursor: number; ready: boolean; ids: Set<string> } | null>(null);
   const forward = active && previous.current?.ready === true && (cursor > previous.current.cursor || animateSteps);
   useLayoutEffect(() => { previous.current = { cursor, ready: active && (timeline ? timeline.ready : !fallback.loading), ids: new Set(visibleRows.map(row => row.id)) }; }, [active, visibleRows, cursor, timeline?.ready, fallback.loading]);
+  const { height: windowHeight } = useWindowDimensions();
   const scrimId = `race-updates-scrim-${useId().replace(/:/g, "")}`;
   const [scrollBounds, setScrollBounds] = useState({ content: 0, viewport: 0 });
   const canScroll = scrollBounds.content > scrollBounds.viewport + 2;
+  const collapsedHeight = 62;
+  const defaultHeight = maxRows * 38 + 34;
+  const expandedHeight = Math.max(defaultHeight + 96, Math.round((windowHeight || 844) * 0.44));
+  const feedHeight = useSharedValue(defaultHeight);
+  const feedDragStart = useSharedValue<number | null>(null);
+  useEffect(() => {
+    feedHeight.value = defaultHeight;
+  }, [defaultHeight, feedHeight]);
+  const feedDuration = reduced ? 0 : 220;
+  const handleGesture = useMemo(() => {
+    if (typeof Gesture?.Pan !== "function" || typeof Gesture?.Tap !== "function" || typeof Gesture?.Race !== "function") {
+      return null;
+    }
+    const pan = Gesture.Pan()
+      .maxPointers(1)
+      .activeOffsetY([-5, 5])
+      .failOffsetX([-12, 12])
+      .onStart(() => {
+        "worklet";
+        cancelAnimation(feedHeight);
+        feedDragStart.value = feedHeight.value;
+      })
+      .onUpdate((event) => {
+        "worklet";
+        if (feedDragStart.value === null) return;
+        feedHeight.value = Math.max(collapsedHeight, Math.min(expandedHeight, feedDragStart.value - event.translationY));
+      })
+      .onEnd((event) => {
+        "worklet";
+        if (feedDragStart.value === null) return;
+        feedDragStart.value = null;
+        const projected = feedHeight.value - event.velocityY * 0.12;
+        const stops = [collapsedHeight, defaultHeight, expandedHeight];
+        const target = stops.reduce((best, value) => (Math.abs(value - projected) < Math.abs(best - projected) ? value : best), defaultHeight);
+        feedHeight.value = withTiming(target, { duration: feedDuration });
+      });
+    const tap = Gesture.Tap()
+      .maxDistance(5)
+      .onEnd((_, success) => {
+        "worklet";
+        if (!success) return;
+        const current = feedHeight.value;
+        const next = current < defaultHeight - 16 ? defaultHeight : current < expandedHeight - 16 ? expandedHeight : defaultHeight;
+        feedHeight.value = withTiming(next, { duration: feedDuration });
+      });
+    return Gesture.Race(pan, tap);
+  }, [collapsedHeight, defaultHeight, expandedHeight, feedDuration, feedDragStart, feedHeight]);
+  const overlayContainerStyle = useAnimatedStyle(() => ({
+    maxHeight: feedHeight.value,
+  }));
   const overlayScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (variant !== "overlay" || !active || !visibleRows.length) return;
@@ -101,26 +153,37 @@ export function RaceUpdates({
     if (loading || !visibleRows.length) return null;
     // Newest entries anchor closest to the bottom controls; scroll up to read earlier updates.
     const visible = [...visibleRows].reverse();
-    const overlayHeight = maxRows * 38 + 16;
+    const handleBar = (
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="Resize live feed"
+        hitSlop={{ top: 8, bottom: 6 }}
+        style={{ height: 24, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+      >
+        <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: "rgba(255, 255, 255, 0.5)" }} />
+      </View>
+    );
     return (
       <View pointerEvents="box-none" style={{ paddingHorizontal: 12, paddingBottom: 6 }}>
-        <View
-          pointerEvents={canScroll ? "auto" : "box-none"}
-          style={{ maxHeight: overlayHeight, borderRadius: 16, overflow: "hidden" }}
+        <Animated.View
+          pointerEvents="box-none"
+          style={[{ borderRadius: 16, overflow: "hidden" }, overlayContainerStyle]}
         >
           <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
             <Svg width="100%" height="100%">
               <Defs>
                 <LinearGradient id={scrimId} x1="0%" y1="0%" x2="0%" y2="100%">
-                  <Stop offset="0%" stopColor="#0b141c" stopOpacity={0.12} />
-                  <Stop offset="35%" stopColor="#0b141c" stopOpacity={0.28} />
-                  <Stop offset="100%" stopColor="#0b141c" stopOpacity={0.4} />
+                  <Stop offset="0%" stopColor="#0b141c" stopOpacity={0.04} />
+                  <Stop offset="40%" stopColor="#0b141c" stopOpacity={0.14} />
+                  <Stop offset="100%" stopColor="#0b141c" stopOpacity={0.24} />
                 </LinearGradient>
               </Defs>
               <Rect width="100%" height="100%" fill={`url(#${scrimId})`} />
             </Svg>
           </View>
-          <FadeMask fadeHeight={92} pointerEvents={canScroll ? "auto" : "box-none"} style={{ maxHeight: overlayHeight }}>
+          {handleGesture ? <GestureDetector gesture={handleGesture}>{handleBar}</GestureDetector> : handleBar}
+          <FadeMask fadeHeight={38} pointerEvents={canScroll ? "auto" : "box-none"} style={{ flexShrink: 1 }}>
             <ScrollView
               ref={overlayScrollRef}
               pointerEvents={canScroll ? "auto" : "none"}
@@ -128,8 +191,8 @@ export function RaceUpdates({
               bounces={false}
               alwaysBounceVertical={false}
               overScrollMode="never"
-              style={{ maxHeight: overlayHeight }}
-              contentContainerStyle={{ gap: 8, justifyContent: "flex-end", paddingHorizontal: 10, paddingTop: 10, paddingBottom: 8 }}
+              style={{ flexGrow: 0 }}
+              contentContainerStyle={{ gap: 8, justifyContent: "flex-end", paddingHorizontal: 10, paddingTop: 2, paddingBottom: 8 }}
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled
               onLayout={(event) => {
@@ -189,7 +252,7 @@ export function RaceUpdates({
             })}
             </ScrollView>
           </FadeMask>
-        </View>
+        </Animated.View>
       </View>
     );
   }

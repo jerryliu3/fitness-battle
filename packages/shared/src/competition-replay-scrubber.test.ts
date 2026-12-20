@@ -120,4 +120,30 @@ describe("competitionReplayScrubberMarkers", () => {
     const crossed = competitionReplayMarkersCrossedBidirectional(markers, gain!.cursor, gain!.cursor - 1);
     expect(crossed.some((marker) => marker.id === gain!.id)).toBe(true);
   });
+
+  it("never emits overtakes at the starting line and personalizes markers per athlete", () => {
+    const replay: CompetitionReplay = {
+      sport: "running",
+      track: "verified",
+      periodStart: "2026-01-05T05:00:00.000Z",
+      periodEnd: "2026-01-12T05:00:00.000Z",
+      through: "2026-01-10T12:00:00.000Z",
+      scope: "field",
+      athletes: [
+        { id: "you", name: "You", you: true },
+        { id: "rival", name: "Rival", you: false },
+      ],
+      events: [
+        // Both start at 0 (starting line). Rival moving first does NOT overtake "you" at 0.
+        { id: "e1", athleteId: "rival", at: "2026-01-06T10:00:00.000Z", distanceM: 5000, movingSec: 1800, effort: 5000 },
+        // "you" overtakes "rival" from behind (0 < 5) to ahead (8 > 5).
+        { id: "e2", athleteId: "you", at: "2026-01-07T10:00:00.000Z", distanceM: 8000, movingSec: 2400, effort: 8000 },
+      ],
+    };
+    const index = indexCompetitionReplay(replay, "metric");
+    const yourMarkers = competitionReplayScrubberMarkers(index, "you");
+    const rivalMarkers = competitionReplayScrubberMarkers(index, "rival");
+    expect(yourMarkers.map((m) => [m.cursor, m.kind])).toEqual([[2, "gain"]]);
+    expect(rivalMarkers.map((m) => [m.cursor, m.kind])).toEqual([[2, "loss"]]);
+  });
 });

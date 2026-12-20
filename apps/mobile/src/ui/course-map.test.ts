@@ -791,7 +791,7 @@ it("keeps the selected Steps portrait at the same geographic coordinate as the r
     .toEqual([raceCoursePosition(course, 450).coordinate]);
 });
 
-it("keeps the followed Steps portrait clear of other portraits at the shared start", async () => {
+it("keeps all portraits visible at the shared Steps start even when following a selected athlete", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const course = createRaceCourse("Steps start", [[.1, .1], [.12, .1]]);
   await act(async () => {
@@ -800,7 +800,10 @@ it("keeps the followed Steps portrait clear of other portraits at the shared sta
       lanes: [{ id: "you", name: "You", initials: "Y", value: 0, you: true }, { id: "peer", name: "Peer", initials: "P", value: 0 }],
     }));
   });
-  expect(renderer.root.findAllByType("AthleteNode" as never).map(node => node.props.lane.id)).toEqual(["you"]);
+  expect(renderer.root.findAllByType("AthleteNode" as never).map(node => node.props.lane.id)).toEqual(["you", "peer"]);
+  const markers = renderer.root.findAllByType("MarkerView" as never);
+  expect(markers[0]?.props.priority).toBe(1);
+  expect(markers[1]?.props.priority).toBe(0);
 });
 
 it("keeps athlete node radius and route width identical between live and replay scrubbing when zoomed in, and renders flat map-aligned finish crosswalk", async () => {
@@ -832,15 +835,38 @@ it("keeps athlete node radius and route width identical between live and replay 
   const replayLineWidth = renderer.root.findAllByType("Line" as never).find(n => n.props.id === "completed-line")!.props.style.lineWidth;
   expect(replayRadii).toEqual(liveRadii);
   expect(replayRadii[0]).toBeLessThanOrEqual(20);
-  expect(replayLineWidth).toBe(liveLineWidth);
+  expect(replayLineWidth).toEqual(liveLineWidth);
+  expect(Array.isArray(liveLineWidth)).toBe(true);
+  expect((liveLineWidth as number[]).at(-1)).toBe(26);
 
   const checkerFill = renderer.root.findAllByType("Fill" as never).find(n => n.props.id === "course-finish-checker-fill");
-  expect(checkerFill).toBeDefined();
+  expect(checkerFill?.props.style).toMatchObject({ fillOpacity: 1, fillEmissiveStrength: 1 });
   const goalSymbol = renderer.root.findAllByType("Symbol" as never).find(n => n.props.id === "course-finish-label-text");
   expect(goalSymbol?.props.style).toMatchObject({
+    textHaloColor: "#ffffff",
+    textEmissiveStrength: 1,
     textPitchAlignment: "map",
     textRotationAlignment: "map",
     textRotate: ["get", "bearing"],
+    textAnchor: "bottom",
+    textOffset: [0, -0.45],
   });
   expect(renderer.root.findAllByType("MarkerView" as never).some(m => m.props.accessibilityLabel === "Finish line")).toBe(false);
+
+  // Even when shared-lane racers are offset side-by-side at the starting line (0m),
+  // the remaining route still follows the centerline GPS road.
+  await act(async () => renderer.update(createElement(CourseMap, {
+    course,
+    lanes: [{ id: "you", name: "You", initials: "Y", you: true, value: 0 }, { id: "peer", name: "Peer", initials: "P", value: 0 }],
+    unit: "km",
+    selectedId: "you",
+    focusRequest: 0,
+    onSelect: vi.fn(),
+    replay: { nearestId: "peer", focus: 1, passEffects: [] },
+  })));
+  const remaining = renderer.root.findAllByType("ShapeSource" as never).find(n => n.props.id === "replay-remaining");
+  const remainingCoords = remaining?.props.shape?.geometry?.coordinates ?? [];
+  expect(remainingCoords.length).toBeGreaterThanOrEqual(2);
+  expect(remainingCoords[0]?.[0]).toBeCloseTo(0, 5);
+  expect(remainingCoords[0]?.[1]).toBeCloseTo(0, 5);
 });

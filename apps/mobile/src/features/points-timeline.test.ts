@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import { freshState, reduceCompete } from "@fitness-battle/shared";
 vi.mock("react-native", () => ({
   View: "View", Pressable: "Pressable", Text: "Text",
+  AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
   StyleSheet: { absoluteFill: {}, create: (styles: unknown) => styles },
 }));
 vi.mock("../ui/icon-button", () => ({ IconButton: "IconButton" }));

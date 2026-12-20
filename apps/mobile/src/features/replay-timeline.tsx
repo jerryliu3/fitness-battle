@@ -63,7 +63,7 @@ export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, l
           accessibilityRole="button"
           accessibilityLabel={marker.kind === "loss" ? "Jump to position lost" : "Jump to overtake"}
           onPress={() => onSeekMarker(marker.cursor!)}
-          style={{ position: "absolute", left: `${marker.fraction * 100}%`, marginLeft: -size / 2, top, padding: 4 }}
+          style={{ position: "absolute", left: `${marker.fraction * 100}%`, marginLeft: -size / 2 - 4, top: top - 4, padding: 4 }}
         >
           {dot}
         </Pressable>
@@ -79,5 +79,5 @@ export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, l
 const s = StyleSheet.create({
   timeline: { height: 44, justifyContent: "center", marginHorizontal: 10 },
   rail: { height: 3, borderRadius: 2, overflow: "hidden" },
-  thumb: { position: "absolute", top: 15, width: 3, height: 14, marginLeft: -1.5, borderRadius: 1.5, backgroundColor: "#176c75", borderWidth: 0 },
+  thumb: { position: "absolute", top: 16, width: 12, height: 12, marginLeft: -6, borderRadius: 6, backgroundColor: "#176c75", borderWidth: 0 },
 });

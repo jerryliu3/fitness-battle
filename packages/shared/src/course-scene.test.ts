@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { distance } from "@turf/turf";
-import { COURSE_PORTRAIT_MAX_RADIUS, COURSE_PORTRAIT_MIN_RADIUS, RACE_FINISH_BAND_PATH_MULTIPLIER, RACE_ROAD_BAND_MIN_WIDTH_PIXELS, courseAthleteDetail, courseAthleteSubdetail, courseInitialZoom, coursePortraitRadius, coursePortraitRadiusForPath, coursePreviewLanes, raceCoursePathWidthPixels, raceFinishMarkerBandWidth, raceRoadBandWidthPixels, raceCourseScene } from "./course-scene";
+import { COURSE_PORTRAIT_MAX_RADIUS, COURSE_PORTRAIT_MIN_RADIUS, courseAthleteDetail, courseAthleteSubdetail, courseInitialZoom, coursePortraitRadius, coursePreviewLanes, raceCourseLineWidthExpression, raceCourseScene } from "./course-scene";
 import { createRaceCourse, raceCoursePosition, raceCourseRacerPosition } from "./race-course";
 
 it("gives each real racer a covered trail ending at its dot, without exposing future geometry", () => {
@@ -206,15 +206,9 @@ it("scales course portrait radius down when zoomed out and enforces strict min a
   expect(coursePortraitRadius(6, false)).toBeLessThanOrEqual(COURSE_PORTRAIT_MIN_RADIUS);
 });
 
-it("keeps finish band, path, and portraits on a road-width floor", () => {
-  const streetZoom = 16;
-  const band = raceRoadBandWidthPixels(streetZoom);
-  const path = raceCoursePathWidthPixels(streetZoom);
-  expect(band).toBe(RACE_ROAD_BAND_MIN_WIDTH_PIXELS);
-  expect(path).toBe(band / RACE_FINISH_BAND_PATH_MULTIPLIER);
-  expect(raceFinishMarkerBandWidth(path, streetZoom)).toBe(band);
-  expect(raceRoadBandWidthPixels(14)).toBe(RACE_ROAD_BAND_MIN_WIDTH_PIXELS);
-  expect(coursePortraitRadiusForPath(11, path, false)).toBeGreaterThanOrEqual(path * 1.25 + 1);
+it("keeps route line width scaled to street lanes with min and max bounds", () => {
+  expect(raceCourseLineWidthExpression(true)).toEqual(["interpolate", ["exponential", 2], ["zoom"], 13, 3, 16, 7, 19, 22, 20, 26]);
+  expect(raceCourseLineWidthExpression(false)).toEqual(["interpolate", ["exponential", 2], ["zoom"], 13, 2, 16, 4, 19, 11, 20, 14]);
 });
 
 it("abbreviates both the Steps card total and recent contribution", () => {

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createRaceCourse, raceCoursePosition, raceEffortMetres } from "@fitness-battle/shared";
+import { createRaceCourse, raceCourseLineWidthExpression, raceCoursePosition, raceEffortMetres } from "@fitness-battle/shared";
 const mock = vi.hoisted(() => ({ instances: [] as any[] }));
 vi.mock("@/lib/env", () => ({ webEnv: { mapboxAccessToken: "public-test-token" } }));
 vi.mock("mapbox-gl", () => ({ default: { Map: class {
@@ -43,9 +43,9 @@ it("keeps one map instance, suspends following for user input and resumes on sel
   await act(async () => instance.emit("load"));
   expect(instance.setConfigProperty).toHaveBeenCalledWith("basemap", "lightPreset", "day");
   expect(instance.easeTo.mock.lastCall[0].duration).toBe(0);
-  expect(instance.setPaintProperty).toHaveBeenCalledWith("completed-line", "line-width", 8);
+  expect(instance.setPaintProperty).toHaveBeenCalledWith("completed-line", "line-width", [...raceCourseLineWidthExpression(true)]);
   await act(async () => renderer.root.findAllByType("button").find(node => node.props.children === "Shared lane: on")!.props.onClick());
-  expect(instance.setPaintProperty).toHaveBeenCalledWith("completed-line", "line-width", 4);
+  expect(instance.setPaintProperty).toHaveBeenCalledWith("completed-line", "line-width", [...raceCourseLineWidthExpression(false)]);
   expect(instance.setPaintProperty).toHaveBeenCalledWith("completed-line", "line-opacity", 1);
   expect(renderer.root.findAllByType("CourseCallout" as never).every(label => label.props.anchorMode === "shadow" && label.props.hideCard)).toBe(true);
   await act(async () => renderer.root.findAllByType("button").find(node => node.props.children === "Shared lane: off")!.props.onClick());
