@@ -99,8 +99,9 @@ it("walks through World Circuit -> Rhythm -> Race Look -> Interactive Overtake -
   expect(globeStage().props.selectedSports).toEqual(["cycling"]);
   await act(async () => globeStage().props.onContinue());
 
-  // Screen 2: Weekly Rhythm shows blank card (no score/rank/avatar) until Continue
+  // Screen 2: Weekly Target locks scroll and shows blank card (no score/rank/avatar) until Continue
   const persistentCard = r.root.findByType("OnboardingAthlete" as never);
+  expect(r.root.findByType("Canvas" as never).props.scrollable).toBe(false);
   expect(persistentCard.props.step).toBe("rhythm");
   expect(persistentCard.props.model.score).toBeNull();
   expect(persistentCard.props.model.rank).toBeNull();
@@ -112,6 +113,7 @@ it("walks through World Circuit -> Rhythm -> Race Look -> Interactive Overtake -
 
   // Screen 3: Set Your Race Look fills in preview Effort Score + photo upload & inline customizer
   await new Promise((res) => setTimeout(res, 140));
+  expect(r.root.findByType("Canvas" as never).props.scrollable).toBe(true);
   expect(r.root.findByType("OnboardingAthlete" as never).props.step).toBe("look");
   expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(2500);
   await act(async () =>

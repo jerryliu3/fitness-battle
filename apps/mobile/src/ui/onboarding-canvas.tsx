@@ -5,7 +5,17 @@ import { Keyboard, Platform, ScrollView, TextInput, View, type ViewProps } from 
 export { ONBOARDING_CANVAS } from "@fitness-battle/shared";
 
 /** Center the composition; scroll native overflow and reveal keyboard-covered fields. */
-export function OnboardingCanvas({ children, height, pointerEvents = "box-none" }: { children: ReactNode | ((scale: number) => ReactNode); height?: number; pointerEvents?: ViewProps["pointerEvents"] }) {
+export function OnboardingCanvas({
+  children,
+  height,
+  pointerEvents = "box-none",
+  scrollable = true,
+}: {
+  children: ReactNode | ((scale: number) => ReactNode);
+  height?: number;
+  pointerEvents?: ViewProps["pointerEvents"];
+  scrollable?: boolean;
+}) {
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const baseline = useRef(viewport);
   const offset = useRef(0);
@@ -44,7 +54,7 @@ export function OnboardingCanvas({ children, height, pointerEvents = "box-none" 
   const responsive = typeof children === "function";
   // Keep the 52-point action rows at least 44 points tall; smaller screens scroll.
   const layoutScale = native && responsive
-    ? Math.min(viewport.width / ONBOARDING_CANVAS.width, Math.max(44 / 52, scale)) : 1;
+    ? (scrollable ? Math.min(viewport.width / ONBOARDING_CANVAS.width, Math.max(44 / 52, scale)) : scale) : 1;
   const content = <View pointerEvents="box-none" onLayout={height ? undefined : e => setContentHeight(e.nativeEvent.layout.height)}
     style={native ? { width: ONBOARDING_CANVAS.width * layoutScale, maxWidth: "100%", height: height === undefined ? undefined : height * layoutScale } : {
       position: "absolute", width: ONBOARDING_CANVAS.width, height, left: (viewport.width - ONBOARDING_CANVAS.width) / 2,
@@ -61,10 +71,18 @@ export function OnboardingCanvas({ children, height, pointerEvents = "box-none" 
     if (next.width === baseline.current.width && next.height < baseline.current.height && (typing || Keyboard.isVisible())) return;
     baseline.current = next; setViewport(next);
   }}>
-    {native ? <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets keyboardDismissMode="none" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-      onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
-      contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center" }}>
-      {content}
-    </ScrollView> : content}
+    {native ? (
+      scrollable ? (
+        <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets keyboardDismissMode="none" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+          onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
+          contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center" }}>
+          {content}
+        </ScrollView>
+      ) : (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          {content}
+        </View>
+      )
+    ) : content}
   </View>;
 }

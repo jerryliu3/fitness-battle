@@ -6,7 +6,7 @@ import { AthleteCrest } from "./athlete-crest";
 
 const targets: Record<OnboardingStep, { x: number; y: number; width: number }> = {
   sport: { x: 55, y: 56, width: 250 },
-  rhythm: { x: 87, y: 70, width: 186 },
+  rhythm: { x: 96, y: 66, width: 168 },
   look: { x: 102, y: 4, width: 156 },
   overtake: { x: 244, y: 0, width: 100 },
   account: { x: 78, y: 58, width: 204 },
