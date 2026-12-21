@@ -155,6 +155,37 @@ describe("SplitRevealSplash", () => {
     expect(renderer.root.findByType("Circle" as never).props.stroke).toBe("#f4f6f9");
   });
 
+  it("draws the ring before flying the arrow in from outside the screen", async () => {
+    const onComplete = vi.fn();
+    const splash = () => createElement(SplitRevealSplash, { ready: false, onComplete });
+    await act(async () => { renderer = create(splash()); });
+    const ring = () => renderer.root.findByType("Circle" as never).props;
+    const arrow = () => renderer.root.findAllByType("AnimatedView" as never)[1].props.style[1];
+
+    expect(ring().animatedProps.strokeOpacity).toBe(0);
+    expect(arrow().opacity).toBe(0);
+    const length = ring().strokeDasharray[0];
+    expect(ring().animatedProps.strokeDashoffset).toBe(length);
+
+    await advance(60);
+    await act(async () => { renderer.update(splash()); });
+    expect(ring().animatedProps.strokeDashoffset).toBeGreaterThan(0);
+    expect(ring().animatedProps.strokeDashoffset).toBeLessThan(length);
+    expect(arrow().opacity).toBe(0);
+
+    await advance(70);
+    await act(async () => { renderer.update(splash()); });
+    expect(ring().animatedProps.strokeDashoffset).toBe(0);
+    expect(arrow().opacity).toBe(0);
+    const startX = arrow().transform[0].translateX;
+    expect(startX).toBeLessThan(-195);
+
+    await advance(10);
+    await act(async () => { renderer.update(splash()); });
+    expect(arrow().opacity).toBe(1);
+    expect(arrow().transform[0].translateX).toBeGreaterThan(startX);
+  });
+
   it("holds the complete logo until the destination is ready", async () => {
     const onComplete = vi.fn();
     await act(async () => {
