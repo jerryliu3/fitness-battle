@@ -193,6 +193,7 @@ export default function ActivityAtlasMap({
       styleURL="mapbox://styles/mapbox/standard"
       projection="globe"
       pitchEnabled={false}
+      tintColor="rgba(255, 255, 255, 0.55)"
       logoPosition={{ bottom: ornamentBottom, left: 12 }}
       attributionPosition={{ top: 6, left: 100 }}
       onPress={onMapPress}
