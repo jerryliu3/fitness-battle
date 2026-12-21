@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
-  accountTimeZone, distanceUnitLabel, formatDistanceM, sportById, sportingAtlasDestinations,
-  type CompeteState, type SportingAtlasRace,
+  accountTimeZone, distanceUnitLabel, formatDistanceM, sportById, sportingAtlasDestinations, sportingAtlasRaceId,
+  type CompeteState, type SportingAtlasRace, type SportingAtlasRoute,
 } from "@fitness-battle/shared";
 import { useAuth } from "../lib/auth";
 import { useThemeColors } from "../theme";
@@ -77,6 +77,9 @@ export function SportingAtlasDetails({
   onGroupChange,
   selectedId,
   onSelect,
+  raceRoutes,
+  selectedRaceRoute,
+  onSelectRaceRoute,
 }: {
   state: CompeteState;
   atlas: ReturnType<typeof sportingAtlasDestinations>;
@@ -89,8 +92,12 @@ export function SportingAtlasDetails({
   onGroupChange: (group: "city" | "country") => void;
   selectedId: string;
   onSelect: (id: string) => void;
+  raceRoutes: readonly SportingAtlasRoute[];
+  selectedRaceRoute: string;
+  onSelectRaceRoute: (id: string) => void;
 }) {
   const { units } = state;
+  const routeIds = useMemo(() => new Set(raceRoutes.map(route => route.id)), [raceRoutes]);
   const c = useThemeColors();
   const countries = useMemo(() => atlasCountries(atlas), [atlas]);
   const destinations = group === "city" ? atlas.cities : countries;
@@ -141,14 +148,24 @@ export function SportingAtlasDetails({
                 <AppText role="label">{city.pin.title} ›</AppText>
                 <AppText role="caption" secondary>{distance(city.distanceM)}</AppText>
               </Pressable>
-            )) : selected.races.map((race) => (
-              <View key={`${race.sport}:${race.periodStart}`} style={{ gap: 4, paddingTop: 10, borderTopWidth: 1, borderTopColor: c.line }}>
-                <AppText role="label">{race.courseName}</AppText>
-                <AppText role="caption" secondary>
-                  {sportById(race.sport).name} · {date.format(new Date(race.periodEnd))} · {distance(race.distanceM)} · {race.place} of {race.fieldSize}
-                </AppText>
-              </View>
-            ))}
+            )) : selected.races.map((race) => {
+              const id = sportingAtlasRaceId(race);
+              const hasRoute = routeIds.has(id);
+              const Row = hasRoute ? Pressable : View;
+              return (
+                <Row key={id} {...(hasRoute ? {
+                  accessibilityRole: "button" as const,
+                  accessibilityLabel: `Show ${race.courseName} route, ${distance(race.distanceM)}`,
+                  accessibilityState: { selected: selectedRaceRoute === id },
+                  onPress: () => onSelectRaceRoute(id),
+                } : {})} style={{ gap: 4, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.line }}>
+                  <AppText role="label">{race.courseName}{hasRoute ? " ›" : ""}</AppText>
+                  <AppText role="caption" secondary>
+                    {sportById(race.sport).name} · {date.format(new Date(race.periodEnd))} · {distance(race.distanceM)} · {race.place} of {race.fieldSize}
+                  </AppText>
+                </Row>
+              );
+            })}
           </View>
           {destinations.map((item) => (
             <Pressable key={item.pin.id} accessibilityRole="button"

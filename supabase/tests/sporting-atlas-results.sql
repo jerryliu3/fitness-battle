@@ -34,14 +34,18 @@ begin
     or archive->0->>'city' is distinct from 'New York'
     or archive->0->>'countryCode' is distinct from 'US'
     or jsonb_typeof(archive->0->'coordinate') is distinct from 'array'
+    or jsonb_typeof(archive->0->'courseCoordinates') is distinct from 'array'
+    or archive->0->'courseCoordinates'->0 is distinct from archive->0->'coordinate'
     or archive->1->>'courseName' is not null
+    or archive->1->>'courseCoordinates' is not null
   then
     raise exception 'Unexpected Atlas receipts: %', archive;
   end if;
 
   perform set_config('request.jwt.claim.sub', other::text, true);
   archive := public.sporting_atlas_results();
-  if jsonb_array_length(archive) <> 1 or (archive->0->>'distanceM')::numeric is distinct from 1200 or archive->0->>'courseName' is not null then
+  if jsonb_array_length(archive) <> 1 or (archive->0->>'distanceM')::numeric is distinct from 1200 or archive->0->>'courseName' is not null
+    or archive->0->>'courseCoordinates' is not null then
     raise exception 'Atlas exposed the wrong athlete or field: %', archive;
   end if;
   reset role;

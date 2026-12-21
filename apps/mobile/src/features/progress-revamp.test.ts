@@ -333,7 +333,7 @@ async function selectRaceLayer() {
 }
 
 describe("Revamped Progress Screen & Spaces", () => {
-  it("renders the 3 top-level spaces and defaults to Performance", async () => {
+  it("renders the 3 top-level spaces and defaults to Journey", async () => {
     await act(async () => {
       renderer = create(createElement(ProgressScreen));
     });
@@ -343,8 +343,8 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(json).toContain("Journey");
     expect(json).toContain("Health Lab");
 
-    // Performance space is mounted and active
-    expect(renderer.root.findByType(PerformanceSpace)).toBeTruthy();
+    expect(json.indexOf("Journey")).toBeLessThan(json.indexOf("Performance"));
+    expect(renderer.root.findByType(JourneySpace)).toBeTruthy();
   });
 
   it("handles deep-linking to journey and health_lab spaces", async () => {
@@ -431,6 +431,7 @@ describe("Revamped Progress Screen & Spaces", () => {
       sport: "running", periodStart: "2026-11-16T05:00:00Z", periodEnd: "2026-11-23T05:00:00Z",
       distanceM: 8400, place: 1, fieldSize: 8, courseName: "Central Park Outer Loop",
       city: "New York", countryCode: "US", coordinate: [-73.97, 40.76],
+      courseCoordinates: [[-73.97, 40.76], [-73.96, 40.77]],
     }];
     mock.params = { view: "journey", horizon: "year" };
     await act(async () => { renderer = create(createElement(ProgressScreen)); });
@@ -444,6 +445,11 @@ describe("Revamped Progress Screen & Spaces", () => {
     const city = renderer.root.findByProps({ accessibilityLabel: "Explore New York races" });
     await act(async () => city.props.onPress());
     expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop");
+    const race = renderer.root.findAllByType("Pressable" as never).find(node =>
+      node.props.accessibilityLabel?.startsWith("Show Central Park Outer Loop route"));
+    expect(race).toBeTruthy();
+    await act(async () => race!.props.onPress());
+    expect(race!.props.accessibilityState.selected).toBe(true);
   });
 
   it("keeps the date picker open when changing scope and filters the history", async () => {
@@ -451,7 +457,10 @@ describe("Revamped Progress Screen & Spaces", () => {
     mock.state!.activities.push({ ...activity, startedAt: "2026-11-02T05:20:00Z" });
     await act(async () => { renderer = create(createElement(JourneySpace, { state: mock.state! })); });
     await pressJourneyControl("Date range, week");
+    const month = renderer.root.findByProps({ accessibilityLabel: "Month", accessibilityRole: "radio" });
+    const labelStyle = month.findByType("Text" as never).props.style;
     await pressJourneyControl("Month");
+    expect(month.findAllByType("Text" as never)[0].props.style).toEqual(labelStyle);
     expect(renderer.root.findByProps({ accessibilityLabel: "Date range, month" }).props.accessibilityState.expanded).toBe(true);
     expect(renderer.root.findByType("SectionList" as never).props.sections.flatMap((section: {data: Activity[]}) => section.data).map((a: Activity) => a.id)).toContain("old");
     await pressJourneyControl("Week");
@@ -489,6 +498,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     await pressJourneyControl("Close history sheet");
     await pressJourneyControl("Open history, 2 activities");
     expect(sheet.props.index).toBe(1);
+    expect(renderer.root.findAllByProps({ accessibilityLabel: "Open history, 2 activities" })).toHaveLength(0);
   });
 
   it("HealthLabSpace shows recorded measurements and an unavailable state without generated readings", async () => {
