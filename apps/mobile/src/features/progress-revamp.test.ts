@@ -333,44 +333,48 @@ async function selectRaceLayer() {
 }
 
 describe("Revamped Progress Screen & Spaces", () => {
-  it("renders the 3 top-level spaces and defaults to Journey", async () => {
+  it("opens Performance by default with Journey and Health Lab entry points", async () => {
     await act(async () => {
       renderer = create(createElement(ProgressScreen));
     });
 
     const json = JSON.stringify(renderer.toJSON());
-    expect(json).toContain("Performance");
-    expect(json).toContain("Journey");
+    expect(renderer.root.findByType(PerformanceSpace)).toBeTruthy();
+    expect(() => renderer.root.findByType(JourneySpace)).toThrow();
+    expect(json).toContain("Training story");
+    expect(json).toContain("Your journey");
     expect(json).toContain("Health Lab");
-
-    expect(json.indexOf("Journey")).toBeLessThan(json.indexOf("Performance"));
-    expect(renderer.root.findByType(JourneySpace)).toBeTruthy();
   });
 
-  it("handles deep-linking to journey and health_lab spaces", async () => {
-    mock.params = { view: "journey" };
+  it("navigates to Journey and Health Lab from Performance", async () => {
     await act(async () => {
       renderer = create(createElement(ProgressScreen));
     });
 
-    expect(JSON.stringify(renderer.toJSON())).toContain("Map options, showing activities");
-    expect(renderer.root.findByType(JourneySpace)).toBeTruthy();
-    expect(() => renderer.root.findByType(PerformanceSpace)).toThrow();
-    expect(() => renderer.root.findByType(HealthLabSpace)).toThrow();
-
-    mock.params = { view: "health_lab" };
+    expect(renderer.root.findByType(PerformanceSpace)).toBeTruthy();
+    const journeyEntry = renderer.root.findAllByType("Pressable" as never).find((node) =>
+      node.findAll((child) => child.children?.includes("Your journey")).length > 0,
+    );
+    expect(journeyEntry).toBeTruthy();
     await act(async () => {
-      renderer.update(createElement(ProgressScreen));
+      journeyEntry!.props.onPress();
     });
+    expect(mock.push).toHaveBeenCalledWith("/progress-journey");
 
-    expect(renderer.root.findByType(HealthLabSpace)).toBeTruthy();
-    expect(() => renderer.root.findByType(JourneySpace)).toThrow();
+    mock.push.mockClear();
+    const healthEntry = renderer.root.findAllByType("Pressable" as never).find((node) =>
+      node.findAll((child) => child.children?.includes("Health Lab")).length > 0,
+    );
+    expect(healthEntry).toBeTruthy();
+    await act(async () => {
+      healthEntry!.props.onPress();
+    });
+    expect(mock.push).toHaveBeenCalledWith("/progress-health");
   });
 
   it("explains how to add destinations when signed out", async () => {
     mock.signedIn = false;
-    mock.params.view = "journey";
-    await act(async () => { renderer = create(createElement(ProgressScreen)); });
+    await act(async () => { renderer = create(createElement(JourneySpace, { state: mock.state! })); });
 
     await selectRaceLayer();
     const screen = JSON.stringify(renderer.toJSON());
@@ -397,7 +401,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(json).toContain("1M");
     expect(json).toContain("Athlete Profile");
     expect(json).toContain("Consistency");
-    expect(json).toContain("Effort Rhythm");
+    expect(json).toContain("Training story");
     expect(json).toContain("Training volume");
     expect(json).toContain("Training hours");
 
@@ -433,8 +437,9 @@ describe("Revamped Progress Screen & Spaces", () => {
       city: "New York", countryCode: "US", coordinate: [-73.97, 40.76],
       courseCoordinates: [[-73.97, 40.76], [-73.96, 40.77]],
     }];
-    mock.params = { view: "journey", horizon: "year" };
-    await act(async () => { renderer = create(createElement(ProgressScreen)); });
+    await act(async () => {
+      renderer = create(createElement(JourneySpace, { state: mock.state!, initialHorizon: "year" }));
+    });
     expect(JSON.stringify(renderer.toJSON())).toContain("Map options, showing activities");
     await selectRaceLayer();
     await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop"));
