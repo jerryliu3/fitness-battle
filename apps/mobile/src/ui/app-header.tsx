@@ -5,7 +5,7 @@ import { EffortRail } from "../features/effort-rail";
 
 import { usePathname, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Platform, PlatformColor, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, PlatformColor, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { interpolateColor, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useSafeInsets } from "./safe-insets";
 import { setActivityIconShape, useActivityIconShape } from "./activity-icon";
@@ -36,6 +36,8 @@ const insets = useSafeInsets();
   const iconShape = useActivityIconShape();
   const [debugOpen, setDebugOpen] = useState(false);
   const [specialPreview, setSpecialPreview] = useState<DebugSpecialEventPreviewId | null>(null);
+  const { height: windowHeight } = useWindowDimensions();
+  const debugMenuMaxHeight = Math.min(windowHeight * 0.55, 520);
   const router = useRouter();
   const path = usePathname();
   const [clock, setClock] = useState(0);
@@ -118,33 +120,41 @@ const insets = useSafeInsets();
       {showDebugMenu && debugOpen ? (
         <View style={s.debugMenu} accessibilityLabel="Trigger UI events">
           <Text style={s.debugKicker}>TEST UI EVENTS</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Toggle activity icon shape, currently ${iconShape}`}
-            onPress={() => setActivityIconShape(iconShape === "squircle" ? "circle" : "squircle")}
-            style={s.debugItem}
+          <ScrollView
+            style={{ maxHeight: debugMenuMaxHeight }}
+            nestedScrollEnabled
+            showsVerticalScrollIndicator
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={s.debugMenuScroll}
           >
-            <Text style={s.debugItemTitle}>Activity icon shape · {iconShape}</Text>
-            <Text style={s.debugItemDetail}>Tap to switch between squircle and circle badges</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Preview onboarding" onPress={() => { setDebugOpen(false); router.push("/onboarding?preview=1"); }} style={s.debugItem}><Text style={s.debugItemTitle}>Onboarding · full setup</Text><Text style={s.debugItemDetail}>Replay every step without saving preferences</Text></Pressable>
-          {DEBUG_EVENT_OPTIONS.map((item) => (
-            <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label} onPress={() => handleSelectDebug(item.id)} style={s.debugItem}>
-              <Text style={s.debugItemTitle}>{item.label}</Text>
-              <Text style={s.debugItemDetail}>{item.detail}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Toggle activity icon shape, currently ${iconShape}`}
+              onPress={() => setActivityIconShape(iconShape === "squircle" ? "circle" : "squircle")}
+              style={s.debugItem}
+            >
+              <Text style={s.debugItemTitle}>Activity icon shape · {iconShape}</Text>
+              <Text style={s.debugItemDetail}>Tap to switch between squircle and circle badges</Text>
             </Pressable>
-          ))}
-          {DEBUG_SPECIAL_EVENT_PREVIEWS.map((item) => (
-            <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label} onPress={() => { setDebugOpen(false); setSpecialPreview(item.id); }} style={s.debugItem}>
-              <Text style={s.debugItemTitle}>{item.label}</Text>
-              <Text style={s.debugItemDetail}>{item.detail}</Text>
-            </Pressable>
-          ))}
-          {debugActive ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Reset debug preview" onPress={() => { setDebugOpen(false); resetDebugState?.(); }} style={s.debugReset}>
-              <Text style={s.debugResetText}>Reset debug preview</Text>
-            </Pressable>
-          ) : null}
+            <Pressable accessibilityRole="button" accessibilityLabel="Preview onboarding" onPress={() => { setDebugOpen(false); router.push("/onboarding?preview=1"); }} style={s.debugItem}><Text style={s.debugItemTitle}>Onboarding · full setup</Text><Text style={s.debugItemDetail}>Replay every step without saving preferences</Text></Pressable>
+            {DEBUG_EVENT_OPTIONS.map((item) => (
+              <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label} onPress={() => handleSelectDebug(item.id)} style={s.debugItem}>
+                <Text style={s.debugItemTitle}>{item.label}</Text>
+                <Text style={s.debugItemDetail}>{item.detail}</Text>
+              </Pressable>
+            ))}
+            {DEBUG_SPECIAL_EVENT_PREVIEWS.map((item) => (
+              <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label} onPress={() => { setDebugOpen(false); setSpecialPreview(item.id); }} style={s.debugItem}>
+                <Text style={s.debugItemTitle}>{item.label}</Text>
+                <Text style={s.debugItemDetail}>{item.detail}</Text>
+              </Pressable>
+            ))}
+            {debugActive ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Reset debug preview" onPress={() => { setDebugOpen(false); resetDebugState?.(); }} style={s.debugReset}>
+                <Text style={s.debugResetText}>Reset debug preview</Text>
+              </Pressable>
+            ) : null}
+          </ScrollView>
         </View>
       ) : null}
       {showDebugMenu && specialPreview ? (
@@ -178,6 +188,7 @@ const sThemes = createThemedStyles(themeColors=>{const c=themeColors;return {
   debugBtnActive: { borderColor: c.tennis, backgroundColor: themeColors.actionSoft },
   debugBtnText: { ...textStyle("caption"), color: c.ink },
   debugMenu: { marginHorizontal: 22, marginBottom: 10, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.card, gap: 6 },
+  debugMenuScroll: { gap: 6 },
   debugKicker: { ...textStyle("label"), color: c.muted, marginHorizontal: 4, marginBottom: 2 },
   debugItem: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: c.paper, gap: 2 },
   debugItemTitle: { ...textStyle("heading"), color: c.ink },
