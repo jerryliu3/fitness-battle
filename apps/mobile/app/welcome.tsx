@@ -1,5 +1,4 @@
 import { OnboardingProgress } from "../src/ui/onboarding-progress";
-import { MaterialPanel } from "../src/ui/material-panel";
 import { OnboardingGlobeStage, type GlobeStage } from "../src/features/onboarding-globe-stage";
 import { PortraitExport } from "../src/features/portrait-export";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -23,6 +22,7 @@ import {
   onboardingPortrait,
   onboardingPreviewScore,
   onboardingRhythmDesign,
+  onboardingSampleWorkoutCopy,
   onboardingWorldCircuitForSport,
   portraitGroups,
   portraitImage,
@@ -463,18 +463,23 @@ export default function Welcome() {
                 )}
 
                 {step === "overtake" && (
-                  <View pointerEvents="none" style={{ position: "absolute", top: 8 * scale, left: 16 * scale, right: 122 * scale, borderRadius: 18, overflow: "hidden" }}>
-                    <MaterialPanel style={{ position: "absolute", inset: 0 }} />
-                    <View style={{ padding: 12 * scale, gap: 4 }}>
-                      <AppText role="heading" maxFontSizeMultiplier={1.2}>
-                        {overtookAlex ? "Overtake complete!" : "Make training fun."}
-                      </AppText>
-                      <AppText role="caption" maxFontSizeMultiplier={1.2}>
-                        {overtookAlex
-                          ? "You surged past Alex into #1 and earned +45 Effort."
-                          : "Race your level. Hold below to surge past Alex and make the next overtake yours."}
-                      </AppText>
-                    </View>
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: "absolute",
+                      top: 10 * scale,
+                      left: 16 * scale,
+                      backgroundColor: colors.card,
+                      borderWidth: 1,
+                      borderColor: colors.line,
+                      borderRadius: 999,
+                      paddingHorizontal: 12 * scale,
+                      paddingVertical: 6 * scale,
+                    }}
+                  >
+                    <AppText role="nav" secondary>
+                      {`SAMPLE RACE · ${onboardingSampleWorkoutCopy(selectedSport).activity.toUpperCase()}`}
+                    </AppText>
                   </View>
                 )}
 

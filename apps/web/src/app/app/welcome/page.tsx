@@ -20,6 +20,7 @@ import {
   onboardingPortrait,
   onboardingPreviewScore,
   onboardingRhythmDesign,
+  onboardingSampleWorkoutCopy,
   onboardingWorldCircuitForSport,
   portraitGroups,
   portraitSvg,
@@ -332,15 +333,13 @@ function Welcome({ preview }: { preview: boolean }) {
         <div className="onboarding-heading" data-compact={step === "overtake"}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <AppHeading level={1} role="display">
-              {step === "overtake" && overtookAlex ? "Overtake complete!" : ONBOARDING_TITLES[step]}
+              {step === "overtake" ? "Sample race" : ONBOARDING_TITLES[step]}
             </AppHeading>
             <AppParagraph typographyRole="caption" style={{ color: "var(--muted)", marginTop: 4 }}>
               {step === "rhythm"
                 ? ONBOARDING_RHYTHM_SUBTITLE
                 : step === "overtake"
-                  ? overtookAlex
-                    ? "You surged past Alex into #1 and earned +45 Effort."
-                    : "Race your level. Hold below to surge past Alex and make the next overtake yours."
+                  ? `${onboardingSampleWorkoutCopy(selectedSport).activity} · Move from 2nd to 1st.`
                   : `Save your card and lock your spot in ${circuit.shortLabel}'s wave.`}
             </AppParagraph>
           </div>
