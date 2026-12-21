@@ -7,6 +7,35 @@ export const ONBOARDING_REPLAY_TUNING = {
   durationMs: 8000, slowdownWeight: 6, zoomBoost: .6,
 } as const satisfies CompetitionReplayTuning;
 
+export function onboardingSampleWorkoutCopy(sport: SportId = "running") {
+  switch (sport) {
+    case "cycling":
+      return {
+        activity: "20 km ride · 38:10",
+        resultHeadline: "You passed Alex · 2nd → 1st",
+        resultDetail: "Sample 20 km ride moved you into 1st place.",
+      };
+    case "walking":
+      return {
+        activity: "8,500 steps today",
+        resultHeadline: "You passed Alex · 2nd → 1st",
+        resultDetail: "Sample 8,500 steps moved you into 1st place.",
+      };
+    case "strength":
+      return {
+        activity: "45 min workout",
+        resultHeadline: "You passed Alex · 2nd → 1st",
+        resultDetail: "Sample 45 min workout moved you into 1st place.",
+      };
+    default:
+      return {
+        activity: "5 km run · 24:58",
+        resultHeadline: "You passed Alex · 2nd → 1st",
+        resultDetail: "Sample 5 km run moved you into 1st place.",
+      };
+  }
+}
+
 /** An illustrative public course and two fictional racers; never applied to account state. */
 export const onboardingOvertakeCourse = createRaceCourse("First overtake", [[-73.974,40.764],[-73.970,40.770],[-73.965,40.773]]);
 

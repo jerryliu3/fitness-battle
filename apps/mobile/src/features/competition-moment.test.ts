@@ -196,3 +196,34 @@ it("warms the onboarding map before entry and finishes the replay if it never lo
     preferences.reduced = true; vi.restoreAllMocks(); vi.unstubAllGlobals();
   }
 });
+
+it("allows pressing Continue again after navigating forward to Account and back", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const onConfirm = vi.fn();
+  const baseProps = {
+    moment: createOnboardingOvertakeMoment("You", "running"),
+    embedded: true,
+    practice: true,
+    interactiveHold: true,
+    initialCompleted: true,
+    remaining: 1,
+    onConfirm,
+  };
+  let renderer!: ReactTestRenderer;
+  try {
+    await act(async () => {
+      renderer = create(createElement(CompetitionMoment, { ...baseProps, active: true }));
+    });
+    const continueBtn = () => renderer.root.findByProps({ label: "Continue" });
+    await act(async () => { continueBtn().props.onPress(); });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+
+    await act(async () => { renderer.update(createElement(CompetitionMoment, { ...baseProps, active: false })); });
+    await act(async () => { renderer.update(createElement(CompetitionMoment, { ...baseProps, active: true })); });
+    await act(async () => { continueBtn().props.onPress(); });
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+  } finally {
+    if (renderer) await act(async () => renderer.unmount());
+    vi.unstubAllGlobals();
+  }
+});

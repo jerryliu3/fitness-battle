@@ -27,6 +27,7 @@ import {
   defaultCompeteFieldView,
   normalizeCompeteFieldView,
   formatArenaValue,
+  onboardingSampleWorkoutCopy,
   type FieldViewDimension,
   nextCompetitionReplaySpeed,
   rankSymbolForScore,
@@ -34,6 +35,7 @@ import {
   type RaceCourse,
   type CompetitionReplayTuning,
   type CompetitionMoment as Moment,
+  type SportId,
 } from "@fitness-battle/shared";
 import { ArenaLanes } from "@/features/focus/arena-lanes";
 import { useFieldAppearance } from "@/features/field/components/field-course";
@@ -136,7 +138,7 @@ export function CompetitionMoment({
     let raf = 0;
     const from = progressRef.current;
     const baseDuration = interactiveHold
-      ? 1450
+      ? 2200
       : (replayTuning?.durationMs ?? (6500 + count * 2200) * (embedded ? 1.5 : 1));
     const duration = baseDuration * (1 - from) / speed;
     const start = performance.now();
@@ -192,11 +194,13 @@ export function CompetitionMoment({
     setPlaying((value) => !value);
   };
 
+  const sampleCopy = useMemo(
+    () => onboardingSampleWorkoutCopy(moment.sport as SportId),
+    [moment.sport],
+  );
+
   const startInteractiveSurge = () => {
-    if (ended) {
-      confirm();
-      return;
-    }
+    if (ended) return;
     setHolding(true);
     if (reduced) {
       setProgress(1);
@@ -211,33 +215,89 @@ export function CompetitionMoment({
   const endInteractiveSurge = () => {
     setHolding(false);
     setSpeed(1);
+    if (!reduced && progressRef.current < 1) {
+      setPlaying(false);
+    }
+  };
+
+  const replayInteractive = () => {
+    previousCount.current = 0;
+    progressRef.current = 0;
+    setHolding(false);
+    setPlaying(false);
+    setSpeed(1);
+    setProgress(0);
+    setReplayGeneration((value) => value + 1);
+    onOvertakeCountChange?.(0);
   };
 
   const continueLabel = remaining > 1 ? `Continue (${remaining - 1} more)` : "Continue";
   const overviewControls = interactiveHold ? (
-    <div className="moment-replay-overview" style={{ display: "grid", gap: 10 }}>
+    <div className="moment-replay-overview" style={{ display: "grid", gap: 8 }}>
       <div
         className="onboarding-overtake-pill"
         data-done={ended}
+        style={{ display: "grid", gap: 2, width: "100%", borderRadius: 16, padding: "9px 14px", justifySelf: "stretch" }}
       >
-        <span className="onboarding-overtake-dot" aria-hidden="true" />
-        <span>{ended ? "PASSED ALEX · +45 EFFORT EARNED" : "OVERTAKE READY · +45 EFFORT"}</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span className="onboarding-overtake-dot" aria-hidden="true" />
+          <span style={typographyStyle("label")}>
+            {ended ? sampleCopy.resultHeadline : `2nd place · ${sampleCopy.activity}`}
+          </span>
+        </div>
+        <span style={{ ...typographyStyle("caption"), color: "var(--muted)" }}>
+          {ended ? sampleCopy.resultDetail : "Hold below to move forward — release to pause."}
+        </span>
       </div>
       <div
         className="moment-replay-overview-actions"
-        style={{ gridTemplateColumns: onBack ? "44px 1fr" : "1fr", alignItems: "center" }}
+        style={{
+          gridTemplateColumns:
+            onBack && ended
+              ? "44px 44px 1fr"
+              : onBack || ended
+                ? "44px 1fr"
+                : "1fr",
+          alignItems: "center",
+        }}
       >
         {onBack && <BackButton onClick={onBack} />}
-        <button
-          type="button"
-          className="fb-btn"
-          onPointerDown={ended ? undefined : startInteractiveSurge}
-          onPointerUp={ended ? undefined : endInteractiveSurge}
-          onPointerLeave={ended ? undefined : endInteractiveSurge}
-          onClick={ended ? confirm : startInteractiveSurge}
-        >
-          {ended ? "Continue to Claim Card" : holding || playing ? "Surging past Alex…" : "Hold to Overtake Alex"}
-        </button>
+        {ended && (
+          <button
+            type="button"
+            className="fb-btn-line moment-replay-playback-btn"
+            aria-label="Replay sample"
+            onClick={replayInteractive}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d={APP_ICON_PATHS.replay} />
+            </svg>
+          </button>
+        )}
+        {ended ? (
+          <button key="continue" type="button" className="fb-btn" onClick={confirm}>
+            Continue
+          </button>
+        ) : (
+          <button
+            key="surge"
+            type="button"
+            className="fb-btn"
+            onPointerDown={startInteractiveSurge}
+            onPointerUp={endInteractiveSurge}
+            onPointerLeave={endInteractiveSurge}
+            onPointerCancel={endInteractiveSurge}
+            onKeyDown={(e) => {
+              if (e.key === " ") e.preventDefault();
+              if ((e.key === " " || e.key === "Enter") && !e.repeat) startInteractiveSurge();
+            }}
+            onKeyUp={(e) => {
+              if (e.key === " " || e.key === "Enter") endInteractiveSurge();
+            }}
+          >
+            {holding || playing ? "Moving forward…" : "Hold to pass Alex"}
+          </button>
+        )}
       </div>
     </div>
   ) : (
@@ -333,27 +393,29 @@ export function CompetitionMoment({
         </div>
       )}
 
-      <header
-        className="moment-replay-top"
-        style={embedded ? { top: 12 } : undefined}
-      >
-        {!embedded ? (
-          <div className="moment-replay-sport-pill">
-            <SportActivityIcon sport={moment.sport} size={14} />
-            <span style={typographyStyle("caption")}>{summary.sportLabel}</span>
-          </div>
-        ) : null}
-        {(!practice || frame.count > 0) && <div className="moment-replay-chip" data-tone={summary.tone}>
-          <strong className="moment-replay-chip-headline" style={typographyStyle("label")}>
-            {practice ? "You passed Alex!" : summary.headline}
-          </strong>
-          {!practice && summary.overtakeLabel ? (
-            <span className="moment-replay-overtake-badge" style={typographyStyle("caption")}>
-              {summary.overtakeLabel}
-            </span>
+      {!interactiveHold && (
+        <header
+          className="moment-replay-top"
+          style={embedded ? { top: 12 } : undefined}
+        >
+          {!embedded ? (
+            <div className="moment-replay-sport-pill">
+              <SportActivityIcon sport={moment.sport} size={14} />
+              <span style={typographyStyle("caption")}>{summary.sportLabel}</span>
+            </div>
           ) : null}
-        </div>}
-      </header>
+          {(!practice || frame.count > 0) && <div className="moment-replay-chip" data-tone={summary.tone}>
+            <strong className="moment-replay-chip-headline" style={typographyStyle("label")}>
+              {practice ? "You passed Alex!" : summary.headline}
+            </strong>
+            {!practice && summary.overtakeLabel ? (
+              <span className="moment-replay-overtake-badge" style={typographyStyle("caption")}>
+                {summary.overtakeLabel}
+              </span>
+            ) : null}
+          </div>}
+        </header>
+      )}
 
       {!reduced && frame.passEffects.length > 0 ? (
         <div
