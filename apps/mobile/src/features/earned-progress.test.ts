@@ -17,7 +17,7 @@ vi.mock("../ui/focus",()=>((()=>{const mock={FocusButton:"FocusButton",FocusDisc
 vi.mock("../ui/mascot/animated-ember",()=>({AnimatedEmber:"Ember"}));
 vi.mock("../ui/use-reduced-motion",()=>({useReducedMotion:()=>true}));
 vi.mock("../ui/field-course",()=>({drawFieldNode:()=>null}));
-vi.mock("../ui/sport-icon",()=>({SportIcon:"SportIcon"}));
+vi.mock("../ui/activity-icon",()=>({ActivityIcon:"ActivityIcon"}));
 vi.mock("../ui/activity-route",()=>({ActivityRoute:()=>null}));
 vi.mock("../lib/haptics",()=>({playCue:vi.fn()}));
 vi.mock("../ui/anchored-menu",()=>({

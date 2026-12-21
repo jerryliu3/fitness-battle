@@ -16,7 +16,7 @@ import { cardElevationStyle, useAppTheme } from "../../theme";
 import { AppHeader } from "../../ui/app-header";
 import { useSafeInsets } from "../../ui/safe-insets";
 import { AppText } from "../../ui/section";
-import { SportIcon } from "../../ui/sport-icon";
+import { ActivityIcon } from "../../ui/activity-icon";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import { LatestActivity } from "../club-latest-activity";
 import { DailyHealth } from "../daily-health";
@@ -215,7 +215,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
             return (
               <Pressable key={rating.sport} accessibilityRole="button" onPress={() => openCompete(rating.sport)}
                 style={({ pressed }) => [styles.competeCard, cardElevationStyle(c), { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.78 }]}>
-                <SportIcon sport={rating.sport} size={22} color={c.ink} />
+                <ActivityIcon activity={rating.sport} variant="badge" />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <AppText role="row">{sportById(rating.sport).name}</AppText>
                   <AppText role="caption" secondary>{statusText}</AppText>
@@ -232,7 +232,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
           {activeEditions.slice(0, 1).map(item => (
             <Pressable key={item.id} accessibilityRole="button" onPress={() => openCompete(item.sport)}
               style={({ pressed }) => [styles.competeCard, cardElevationStyle(c), { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.78 }]}>
-              <SportIcon sport={item.sport} size={22} color={c.podiumGold} />
+              <ActivityIcon activity={item.sport} variant="badge" />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <AppText role="row" numberOfLines={1}>{item.title}</AppText>
                 <AppText role="caption" secondary>{specialEventFormatLabel(item.config)} · {specialEventStatusBadge(item, now)}</AppText>
@@ -247,7 +247,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
           <AppText role="caption" secondary>Recent results</AppText>
           {state.periodResults.slice(0, 1).map((row, idx) => (
             <View key={`${row.sport}-${idx}`} style={[styles.competeCard, cardElevationStyle(c), { backgroundColor: c.card, borderColor: c.line }]}>
-              <SportIcon sport={row.sport} size={20} color={c.muted} />
+              <ActivityIcon activity={row.sport} variant="badge" />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <AppText role="row">{sportById(row.sport).name}</AppText>
                 <AppText role="caption" secondary>Place {row.place} of {row.fieldSize}</AppText>

@@ -6,6 +6,7 @@ import { SPORTS, sportById, type SportId, COARSE_COURSE_ROUTES, COMPETE_ART, COM
 import Svg, { Defs, LinearGradient, Stop, Rect, Path, Circle, G } from "react-native-svg";
 import { cardElevationStyle, useAppTheme, useThemeColors } from "../theme";
 import { AppText } from "../ui/section";
+import { ActivityIcon, isActivityIconName } from "../ui/activity-icon";
 import { AppIcon } from "../ui/app-icon";
 import { MedalGoldFill } from "../ui/medal-gold-fill";
 import { WaveCountdown } from "../ui/wave-countdown";
@@ -13,8 +14,11 @@ import { CoursePreview } from "./event-home";
 
 export function CompeteIcon({ name, size = 26, gold = false, color }: { name: keyof typeof COMPETE_ICONS | CompeteEvent; size?: number; gold?: boolean; color?: string }) {
   const c = useThemeColors();
-  const path = name in COMPETE_ICONS ? COMPETE_ICONS[name as keyof typeof COMPETE_ICONS] : SPORT_ICON_PATHS[name as keyof typeof SPORT_ICON_PATHS];
   const resolved = color ?? (gold ? c.podiumGold : c.ink);
+  if (isActivityIconName(name)) {
+    return <ActivityIcon activity={name} variant="inline" size={size} color={color ?? (gold ? c.podiumGold : undefined)} />;
+  }
+  const path = name in COMPETE_ICONS ? COMPETE_ICONS[name as keyof typeof COMPETE_ICONS] : SPORT_ICON_PATHS[name as keyof typeof SPORT_ICON_PATHS];
   return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={resolved} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" accessible={Platform.OS === "web" ? undefined : false} aria-hidden={Platform.OS === "web" ? true : undefined}><Path d={path} fill={(name in SPORT_ICON_PATHS || name in APP_ICON_PATHS) ? resolved : "none"} stroke={(name in SPORT_ICON_PATHS || name in APP_ICON_PATHS) ? "none" : undefined} /></Svg>;
 }
 
@@ -359,8 +363,8 @@ function ExploreCategoryRow({
           </View>
         </View>
         <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <CompeteIcon name={event} size={20} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <ActivityIcon activity={event} variant="badge" />
             <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
               <AppText role="label" numberOfLines={1}>{name}</AppText>
               <AppText role="caption" secondary numberOfLines={1}>{subtitle}</AppText>
@@ -400,10 +404,7 @@ function ExploreCategoryRow({
 
   return (
     <View onLayout={(e) => onLayout(e.nativeEvent.layout.y)} style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <CompeteIcon name={category.id} size={20} />
-        <AppText role="label">{category.title}</AppText>
-      </View>
+      <AppText role="label">{category.title}</AppText>
       {multi ? (
         <Animated.ScrollView
           ref={carousel.ref}

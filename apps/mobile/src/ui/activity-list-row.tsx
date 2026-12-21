@@ -14,9 +14,9 @@ import { Pressable, View } from "react-native";
 import { prefetchActivityReplay } from "../lib/prefetch-activity-replay";
 import { createThemedStyles, useThemeColors, useThemedStyles } from "../theme";
 import { ActivityLeadingGraphic, type ActivityGraphicSubject } from "./activity-leading-graphic";
+import { ActivityIcon } from "./activity-icon";
 import { AppIcon } from "./app-icon";
 import { AppText } from "./section";
-import { SportIcon } from "./sport-icon";
 
 function formatActivityDate(iso: string, timeZone: string) {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -74,9 +74,7 @@ export function CompactActivityRow({
         pressed && { opacity: 0.72 },
       ]}
     >
-      <View style={s.sportTile}>
-        <SportIcon sport={activity.sport} size={17} color={c.ink} />
-      </View>
+      <ActivityIcon activity={activity.sport} variant="badge" size={34} />
       <View style={s.copy}>
         <AppText role="row" numberOfLines={1}>
           {title}
@@ -155,15 +153,6 @@ const sThemes = createThemedStyles((c) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-  },
-  sportTile: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: c.soft,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
   },
   cardSurface: {
     paddingHorizontal: 14,

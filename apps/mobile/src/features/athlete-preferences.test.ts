@@ -6,7 +6,7 @@ vi.mock("react-native", () => ({ View: "View", Switch: "Switch", StyleSheet: { c
 vi.mock("../ui/focus", () => ({ FocusSegments: "Segments", useFocusStyles: () => ({}) }));
 vi.mock("../ui/section", () => ({ AppText: "Text", SectionHeader: "Heading" }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "Icon" }));
-vi.mock("../ui/sport-icon", () => ({ SportIcon: "Icon" }));
+vi.mock("../ui/activity-icon", () => ({ ActivityIcon: "Icon" }));
 vi.mock("../ui/choice-picker", () => ({ ChoicePicker: "Choice" }));
 vi.mock("../ui/timezone-picker", () => ({ TimezonePicker: "Choice" }));
 vi.mock("../ui/appearance-control", () => ({ AppearanceControl: "Choice" }));
