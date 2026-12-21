@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import BottomSheet, { BottomSheetSectionList, BottomSheetScrollView, type BottomSheetBackgroundProps } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -49,7 +49,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
   const { user, accessToken } = useAuth();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const bottom = Platform.OS === "ios" ? Math.max(insets.bottom, 56) + 8 : Math.max(insets.bottom, 10) + 74;
+  const bottom = insets.bottom;
   const reducedMotion = useReducedMotion();
   const tz = accountTimeZone(state);
   const now = useMemo(() => competeNow(state), [state]);
@@ -110,8 +110,8 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
     : null;
   const snapPoints = useMemo(() => [PEEK_HEIGHT, Math.max(PEEK_HEIGHT + 1, Math.floor((height - bottom) * 0.70))], [height, bottom]);
   const sheetHeight = snapPoints[Math.max(0, sheetIndex)] ?? PEEK_HEIGHT;
-  const topPadding = 130;
-  const historyPadding = bottom + (sheetIndex < 0 ? 50 : sheetHeight);
+  const topPadding = 108;
+  const historyPadding = sheetIndex < 0 ? bottom + 60 : sheetHeight;
   const detailPadding = bottom + 92;
   const earthZoom = sportingWorldEarthZoom(Math.min(width, Math.max(220, height - bottom - PEEK_HEIGHT)));
   // Fit period changes to the compact map viewport even if the history was expanded.
@@ -253,7 +253,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
         raceId={raceId} replay={replay} onReplayFinish={stopReplay} onSelect={onRoutePress} onSelectRace={selectRace} onCameraIdle={onCameraIdle}
         onMapPress={onMapPress} onClusterPress={onClusterPress}
         paddingTop={topPadding} paddingBottom={chosen ? detailPadding : historyPadding}
-        ornamentBottom={bottom + PEEK_HEIGHT + 8}
+        ornamentBottom={PEEK_HEIGHT + 8}
         onError={onMapError} /> : (
         <View style={styles.unavailable}>
           <AppText secondary>Activity map unavailable.</AppText>
@@ -273,13 +273,12 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
             <AppIcon name="forward" size={18} color={hud.ink} />
           </Pressable>
         </View>
-        <View pointerEvents="box-none" style={styles.controls}>
+        <View pointerEvents="box-none" style={styles.mapActions}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Date range, ${horizon}`} accessibilityState={{ expanded: capsuleOpen }}
             onPress={() => { onMapPress(); setMenuOpen(false); setCapsuleOpen(open => !open); }} style={[styles.icon, styles.glassButton, hud.chrome]}>
             <MapHudBackdrop radius={22} />
             <AppIcon name="calendar" size={19} color={hud.ink} />
           </Pressable>
-          <View pointerEvents="none" style={styles.grow} />
           <Pressable accessibilityRole="button" accessibilityLabel={`Map options, showing ${layerName.toLowerCase()}`}
             accessibilityState={{ expanded: menuOpen }} onPress={() => { onMapPress(); setCapsuleOpen(false); setMenuOpen(open => !open); }}
             style={[styles.mapOption, hud.chrome]}>
@@ -318,7 +317,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
         accessibilityElementsHidden={Boolean(chosen) || sheetIndex < 0}
         importantForAccessibility={chosen || sheetIndex < 0 ? "no-hide-descendants" : "auto"}
         style={[StyleSheet.absoluteFill, styles.sheetHost, chosen && styles.hidden]}>
-        <BottomSheet ref={sheetRef} index={sheetIndex} snapPoints={snapPoints} bottomInset={bottom}
+        <BottomSheet ref={sheetRef} index={sheetIndex} snapPoints={snapPoints}
           enableDynamicSizing={false} enablePanDownToClose onChange={onSheetChange}
           backgroundComponent={AtlasSheetBackground} handleComponent={sheetHandle}>
           <View style={[styles.controls, styles.sheetHeader]}>
@@ -328,10 +327,10 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
               onPress={() => sheetRef.current?.close()}><AppText role="heading" style={{ color: hud.ink }}>×</AppText></Pressable>
           </View>
           {layer === "activities" ? <BottomSheetSectionList sections={sections} keyExtractor={activity => activity.id}
-            renderItem={({ item }) => row(item)} contentContainerStyle={styles.sheetContent}
+            renderItem={({ item }) => row(item)} contentContainerStyle={[styles.sheetContent, { paddingBottom: bottom + 16 }]}
             renderSectionHeader={({ section }) => <AppText role="caption" style={{ paddingTop: 10, color: hud.muted }}>{section.title}</AppText>}
             stickySectionHeadersEnabled={false} ListEmptyComponent={<AppText secondary>No activities in this period.</AppText>} />
-            : <BottomSheetScrollView contentContainerStyle={styles.sheetContent}><SportingAtlasDetails
+            : <BottomSheetScrollView contentContainerStyle={[styles.sheetContent, { paddingBottom: bottom + 16 }]}><SportingAtlasDetails
               state={state} atlas={races} account={raceLoad.account} current={raceLoad.current}
               offlineMode={raceLoad.offlineMode} user={raceLoad.user} onRetry={raceLoad.retryAtlas}
               group={group} onGroupChange={value => { setGroup(value); setRaceId(""); setSelectedRaceRoute(""); }}
@@ -364,11 +363,12 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
 const styles = StyleSheet.create({
   stage: { flex: 1, overflow: "hidden" },
   unavailable: { flex: 1, justifyContent: "center", alignItems: "center" },
-  top: { position: "absolute", top: 42, left: 12, right: 12, gap: 6, zIndex: 3 },
-  capsule: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 4 },
+  top: { position: "absolute", top: 8, left: 12, right: 12, gap: 6, zIndex: 3 },
+  capsule: { alignSelf: "center", width: "100%", maxWidth: 238, borderRadius: 14, borderWidth: 1, paddingHorizontal: 4 },
   controls: { flexDirection: "row", alignItems: "center" },
   dateLabel: { flex: 1, minWidth: 0, textAlign: "center" },
-  dateOptions: { alignSelf: "flex-start", minWidth: 145 },
+  dateOptions: { minWidth: 145 },
+  mapActions: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 6 },
   dateOption: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 20 },
   glassButton: { borderRadius: 22 },
   icon: { minWidth: 44, minHeight: 44, justifyContent: "center", alignItems: "center" },
@@ -380,7 +380,7 @@ const styles = StyleSheet.create({
   sheetHost: { zIndex: 2 },
   sheetBackground: { borderRadius: 26, borderWidth: 1, overflow: "hidden" },
   sheetHeader: { paddingLeft: 16, paddingRight: 8 },
-  sheetContent: { paddingHorizontal: 16, paddingBottom: 16 },
+  sheetContent: { paddingHorizontal: 16 },
   hidden: { opacity: 0 },
   handleTarget: { minHeight: 24, alignItems: "center", justifyContent: "center" },
   handle: { width: 40, height: 4, borderRadius: 2 },
