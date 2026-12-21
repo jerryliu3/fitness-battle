@@ -25,7 +25,6 @@ import {
   onboardingPreviewScore,
   onboardingRhythmDesign,
   onboardingSampleWorkoutCopy,
-  onboardingWorldCircuitForSport,
   portraitGroups,
   portraitImage,
   portraitSvg,
@@ -106,7 +105,6 @@ export default function Welcome() {
   const overtookAlex = Boolean(draft.overtookAlex);
   const existingPhoto = !preview && user ? state?.avatarUrl : undefined;
 
-  const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
   const accountRecap = useMemo(
     () => onboardingAccountRecap(selectedSports, selectedSport),
     [selectedSports, selectedSport],
@@ -325,14 +323,7 @@ export default function Welcome() {
     setBusy(true);
     setError(null);
     try {
-      const completed = {
-        ...draft,
-        photo: draft.photo ?? (existingPhoto ? undefined : onboardingPortrait(draft)),
-        introCompleted: true,
-      };
-      setDraft(completed);
-      await AsyncStorage.setItem(GUEST_INTRO_DRAFT_KEY, JSON.stringify(completed));
-      await AsyncStorage.setItem(GUEST_SIGNUP_PENDING_KEY, GUEST_OAUTH_SIGNUP_PENDING);
+      await saveCompletedIntro(GUEST_OAUTH_SIGNUP_PENDING);
       const action = provider === "google" ? signInWithGoogle : signInWithApple;
       const result = await action();
       if (result.cancelled) {
@@ -454,7 +445,17 @@ export default function Welcome() {
                 <OnboardingAthlete layoutScale={scale} model={card} step={step} onInteractionChange={setCardHeld} />
 
                 {step !== "overtake" && step !== "look" && (
-                  <View pointerEvents="none" style={{ ...box(8, 56), flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                  <View
+                    pointerEvents={step === "account" ? "box-none" : "none"}
+                    style={{
+                      ...box(8, 56),
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: step === "account" ? "center" : "flex-start",
+                      gap: 12 * scale,
+                    }}
+                  >
+                    {step === "account" && back}
                     <View style={{ flex: 1 }}>
                       <AppText role="display" accessibilityRole="header" maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>
                         {ONBOARDING_TITLES[step]}
@@ -640,18 +641,16 @@ export default function Welcome() {
                 )}
 
                 {step === "account" && (
-                  <>
-                    <View
-                      style={{
-                        position: "absolute",
-                        left: 16 * scale,
-                        right: 16 * scale,
-                        top: 74 * scale,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 10 * scale,
-                      }}
-                    >
+                  <View
+                    style={{
+                      position: "absolute",
+                      left: 16 * scale,
+                      right: 16 * scale,
+                      top: 74 * scale,
+                      gap: 22 * scale,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 * scale }}>
                       <View pointerEvents="none" style={{ width: 142 * scale, height: 191 * scale }} />
                       <View
                         accessibilityLabel="Selected events"
@@ -694,7 +693,7 @@ export default function Welcome() {
                           }}
                         >
                           {accountRecap.events.map((item) => (
-                            <View key={item.sport} style={{ alignItems: "center", gap: 4 * scale, minWidth: 54 * scale }}>
+                            <View key={item.sport} style={{ alignItems: "center", gap: 4 * scale, minWidth: 52 * scale }}>
                               <View
                                 style={{
                                   width: 34 * scale,
@@ -720,7 +719,6 @@ export default function Welcome() {
                         </View>
                       </View>
                     </View>
-                    <View style={box(296, 336)}>
                     <AuthEntryForm
                       scale={scale}
                       socialEnabled={socialEnabled}
@@ -734,19 +732,6 @@ export default function Welcome() {
                       error={error}
                       notice={confirmation ? "Check your email to confirm your account and continue setup." : null}
                       passwordAutoComplete="new-password"
-                      emailBackControl={back}
-                      socialFooter={
-                        <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-                          {back}
-                          <View style={{ flex: 1 }}>
-                            {error ? (
-                              <AppText role="caption" accessibilityRole="alert" numberOfLines={2} adjustsFontSizeToFit style={{ color: colors.statusError }}>
-                                {error}
-                              </AppText>
-                            ) : null}
-                          </View>
-                        </View>
-                      }
                       onChangeEmail={setEmail}
                       onChangePassword={setPassword}
                       onApple={() => void createSocialAccount("apple")}
@@ -757,8 +742,7 @@ export default function Welcome() {
                       }}
                       onSubmitEmail={() => void createAccount()}
                     />
-                    </View>
-                  </>
+                  </View>
                 )}
 
                 {step !== "overtake" && step !== "account" && (
