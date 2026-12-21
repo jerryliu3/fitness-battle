@@ -168,7 +168,32 @@ describe("competitionReplayScrubberMarkers", () => {
     };
     const index = indexCompetitionReplay(replay, "metric");
     const markers = competitionReplayScrubberMarkers(index, "you");
-    expect(markers).toHaveLength(1);
-    expect(markers[0]!.peerIds?.slice().sort()).toEqual(["a", "b"]);
+    // "you" at 0 crosses a=3 and b=5 inside e3 [10:00..10:40] at exact 3/8 (10:15:00) and 5/8 (10:25:00).
+    expect(markers).toHaveLength(2);
+    expect(markers[0]!.peerIds).toEqual(["a"]);
+    expect(markers[1]!.peerIds).toEqual(["b"]);
+    expect(markers[0]!.timeMs).toBeCloseTo(Date.parse("2026-01-07T10:15:00.000Z"), -2);
+    expect(markers[1]!.timeMs).toBeCloseTo(Date.parse("2026-01-07T10:25:00.000Z"), -2);
+  });
+
+  it("does not emit an overtake when merely catching up to an exact tie", () => {
+    const replay: CompetitionReplay = {
+      sport: "running",
+      track: "verified",
+      periodStart: "2026-01-05T05:00:00.000Z",
+      periodEnd: "2026-01-12T05:00:00.000Z",
+      through: "2026-01-10T12:00:00.000Z",
+      scope: "field",
+      athletes: [
+        { id: "you", name: "You", you: true },
+        { id: "rival", name: "Rival", you: false },
+      ],
+      events: [
+        { id: "e1", athleteId: "rival", at: "2026-01-06T10:00:00.000Z", distanceM: 5000, movingSec: 1200, effort: 5000 },
+        { id: "e2", athleteId: "you", at: "2026-01-07T09:30:00.000Z", distanceM: 5000, movingSec: 1800, effort: 5000 },
+      ],
+    };
+    const markers = competitionReplayScrubberMarkers(indexCompetitionReplay(replay, "metric"), "you");
+    expect(markers).toEqual([]);
   });
 });

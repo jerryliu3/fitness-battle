@@ -9,14 +9,23 @@ function send(data: object) {
   bridge?.postMessage(JSON.stringify(data));
 }
 
+type CrewSceneWindow = Window & {
+  __overtaekCrewScene?: CrewSceneModel;
+};
+
 export function CrewHost() {
   const [model, setModel] = useState<CrewSceneModel | null>(null);
   useEffect(() => {
     function receive(event: MessageEvent<CrewSceneModel>) {
       if (event.data?.type !== "crew-scene" || !Array.isArray(event.data.members)) return;
+      (window as CrewSceneWindow).__overtaekCrewScene = event.data;
       setModel(hydrateCrewSceneRoutePaint(event.data));
     }
     window.addEventListener("message", receive);
+    const pending = (window as CrewSceneWindow).__overtaekCrewScene;
+    if (pending?.type === "crew-scene" && Array.isArray(pending.members)) {
+      setModel(hydrateCrewSceneRoutePaint(pending));
+    }
     send({ type: "crew-ready" });
     return () => window.removeEventListener("message", receive);
   }, []);

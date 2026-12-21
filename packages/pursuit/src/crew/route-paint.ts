@@ -1,35 +1,31 @@
 import {
   crewRelay,
   crewVenueRouteSegments,
-  crewVenueWeekRouteProgress,
+  finalizeCrewSceneInjectModel,
 } from "@fitness-battle/shared";
 import type { CrewSceneModel } from "./scene";
 
-/** Recompute route-space progress + segments on the web bundle (source of truth for 3D paint). */
+/** Recompute route-space progress + segments on the web bundle (matches native inject finalize). */
 export function hydrateCrewSceneRoutePaint(model: CrewSceneModel): CrewSceneModel {
-  const target = model.routeTarget;
-  if (target == null || !Number.isFinite(target) || target <= 0) return model;
-  const crewTotal = model.crewTotal;
-  const progress =
-    crewTotal != null && Number.isFinite(crewTotal)
-      ? crewVenueWeekRouteProgress(crewTotal, target)
-      : model.progress;
-  const rows = model.members
-    .map((member) => ({
-      id: member.id,
-      name: member.name,
-      value: Number.isFinite(member.routeValue) ? Math.max(0, member.routeValue!) : 0,
-      sessions: 0,
-    }))
-    .filter((row) => row.value > 0);
-  if (!rows.length) {
-    return { ...model, progress, trackSegments: [] };
+  const base = finalizeCrewSceneInjectModel(model);
+  const target = base.routeTarget;
+  if (target == null || !Number.isFinite(target) || target <= 0) return base;
+  if (base.lanes || base.highlightMemberId) {
+    const rows = base.members
+      .map((member) => ({
+        id: member.id,
+        name: member.name,
+        value: Number.isFinite(member.routeValue) ? Math.max(0, member.routeValue!) : 0,
+        sessions: 0,
+      }))
+      .filter((row) => row.value > 0);
+    if (!rows.length) return { ...base, trackSegments: [] };
+    const relay = crewRelay(rows, target);
+    relay.segments = relay.segments.filter((segment) => segment.value > 0);
+    return {
+      ...base,
+      trackSegments: crewVenueRouteSegments(relay),
+    };
   }
-  const relay = crewRelay(rows, target);
-  relay.segments = relay.segments.filter((segment) => segment.value > 0);
-  return {
-    ...model,
-    progress,
-    trackSegments: crewVenueRouteSegments(relay),
-  };
+  return { ...base, trackSegments: [] };
 }

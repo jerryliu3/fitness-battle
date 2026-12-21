@@ -34,6 +34,60 @@ import { useAuth } from "../lib/auth";
 import { requestApi } from "../lib/api";
 import { mobileEnv } from "../lib/env";
 
+const ROSTER_STACK_MAX = 5;
+const ROSTER_AVATAR_SIZE = 30;
+const ROSTER_AVATAR_OVERLAP = 9;
+
+function CrewRosterLink({
+  lineup,
+  stackBorderColor,
+  onPress,
+}: {
+  lineup: readonly { user_id: string; display_name: string; avatar_url?: string | null }[];
+  stackBorderColor: string;
+  onPress: () => void;
+}) {
+  const c = useThemeColors();
+  const stack = lineup.slice(0, ROSTER_STACK_MAX);
+  const count = lineup.length;
+  const memberLabel = `${count} ${count === 1 ? "member" : "members"}`;
+  const stackWidth = stack.length ? ROSTER_AVATAR_SIZE + (stack.length - 1) * (ROSTER_AVATAR_SIZE - ROSTER_AVATAR_OVERLAP) : 0;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`View ${memberLabel}`}
+      onPress={onPress}
+      style={{ alignItems: "flex-end", gap: 6, minHeight: 44, justifyContent: "center" }}
+    >
+      {stack.length > 0 ? (
+        <View style={{ flexDirection: "row", width: stackWidth, height: ROSTER_AVATAR_SIZE }}>
+          {stack.map((member, index) => (
+            <View
+              key={member.user_id}
+              style={{
+                position: "absolute",
+                left: index * (ROSTER_AVATAR_SIZE - ROSTER_AVATAR_OVERLAP),
+                zIndex: stack.length - index,
+                borderRadius: ROSTER_AVATAR_SIZE / 2,
+                borderWidth: 2,
+                borderColor: stackBorderColor,
+              }}
+            >
+              <UserAvatar src={member.avatar_url} name={member.display_name} size={ROSTER_AVATAR_SIZE - 4} />
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        <AppText role="label" secondary>
+          {memberLabel}
+        </AppText>
+        <AppIcon name="chevron" size={14} color={c.muted} />
+      </View>
+    </Pressable>
+  );
+}
+
 function MemberProgressAvatar({
   src,
   name,
@@ -194,11 +248,15 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
     [paintRelayModel],
   );
   const venueProgress = lanes ? laneRouteFill : groupRouteFill;
-  const trackSegments = lanes ? laneTrackSegments : groupTrackSegments;
   const replayFocusId = frame < 1 && events.length ? crewReplayHighlightMember(events, frame) : null;
   const focusMemberId = replayFocusId ?? selectedMemberId;
   /** Group lane always shows every contributor; member focus only tints lanes in Individual. */
   const venueHighlightMemberId = lanes ? focusMemberId : replayFocusId;
+  const trackSegments = lanes
+    ? laneTrackSegments
+    : venueHighlightMemberId
+      ? groupTrackSegments
+      : [];
   const weeklyContributions = new Map(full.relay.model.segments.map(segment => [segment.id, segment.value]));
   const members = input.members
     .filter(member => !hiddenIds.includes(member.user_id))
@@ -225,6 +283,8 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
       value: weeklyContributions.get(member.user_id) ?? 0,
     }));
   const comparisonMax = Math.max(1, ...comparison.map(member => member.value));
+  const rosterLineup = full.lineup.filter(member => !hiddenIds.includes(member.user_id));
+  const rosterStackBorder = venueUnavailable ? c.card : venueBackdrop;
   return <><View style={{ gap: 22 }}>
   {invitePreview ? (
     <View style={[f.card, { gap: 8, paddingVertical: 16, paddingHorizontal: 18 }]}>
@@ -262,11 +322,14 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         </View>}
       </View>
 
-      <View>
-        <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 6, flex: 1, minWidth: 0 }}>
           <AppText role="hero">{view.reading}</AppText>
           <AppText role="body" secondary>{view.targetReading != null ? `/ ${view.targetReading} ` : ""}{view.unit}</AppText>
         </View>
+        {rosterLineup.length > 0 ? (
+          <CrewRosterLink lineup={rosterLineup} stackBorderColor={rosterStackBorder} onPress={onViewMembers} />
+        ) : null}
       </View>
 
       <View

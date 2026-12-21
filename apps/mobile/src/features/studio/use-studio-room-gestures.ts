@@ -1,4 +1,4 @@
-import { useMemo, type MutableRefObject } from "react";
+import { useCallback, useMemo, type MutableRefObject } from "react";
 import { Gesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -29,20 +29,24 @@ export function useStudioRoomGestures({
     [zoomOut],
   );
 
+  const pageFromSwipe = useCallback((delta: number) => {
+    goToPage(pageIndexRef.current + delta, zoomedRef.current);
+  }, [goToPage, pageIndexRef, zoomedRef]);
+
   const sceneGestures = useMemo(
     () => Gesture.Exclusive(
       Gesture.Pan()
         .activeOffsetX([-20, 20])
         .failOffsetY([-12, 12])
         .simultaneousWithExternalGesture(verticalScroll)
-        .onEnd(event => {
-          if (Math.abs(event.translationX) <= ROOM_PAGE_SWIPE_PX) return;
+        .onEnd((event, success) => {
+          if (!success || Math.abs(event.translationX) <= ROOM_PAGE_SWIPE_PX) return;
           const delta = event.translationX < 0 ? 1 : -1;
-          scheduleOnRN(() => goToPage(pageIndexRef.current + delta, zoomedRef.current));
+          scheduleOnRN(pageFromSwipe, delta);
         }),
       roomZoomOutTap,
     ),
-    [goToPage, roomZoomOutTap, verticalScroll],
+    [pageFromSwipe, roomZoomOutTap, verticalScroll],
   );
 
   return { roomZoomOutTap, sceneGestures, zoomOutTapMaxDistance: ZOOM_OUT_TAP_MAX_DISTANCE };

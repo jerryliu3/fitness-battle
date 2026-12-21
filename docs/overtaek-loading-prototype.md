@@ -2,7 +2,7 @@
 
 ## Production split reveal
 
-Mobile plays the circle and diagonal arrow strike once per launch. The strike
+Mobile draws the circle, then the arrow flies in diagonally from offscreen. The strike
 finishes on the complete Overtaek logo and fades over Welcome or the prepared
 signed-in destination. The animation and fade take about 650 ms when the
 destination is ready. If readiness takes longer, the complete logo stays
