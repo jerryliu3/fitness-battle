@@ -18,7 +18,17 @@ export default function ProgressTab() {
   const { panel, tracker, provider, view, horizon } = params;
   useFocusEffect(
     useCallback(() => {
-      if (!tracker && (!panel || panel === "progress")) return;
+      if (!tracker && (!panel || panel === "progress")) {
+        const destination = view?.toLowerCase();
+        if (destination && ["journey", "overview", "history"].includes(destination)) {
+          router.setParams({ view: undefined, horizon: undefined });
+          router.push({ pathname: "/progress-journey", params: { horizon } });
+        } else if (destination && ["health", "health_lab", "vitals", "recovery"].includes(destination)) {
+          router.setParams({ view: undefined, horizon: undefined });
+          router.push("/progress-health");
+        }
+        return;
+      }
       // Tabs retain their params. Consume the legacy link before leaving so
       // returning to Progress doesn't open settings again.
       router.setParams({
@@ -30,11 +40,11 @@ export default function ProgressTab() {
         pathname: "/athlete",
         params: { panel, tracker, provider },
       });
-    }, [panel, tracker, provider, router]),
+    }, [panel, tracker, provider, view, horizon, router]),
   );
   return (
     <View style={{ flex: 1 }}>
-      <ProgressScreen initialSpace={view as any} initialHorizon={horizon as any} />
+      <ProgressScreen />
       <VitalsLabCanvasPrefetch />
     </View>
   );
