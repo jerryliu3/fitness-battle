@@ -6,7 +6,7 @@ import { useAppTheme } from "../theme";
 import { useAuth } from "../lib/auth";
 import Svg, { G } from "react-native-svg";
 import { AthleteNode, athleteNodeDiameter } from "./athlete-node";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type MutableRefObject, type ReactNode } from "react";
 import { Animated, Easing, View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer, SymbolLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
@@ -96,7 +96,10 @@ function PassEffectPulse({
   );
 }
 
-const CENTERED_PADDING = { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 };
+export interface CourseAthleteProjection { x: number; y: number; radius: number }
+export type CourseCameraPadding = { paddingTop: number; paddingBottom: number; paddingLeft: number; paddingRight: number };
+
+const CENTERED_PADDING: CourseCameraPadding = { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 };
 
 function shortestHeadingDelta(from: number, to: number) {
   return (((to - from) % 360 + 540) % 360) - 180;
@@ -118,7 +121,7 @@ const isValidPose = (p?: CourseCameraPose | null): p is CourseCameraPose =>
   Boolean(p && p.center && Array.isArray(p.center) && (Math.abs(p.center[0]) >= 1e-6 || Math.abs(p.center[1]) >= 1e-6) && !Number.isNaN(p.center[0]) && !Number.isNaN(p.center[1]) && typeof p.zoom === "number" && p.zoom > 1);
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget, finishRouteMetres = null }: {
+export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget, finishRouteMetres = null, cameraPitch, cameraPadding, projectAthleteRef, onCameraTick, fitRequest = 0, lightPresetOverride }: {
   presentationActive?: boolean;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
@@ -128,9 +131,18 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
   overlaysHidden?: boolean;
   finishRouteMetres?: number | null;
+  cameraPitch?: number;
+  cameraPadding?: CourseCameraPadding;
+  projectAthleteRef?: MutableRefObject<((coord: [number, number]) => Promise<CourseAthleteProjection | null>) | null>;
+  onCameraTick?: () => void;
+  fitRequest?: number;
+  lightPresetOverride?: "dawn" | "day" | "dusk" | "night";
 }) {
 const { colors: appearanceColors } = useAppTheme();
-  const lightPreset = useLocalLightPreset();
+  const detectedLightPreset = useLocalLightPreset();
+  const lightPreset = lightPresetOverride ?? detectedLightPreset;
+  const chasePitch = cameraPitch ?? COURSE_CHASE_PITCH;
+  const effectivePadding = cameraPadding ?? CENTERED_PADDING;
   const insets = useSafeAreaInsets();
   const { minimum: sheetMinimum } = useCompetitionSheetHeight();
   const dimensions = useWindowDimensions();
@@ -206,7 +218,7 @@ const { colors: appearanceColors } = useAppTheme();
     return { lane, selected, width: athleteNodeDiameter(START_NODE_RADIUS, lane.mystery, selected) };
   });
   const startHeight = Math.max(0, ...startMarkers.map(marker => marker.width)) + 2;
-  const initialPitch = initialFlat ? 0 : COURSE_CHASE_PITCH;
+  const initialPitch = initialFlat ? 0 : chasePitch;
   const startZoom = Math.log2(MERCATOR_METRES_PER_POINT * Math.cos(course.coordinates[0][1] * Math.PI / 180) / startMetresPerPoint);
   const initialHeading = raceCourseRacerPosition(course, queuedStart ? 0 : scene.selected?.metres ?? 0).heading;
   const cameraReady = useRef(false);
@@ -396,7 +408,7 @@ const { colors: appearanceColors } = useAppTheme();
   const replayTarget = useRef<CourseCameraPose | null>(null);
   replayTarget.current = !positionLock && replay && scene.selected
     ? courseReplayPose(course, scene.selected, scene.callouts.find(lane => lane.id === replay.nearestId), reduced ? 0 : replay.focus, replay.zoomBoost,
-        courseInitialZoom(scene.selected.coordinate[1], dimensions.height, COURSE_CHASE_PITCH))
+        courseInitialZoom(scene.selected.coordinate[1], dimensions.height, chasePitch))
     : null;
   const replayFocus = useRef<{ athlete: typeof scene.selected | undefined; request: number }>({ athlete: undefined, request: 0 });
   replayFocus.current = {
@@ -471,8 +483,23 @@ const { colors: appearanceColors } = useAppTheme();
   const wasNativeScrubbing = useRef(false);
   const glidedSelection = useRef("");
   const [followLongitude, followLatitude] = replayFocus.current.athlete?.coordinate ?? [];
+  const onCameraTickRef = useRef(onCameraTick);
+  onCameraTickRef.current = onCameraTick;
+  useEffect(() => {
+    if (!projectAthleteRef) return;
+    projectAthleteRef.current = async (coord) => {
+      const point = await mapRef.current?.getPointInView(coord);
+      if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null;
+      const radius = coursePortraitRadius(pose.current.zoom, true);
+      const offsetY = courseMarkerCenterOffsetY(radius, COURSE_MARKER_SELECTED_SCALE);
+      return { x: point[0], y: point[1] + offsetY, radius: radius * COURSE_MARKER_SELECTED_SCALE };
+    };
+    return () => { projectAthleteRef.current = null; };
+  }, [projectAthleteRef]);
+  const effectivePaddingRef = useRef(effectivePadding);
+  effectivePaddingRef.current = effectivePadding;
   const setFollowCenter = useCallback((center: CourseCameraPose["center"], nativeFollow: boolean) => {
-    ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING,
+    ref.current?.setCamera({ centerCoordinate: center, padding: effectivePaddingRef.current,
       animationMode: nativeFollow ? "linearTo" : "none", animationDuration: nativeFollow ? 64 : 0 });
     if (!nativeFollow) pose.current = { ...pose.current, center };
   }, []);
@@ -570,7 +597,7 @@ const { colors: appearanceColors } = useAppTheme();
         pitch: current.pitch + ((flatRef.current ? 0 : target.pitch) - current.pitch) * blend,
         bearing: angle(current.bearing, target.bearing),
       };
-      ref.current?.setCamera({ centerCoordinate: current.center, zoomLevel: current.zoom, pitch: current.pitch, heading: current.bearing, padding: { paddingTop: 160, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 }, animationDuration: 0 });
+      ref.current?.setCamera({ centerCoordinate: current.center, zoomLevel: current.zoom, pitch: current.pitch, heading: current.bearing, padding: cameraPadding ?? { paddingTop: 160, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 }, animationDuration: 0 });
       pose.current = current;
       raf = requestAnimationFrame(tick);
     };
@@ -602,7 +629,7 @@ const { colors: appearanceColors } = useAppTheme();
       const refocus = !positionLock && followAthlete && controller.following && scene.selected;
       controller.dimension(nextFlat ? "2d" : "3d", !refocus && !positionLock);
       if (positionLock) {
-        const pitch = nextFlat ? 0 : COURSE_CHASE_PITCH;
+        const pitch = nextFlat ? 0 : chasePitch;
         pose.current = { ...pose.current, pitch };
         ref.current?.setCamera({ pitch, animationMode: "none", animationDuration: 0 });
       }
@@ -613,6 +640,23 @@ const { colors: appearanceColors } = useAppTheme();
     toggleSpacing: () => setSharedLane(value => !value),
     overview: () => { overviewHold.current = Boolean(replay) && !positionLock; onFollowChange?.(false); controller.overview({ coordinates: scene.overviewCoordinates }); setFlat(true); onFlatChange?.(true); },
   };
+  const lastFitRequest = useRef(fitRequest);
+  useEffect(() => {
+    if (!ready || fitRequest === lastFitRequest.current) return;
+    lastFitRequest.current = fitRequest;
+    optionsHandlers.current.overview();
+  }, [ready, fitRequest]);
+  const lastRecenterRequest = useRef(focusRequest);
+  useEffect(() => {
+    if (!ready || !positionLock || focusRequest === lastRecenterRequest.current) return;
+    lastRecenterRequest.current = focusRequest;
+    if (flatRef.current && !initialFlat) {
+      setFlat(false);
+      onFlatChange?.(false);
+      pose.current = { ...pose.current, pitch: chasePitch };
+      ref.current?.setCamera({ pitch: chasePitch, animationMode: "easeTo", animationDuration: reduced ? 0 : 280 });
+    }
+  }, [ready, positionLock, focusRequest, initialFlat, chasePitch, reduced, onFlatChange]);
   const followChipPress = useRef(onFollowChipPress);
   followChipPress.current = onFollowChipPress;
   const courseOptionsMenu = (
@@ -751,7 +795,7 @@ const { colors: appearanceColors } = useAppTheme();
           showLandmarkIcons: !onSnapshot,
         }}
       />
-      <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing }} />
+      <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, ...(cameraPadding ? { padding: cameraPadding } : {}) }} />
       <CameraGestureObserver onCameraChanged={({ nativeEvent }) => {
         if (syncReplayFollow && nativeEvent.gestures?.isReplayPan) releasePan.current();
         if (!cameraReady.current && !nativeEvent.properties?.isUserInteraction) return;
@@ -771,6 +815,7 @@ const { colors: appearanceColors } = useAppTheme();
           }
         }
         pose.current = { center: [p.center[0], p.center[1]], zoom: p.zoom, pitch: p.pitch, bearing: p.heading };
+        onCameraTickRef.current?.();
         setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;

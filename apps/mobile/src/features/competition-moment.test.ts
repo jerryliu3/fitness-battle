@@ -16,6 +16,7 @@ vi.mock("../ui/field-course", () => ({ useFieldAppearance: () => [defaultFieldAp
 vi.mock("../ui/lane-track", () => ({ LaneTrack: "LaneTrack" }));
 vi.mock("../ui/field-ground-switcher", () => ({ FieldGroundSwitcher: "FieldGroundSwitcher" }));
 vi.mock("./geographic-course", () => ({ GeographicCourse: "GeographicCourse" }));
+vi.mock("./floating-core-moment", () => ({ FloatingCoreMoment: "FloatingCoreMoment" }));
 vi.mock("../ui/compete-time-series-chart", () => ({ CompeteTimeSeriesChart: "CompeteTimeSeriesChart" }));
 vi.mock("./competition-panel", () => ({
   CompetitionPanel: ({ standings, activity }: { standings: ReactNode; activity: (visible: boolean) => ReactNode }) =>

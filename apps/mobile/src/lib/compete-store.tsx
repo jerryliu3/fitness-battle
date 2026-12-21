@@ -2,7 +2,7 @@ import { markLaunch } from "./launch-timing";
 import { Toast } from "../ui/toast";
 import { useBootLoading, useBootOpened } from "../ui/boot-readiness";
 import { playCue, playPattern } from "./haptics";
-import { clubAchievements, weeklyActivityStreak, competeNow, rankForElo } from "@fitness-battle/shared";
+import { clubAchievements, weeklyActivityStreak, competeNow, rankForElo, trainingXpInPeriod } from "@fitness-battle/shared";
 import { useCompetitionExperience } from "./use-competition-experience";
 import { useSyncReviewGate } from "./use-sync-review";
 import {
@@ -43,6 +43,7 @@ import {
   type DebugEventId,
   type DebugEventResult,
   type FieldNotice,
+  type SportId,
 } from "@fitness-battle/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { usePathname, useRouter } from "expo-router";
@@ -1295,11 +1296,13 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     [owner, writeBaselineItem],
   );
 
+  const earnedXpBySportRef = useRef<Partial<Record<SportId, number>>>({});
   const resetDebugState = useCallback(() => {
     const prior = preDebugStateRef.current;
     preDebugStateRef.current = null;
     debugActiveRef.current = false;
     setDebugActive(false);
+    earnedXpBySportRef.current = {};
     syncReview.reset();
     experience.clear(prior ?? undefined);
     if (!prior) return;
@@ -1314,10 +1317,30 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         debug={debugActive}
         receipt={syncReview.receipt}
         moment={experience.moment}
+        earnedXp={experience.moment ? earnedXpBySportRef.current[experience.moment.sport] : undefined}
         remaining={experience.remaining}
-        onAcknowledge={() => { experience.acknowledge(); if (debugActive && experience.remaining <= 1) resetDebugState(); }}
+        onAcknowledge={() => {
+          if (experience.moment) delete earnedXpBySportRef.current[experience.moment.sport];
+          experience.acknowledge();
+          if (debugActive && experience.remaining <= 1) resetDebugState();
+        }}
         state={state}
-        onComplete={(selected, quiet) => { const result=syncReview.finish(selected, quiet); if(debugActive && (quiet || syncReview.receipt?.preview || selected?.length === 0)) resetDebugState(); return result; }}
+        onComplete={(selected, quiet) => {
+          const receipt = syncReview.receipt;
+          if (!quiet && receipt && !receipt.preview && selected?.length) {
+            const chosen = receipt.activities.filter((a) => selected.includes(a.id));
+            const history = [...state.activities, ...chosen];
+            const nextXp: Partial<Record<SportId, number>> = { ...earnedXpBySportRef.current };
+            for (const sport of new Set(chosen.map((a) => a.sport))) {
+              const subset = chosen.filter((a) => a.sport === sport);
+              nextXp[sport] = trainingXpInPeriod({ activities: subset }, new Date(0), new Date(Date.now() + 1), [sport], history);
+            }
+            earnedXpBySportRef.current = nextXp;
+          }
+          const result=syncReview.finish(selected, quiet);
+          if(debugActive && (quiet || syncReview.receipt?.preview || selected?.length === 0)) resetDebugState();
+          return result;
+        }}
       />
     </Suspense>
   ) : null;

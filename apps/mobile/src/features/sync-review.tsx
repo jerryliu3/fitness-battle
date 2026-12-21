@@ -21,6 +21,7 @@ import {
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { accountTimeZone, competeNow, syncChargeBenchmark, formatAccountDateTime, sportById, activityRoute, SHELL_TYPOGRAPHY, SYNC_REVIEW_SAVE_DELAY_MS, type CompeteState, type CompetitionMoment as Moment, type SyncReviewReceipt } from "@fitness-battle/shared";
 import { AppIcon } from "../ui/app-icon";
+import { ActivityIcon } from "../ui/activity-icon";
 import { MaterialClose } from "../ui/material-back";
 import { ActivityReplay, ActivitySummaryMetrics } from "../ui/activity-route";
 import { RouteStaticPreview } from "../ui/route-static-preview";
@@ -43,8 +44,8 @@ function confirmCancelSync(onCancel: () => void) {
   );
 }
 
-export function SyncReview({ receipt, state, moment, debug = false, remaining = 0, onComplete, onAcknowledge = () => {} }: {
-  receipt: SyncReviewReceipt | null; state: CompeteState; debug?: boolean; moment?: Moment | null; remaining?: number;
+export function SyncReview({ receipt, state, moment, debug = false, remaining = 0, earnedXp, onComplete, onAcknowledge = () => {} }: {
+  receipt: SyncReviewReceipt | null; state: CompeteState; debug?: boolean; moment?: Moment | null; remaining?: number; earnedXp?: number;
   onComplete: (selected?: readonly string[], quiet?: boolean) => unknown; onAcknowledge?: () => void;
 }) {
   const reduced = useReducedMotion();
@@ -55,7 +56,7 @@ export function SyncReview({ receipt, state, moment, debug = false, remaining = 
     if (receipt) confirmCancelSync(() => onComplete([], true));
   };
   const body = (
-    <SafeAreaProvider><ScreenFade identity={receipt ? `receipt:${receipt.account}:${receipt.day}` : `moment:${moment?.id}`}>{!receipt && moment ? <CompetitionMoment key={moment.id} moment={moment} debug={debug} remaining={remaining} active={bootOpened} onConfirm={onAcknowledge}/> : receipt ? <Review key={`${receipt.account}:${receipt.day}`} receipt={receipt} state={state} onComplete={onComplete}/> : null}</ScreenFade></SafeAreaProvider>
+    <SafeAreaProvider><ScreenFade identity={receipt ? `receipt:${receipt.account}:${receipt.day}` : `moment:${moment?.id}`}>{!receipt && moment ? <CompetitionMoment key={moment.id} floatingCore earnedXp={earnedXp} moment={moment} debug={debug} remaining={remaining} active={bootOpened} onConfirm={onAcknowledge}/> : receipt ? <Review key={`${receipt.account}:${receipt.day}`} receipt={receipt} state={state} onComplete={onComplete}/> : null}</ScreenFade></SafeAreaProvider>
   );
   if (inline) {
     return <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 95 }}>{body}</View>;
@@ -132,6 +133,7 @@ const c=useThemeColors();
     const ids = activities
       .filter((a) => !excludedRef.current.includes(a.id))
       .map((a) => a.id);
+    if (ids.length === 0) return;
     setProgress(1);
     setSaving(true);
     if (saveTimer.current) globalThis.clearTimeout(saveTimer.current);
@@ -152,18 +154,6 @@ const c=useThemeColors();
     }
     setActiveIndex(idx);
   };
-  const selectAll = () => {
-    if (saving) return;
-    void playCue("selection");
-    setExcluded([]);
-    setProgress(0);
-  };
-  const deselectAll = () => {
-    if (saving) return;
-    void playCue("selection");
-    setExcluded(activities.map((a) => a.id));
-    setProgress(0);
-  };
   const openDetail = (id: string) => {
     if (!saving) setDetail(id);
   };
@@ -182,38 +172,16 @@ const c=useThemeColors();
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
       <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.tennis, alignItems: "center", justifyContent: "center" }}><Text style={[textStyle("heading"), { color: c.textOnAction }]}>✓</Text></View>
-        <Text accessibilityRole="header" style={[textStyle("heading"), { color: c.ink, flexShrink: 1 }]}>{receipt.confirmBeforeSave ? "Review activities" : "Activities synced"}</Text>
+        <View style={{ flexShrink: 1 }}>
+          <Text accessibilityRole="header" style={[textStyle("heading"), { color: c.ink }]}>{receipt.confirmBeforeSave ? "Review activities" : "Activities synced"}</Text>
+          <Text style={[textStyle("caption"), { color: c.muted }]}>Choose what powers your next move.</Text>
+        </View>
       </View>
       <MaterialClose disabled={saving} label={receipt.confirmBeforeSave ? "Cancel import" : "Dismiss review"} onPress={closeReview} />
     </View>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Select all activities"
-          disabled={saving || selected.length === activities.length}
-          accessibilityState={{ disabled: saving || selected.length === activities.length }}
-          onPress={selectAll}
-          hitSlop={8}
-          style={({ pressed }) => [{ opacity: saving || selected.length === activities.length ? 0.35 : pressed ? 0.6 : 1 }]}
-        >
-          <Text style={{ ...textStyle("label"), color: c.ink }}>Select all</Text>
-        </Pressable>
-        <Text style={{ ...textStyle("caption"), color: c.muted }}>·</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Deselect all activities"
-          disabled={saving || selected.length === 0}
-          accessibilityState={{ disabled: saving || selected.length === 0 }}
-          onPress={deselectAll}
-          hitSlop={8}
-          style={({ pressed }) => [{ opacity: saving || selected.length === 0 ? 0.35 : pressed ? 0.6 : 1 }]}
-        >
-          <Text style={{ ...textStyle("label"), color: c.ink }}>Deselect all</Text>
-        </Pressable>
-      </View>
+    {excluded.length > 0 ? (
       <Text style={[textStyle("caption"), { color: c.muted }]}>{selected.length} of {activities.length} selected</Text>
-    </View>
+    ) : null}
     <View style={{ gap: 12 }}>
       <ScrollView
         ref={cardScroll}
@@ -270,7 +238,7 @@ const c=useThemeColors();
                     alignItems: "center",
                   }}
                 >
-                  <AppIcon name={a.sport} size={44} color={c.tennis}/>
+                  <ActivityIcon activity={a.sport} variant="inline" glyphSize={44} color={c.tennis} />
                 </View>
               )}
 
@@ -315,6 +283,7 @@ const c=useThemeColors();
                         </Text>
                       </View>
                     </Pressable>
+                    <ActivityIcon activity={a.sport} variant="badge" size={36} />
                     <View style={{ flex: 1 }}>
                       <Text style={{ ...textStyle("label"), color: c.ink }}>
                         {sportById(a.sport).name}
@@ -357,12 +326,12 @@ const c=useThemeColors();
     </View>
     </View>
     <View style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 }}>
-      <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ height: footerHeight, borderRadius: 36, backgroundColor: c.surfaceInverse, justifyContent: "center", position: "relative", overflow: "hidden" }}>
+      <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ height: footerHeight, borderRadius: 36, backgroundColor: c.surfaceInverse, justifyContent: "center", position: "relative", overflow: "hidden", opacity: selected.length === 0 ? 0.45 : 1 }}>
         <View pointerEvents="none" style={{ position: "absolute", left: progress * width, right: 0, top: 0, bottom: 0, overflow: "hidden", justifyContent: "center" }}>
-          <Text style={[textStyle("label"), { color: c.textOnInverse, textAlign: "center", width, paddingHorizontal: 60, marginLeft: -progress * width }]}>Swipe to save</Text>
+          <Text style={[textStyle("label"), { color: c.textOnInverse, textAlign: "center", width, paddingHorizontal: 60, marginLeft: -progress * width }]}>{selected.length === 0 ? "Select an activity to save" : "Swipe to save"}</Text>
         </View>
-        <View accessible accessibilityRole="adjustable" accessibilityLabel="Swipe to confirm synced activities" accessibilityState={{ busy: saving }} accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} accessibilityActions={[{ name: "increment", label: "Confirm activities" }]} onAccessibilityAction={finish} style={StyleSheet.absoluteFill}
-          onStartShouldSetResponder={e => !saving && e.nativeEvent.locationX <= 64}
+        <View accessible accessibilityRole="adjustable" accessibilityLabel="Swipe to confirm synced activities" accessibilityState={{ busy: saving, disabled: selected.length === 0 }} accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} accessibilityActions={selected.length > 0 ? [{ name: "increment", label: "Confirm activities" }] : []} onAccessibilityAction={finish} style={StyleSheet.absoluteFill}
+          onStartShouldSetResponder={e => !saving && selected.length > 0 && e.nativeEvent.locationX <= 64}
           onMoveShouldSetResponder={() => !saving && dragging.current}
           onResponderTerminationRequest={() => false}
           onResponderGrant={e => { if (saving) return; void playCue("soft"); detent.current = 0; dragging.current = true; dragStart.current = e.nativeEvent.pageX; dragDistance.current = 0; }}

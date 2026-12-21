@@ -525,16 +525,18 @@ export function ActivitySummaryMetrics({ activity, history, units }: { activity:
           <Text style={{ ...textStyle("label"), color: c.ink, fontVariant: ["tabular-nums"] }}>
             {metric.valueLabel}
           </Text>
-          <View style={{ height: 5, borderRadius: 999, backgroundColor: c.line, overflow: "hidden" }}>
-            <View
-              style={{
-                height: 5,
-                borderRadius: 999,
-                width: `${Math.round((metric.fraction ?? 1) * 100)}%`,
-                backgroundColor: c.fieldTeal,
-              }}
-            />
-          </View>
+          {metric.fraction !== null ? (
+            <View style={{ height: 5, borderRadius: 999, backgroundColor: c.line, overflow: "hidden" }}>
+              <View
+                style={{
+                  height: 5,
+                  borderRadius: 999,
+                  width: `${Math.round(metric.fraction * 100)}%`,
+                  backgroundColor: c.fieldTeal,
+                }}
+              />
+            </View>
+          ) : null}
         </View>
       ))}
     </View>
