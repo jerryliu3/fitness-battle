@@ -3,6 +3,7 @@ import type { CompetitionMoment } from "./competition-moments";
 import {
   FLOATING_CORE_PACING,
   computeFloatingCoreDurationMs,
+  createFloatingCoreVfxState,
   evalQuadBezier,
   evalQuadBezierAngle,
   evaluateHoldRampMultiplier,
@@ -15,8 +16,18 @@ import {
   generateTeslaArcGeometry,
   getLightningBoltPolygon,
   resolveEnergyTransferTier,
-  seededLightningRng,
+  stepFloatingCoreVfx,
 } from "./floating-core";
+
+function seededRng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 function makeMoment({
   youBefore = 2,
@@ -187,7 +198,7 @@ describe("Direct Shots & Tesla Zap geometry", () => {
       viewportWidth: 390,
       viewportHeight: 844,
       progress: 0.4,
-      rng: seededLightningRng(42),
+      rng: seededRng(42),
     });
     expect(arc).not.toBeNull();
     expect(arc!.primaryPoints[0]).toEqual({ x: 195, y: 660 });
@@ -207,5 +218,31 @@ describe("Direct Shots & Tesla Zap geometry", () => {
         viewportHeight: 844,
       }),
     ).toBeNull();
+  });
+
+  it("steps both VFX tiers cleanly and clears state when offscreen", () => {
+    const rng = seededRng(7);
+    const tesla = stepFloatingCoreVfx(createFloatingCoreVfxState(), {
+      tier: "tesla_zap", nowMs: 100, dtSec: 0.016, progress: 0.2,
+      coreX: 195, coreY: 660, orbSize: 94, athleteX: 195, athleteY: 340,
+      viewportWidth: 390, viewportHeight: 844, rng,
+    });
+    expect(tesla.state.teslaArc).not.toBeNull();
+    expect(tesla.hapticLight).toBe(true);
+
+    const shot = stepFloatingCoreVfx(createFloatingCoreVfxState(), {
+      tier: "direct_shots", nowMs: 100, dtSec: 0.12, progress: 0.2,
+      coreX: 195, coreY: 660, orbSize: 94, athleteX: 195, athleteY: 340,
+      viewportWidth: 390, viewportHeight: 844, rng,
+    });
+    expect(shot.state.projectiles.length).toBeGreaterThan(0);
+    expect(shot.state.teslaArc).toBeNull();
+
+    const offscreen = stepFloatingCoreVfx(shot.state, {
+      tier: "direct_shots", nowMs: 120, dtSec: 0.016, progress: 0.25,
+      coreX: 195, coreY: 660, orbSize: 94, athleteX: -20, athleteY: 340,
+      viewportWidth: 390, viewportHeight: 844, rng,
+    });
+    expect(offscreen.state.projectiles).toHaveLength(0);
   });
 });

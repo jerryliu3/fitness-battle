@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { Fragment, useEffect, useId, useRef } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import Svg, { Circle, Defs, Path, Polygon, RadialGradient, Stop } from "react-native-svg";
 import {
@@ -144,14 +144,12 @@ export function FloatingCoreLightning({
           const tailPath = `M${tail.x.toFixed(1)} ${tail.y.toFixed(1)} L${head.x.toFixed(1)} ${head.y.toFixed(1)}`;
           const poly = boltHeadPoints(head.x, head.y, angle);
           return (
-            <PathOrHead
-              key={shot.id}
-              tailPath={tailPath}
-              poly={poly}
-              casing={shotColors.casing}
-              body={shotColors.body}
-              core={shotColors.core}
-            />
+            <Fragment key={shot.id}>
+              <Path d={tailPath} stroke={shotColors.casing} strokeWidth={8} strokeOpacity={0.45} strokeLinecap="round" fill="none" />
+              <Path d={tailPath} stroke={shotColors.body} strokeWidth={4} strokeOpacity={0.92} strokeLinecap="round" fill="none" />
+              <Path d={tailPath} stroke={shotColors.core} strokeWidth={1.6} strokeOpacity={1} strokeLinecap="round" fill="none" />
+              <Polygon points={poly} fill={shotColors.body} stroke={shotColors.casing} strokeWidth={1.2} strokeLinejoin="round" />
+            </Fragment>
           );
         })}
 
@@ -170,29 +168,6 @@ export function FloatingCoreLightning({
         ))}
       </Svg>
     </View>
-  );
-}
-
-function PathOrHead({
-  tailPath,
-  poly,
-  casing,
-  body,
-  core,
-}: {
-  tailPath: string;
-  poly: string;
-  casing: string;
-  body: string;
-  core: string;
-}) {
-  return (
-    <>
-      <Path d={tailPath} stroke={casing} strokeWidth={8} strokeOpacity={0.45} strokeLinecap="round" fill="none" />
-      <Path d={tailPath} stroke={body} strokeWidth={4} strokeOpacity={0.92} strokeLinecap="round" fill="none" />
-      <Path d={tailPath} stroke={core} strokeWidth={1.6} strokeOpacity={1} strokeLinecap="round" fill="none" />
-      <Polygon points={poly} fill={body} stroke={casing} strokeWidth={1.2} strokeLinejoin="round" />
-    </>
   );
 }
 

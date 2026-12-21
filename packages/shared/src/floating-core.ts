@@ -489,13 +489,119 @@ export function generateTeslaArcGeometry({
   };
 }
 
-/** Deterministic PRNG (Mulberry32) so tests and visual flicker stay cleanly bounded. */
-export function seededLightningRng(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+export interface FloatingCoreVfxState {
+  lastTeslaRegenMs: number;
+  lastTeslaHapticMs: number;
+  shotSpawnAccum: number;
+  nextId: number;
+  impactCount: number;
+  projectiles: DirectShotProjectile[];
+  ripples: DirectShotRipple[];
+  teslaArc: TeslaArcGeometry | null;
+}
+
+export function createFloatingCoreVfxState(): FloatingCoreVfxState {
+  return {
+    lastTeslaRegenMs: 0,
+    lastTeslaHapticMs: 0,
+    shotSpawnAccum: 0,
+    nextId: 0,
+    impactCount: 0,
+    projectiles: [],
+    ripples: [],
+    teslaArc: null,
+  };
+}
+
+/**
+ * Pure simulation step for both VFX tiers (`tesla_zap` and `direct_shots`).
+ * Keeps all projectile pool, ripple lifetime, regen cadence, and haptic throttling out of React components.
+ */
+export function stepFloatingCoreVfx(
+  prev: FloatingCoreVfxState,
+  input: {
+    tier: EnergyTransferTier;
+    nowMs: number;
+    dtSec: number;
+    progress: number;
+    coreX: number;
+    coreY: number;
+    orbSize: number;
+    athleteX: number;
+    athleteY: number;
+    viewportWidth: number;
+    viewportHeight: number;
+    rng?: () => number;
+  },
+): { state: FloatingCoreVfxState; hapticLight: boolean } {
+  const { tier, nowMs, dtSec, progress, coreX, coreY, orbSize, athleteX, athleteY, viewportWidth, viewportHeight, rng = Math.random } = input;
+
+  if (!isPointInViewport(athleteX, athleteY, viewportWidth, viewportHeight)) {
+    return { state: createFloatingCoreVfxState(), hapticLight: false };
+  }
+
+  if (tier === "tesla_zap") {
+    const regen = !prev.teslaArc || nowMs - prev.lastTeslaRegenMs >= TESLA_ZAP_SPEC.regenIntervalMs;
+    const teslaArc = regen
+      ? generateTeslaArcGeometry({ coreX, coreY, athleteX, athleteY, viewportWidth, viewportHeight, progress, rng })
+      : prev.teslaArc;
+    const hapticLight = nowMs - prev.lastTeslaHapticMs >= TESLA_ZAP_SPEC.hapticIntervalMs;
+    return {
+      state: {
+        ...prev,
+        teslaArc,
+        projectiles: [],
+        ripples: [],
+        lastTeslaRegenMs: regen ? nowMs : prev.lastTeslaRegenMs,
+        lastTeslaHapticMs: hapticLight ? nowMs : prev.lastTeslaHapticMs,
+      },
+      hapticLight,
+    };
+  }
+
+  let { shotSpawnAccum, nextId, impactCount } = prev;
+  let hapticLight = false;
+  const projectiles: DirectShotProjectile[] = [];
+  const ripples: DirectShotRipple[] = [];
+
+  shotSpawnAccum += dtSec * DIRECT_SHOTS_SPEC.baseShotsPerSec;
+  while (shotSpawnAccum >= 1 && prev.projectiles.length + projectiles.length < DIRECT_SHOTS_SPEC.maxConcurrent) {
+    shotSpawnAccum -= 1;
+    const spread = (rng() * 2 - 1) * DIRECT_SHOTS_SPEC.launchSpreadPx;
+    const startX = coreX + spread;
+    const startY = coreY - orbSize * 0.25;
+    projectiles.push({
+      id: ++nextId,
+      startX,
+      startY,
+      targetX: athleteX,
+      targetY: athleteY,
+      controlX: (startX + athleteX) / 2 + spread * 1.4,
+      controlY: (startY + athleteY) / 2,
+      t: 0,
+      duration: DIRECT_SHOTS_SPEC.flightDurationSec,
+      size: DIRECT_SHOTS_SPEC.boltHeadSizePx,
+    });
+  }
+
+  for (const shot of prev.projectiles) {
+    const nextT = shot.t + dtSec / shot.duration;
+    if (nextT >= 1) {
+      impactCount += 1;
+      if (impactCount % DIRECT_SHOTS_SPEC.hapticEveryN === 0) hapticLight = true;
+      ripples.push({ id: ++nextId, x: athleteX, y: athleteY, t: 0, maxRadius: DIRECT_SHOTS_SPEC.impactRippleMaxRadiusPx });
+    } else {
+      projectiles.push({ ...shot, t: nextT, targetX: athleteX, targetY: athleteY });
+    }
+  }
+
+  for (const ripple of prev.ripples) {
+    const nextT = ripple.t + dtSec / 0.26;
+    if (nextT < 1) ripples.push({ ...ripple, t: nextT, x: athleteX, y: athleteY });
+  }
+
+  return {
+    state: { ...prev, teslaArc: null, shotSpawnAccum, nextId, impactCount, projectiles, ripples },
+    hapticLight,
   };
 }
