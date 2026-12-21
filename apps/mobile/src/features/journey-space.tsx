@@ -253,6 +253,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
         raceId={raceId} replay={replay} onReplayFinish={stopReplay} onSelect={onRoutePress} onSelectRace={selectRace} onCameraIdle={onCameraIdle}
         onMapPress={onMapPress} onClusterPress={onClusterPress}
         paddingTop={topPadding} paddingBottom={chosen ? detailPadding : historyPadding}
+        ornamentBottom={bottom + PEEK_HEIGHT + 8}
         onError={onMapError} /> : (
         <View style={styles.unavailable}>
           <AppText secondary>Activity map unavailable.</AppText>

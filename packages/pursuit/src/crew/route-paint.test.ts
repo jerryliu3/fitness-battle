@@ -38,7 +38,23 @@ it("paints a full lap from crewTotal when routeValue is omitted", () => {
   expect(model.trackSegments).toEqual([]);
 });
 
-it("replaces stale mobile segment layout when routeTarget and routeValue are provided", () => {
+it("replaces stale segment layout for replay or Individual focus", () => {
+  const model = hydrateCrewSceneRoutePaint({
+    ...base(),
+    routeTarget: 10 * 3600,
+    crewTotal: 15 * 3600,
+    highlightMemberId: "b",
+    members: [
+      { id: "a", name: "A", label: "A", routeFraction: 0.12, routeValue: 1.2 * 3600 },
+      { id: "b", name: "B", label: "B", routeFraction: 1, routeValue: 14 * 3600 },
+    ],
+  });
+  expect(model.progress).toBe(1);
+  const span = model.trackSegments?.reduce((sum, row) => sum + row.fraction, 0) ?? 0;
+  expect(span).toBeCloseTo(1, 5);
+});
+
+it("group default uses gold lap only with no colored slices", () => {
   const model = hydrateCrewSceneRoutePaint({
     ...base(),
     routeTarget: 10 * 3600,
@@ -49,6 +65,5 @@ it("replaces stale mobile segment layout when routeTarget and routeValue are pro
     ],
   });
   expect(model.progress).toBe(1);
-  const span = model.trackSegments?.reduce((sum, row) => sum + row.fraction, 0) ?? 0;
-  expect(span).toBeCloseTo(1, 5);
+  expect(model.trackSegments).toEqual([]);
 });

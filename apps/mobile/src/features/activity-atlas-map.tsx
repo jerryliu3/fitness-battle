@@ -68,7 +68,7 @@ function AtlasReplayMarker({ lines, color, running, onFinish }: {
 }
 
 export default function ActivityAtlasMap({
-  routes, raceRoutes, selectedRaceRoute, onSelectRaceRoute, pins, layer, profile, target, selected, raceId, replay, onReplayFinish, onSelect, onSelectRace, onCameraIdle, paddingTop, paddingBottom, onMapPress, onClusterPress, onError,
+  routes, raceRoutes, selectedRaceRoute, onSelectRaceRoute, pins, layer, profile, target, selected, raceId, replay, onReplayFinish, onSelect, onSelectRace, onCameraIdle, paddingTop, paddingBottom, ornamentBottom, onMapPress, onClusterPress, onError,
 }: {
   routes: AtlasRoute[];
   raceRoutes: readonly SportingAtlasRoute[];
@@ -87,6 +87,7 @@ export default function ActivityAtlasMap({
   onCameraIdle: (target: AtlasCameraTarget) => void;
   paddingTop: number;
   paddingBottom: number;
+  ornamentBottom: number;
   onMapPress: () => void;
   onClusterPress: (center: LngLat, zoom: number) => void;
   onError: () => void;
@@ -192,8 +193,8 @@ export default function ActivityAtlasMap({
       styleURL="mapbox://styles/mapbox/standard"
       projection="globe"
       pitchEnabled={false}
-      logoPosition={{ top: 6, left: 12 }}
-      attributionPosition={{ top: 6, left: 100 }}
+      logoPosition={{ bottom: ornamentBottom, left: 12 }}
+      attributionPosition={{ bottom: ornamentBottom, right: 12 }}
       onPress={onMapPress}
       onMapIdle={({ properties }) => {
         const [lng, lat] = properties.center;
