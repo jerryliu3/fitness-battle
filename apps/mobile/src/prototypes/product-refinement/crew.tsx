@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ImageBackground, ScrollView, Switch, View } from "react-native";
 import { CrewRelay } from "../../features/crew-relay";
+import { ActivityIcon } from "../../ui/activity-icon";
 import {
   T,
   c,
@@ -541,7 +542,7 @@ export function CrewDetail({
               borderColor: c.line,
             }}
           >
-            <AppIcon name="running" />
+            <ActivityIcon activity="running" variant="inline" />
             <View style={{ flex: 1 }}>
               <T role="label">
                 {["Sunday miles", "An easy loop", "Morning miles"][i]}
