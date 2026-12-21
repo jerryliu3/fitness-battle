@@ -96,8 +96,8 @@ export const ONBOARDING_TITLES: Record<OnboardingStep, string> = {
 export const ONBOARDING_RHYTHM_SUBTITLE = "Set your weekly workout goal to build your profile.";
 
 export const ONBOARDING_SETUP_TITLES = [
-  "Looking sharp.",
-  "Verify your score",
+  "Finish customizing",
+  "Connect your tracker",
   "Calibrating...",
   "Never miss an overtake.",
   "Your first event",

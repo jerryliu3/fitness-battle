@@ -1,7 +1,7 @@
 import { OnboardingProgress } from "../src/ui/onboarding-progress";
 import { useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Animated, Easing, Modal, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Animated, Easing, Modal, Platform, Pressable, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -13,14 +13,14 @@ import {
   activityFromSample,
   athleteCardModel,
   competeNow,
-  countryFlagEmoji,
-  countryName,
   detectDeviceTimeZone,
   guestIntroForAccount,
   isGuestPhoto,
   onboardingAthleteCard,
   onboardingCountryAndUnitsFromLocale,
   onboardingPortrait,
+  onboardingRhythmDesign,
+  onboardingRhythmScore,
   onboardingWorldCircuitForSport,
   rankForElo,
   runCloudHistoryScan,
@@ -28,12 +28,14 @@ import {
   type ActivitySample,
   type FitnessHistoryTicket,
   type HistoryImportProgress,
+  type OnboardingRhythmId,
   type ProviderId,
   type SportId,
   type UnitSystem,
 } from "@fitness-battle/shared";
 import { GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY, readGuestIntroDraft, type GuestIntroDraft } from "../src/lib/guest-intro";
 import { CountryPicker } from "../src/ui/country-picker";
+import { TextField } from "../src/ui/text-field";
 import { IconButton } from "../src/ui/icon-button";
 import { AppText } from "../src/ui/section";
 import { FocusButton, FocusSegments, FocusSheet, useFocusStyles } from "../src/ui/focus";
@@ -50,7 +52,7 @@ import { SHELL_RADIUS, useThemeColors } from "../src/theme";
 import { decodePhoto } from "../src/lib/profile-photo";
 import { uploadNativeProfileAvatar } from "../src/lib/avatar-upload";
 import { useReducedMotion } from "../src/ui/use-reduced-motion";
-import { useBootLoading, useBootOpened } from "../src/ui/boot-readiness";
+import { useBootOpened } from "../src/ui/boot-readiness";
 import { useAuth } from "../src/lib/auth";
 import { useCompeteStore } from "../src/lib/compete-store";
 import { requestApi } from "../src/lib/api";
@@ -80,8 +82,9 @@ export default function Onboarding() {
   const f = useFocusStyles();
   const c = useThemeColors();
   const reduced = useReducedMotion();
-  const { state, canWrite, dispatch, refresh, debugActive } = useCompeteStore();
+  const { state, canWrite, canWriteLocal, dispatch, refresh, debugActive } = useCompeteStore();
   const { user, accessToken, offlineMode } = useAuth();
+  const writable = canWrite || canWriteLocal || offlineMode;
   const router = useRouter();
   const params = useLocalSearchParams<{ preview?: string; sport?: string; invite?: string; calibratedProvider?: string }>();
   const preview = params.preview === "1";
@@ -90,7 +93,6 @@ export default function Onboarding() {
   const bootOpened = useBootOpened();
   const [ready, setReady] = useState(false);
   const [loadedKey, setLoadedKey] = useState("");
-  useBootLoading(!preview && (!state || !ready), "onboarding");
 
   const [step, setStep] = useState(0);
   const [registered, setRegistered] = useState(false);
@@ -105,6 +107,8 @@ export default function Onboarding() {
   const [countryCode, setCountryCode] = useState(localeDefaults.countryCode);
   const [sport, setSport] = useState<SportId>("running");
   const [selectedSports, setSelectedSports] = useState<SportId[]>([]);
+  const [rhythm, setRhythm] = useState<OnboardingRhythmId>("regular");
+  const [step0SlotSize, setStep0SlotSize] = useState<{ width: number; height: number } | null>(null);
   const [units, setUnits] = useState<UnitSystem>(localeDefaults.units);
   const [timezone, setTimezone] = useState(() => detectDeviceTimeZone());
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
@@ -112,18 +116,14 @@ export default function Onboarding() {
   const [guestImported, setGuestImported] = useState(false);
 
   // Card Studio sheets
-  const [nameSheetOpen, setNameSheetOpen] = useState(false);
-  const [draftNameInput, setDraftNameInput] = useState("");
   const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const [portraitPickerOpen, setPortraitPickerOpen] = useState(false);
-  const [countrySheetOpen, setCountrySheetOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
 
   // Wearables & Calibration state
   const deviceProviders = useMemo(() => providersForDevice(), []);
-  const [selectedProvider, setSelectedProvider] = useState<ProviderId>(
-    () => (deviceProviders.find((p) => p.id === "apple_health" || p.id === "google_health")?.id ?? "strava"),
-  );
+  const [selectedProvider, setSelectedProvider] = useState<ProviderId | null>(null);
+  const [skipWarningOpen, setSkipWarningOpen] = useState(false);
   const [wearableBusy, setWearableBusy] = useState(false);
   const [wearableNote, setWearableNote] = useState<string | null>(null);
   const [calibrationMode, setCalibrationMode] = useState<"sync" | "provisional">("provisional");
@@ -143,6 +143,7 @@ export default function Onboarding() {
   const finished = useRef(false);
   const scanBarAnim = useRef(new Animated.Value(0)).current;
   const flipAnim = useRef(new Animated.Value(0)).current;
+  const trackerIntroAnim = useRef(new Animated.Value(0)).current;
   const calibrationStartedForRun = useRef<string | null>(null);
 
   useEffect(() => {
@@ -202,6 +203,10 @@ export default function Onboarding() {
       );
       setSport(initialSport);
       setSelectedSports(imported?.selectedSports?.length ? imported.selectedSports : [initialSport]);
+      setRhythm(
+        imported?.rhythm
+          ?? (typeof saved?.rhythm === "string" ? (saved.rhythm as OnboardingRhythmId) : "regular"),
+      );
       setTimezone(typeof saved?.timezone === "string" ? saved.timezone : detectDeviceTimeZone());
       setPhotoDataUrl(imported?.photo);
       setGuestImported(useGuest);
@@ -221,13 +226,30 @@ export default function Onboarding() {
     if (!ready || loadedKey !== key || preview) return;
     void AsyncStorage.setItem(
       key,
-      JSON.stringify({ step, name, countryCode, units, timezone, calibrationMode }),
+      JSON.stringify({ step, name, countryCode, units, timezone, rhythm, calibrationMode }),
     ).catch(() => {});
-  }, [ready, loadedKey, preview, key, step, name, countryCode, units, timezone, calibrationMode]);
+  }, [ready, loadedKey, preview, key, step, name, countryCode, units, timezone, rhythm, calibrationMode]);
+
+  useEffect(() => {
+    if (step !== 1) return;
+    if (reduced) {
+      trackerIntroAnim.setValue(1);
+      return;
+    }
+    trackerIntroAnim.setValue(0);
+    const anim = Animated.timing(trackerIntroAnim, {
+      toValue: 1,
+      duration: 620,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [step, reduced, trackerIntroAnim]);
 
   // Register primary sport automatically when arriving at Screen 10 (Confirmed Wave Pass)
   useEffect(() => {
-    if (step !== 4 || registered || !state || !ready || loadedKey !== key || (!preview && (!user || !canWrite))) return;
+    if (step !== 4 || registered || !state || !ready || loadedKey !== key || (!preview && (!user || !writable))) return;
     if (!preview && user) {
       dispatch({ type: "rename", name: name.trim() || "Athlete" });
       dispatch({ type: "set-country", countryCode });
@@ -242,7 +264,7 @@ export default function Onboarding() {
       dispatch({ type: "set-primary", sport });
     }
     setRegistered(true);
-  }, [step, registered, state, ready, loadedKey, key, preview, user, canWrite, sport, name, countryCode, units, timezone, dispatch]);
+  }, [step, registered, state, ready, loadedKey, key, preview, user, writable, sport, name, countryCode, units, timezone, dispatch]);
 
   // Scan bar animation on Screen 8
   useEffect(() => {
@@ -301,7 +323,7 @@ export default function Onboarding() {
       return () => { alive = false; };
     }
 
-    const activeProvider = calibrationProvider ?? selectedProvider;
+    const activeProvider = calibrationProvider ?? selectedProvider ?? "apple_health";
     const liveApi = Boolean(accessToken && !offlineMode);
 
     void (async () => {
@@ -483,15 +505,41 @@ export default function Onboarding() {
   const invite = params.invite;
   const completionRoute = invite ? { pathname: "/field" as const, params: { invite } } : "/today";
   if (!preview && state?.onboardingCompleted) return <Redirect href={completionRoute} />;
-  if (!state || !ready) return <AppText>Loading setup…</AppText>;
+  if (!state || !ready) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={f.safe} edges={["top", "bottom"]}>
+          <OnboardingProgress index={0} count={titles.length} />
+          <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, gap: 14 }}>
+            <View style={{ gap: 6 }}>
+              <View style={{ width: 200, height: 28, borderRadius: 8, backgroundColor: c.soft }} />
+              <View style={{ width: 140, height: 16, borderRadius: 6, backgroundColor: c.soft }} />
+            </View>
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 174, height: 236, borderRadius: 20, backgroundColor: c.soft }} />
+            </View>
+            <View style={{ gap: 12 }}>
+              <View style={{ height: 48, borderRadius: 12, backgroundColor: c.soft }} />
+              <View style={{ height: 48, borderRadius: 12, backgroundColor: c.soft }} />
+              <View style={{ height: 44, borderRadius: 22, backgroundColor: c.soft }} />
+            </View>
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
 
   const circuit = onboardingWorldCircuitForSport(sport);
   const displayName = name.trim() || "Athlete";
-  const firstName = displayName.split(/\s+/)[0] || "Athlete";
   const activeAvatarUrl = photoDataUrl ?? state.avatarUrl ?? onboardingPortrait({ sport, name: displayName, city: "", countryCode });
 
-  const studioCardModel = preview
-    ? onboardingAthleteCard({ sport, name: displayName, city: "", countryCode, photo: activeAvatarUrl })
+  const baselineScore = onboardingRhythmScore(rhythm);
+  const baselineDesign = onboardingRhythmDesign(rhythm);
+  const baseStudioModel = preview
+    ? onboardingAthleteCard(
+        { sport, name: displayName, city: "", countryCode, photo: activeAvatarUrl },
+        { previewScore: baselineScore, design: baselineDesign },
+      )
     : {
         ...athleteCardModel({
           ...state,
@@ -502,12 +550,21 @@ export default function Onboarding() {
         }),
         sport: sportById(sport).name,
       };
+  const studioCardModel =
+    !scanStats.verified && (baseStudioModel.score ?? 0) === 0
+      ? {
+          ...baseStudioModel,
+          score: baselineScore,
+          rank: rankForElo(baselineScore).name,
+          design: baselineDesign,
+        }
+      : baseStudioModel;
 
   const liveEffortScore = studioCardModel.score ?? 0;
   const liveRankName = studioCardModel.rank ?? rankForElo(liveEffortScore).name;
 
   function lockInStudio() {
-    if (!preview && user && canWrite) {
+    if (!preview && user && writable) {
       dispatch({ type: "rename", name: displayName });
       dispatch({ type: "set-country", countryCode });
       dispatch({ type: "set-units", units });
@@ -539,30 +596,30 @@ export default function Onboarding() {
     }
   }
 
-  async function startWearableConnect() {
+  async function startWearableConnect(provider: ProviderId) {
     if (wearableBusy) return;
     setWearableNote(null);
     if (preview) {
       calibrationStartedForRun.current = null;
       setCalibrationMode("sync");
-      setCalibrationProvider(selectedProvider);
+      setCalibrationProvider(provider);
       setStep(2);
       return;
     }
 
-    if (selectedProvider === "apple_health" || selectedProvider === "google_health") {
+    if (provider === "apple_health" || provider === "google_health") {
       calibrationStartedForRun.current = null;
       setCalibrationMode("sync");
-      setCalibrationProvider(selectedProvider);
+      setCalibrationProvider(provider);
       setStep(2);
       return;
     }
 
-    const alreadyConnected = state?.links.some((l) => l.provider === selectedProvider && l.status === "connected");
+    const alreadyConnected = state?.links.some((l) => l.provider === provider && l.status === "connected");
     if (alreadyConnected) {
       calibrationStartedForRun.current = null;
       setCalibrationMode("sync");
-      setCalibrationProvider(selectedProvider);
+      setCalibrationProvider(provider);
       setStep(2);
       return;
     }
@@ -575,12 +632,12 @@ export default function Onboarding() {
     setWearableBusy(true);
     try {
       await AsyncStorage.setItem(`onboarding-connect-return:${user.id}`, "1");
-      const result = await startCloudTrackerConnect(selectedProvider);
+      const result = await startCloudTrackerConnect(provider);
       await AsyncStorage.removeItem(`onboarding-connect-return:${user.id}`).catch(() => {});
       if (owner.current !== user.id) return;
       if (result.tracker === "connected") {
         void playPattern("confirm");
-        const linked = result.provider ?? selectedProvider;
+        const linked = result.provider ?? provider;
         dispatch({ type: "apply-sync", provider: linked, activities: [], linkStatus: "connected" });
         calibrationStartedForRun.current = null;
         setCalibrationMode("sync");
@@ -638,7 +695,7 @@ export default function Onboarding() {
       router.replace("/today");
       return;
     }
-    if (!user || !state || !canWrite || finished.current) return;
+    if (!user || !state || finished.current) return;
     finished.current = true;
     setSaving(true);
     setSaveError(null);
@@ -676,20 +733,19 @@ export default function Onboarding() {
     router.replace(completionRoute);
   }
 
-  const selectedProviderMeta = PROVIDERS.find((p) => p.id === selectedProvider) ?? PROVIDERS[0]!;
-  const isDeviceOs = Platform.OS === "ios" || Platform.OS === "android";
+  const activeProviderMeta = PROVIDERS.find((p) => p.id === (calibrationProvider ?? selectedProvider));
 
   const stepHeader = () => {
     if (step === 0) {
       return {
-        title: displayName !== "Athlete" ? `Looking sharp, ${firstName}.` : titles[0],
-        sub: "Pulled from your account. Tap anything to tweak.",
+        title: titles[0],
+        sub: "Review your details",
       };
     }
     if (step === 1) {
       return {
         title: titles[1],
-        sub: "Sync your workouts to start with your real Effort Score and division.",
+        sub: "Pick one tracker to start syncing workouts automatically.",
       };
     }
     if (step === 2) {
@@ -699,7 +755,9 @@ export default function Onboarding() {
           ? scanStats.verified
             ? "Your training history updated your card with verified data."
             : "You're seeded and ready. Connect a tracker anytime in Profile."
-          : `Reading ${selectedProviderMeta.name} history and matching your division...`,
+          : activeProviderMeta
+            ? `Reading ${activeProviderMeta.name} history and matching your division...`
+            : "Preparing your athlete profile and matching your division...",
       };
     }
     if (step === 3) {
@@ -730,104 +788,112 @@ export default function Onboarding() {
         ["Sync a wearable anytime in Profile", "Optional"],
       ];
 
-  const scanTranslateY = scanBarAnim.interpolate({ inputRange: [0, 1], outputRange: [-90, 140] });
+  const scanTranslateY = scanBarAnim.interpolate({ inputRange: [0, 1], outputRange: [-82, 82] });
   const cardFlipRotate = flipAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "18deg"] });
   const cardFlipScale = flipAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] });
+  const step0CrestH = step0SlotSize ? Math.max(176, Math.min(340, Math.floor(step0SlotSize.height - 38))) : 226;
+  const step0CrestW = step0SlotSize
+    ? Math.min(Math.floor(step0SlotSize.width), Math.floor(step0CrestH * 0.74))
+    : Math.floor(step0CrestH * 0.74);
+  const persistentCrestH = step === 2 ? 258 : step0CrestH;
+  const persistentCrestW = step === 2 ? 190 : step0CrestW;
 
   const content = (
     <SafeAreaProvider>
       <SafeAreaView style={f.safe} edges={["top", "bottom"]}>
         <OnboardingProgress index={step} count={titles.length} />
 
-        <ScrollView
-          contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20, gap: 14 }}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <AppText role="display" accessibilityRole="header">{headerCopy.title}</AppText>
-              <AppText role="body" secondary>{headerCopy.sub}</AppText>
-            </View>
-            {step === 2 && calibDone && (
-              <View style={{ backgroundColor: c.actionTint, borderWidth: 1, borderColor: c.actionPrimary, borderRadius: SHELL_RADIUS.pill, paddingHorizontal: 10, paddingVertical: 5, marginTop: 4 }}>
-                <AppText role="label" style={{ color: c.ink }}>{liveRankName.toUpperCase()}</AppText>
-              </View>
+        <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, gap: 14 }}>
+          <View style={{ gap: 4 }}>
+            <AppText role="display" accessibilityRole="header">{headerCopy.title}</AppText>
+            <AppText role="body" secondary>{headerCopy.sub}</AppText>
+          </View>
+
+          {/* Persistent single AthleteCrest across Steps 0–2 so Step 2 never remounts */}
+          <View
+            pointerEvents={step === 1 ? "none" : "auto"}
+            onLayout={step === 0 ? (e) => setStep0SlotSize(e.nativeEvent.layout) : undefined}
+            style={
+              step === 1
+                ? { position: "absolute", opacity: 0, width: 190, height: 258, pointerEvents: "none" }
+                : step === 0
+                  ? { flex: 1, width: "100%", alignItems: "center", justifyContent: "center", gap: 6 }
+                  : { alignItems: "center" }
+            }
+          >
+            <Animated.View
+              style={{
+                width: persistentCrestW,
+                height: persistentCrestH,
+                alignSelf: "center",
+                transform: step === 2 ? [{ perspective: 900 }, { rotateY: cardFlipRotate }, { scale: cardFlipScale }] : [],
+              }}
+            >
+              <AthleteCrest model={studioCardModel} height={persistentCrestH} transparent bundled />
+              {step === 2 && !calibDone && !reduced && (
+                <View
+                  pointerEvents="none"
+                  style={{ position: "absolute", top: 18, bottom: 22, left: 10, right: 10, overflow: "hidden", borderRadius: 18 }}
+                >
+                  <Animated.View
+                    style={{
+                      position: "absolute",
+                      left: 0,
+                      right: 0,
+                      top: "50%",
+                      marginTop: -22,
+                      height: 44,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      transform: [{ translateY: scanTranslateY }],
+                    }}
+                  >
+                    <View style={{ position: "absolute", inset: 0, backgroundColor: c.actionPrimary, opacity: 0.08, borderRadius: 22 }} />
+                    <View style={{ position: "absolute", left: 6, right: 6, height: 14, backgroundColor: c.actionPrimary, opacity: 0.22, borderRadius: 7 }} />
+                    <View style={{ width: "92%", height: 2, backgroundColor: c.actionPrimary, opacity: 0.9, borderRadius: 1 }} />
+                  </Animated.View>
+                </View>
+              )}
+            </Animated.View>
+            {step === 0 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Update profile photo"
+                onPress={() => setPhotoSheetOpen(true)}
+                style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: SHELL_RADIUS.pill, borderWidth: 1, borderColor: c.line, backgroundColor: c.card }}
+              >
+                <AppText role="nav" secondary>Update profile photo</AppText>
+              </Pressable>
             )}
           </View>
 
           {step === 0 && (
-            <View style={{ gap: 14, alignItems: "center", paddingTop: 4 }}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Edit profile photo" onPress={() => setPhotoSheetOpen(true)} style={{ width: "100%" }}>
-                <AthleteCrest model={studioCardModel} height={248} transparent bundled={Platform.OS === "android"} />
-              </Pressable>
+            <View style={{ gap: 12, width: "100%" }}>
+              <TextField
+                label="Name"
+                placeholder="Your name"
+                value={name}
+                onChangeText={setName}
+                maxLength={80}
+                autoCapitalize="words"
+                returnKeyType="done"
+              />
 
-              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit Photo"
-                  onPress={() => setPhotoSheetOpen(true)}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    backgroundColor: c.card,
-                    borderWidth: 1,
-                    borderColor: c.line,
-                    borderRadius: SHELL_RADIUS.pill,
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
+              <View style={{ gap: 3 }}>
+                <AppText role="label" accessible={false}>Country</AppText>
+                <CountryPicker
+                  value={countryCode}
+                  onChange={(nextCode) => {
+                    setCountryCode(nextCode);
+                    if (nextCode) {
+                      setUnits(onboardingCountryAndUnitsFromLocale({ regionCode: nextCode }).units);
+                    }
                   }}
-                >
-                  <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: c.actionPrimary }} />
-                  <AppText role="label">Edit Photo</AppText>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Edit Name: ${displayName}`}
-                  onPress={() => {
-                    setDraftNameInput(displayName === "Athlete" ? "" : displayName);
-                    setNameSheetOpen(true);
-                  }}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    backgroundColor: c.card,
-                    borderWidth: 1,
-                    borderColor: c.line,
-                    borderRadius: SHELL_RADIUS.pill,
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
-                  }}
-                >
-                  <AppText role="caption">Name: <AppText role="label">{displayName}</AppText> ✎</AppText>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Country and units: ${countryName(countryCode) ?? countryCode}, ${units === "us" ? "mi" : "km"}`}
-                  onPress={() => setCountrySheetOpen(true)}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    backgroundColor: c.card,
-                    borderWidth: 1,
-                    borderColor: c.line,
-                    borderRadius: SHELL_RADIUS.pill,
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
-                  }}
-                >
-                  <AppText role="label">
-                    {`${countryFlagEmoji(countryCode) ? `${countryFlagEmoji(countryCode)} ` : ""}${countryCode || "US"} · ${units === "us" ? "mi" : "km"}`}
-                  </AppText>
-                </Pressable>
+                />
               </View>
 
-              <View style={{ width: "100%" }}>
+              <View style={{ gap: 3 }}>
+                <AppText role="label" accessible={false}>Units</AppText>
                 <FocusSegments
                   label="Units"
                   options={[
@@ -838,92 +904,118 @@ export default function Onboarding() {
                   onChange={setUnits}
                 />
               </View>
-
-              <AppText role="caption" secondary style={{ textAlign: "center" }}>
-                Units and region auto-detected from your phone. Change anytime in Settings.
-              </AppText>
             </View>
           )}
 
           {step === 1 && (
-            <View style={{ gap: 14 }}>
+            <View style={{ flex: 1, justifyContent: "center", gap: 16 }}>
               <View
+                accessibilityRole="radiogroup"
                 style={{
                   backgroundColor: c.card,
                   borderWidth: 1,
                   borderColor: c.line,
-                  borderRadius: 22,
-                  padding: 16,
-                  gap: 14,
+                  borderRadius: 18,
+                  overflow: "hidden",
                 }}
               >
-                <AthleteCrest model={studioCardModel} height={152} transparent bundled={Platform.OS === "android"} />
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                  {deviceProviders.map((provider) => {
-                    const selected = selectedProvider === provider.id;
-                    return (
+                {deviceProviders.map((provider, idx) => {
+                  const selected = selectedProvider === provider.id;
+                  const isPhoneDefault = provider.id === "apple_health" || provider.id === "google_health";
+                  const subtitle =
+                    provider.id === "apple_health"
+                      ? "Apple Watch, iPhone workouts & steps"
+                      : provider.id === "google_health"
+                        ? "Smartwatch, Android workouts & steps"
+                        : provider.blurb;
+                  const start = Math.min(0.45, idx * 0.08);
+                  const end = Math.min(0.95, start + 0.35);
+                  const rowOpacity = trackerIntroAnim.interpolate({ inputRange: [start, end], outputRange: [0, 1], extrapolate: "clamp" });
+                  const rowTranslateY = trackerIntroAnim.interpolate({ inputRange: [start, end], outputRange: [12, 0], extrapolate: "clamp" });
+                  return (
+                    <Animated.View key={provider.id} style={{ opacity: rowOpacity, transform: [{ translateY: rowTranslateY }] }}>
                       <Pressable
-                        key={provider.id}
-                        accessibilityRole="button"
+                        accessibilityRole="radio"
                         accessibilityLabel={provider.name}
-                        accessibilityState={{ selected }}
+                        accessibilityState={{ checked: selected }}
                         onPress={() => {
                           void playCue("selection");
-                          setSelectedProvider(provider.id);
+                          setWearableNote(null);
+                          setSelectedProvider((cur) => (cur === provider.id ? null : provider.id));
                         }}
                         style={{
-                          width: "48%",
-                          flexGrow: 1,
-                          minHeight: 44,
-                          borderRadius: 12,
-                          borderWidth: 1.5,
-                          borderColor: selected ? c.actionPrimary : c.line,
-                          backgroundColor: selected ? c.actionSoft : c.paper,
-                          paddingHorizontal: 10,
                           flexDirection: "row",
                           alignItems: "center",
-                          gap: 8,
+                          gap: 12,
+                          paddingHorizontal: 16,
+                          paddingVertical: 13,
+                          backgroundColor: selected ? c.actionSoft : "transparent",
+                          borderBottomWidth: idx < deviceProviders.length - 1 ? 1 : 0,
+                          borderBottomColor: c.line,
                         }}
                       >
-                        <IntegrationIcon provider={provider.id} />
-                        <AppText role="label" style={{ flex: 1 }} numberOfLines={1}>
-                          {provider.name}
-                        </AppText>
+                        <View
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 10,
+                            backgroundColor: c.paper,
+                            borderWidth: 1,
+                            borderColor: c.line,
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <IntegrationIcon provider={provider.id} />
+                        </View>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                            <AppText role="label">{provider.name}</AppText>
+                            {isPhoneDefault && (
+                              <View style={{ backgroundColor: c.actionTint, borderRadius: 99, paddingHorizontal: 7, paddingVertical: 1 }}>
+                                <AppText role="nav" style={{ color: c.ink }}>No device needed</AppText>
+                              </View>
+                            )}
+                          </View>
+                          <AppText role="caption" secondary numberOfLines={1}>
+                            {subtitle}
+                          </AppText>
+                        </View>
+                        <View
+                          style={{
+                            width: 22,
+                            height: 22,
+                            borderRadius: 11,
+                            borderWidth: selected ? 6 : 1.5,
+                            borderColor: selected ? c.actionPrimary : c.line,
+                            backgroundColor: "transparent",
+                          }}
+                        />
                       </Pressable>
-                    );
-                  })}
-                </View>
-
-                {isDeviceOs && (
-                  <View
-                    style={{
-                      backgroundColor: c.actionTint,
-                      borderWidth: 1,
-                      borderColor: c.actionHighlight,
-                      borderRadius: 12,
-                      paddingHorizontal: 12,
-                      paddingVertical: 10,
-                    }}
-                  >
-                    <AppText role="caption">
-                      <AppText role="label">No watch? </AppText>
-                      {Platform.OS === "ios"
-                        ? "iPhone steps & runs count automatically via Apple Health."
-                        : "Android steps & runs count automatically via Health Connect."}
-                    </AppText>
-                  </View>
-                )}
+                    </Animated.View>
+                  );
+                })}
               </View>
 
               <View style={{ gap: 8, paddingHorizontal: 4 }}>
-                <AppText role="caption" secondary>
-                  <AppText role="label" style={{ color: c.actionPrimary }}>✓  </AppText>
-                  Pulls recent workout history so your home tab starts live
-                </AppText>
-                <AppText role="caption" secondary>
-                  <AppText role="label" style={{ color: c.actionPrimary }}>✓  </AppText>
-                  Read-only access — we never post without permission
-                </AppText>
+                {[
+                  "Brings in your past workout history so your feed starts live",
+                  "Completes your athlete profile with verified personal bests",
+                  "Unlocks a starting effort bonus and matches your level",
+                  "Read-only access — we never post without permission",
+                ].map((line, idx) => {
+                  const start = Math.min(0.7, 0.32 + idx * 0.09);
+                  const end = Math.min(1, start + 0.25);
+                  const lineOpacity = trackerIntroAnim.interpolate({ inputRange: [start, end], outputRange: [0, 1], extrapolate: "clamp" });
+                  return (
+                    <Animated.View key={line} style={{ opacity: lineOpacity }}>
+                      <AppText role="caption" secondary>
+                        <AppText role="label" style={{ color: c.actionPrimary }}>✓  </AppText>
+                        {line}
+                      </AppText>
+                    </Animated.View>
+                  );
+                })}
               </View>
 
               {wearableNote ? (
@@ -936,32 +1028,6 @@ export default function Onboarding() {
 
           {step === 2 && (
             <View style={{ gap: 16, alignItems: "center" }}>
-              <Animated.View
-                style={{
-                  width: "100%",
-                  overflow: "hidden",
-                  borderRadius: 20,
-                  transform: [{ perspective: 900 }, { rotateY: cardFlipRotate }, { scale: cardFlipScale }],
-                }}
-              >
-                <AthleteCrest model={studioCardModel} height={224} transparent bundled={Platform.OS === "android"} />
-                {!calibDone && !reduced && (
-                  <Animated.View
-                    pointerEvents="none"
-                    style={{
-                      position: "absolute",
-                      left: 24,
-                      right: 24,
-                      top: "40%",
-                      height: 36,
-                      backgroundColor: c.actionTint,
-                      borderBottomWidth: 2,
-                      borderBottomColor: c.actionPrimary,
-                      transform: [{ translateY: scanTranslateY }],
-                    }}
-                  />
-                )}
-              </Animated.View>
 
               <View
                 style={{
@@ -1074,7 +1140,7 @@ export default function Onboarding() {
               ticketOnly
               showCourseMap
               hideTicketAction
-              busy={saving || (!preview && !canWrite)}
+              busy={saving || (!preview && !writable)}
               error={saveError ?? undefined}
               onBack={() => {
                 setRegistered(false);
@@ -1084,34 +1150,35 @@ export default function Onboarding() {
               onView={() => void finish()}
             />
           )}
-        </ScrollView>
+        </View>
 
         <View style={{ paddingHorizontal: 20, paddingBottom: 12, paddingTop: 6, gap: 10 }}>
           {step === 0 && (
-            <FocusButton label="Lock In Card" onPress={lockInStudio} />
+            <FocusButton label="Continue" onPress={lockInStudio} />
           )}
 
           {step === 1 && (
-            <>
-              <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-                <IconButton icon="back" label="Back" disabled={wearableBusy} onPress={() => setStep(0)} />
-                <View style={{ flex: 1 }}>
-                  <FocusButton
-                    label={wearableBusy ? "Connecting…" : `Connect ${selectedProviderMeta.name}`}
-                    busy={wearableBusy}
-                    onPress={() => void startWearableConnect()}
-                  />
-                </View>
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <IconButton icon="back" label="Back" disabled={wearableBusy} onPress={() => setStep(0)} />
+              <View style={{ flex: 1 }}>
+                <FocusButton
+                  label={wearableBusy ? "Connecting…" : "Continue"}
+                  busy={wearableBusy}
+                  onPress={() => {
+                    if (!selectedProvider) {
+                      setSkipWarningOpen(true);
+                      return;
+                    }
+                    void startWearableConnect(selectedProvider);
+                  }}
+                />
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Keep Provisional Score for now" disabled={wearableBusy} onPress={skipWearables} style={{ alignItems: "center", paddingVertical: 6 }}>
-                <AppText role="label" secondary>Keep Provisional Score for now</AppText>
-              </Pressable>
-            </>
+            </View>
           )}
 
           {step === 2 && (
             <FocusButton
-              label={calibDone ? (scanStats.verified ? "Claim Verified License" : "Continue") : "Calibrating…"}
+              label={calibDone ? "Continue" : "Calibrating…"}
               disabled={!calibDone}
               onPress={() => setStep(3)}
             />
@@ -1133,40 +1200,40 @@ export default function Onboarding() {
 
           {step === 4 && (
             <FocusButton
-              label={saving ? "Entering…" : "Enter the Start Line"}
+              label={saving ? "Entering…" : "Continue"}
               busy={saving}
-              disabled={saving || (!preview && !canWrite)}
+              disabled={saving || (!preview && !writable)}
               onPress={() => void finish()}
             />
           )}
         </View>
 
-        <FocusSheet modal={false} open={nameSheetOpen} title="Edit Athlete Name" onClose={() => setNameSheetOpen(false)}>
+        <FocusSheet
+          modal={false}
+          open={skipWarningOpen}
+          title="Continue without a tracker?"
+          onClose={() => setSkipWarningOpen(false)}
+        >
           <View style={{ gap: 12 }}>
-            <AppText role="caption" secondary>Shown on your 3D Athlete Card and weekly wave standings.</AppText>
-            <TextInput
-              style={f.input}
-              accessibilityLabel="Athlete name"
-              placeholder="Athlete name"
-              value={draftNameInput}
-              onChangeText={setDraftNameInput}
-              maxLength={80}
-              autoFocus
-            />
+            <AppText role="body" secondary>
+              Not recommended — connecting Garmin, Strava, Apple Health, or another wearable verifies your workouts and starts your score live.
+            </AppText>
+            <FocusButton label="Choose a tracker" onPress={() => setSkipWarningOpen(false)} />
             <FocusButton
-              label="Save Name"
+              secondary
+              label="Continue anyway"
               onPress={() => {
-                if (draftNameInput.trim()) setName(draftNameInput.trim());
-                setNameSheetOpen(false);
+                setSkipWarningOpen(false);
+                skipWearables();
               }}
             />
           </View>
         </FocusSheet>
 
-        <FocusSheet modal={false} open={photoSheetOpen} title="Update Race Look" onClose={() => setPhotoSheetOpen(false)}>
+        <FocusSheet modal={false} open={photoSheetOpen} title="Update profile photo" onClose={() => setPhotoSheetOpen(false)}>
           <View style={{ gap: 10 }}>
             <FocusButton
-              label={photoBusy ? "Reading photo…" : "Upload profile photo"}
+              label={photoBusy ? "Reading photo…" : "Upload photo"}
               busy={photoBusy}
               onPress={() => void choosePhotoFromLibrary()}
             />
@@ -1192,21 +1259,6 @@ export default function Onboarding() {
             }}
           />
         )}
-
-        <FocusSheet modal={false} open={countrySheetOpen} title="Region & Country" onClose={() => setCountrySheetOpen(false)}>
-          <View style={{ gap: 10 }}>
-            <CountryPicker
-              value={countryCode}
-              onChange={(nextCode) => {
-                setCountryCode(nextCode);
-                if (nextCode) {
-                  setUnits(onboardingCountryAndUnitsFromLocale({ regionCode: nextCode }).units);
-                }
-                setCountrySheetOpen(false);
-              }}
-            />
-          </View>
-        </FocusSheet>
       </SafeAreaView>
     </SafeAreaProvider>
   );

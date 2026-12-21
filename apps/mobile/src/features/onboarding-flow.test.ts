@@ -70,6 +70,7 @@ vi.mock("../ui/icon-button", () => ({ IconButton: "IconButton" }));
 vi.mock("../ui/section", () => ({ AppText: "AppText" }));
 vi.mock("../ui/onboarding-progress", () => ({ OnboardingProgress: "OnboardingProgress" }));
 vi.mock("../ui/country-picker", () => ({ CountryPicker: "CountryPicker" }));
+vi.mock("../ui/text-field", () => ({ TextField: "TextField" }));
 vi.mock("../ui/integration-icon", () => ({ IntegrationIcon: "IntegrationIcon" }));
 vi.mock("../ui/medal-gold-fill", () => ({ MedalGoldFill: "MedalGoldFill" }));
 vi.mock("../ui/focus", () => ({
@@ -136,13 +137,15 @@ it.each([false, true])("walks Screens 6–10: Card Studio -> Wearable Primer -> 
   let r!: ReactTestRenderer;
   await act(async () => { r = create(createElement(Onboarding)); });
 
-  // Screen 6: Card Studio auto-populates locale (GB / metric) and shows AthleteCrest + Units
+  // Screen 6: Finish customizing auto-populates locale (GB / metric) and shows AthleteCrest + full-width Units + Appearance
   expect(r.root.findByType("AthleteCrest" as never).props.model.countryCode).toBe("GB");
-  expect(r.root.findByType("FocusSegments" as never).props.value).toBe("metric");
-  await act(async () => button(r, "Lock In Card").props.onPress());
+  expect(r.root.findAllByType("FocusSegments" as never).find((n) => n.props.label === "Units")!.props.value).toBe("metric");
+  await act(async () => button(r, "Continue").props.onPress());
 
-  // Screen 7: Wearable Sync Primer -> skip to Provisional Calibration
-  await act(async () => pressable(r, "Keep Provisional Score for now").props.onPress());
+  // Screen 7: Wearables starts unselected; tapping Continue opens warning dialog before continuing without tracker
+  expect(r.root.findAllByType("AthleteCrest" as never)).toHaveLength(0);
+  await act(async () => button(r, "Continue").props.onPress());
+  await act(async () => button(r, "Continue anyway").props.onPress());
 
   // Screen 8: Career Calibration completes cleanly without fake numbers
   const continueBtn = await waitForButton(r, "Continue");
@@ -153,12 +156,12 @@ it.each([false, true])("walks Screens 6–10: Card Studio -> Wearable Primer -> 
   await act(async () => pressable(r, "Not now").props.onPress());
   expect(mock.requestPermission).not.toHaveBeenCalled();
 
-  // Screen 10: Confirmed Wave Pass with Start Line Map + Enter the Start Line CTA
+  // Screen 10: Confirmed Wave Pass with Start Line Map + Continue CTA
   const ticket = r.root.findByType("EventRegistration" as never);
   expect(ticket.props).toMatchObject({ event: "running", registered: true, ticketOnly: true, showCourseMap: true, hideTicketAction: true });
   expect(mock.dispatch.mock.calls.some(([a]) => a.type === "complete-onboarding")).toBe(false);
 
-  await act(async () => button(r, "Enter the Start Line").props.onPress());
+  await act(async () => button(r, "Continue").props.onPress());
   if (preview) {
     expect(mock.dispatch).not.toHaveBeenCalled();
     expect(mock.save).not.toHaveBeenCalled();
@@ -178,11 +181,12 @@ it.each([false, true])("preserves the chosen photo and sport through registratio
   let r!: ReactTestRenderer;
   await act(async () => { r = create(createElement(Onboarding)); });
 
-  await act(async () => button(r, "Lock In Card").props.onPress());
-  await act(async () => pressable(r, "Keep Provisional Score for now").props.onPress());
+  await act(async () => button(r, "Continue").props.onPress());
+  await act(async () => button(r, "Continue").props.onPress());
+  await act(async () => button(r, "Continue anyway").props.onPress());
   await act(async () => (await waitForButton(r, "Continue")).props.onPress());
   await act(async () => pressable(r, "Not now").props.onPress());
-  await act(async () => button(r, "Enter the Start Line").props.onPress());
+  await act(async () => button(r, "Continue").props.onPress());
 
   expect(mock.upload).toHaveBeenCalledWith(expect.any(ArrayBuffer), "a");
   if (failure) {
