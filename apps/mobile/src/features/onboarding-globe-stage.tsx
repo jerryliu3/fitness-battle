@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, View, useWindowDimensions } from "react-native";
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import Reanimated, {
   cancelAnimation,
   Easing,
@@ -11,11 +11,11 @@ import Reanimated, {
 } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import {
+  ONBOARDING_DISCOVERY_COPY,
   ONBOARDING_HORIZON_COPY,
-  ONBOARDING_SPORT_TILES as sportTiles,
-  ONBOARDING_TITLES,
   SPORTS,
   horizonGlobeFraming,
+  onboardingDiscoveryJoinLabel,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
   type SportId,
@@ -25,9 +25,8 @@ import { useTrackMobileEvent } from "../lib/analytics";
 import { playCue } from "../lib/haptics";
 import { SHELL_RADIUS, useAppTheme } from "../theme";
 import { AppIcon } from "../ui/app-icon";
-import { FocusButton } from "../ui/focus";
+import { FocusButton, FocusSheet } from "../ui/focus";
 import { IconButton } from "../ui/icon-button";
-import { OnboardingProgress } from "../ui/onboarding-progress";
 import { AppText } from "../ui/section";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { SportingWorld } from "./sporting-world";
@@ -41,19 +40,21 @@ const TRANSITION_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 export function OnboardingGlobeStage({
   stage,
   selectedSport,
-  stepCount,
+  selectedSports,
   showSignIn,
   onStageChange,
   onSelectSport,
+  onToggleSport,
   onContinue,
   onSignIn,
 }: {
   stage: GlobeStage;
   selectedSport: SportId;
-  stepCount: number;
+  selectedSports: readonly SportId[];
   showSignIn: boolean;
   onStageChange: (next: GlobeStage) => void;
   onSelectSport: (sport: SportId) => void;
+  onToggleSport: (sport: SportId) => void;
   onContinue: () => void;
   onSignIn: () => void;
 }) {
@@ -69,16 +70,26 @@ export function OnboardingGlobeStage({
   const [hasDraggedGlobe, setHasDraggedGlobe] = useState(false);
   const [stageSize, setStageSize] = useState({ width: windowWidth, height: windowHeight });
   const [screen0HeaderH, setScreen0HeaderH] = useState(56);
-  const [screen1HeaderH, setScreen1HeaderH] = useState(96);
-  const [screen1FooterH, setScreen1FooterH] = useState(272);
+  const [screen1HeaderH, setScreen1HeaderH] = useState(64);
+  const [screen1FooterH, setScreen1FooterH] = useState(296);
+  const [carouselPage, setCarouselPage] = useState(0);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const carouselRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const dragLoggedRef = useRef(false);
-  const worldModel = useMemo(() => onboardingWorldModel(selectedSport), [selectedSport]);
+  const worldModel = useMemo(
+    () => onboardingWorldModel(selectedSport, undefined, selectedSports),
+    [selectedSport, selectedSports],
+  );
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
   const horizonFraming = useMemo(
     () => horizonGlobeFraming(stageSize.width, stageSize.height, screen0HeaderH + 20),
     [stageSize.width, stageSize.height, screen0HeaderH],
   );
+  const carouselGap = 10;
+  const cardWidth = Math.max(132, Math.floor((Math.max(280, stageSize.width - 32) - carouselGap) / 2));
+  const pageSpan = (cardWidth + carouselGap) * 2;
+  const totalPages = Math.max(1, Math.ceil(SPORTS.length / 2));
 
   const progress = useSharedValue<number>(stage);
   const hintOpacity = useSharedValue(hasDraggedGlobe ? 0 : 1);
@@ -166,18 +177,38 @@ export function OnboardingGlobeStage({
     onStageChange(0);
   }
 
-  function chooseSport(sport: SportId, source: "card" | "pin") {
+  function goToCarouselPage(page: number) {
+    const clamped = Math.max(0, Math.min(totalPages - 1, page));
+    setCarouselPage(clamped);
+    carouselRef.current?.scrollTo({ x: clamped * pageSpan, animated: !reduced });
+  }
+
+  function focusPin(sport: SportId) {
     void playCue("selection");
     const nextCircuit = onboardingWorldCircuitForSport(sport);
-    if (source === "pin") {
-      setHasDraggedGlobe(true);
-      track("globe_pin_tapped", { city: nextCircuit.shortLabel, sport });
-    } else {
-      track("sport_card_selected", { city: nextCircuit.shortLabel, sport });
-    }
+    setHasDraggedGlobe(true);
+    track("globe_pin_tapped", { city: nextCircuit.shortLabel, sport });
     setAnimationMode("flyTo");
     setCameraDurationMs(1400);
     onSelectSport(sport);
+    setFocusRequest((n) => n + 1);
+    const sportIdx = SPORTS.findIndex((s) => s.id === sport);
+    if (sportIdx >= 0) goToCarouselPage(Math.floor(sportIdx / 2));
+  }
+
+  function toggleCard(sport: SportId) {
+    void playCue("selection");
+    const nextCircuit = onboardingWorldCircuitForSport(sport);
+    const willSelect = !selectedSports.includes(sport);
+    track("sport_card_selected", {
+      city: nextCircuit.shortLabel,
+      sport,
+      selected: willSelect,
+      selected_count: willSelect ? selectedSports.length + 1 : Math.max(0, selectedSports.length - 1),
+    });
+    setAnimationMode("flyTo");
+    setCameraDurationMs(1400);
+    onToggleSport(sport);
     setFocusRequest((n) => n + 1);
   }
 
@@ -227,17 +258,14 @@ export function OnboardingGlobeStage({
           onMapGestureBegin={handleFirstDrag}
           onSelectPin={(pin, source) => {
             if (source === "auto") {
-              if (stage === 0) {
-                if (SPORTS.some((s) => s.id === pin.sport)) {
-                  onSelectSport(pin.sport as SportId);
-                }
-                return;
+              if (SPORTS.some((s) => s.id === pin.sport)) {
+                onSelectSport(pin.sport as SportId);
               }
-              handleFirstDrag();
+              if (stage === 1) handleFirstDrag();
               return;
             }
             if (SPORTS.some((s) => s.id === pin.sport)) {
-              chooseSport(pin.sport as SportId, "pin");
+              focusPin(pin.sport as SportId);
             }
           }}
         />
@@ -397,15 +425,25 @@ export function OnboardingGlobeStage({
             const h = e.nativeEvent.layout.height;
             setScreen1HeaderH((prev) => (Math.abs(prev - h) > 1 ? h : prev));
           }}
-          style={{ paddingBottom: 4 }}
+          style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingTop: 10, paddingBottom: 4 }}
         >
-          <OnboardingProgress index={0} count={stepCount} />
-          <View pointerEvents="none" style={{ paddingHorizontal: 18, paddingTop: 2, gap: 2 }}>
-            <AppText role="display" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
-              {ONBOARDING_TITLES.sport}
-            </AppText>
-            <AppText role="caption" secondary numberOfLines={1}>
-              Pick your sport to lock into this week’s city wave.
+          <View pointerEvents="auto">
+            <IconButton icon="back" label="Back" onPress={backToLanding} />
+          </View>
+          <View
+            pointerEvents="none"
+            style={{
+              backgroundColor: isDark ? "rgba(27, 30, 38, 0.9)" : "rgba(255, 255, 255, 0.92)",
+              borderWidth: 1,
+              borderColor: colors.line,
+              borderRadius: SHELL_RADIUS.pill,
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+            }}
+          >
+            <AppText role="caption" numberOfLines={1}>
+              <AppText role="label" style={{ color: colors.actionPrimary }}>{circuit.shortLabel}</AppText>
+              {` · ${circuit.sportName}`}
             </AppText>
           </View>
         </View>
@@ -438,94 +476,176 @@ export function OnboardingGlobeStage({
             const h = e.nativeEvent.layout.height;
             setScreen1FooterH((prev) => (Math.abs(prev - h) > 1 ? h : prev));
           }}
-          style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 14, gap: 10 }}
+          style={{ position: "relative", paddingHorizontal: 16, paddingTop: 22, paddingBottom: 12, gap: 10 }}
         >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              backgroundColor: colors.card,
-              borderWidth: 1,
-              borderColor: colors.line,
-              borderRadius: 12,
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-            }}
+          <Svg
+            pointerEvents="none"
+            width="100%"
+            height="100%"
+            preserveAspectRatio="none"
+            viewBox="0 0 100 100"
+            style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}
           >
-            <AppText role="caption" numberOfLines={1}>
-              <AppText role="label" style={{ color: colors.actionPrimary }}>{circuit.sportName}</AppText>
-              {` · ${circuit.location}`}
-            </AppText>
+            <Defs>
+              <LinearGradient id="discoveryVeil" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={colors.paper} stopOpacity="0" />
+                <Stop offset="0.14" stopColor={colors.paper} stopOpacity="0.92" />
+                <Stop offset="0.28" stopColor={colors.paper} stopOpacity="1" />
+                <Stop offset="1" stopColor={colors.paper} stopOpacity="1" />
+              </LinearGradient>
+            </Defs>
+            <Rect width="100" height="100" fill="url(#discoveryVeil)" />
+          </Svg>
+
+          <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 8 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText role="display" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>
+                {ONBOARDING_DISCOVERY_COPY.title}
+              </AppText>
+              <AppText role="caption" secondary numberOfLines={1}>
+                {ONBOARDING_DISCOVERY_COPY.subtitle}
+              </AppText>
+            </View>
+            {selectedSports.length > 0 && (
+              <View style={{ backgroundColor: colors.actionSoft, borderWidth: 1, borderColor: colors.actionPrimary, borderRadius: SHELL_RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <AppText role="nav" style={{ color: colors.ink }}>{`${selectedSports.length} selected`}</AppText>
+              </View>
+            )}
           </View>
 
-          <View style={{ gap: 8 }}>
-            {[SPORTS.slice(0, 2), SPORTS.slice(2, 4)].map((row, rowIndex) => (
-              <View key={rowIndex} style={{ flexDirection: "row", gap: 8 }}>
-                {row.map((sport) => {
-                  const selected = selectedSport === sport.id;
-                  const tileCircuit = onboardingWorldCircuitForSport(sport.id);
-                  return (
-                    <Pressable
-                      key={sport.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={sport.name}
-                      accessibilityState={{ selected }}
-                      onPress={() => chooseSport(sport.id, "card")}
+          <ScrollView
+            ref={carouselRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            decelerationRate="fast"
+            snapToInterval={pageSpan}
+            snapToAlignment="start"
+            onMomentumScrollEnd={(e) => {
+              const x = e.nativeEvent.contentOffset.x;
+              setCarouselPage(Math.max(0, Math.min(totalPages - 1, Math.round(x / Math.max(1, pageSpan)))));
+            }}
+            contentContainerStyle={{ gap: carouselGap }}
+          >
+            {SPORTS.map((sport) => {
+              const joined = selectedSports.includes(sport.id);
+              const focused = selectedSport === sport.id;
+              const tileCircuit = onboardingWorldCircuitForSport(sport.id);
+              return (
+                <Pressable
+                  key={sport.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${tileCircuit.shortLabel}, ${sport.name}`}
+                  accessibilityState={{ selected: joined }}
+                  onPress={() => toggleCard(sport.id)}
+                  style={{
+                    width: cardWidth,
+                    minHeight: 112,
+                    borderRadius: 18,
+                    borderWidth: 1.5,
+                    borderColor: joined ? colors.actionPrimary : focused ? colors.ink : colors.line,
+                    backgroundColor: joined ? colors.actionSoft : colors.card,
+                    padding: 14,
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                    <AppIcon name={sport.id} size={22} color={colors.ink} />
+                    <View
+                      pointerEvents="none"
                       style={{
-                        flex: 1,
-                        height: 76,
+                        width: 24,
+                        height: 24,
+                        borderRadius: 12,
+                        borderWidth: joined ? 0 : 1.5,
+                        borderColor: colors.muted,
+                        backgroundColor: joined ? colors.actionPrimary : "transparent",
                         alignItems: "center",
                         justifyContent: "center",
-                        borderRadius: 18,
-                        borderWidth: 2,
-                        borderColor: selected ? colors.actionPrimary : "transparent",
-                        backgroundColor: sportTiles[sport.id].background,
-                        gap: 2,
                       }}
                     >
-                      <AppIcon name={sport.id} size={24} color="#14161B" />
-                      <AppText role="label" numberOfLines={1} style={{ color: "#14161B" }}>
-                        {sport.name}
+                      <AppText
+                        accessible={false}
+                        allowFontScaling={false}
+                        role="nav"
+                        style={{ color: joined ? colors.textOnAction : colors.muted }}
+                      >
+                        {joined ? "✓" : "+"}
                       </AppText>
-                      <AppText role="nav" numberOfLines={1} style={{ color: "#4B5563" }}>
-                        {tileCircuit.shortLabel}
-                      </AppText>
-                      {selected && (
-                        <View
-                          pointerEvents="none"
-                          style={{
-                            position: "absolute",
-                            top: 6,
-                            right: 6,
-                            width: 20,
-                            height: 20,
-                            borderRadius: 10,
-                            backgroundColor: "#14161B",
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                        >
-                          <AppText accessible={false} allowFontScaling={false} role="nav" style={{ color: "#ffffff" }}>
-                            ✓
-                          </AppText>
-                        </View>
-                      )}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ))}
+                    </View>
+                  </View>
+                  <View style={{ gap: 2 }}>
+                    <AppText role="label" numberOfLines={1}>
+                      {tileCircuit.shortLabel}
+                    </AppText>
+                    <AppText role="caption" secondary numberOfLines={1}>
+                      {sport.name}
+                    </AppText>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Previous events"
+              disabled={carouselPage === 0}
+              onPress={() => goToCarouselPage(carouselPage - 1)}
+              style={{ minWidth: 44, minHeight: 34, alignItems: "center", justifyContent: "center", opacity: carouselPage === 0 ? 0.35 : 1 }}
+            >
+              <AppText role="label">←</AppText>
+            </Pressable>
+            <AppText role="caption" secondary>
+              {carouselPage === 0 ? "1–2 of 4" : "3–4 of 4"}
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Next events"
+              disabled={carouselPage >= totalPages - 1}
+              onPress={() => goToCarouselPage(carouselPage + 1)}
+              style={{ minWidth: 44, minHeight: 34, alignItems: "center", justifyContent: "center", opacity: carouselPage >= totalPages - 1 ? 0.35 : 1 }}
+            >
+              <AppText role="label">→</AppText>
+            </Pressable>
           </View>
 
-          <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-            <IconButton icon="back" label="Back" onPress={backToLanding} />
-            <View style={{ flex: 1 }}>
-              <FocusButton fit label={`Join ${circuit.shortLabel} ${circuit.sportName} Wave`} onPress={onContinue} />
-            </View>
+          <FocusButton
+            fit
+            disabled={selectedSports.length === 0}
+            label={onboardingDiscoveryJoinLabel(selectedSports.length)}
+            onPress={onContinue}
+          />
+
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 4 }}>
+            <AppText role="nav" secondary>
+              {ONBOARDING_DISCOVERY_COPY.commitmentNote}
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={ONBOARDING_DISCOVERY_COPY.rulesLink}
+              onPress={() => setRulesOpen(true)}
+              style={{ minHeight: 24, justifyContent: "center" }}
+            >
+              <AppText role="nav" style={{ color: colors.actionPrimary }}>
+                {ONBOARDING_DISCOVERY_COPY.rulesLink}
+              </AppText>
+            </Pressable>
           </View>
         </View>
       </Reanimated.View>
+
+      <FocusSheet modal={false} open={rulesOpen} title={ONBOARDING_DISCOVERY_COPY.rulesTitle} onClose={() => setRulesOpen(false)}>
+        <View style={{ gap: 12 }}>
+          {ONBOARDING_DISCOVERY_COPY.rulesItems.map((item) => (
+            <View key={item.title} style={{ gap: 2 }}>
+              <AppText role="label">{item.title}</AppText>
+              <AppText role="caption" secondary>{item.body}</AppText>
+            </View>
+          ))}
+          <FocusButton label="Got it" onPress={() => setRulesOpen(false)} />
+        </View>
+      </FocusSheet>
     </View>
   );
 }

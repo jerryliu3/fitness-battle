@@ -255,6 +255,7 @@
 .sporting-world-marker[data-selected="true"] .sporting-world-marker-dot{width:13px;height:13px}
 .sporting-world-marker[data-selected="true"][data-registered="false"] .sporting-world-marker-dot{border-color:var(--app-podium-gold)}
 .sporting-world-marker[data-light-pins="true"] .sporting-world-marker-dot{background:#ffffff;border-color:#ffffff}
+.sporting-world-marker[data-light-pins="true"][data-registered="true"] .sporting-world-marker-dot{background:var(--app-podium-gold);border-color:#ffffff}
 .sporting-world-marker[data-light-pins="true"][data-selected="true"] .sporting-world-marker-dot{border-color:var(--app-podium-gold);border-width:2.5px}
 .sporting-world-marker[data-selected="true"] .sporting-world-marker-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:var(--app-podium-gold);opacity:0;animation:sporting-world-pulse 1.8s ease-in-out infinite}
 @keyframes sporting-world-pulse{0%{transform:scale(0.7);opacity:0.5}65%{opacity:0.18}90%,100%{transform:scale(2.6);opacity:0}}

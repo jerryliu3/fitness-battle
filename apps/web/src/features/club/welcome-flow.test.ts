@@ -59,10 +59,16 @@ it("walks Screens 1–5 in preview mode without writing storage or calling signU
   expect(globeStage().props.stage).toBe(0);
   expect(globeStage().props.loginHref).toBe("/login?from=onboarding&preview=1");
 
-  // Transition Screen 0 -> Screen 1, select Cycling, and continue
+  // Transition Screen 0 -> Screen 1, focus vs toggle multi-select, and continue
   await act(async () => globeStage().props.onStageChange(1));
   expect(globeStage().props.stage).toBe(1);
-  await act(async () => globeStage().props.onSelectSport("cycling"));
+  await act(async () => globeStage().props.onSelectSport("walking"));
+  expect(globeStage().props.selectedSports).toEqual([]);
+  await act(async () => globeStage().props.onToggleSport("cycling"));
+  await act(async () => globeStage().props.onToggleSport("running"));
+  expect(globeStage().props.selectedSports).toEqual(["cycling", "running"]);
+  await act(async () => globeStage().props.onToggleSport("running"));
+  expect(globeStage().props.selectedSport).toBe("cycling");
   await act(async () => globeStage().props.onContinue());
 
   // Screen 2: Rhythm shows blank card (no score/rank/avatar) until Continue
@@ -104,6 +110,7 @@ it("shows email confirmation inline after signup and preserves invitation", asyn
 
   expect(r.root.findByType("OnboardingGlobeStage" as never).props.loginHref).toContain("next=%2Fapp%2Farena%3Finvite%3Dcrew");
   await act(async () => r.root.findByType("OnboardingGlobeStage" as never).props.onStageChange(1));
+  await act(async () => r.root.findByType("OnboardingGlobeStage" as never).props.onToggleSport("running"));
   await act(async () => r.root.findByType("OnboardingGlobeStage" as never).props.onContinue());
   await act(async () => r.root.findAllByType("button").find((b) => buttonText(b) === "Continue")!.props.onClick());
   await act(async () => r.root.findAllByType("button").find((b) => buttonText(b) === "Continue")!.props.onClick());

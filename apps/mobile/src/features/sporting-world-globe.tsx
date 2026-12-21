@@ -404,7 +404,7 @@ export default function SportingWorldGlobeNative({
               circleSortKey: ["case", ["==", ["get", "selected"], 1], 3, ["==", ["get", "registered"], 1], 2, 1],
               circleRadius: ["case", ["==", ["get", "selected"], 1], 6.5, 4.75],
               circleColor: lightPins
-                ? c.white
+                ? ["case", ["==", ["get", "registered"], 1], c.podiumGold, c.white]
                 : ["case", ["==", ["get", "registered"], 1], c.podiumGold, "#142b3b"],
               circleEmissiveStrength: 1,
               circleStrokeColor: lightPins

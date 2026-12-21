@@ -15,11 +15,13 @@ import {
   onboardingCrewGoal,
   onboardingCrewPreview,
   onboardingCrewReplay,
+  onboardingDiscoveryJoinLabel,
   onboardingGrowthScore,
   onboardingPreviewScore,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
   parseGuestIntroDraft,
+  toggleOnboardingEventSelection,
 } from "./onboarding-journey";
 
 const draft = { sport: "walking" as const, name: "Taylor", city: "Boston", countryCode: "US" };
@@ -80,12 +82,24 @@ describe("10-screen onboarding architecture", () => {
   });
 
   it("builds real weekly city circuit and world model for each onboarding sport", () => {
-    const model = onboardingWorldModel("cycling", new Date("2026-12-19T12:00:00Z"));
+    const model = onboardingWorldModel("cycling", new Date("2026-12-19T12:00:00Z"), ["running", "cycling"]);
     expect(model.focusSport).toBe("cycling");
     expect(model.pins.map((p) => p.sport)).toContain("cycling");
+    expect(model.pins.filter((p) => p.registered).map((p) => p.sport).sort()).toEqual(["cycling", "running"]);
     const circuit = onboardingWorldCircuitForSport("running", new Date("2026-12-19T12:00:00Z"));
     expect(circuit.shortLabel.length).toBeGreaterThan(0);
     expect(circuit.sportName).toBe("Running");
+  });
+
+  it("toggles multi-event onboarding selections and formats join CTA labels", () => {
+    expect(onboardingDiscoveryJoinLabel(0)).toBe("Choose an event");
+    expect(onboardingDiscoveryJoinLabel(1)).toBe("Join 1 event");
+    expect(onboardingDiscoveryJoinLabel(2)).toBe("Join 2 events");
+    const first = toggleOnboardingEventSelection([], "running");
+    const second = toggleOnboardingEventSelection(first, "cycling");
+    expect(second).toEqual(["running", "cycling"]);
+    expect(toggleOnboardingEventSelection(second, "running")).toEqual(["cycling"]);
+    expect(parseGuestIntroDraft(JSON.stringify({ ...draft, selectedSports: ["running", "cycling", "running", "invalid"] }))?.selectedSports).toEqual(["running", "cycling"]);
   });
 });
 

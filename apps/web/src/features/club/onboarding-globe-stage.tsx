@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import {
+  ONBOARDING_DISCOVERY_COPY,
   ONBOARDING_HORIZON_COPY,
-  ONBOARDING_SPORT_TILES as sportTiles,
-  ONBOARDING_TITLES,
   SPORTS,
   horizonGlobeFraming,
+  onboardingDiscoveryJoinLabel,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
   type SportId,
@@ -18,6 +18,7 @@ import { SportingWorld } from "@/features/arena/sporting-world";
 import { trackWebEvent } from "@/lib/analytics";
 import { BackButton } from "@/ui/back-button";
 import { AppHeading, AppParagraph, AppText } from "@/ui/section";
+import { Sheet } from "@/ui/sheet";
 import { SportActivityIcon } from "@/ui/sport-activity-icon";
 
 export type GlobeStage = 0 | 1;
@@ -29,32 +30,43 @@ const STAGE_HEIGHT = 680;
 export function OnboardingGlobeStage({
   stage,
   selectedSport,
+  selectedSports,
   loginHref,
   showSignIn,
   onStageChange,
   onSelectSport,
+  onToggleSport,
   onContinue,
 }: {
   stage: GlobeStage;
   selectedSport: SportId;
+  selectedSports: readonly SportId[];
   loginHref: string;
   showSignIn: boolean;
   onStageChange: (next: GlobeStage) => void;
   onSelectSport: (sport: SportId) => void;
+  onToggleSport: (sport: SportId) => void;
   onContinue: () => void;
 }) {
   const reduced = useReducedMotion();
   const stageRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
   const [stageWidth, setStageWidth] = useState(520);
   const [focusRequest, setFocusRequest] = useState(0);
   const [cameraDurationMs, setCameraDurationMs] = useState(560);
   const [animationMode, setAnimationMode] = useState<"easeTo" | "flyTo">("easeTo");
   const [hasDraggedGlobe, setHasDraggedGlobe] = useState(false);
+  const [carouselPage, setCarouselPage] = useState(0);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const dragLoggedRef = useRef(false);
 
-  const worldModel = useMemo(() => onboardingWorldModel(selectedSport), [selectedSport]);
+  const worldModel = useMemo(
+    () => onboardingWorldModel(selectedSport, undefined, selectedSports),
+    [selectedSport, selectedSports],
+  );
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
   const horizonFraming = useMemo(() => horizonGlobeFraming(stageWidth, STAGE_HEIGHT, 64), [stageWidth]);
+  const totalPages = Math.max(1, Math.ceil(SPORTS.length / 2));
 
   useEffect(() => {
     const el = stageRef.current;
@@ -92,17 +104,37 @@ export function OnboardingGlobeStage({
     onStageChange(0);
   }
 
-  function chooseSport(sport: SportId, source: "card" | "pin") {
+  function goToCarouselPage(page: number) {
+    const clamped = Math.max(0, Math.min(totalPages - 1, page));
+    setCarouselPage(clamped);
+    const el = rowRef.current;
+    if (el) el.scrollTo({ left: clamped * el.clientWidth, behavior: reduced ? "auto" : "smooth" });
+  }
+
+  function focusPin(sport: SportId) {
     const nextCircuit = onboardingWorldCircuitForSport(sport);
-    if (source === "pin") {
-      setHasDraggedGlobe(true);
-      trackWebEvent("globe_pin_tapped", { city: nextCircuit.shortLabel, sport });
-    } else {
-      trackWebEvent("sport_card_selected", { city: nextCircuit.shortLabel, sport });
-    }
+    setHasDraggedGlobe(true);
+    trackWebEvent("globe_pin_tapped", { city: nextCircuit.shortLabel, sport });
     setAnimationMode("flyTo");
     setCameraDurationMs(1400);
     onSelectSport(sport);
+    setFocusRequest((n) => n + 1);
+    const idx = SPORTS.findIndex((s) => s.id === sport);
+    if (idx >= 0) goToCarouselPage(Math.floor(idx / 2));
+  }
+
+  function toggleCard(sport: SportId) {
+    const nextCircuit = onboardingWorldCircuitForSport(sport);
+    const willSelect = !selectedSports.includes(sport);
+    trackWebEvent("sport_card_selected", {
+      city: nextCircuit.shortLabel,
+      sport,
+      selected: willSelect,
+      selected_count: willSelect ? selectedSports.length + 1 : Math.max(0, selectedSports.length - 1),
+    });
+    setAnimationMode("flyTo");
+    setCameraDurationMs(1400);
+    onToggleSport(sport);
     setFocusRequest((n) => n + 1);
   }
 
@@ -132,8 +164,8 @@ export function OnboardingGlobeStage({
           focusRequest={focusRequest}
           embeddedHeight={STAGE_HEIGHT}
           zoomOverride={stage === 1 ? CITY_ZOOM : horizonFraming.zoom}
-          paddingTop={stage === 1 ? 88 : horizonFraming.paddingTop}
-          paddingBottom={stage === 1 ? 260 : 0}
+          paddingTop={stage === 1 ? 64 : horizonFraming.paddingTop}
+          paddingBottom={stage === 1 ? 288 : 0}
           cameraDurationMs={cameraDurationMs}
           animationMode={animationMode}
           interactive={stage === 1}
@@ -141,17 +173,14 @@ export function OnboardingGlobeStage({
           onMapGestureBegin={handleFirstDrag}
           onSelectPin={(pin, source) => {
             if (source === "auto") {
-              if (stage === 0) {
-                if (SPORTS.some((s) => s.id === pin.sport)) {
-                  onSelectSport(pin.sport as SportId);
-                }
-                return;
+              if (SPORTS.some((s) => s.id === pin.sport)) {
+                onSelectSport(pin.sport as SportId);
               }
-              handleFirstDrag();
+              if (stage === 1) handleFirstDrag();
               return;
             }
             if (SPORTS.some((s) => s.id === pin.sport)) {
-              chooseSport(pin.sport as SportId, "pin");
+              focusPin(pin.sport as SportId);
             }
           }}
         />
@@ -208,11 +237,14 @@ export function OnboardingGlobeStage({
         transition={transition}
         style={{ pointerEvents: "none" }}
       >
-        <div className="onboarding-stage1-header">
-          <AppHeading level={1} role="display">{ONBOARDING_TITLES.sport}</AppHeading>
-          <AppParagraph typographyRole="caption">
-            Pick your sport to lock into this week’s city wave.
-          </AppParagraph>
+        <div className="onboarding-stage1-topbar" style={{ pointerEvents: stage === 1 ? "auto" : "none" }}>
+          <BackButton onClick={backToLanding} />
+          <div className="onboarding-ticker-pill">
+            <AppText role="caption">
+              <strong style={{ color: "var(--app-action-primary)" }}>{circuit.shortLabel}</strong>
+              {` · ${circuit.sportName}`}
+            </AppText>
+          </div>
         </div>
 
         <div className="onboarding-stage1-window">
@@ -226,41 +258,113 @@ export function OnboardingGlobeStage({
         </div>
 
         <div className="onboarding-stage1-footer" style={{ pointerEvents: stage === 1 ? "auto" : "none" }}>
-          <div className="onboarding-globe-meta">
-            <span>
-              <AppText role="label" style={{ color: "var(--app-action-primary)" }}>{circuit.sportName}</AppText>
-              <AppText role="caption">{` · ${circuit.location}`}</AppText>
-            </span>
+          <div className="onboarding-globe-veil" aria-hidden="true" />
+          <div className="onboarding-discovery-header">
+            <div>
+              <AppHeading level={1} role="display">{ONBOARDING_DISCOVERY_COPY.title}</AppHeading>
+              <AppParagraph typographyRole="caption" style={{ color: "var(--muted)", marginTop: 2 }}>
+                {ONBOARDING_DISCOVERY_COPY.subtitle}
+              </AppParagraph>
+            </div>
+            {selectedSports.length > 0 && (
+              <span className="onboarding-selected-badge">{`${selectedSports.length} selected`}</span>
+            )}
           </div>
-          <div className="onboarding-sports">
+
+          <div
+            ref={rowRef}
+            className="onboarding-event-carousel"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (el.clientWidth > 0) {
+                setCarouselPage(Math.max(0, Math.min(totalPages - 1, Math.round(el.scrollLeft / el.clientWidth))));
+              }
+            }}
+          >
             {SPORTS.map((sport) => {
-              const selected = selectedSport === sport.id;
+              const joined = selectedSports.includes(sport.id);
+              const focused = selectedSport === sport.id;
               const tileCircuit = onboardingWorldCircuitForSport(sport.id);
               return (
                 <button
                   type="button"
                   key={sport.id}
-                  className="onboarding-sport"
-                  style={{ background: sportTiles[sport.id].background }}
-                  aria-pressed={selected}
-                  onClick={() => chooseSport(sport.id, "card")}
+                  className="onboarding-event-card"
+                  data-focused={focused}
+                  aria-label={`${tileCircuit.shortLabel}, ${sport.name}`}
+                  aria-pressed={joined}
+                  onClick={() => toggleCard(sport.id)}
                 >
-                  {selected && <span className="onboarding-sport-check" aria-hidden="true">✓</span>}
-                  <SportActivityIcon sport={sport.id} size={24} />
-                  <span className="onboarding-sport-label">{sport.name}</span>
-                  <span className="onboarding-sport-loc">{tileCircuit.shortLabel}</span>
+                  <div className="onboarding-event-card-top">
+                    <SportActivityIcon sport={sport.id} size={22} />
+                    <span className="onboarding-event-toggle" aria-hidden="true">
+                      {joined ? "✓" : "+"}
+                    </span>
+                  </div>
+                  <div className="onboarding-event-card-copy">
+                    <AppText role="label">{tileCircuit.shortLabel}</AppText>
+                    <AppText role="caption" secondary>{sport.name}</AppText>
+                  </div>
                 </button>
               );
             })}
           </div>
-          <div className="onboarding-actions">
-            <BackButton onClick={backToLanding} />
-            <button type="button" className="fb-btn" onClick={onContinue}>
-              {`Join ${circuit.shortLabel} ${circuit.sportName} Wave`}
+
+          <div className="onboarding-carousel-pager">
+            <button
+              type="button"
+              className="onboarding-pager-btn"
+              aria-label="Previous events"
+              disabled={carouselPage === 0}
+              onClick={() => goToCarouselPage(carouselPage - 1)}
+            >
+              ←
+            </button>
+            <AppText role="caption" secondary>{carouselPage === 0 ? "1–2 of 4" : "3–4 of 4"}</AppText>
+            <button
+              type="button"
+              className="onboarding-pager-btn"
+              aria-label="Next events"
+              disabled={carouselPage >= totalPages - 1}
+              onClick={() => goToCarouselPage(carouselPage + 1)}
+            >
+              →
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="fb-btn"
+            disabled={selectedSports.length === 0}
+            onClick={onContinue}
+          >
+            {onboardingDiscoveryJoinLabel(selectedSports.length)}
+          </button>
+
+          <div className="onboarding-commitment-line">
+            <AppText role="nav" secondary>{ONBOARDING_DISCOVERY_COPY.commitmentNote}</AppText>
+            <button type="button" className="onboarding-rules-link" onClick={() => setRulesOpen(true)}>
+              {ONBOARDING_DISCOVERY_COPY.rulesLink}
             </button>
           </div>
         </div>
       </motion.div>
+
+      <Sheet open={rulesOpen} title={ONBOARDING_DISCOVERY_COPY.rulesTitle} body="" onClose={() => setRulesOpen(false)}>
+        <div className="fb-stack" style={{ gap: 12, marginTop: 10 }}>
+          {ONBOARDING_DISCOVERY_COPY.rulesItems.map((item) => (
+            <div key={item.title}>
+              <AppText role="label">{item.title}</AppText>
+              <AppParagraph typographyRole="caption" style={{ color: "var(--muted)", marginTop: 2 }}>
+                {item.body}
+              </AppParagraph>
+            </div>
+          ))}
+          <button type="button" className="fb-btn" onClick={() => setRulesOpen(false)}>
+            Got it
+          </button>
+        </div>
+      </Sheet>
     </div>
   );
 }

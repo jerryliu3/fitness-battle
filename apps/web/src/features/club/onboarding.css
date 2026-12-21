@@ -630,8 +630,145 @@
 }
 
 .onboarding-stage1-footer {
+  position: relative;
   display: grid;
   gap: 10px;
+  padding-top: 18px;
+}
+
+.onboarding-stage1-footer > :not(.onboarding-globe-veil) {
+  position: relative;
+  z-index: 1;
+}
+
+.onboarding-stage1-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.onboarding-discovery-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.onboarding-selected-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--action-primary, var(--app-action-primary));
+  background: var(--app-action-soft);
+  color: var(--ink, var(--app-text-primary));
+  font: var(--type-nav);
+  white-space: nowrap;
+}
+
+.onboarding-event-carousel {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.onboarding-event-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.onboarding-event-card {
+  flex: 0 0 calc((100% - 10px) / 2);
+  min-height: 112px;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1.5px solid var(--line, var(--app-border-subtle));
+  background: var(--card, var(--app-surface-card));
+  color: var(--ink, var(--app-text-primary));
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  scroll-snap-align: start;
+}
+
+.onboarding-event-card[data-focused="true"] {
+  border-color: var(--ink, var(--app-text-primary));
+}
+
+.onboarding-event-card[aria-pressed="true"] {
+  border-color: var(--action-primary, var(--app-action-primary));
+  background: var(--app-action-soft);
+}
+
+.onboarding-event-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.onboarding-event-toggle {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted, var(--app-text-secondary));
+  color: var(--muted, var(--app-text-secondary));
+  font: var(--type-nav);
+  display: grid;
+  place-items: center;
+}
+
+.onboarding-event-card[aria-pressed="true"] .onboarding-event-toggle {
+  border: 0;
+  background: var(--action-primary, var(--app-action-primary));
+  color: var(--app-text-on-action);
+}
+
+.onboarding-event-card-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.onboarding-carousel-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.onboarding-pager-btn {
+  min-width: 44px;
+  min-height: 34px;
+  border: 0;
+  background: transparent;
+  color: var(--ink, var(--app-text-primary));
+  font: var(--type-label);
+  cursor: pointer;
+}
+
+.onboarding-pager-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.onboarding-commitment-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  text-align: center;
+}
+
+.onboarding-rules-link {
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  color: var(--action-primary, var(--app-action-primary));
+  font: var(--type-nav);
+  cursor: pointer;
 }
 
 .onboarding-overtake-pill {

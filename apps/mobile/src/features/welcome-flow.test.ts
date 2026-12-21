@@ -82,13 +82,21 @@ it("walks through World Circuit -> Rhythm -> Race Look -> Interactive Overtake -
       )!.props.onPress(),
     );
 
-  // Screen 0 -> Screen 1 persistent globe stage; selecting Cycling and continuing
+  // Screen 0 -> Screen 1 persistent globe stage; focus pin doesn't select, toggling selects multiple events
   const globeStage = () => r.root.findByType("OnboardingGlobeStage" as never);
   expect(globeStage().props.stage).toBe(0);
+  expect(globeStage().props.selectedSports).toEqual([]);
   await act(async () => globeStage().props.onStageChange(1));
   expect(globeStage().props.stage).toBe(1);
-  await act(async () => globeStage().props.onSelectSport("cycling"));
+  await act(async () => globeStage().props.onSelectSport("walking"));
+  expect(globeStage().props.selectedSport).toBe("walking");
+  expect(globeStage().props.selectedSports).toEqual([]);
+  await act(async () => globeStage().props.onToggleSport("cycling"));
+  await act(async () => globeStage().props.onToggleSport("walking"));
+  expect(globeStage().props.selectedSports).toEqual(["cycling", "walking"]);
+  await act(async () => globeStage().props.onToggleSport("walking"));
   expect(globeStage().props.selectedSport).toBe("cycling");
+  expect(globeStage().props.selectedSports).toEqual(["cycling"]);
   await act(async () => globeStage().props.onContinue());
 
   // Screen 2: Weekly Rhythm shows blank card (no score/rank/avatar) until Continue

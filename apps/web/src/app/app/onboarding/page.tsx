@@ -86,6 +86,7 @@ function Setup({ preview }: { preview: boolean }) {
   const [name, setName] = useState("");
   const [countryCode, setCountryCode] = useState(localeDefaults.countryCode);
   const [sport, setSport] = useState<SportId>("running");
+  const [selectedSports, setSelectedSports] = useState<SportId[]>([]);
   const [units, setUnits] = useState<UnitSystem>(localeDefaults.units);
   const [timezone, setTimezone] = useState(() => detectDeviceTimeZone());
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
@@ -166,6 +167,7 @@ function Setup({ preview }: { preview: boolean }) {
           : localeDefaults.units,
     );
     setSport(initialSport);
+    setSelectedSports(guest?.selectedSports?.length ? guest.selectedSports : [initialSport]);
     setTimezone(typeof saved?.timezone === "string" ? saved.timezone : detectDeviceTimeZone());
     setPhotoDataUrl(guest?.photo);
     setGuestImported(Boolean(guest));
@@ -192,7 +194,10 @@ function Setup({ preview }: { preview: boolean }) {
       dispatch({ type: "set-country", countryCode });
       dispatch({ type: "set-units", units });
       dispatch({ type: "set-timezone", timezone });
-      if (!state.ratings.some((r) => r.sport === sport && r.optedIn)) dispatch({ type: "opt-in", sport, accountId: user.id });
+      const eventsToJoin = selectedSports.includes(sport) ? selectedSports : [sport, ...selectedSports];
+      for (const item of eventsToJoin) {
+        if (!state.ratings.some((r) => r.sport === item && r.optedIn)) dispatch({ type: "opt-in", sport: item, accountId: user.id });
+      }
       dispatch({ type: "set-primary", sport });
     }
     setRegistered(true);

@@ -27,6 +27,7 @@ import {
   portraitImage,
   portraitSvg,
   portraitSwatch,
+  toggleOnboardingEventSelection,
   type OnboardingRhythmId,
   type OnboardingStep,
   type Portrait,
@@ -96,7 +97,8 @@ export default function Welcome() {
   const [cardHeld, setCardHeld] = useState(false);
 
   const steps: readonly OnboardingStep[] = user && !preview ? ONBOARDING_STEPS.filter((s) => s !== "account") : ONBOARDING_STEPS;
-  const selectedSport: SportId = draft.sport ?? "running";
+  const selectedSports: readonly SportId[] = draft.selectedSports ?? [];
+  const selectedSport: SportId = draft.sport ?? selectedSports[0] ?? "running";
   const selectedRhythm: OnboardingRhythmId = draft.rhythm ?? "regular";
   const overtookAlex = Boolean(draft.overtookAlex);
   const existingPhoto = !preview && user ? state?.avatarUrl : undefined;
@@ -181,6 +183,17 @@ export default function Welcome() {
 
   const selectSport = useCallback((sport: SportId) => {
     setDraft((d) => ({ ...d, sport }));
+  }, []);
+
+  const toggleSport = useCallback((sport: SportId) => {
+    setDraft((d) => {
+      const nextSelected = toggleOnboardingEventSelection(d.selectedSports ?? [], sport);
+      return {
+        ...d,
+        selectedSports: nextSelected,
+        sport: nextSelected.includes(sport) ? sport : (nextSelected[0] ?? sport),
+      };
+    });
   }, []);
 
   if (!preview && user && state?.onboardingCompleted) {
@@ -410,10 +423,11 @@ export default function Welcome() {
           <OnboardingGlobeStage
             stage={globeStage}
             selectedSport={selectedSport}
-            stepCount={steps.length}
+            selectedSports={selectedSports}
             showSignIn={!user || preview}
             onStageChange={setGlobeStage}
             onSelectSport={selectSport}
+            onToggleSport={toggleSport}
             onContinue={() => void next()}
             onSignIn={() => void signInExisting()}
           />
