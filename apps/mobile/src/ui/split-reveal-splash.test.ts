@@ -139,7 +139,7 @@ describe("SplitRevealSplash", () => {
     await act(async () => {
       mocks.listeners.get("change")?.("active");
     });
-    await advance(450);
+    await advance(800);
     expect(onComplete).not.toHaveBeenCalled();
     await advance(200);
     expect(onComplete).toHaveBeenCalledTimes(1);
@@ -167,13 +167,13 @@ describe("SplitRevealSplash", () => {
     const length = ring().strokeDasharray[0];
     expect(ring().animatedProps.strokeDashoffset).toBe(length);
 
-    await advance(60);
+    await advance(170);
     await act(async () => { renderer.update(splash()); });
     expect(ring().animatedProps.strokeDashoffset).toBeGreaterThan(0);
     expect(ring().animatedProps.strokeDashoffset).toBeLessThan(length);
     expect(arrow().opacity).toBe(0);
 
-    await advance(70);
+    await advance(180);
     await act(async () => { renderer.update(splash()); });
     expect(ring().animatedProps.strokeDashoffset).toBe(0);
     expect(arrow().opacity).toBe(0);

@@ -25,8 +25,8 @@ import { useReducedMotionPreference } from "./use-reduced-motion";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
-const STRIKE_MS = 450;
-const RING_DRAW_MS = 130;
+const STRIKE_MS = 800;
+const RING_DRAW_MS = 350;
 const RING_RADIUS = 69.35;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 const FADE_MS = 200;
