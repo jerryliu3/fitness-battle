@@ -1,4 +1,4 @@
-import { Component, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Component, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { useBootLoading } from "../ui/boot-readiness";
 import { useThemeColors } from "../theme";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -7,6 +7,7 @@ import { mobileEnv } from "../lib/env";
 import { AppText, textStyle } from "../ui/section";
 import { useCompetitionTimeline } from "./competition-timeline-context";
 import { DeferredCourseMap as CourseMap, nativeCourseMapAvailable } from "./deferred-course-map";
+import type { CourseAthleteProjection, CourseCameraPadding } from "../ui/course-map";
 class MapBoundary extends Component<{ children: ReactNode; onError?: () => void }, { failed: boolean; missingNative: boolean }> {
   state = { failed: false, missingNative: false };
   static getDerivedStateFromError(error: Error) { return { failed: true, missingNative: /(?:RNMBX|RNMapbox).*(?:not found|not registered|not available)|native module.*(?:null|not found)|TurboModuleRegistry.*(?:RNMBX|RNMapbox)/i.test(error.message) }; }
@@ -15,7 +16,7 @@ class MapBoundary extends Component<{ children: ReactNode; onError?: () => void 
 }
 
 /** Presentation-only scene. The field/replay host owns the weekly course. */
-export function GeographicCourse({ presentationActive = true, trackBootLoading = true, allowNonGpsUnit = false, cardSessionKey, initialFlat, onFlatChange, onFollowChange, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying, scrubbing, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onMapChromeChange, distanceTarget, finishRouteMetres = null, setPlaybackBlocked }: {
+export function GeographicCourse({ presentationActive = true, trackBootLoading = true, allowNonGpsUnit = false, cardSessionKey, initialFlat, onFlatChange, onFollowChange, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying, scrubbing, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, course, error = "", onRetry, controlsBottom = 8, overlaysHidden = false, optionsTop, onMapChromeChange, distanceTarget, finishRouteMetres = null, setPlaybackBlocked, cameraPitch, cameraPadding, projectAthleteRef, onCameraTick, fitRequest, lightPresetOverride }: {
   presentationActive?: boolean;
   trackBootLoading?: boolean;
   allowNonGpsUnit?: boolean;
@@ -28,6 +29,12 @@ export function GeographicCourse({ presentationActive = true, trackBootLoading =
   setPlaybackBlocked?: (owner: symbol, blocked: boolean) => void;
   course: RaceCourse | null; error?: string; onRetry?: () => void; controlsBottom?: number; overlaysHidden?: boolean; optionsTop?: number | null;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
+  cameraPitch?: number;
+  cameraPadding?: CourseCameraPadding;
+  projectAthleteRef?: MutableRefObject<((coord: [number, number]) => Promise<CourseAthleteProjection | null>) | null>;
+  onCameraTick?: () => void;
+  fitRequest?: number;
+  lightPresetOverride?: "dawn" | "day" | "dusk" | "night";
 }) {
   const c = useThemeColors();
   const timeline = useCompetitionTimeline();
@@ -62,7 +69,7 @@ export function GeographicCourse({ presentationActive = true, trackBootLoading =
         </Text>
         {error && onRetry && <Pressable accessibilityRole="button" onPress={onRetry} hitSlop={8}><Text style={[textStyle("label"), { color: c.tennis }]}>Retry course</Text></Pressable>}
       </View> :
-      <MapBoundary onError={prepared}><CourseMap presentationActive={presentationActive} cardSessionKey={cardSessionKey} initialFlat={initialFlat} onFlatChange={onFlatChange} onFollowChange={onFollowChange} mapFollowing={mapFollowing} onFollowChipPress={onFollowChipPress} followAthleteName={followAthleteName} key={course.name + course.length} course={course} replay={replay} replayPlaying={replayPlaying} scrubbing={scrubbing} onReady={prepared} onSnapshot={onSnapshot} lanes={lanes} hiddenIds={hiddenIds} unit={unit} selectedId={selectedId} focusRequest={focusRequest} onSelect={onSelect} distanceTarget={distanceTarget} finishRouteMetres={finishRouteMetres} controlsBottom={controlsBottom} overlaysHidden={overlaysHidden} optionsTop={optionsTop} onMapChromeChange={onMapChromeChange} /></MapBoundary>}
+      <MapBoundary onError={prepared}><CourseMap presentationActive={presentationActive} cardSessionKey={cardSessionKey} initialFlat={initialFlat} onFlatChange={onFlatChange} onFollowChange={onFollowChange} mapFollowing={mapFollowing} onFollowChipPress={onFollowChipPress} followAthleteName={followAthleteName} key={course.name + course.length} course={course} replay={replay} replayPlaying={replayPlaying} scrubbing={scrubbing} onReady={prepared} onSnapshot={onSnapshot} lanes={lanes} hiddenIds={hiddenIds} unit={unit} selectedId={selectedId} focusRequest={focusRequest} onSelect={onSelect} distanceTarget={distanceTarget} finishRouteMetres={finishRouteMetres} controlsBottom={controlsBottom} overlaysHidden={overlaysHidden} optionsTop={optionsTop} onMapChromeChange={onMapChromeChange} cameraPitch={cameraPitch} cameraPadding={cameraPadding} projectAthleteRef={projectAthleteRef} onCameraTick={onCameraTick} fitRequest={fitRequest} lightPresetOverride={lightPresetOverride} /></MapBoundary>}
 
   </View>;
 }

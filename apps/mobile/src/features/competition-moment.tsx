@@ -45,6 +45,7 @@ import { AppIcon } from "../ui/app-icon";
 import { FocusButton, useFocusStyles } from "../ui/focus";
 import { playCue, playPattern } from "../lib/haptics";
 import { NotificationOptInStrip } from "./notification-opt-in";
+import { FloatingCoreMoment } from "./floating-core-moment";
 
 const ignore = () => {};
 const zoomInBeats = [0.55, 0.83, 0.95, 0.985] as const;
@@ -67,6 +68,8 @@ export function CompetitionMoment({
   localMapFallback = false,
   interactiveHold = false,
   initialCompleted = false,
+  floatingCore = false,
+  earnedXp,
   replayTuning,
 }: {
   moment: Moment;
@@ -84,8 +87,24 @@ export function CompetitionMoment({
   localMapFallback?: boolean;
   interactiveHold?: boolean;
   initialCompleted?: boolean;
+  floatingCore?: boolean;
+  earnedXp?: number;
   replayTuning?: CompetitionReplayTuning;
 }) {
+  if (floatingCore) {
+    return (
+      <FloatingCoreMoment
+        moment={moment}
+        remaining={remaining}
+        onConfirm={onConfirm}
+        earnedXp={earnedXp}
+        debug={debug}
+        course={course}
+        active={active}
+        localMapFallback={localMapFallback}
+      />
+    );
+  }
   const c = useThemeColors();
   const f = useFocusStyles();
   const styles = useThemedStyles(stylesThemes);

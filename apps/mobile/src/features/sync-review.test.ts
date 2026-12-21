@@ -7,6 +7,7 @@ import { useSyncReviewGate } from "../lib/use-sync-review";
 vi.mock("../ui/sync-energy-core", () => ({ SyncEnergyCore: "SyncEnergyCore" }));
 vi.mock("../ui/material-back", () => ({ MaterialClose: "MaterialClose" }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
+vi.mock("../ui/activity-icon", () => ({ ActivityIcon: "ActivityIcon" }));
 vi.mock("../ui/activity-route", () => ({ ActivityReplay: "ActivityReplay", ActivitySummaryMetrics: "ActivitySummaryMetrics" }));
 vi.mock("../ui/route-static-preview", () => ({ RouteStaticPreview: "RouteStaticPreview" }));
 vi.mock("./competition-moment", () => ({ CompetitionMoment: "CompetitionMoment" }));
@@ -191,7 +192,7 @@ it("computes carousel dot window slide when advancing past the second last dot a
   expect(computeWindowStart(5, 5, 10, 5)).toBe(4);
 });
 
-it("supports Select all and Deselect all, and omits the saved safely message", async () => {
+it("omits Select all/Deselect all chrome, supports per-card toggling, and omits the saved safely message", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const done = vi.fn();
   const receipt: SyncReviewReceipt = {
@@ -237,44 +238,30 @@ it("supports Select all and Deselect all, and omits the saved safely message", a
     );
   });
 
-  // Verify "Your synced activities are saved safely." is NOT anywhere in rendered text
+  // Verify "Your synced activities are saved safely." and bulk strip are NOT rendered
   const allTexts = renderer!.root.findAllByType("Text" as never).map((t) => t.props.children).flat();
   expect(allTexts.join(" ")).not.toContain("Your synced activities are saved safely");
+  expect(allTexts.join(" ")).not.toContain("Select all");
+  expect(allTexts.join(" ")).not.toContain("Deselect all");
 
-  // Find Select all and Deselect all buttons
-  const buttons = renderer!.root.findAllByType("Pressable" as never);
-  const deselectAllBtn = buttons.find((b) => b.props.accessibilityLabel === "Deselect all activities");
-  const selectAllBtn = buttons.find((b) => b.props.accessibilityLabel === "Select all activities");
-
-  expect(deselectAllBtn).toBeDefined();
-  expect(selectAllBtn).toBeDefined();
-
+  const checkboxes = renderer!.root.findAllByProps({ accessibilityRole: "checkbox" });
+  expect(checkboxes).toHaveLength(2);
   expect(renderer!.root.findByType("SyncEnergyCore" as never).props.benchmarkSeconds).toBe(3600);
 
-  // Initially all 2 activities are selected, so Select all is disabled
-  expect(selectAllBtn!.props.accessibilityState?.disabled).toBe(true);
-  expect(deselectAllBtn!.props.accessibilityState?.disabled).toBe(false);
-
-  // Press Deselect all
+  // Uncheck both cards individually
   await act(async () => {
-    deselectAllBtn!.props.onPress();
+    checkboxes[0]!.props.onPress();
+    checkboxes[1]!.props.onPress();
   });
-
   expect(renderer!.root.findByType("SyncEnergyCore" as never).props.activities).toEqual([]);
 
-  // Now 0 are selected
-  expect(deselectAllBtn!.props.accessibilityState?.disabled).toBe(true);
-  expect(selectAllBtn!.props.accessibilityState?.disabled).toBe(false);
-
-  // Press Select all
+  // Check the first card back on
   await act(async () => {
-    selectAllBtn!.props.onPress();
+    checkboxes[0]!.props.onPress();
   });
+  expect(renderer!.root.findByType("SyncEnergyCore" as never).props.activities.map((a: Activity) => a.id)).toEqual(["act-1"]);
 
-  expect(selectAllBtn!.props.accessibilityState?.disabled).toBe(true);
-  expect(deselectAllBtn!.props.accessibilityState?.disabled).toBe(false);
-
-  await act(async () => deselectAllBtn!.props.onPress());
+  // Close confirms cancel alert
   const close = renderer!.root.findByType("MaterialClose" as never);
   expect(close.props.label).toBe("Dismiss review");
   await act(async () => close.props.onPress());
