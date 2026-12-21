@@ -15,6 +15,8 @@ import { useThemeColors } from "../theme";
 import { CompactActivityRow } from "../ui/activity-list-row";
 import { IconButton } from "../ui/icon-button";
 import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
+import { MaterialPanel } from "../ui/material-panel";
+import { useStandingsSheetMaterial } from "../ui/standings-sheet-material";
 import { AppIcon } from "../ui/app-icon";
 import { FocusButton, FocusTextButton } from "../ui/focus";
 import { useReducedMotion } from "../ui/use-reduced-motion";
@@ -30,8 +32,12 @@ const EMPTY: LngLat = [0, 20];
 const PEEK_HEIGHT = 154;
 
 function AtlasSheetBackground({ style }: BottomSheetBackgroundProps) {
-  const hud = useMapHud();
-  return <View pointerEvents="none" style={[style, styles.sheetBackground, hud.surface]} />;
+  const { fallbackColor, borderColor } = useStandingsSheetMaterial();
+  return (
+    <View pointerEvents="none" accessible={false} style={[style, styles.sheetBackground, { borderColor }]}>
+      <MaterialPanel style={StyleSheet.absoluteFill} fallbackColor={fallbackColor} cornerRadius={26} />
+    </View>
+  );
 }
 
 export function JourneySpace({ state, initialHorizon = "week" }: {
@@ -108,10 +114,12 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
   const historyPadding = bottom + (sheetIndex < 0 ? 50 : sheetHeight);
   const detailPadding = bottom + 92;
   const earthZoom = sportingWorldEarthZoom(Math.min(width, Math.max(220, height - bottom - PEEK_HEIGHT)));
+  // Fit period changes to the compact map viewport even if the history was expanded.
+  const fitPadding = bottom + (sheetIndex < 0 ? 50 : PEEK_HEIGHT);
   const viewport = useMemo(() => ({
     width: width - 64,
-    height: height - topPadding - historyPadding - 32,
-  }), [width, height, topPadding, historyPadding]);
+    height: height - topPadding - fitPadding - 32,
+  }), [width, height, topPadding, fitPadding]);
   const detailViewport = { width: viewport.width, height: height - topPadding - detailPadding - 32 };
 
   const periodFrame = useMemo(() => {
@@ -132,6 +140,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
   useEffect(() => {
     if (!height || appliedFrame.current === frameKey) return;
     appliedFrame.current = frameKey;
+    setSheetIndex(index => Math.min(index, 0));
     setSelected(null);
     setReport(false);
     setReplay("idle");
@@ -368,7 +377,7 @@ const styles = StyleSheet.create({
   menu: { alignSelf: "flex-end", borderRadius: 12, borderWidth: 1, paddingHorizontal: 12 },
   menuRow: { minHeight: 44, justifyContent: "center" },
   sheetHost: { zIndex: 2 },
-  sheetBackground: { borderRadius: 24 },
+  sheetBackground: { borderRadius: 26, borderWidth: 1, overflow: "hidden" },
   sheetHeader: { paddingLeft: 16, paddingRight: 8 },
   sheetContent: { paddingHorizontal: 16, paddingBottom: 16 },
   hidden: { opacity: 0 },

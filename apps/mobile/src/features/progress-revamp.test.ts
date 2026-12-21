@@ -469,6 +469,18 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(sections[0].title).toContain("Tuesday, Nov 10");
   });
 
+  it("returns an expanded history to its compact detent when fitting a new period", async () => {
+    await act(async () => { renderer = create(createElement(JourneySpace, { state: mock.state! })); });
+    const stage = renderer.root.findAllByType("View" as never).find(node => node.props.onLayout);
+    await act(async () => stage!.props.onLayout({ nativeEvent: { layout: { height: 680 } } }));
+    const sheet = renderer.root.findByType("BottomSheet" as never);
+    await act(async () => sheet.props.onChange(1));
+    await pressJourneyControl("Date range, week");
+    await pressJourneyControl("Year");
+    expect(sheet.props.index).toBe(0);
+    expect(renderer.root.findByProps({ accessibilityLabel: "Date range, year" }).props.accessibilityState.expanded).toBe(true);
+  });
+
   it("puts all six activities in the sheet and keeps the selected card compact", async () => {
     const activities = Array.from({ length: 6 }, (_, index) => recordedActivity(`route-${index}`, 1800, "running", 5000));
     const state = { ...mock.state!, activities };
