@@ -39,7 +39,7 @@ export const GUEST_OAUTH_SIGNUP_PENDING = "__oauth_signup_pending__";
 export const ONBOARDING_STEPS = ["sport", "rhythm", "look", "overtake", "account"] as const;
 export type OnboardingStep = typeof ONBOARDING_STEPS[number];
 
-export const ONBOARDING_SETUP_STEPS = ["studio", "wearables", "calibration", "alerts", "ticket"] as const;
+export const ONBOARDING_SETUP_STEPS = ["studio", "wearables", "calibration", "ticket"] as const;
 export type OnboardingSetupStep = typeof ONBOARDING_SETUP_STEPS[number];
 
 export const ONBOARDING_HORIZON_COPY = {
@@ -108,7 +108,6 @@ export const ONBOARDING_SETUP_TITLES = [
   "Finish customizing",
   "Connect your tracker",
   "Calibrating...",
-  "Never miss an overtake.",
   "Your first event",
 ] as const;
 

@@ -1,7 +1,7 @@
 import { OnboardingProgress } from "../src/ui/onboarding-progress";
 import { useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Animated, Easing, Modal, Platform, Pressable, View } from "react-native";
+import { Animated, Easing, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -52,7 +52,6 @@ import { requestNativeNotificationPermission } from "../src/lib/expo-push-regist
 import { dismissNotificationOptIn, enableNativePush } from "../src/lib/push-notifications";
 import { scheduleWaveStartReminder } from "../src/lib/wave-start-reminder";
 import { AppIcon } from "../src/ui/app-icon";
-import { MedalGoldFill } from "../src/ui/medal-gold-fill";
 import { SHELL_RADIUS, useThemeColors } from "../src/theme";
 import { decodePhoto } from "../src/lib/profile-photo";
 import { uploadNativeProfileAvatar } from "../src/lib/avatar-upload";
@@ -150,8 +149,11 @@ export default function Onboarding() {
 
   // Alerts state
   const [alertsBusy, setAlertsBusy] = useState(false);
+  const [alertsDialogOpen, setAlertsDialogOpen] = useState(false);
+  const [ticketSport, setTicketSport] = useState<SportId>("running");
 
   const finished = useRef(false);
+  const alertsHandled = useRef(false);
   const scanBarAnim = useRef(new Animated.Value(0)).current;
   const flipAnim = useRef(new Animated.Value(0)).current;
   const trackerIntroAnim = useRef(new Animated.Value(0)).current;
@@ -182,7 +184,7 @@ export default function Onboarding() {
 
       const savedStep = returnProvider
         ? 2
-        : Math.max(0, Math.min(4, Math.trunc(Number(saved?.step) || 0)));
+        : Math.max(0, Math.min(3, Math.trunc(Number(saved?.step) || 0)));
 
       if (returnProvider) {
         setCalibrationMode("sync");
@@ -265,25 +267,6 @@ export default function Onboarding() {
     anim.start();
     return () => anim.stop();
   }, [step, reduced, trackerIntroAnim]);
-
-  // Register primary sport automatically when arriving at Screen 10 (Confirmed Wave Pass)
-  useEffect(() => {
-    if (step !== 4 || registered || !state || !ready || loadedKey !== key || (!preview && (!user || !writable))) return;
-    if (!preview && user) {
-      dispatch({ type: "rename", name: name.trim() || "Athlete" });
-      dispatch({ type: "set-country", countryCode });
-      dispatch({ type: "set-units", units });
-      dispatch({ type: "set-timezone", timezone });
-      const eventsToJoin = resolveOnboardingEventsToJoin(sport, selectedSports);
-      for (const item of eventsToJoin) {
-        if (!state.ratings.some((r) => r.sport === item && r.optedIn)) {
-          dispatch({ type: "opt-in", sport: item, accountId: user.id });
-        }
-      }
-      dispatch({ type: "set-primary", sport });
-    }
-    setRegistered(true);
-  }, [step, registered, state, ready, loadedKey, key, preview, user, writable, sport, name, countryCode, units, timezone, dispatch]);
 
   // Scan bar animation on Screen 8
   useEffect(() => {
@@ -569,6 +552,25 @@ export default function Onboarding() {
     };
   }, [step, ready, calibrationMode, calibrationProvider, preview]);
 
+  const eventsToJoin = useMemo(() => resolveOnboardingEventsToJoin(sport, selectedSports), [sport, selectedSports]);
+
+  useEffect(() => {
+    if (step !== 3 || registered || !state || !ready || loadedKey !== key || (!preview && !user)) return;
+    if (!preview && user) {
+      dispatch({ type: "rename", name: name.trim() || "Athlete" });
+      dispatch({ type: "set-country", countryCode });
+      dispatch({ type: "set-units", units });
+      dispatch({ type: "set-timezone", timezone });
+      for (const item of eventsToJoin) {
+        if (!state.ratings.some((r) => r.sport === item && r.optedIn)) {
+          dispatch({ type: "opt-in", sport: item, accountId: user.id });
+        }
+      }
+      dispatch({ type: "set-primary", sport });
+    }
+    setRegistered(true);
+  }, [step, registered, state, ready, loadedKey, key, preview, user, sport, selectedSports, name, countryCode, units, timezone, dispatch, eventsToJoin]);
+
   const invite = params.invite;
   const completionRoute = invite ? { pathname: "/field" as const, params: { invite } } : "/today";
   if (!preview && state?.onboardingCompleted) return <Redirect href={completionRoute} />;
@@ -746,28 +748,48 @@ export default function Onboarding() {
     setStep(2);
   }
 
+  const activeTicketSport = eventsToJoin.includes(ticketSport) ? ticketSport : (eventsToJoin[0] ?? sport);
+
+  async function scheduleTicketReminders(accountId: string) {
+    const joinedSet = new Set<SportId>(eventsToJoin);
+    const waves = state?.enrollments?.filter((e) => joinedSet.has(e.sport)) ?? [];
+    await Promise.all(waves.map((wave) => scheduleWaveStartReminder(accountId, wave).catch(() => {})));
+  }
+
   async function handleAlertsChoice(enable: boolean) {
     if (alertsBusy) return;
     setAlertsBusy(true);
     try {
-      if (!preview && user) {
-        if (enable && !debugActive && user.dataOrigin !== "synthetic") {
-          const granted = await requestNativeNotificationPermission().catch(() => false);
-          if (granted && owner.current === user.id) {
-            const wave = state?.enrollments?.find((e) => e.sport === sport);
-            if (wave) await scheduleWaveStartReminder(user.id, wave).catch(() => {});
-            if (user.mode === "supabase" && !offlineMode && owner.current === user.id) {
-              void enableNativePush({ userId: user.id, localOnly: false, accessToken }, "rival_moves").catch(() => {});
-            }
+      if (preview || !user) return;
+      if (enable && !debugActive && user.dataOrigin !== "synthetic") {
+        const granted = await requestNativeNotificationPermission().catch(() => false);
+        if (granted && owner.current === user.id) {
+          await scheduleTicketReminders(user.id);
+          if (user.mode === "supabase" && !offlineMode && owner.current === user.id) {
+            void enableNativePush({ userId: user.id, localOnly: false, accessToken }, "rival_moves").catch(() => {});
           }
-        } else if (!enable) {
-          void dismissNotificationOptIn().catch(() => {});
         }
+      } else if (!enable) {
+        void dismissNotificationOptIn().catch(() => {});
       }
     } finally {
       setAlertsBusy(false);
-      setStep(4);
     }
+  }
+
+  function handleTicketContinue() {
+    if (alertsHandled.current) {
+      void finish();
+      return;
+    }
+    setAlertsDialogOpen(true);
+  }
+
+  async function respondToAlertsDialog(enable: boolean) {
+    alertsHandled.current = true;
+    setAlertsDialogOpen(false);
+    await handleAlertsChoice(enable);
+    await finish();
   }
 
   async function finish() {
@@ -807,6 +829,16 @@ export default function Onboarding() {
       setSaving(false);
     }
     if (owner.current !== user.id) return;
+    dispatch({ type: "rename", name: name.trim() || "Athlete" });
+    dispatch({ type: "set-country", countryCode });
+    dispatch({ type: "set-units", units });
+    dispatch({ type: "set-timezone", timezone });
+    for (const item of eventsToJoin) {
+      if (!state.ratings.some((r) => r.sport === item && r.optedIn)) {
+        dispatch({ type: "opt-in", sport: item, accountId: user.id });
+      }
+    }
+    dispatch({ type: "set-primary", sport });
     dispatch({ type: "complete-onboarding" });
     void AsyncStorage.removeItem(key).catch(() => {});
     if (guestImported) void AsyncStorage.multiRemove([GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY]).catch(() => {});
@@ -840,15 +872,9 @@ export default function Onboarding() {
             : "Preparing your athlete profile and matching your division...",
       };
     }
-    if (step === 3) {
-      return {
-        title: titles[3],
-        sub: `Get a heads-up when a rival passes you or your ${circuit.shortLabel} wave is about to close.`,
-      };
-    }
     return {
-      title: titles[4],
-      sub: "Your entry is locked for this week's wave. You can join more events anytime.",
+      title: eventsToJoin.length > 1 ? "Your confirmed entries" : titles[3],
+      sub: "Your entry is ready for this week's wave. You can join more events anytime.",
     };
   };
 
@@ -887,10 +913,10 @@ export default function Onboarding() {
 
           {/* Persistent single AthleteCrest across Steps 0–2 so Step 2 never remounts */}
           <View
-            pointerEvents={step === 1 ? "none" : "auto"}
+            pointerEvents={step === 1 || step === 3 ? "none" : "auto"}
             onLayout={step === 0 ? (e) => setStep0SlotSize(e.nativeEvent.layout) : undefined}
             style={
-              step === 1
+              step === 1 || step === 3
                 ? { position: "absolute", opacity: 0, width: 190, height: 258, pointerEvents: "none" }
                 : step === 0
                   ? { flex: 1, width: "100%", alignItems: "center", justifyContent: "center", gap: 6 }
@@ -1184,81 +1210,66 @@ export default function Onboarding() {
                   {calibError}
                 </AppText>
               ) : null}
+
+              {saveError ? (
+                <AppText role="caption" accessibilityRole="alert" style={{ color: c.statusError }}>
+                  {saveError}
+                </AppText>
+              ) : null}
             </View>
           )}
 
           {step === 3 && (
-            <View style={{ gap: 20, paddingTop: 12 }}>
-              <View style={{ alignItems: "center", gap: 2 }}>
-                <AppText role="label" secondary>
-                  {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
-                </AppText>
-                <AppText role="hero">
-                  9:41
-                </AppText>
-              </View>
+            <View style={{ flex: 1, gap: 10 }}>
+              {eventsToJoin.length > 1 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+                  {eventsToJoin.map((item) => {
+                    const activeItem = activeTicketSport === item;
+                    const itemCircuit = onboardingWorldCircuitForSport(item);
+                    return (
+                      <Pressable
+                        key={item}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${itemCircuit.shortLabel}, ${itemCircuit.sportName}`}
+                        accessibilityState={{ selected: activeItem }}
+                        onPress={() => setTicketSport(item)}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 6,
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          borderRadius: SHELL_RADIUS.pill,
+                          borderWidth: 1.5,
+                          borderColor: activeItem ? c.actionPrimary : c.line,
+                          backgroundColor: activeItem ? c.actionSoft : c.card,
+                        }}
+                      >
+                        <AppIcon name={item} size={15} color={c.ink} />
+                        <AppText role="label">{`${itemCircuit.shortLabel} · ${itemCircuit.sportName}`}</AppText>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
 
-              <View style={{ gap: 12 }}>
-                {[
-                  {
-                    time: "now",
-                    title: `Alex just overtook you in ${circuit.shortLabel}`,
-                    body: "You dropped to #4 — log a session to reclaim your podium spot.",
-                  },
-                  {
-                    time: "2h ago",
-                    title: `${circuit.sportName} wave closes in 3 hours`,
-                    body: `Hold Top 3 in ${circuit.shortLabel} ${circuit.sportName} to lock in your weekly podium.`,
-                  },
-                ].map((notif) => (
-                  <View
-                    key={notif.title}
-                    style={{
-                      backgroundColor: c.card,
-                      borderWidth: 1,
-                      borderColor: c.line,
-                      borderRadius: 18,
-                      padding: 14,
-                      flexDirection: "row",
-                      gap: 12,
-                      alignItems: "flex-start",
-                    }}
-                  >
-                    <View style={{ width: 38, height: 38, borderRadius: 10, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
-                      <MedalGoldFill radius={10} />
-                      <AppIcon name="notifications" size={20} color={c.textOnAction} />
-                    </View>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                        <AppText role="nav" secondary>OVERTAEK</AppText>
-                        <AppText role="nav" secondary>{notif.time}</AppText>
-                      </View>
-                      <AppText role="label">{notif.title}</AppText>
-                      <AppText role="caption" secondary>{notif.body}</AppText>
-                    </View>
-                  </View>
-                ))}
-              </View>
+              <EventRegistration
+                state={state}
+                event={activeTicketSport}
+                registered={registered}
+                ticketOnly
+                showCourseMap
+                hideTicketAction
+                busy={saving}
+                error={saveError ?? undefined}
+                onBack={() => {
+                  setRegistered(false);
+                  setStep(2);
+                }}
+                onClaim={handleTicketContinue}
+                onView={handleTicketContinue}
+              />
             </View>
-          )}
-
-          {step === 4 && (
-            <EventRegistration
-              state={state}
-              event={sport}
-              registered={registered}
-              ticketOnly
-              showCourseMap
-              hideTicketAction
-              busy={saving || (!preview && !writable)}
-              error={saveError ?? undefined}
-              onBack={() => {
-                setRegistered(false);
-                setStep(3);
-              }}
-              onClaim={() => void finish()}
-              onView={() => void finish()}
-            />
           )}
         </View>
 
@@ -1287,36 +1298,72 @@ export default function Onboarding() {
           )}
 
           {step === 2 && (
-            <FocusButton
-              label={calibDone ? "Continue" : "Calibrating…"}
-              disabled={!calibDone}
-              onPress={() => setStep(3)}
-            />
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <IconButton icon="back" label="Back" onPress={() => setStep(1)} />
+              <View style={{ flex: 1 }}>
+                <FocusButton
+                  label={calibDone ? "Continue" : "Calibrating…"}
+                  disabled={!calibDone}
+                  onPress={() => setStep(3)}
+                />
+              </View>
+            </View>
           )}
 
           {step === 3 && (
-            <>
-              <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-                <IconButton icon="back" label="Back" disabled={alertsBusy} onPress={() => setStep(2)} />
-                <View style={{ flex: 1 }}>
-                  <FocusButton label="Turn On Race Alerts" busy={alertsBusy} onPress={() => void handleAlertsChoice(true)} />
-                </View>
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <IconButton
+                icon="back"
+                label="Back"
+                disabled={saving || alertsBusy}
+                onPress={() => {
+                  setRegistered(false);
+                  setStep(2);
+                }}
+              />
+              <View style={{ flex: 1 }}>
+                <FocusButton
+                  label={saving || alertsBusy ? "Entering…" : "Continue"}
+                  busy={saving || alertsBusy}
+                  disabled={saving || alertsBusy}
+                  onPress={handleTicketContinue}
+                />
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Not now" disabled={alertsBusy} onPress={() => void handleAlertsChoice(false)} style={{ alignItems: "center", paddingVertical: 6 }}>
-                <AppText role="label" secondary>Not now</AppText>
-              </Pressable>
-            </>
-          )}
-
-          {step === 4 && (
-            <FocusButton
-              label={saving ? "Entering…" : "Continue"}
-              busy={saving}
-              disabled={saving || (!preview && !writable)}
-              onPress={() => void finish()}
-            />
+            </View>
           )}
         </View>
+
+        <FocusSheet
+          modal={false}
+          open={alertsDialogOpen}
+          title="Get event notifications?"
+          onClose={() => {
+            void respondToAlertsDialog(false);
+          }}
+        >
+          <View style={{ gap: 14 }}>
+            <AppText role="body" secondary>
+              Stay updated on event starts, results, and activity updates.
+            </AppText>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <FocusButton
+                  secondary
+                  label="Not now"
+                  disabled={alertsBusy}
+                  onPress={() => void respondToAlertsDialog(false)}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <FocusButton
+                  label="Turn on"
+                  busy={alertsBusy}
+                  onPress={() => void respondToAlertsDialog(true)}
+                />
+              </View>
+            </View>
+          </View>
+        </FocusSheet>
 
         <FocusSheet
           modal={false}

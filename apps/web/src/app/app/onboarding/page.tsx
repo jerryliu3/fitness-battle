@@ -125,6 +125,9 @@ function Setup({ preview }: { preview: boolean }) {
     personalRecords: [],
   });
   const [alertsBusy, setAlertsBusy] = useState(false);
+  const [alertsDialogOpen, setAlertsDialogOpen] = useState(false);
+  const [ticketSport, setTicketSport] = useState<SportId>("running");
+  const alertsHandled = useRef(false);
   const calibrationStartedForRun = useRef<string | null>(null);
 
   useEffect(() => { top.current?.scrollIntoView({ block: "start" }); }, [step]);
@@ -146,7 +149,7 @@ function Setup({ preview }: { preview: boolean }) {
     const returnProvider = returnProviderParam && WEB_PROVIDER_IDS.has(returnProviderParam) ? returnProviderParam : null;
     const savedStep = returnProvider
       ? 2
-      : Math.max(0, Math.min(4, Math.trunc(Number(saved?.step) || 0)));
+      : Math.max(0, Math.min(3, Math.trunc(Number(saved?.step) || 0)));
 
     if (returnProvider) {
       setCalibrationMode("sync");
@@ -208,22 +211,6 @@ function Setup({ preview }: { preview: boolean }) {
   }, [preview, state?.onboardingCompleted, params, router]);
 
   const canWrite = loadStatus === "ready" || loadStatus === "local";
-
-  useEffect(() => {
-    if (step !== 4 || registered || !state || loadedKey !== key || (!preview && (!user || !canWrite))) return;
-    if (!preview && user) {
-      dispatch({ type: "rename", name: name.trim() || "Athlete" });
-      dispatch({ type: "set-country", countryCode });
-      dispatch({ type: "set-units", units });
-      dispatch({ type: "set-timezone", timezone });
-      const eventsToJoin = resolveOnboardingEventsToJoin(sport, selectedSports);
-      for (const item of eventsToJoin) {
-        if (!state.ratings.some((r) => r.sport === item && r.optedIn)) dispatch({ type: "opt-in", sport: item, accountId: user.id });
-      }
-      dispatch({ type: "set-primary", sport });
-    }
-    setRegistered(true);
-  }, [step, registered, state, loadedKey, key, preview, user, canWrite, sport, name, countryCode, units, timezone, dispatch]);
 
   // Real calibration / history backfill runner on Screen 8
   useEffect(() => {
@@ -553,17 +540,49 @@ function Setup({ preview }: { preview: boolean }) {
     setStep(2);
   }
 
+  const eventsToJoin = resolveOnboardingEventsToJoin(sport, selectedSports);
+  const activeTicketSport = eventsToJoin.includes(ticketSport) ? ticketSport : (eventsToJoin[0] ?? sport);
+
+  useEffect(() => {
+    if (step !== 3 || registered || !state || loadedKey !== key || (!preview && (!user || !canWrite))) return;
+    if (!preview && user) {
+      dispatch({ type: "rename", name: name.trim() || "Athlete" });
+      dispatch({ type: "set-country", countryCode });
+      dispatch({ type: "set-units", units });
+      dispatch({ type: "set-timezone", timezone });
+      for (const item of eventsToJoin) {
+        if (!state.ratings.some((r) => r.sport === item && r.optedIn)) dispatch({ type: "opt-in", sport: item, accountId: user.id });
+      }
+      dispatch({ type: "set-primary", sport });
+    }
+    setRegistered(true);
+  }, [step, registered, state, loadedKey, key, preview, user, canWrite, sport, selectedSports, name, countryCode, units, timezone, dispatch, eventsToJoin]);
+
   async function handleAlertsChoice(enable: boolean) {
     if (alertsBusy) return;
     setAlertsBusy(true);
     try {
-      if (enable && typeof Notification !== "undefined" && Notification.permission === "default") {
-        await Notification.requestPermission().catch(() => {});
+      if (enable && !preview && typeof Notification !== "undefined" && Notification.permission === "default") {
+        await Notification.requestPermission().catch(() => "denied" as NotificationPermission);
       }
     } finally {
       setAlertsBusy(false);
-      setStep(4);
     }
+  }
+
+  function handleTicketContinue() {
+    if (alertsHandled.current) {
+      void finish();
+      return;
+    }
+    setAlertsDialogOpen(true);
+  }
+
+  async function respondToAlertsDialog(enable: boolean) {
+    alertsHandled.current = true;
+    setAlertsDialogOpen(false);
+    await handleAlertsChoice(enable);
+    await finish();
   }
 
   async function finish() {
@@ -603,6 +622,14 @@ function Setup({ preview }: { preview: boolean }) {
       setSaving(false);
     }
     if (owner.current !== user.id) return;
+    dispatch({ type: "rename", name: name.trim() || "Athlete" });
+    dispatch({ type: "set-country", countryCode });
+    dispatch({ type: "set-units", units });
+    dispatch({ type: "set-timezone", timezone });
+    for (const item of eventsToJoin) {
+      if (!state.ratings.some((r) => r.sport === item && r.optedIn)) dispatch({ type: "opt-in", sport: item, accountId: user.id });
+    }
+    dispatch({ type: "set-primary", sport });
     dispatch({ type: "complete-onboarding" });
     try {
       sessionStorage.removeItem(key);
@@ -629,7 +656,9 @@ function Setup({ preview }: { preview: boolean }) {
       ? titles[0]
       : step === 2
         ? (calibDone ? (scanStats.verified ? "Career verified." : "Calibration complete.") : "Calibrating...")
-        : titles[step];
+        : step === 3 && eventsToJoin.length > 1
+          ? "Your confirmed entries"
+          : titles[step];
 
   const headerSub =
     step === 0
@@ -644,9 +673,7 @@ function Setup({ preview }: { preview: boolean }) {
             : activeProviderMeta
               ? `Reading ${activeProviderMeta.name} history and matching your division...`
               : "Preparing your athlete profile and matching your division..."
-          : step === 3
-            ? `Get a heads-up when a rival passes you or your ${circuit.shortLabel} wave is about to close.`
-            : "Your entry is locked for this week's wave. You can join more events anytime.";
+          : "Your entry is ready for this week's wave. You can join more events anytime.";
 
   return (
     <section ref={top} className="onboarding fb-stack">
@@ -823,100 +850,101 @@ function Setup({ preview }: { preview: boolean }) {
           )}
 
           {calibError && <AppParagraph role="alert">{calibError}</AppParagraph>}
+          {saveError && <AppParagraph role="alert">{saveError}</AppParagraph>}
 
-          <button type="button" className="fb-btn" disabled={!calibDone} onClick={() => setStep(3)}>
-            {calibDone ? "Continue" : "Calibrating…"}
-          </button>
+          <div className="onboarding-actions">
+            <BackButton onClick={() => setStep(1)} />
+            <button
+              type="button"
+              className="fb-btn"
+              disabled={!calibDone}
+              onClick={() => setStep(3)}
+            >
+              {calibDone ? "Continue" : "Calibrating…"}
+            </button>
+          </div>
         </>
       )}
 
       {step === 3 && (
         <>
-          <div style={{ textAlign: "center", paddingBlock: 8, display: "grid", gap: 2 }}>
-            <AppText role="caption" secondary>
-              {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
-            </AppText>
-            <AppText role="hero">9:41</AppText>
-          </div>
+          {eventsToJoin.length > 1 && (
+            <div className="onboarding-ticket-pills" role="tablist" aria-label="Confirmed events">
+              {eventsToJoin.map((item) => {
+                const activeItem = activeTicketSport === item;
+                const itemCircuit = onboardingWorldCircuitForSport(item);
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeItem}
+                    className="onboarding-ticket-pill"
+                    data-active={activeItem}
+                    onClick={() => setTicketSport(item)}
+                  >
+                    {`${itemCircuit.shortLabel} · ${itemCircuit.sportName}`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-          <div style={{ display: "grid", gap: 12 }}>
-            {[
-              {
-                time: "now",
-                title: `Alex just overtook you in ${circuit.shortLabel}`,
-                body: "You dropped to #4 — log a session to reclaim your podium spot.",
-              },
-              {
-                time: "2h ago",
-                title: `${circuit.sportName} wave closes in 3 hours`,
-                body: `Hold Top 3 in ${circuit.shortLabel} ${circuit.sportName} to lock in your weekly podium.`,
-              },
-            ].map((notif) => (
-              <div key={notif.title} className="onboarding-notif-card">
-                <AppText
-                  role="row"
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 10,
-                    background: "var(--app-action-primary)",
-                    color: "var(--app-text-on-action)",
-                    display: "grid",
-                    placeItems: "center",
-                    flexShrink: 0,
-                  }}
-                >
-                  !
-                </AppText>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", color: "var(--muted)" }}>
-                    <AppText role="nav" secondary>OVERTAEK</AppText>
-                    <AppText role="nav" secondary>{notif.time}</AppText>
-                  </div>
-                  <div><AppText role="label">{notif.title}</AppText></div>
-                  <AppText role="caption" secondary>{notif.body}</AppText>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="onboarding-actions">
-            <BackButton disabled={alertsBusy} onClick={() => setStep(2)} />
-            <button type="button" className="fb-btn" disabled={alertsBusy} onClick={() => void handleAlertsChoice(true)}>
-              Turn On Race Alerts
-            </button>
-          </div>
-          <button type="button" className="fb-btn-ghost" disabled={alertsBusy} onClick={() => void handleAlertsChoice(false)}>
-            Not now
-          </button>
-        </>
-      )}
-
-      {step === 4 && (
-        <>
           <EventRegistration
             state={state}
-            event={sport}
+            event={activeTicketSport}
             registered={registered}
             ticketOnly
             showCourseMap
             hideTicketAction
             busy={saving || (!preview && !canWrite)}
             error={saveError ?? ""}
-            onBack={() => { setRegistered(false); setStep(3); }}
-            onClaim={finish}
-            onView={finish}
+            onBack={() => { setRegistered(false); setStep(2); }}
+            onClaim={handleTicketContinue}
+            onView={handleTicketContinue}
           />
+
+          <div className="onboarding-actions">
+            <BackButton disabled={saving || alertsBusy} onClick={() => { setRegistered(false); setStep(2); }} />
+            <button
+              type="button"
+              className="fb-btn"
+              disabled={saving || alertsBusy || (!preview && !canWrite)}
+              onClick={handleTicketContinue}
+            >
+              {saving || alertsBusy ? "Entering…" : "Continue"}
+            </button>
+          </div>
+        </>
+      )}
+
+      <Sheet
+        open={alertsDialogOpen}
+        title="Get event notifications?"
+        body="Stay updated on event starts, results, and activity updates."
+        onClose={() => {
+          void respondToAlertsDialog(false);
+        }}
+      >
+        <div className="onboarding-actions" style={{ marginTop: 14 }}>
+          <button
+            type="button"
+            className="fb-btn-line"
+            disabled={alertsBusy}
+            onClick={() => void respondToAlertsDialog(false)}
+          >
+            Not now
+          </button>
           <button
             type="button"
             className="fb-btn"
-            disabled={saving || (!preview && !canWrite)}
-            onClick={() => void finish()}
+            disabled={alertsBusy}
+            onClick={() => void respondToAlertsDialog(true)}
           >
-            {saving ? "Entering…" : "Continue"}
+            Turn on
           </button>
-        </>
-      )}
+        </div>
+      </Sheet>
 
       <Sheet
         open={skipWarningOpen}

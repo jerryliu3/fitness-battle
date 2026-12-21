@@ -72,20 +72,18 @@ it.each([false, true])("walks Screens 6–10: Card Studio -> Wearables -> Calibr
   await act(async () => button(r, "Continue").props.onClick());
   await act(async () => button(r, "Continue anyway").props.onClick());
 
-  // Screen 8: Calibration finishes cleanly
-  await act(async () => new Promise((res) => setTimeout(res, 1300)));
+  // Screen 8: Calibration finishes cleanly and moves to Confirmed Ticket
+  await act(async () => new Promise((res) => setTimeout(res, 100)));
   await act(async () => button(r, "Continue").props.onClick());
 
-  // Screen 9: Alerts -> Not now
-  await act(async () => button(r, "Not now").props.onClick());
-
-  // Screen 10: Confirmed Wave Pass
+  // Screen 9: Confirmed Wave Pass -> Continue opens pre-permission notification dialog -> Not now
   const sport = preview ? "running" : "walking";
   const ticket = r.root.findByType("EventRegistration" as never);
   expect(ticket.props).toMatchObject({ event: sport, registered: true, ticketOnly: true, showCourseMap: true, hideTicketAction: true });
   expect(mock.dispatch.mock.calls.some(([a]) => a.type === "complete-onboarding")).toBe(false);
 
   await act(async () => button(r, "Continue").props.onClick());
+  await act(async () => button(r, "Not now").props.onClick());
   if (preview) {
     expect(mock.dispatch).not.toHaveBeenCalled();
     expect(mock.storage.size).toBe(0);
@@ -97,7 +95,7 @@ it.each([false, true])("walks Screens 6–10: Card Studio -> Wearables -> Calibr
   await act(async () => r.unmount());
 });
 
-it.each([false, true])("saves the selected photo on Enter the Start Line and retains it on failure (failure=%s)", async (failure) => {
+it.each([false, true])("saves the selected photo on Continue and retains it on failure (failure=%s)", async (failure) => {
   state.avatarUrl = "https://example.com/old-avatar.jpg";
   mock.storage.set(GUEST_INTRO_DRAFT_KEY, JSON.stringify({ sport: "walking", name: "Taylor", photo: "data:image/jpeg;base64,/9j/", introCompleted: true }));
   mock.storage.set(GUEST_SIGNUP_PENDING_KEY, "taylor@example.com");
@@ -109,10 +107,10 @@ it.each([false, true])("saves the selected photo on Enter the Start Line and ret
   await act(async () => button(r, "Continue").props.onClick());
   await act(async () => button(r, "Continue").props.onClick());
   await act(async () => button(r, "Continue anyway").props.onClick());
-  await act(async () => new Promise((res) => setTimeout(res, 1300)));
+  await act(async () => new Promise((res) => setTimeout(res, 100)));
+  await act(async () => button(r, "Continue").props.onClick());
   await act(async () => button(r, "Continue").props.onClick());
   await act(async () => button(r, "Not now").props.onClick());
-  await act(async () => button(r, "Continue").props.onClick());
 
   expect(mock.upload).toHaveBeenCalledWith(expect.objectContaining({ userId: "a", previousAvatarUrl: state.avatarUrl, requireStorage: true }));
   if (failure) {
