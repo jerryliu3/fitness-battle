@@ -5,6 +5,8 @@ import {
   type ActivitySample,
   type FitnessProviderId,
 } from "@fitness-battle/shared";
+import { isProviderLive } from "@fitness-battle/shared";
+import { providerUnavailableResponse } from "@/lib/fitness";
 import { resolveRequestUserId } from "@/lib/auth/request-user";
 import {
   beginFitnessHighlights,
@@ -34,6 +36,7 @@ export async function GET(request: Request) {
   if (!userId) return NextResponse.json({ error: "authentication_required" }, { status: 401 });
   const provider = new URL(request.url).searchParams.get("provider");
   if (provider && !providers.has(provider)) return NextResponse.json({ error: "unsupported_provider" }, { status: 400 });
+  if (provider && !isProviderLive(provider)) return providerUnavailableResponse(provider);
   try {
     return NextResponse.json(
       {
@@ -54,6 +57,7 @@ export async function POST(request: Request) {
   if (!body || !providers.has(body.provider)) {
     return NextResponse.json({ error: "invalid_history_import" }, { status: 400 });
   }
+  if (!isProviderLive(body.provider)) return providerUnavailableResponse(body.provider);
   const lookback = body.lookback == null ? undefined : isHistoryLookback(body.lookback) ? body.lookback : null;
   if (lookback === null) return NextResponse.json({ error: "invalid_history_import" }, { status: 400 });
 
@@ -94,6 +98,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "too_many_activities" }, { status: 400 });
   }
   const provider = body.provider as FitnessProviderId;
+  if (!isProviderLive(provider)) return providerUnavailableResponse(provider);
   try {
     const window = await fitnessSyncWindow(userId, provider, body.lease);
     if (window.mode !== "highlights") {

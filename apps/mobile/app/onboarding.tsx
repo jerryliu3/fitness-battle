@@ -9,6 +9,7 @@ import { getLocales } from "expo-localization";
 import {
   ONBOARDING_SETUP_TITLES as titles,
   PROVIDERS,
+  isProviderLive,
   SPORTS,
   activityFromSample,
   athleteCardModel,
@@ -60,7 +61,14 @@ import { createAppleHealthDeps, createHealthConnectDeps, syncAppleHealth, syncHe
 import { isCloudOAuthProvider, startCloudTrackerConnect } from "../src/lib/tracker-connect";
 import { playCue, playPattern } from "../src/lib/haptics";
 
-const CALIBRATION_SUPPORTED_PROVIDERS = new Set<ProviderId>(["apple_health", "google_health", "strava", "garmin", "whoop", "oura"]);
+const CALIBRATION_SUPPORTED_PROVIDERS = new Set<ProviderId>([
+  "apple_health",
+  "google_health",
+  "garmin",
+  "whoop",
+  "oura",
+  ...(isProviderLive("strava") ? (["strava"] as const) : []),
+]);
 
 function detectLocaleDefaults(): { countryCode: string; units: UnitSystem } {
   try {
@@ -120,7 +128,10 @@ export default function Onboarding() {
   // Wearables & Calibration state
   const deviceProviders = useMemo(() => providersForDevice(), []);
   const [selectedProvider, setSelectedProvider] = useState<ProviderId>(
-    () => (deviceProviders.find((p) => p.id === "apple_health" || p.id === "google_health")?.id ?? "strava"),
+    () =>
+      deviceProviders.find((p) => p.id === "apple_health" || p.id === "google_health")?.id
+      ?? deviceProviders[0]?.id
+      ?? "garmin",
   );
   const [wearableBusy, setWearableBusy] = useState(false);
   const [wearableNote, setWearableNote] = useState<string | null>(null);

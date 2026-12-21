@@ -37,6 +37,7 @@ import {
   momentStorageKey,
   seenFieldFromState,
   SPORTS,
+  isProviderLive,
   type Action,
   type Activity,
   type CompeteState,
@@ -760,7 +761,14 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
   }, [readBaselineItem, writeBaselineItem]);
   refreshRef.current = refresh;
 
-  const connectedPullProviders = (state?.links ?? []).filter(link => link.status === "connected" && ["strava", "whoop", "oura"].includes(link.provider)).map(link => link.provider).sort().join(",");
+  const pullSyncProviders = new Set(
+    (["strava", "whoop", "oura"] as const).filter(isProviderLive),
+  );
+  const connectedPullProviders = (state?.links ?? [])
+    .filter((link) => link.status === "connected" && pullSyncProviders.has(link.provider))
+    .map((link) => link.provider)
+    .sort()
+    .join(",");
   const lastPullSync = useRef(0);
   useEffect(() => {
     if (!owner || auth.offlineMode || loadStatus !== "ready" || !connectedPullProviders) return;

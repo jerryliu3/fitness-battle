@@ -1,6 +1,7 @@
+import { isProviderLive } from "@fitness-battle/shared";
 import { NextResponse } from "next/server";
 import { resolveRequestUserId } from "@/lib/auth/request-user";
-import { getServerFitnessProvider, isOAuthProvider } from "@/lib/fitness";
+import { getServerFitnessProvider, isOAuthProvider, providerUnavailableResponse } from "@/lib/fitness";
 import { withSignedOAuthState, type OAuthStateChannel } from "@/lib/oauth-state";
 
 function connectChannel(request: Request): OAuthStateChannel {
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
   if (!isOAuthProvider(providerId)) {
     return NextResponse.json({ error: "unknown_provider" }, { status: 400 });
   }
+  if (!isProviderLive(providerId)) return providerUnavailableResponse(providerId);
   const provider = getServerFitnessProvider(providerId);
   const result = await provider.connect(userId);
   if (result.authorizeUrl) {

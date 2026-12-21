@@ -73,12 +73,21 @@ export const PROVIDER_IDS = [
 ] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
+/** Omitted means live in connect UI and server OAuth/sync routes. */
+export type ProviderRollout = "live" | "disabled";
+
 export interface Provider {
   id: ProviderId;
   name: string;
   /** Activity files versus a daily recovery/sleep benchmark. */
   kind: "activity" | "readiness";
   blurb: string;
+  rollout?: ProviderRollout;
+}
+
+export function isProviderLive(id: ProviderId | string): boolean {
+  const provider = PROVIDERS.find((item) => item.id === id);
+  return provider?.rollout !== "disabled";
 }
 
 export const PROVIDERS: Provider[] = [
@@ -87,6 +96,7 @@ export const PROVIDERS: Provider[] = [
     name: "Strava",
     kind: "activity",
     blurb: "Runs and rides",
+    rollout: "disabled",
   },
   {
     id: "garmin",

@@ -1,4 +1,4 @@
-import { stravaIdFromWebhookJson } from "@fitness-battle/shared";
+import { isProviderLive, stravaIdFromWebhookJson } from "@fitness-battle/shared";
 import { after, NextResponse } from "next/server";
 import { syncConnectedProviderForUser } from "@/lib/background-fitness-sync";
 import { serverEnv } from "@/lib/env";
@@ -30,6 +30,9 @@ interface StravaWebhookEvent {
 
 /** Strava activity create/update webhook — triggers an async sync for that athlete. */
 export async function POST(request: Request) {
+  if (!isProviderLive("strava")) {
+    return NextResponse.json({ ok: true });
+  }
   const raw = await request.text();
   const body = (() => {
     try {

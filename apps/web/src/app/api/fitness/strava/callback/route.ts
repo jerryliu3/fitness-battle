@@ -1,3 +1,4 @@
+import { isProviderLive } from "@fitness-battle/shared";
 import { serverEnv } from "@/lib/env";
 import { trackerRedirectForRequest, trackerConnectFailure } from "@/lib/oauth-callback";
 import { resolveSessionUserId } from "@/lib/auth/request-user";
@@ -11,6 +12,9 @@ import { getSupabaseConfig } from "@/lib/supabase/config";
  * or matches the browser session user. Demo mode never stores tokens here.
  */
 export async function GET(request: Request) {
+  if (!isProviderLive("strava")) {
+    return trackerRedirectForRequest(request, "strava", "error");
+  }
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");

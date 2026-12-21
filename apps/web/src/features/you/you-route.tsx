@@ -24,7 +24,7 @@ import { SeasonHistory } from "@/features/split/components/season-history";
 import { AwardShelf } from "./award-shelf";
 import { AthletePreferencesFields } from "./athlete-preferences";
 import { buildSplitBoard } from "@/features/split/model";
-import { APP_ICON_PATHS, SETTINGS_ICON_PATHS, activityFromSample, INTEGRATION_ICONS, awardCards, BACKFILL_DAYS, competeNow, competitionTrack, evidenceLabel, primaryFreezePeriodStart, PROVIDERS, RANK_BANDS, RANK_MATERIALS, sleepRenewal, type ActivitySample, type ProviderId, type ReadinessMark, type ReadinessSample } from "@fitness-battle/shared";
+import { APP_ICON_PATHS, SETTINGS_ICON_PATHS, activityFromSample, INTEGRATION_ICONS, awardCards, BACKFILL_DAYS, competeNow, competitionTrack, evidenceLabel, isProviderLive, primaryFreezePeriodStart, PROVIDERS, RANK_BANDS, RANK_MATERIALS, sleepRenewal, type ActivitySample, type ProviderId, type ReadinessMark, type ReadinessSample } from "@fitness-battle/shared";
 import { RankSymbol } from "@/ui/rank-symbol";
 import { AuthPrompt } from "@/components/auth-gate";
 import { AthletePublicView } from "./athlete-public-view";
@@ -63,6 +63,7 @@ function humanError(code?: string): string {
   if (!code) return "Something went wrong.";
   if (code === "authentication_required") return "Sign in to connect trackers and sync activities.";
   if (code === "unknown_provider") return "That provider is not supported.";
+  if (code === "provider_unavailable") return "That tracker is not available yet.";
   if (code === "file_required") return "Please select a file to import.";
   if (code === "file_too_large") return "That file exceeds the maximum 8 MB limit.";
   if (code === "unsupported_activity_file") return "Could not parse that file. Use .fit, .gpx, or .tcx.";
@@ -595,7 +596,7 @@ function YouContent({ surface, inlineConnections = false }: { surface: "progress
                   Connect fitness trackers and wearables to sync your activities automatically.
                   Eligible workouts count toward your registered events. Sleep and recovery have their own views.
                 </AppParagraph>
-                {PROVIDERS.map((provider) => {
+                {PROVIDERS.filter((provider) => isProviderLive(provider.id)).map((provider) => {
                   const link = state.links.find(
                     (item) => item.provider === provider.id,
                   );

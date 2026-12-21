@@ -1,4 +1,4 @@
-import type { FitnessProviderId } from "@fitness-battle/shared";
+import { isProviderLive, type FitnessProviderId } from "@fitness-battle/shared";
 import { persistDailyHealth } from "@/lib/daily-health-store";
 import {
   maybeSendMorningRecoveryPush,
@@ -14,9 +14,9 @@ import {
 } from "@/lib/fitness-store";
 import { persistSleepNight } from "@/lib/garmin-record-store";
 
-export const BACKGROUND_PULL_PROVIDERS = ["strava", "oura", "whoop"] as const;
-export type BackgroundPullProvider = (typeof BACKGROUND_PULL_PROVIDERS)[number];
-
+const BACKGROUND_PULL_CANDIDATES = ["strava", "oura", "whoop"] as const;
+export const BACKGROUND_PULL_PROVIDERS = BACKGROUND_PULL_CANDIDATES.filter(isProviderLive);
+export type BackgroundPullProvider = (typeof BACKGROUND_PULL_CANDIDATES)[number];
 export interface SyncUserProviderOutcome {
   ok: boolean;
   activities: number;
@@ -35,6 +35,9 @@ export async function syncConnectedProviderForUser(
   userId: string,
   providerId: BackgroundPullProvider,
 ): Promise<SyncUserProviderOutcome> {
+  if (!isProviderLive(providerId)) {
+    return { ok: true, activities: 0, readiness: 0, sleepNights: 0, dailyHealth: 0, skipped: true };
+  }
   const provider = getServerFitnessProvider(providerId);
   const connection = await provider.getConnection(userId);
   if (connection.status !== "connected") {

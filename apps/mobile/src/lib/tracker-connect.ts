@@ -1,3 +1,4 @@
+import { isProviderLive } from "@fitness-battle/shared";
 import { mobileEnv } from "./env";
 import { supabase } from "./supabase";
 
@@ -247,6 +248,9 @@ export async function startCloudTrackerConnect(
   provider: CloudOAuthProvider,
   deps: StartCloudTrackerConnectDeps = defaultDeps(),
 ): Promise<CloudConnectResult> {
+  if (!isProviderLive(provider)) {
+    return { ok: false, message: "That tracker is not available yet." };
+  }
   const token = await deps.getAccessToken();
   if (!token) {
     return { ok: false, message: "Sign in to connect a tracker." };

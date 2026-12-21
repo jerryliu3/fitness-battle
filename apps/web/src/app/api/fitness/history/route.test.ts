@@ -39,7 +39,7 @@ it("requires authentication for reading and starting history imports", async () 
   expect(mock.begin).not.toHaveBeenCalled();
 });
 it.each([0, 91, 1.5, "30", null])("rejects invalid history ranges: %s", async days => {
-  expect((await POST(request({ provider: "strava", days }))).status).toBe(400);
+  expect((await POST(request({ provider: "whoop", days }))).status).toBe(400);
   expect(mock.begin).not.toHaveBeenCalled();
 });
 it("claims the authenticated account's selected range without completing it", async () => {
@@ -50,14 +50,18 @@ it("claims the authenticated account's selected range without completing it", as
 });
 it("supports lookback and repeatable highlights mode", async () => {
   mock.begin.mockResolvedValue({ lease: "ticket-1", since: "2026-10-18", until: "2026-11-17", mode: "initial", lookback: "5y" });
-  expect((await POST(request({ provider: "strava", days: 90, lookback: "5y" }))).status).toBe(200);
-  expect(mock.begin).toHaveBeenCalledWith("owner", "strava", 90, "5y");
+  expect((await POST(request({ provider: "whoop", days: 90, lookback: "5y" }))).status).toBe(200);
+  expect(mock.begin).toHaveBeenCalledWith("owner", "whoop", 90, "5y");
 
   mock.beginHighlights.mockResolvedValue({ lease: "hl-ticket", since: "2025-12-05", until: "2026-12-05", mode: "highlights", lookback: "1y" });
   expect((await POST(request({ provider: "apple_health", mode: "highlights", lookback: "1y" }))).status).toBe(200);
   expect(mock.beginHighlights).toHaveBeenCalledWith("owner", "apple_health", "1y");
 
-  expect((await POST(request({ provider: "strava", mode: "highlights", lookback: "invalid" }))).status).toBe(400);
+  expect((await POST(request({ provider: "whoop", mode: "highlights", lookback: "invalid" }))).status).toBe(400);
+});
+it("rejects history import when the provider rollout is disabled", async () => {
+  expect((await POST(request({ provider: "strava", days: 30 }))).status).toBe(503);
+  expect(mock.begin).not.toHaveBeenCalled();
 });
 it("persists verified highlight activities via PATCH without modifying Effort", async () => {
   mock.window.mockResolvedValue({
@@ -68,7 +72,7 @@ it("persists verified highlight activities via PATCH without modifying Effort", 
   });
   mock.persistHighlights.mockResolvedValue(true);
   const res = await PATCH(request({
-    provider: "strava",
+    provider: "whoop",
     lease: "hl-ticket",
     activities: [
       { externalId: "1", startedAt: "2022-05-01T12:00:00Z", categorySlug: "running", metricValue: 5000, movingSec: 1200 },
@@ -79,7 +83,7 @@ it("persists verified highlight activities via PATCH without modifying Effort", 
   expect(await res.json()).toEqual({ persisted: true, count: 1 });
   expect(mock.persistHighlights).toHaveBeenCalledWith(
     "owner",
-    "strava",
+    "whoop",
     "hl-ticket",
     [expect.objectContaining({ externalId: "1", historyHighlight: true })],
   );
