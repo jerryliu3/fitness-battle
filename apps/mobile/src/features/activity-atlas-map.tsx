@@ -193,7 +193,7 @@ export default function ActivityAtlasMap({
       projection="globe"
       pitchEnabled={false}
       logoPosition={{ top: 6, left: 12 }}
-      attributionPosition={{ top: 6, right: 12 }}
+      attributionPosition={{ top: 6, left: 100 }}
       onPress={onMapPress}
       onMapIdle={({ properties }) => {
         const [lng, lat] = properties.center;

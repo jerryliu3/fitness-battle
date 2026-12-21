@@ -5,8 +5,9 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-g
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAppTheme, useThemeColors } from "../theme";
+import { useThemeColors } from "../theme";
 import { MaterialPanel } from "./material-panel";
+import { useStandingsSheetMaterial } from "./standings-sheet-material";
 import { textStyle } from "./section";
 import { useReducedMotion } from "./use-reduced-motion";
 
@@ -44,7 +45,7 @@ export function CompeteSheet({
   onIndexChange?: (index: 0 | 1 | 2) => void;
 }) {
   const [flipping, setFlipping] = useState(false);
-  const { mode } = useAppTheme();
+  const { fallbackColor: dockBg, borderColor: dockBorder } = useStandingsSheetMaterial();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -218,9 +219,7 @@ export function CompeteSheet({
   const dockDrawerStyle = useAnimatedStyle(() => ({ height: drawerHeight.value, overflow: "hidden" }));
   if (fixedDock) {
     const dockRadius = isFullPage ? 0 : 26;
-    const dockBg = mode === "dark" ? "rgba(18, 22, 28, 0.52)" : "rgba(255, 255, 255, 0.72)";
     const drawerBg = isFullPage ? c.paper : "transparent";
-    const dockBorder = mode === "dark" ? "rgba(255, 255, 255, 0.18)" : "rgba(20, 43, 59, 0.10)";
     const collapsedBottom = Math.max(safeBottom, 8);
     return <View
       pointerEvents={active ? "box-none" : "none"}
