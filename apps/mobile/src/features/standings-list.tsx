@@ -91,23 +91,12 @@ export function StandingsList<T extends StandingsRowItem>({
                 >
                   {rank}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${lane.name}'s profile`}
-                  onPress={(event) => {
-                    event.stopPropagation();
-                    onOpenProfile?.(lane, rank);
-                  }}
-                  hitSlop={4}
-                  style={{ overflow: "visible" }}
-                >
-                  <RankAvatar
-                    rank={rankSymbolForScore(elo)}
-                    src={lane.avatarUrl}
-                    name={lane.name}
-                    size={36}
-                  />
-                </Pressable>
+                <RankAvatar
+                  rank={rankSymbolForScore(elo)}
+                  src={lane.avatarUrl}
+                  name={lane.name}
+                  size={36}
+                />
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <AppText role="label" numberOfLines={1}>
                     {lane.name}
