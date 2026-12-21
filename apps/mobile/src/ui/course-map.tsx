@@ -730,7 +730,7 @@ const { colors: appearanceColors } = useAppTheme();
         if (!ready || event?.type === "style") {
           setError("The map could not load. Check your connection and Mapbox access.");
         } else {
-          console.warn("[CourseMap] non-critical map loading error", { type: event?.type, message: event?.message });
+          console.warn("[CourseMap] non-critical map loading error", event);
         }
         if (!reported.current) { reported.current = true; onReady?.(); }
       }}
