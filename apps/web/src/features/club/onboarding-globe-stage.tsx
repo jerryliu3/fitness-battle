@@ -4,9 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import {
+  ONBOARDING_HORIZON_COPY,
   ONBOARDING_SPORT_TILES as sportTiles,
   ONBOARDING_TITLES,
   SPORTS,
+  horizonGlobeFraming,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
   type SportId,
@@ -21,8 +23,8 @@ import { SportActivityIcon } from "@/ui/sport-activity-icon";
 export type GlobeStage = 0 | 1;
 
 const TRANSITION = { duration: 0.56, ease: [0.22, 1, 0.36, 1] as const };
-const AUTO_CYCLE_MS = 3200;
 const CITY_ZOOM = 6.8;
+const STAGE_HEIGHT = 680;
 
 export function OnboardingGlobeStage({
   stage,
@@ -42,6 +44,8 @@ export function OnboardingGlobeStage({
   onContinue: () => void;
 }) {
   const reduced = useReducedMotion();
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stageWidth, setStageWidth] = useState(520);
   const [focusRequest, setFocusRequest] = useState(0);
   const [cameraDurationMs, setCameraDurationMs] = useState(560);
   const [animationMode, setAnimationMode] = useState<"easeTo" | "flyTo">("easeTo");
@@ -50,24 +54,25 @@ export function OnboardingGlobeStage({
 
   const worldModel = useMemo(() => onboardingWorldModel(selectedSport), [selectedSport]);
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
+  const horizonFraming = useMemo(() => horizonGlobeFraming(stageWidth, STAGE_HEIGHT, 64), [stageWidth]);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () => {
+      const w = el.clientWidth;
+      if (w > 0) setStageWidth(w);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     if (stage === 0) trackWebEvent("onboarding_screen_0_viewed", {});
     else trackWebEvent("onboarding_screen_1_viewed", {});
   }, [stage]);
-
-  useEffect(() => {
-    if (stage !== 0) return;
-    const timer = setInterval(() => {
-      const idx = SPORTS.findIndex((s) => s.id === selectedSport);
-      const next = SPORTS[(idx + 1) % SPORTS.length]!;
-      setAnimationMode("easeTo");
-      setCameraDurationMs(850);
-      onSelectSport(next.id);
-      setFocusRequest((n) => n + 1);
-    }, AUTO_CYCLE_MS);
-    return () => clearInterval(timer);
-  }, [stage, selectedSport, onSelectSport]);
 
   function enterWave() {
     trackWebEvent("onboarding_screen_0_cta_tapped", {
@@ -112,7 +117,7 @@ export function OnboardingGlobeStage({
   const transition = reduced ? { duration: 0 } : TRANSITION;
 
   return (
-    <div className="onboarding-globe-stage">
+    <div ref={stageRef} className="onboarding-globe-stage">
       {/* 1. Single persistent full-container globe — NEVER unmounts or clips between Screen 0 and Screen 1 */}
       <div
         className="onboarding-globe-persistent"
@@ -125,14 +130,23 @@ export function OnboardingGlobeStage({
           model={worldModel}
           selectedPinId={worldModel.defaultSelectedId}
           focusRequest={focusRequest}
-          embeddedHeight={620}
-          zoomOverride={stage === 1 ? CITY_ZOOM : undefined}
+          embeddedHeight={STAGE_HEIGHT}
+          zoomOverride={stage === 1 ? CITY_ZOOM : horizonFraming.zoom}
+          paddingTop={stage === 1 ? 88 : horizonFraming.paddingTop}
+          paddingBottom={stage === 1 ? 260 : 0}
           cameraDurationMs={cameraDurationMs}
           animationMode={animationMode}
           interactive={stage === 1}
+          autoSpin={stage === 0 && !reduced}
           onMapGestureBegin={handleFirstDrag}
           onSelectPin={(pin, source) => {
             if (source === "auto") {
+              if (stage === 0) {
+                if (SPORTS.some((s) => s.id === pin.sport)) {
+                  onSelectSport(pin.sport as SportId);
+                }
+                return;
+              }
               handleFirstDrag();
               return;
             }
@@ -163,22 +177,23 @@ export function OnboardingGlobeStage({
         </div>
 
         <div className="onboarding-landing-footer">
+          <div className="onboarding-globe-veil" aria-hidden="true" />
           <div className="onboarding-ticker-pill">
             <span className="onboarding-live-dot" aria-hidden="true" />
             <AppText role="caption">{`${circuit.shortLabel} · ${circuit.sportName}`}</AppText>
           </div>
           <div className="onboarding-landing-copy">
-            <AppHeading level={1} role="display">Compete on effort, not pace.</AppHeading>
+            <AppHeading level={1} role="display" style={{ whiteSpace: "pre-line" }}>{ONBOARDING_HORIZON_COPY.title}</AppHeading>
             <AppParagraph typographyRole="body">
-              Weekly global waves. Real rivalries. Every workout counts.
+              {ONBOARDING_HORIZON_COPY.subtitle}
             </AppParagraph>
           </div>
           <button type="button" className="fb-btn" onClick={enterWave}>
-            Enter This Week’s Wave →
+            {ONBOARDING_HORIZON_COPY.cta}
           </button>
           {showSignIn && (
             <Link className="fb-btn-ghost" prefetch href={loginHref}>
-              I already have an account
+              {ONBOARDING_HORIZON_COPY.signIn}
             </Link>
           )}
         </div>

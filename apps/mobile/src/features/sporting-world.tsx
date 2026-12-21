@@ -37,6 +37,8 @@ export function SportingWorld({
   paddingTop = 0,
   paddingBottom = 0,
   interactive = true,
+  autoSpin = false,
+  spinLatitude = 26,
   scrollY,
   pullOffset,
   onMapGestureBegin,
@@ -56,6 +58,8 @@ export function SportingWorld({
   paddingTop?: number;
   paddingBottom?: number;
   interactive?: boolean;
+  autoSpin?: boolean;
+  spinLatitude?: number;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
   onMapGestureBegin?: () => void;
@@ -132,6 +136,8 @@ export function SportingWorld({
           paddingTop={paddingTop}
           paddingBottom={paddingBottom}
           interactive={interactive}
+          autoSpin={autoSpin}
+          spinLatitude={spinLatitude}
           scrollY={scrollY}
           pullOffset={pullOffset}
           logoPosition={logoPosition}

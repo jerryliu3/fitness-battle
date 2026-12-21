@@ -116,7 +116,29 @@ const ALL_WORLD_CITIES: readonly WorldCityRecord[] = [
 /** Zoom level where the globe sphere fills `diameterPx` logical pixels (`D = (512 / π) * 2^z`). */
 export function sportingWorldEarthZoom(diameterPx: number): number {
   const safeDiameter = Math.max(220, diameterPx);
-  return Number(Math.max(0.4, Math.min(2.4, Math.log2((safeDiameter * Math.PI) / 512))).toFixed(2));
+  return Number(Math.max(0.4, Math.min(2.8, Math.log2((safeDiameter * Math.PI) / 512))).toFixed(2));
+}
+
+export function normalizeLongitude(lng: number): number {
+  const wrapped = ((lng + 180) % 360 + 360) % 360 - 180;
+  return wrapped === -180 ? 180 : wrapped;
+}
+
+/** Advance globe longitude smoothly for continuous ambient rotation. */
+export function advanceGlobeSpinLongitude(lng: number, elapsedMs: number, degPerSec = -6.5): number {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return normalizeLongitude(lng);
+  return normalizeLongitude(lng + (degPerSec * elapsedMs) / 1000);
+}
+
+/** Zoom and top padding so a large globe horizon fills the upper viewport and extends behind the footer. */
+export function horizonGlobeFraming(width: number, height: number, topClearancePx = 68): { zoom: number; paddingTop: number } {
+  const safeW = Math.max(280, width);
+  const safeH = Math.max(480, height);
+  const zoom = sportingWorldEarthZoom(Math.round(safeW * 1.85));
+  const diameterPx = (512 / Math.PI) * Math.pow(2, zoom);
+  const desiredCenterY = Math.max(0, topClearancePx) + diameterPx / 2;
+  const paddingTop = Math.max(0, Math.min(Math.round(safeH * 0.65), Math.round(2 * desiredCenterY - safeH)));
+  return { zoom, paddingTop };
 }
 
 const DEG_TO_RAD = Math.PI / 180;

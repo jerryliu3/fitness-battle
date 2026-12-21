@@ -26,7 +26,11 @@ export function SportingWorld({
   cameraDurationMs = 360,
   animationMode = "easeTo",
   lightPins = false,
+  paddingTop = 0,
+  paddingBottom = 0,
   interactive = true,
+  autoSpin = false,
+  spinLatitude = 26,
   onMapGestureBegin,
   onSelectPin,
 }: {
@@ -39,7 +43,11 @@ export function SportingWorld({
   cameraDurationMs?: number;
   animationMode?: "easeTo" | "flyTo";
   lightPins?: boolean;
+  paddingTop?: number;
+  paddingBottom?: number;
   interactive?: boolean;
+  autoSpin?: boolean;
+  spinLatitude?: number;
   onMapGestureBegin?: () => void;
   onSelectPin: (pin: SportingWorldPin, source: "tap" | "auto") => void;
 }) {
@@ -74,7 +82,11 @@ export function SportingWorld({
             cameraDurationMs={cameraDurationMs}
             animationMode={animationMode}
             lightPins={lightPins}
+            paddingTop={paddingTop}
+            paddingBottom={paddingBottom}
             interactive={interactive}
+            autoSpin={autoSpin}
+            spinLatitude={spinLatitude}
             dark={dark}
             onMapGestureBegin={onMapGestureBegin}
             onSelectPin={(id) => handlePinEvent(id, "tap")}

@@ -33,6 +33,13 @@ export type OnboardingStep = typeof ONBOARDING_STEPS[number];
 export const ONBOARDING_SETUP_STEPS = ["studio", "wearables", "calibration", "alerts", "ticket"] as const;
 export type OnboardingSetupStep = typeof ONBOARDING_SETUP_STEPS[number];
 
+export const ONBOARDING_HORIZON_COPY = {
+  title: "Train with the world.\nFrom anywhere.",
+  subtitle: "Choose a virtual event. Your workouts count toward it wherever you train.",
+  cta: "Explore events",
+  signIn: "Sign in",
+} as const;
+
 export const ONBOARDING_TITLES: Record<OnboardingStep, string> = {
   sport: "What moves you?",
   rhythm: "Your weekly rhythm",

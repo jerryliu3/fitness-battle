@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { freshState, reduceCompete } from "./compete";
 import { createRaceCourse } from "./race-course";
 import {
+  advanceGlobeSpinLongitude,
   buildSportingWorldModel,
+  horizonGlobeFraming,
+  normalizeLongitude,
   resolveSportingWorldEventForPin,
   resolveSportingWorldFocusSport,
   resolveSportingWorldTarget,
@@ -173,5 +176,19 @@ describe("sporting-world shared model", () => {
       label: "03:04:05",
     });
     expect(formatCompeteCountdown(0)).toEqual({ mode: "ended", label: "Ended" });
+  });
+
+  it("computes continuous spin longitude wrapping and upper-viewport horizon framing", () => {
+    expect(normalizeLongitude(185)).toBe(-175);
+    expect(normalizeLongitude(-185)).toBe(175);
+    expect(normalizeLongitude(-180)).toBe(180);
+
+    expect(advanceGlobeSpinLongitude(-178, 1000, -6)).toBe(176);
+    expect(advanceGlobeSpinLongitude(10, 0, -6)).toBe(10);
+
+    const framing = horizonGlobeFraming(390, 750, 76);
+    expect(framing.zoom).toBeGreaterThan(sportingWorldEarthZoom(390 * 0.92));
+    expect(framing.paddingTop).toBeGreaterThan(0);
+    expect(framing.paddingTop).toBeLessThan(Math.round(750 * 0.66));
   });
 });

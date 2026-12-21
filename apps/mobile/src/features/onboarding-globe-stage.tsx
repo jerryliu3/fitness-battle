@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import Reanimated, {
   cancelAnimation,
   Easing,
@@ -9,11 +9,13 @@ import Reanimated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import {
+  ONBOARDING_HORIZON_COPY,
   ONBOARDING_SPORT_TILES as sportTiles,
   ONBOARDING_TITLES,
   SPORTS,
+  horizonGlobeFraming,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
   type SportId,
@@ -33,7 +35,6 @@ import { SportingWorld } from "./sporting-world";
 export type GlobeStage = 0 | 1;
 
 const TRANSITION_MS = 560;
-const AUTO_CYCLE_MS = 3200;
 const CITY_ZOOM = 6.8;
 const TRANSITION_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 
@@ -60,19 +61,24 @@ export function OnboardingGlobeStage({
   const isDark = mode === "dark";
   const reduced = useReducedMotion();
   const track = useTrackMobileEvent();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
   const [focusRequest, setFocusRequest] = useState(0);
   const [cameraDurationMs, setCameraDurationMs] = useState(560);
   const [animationMode, setAnimationMode] = useState<"easeTo" | "flyTo">("easeTo");
   const [hasDraggedGlobe, setHasDraggedGlobe] = useState(false);
+  const [stageSize, setStageSize] = useState({ width: windowWidth, height: windowHeight });
   const [screen0HeaderH, setScreen0HeaderH] = useState(56);
-  const [screen0FooterH, setScreen0FooterH] = useState(250);
   const [screen1HeaderH, setScreen1HeaderH] = useState(96);
   const [screen1FooterH, setScreen1FooterH] = useState(272);
 
   const dragLoggedRef = useRef(false);
   const worldModel = useMemo(() => onboardingWorldModel(selectedSport), [selectedSport]);
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
+  const horizonFraming = useMemo(
+    () => horizonGlobeFraming(stageSize.width, stageSize.height, screen0HeaderH + 20),
+    [stageSize.width, stageSize.height, screen0HeaderH],
+  );
 
   const progress = useSharedValue<number>(stage);
   const hintOpacity = useSharedValue(hasDraggedGlobe ? 0 : 1);
@@ -112,20 +118,6 @@ export function OnboardingGlobeStage({
     else track("onboarding_screen_1_viewed", {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage]);
-
-  // Auto-cycle live cities on Screen 0 every 3.2s; stop immediately on Screen 1.
-  useEffect(() => {
-    if (stage !== 0) return;
-    const timer = setInterval(() => {
-      const idx = SPORTS.findIndex((s) => s.id === selectedSport);
-      const next = SPORTS[(idx + 1) % SPORTS.length]!;
-      setAnimationMode("easeTo");
-      setCameraDurationMs(850);
-      onSelectSport(next.id);
-      setFocusRequest((n) => n + 1);
-    }, AUTO_CYCLE_MS);
-    return () => clearInterval(timer);
-  }, [stage, selectedSport, onSelectSport]);
 
   const screen0OverlayStyle = useAnimatedStyle(() => {
     "worklet";
@@ -200,6 +192,14 @@ export function OnboardingGlobeStage({
   return (
     <View
       pointerEvents="box-none"
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        if (width > 0 && height > 0) {
+          setStageSize((prev) =>
+            Math.abs(prev.width - width) > 1 || Math.abs(prev.height - height) > 1 ? { width, height } : prev,
+          );
+        }
+      }}
       style={{ flex: 1, overflow: "hidden" }}
     >
       {/* 1. Single persistent full-screen globe — NEVER unmounts or clips between Screen 0 and Screen 1 */}
@@ -217,15 +217,22 @@ export function OnboardingGlobeStage({
           model={worldModel}
           selectedPinId={worldModel.defaultSelectedId}
           focusRequest={focusRequest}
-          zoomOverride={stage === 1 ? CITY_ZOOM : undefined}
+          zoomOverride={stage === 1 ? CITY_ZOOM : horizonFraming.zoom}
           cameraDurationMs={cameraDurationMs}
           animationMode={animationMode}
-          paddingTop={stage === 1 ? screen1HeaderH : screen0HeaderH}
-          paddingBottom={stage === 1 ? screen1FooterH : screen0FooterH}
+          paddingTop={stage === 1 ? screen1HeaderH : horizonFraming.paddingTop}
+          paddingBottom={stage === 1 ? screen1FooterH : 0}
           interactive={stage === 1}
+          autoSpin={stage === 0 && !reduced}
           onMapGestureBegin={handleFirstDrag}
           onSelectPin={(pin, source) => {
             if (source === "auto") {
+              if (stage === 0) {
+                if (SPORTS.some((s) => s.id === pin.sport)) {
+                  onSelectSport(pin.sport as SportId);
+                }
+                return;
+              }
               handleFirstDrag();
               return;
             }
@@ -285,13 +292,25 @@ export function OnboardingGlobeStage({
           </View>
         </View>
 
-        <View
-          onLayout={(e) => {
-            const h = e.nativeEvent.layout.height;
-            setScreen0FooterH((prev) => (Math.abs(prev - h) > 1 ? h : prev));
-          }}
-          style={{ paddingHorizontal: 18, paddingBottom: 14, gap: 14 }}
-        >
+        <View style={{ position: "relative", paddingTop: 32, paddingHorizontal: 18, paddingBottom: 14, gap: 14 }}>
+          <Svg
+            pointerEvents="none"
+            width="100%"
+            height="100%"
+            preserveAspectRatio="none"
+            viewBox="0 0 100 100"
+            style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}
+          >
+            <Defs>
+              <LinearGradient id="horizonVeil" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={colors.paper} stopOpacity="0" />
+                <Stop offset="0.34" stopColor={colors.paper} stopOpacity="0.88" />
+                <Stop offset="0.6" stopColor={colors.paper} stopOpacity="1" />
+                <Stop offset="1" stopColor={colors.paper} stopOpacity="1" />
+              </LinearGradient>
+            </Defs>
+            <Rect width="100" height="100" fill="url(#horizonVeil)" />
+          </Svg>
           <View
             style={{
               alignSelf: "center",
@@ -329,17 +348,29 @@ export function OnboardingGlobeStage({
 
           <View style={{ gap: 6 }}>
             <AppText role="display" accessibilityRole="header">
-              Compete on effort, not pace.
+              {ONBOARDING_HORIZON_COPY.title}
             </AppText>
             <AppText role="body" secondary>
-              Weekly global waves. Real rivalries. Every workout counts.
+              {ONBOARDING_HORIZON_COPY.subtitle}
             </AppText>
           </View>
 
-          <View style={{ gap: 10 }}>
-            <FocusButton fit label="Enter This Week’s Wave →" onPress={enterWave} />
+          <View style={{ gap: 6 }}>
+            <FocusButton fit label={ONBOARDING_HORIZON_COPY.cta} onPress={enterWave} />
             {showSignIn && (
-              <FocusButton fit secondary label="I already have an account" onPress={onSignIn} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={ONBOARDING_HORIZON_COPY.signIn}
+                onPress={onSignIn}
+                style={({ pressed }) => ({
+                  minHeight: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  opacity: pressed ? 0.65 : 1,
+                })}
+              >
+                <AppText role="label">{ONBOARDING_HORIZON_COPY.signIn}</AppText>
+              </Pressable>
             )}
           </View>
         </View>

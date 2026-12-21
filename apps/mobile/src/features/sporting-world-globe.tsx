@@ -11,7 +11,7 @@ import Mapbox, {
   StyleImport,
   SymbolLayer,
 } from "@rnmapbox/maps";
-import { selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
+import { advanceGlobeSpinLongitude, selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { useThemeColors } from "../theme";
 import { useLocalLightPreset } from "../ui/use-local-light-preset";
@@ -32,6 +32,8 @@ export default function SportingWorldGlobeNative({
   animationMode = "easeTo",
   lightPins = false,
   interactive = true,
+  autoSpin = false,
+  spinLatitude = 26,
   scrollY,
   pullOffset,
   paddingTop = 0,
@@ -52,6 +54,8 @@ export default function SportingWorldGlobeNative({
   animationMode?: "easeTo" | "flyTo";
   lightPins?: boolean;
   interactive?: boolean;
+  autoSpin?: boolean;
+  spinLatitude?: number;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
   paddingTop?: number;
@@ -72,6 +76,8 @@ export default function SportingWorldGlobeNative({
   // Track active pin & camera zoom synchronously to avoid 120Hz React prop races and infinite camera loops.
   const currentPinIdRef = useRef<string>(selected?.id ?? "");
   const currentZoomRef = useRef<number>(zoom);
+  const zoomPropRef = useRef<number>(zoom);
+  zoomPropRef.current = zoom;
   const programmaticCameraUntilRef = useRef<number>(0);
   const scrollBaseZoomRef = useRef<number | null>(null);
   const prevGestureActiveRef = useRef(false);
@@ -81,6 +87,15 @@ export default function SportingWorldGlobeNative({
   cameraDurationRef.current = cameraDurationMs;
   const animationModeRef = useRef(animationMode);
   animationModeRef.current = animationMode;
+  const pinsRef = useRef(pins);
+  pinsRef.current = pins;
+  const onAutoSelectPinRef = useRef(onAutoSelectPin);
+  onAutoSelectPinRef.current = onAutoSelectPin;
+  const autoSpinRef = useRef(autoSpin);
+  autoSpinRef.current = autoSpin;
+  const spinLatitudeRef = useRef(spinLatitude);
+  spinLatitudeRef.current = spinLatitude;
+  const spinLngRef = useRef<number>(selected?.coordinate[0] ?? 0);
 
   useEffect(() => {
     if (selected?.id && Date.now() >= programmaticCameraUntilRef.current) {
@@ -90,13 +105,15 @@ export default function SportingWorldGlobeNative({
 
   useEffect(() => {
     if (focusRequest <= 0 || !selected) return;
+    const targetZoom = zoomPropRef.current;
     currentPinIdRef.current = selected.id;
-    currentZoomRef.current = zoom;
+    currentZoomRef.current = targetZoom;
+    spinLngRef.current = selected.coordinate[0];
     programmaticCameraUntilRef.current = Date.now() + cameraDurationRef.current + 180;
     scrollBaseZoomRef.current = null;
     cameraRef.current?.setCamera({
-      centerCoordinate: selected.coordinate,
-      zoomLevel: zoom,
+      centerCoordinate: autoSpinRef.current ? [selected.coordinate[0], spinLatitudeRef.current] : selected.coordinate,
+      zoomLevel: targetZoom,
       padding: paddingRef.current,
       pitch: 0,
       heading: 0,
@@ -105,7 +122,56 @@ export default function SportingWorldGlobeNative({
     });
     // Center only when focusRequest explicitly increments from selection/transition.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusRequest, zoom]);
+  }, [focusRequest]);
+
+  // Continuous axis spin for Screen 0: smoothly advances longitude without locking onto pins.
+  useEffect(() => {
+    if (!autoSpin || reduced) return;
+    let rafId = 0;
+    let lastTs = Date.now();
+    let lastNearestCheck = 0;
+
+    const tick = () => {
+      const now = Date.now();
+      if (now < programmaticCameraUntilRef.current) {
+        lastTs = now;
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      const dt = Math.min(100, Math.max(0, now - lastTs));
+      lastTs = now;
+      spinLngRef.current = advanceGlobeSpinLongitude(spinLngRef.current, dt);
+      const targetZoom = zoomPropRef.current;
+      currentZoomRef.current = targetZoom;
+      cameraRef.current?.setCamera({
+        centerCoordinate: [spinLngRef.current, spinLatitudeRef.current],
+        zoomLevel: targetZoom,
+        padding: paddingRef.current,
+        pitch: 0,
+        heading: 0,
+        animationMode: "none",
+        animationDuration: 0,
+      });
+
+      if (onAutoSelectPinRef.current && now - lastNearestCheck >= 180) {
+        lastNearestCheck = now;
+        const nearestId = selectNearestVisiblePin(
+          pinsRef.current,
+          [spinLngRef.current, spinLatitudeRef.current],
+          currentPinIdRef.current,
+          targetZoom,
+        );
+        if (nearestId !== currentPinIdRef.current) {
+          currentPinIdRef.current = nearestId;
+          onAutoSelectPinRef.current(nearestId);
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [autoSpin, reduced]);
 
   const applyScrollCamera = (y: number) => {
     const basePadding = paddingRef.current;
@@ -156,7 +222,9 @@ export default function SportingWorldGlobeNative({
 
   const initialCameraSettings = useMemo(
     () => ({
-      centerCoordinate: selected?.coordinate ?? [0, 20],
+      centerCoordinate: autoSpin
+        ? [selected?.coordinate[0] ?? 0, spinLatitude]
+        : (selected?.coordinate ?? [0, 20]),
       zoomLevel: zoom,
       padding: { paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 },
       pitch: 0,
