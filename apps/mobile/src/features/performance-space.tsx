@@ -12,9 +12,12 @@ import { useFocusStyles } from "../ui/focus";
 import { useAuth } from "../lib/auth";
 import { useId, useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { Defs, Line, LinearGradient, Path, Polygon, Circle, Stop } from "react-native-svg";
+import { Defs, Line, LinearGradient, Path, Polygon, Polyline, Circle, Stop } from "react-native-svg";
 import {
   accountTimeZone,
+  activityAtlasRoutes,
+  formatHealthNumber,
+  recordedHealthSeries,
   athleteProfileSummary,
   competeNow,
   competitionTrack,
@@ -64,9 +67,13 @@ function radarPolygonPoints(cx: number, cy: number, maxR: number, scores: readon
 export function PerformanceSpace({
   state,
   onOpenJourney,
+  onOpenHealthLab,
+  signedOut = false,
 }: {
   state: CompeteState;
   onOpenJourney?: () => void;
+  onOpenHealthLab?: () => void;
+  signedOut?: boolean;
 }) {
   const c = useThemeColors();
   const s = useThemedStyles(sThemes);
@@ -242,12 +249,54 @@ export function PerformanceSpace({
 
   const radarCx = 140;
   const radarCy = 104;
+  const journeyLine = useMemo(() => {
+    const lines = activityAtlasRoutes(state.activities, now)[0]?.lines;
+    const line = lines?.reduce((longest, segment) => segment.length > longest.length ? segment : longest, lines[0]);
+    if (!line || line.length < 2) return null;
+
+    let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+    for (const [lng, lat] of line) {
+      west = Math.min(west, lng);
+      east = Math.max(east, lng);
+      south = Math.min(south, lat);
+      north = Math.max(north, lat);
+    }
+    const aspect = Math.cos((north + south) * Math.PI / 360);
+    const scale = Math.min(280 / ((east - west) * aspect), 56 / (north - south));
+    if (!Number.isFinite(scale)) return null;
+    return line.map(([lng, lat]) =>
+      `${160 + (lng - (west + east) / 2) * aspect * scale},${36 + ((north + south) / 2 - lat) * scale}`
+    ).join(" ");
+  }, [state.activities, now]);
+  const latestHrv = useMemo(() => signedOut ? null :
+    recordedHealthSeries(state, "hrv", 7, now, user?.createdAt).findLast(row => row.value != null)?.value,
+  [state, now, user?.createdAt, signedOut]);
+
   const radarMaxR = 72;
   const currentRadarScores = profileSummary.axes.map((a) => a.score);
   const priorRadarScores = profileSummary.axes.map((a) => a.priorScore);
 
   return (
     <View style={s.container}>
+      {onOpenJourney && (
+        <Pressable accessibilityRole="button" onPress={onOpenJourney}
+          style={({ pressed }) => [s.chartCard, { backgroundColor: c.soft }, pressed && { opacity: 0.85 }]}>
+          {journeyLine && (
+            <ChartSvg width="100%" height={72} viewBox="0 0 320 72">
+              {[80, 160, 240].map(x => <Line key={x} x1={x} x2={x} y1={0} y2={72} stroke={c.line} />)}
+              {[24, 48].map(y => <Line key={y} x1={0} x2={320} y1={y} y2={y} stroke={c.line} />)}
+              <Polyline points={journeyLine} fill="none" stroke={c.tennis} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+            </ChartSvg>
+          )}
+          <View style={s.sectionHeaderRow}>
+            <View style={{ flex: 1 }}>
+              <AppText role="heading">Your journey</AppText>
+              {!journeyLine && <AppText role="caption" secondary>Explore activities and race destinations</AppText>}
+            </View>
+            <AppText accessibilityElementsHidden role="heading">›</AppText>
+          </View>
+        </Pressable>
+      )}
       {/* 1. Effort Score Hero Chart */}
       <View style={s.chartCard}>
         <View style={s.sectionHeaderRow}>
@@ -472,7 +521,7 @@ export function PerformanceSpace({
         </View>
       </View>
 
-      {/* 3. 2-Column Bento: Consistency + Effort Rhythm */}
+      {/* 3. Consistency and Health Lab */}
       <View style={s.bentoRow}>
         <Pressable
           accessibilityRole={onOpenJourney ? "button" : undefined}
@@ -507,32 +556,17 @@ export function PerformanceSpace({
           </View>
         </Pressable>
 
-        <View style={s.bentoCard}>
-          <View style={{ gap: 2 }}>
-            <AppText role="label">Effort Rhythm</AppText>
-            <AppText role="caption" secondary>Daily XP (14d)</AppText>
-          </View>
-          <View style={s.rhythmRows}>
-            {[0, 1].map((rowIdx) => (
-              <View key={rowIdx} style={s.rhythmWeekRow}>
-                {profileSummary.effortRhythmBars.slice(rowIdx * 7, rowIdx * 7 + 7).map((bar) => (
-                  <View key={bar.dayKey} style={[s.rhythmSlot, { backgroundColor: c.soft }]}>
-                    {bar.fraction > 0 ? (
-                      <View
-                        style={{
-                          width: "100%",
-                          height: `${Math.round(bar.fraction * 100)}%`,
-                          borderRadius: 6,
-                          backgroundColor: c.tennis,
-                        }}
-                      />
-                    ) : null}
-                  </View>
-                ))}
-              </View>
-            ))}
-          </View>
-        </View>
+        {onOpenHealthLab && (
+          <Pressable accessibilityRole="button" onPress={onOpenHealthLab}
+            style={({ pressed }) => [s.bentoCard, pressed && { opacity: 0.85 }]}>
+            <View style={s.sectionHeaderRow}>
+              <AppText role="label">Health Lab</AppText>
+              <AppText accessibilityElementsHidden role="label">›</AppText>
+            </View>
+            {latestHrv != null && <AppText role="heading">{formatHealthNumber(latestHrv)} ms</AppText>}
+            <AppText role="caption" secondary>{latestHrv != null ? "Latest HRV" : "HRV, resting heart rate, and sleep"}</AppText>
+          </Pressable>
+        )}
       </View>
 
       {/* 4. Personal Bests */}
@@ -770,21 +804,6 @@ const sThemes = createThemedStyles((themeColors) => {
       flex: 1,
       aspectRatio: 1,
       borderRadius: 5,
-    },
-    rhythmRows: {
-      gap: 8,
-    },
-    rhythmWeekRow: {
-      flexDirection: "row",
-      gap: 6,
-      height: 36,
-    },
-    rhythmSlot: {
-      flex: 1,
-      height: "100%",
-      borderRadius: 6,
-      overflow: "hidden",
-      justifyContent: "flex-end",
     },
     valueRow: {
       flexDirection: "row",
