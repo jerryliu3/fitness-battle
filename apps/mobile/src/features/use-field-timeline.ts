@@ -93,13 +93,13 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     const tick = (now: number) => {
       const delta = Math.max(0, now - previous);
       previous = now;
-      next += (steps ? delta : Math.min(delta, 34)) / 1000 * pace * speed;
+      next += (steps ? delta : Math.min(delta, 50)) / 1000 * pace * speed;
       if (next >= finishMinutes) {
         setElapsed(replay || steps ? duration : null);
         setPlaying(false);
         return;
       }
-      if (now - published >= 32) {
+      if (!steps || now - published >= 32) {
         published = now;
         setElapsed(next);
       }

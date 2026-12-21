@@ -17,7 +17,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +  private var duration: CFTimeInterval = 0.064
 +  private var buffered = false
 +  private var samples: [(time: CFTimeInterval, coordinate: CLLocationCoordinate2D)] = []
-+  private let playbackDelay: CFTimeInterval = 0.080
++  private let playbackDelay: CFTimeInterval = 0.140
 +
 +  var hasPendingTarget: Bool { pending != nil }
 +
