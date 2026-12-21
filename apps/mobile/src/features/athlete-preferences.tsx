@@ -2,14 +2,13 @@ import { AppSwitch } from "../ui/app-switch";
 import { competeNow, SPORTS, type Action, type CompeteState } from "@fitness-battle/shared";
 import { View } from "react-native";
 import { useThemeColors } from "../theme";
-import { AppIcon } from "../ui/app-icon";
+import { ActivityIcon } from "../ui/activity-icon";
 import { AppearanceControl } from "../ui/appearance-control";
 import { ChoicePicker } from "../ui/choice-picker";
 import { TimezonePicker } from "../ui/timezone-picker";
 import { FocusSegments, useFocusStyles } from "../ui/focus";
 import { HapticPreference } from "../ui/haptic-preference";
 import { AppText, SectionHeader } from "../ui/section";
-import { SportIcon } from "../ui/sport-icon";
 
 export function AthletePreferencesFields({
   state,
@@ -62,8 +61,8 @@ export function AthletePreferencesFields({
         const queued = enrollment && Date.parse(enrollment.waveStart) > nowMs;
         return (
           <View key={sport.id} style={[f.row, { minHeight: 64, alignItems: "center", borderBottomWidth: 1, borderBottomColor: SHELL_COLORS.line }]}>
-            <View style={[f.row, f.grow, { justifyContent: "flex-start", gap: 10 }]}>
-              <SportIcon sport={sport.id} />
+            <View style={[f.row, f.grow, { justifyContent: "flex-start", gap: 12 }]}>
+              <ActivityIcon activity={sport.id} variant="badge" />
               <AppText role="label">{sport.name}</AppText>
             </View>
             <AppSwitch
@@ -89,8 +88,8 @@ export function AthletePreferencesFields({
         const sleepActive = Boolean(sleepRating?.optedIn) && (sleepQueued || sleepRating?.autoEnrollNext !== false);
         return (
           <View style={[f.row, { minHeight: 64, alignItems: "center", borderBottomWidth: 1, borderBottomColor: SHELL_COLORS.line }]}>
-            <View style={[f.row, f.grow, { justifyContent: "flex-start", gap: 10 }]}>
-              <AppIcon name="sleep" size={20} color={SHELL_COLORS.ink} />
+            <View style={[f.row, f.grow, { justifyContent: "flex-start", gap: 12 }]}>
+              <ActivityIcon activity="sleep" variant="badge" />
               <AppText role="label">Recovery / Sleep</AppText>
             </View>
             <AppSwitch

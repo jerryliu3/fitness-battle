@@ -28,7 +28,7 @@ import {
 import { createThemedStyles, useThemeColors, useThemedStyles } from "../theme";
 import { ChartSvg, ChartText } from "../ui/chart-text";
 import { AppText } from "../ui/section";
-import { SportIcon } from "../ui/sport-icon";
+import { ActivityIcon } from "../ui/activity-icon";
 import { WorkoutSizeIcon } from "../ui/workout-size-icon";
 import { ActivityComparison } from "./activity-comparison";
 import {
@@ -348,7 +348,7 @@ export function ActivityFocusedReport({
     <View style={s.details}>
       <View style={s.headerStrip}>
           <View style={s.sportBadge}>
-            <SportIcon sport={activity.sport} size={20} />
+            <ActivityIcon activity={activity.sport} variant="badge" />
             <AppText role="heading" accessibilityRole="header">{sport.name}</AppText>
           </View>
           <AppText role="caption" secondary>
@@ -526,7 +526,7 @@ const sThemes = createThemedStyles((themeColors) => {
       ...cardElevationStyle(c),
     },
     headerStrip: { gap: 4 },
-    sportBadge: { flexDirection: "row", alignItems: "center", gap: 8 },
+    sportBadge: { flexDirection: "row", alignItems: "center", gap: 12 },
     bentoGrid: {
       flexDirection: "row",
       flexWrap: "wrap",

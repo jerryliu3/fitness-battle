@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform, PlatformColor, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { interpolateColor, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useSafeInsets } from "./safe-insets";
+import { setActivityIconShape, useActivityIconShape } from "./activity-icon";
 import { AppIcon } from "./app-icon";
 import { SHELL_SPACING, canAccessDebugMenu, MEDAL_GOLD, weeklyActivityStreak, competeNow, buildDebugSpecialEventCeremony, DEBUG_EVENT_OPTIONS, DEBUG_SPECIAL_EVENT_PREVIEWS, type DebugEventId, type DebugSpecialEventPreviewId } from "@fitness-battle/shared";
 import { SpecialEventCeremony } from "../features/special-event-ceremony";
@@ -32,6 +33,7 @@ const insets = useSafeInsets();
   const { user } = useAuth();
   const { state, debugActive, triggerDebugEvent, resetDebugState } = useCompeteStore();
   const showDebugMenu = canAccessDebugMenu(__DEV__, user);
+  const iconShape = useActivityIconShape();
   const [debugOpen, setDebugOpen] = useState(false);
   const [specialPreview, setSpecialPreview] = useState<DebugSpecialEventPreviewId | null>(null);
   const router = useRouter();
@@ -116,6 +118,15 @@ const insets = useSafeInsets();
       {showDebugMenu && debugOpen ? (
         <View style={s.debugMenu} accessibilityLabel="Trigger UI events">
           <Text style={s.debugKicker}>TEST UI EVENTS</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Toggle activity icon shape, currently ${iconShape}`}
+            onPress={() => setActivityIconShape(iconShape === "squircle" ? "circle" : "squircle")}
+            style={s.debugItem}
+          >
+            <Text style={s.debugItemTitle}>Activity icon shape · {iconShape}</Text>
+            <Text style={s.debugItemDetail}>Tap to switch between squircle and circle badges</Text>
+          </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Preview onboarding" onPress={() => { setDebugOpen(false); router.push("/onboarding?preview=1"); }} style={s.debugItem}><Text style={s.debugItemTitle}>Onboarding · full setup</Text><Text style={s.debugItemDetail}>Replay every step without saving preferences</Text></Pressable>
           {DEBUG_EVENT_OPTIONS.map((item) => (
             <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label} onPress={() => handleSelectDebug(item.id)} style={s.debugItem}>

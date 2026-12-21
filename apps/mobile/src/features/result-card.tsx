@@ -1,7 +1,7 @@
 import { createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
 import { RankAvatar } from "../ui/rank-symbol";
 import { AppText } from "../ui/section";
-import { SportIcon } from "../ui/sport-icon";
+import { ActivityIcon } from "../ui/activity-icon";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import {
@@ -177,7 +177,7 @@ export function ResultCard({
       {/* Header row */}
       <View style={s.header}>
         <View style={s.sportRow}>
-          <SportIcon sport={result.sport} size={18} />
+          <ActivityIcon activity={result.sport} variant="inline" size={18} />
           <AppText role="label">{sport.name}</AppText>
           <View style={s.trackBadge}>
             <AppText role="caption" secondary>{result.track === "verified" ? "GPS" : "Open"}</AppText>
