@@ -96,8 +96,12 @@ export function SocialAuthButtons({
         style={rowStyle}
       >
         <Svg width={iconSize} height={iconSize} viewBox="0 0 24 24">
-          {SOCIAL_AUTH_ICON_PATHS.google.map((d) => (
-            <Path key={d} d={d} fill={colors.ink} />
+          {SOCIAL_AUTH_ICON_PATHS.google.map((d, idx) => (
+            <Path
+              key={d}
+              d={d}
+              fill={["#4285F4", "#34A853", "#FBBC05", "#EA4335"][idx] ?? colors.ink}
+            />
           ))}
         </Svg>
         <Text style={{ ...textStyle("label"), color: colors.ink }}>

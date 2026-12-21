@@ -23,6 +23,8 @@ import {
   onboardingDiscoveryJoinLabel,
   onboardingGrowthScore,
   onboardingPreviewScore,
+  onboardingAccountRecap,
+  onboardingAccountSubtitle,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
   parseGuestIntroDraft,
@@ -66,6 +68,13 @@ describe("10-screen onboarding architecture", () => {
     expect(ONBOARDING_TITLES.rhythm).toBe("Your weekly target");
     expect(ONBOARDING_RHYTHM_SUBTITLE).not.toMatch(/effort score|watch/i);
     expect(ONBOARDING_LOOK_PRESETS).toHaveLength(5);
+    expect(onboardingAccountSubtitle(1)).toBe("Sign in to save your card and confirm your selected event.");
+    expect(onboardingAccountSubtitle(3)).toBe("Sign in to save your card and confirm your 3 selected events.");
+    const recap = onboardingAccountRecap(["cycling", "running", "cycling"], "walking", new Date("2026-12-22T15:00:00Z"));
+    expect(recap.count).toBe(2);
+    expect(recap.events.map((e) => e.sport)).toEqual(["cycling", "running"]);
+    expect(recap.timeLeftLabel).toMatch(/left$/);
+    expect(recap.windowLabel.length).toBeGreaterThan(0);
     expect(onboardingPreviewScore("regular", false)).toBe(1250);
     expect(onboardingPreviewScore("regular", true)).toBe(1250 + ONBOARDING_OVERTAKE_BONUS);
   });

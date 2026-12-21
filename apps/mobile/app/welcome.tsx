@@ -18,6 +18,8 @@ import {
   guestIntroForAccount,
   initialPortrait,
   isGuestPhoto,
+  onboardingAccountRecap,
+  onboardingAccountSubtitle,
   onboardingAthleteCard,
   onboardingPortrait,
   onboardingPreviewScore,
@@ -105,6 +107,10 @@ export default function Welcome() {
   const existingPhoto = !preview && user ? state?.avatarUrl : undefined;
 
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
+  const accountRecap = useMemo(
+    () => onboardingAccountRecap(selectedSports, selectedSport),
+    [selectedSports, selectedSport],
+  );
   const activePortrait = useMemo(() => draft.portrait ?? initialPortrait(selectedSport), [draft.portrait, selectedSport]);
   const previewScore = useMemo(
     () => onboardingPreviewScore(selectedRhythm, overtookAlex),
@@ -433,7 +439,7 @@ export default function Welcome() {
             onSignIn={() => void signInExisting()}
           />
         ) : (
-        <OnboardingCanvas height={ONBOARDING_CANVAS.height} pointerEvents={step === "overtake" ? "none" : "box-none"} scrollable={step !== "rhythm"}>
+        <OnboardingCanvas height={ONBOARDING_CANVAS.height} pointerEvents={step === "overtake" ? "none" : "box-none"} scrollable={false}>
           {(scale) => {
             const box = (top: number, height: number) => ({
               position: "absolute" as const,
@@ -456,7 +462,7 @@ export default function Welcome() {
                       <AppText role="caption" secondary numberOfLines={2} maxFontSizeMultiplier={1.2}>
                         {step === "rhythm"
                           ? ONBOARDING_RHYTHM_SUBTITLE
-                          : `Save your card and lock your spot in ${circuit.shortLabel}'s wave.`}
+                          : onboardingAccountSubtitle(accountRecap.count)}
                       </AppText>
                     </View>
                   </View>
@@ -634,7 +640,87 @@ export default function Welcome() {
                 )}
 
                 {step === "account" && (
-                  <View style={box(348, 280)}>
+                  <>
+                    <View
+                      style={{
+                        position: "absolute",
+                        left: 16 * scale,
+                        right: 16 * scale,
+                        top: 74 * scale,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 10 * scale,
+                      }}
+                    >
+                      <View pointerEvents="none" style={{ width: 142 * scale, height: 191 * scale }} />
+                      <View
+                        accessibilityLabel="Selected events"
+                        style={{
+                          flex: 1,
+                          borderRadius: 18,
+                          borderWidth: 1,
+                          borderColor: colors.actionHighlight,
+                          backgroundColor: colors.card,
+                          overflow: "hidden",
+                        }}
+                      >
+                        <View
+                          style={{
+                            backgroundColor: colors.actionPrimary,
+                            paddingHorizontal: 11 * scale,
+                            paddingVertical: 7 * scale,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 6,
+                          }}
+                        >
+                          <AppText role="nav" style={{ color: colors.textOnAction }} numberOfLines={1}>
+                            {accountRecap.count === 1 ? "1 EVENT" : `${accountRecap.count} EVENTS`}
+                          </AppText>
+                          <AppText role="nav" style={{ color: colors.textOnAction }} numberOfLines={1}>
+                            {accountRecap.windowLabel}
+                          </AppText>
+                        </View>
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            flexWrap: "wrap",
+                            alignItems: "flex-start",
+                            justifyContent: "space-around",
+                            gap: 8 * scale,
+                            paddingHorizontal: 10 * scale,
+                            paddingVertical: 12 * scale,
+                          }}
+                        >
+                          {accountRecap.events.map((item) => (
+                            <View key={item.sport} style={{ alignItems: "center", gap: 4 * scale, minWidth: 54 * scale }}>
+                              <View
+                                style={{
+                                  width: 34 * scale,
+                                  height: 34 * scale,
+                                  borderRadius: 999,
+                                  backgroundColor: colors.actionTint,
+                                  borderWidth: 1,
+                                  borderColor: colors.actionHighlight,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                }}
+                              >
+                                <AppIcon name={item.sport} size={18} color={colors.ink} />
+                              </View>
+                              <AppText role="label" numberOfLines={1} style={{ textAlign: "center" }}>
+                                {item.city}
+                              </AppText>
+                              <AppText role="nav" secondary numberOfLines={1} style={{ textAlign: "center" }}>
+                                {item.sportName}
+                              </AppText>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    </View>
+                    <View style={box(296, 336)}>
                     <AuthEntryForm
                       scale={scale}
                       socialEnabled={socialEnabled}
@@ -671,7 +757,8 @@ export default function Welcome() {
                       }}
                       onSubmitEmail={() => void createAccount()}
                     />
-                  </View>
+                    </View>
+                  </>
                 )}
 
                 {step !== "overtake" && step !== "account" && (

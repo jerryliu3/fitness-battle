@@ -47,9 +47,9 @@ export function SocialAuthButtons({
         onClick={onGoogle}
         style={buttonStyle}
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          {SOCIAL_AUTH_ICON_PATHS.google.map((d) => (
-            <path key={d} d={d} />
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          {SOCIAL_AUTH_ICON_PATHS.google.map((d, idx) => (
+            <path key={d} d={d} fill={["#4285F4", "#34A853", "#FBBC05", "#EA4335"][idx] ?? "currentColor"} />
           ))}
         </svg>
         <span>Continue with Google</span>

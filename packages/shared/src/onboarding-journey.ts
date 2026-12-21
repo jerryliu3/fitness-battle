@@ -9,7 +9,7 @@ import { athleteLocationLine, COUNTRY_OPTIONS } from "./countries";
 import { parsePortrait, type Portrait } from "./portraits";
 import { type RankSymbolId } from "./rank-symbols";
 import { buildSportingWorldModel, sportingWorldEventCity, type SportingWorldModel } from "./sporting-world";
-import { weeklyPeriodBounds } from "./period";
+import { APP_TIMEZONE, weeklyPeriodBounds } from "./period";
 
 export const ONBOARDING_PORTRAITS = {
   alex: "https://randomuser.me/api/portraits/men/32.jpg",
@@ -304,11 +304,55 @@ export function onboardingWorldCircuitForSport(sport: SportId, now: Date = new D
   const msLeft = Math.max(0, bounds.endsAt.getTime() - now.getTime());
   const daysLeft = Math.floor(msLeft / 86_400_000);
   const hoursLeft = Math.floor((msLeft % 86_400_000) / 3_600_000);
-  const timeLeftLabel = daysLeft >= 1 ? `${daysLeft}d ${hoursLeft}h left` : `${Math.max(1, hoursLeft)}h left`;
+  const minutesLeft = Math.floor((msLeft % 3_600_000) / 60_000);
+  const timeLeftLabel =
+    daysLeft >= 1
+      ? `${daysLeft}d ${hoursLeft}h left`
+      : hoursLeft >= 1
+        ? `${hoursLeft}h ${minutesLeft}m left`
+        : `${Math.max(1, minutesLeft)}m left`;
   return {
     ...city,
     sportName: SPORTS.find((item) => item.id === sport)?.name ?? "Running",
     timeLeftLabel,
+  };
+}
+
+export function onboardingAccountSubtitle(selectedCount: number): string {
+  return selectedCount <= 1
+    ? "Sign in to save your card and confirm your selected event."
+    : `Sign in to save your card and confirm your ${selectedCount} selected events.`;
+}
+
+export function onboardingAccountRecap(
+  selectedSports: readonly SportId[],
+  fallbackSport: SportId,
+  now: Date = new Date(),
+) {
+  const rawList = selectedSports.length > 0 ? selectedSports : [fallbackSport];
+  const uniqueSports = rawList.filter((sport, idx) => rawList.indexOf(sport) === idx);
+  const events = uniqueSports.map((sport) => {
+    const circuit = onboardingWorldCircuitForSport(sport, now);
+    return {
+      sport,
+      sportName: circuit.sportName,
+      city: circuit.shortLabel,
+      location: circuit.location,
+    };
+  });
+  const firstCircuit = onboardingWorldCircuitForSport(uniqueSports[0] ?? fallbackSport, now);
+  const waveStart = new Date(now);
+  if (waveStart.getHours() >= 6) {
+    waveStart.setDate(waveStart.getDate() + 1);
+  }
+  const waveEnd = new Date(weeklyPeriodBounds(waveStart, APP_TIMEZONE).endsAt.getTime() - 1);
+  const dateFmt: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: APP_TIMEZONE };
+  const windowLabel = `${waveStart.toLocaleDateString("en-US", dateFmt)} – ${waveEnd.toLocaleDateString("en-US", dateFmt)}`;
+  return {
+    count: events.length,
+    events,
+    timeLeftLabel: firstCircuit.timeLeftLabel,
+    windowLabel,
   };
 }
 

@@ -133,8 +133,13 @@ it("walks through World Circuit -> Rhythm -> Race Look -> Interactive Overtake -
   expect(r.root.findByType("OnboardingAthlete" as never).props.model.overtakes).toBe(1);
   await act(async () => replay.props.onComplete());
 
-  // Screen 5: Make It Official (Email signup in offline test mode)
+  // Screen 5: Make It Official shows selected events recap + countdown alongside auth
   expect(r.root.findByType("OnboardingAthlete" as never).props.step).toBe("account");
+  const recapPanel = r.root.findAllByType("View" as never).find((n) => n.props.accessibilityLabel === "Selected events");
+  expect(recapPanel).toBeTruthy();
+  const appTextValues = r.root.findAllByType("AppText" as never).map((n) => n.props.children);
+  expect(appTextValues).toContain("Cycling");
+  expect(appTextValues.some((t) => typeof t === "string" && /left$/.test(t))).toBe(true);
   const field = (label: string) =>
     r.root.findAllByType("TextInput" as never).find((n) => n.props.accessibilityLabel === label)!;
   await act(async () => field("Email").props.onChangeText("taylor@example.com"));
