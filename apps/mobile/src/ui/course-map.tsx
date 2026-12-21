@@ -177,19 +177,18 @@ const { colors: appearanceColors } = useAppTheme();
   );
   const replayProgressMetres = scene.selected?.metres ?? 0;
   const replayLateralMetres = sharedLane ? 0 : (scene.selected?.lateralMetres ?? 0);
+  const replayFinishMetres = scene.finishRouteMetres ?? course.length;
+  const replayHasRemaining = replayActive && replayProgressMetres < replayFinishMetres - 0.5;
   const replayRemainingRoute = useMemo(() => {
-    if (!replayActive) return null;
-    const finish = scene.finishRouteMetres ?? course.length;
-    const fromMetres = Math.min(finish - 0.5, replayProgressMetres);
-    if (fromMetres >= finish - 0.5) return null;
-    const coordinates = raceCourseSubline(course, fromMetres, finish, replayLateralMetres);
+    if (!replayHasRemaining) return null;
+    const coordinates = raceCourseSubline(course, 0, replayFinishMetres, replayLateralMetres);
     if (coordinates.length < 2) return null;
     return {
       type: "Feature" as const,
       properties: {},
       geometry: { type: "LineString" as const, coordinates },
     };
-  }, [course, replayActive, replayProgressMetres, replayLateralMetres, scene.finishRouteMetres]);
+  }, [course, replayHasRemaining, replayFinishMetres, replayLateralMetres]);
   const routeLineWidth = useMemo(() => raceCourseLineWidthExpression(sharedLane), [sharedLane]);
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
   const fallbackCenter = queuedStart ? course.coordinates[0] : scene.selected?.coordinate ?? course.coordinates[0];
@@ -468,6 +467,7 @@ const { colors: appearanceColors } = useAppTheme();
   }, [canAlignReplayHeading, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, syncReplayFollow, cancelHeadingFrame]);
   const updateReplayFollow = useRef<(() => void) | null>(null);
   const wasNativeScrubbing = useRef(false);
+  const glidedSelection = useRef("");
   const [followLongitude, followLatitude] = replayFocus.current.athlete?.coordinate ?? [];
   const setFollowCenter = useCallback((center: CourseCameraPose["center"], nativeFollow: boolean) => {
     ref.current?.setCamera({ centerCoordinate: center, padding: CENTERED_PADDING,
@@ -493,7 +493,9 @@ const { colors: appearanceColors } = useAppTheme();
     let routePosition: { metres: number; lateralMetres: number } | undefined;
     let glide: { started: number; from: typeof routePosition; center: CourseCameraPose["center"] } | undefined;
     const initial = selection.athlete;
-    if (initial && Math.hypot(initial.coordinate[0] - current.center[0], initial.coordinate[1] - current.center[1]) < 1e-7) {
+    const initialKey = initial ? `${initial.id}:${selection.request}` : "";
+    if (initial && (glidedSelection.current === initialKey || Math.hypot(initial.coordinate[0] - current.center[0], initial.coordinate[1] - current.center[1]) < 1e-7)) {
+      glidedSelection.current = initialKey;
       routePosition = initial;
     } else if (positionLock && initial && selection.request > 0 && !reduced && !resumedFromScrub) {
       glide = { started: previous, from: undefined, center: current.center };
@@ -539,6 +541,7 @@ const { colors: appearanceColors } = useAppTheme();
             }
           } else {
             glide = undefined;
+            glidedSelection.current = `${athlete.id}:${next.request}`;
             routePosition = athlete;
           }
           if (center[0] !== commandedCenter?.[0] || center[1] !== commandedCenter?.[1]) {
