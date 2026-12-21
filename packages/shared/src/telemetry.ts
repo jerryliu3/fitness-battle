@@ -69,6 +69,8 @@ export interface TelemetryEventMap {
   sport_card_selected: {
     city: string;
     sport: string;
+    selected?: boolean;
+    selected_count?: number;
   };
 }
 

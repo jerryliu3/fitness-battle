@@ -99,6 +99,7 @@ export default function SportingWorldGlobeNative({
   onAutoSelectPinRef.current = onAutoSelectPin;
   const autoSpinRef = useRef(autoSpin);
   autoSpinRef.current = autoSpin;
+  const userAdjustedZoomRef = useRef(false);
   const spinLatitudeRef = useRef(spinLatitude);
   spinLatitudeRef.current = spinLatitude;
   const spinLngRef = useRef<number>(selected?.coordinate[0] ?? 0);
@@ -111,8 +112,12 @@ export default function SportingWorldGlobeNative({
   }, [selected?.id]);
 
   useEffect(() => {
+    if (!interactive || autoSpin) userAdjustedZoomRef.current = false;
+  }, [interactive, autoSpin]);
+
+  useEffect(() => {
     if (focusRequest <= 0 || !selected) return;
-    const targetZoom = zoomPropRef.current;
+    const targetZoom = !autoSpinRef.current && userAdjustedZoomRef.current ? currentZoomRef.current : zoomPropRef.current;
     currentPinIdRef.current = selected.id;
     currentZoomRef.current = targetZoom;
     spinLngRef.current = selected.coordinate[0];
@@ -332,6 +337,9 @@ export default function SportingWorldGlobeNative({
           const nextZoom = properties?.zoom;
           if (!programmatic && typeof nextZoom === "number" && Number.isFinite(nextZoom)) {
             currentZoomRef.current = nextZoom;
+            if (isUserGesture && Math.abs(nextZoom - zoomPropRef.current) > 0.25) {
+              userAdjustedZoomRef.current = true;
+            }
             if (!scrollY || scrollY.value <= 0.5) {
               scrollBaseZoomRef.current = null;
             }
@@ -425,7 +433,7 @@ export default function SportingWorldGlobeNative({
               circleSortKey: ["case", ["==", ["get", "selected"], 1], 3, ["==", ["get", "registered"], 1], 2, 1],
               circleRadius: ["case", ["==", ["get", "selected"], 1], 6.5, 4.75],
               circleColor: lightPins
-                ? c.white
+                ? ["case", ["==", ["get", "registered"], 1], c.podiumGold, c.white]
                 : ["case", ["==", ["get", "registered"], 1], c.podiumGold, unregisteredFill],
               circleEmissiveStrength: 1,
               circleStrokeColor: lightPins

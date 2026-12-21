@@ -74,6 +74,7 @@ export default function SportingWorldGlobeWeb({
   paddingRef.current = { top: paddingTop, bottom: paddingBottom, left: 0, right: 0 };
   const autoSpinRef = useRef(autoSpin);
   autoSpinRef.current = autoSpin;
+  const userAdjustedZoomRef = useRef(false);
   const spinLatitudeRef = useRef(spinLatitude);
   spinLatitudeRef.current = spinLatitude;
   const spinLngRef = useRef(selected?.coordinate[0] ?? 0);
@@ -170,6 +171,9 @@ export default function SportingWorldGlobeWeb({
     map.on("zoomend", () => {
       const nextZoom = map.getZoom();
       lastReportedZoomRef.current = nextZoom;
+      if (Date.now() >= programmaticUntilRef.current && Math.abs(nextZoom - zoomPropRef.current) > 0.25) {
+        userAdjustedZoomRef.current = true;
+      }
       callbacksRef.current.onZoomChange(nextZoom);
     });
 
@@ -199,6 +203,7 @@ export default function SportingWorldGlobeWeb({
       map.touchZoomRotate.enable();
       map.doubleClickZoom.enable();
     } else {
+      userAdjustedZoomRef.current = false;
       map.dragPan.disable();
       map.scrollZoom.disable();
       map.touchZoomRotate.disable();
@@ -210,7 +215,7 @@ export default function SportingWorldGlobeWeb({
     if (focusRequest === 0) return;
     const map = mapRef.current;
     if (!map || !selected) return;
-    const targetZoom = zoomPropRef.current;
+    const targetZoom = !autoSpinRef.current && userAdjustedZoomRef.current ? map.getZoom() : zoomPropRef.current;
     currentPinIdRef.current = selected.id;
     spinLngRef.current = selected.coordinate[0];
     programmaticUntilRef.current = Date.now() + cameraDurationRef.current + 180;

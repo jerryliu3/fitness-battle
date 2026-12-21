@@ -71,6 +71,22 @@ export function formatWeeklyCompetitionRange(
   return `${startsAt.toLocaleDateString("en-US", opts)} – ${lastDay.toLocaleDateString("en-US", opts)}`;
 }
 
+/** Compact Mon–Sun range (`Dec 21–27` or `Dec 28–Jan 3`) for tight cards and map badges. */
+export function formatWeeklyCompetitionCompactRange(
+  anchor: Date = new Date(),
+  timeZone: string = APP_TIMEZONE,
+): string {
+  const { startsAt, endsAt } = weeklyPeriodBounds(anchor, timeZone);
+  const lastDay = weeklyCompetitionLastDay(endsAt, timeZone);
+  const startMonth = startsAt.toLocaleDateString("en-US", { month: "short", timeZone });
+  const startDay = startsAt.toLocaleDateString("en-US", { day: "numeric", timeZone });
+  const endMonth = lastDay.toLocaleDateString("en-US", { month: "short", timeZone });
+  const endDay = lastDay.toLocaleDateString("en-US", { day: "numeric", timeZone });
+  return startMonth === endMonth
+    ? `${startMonth} ${startDay}–${endDay}`
+    : `${startMonth} ${startDay}–${endMonth} ${endDay}`;
+}
+
 export function dailyPeriodBounds(
   anchor: Date = new Date(),
   timeZone: string = APP_TIMEZONE,
