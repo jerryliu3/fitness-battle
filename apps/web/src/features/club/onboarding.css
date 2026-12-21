@@ -372,15 +372,29 @@
   place-items: center;
 }
 
+.phone-shell .phone-main:has(.onboarding[data-step="rhythm"]) {
+  padding-top: 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  min-height: 100dvh;
+  justify-content: center;
+}
+
+.onboarding[data-step="rhythm"] {
+  gap: 10px;
+  padding-bottom: 0;
+}
+
 .onboarding-card-slot-rhythm {
-  width: min(220px, 100%);
-  height: 286px;
+  height: clamp(148px, 24dvh, 214px);
+  width: auto;
+  aspect-ratio: 320 / 430;
+  max-width: 100%;
   align-self: center;
 }
 
 .onboarding-rhythm-list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .onboarding-rhythm-card {
@@ -389,13 +403,27 @@
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  padding: 13px 16px;
+  padding: 10px 14px;
   border-radius: 16px;
   border: 1.5px solid var(--line, var(--app-border-subtle));
   background: var(--card, var(--app-surface-card));
   color: var(--ink, var(--app-text-primary));
   text-align: left;
   cursor: pointer;
+}
+
+@media (max-height: 700px) {
+  .onboarding-card-slot-rhythm {
+    height: clamp(128px, 21dvh, 168px);
+  }
+
+  .onboarding-rhythm-list {
+    gap: 6px;
+  }
+
+  .onboarding-rhythm-card {
+    padding: 8px 14px;
+  }
 }
 
 .onboarding-rhythm-card[aria-pressed="true"] {

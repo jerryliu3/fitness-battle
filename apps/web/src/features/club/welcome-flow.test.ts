@@ -71,7 +71,13 @@ it("walks Screens 1–5 in preview mode without writing storage or calling signU
   expect(globeStage().props.selectedSport).toBe("cycling");
   await act(async () => globeStage().props.onContinue());
 
-  // Screen 2: Rhythm shows blank card (no score/rank/avatar) until Continue
+  // Screen 2: Weekly Target renders non-scoring profile copy and blank card (no score/rank/avatar) until Continue
+  const section = r.root.findByType("section");
+  expect(section.props["data-step"]).toBe("rhythm");
+  expect(r.root.findByType("h1").props.children).toBe("Your weekly target");
+  const subtitle = String(r.root.findByType("p").props.children);
+  expect(subtitle).toContain("profile");
+  expect(subtitle).not.toMatch(/Effort Score|watch/i);
   expect(r.root.findByType("OnboardingAthlete" as never).props.step).toBe("rhythm");
   expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBeNull();
   const dedicatedBtn = r.root.findAllByType("button").find((b) => b.props.className === "onboarding-rhythm-card" && b.findAll((n) => n.children.includes("5–6 sessions / week")).length > 0)!;

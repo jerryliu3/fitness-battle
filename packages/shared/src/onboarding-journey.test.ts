@@ -5,8 +5,10 @@ import {
   ONBOARDING_LOOK_PRESETS,
   ONBOARDING_OVERTAKE_BONUS,
   ONBOARDING_RHYTHMS,
+  ONBOARDING_RHYTHM_SUBTITLE,
   ONBOARDING_SETUP_STEPS,
   ONBOARDING_STEPS,
+  ONBOARDING_TITLES,
   ONBOARDING_VITALS_METRICS,
   bundledOnboardingCatalog,
   fitOnboardingCanvas,
@@ -61,6 +63,8 @@ describe("10-screen onboarding architecture", () => {
     expect(ONBOARDING_SETUP_STEPS).toEqual(["studio", "wearables", "calibration", "alerts", "ticket"]);
     expect(ONBOARDING_RHYTHMS.map((r) => r.id)).toEqual(["casual", "regular", "dedicated", "peak"]);
     expect(ONBOARDING_RHYTHMS.find((r) => r.recommended)?.id).toBe("regular");
+    expect(ONBOARDING_TITLES.rhythm).toBe("Your weekly target");
+    expect(ONBOARDING_RHYTHM_SUBTITLE).not.toMatch(/effort score|watch/i);
     expect(ONBOARDING_LOOK_PRESETS).toHaveLength(5);
     expect(onboardingPreviewScore("regular", false)).toBe(1250);
     expect(onboardingPreviewScore("regular", true)).toBe(1250 + ONBOARDING_OVERTAKE_BONUS);

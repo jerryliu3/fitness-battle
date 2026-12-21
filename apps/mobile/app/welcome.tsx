@@ -13,6 +13,7 @@ import {
   GUEST_OAUTH_SIGNUP_PENDING,
   GUEST_SIGNUP_PENDING_KEY,
   ONBOARDING_RHYTHMS,
+  ONBOARDING_RHYTHM_SUBTITLE,
   ONBOARDING_STEPS,
   ONBOARDING_TITLES,
   guestIntroForAccount,
@@ -432,7 +433,7 @@ export default function Welcome() {
             onSignIn={() => void signInExisting()}
           />
         ) : (
-        <OnboardingCanvas height={ONBOARDING_CANVAS.height} pointerEvents={step === "overtake" ? "none" : "box-none"}>
+        <OnboardingCanvas height={ONBOARDING_CANVAS.height} pointerEvents={step === "overtake" ? "none" : "box-none"} scrollable={step !== "rhythm"}>
           {(scale) => {
             const box = (top: number, height: number) => ({
               position: "absolute" as const,
@@ -454,7 +455,7 @@ export default function Welcome() {
                       </AppText>
                       <AppText role="caption" secondary numberOfLines={2} maxFontSizeMultiplier={1.2}>
                         {step === "rhythm"
-                          ? "Sets your starting Effort Score before syncing a watch."
+                          ? ONBOARDING_RHYTHM_SUBTITLE
                           : `Save your card and lock your spot in ${circuit.shortLabel}'s wave.`}
                       </AppText>
                     </View>
@@ -478,7 +479,7 @@ export default function Welcome() {
                 )}
 
                 {step === "rhythm" && (
-                  <View style={{ ...box(328, 248), gap: 8 * scale }}>
+                  <View style={{ ...box(298, 276), gap: 7 * scale }}>
                     {ONBOARDING_RHYTHMS.map((item) => {
                       const selected = selectedRhythm === item.id;
                       return (
@@ -494,7 +495,7 @@ export default function Welcome() {
                             borderColor: selected ? colors.actionPrimary : colors.line,
                             borderRadius: 14,
                             paddingHorizontal: 14 * scale,
-                            paddingVertical: 10 * scale,
+                            paddingVertical: 9 * scale,
                             flexDirection: "row",
                             alignItems: "center",
                             justifyContent: "space-between",
