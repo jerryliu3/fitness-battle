@@ -33,6 +33,13 @@ export type OnboardingStep = typeof ONBOARDING_STEPS[number];
 export const ONBOARDING_SETUP_STEPS = ["studio", "wearables", "calibration", "alerts", "ticket"] as const;
 export type OnboardingSetupStep = typeof ONBOARDING_SETUP_STEPS[number];
 
+export const ONBOARDING_HORIZON_COPY = {
+  title: "Train with the world.\nFrom anywhere.",
+  subtitle: "Choose a virtual event. Your workouts count toward it wherever you train.",
+  cta: "Explore events",
+  signIn: "I already have an account",
+} as const;
+
 export const ONBOARDING_TITLES: Record<OnboardingStep, string> = {
   sport: "What moves you?",
   rhythm: "Your weekly rhythm",
@@ -263,6 +270,66 @@ export function onboardingWorldModel(selectedSport: SportId, now: Date = new Dat
     focusSport: selectedSport,
     pins,
     defaultSelectedId: selectedPin?.id ?? model.defaultSelectedId,
+  };
+}
+
+const HORIZON_SHOWCASE_CITIES: ReadonlyArray<{
+  id: string;
+  shortLabel: string;
+  location: string;
+  sport: SportId;
+  coordinate: [number, number];
+}> = [
+  { id: "honolulu", shortLabel: "Honolulu", location: "Honolulu, USA", sport: "cycling", coordinate: [-157.8583, 21.3069] },
+  { id: "vancouver", shortLabel: "Vancouver", location: "Vancouver, Canada", sport: "running", coordinate: [-123.1207, 49.2827] },
+  { id: "denver", shortLabel: "Denver", location: "Denver, USA", sport: "cycling", coordinate: [-104.9903, 39.7392] },
+  { id: "mexico-city", shortLabel: "Mexico City", location: "Mexico City, Mexico", sport: "strength", coordinate: [-99.1332, 19.4326] },
+  { id: "miami", shortLabel: "Miami", location: "Miami, USA", sport: "running", coordinate: [-80.1918, 25.7617] },
+  { id: "sao-paulo", shortLabel: "São Paulo", location: "São Paulo, Brazil", sport: "running", coordinate: [-46.6333, -23.5505] },
+  { id: "rio", shortLabel: "Rio", location: "Rio de Janeiro, Brazil", sport: "cycling", coordinate: [-43.1729, -22.9068] },
+  { id: "lisbon", shortLabel: "Lisbon", location: "Lisbon, Portugal", sport: "running", coordinate: [-9.1393, 38.7223] },
+  { id: "london", shortLabel: "London", location: "London, UK", sport: "running", coordinate: [-0.1276, 51.5072] },
+  { id: "paris", shortLabel: "Paris", location: "Paris, France", sport: "walking", coordinate: [2.3522, 48.8566] },
+  { id: "berlin", shortLabel: "Berlin", location: "Berlin, Germany", sport: "cycling", coordinate: [13.405, 52.52] },
+  { id: "cape-town", shortLabel: "Cape Town", location: "Cape Town, South Africa", sport: "walking", coordinate: [18.4241, -33.9249] },
+  { id: "cairo", shortLabel: "Cairo", location: "Cairo, Egypt", sport: "strength", coordinate: [31.2357, 30.0444] },
+  { id: "nairobi", shortLabel: "Nairobi", location: "Nairobi, Kenya", sport: "running", coordinate: [36.8219, -1.2921] },
+  { id: "dubai", shortLabel: "Dubai", location: "Dubai, UAE", sport: "cycling", coordinate: [55.2708, 25.2048] },
+  { id: "mumbai", shortLabel: "Mumbai", location: "Mumbai, India", sport: "running", coordinate: [72.8777, 19.076] },
+  { id: "bangkok", shortLabel: "Bangkok", location: "Bangkok, Thailand", sport: "walking", coordinate: [100.5018, 13.7563] },
+  { id: "singapore", shortLabel: "Singapore", location: "Singapore", sport: "running", coordinate: [103.8198, 1.3521] },
+  { id: "seoul", shortLabel: "Seoul", location: "Seoul, South Korea", sport: "running", coordinate: [126.978, 37.5665] },
+  { id: "tokyo", shortLabel: "Tokyo", location: "Tokyo, Japan", sport: "strength", coordinate: [139.6503, 35.6762] },
+  { id: "sydney", shortLabel: "Sydney", location: "Sydney, Australia", sport: "cycling", coordinate: [151.2093, -33.8688] },
+  { id: "auckland", shortLabel: "Auckland", location: "Auckland, New Zealand", sport: "walking", coordinate: [174.7633, -36.8485] },
+];
+
+/** Ambient globe model for Screen 0 combining live weekly events with worldwide showcase pins. */
+export function onboardingHorizonWorldModel(realModel: SportingWorldModel): SportingWorldModel {
+  const existingCities = new Set(realModel.pins.map((p) => p.shortLabel.toLowerCase()));
+  const extraPins = HORIZON_SHOWCASE_CITIES
+    .filter((hub) => !existingCities.has(hub.shortLabel.toLowerCase()))
+    .map((hub) => {
+      const sportName = SPORTS.find((s) => s.id === hub.sport)?.name ?? "Running";
+      return {
+        id: `horizon-${hub.id}`,
+        kind: "gps" as const,
+        targetSection: "registration" as const,
+        targetKey: hub.sport,
+        sport: hub.sport,
+        sportName,
+        title: `${hub.shortLabel} · ${sportName}`,
+        shortLabel: hub.shortLabel,
+        location: hub.location,
+        coordinate: hub.coordinate,
+        status: null,
+        activeWeek: false,
+        registered: false,
+      };
+    });
+  return {
+    ...realModel,
+    pins: [...realModel.pins, ...extraPins],
   };
 }
 

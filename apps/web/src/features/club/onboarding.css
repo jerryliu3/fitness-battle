@@ -534,7 +534,7 @@
 
 .onboarding-globe-stage {
   position: relative;
-  min-height: 620px;
+  min-height: 680px;
   margin-inline: -24px;
   overflow: hidden;
 }
@@ -573,8 +573,23 @@
 }
 
 .onboarding-landing-footer {
+  position: relative;
   display: grid;
   gap: 12px;
+  padding-top: 28px;
+}
+
+.onboarding-landing-footer > :not(.onboarding-globe-veil) {
+  position: relative;
+  z-index: 1;
+}
+
+.onboarding-globe-veil {
+  position: absolute;
+  inset: -12px -24px -12px;
+  background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--paper, var(--app-surface-canvas)) 90%, transparent) 36%, var(--paper, var(--app-surface-canvas)) 62%);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .onboarding-ticker-pill {

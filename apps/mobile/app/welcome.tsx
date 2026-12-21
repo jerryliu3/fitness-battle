@@ -404,7 +404,7 @@ export default function Welcome() {
         />
       </View>
 
-      <SafeAreaView pointerEvents="box-none" style={{ flex: 1 }} edges={["top", "bottom"]}>
+      <SafeAreaView pointerEvents="box-none" style={{ flex: 1 }} edges={step === "sport" ? ["top"] : ["top", "bottom"]}>
         {step !== "sport" && <OnboardingProgress index={index} count={steps.length} />}
         {step === "sport" ? (
           <OnboardingGlobeStage

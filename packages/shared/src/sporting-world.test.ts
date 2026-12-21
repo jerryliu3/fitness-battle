@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 import { freshState, reduceCompete } from "./compete";
 import { createRaceCourse } from "./race-course";
 import {
+  adaptiveGlobeSpinDegPerSec,
+  advanceGlobeSpinLongitude,
   buildSportingWorldModel,
+  horizonGlobeFraming,
+  normalizeLongitude,
   resolveSportingWorldEventForPin,
   resolveSportingWorldFocusSport,
   resolveSportingWorldTarget,
+  selectHorizonSpinPin,
   selectNearestVisiblePin,
   SPORTING_WORLD_ZOOM,
   sportingWorldAngularDistanceRad,
@@ -173,5 +178,34 @@ describe("sporting-world shared model", () => {
       label: "03:04:05",
     });
     expect(formatCompeteCountdown(0)).toEqual({ mode: "ended", label: "Ended" });
+  });
+
+  it("computes continuous spin longitude wrapping and upper-viewport horizon framing", () => {
+    expect(normalizeLongitude(185)).toBe(-175);
+    expect(normalizeLongitude(-185)).toBe(175);
+    expect(normalizeLongitude(-180)).toBe(180);
+
+    expect(advanceGlobeSpinLongitude(-178, 1000, -6)).toBe(176);
+    expect(advanceGlobeSpinLongitude(10, 0, -6)).toBe(10);
+    const spinNow = new Date("2026-10-21T14:00:00.000Z");
+    const spinModel = buildSportingWorldModel(freshState(spinNow), spinNow);
+    expect(adaptiveGlobeSpinDegPerSec(spinModel.pins, spinModel.pins[0]!.coordinate)).toBe(10.5);
+    expect(adaptiveGlobeSpinDegPerSec(spinModel.pins, [-155, 0])).toBe(22);
+
+    const berlin = { ...spinModel.pins[0]!, id: "world:berlin", coordinate: [13.4, 52.5] as [number, number] };
+    const cairo = { ...spinModel.pins[1]!, id: "world:cairo", coordinate: [31.2, 30.0] as [number, number] };
+    const tokyo = { ...spinModel.pins[1]!, id: "world:tokyo", coordinate: [139.7, 35.7] as [number, number] };
+    // While Berlin is crossing center (-2 deg past) or within min dwell, keep Berlin; once past (-6 deg) and dwelt, select Cairo before Cairo crosses center.
+    expect(selectHorizonSpinPin([berlin, cairo], [15.4, 26], berlin.id, 1.3, 3000, 10.5)).toBe(berlin.id);
+    expect(selectHorizonSpinPin([berlin, cairo], [19.4, 26], berlin.id, 1.3, 1200, 10.5)).toBe(berlin.id);
+    expect(selectHorizonSpinPin([berlin, cairo], [19.4, 26], berlin.id, 1.3, 3000, 10.5)).toBe(cairo.id);
+    // Once active pin leaves the visible hemisphere, switch immediately to an approaching city.
+    expect(selectHorizonSpinPin([berlin, tokyo], [120, 26], berlin.id, 1.3, 500, 10.5)).toBe(tokyo.id);
+
+    const framing = horizonGlobeFraming(390, 750, 102);
+    expect(framing.zoom).toBeGreaterThan(sportingWorldEarthZoom(390 * 0.92));
+    expect(framing.paddingTop).toBeGreaterThanOrEqual(0);
+    expect(framing.paddingTop).toBeLessThan(Math.round(750 * 0.66));
+    expect(horizonGlobeFraming(390, 620, 102).paddingTop).toBeGreaterThan(0);
   });
 });
