@@ -11,6 +11,19 @@ const base = (): CrewSceneModel => ({
   reducedMotion: false,
 });
 
+it("uses crewTotal for fill even when only one routeValue row is present", () => {
+  const model = hydrateCrewSceneRoutePaint({
+    ...base(),
+    progress: 0.12,
+    routeTarget: 10 * 3600,
+    crewTotal: 13.6 * 3600,
+    members: [
+      { id: "self", name: "Self", label: "Self", routeFraction: 0.12, routeValue: 1.2 * 3600 },
+    ],
+  });
+  expect(model.progress).toBe(1);
+});
+
 it("paints a full lap from crewTotal when routeValue is omitted", () => {
   const model = hydrateCrewSceneRoutePaint({
     ...base(),
@@ -22,13 +35,14 @@ it("paints a full lap from crewTotal when routeValue is omitted", () => {
     ],
   });
   expect(model.progress).toBe(1);
-  expect(model.trackSegments?.[0]?.fraction).toBe(1);
+  expect(model.trackSegments).toEqual([]);
 });
 
 it("replaces stale mobile segment layout when routeTarget and routeValue are provided", () => {
   const model = hydrateCrewSceneRoutePaint({
     ...base(),
     routeTarget: 10 * 3600,
+    crewTotal: 15 * 3600,
     members: [
       { id: "a", name: "A", label: "A", routeFraction: 0.12, routeValue: 1.2 * 3600 },
       { id: "b", name: "B", label: "B", routeFraction: 1, routeValue: 14 * 3600 },
