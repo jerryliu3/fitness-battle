@@ -149,7 +149,8 @@ export function CrewScene({ model, onSelect, onViewProfile, onToggleComparison, 
       }
       const progress = clamp01(data.progress);
       const fractions = data.members.map(member => clamp01(member.routeFraction));
-      const highlightMemberId = data.highlightMemberId ?? data.selected ?? null;
+      // Selection is for profile/compare only; lane highlight must come from the host (replay / Individual).
+      const highlightMemberId = data.highlightMemberId ?? null;
       const trackSegments = (data.trackSegments ?? []).map(segment => ({
         ...segment,
         start: clamp01(segment.start),
