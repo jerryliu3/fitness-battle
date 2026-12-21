@@ -123,7 +123,8 @@ const f=useFocusStyles();
   const eventsInnerStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -eventsBrowseOffset.value }],
   }));
-  useEffect(() => { setPointsFraction(null); setAthleteFocus(null); setSelectedAthleteId(null); }, [experience.event?.sport, accountKey]);
+  useEffect(() => { setPointsFraction(null); setAthleteFocus(null); setFeedProfileRequest(null); setSelectedAthleteId(null); }, [experience.event?.sport, accountKey]);
+  const [feedProfileRequest, setFeedProfileRequest] = useState<{ id: string; request: number } | null>(null);
   // Leaving an event discards in-event view changes so re-entry matches its preview.
   const [fieldSession, setFieldSession] = useState(0);
   const wasImmersive = useRef(experience.immersive);
@@ -360,6 +361,7 @@ const f=useFocusStyles();
           persistent
           backgroundMode
           externalAthleteFocus={athleteFocus}
+          externalProfileRequest={feedProfileRequest}
           onAthleteSelected={setSelectedAthleteId}
           onOptionsChange={setCourseOptions}
           presentationActive={experience.immersive}
@@ -373,7 +375,7 @@ const f=useFocusStyles();
       {persistent && experience.immersive && <View style={{ position: "absolute", top: insets.top + 54, right: 16, zIndex: 20 }}>{courseOptions}</View>}
       {persistent && experience.immersive && selectedSport && selectedSport !== "sleep" && !queued && (
         <BroadcastFeedOverlay visible={broadcast.showFeedOverlay}>
-          <RaceUpdates state={state} sport={selectedSport} active variant="overlay" maxRows={4} onDismiss={broadcast.toggleFeed} />
+          <RaceUpdates state={state} sport={selectedSport} active variant="overlay" maxRows={4} onDismiss={broadcast.toggleFeed} onSelectActor={id => setFeedProfileRequest(prev => ({ id, request: (prev?.request ?? 0) + 1 }))} />
         </BroadcastFeedOverlay>
       )}
       {!persistent ? (

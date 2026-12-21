@@ -8,7 +8,7 @@ import { RankAvatar } from "../ui/rank-symbol";
 import { UserAvatar } from "../ui/user-avatar";
 import { FadeMask } from "../ui/fade-mask";
 import { useReducedMotion } from "../ui/use-reduced-motion";
-import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
 import { AppText } from "../ui/section";
 import { useThemeColors } from "../theme";
@@ -24,6 +24,7 @@ export function RaceUpdates({
   variant = "sheet",
   maxRows = 4,
   onDismiss,
+  onSelectActor,
 }: {
   state: CompeteState;
   sport: SportId;
@@ -33,6 +34,7 @@ export function RaceUpdates({
   variant?: "sheet" | "overlay";
   maxRows?: number;
   onDismiss?: () => void;
+  onSelectActor?: (actorId: string) => void;
 }) {
   const c = useThemeColors();
   const timeline = useCompetitionTimeline();
@@ -149,16 +151,12 @@ export function RaceUpdates({
     maxHeight: feedHeight.value,
   }));
   const overlayScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  useEffect(() => {
-    if (variant !== "overlay" || !active || !visibleRows.length) return;
-    overlayScrollRef.current?.scrollToEnd?.({ animated: false });
-  }, [variant, active, visibleRows.length]);
   if (!active) return null;
 
   if (variant === "overlay") {
     if (loading || !visibleRows.length) return null;
-    // Newest entries anchor closest to the bottom controls; scroll up to read earlier updates.
-    const visible = [...visibleRows].reverse();
+    // Invert ScrollView so y=0 anchors newest items to the bottom border without shifting on drag.
+    const visible = visibleRows;
     const handleBar = (
       <View
         accessible
@@ -199,8 +197,8 @@ export function RaceUpdates({
               bounces={false}
               alwaysBounceVertical={false}
               overScrollMode="never"
-              style={{ flexGrow: 0 }}
-              contentContainerStyle={{ gap: 8, justifyContent: "flex-end", paddingHorizontal: 10, paddingTop: 2, paddingBottom: 8 }}
+              style={{ flexGrow: 0, flexShrink: 1, transform: [{ scaleY: -1 }] }}
+              contentContainerStyle={{ gap: 8, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 2 }}
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled
               onLayout={(event) => {
@@ -209,7 +207,6 @@ export function RaceUpdates({
               }}
               onContentSizeChange={(_w, content) => {
                 setScrollBounds((prev) => (Math.abs(prev.content - content) > 1 ? { ...prev, content } : prev));
-                overlayScrollRef.current?.scrollToEnd?.({ animated: false });
               }}
             >
             {visible.map((row) => {
@@ -227,8 +224,16 @@ export function RaceUpdates({
                     gap: 10,
                     paddingVertical: 1,
                     backgroundColor: "transparent",
+                    transform: [{ scaleY: -1 }],
                   }}
                 >
+                  <Pressable
+                    accessibilityRole={onSelectActor && row.actorId ? "button" : undefined}
+                    accessibilityLabel={onSelectActor && row.actorId ? `Open ${row.actorName}'s profile` : undefined}
+                    disabled={!onSelectActor || !row.actorId}
+                    onPress={() => onSelectActor?.(row.actorId)}
+                    style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 }}
+                  >
                   {!row.movement ? (
                     <UserAvatar src={row.avatarUrl} name={row.actorName} size={28} highlight={row.actorId === "you" ? "gold" : false} />
                   ) : (
@@ -255,6 +260,7 @@ export function RaceUpdates({
                       </>
                     ) : row.title}
                   </AppText>
+                  </Pressable>
                 </Animated.View>
               );
             })}

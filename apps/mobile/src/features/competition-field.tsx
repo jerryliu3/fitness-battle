@@ -94,6 +94,7 @@ export function CompetitionField({
   periodOverride,
   focusedOverride,
   externalAthleteFocus,
+  externalProfileRequest,
   onAthleteSelected,
   standingsSelectedId,
   onFocusAthlete,
@@ -120,6 +121,7 @@ export function CompetitionField({
   onAthleteSelected?: (id: string | null) => void;
   standingsSelectedId?: string | null;
   externalAthleteFocus?: { id: string; request: number } | null;
+  externalProfileRequest?: { id: string; request: number } | null;
   onFocusAthlete?: (id: string) => void;
   externalCourseTarget?: CourseDistanceTarget | null;
   chartView?: CompeteTimeSeriesView;
@@ -457,6 +459,16 @@ const f=useFocusStyles();
     focus();
   }, [externalAthleteFocus, hiddenIds, arena, chartSleepMode, sleepRanked]);
 
+  const appliedProfileRequest = useRef<typeof externalProfileRequest>(null);
+  useEffect(() => {
+    if (!externalProfileRequest || hiddenIds.includes(externalProfileRequest.id)) return;
+    if (appliedProfileRequest.current?.id === externalProfileRequest.id &&
+        appliedProfileRequest.current.request === externalProfileRequest.request) return;
+    const lane = arena?.lanes.find(item => item.id === externalProfileRequest.id && !item.mystery);
+    if (!lane) return;
+    appliedProfileRequest.current = externalProfileRequest;
+    openProfile(lane);
+  }, [externalProfileRequest, hiddenIds, arena]);
   const activeSelectedId = chartSleepMode
     ? resolveImmersiveFocusId(
         sleepRanked.filter((row) => !hiddenIds.includes(row.id)),
@@ -671,8 +683,11 @@ const f=useFocusStyles();
                     pointerEvents="box-none"
                     style={{ position: "absolute", left: 52, right: 52, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}
                   >
-                    <View
+                    <Pressable
                       accessibilityRole="header"
+                      accessibilityLabel={selectedName ? `Open ${selectedName}'s profile` : eventTitle}
+                      disabled={!focusedLane || chartSleepMode}
+                      onPress={() => { if (!chartSleepMode && focusedLane) openProfile(focusedLane); }}
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
@@ -738,7 +753,7 @@ const f=useFocusStyles();
                           </Text>
                         </>
                       ) : null}
-                    </View>
+                    </Pressable>
                   </View>
                 );
               })() : (
@@ -813,10 +828,6 @@ const f=useFocusStyles();
           scores={scores}
           selectedId={standingsOnly ? standingsSelectedId : selectedId}
           onSelectAthlete={(lane) => onFocusAthlete ? onFocusAthlete(lane.id) : selectAthlete(lane.id)}
-          onOpenProfile={(lane) => {
-            const target = ranked.find((item) => item.id === lane.id);
-            if (target) openProfile(target);
-          }}
         />
       </View>}
     </View>
