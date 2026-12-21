@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Switch, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { ActivityIcon } from "../../ui/activity-icon";
 import Svg, {
   Circle,
   Defs,
@@ -807,7 +808,7 @@ function ProfileDetail({
         <Surface style={stack}>
           <T role="label">Primary sport</T>
           <View style={row}>
-            <AppIcon name="running" />
+            <ActivityIcon activity="running" variant="inline" />
             <T>Running</T>
           </View>
           <T role="caption" secondary>
