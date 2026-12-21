@@ -1,101 +1,29 @@
-import { useFocusStyles, FocusSegments } from "../ui/focus";
-import { AmbientGoldWash } from "../ui/ambient-gold-wash";
-import { SectionStack } from "../ui/section";
-import { MotionStep } from "../ui/motion-step";
-import { useEffect, useState } from "react";
-import { useGlobalSearchParams, useLocalSearchParams } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { useRouter } from "expo-router";
+import { ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useCompeteStore } from "../lib/compete-store";
+import { AmbientGoldWash } from "../ui/ambient-gold-wash";
+import { useFocusStyles } from "../ui/focus";
 import { PerformanceSpace } from "./performance-space";
-import { JourneySpace } from "./journey-space";
-import { HealthLabSpace } from "./health-lab-space";
 
-export type ProgressTabSpace = "performance" | "journey" | "health_lab";
-
-const PROGRESS_TABS: readonly {
-  value: ProgressTabSpace;
-  label: string;
-}[] = [
-  { value: "journey", label: "Journey" },
-  { value: "performance", label: "Performance" },
-  { value: "health_lab", label: "Health Lab" },
-];
-
-export function ProgressScreen({
-  initialSpace,
-  initialHorizon,
-}: {
-  initialSpace?: ProgressTabSpace;
-  initialHorizon?: "week" | "month" | "year";
-} = {}) {
+export function ProgressScreen() {
   const f = useFocusStyles();
+  const router = useRouter();
   const { state, accountKey } = useCompeteStore();
-  const localParams = useLocalSearchParams<{ view?: string; horizon?: string }>();
-  const globalParams = useGlobalSearchParams<{ view?: string; horizon?: string }>();
-  const rawView = initialSpace ?? localParams.view ?? globalParams.view;
-  const rawHorizon = initialHorizon ?? localParams.horizon ?? globalParams.horizon;
-
-  const resolveSpace = (v?: string): ProgressTabSpace => {
-    if (!v) return "journey";
-    const lower = v.toLowerCase();
-    if (lower === "journey" || lower === "overview" || lower === "history") {
-      return "journey";
-    }
-    if (
-      lower === "health" ||
-      lower === "health_lab" ||
-      lower === "vitals" ||
-      lower === "recovery"
-    ) {
-      return "health_lab";
-    }
-    return "performance";
-  };
-
-  const journalHorizon = rawHorizon === "week" || rawHorizon === "month" || rawHorizon === "year" ? rawHorizon : undefined;
-  const [space, setSpace] = useState<ProgressTabSpace>(() => resolveSpace(rawView));
-
-  // Keep legacy and deep link routes functioning cleanly
-  useEffect(() => {
-    if (!rawView) return;
-    setSpace(resolveSpace(rawView));
-  }, [rawView]);
 
   if (!state) return null;
-
-  const tabs = (
-    <FocusSegments
-      variant="tabs"
-      label="Progress spaces"
-      value={space}
-      options={PROGRESS_TABS}
-      onChange={setSpace}
-    />
-  );
 
   return (
     <SafeAreaView style={f.safe} edges={["top"]}>
       <AmbientGoldWash />
-      {space !== "performance" ? (
-        <View style={{ flex: 1 }}>
-          <View style={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 }}>{tabs}</View>
-          <View style={{ flex: 1 }}>
-            {space === "journey"
-              ? <JourneySpace key={accountKey} state={state} initialHorizon={journalHorizon ?? "week"} />
-              : <HealthLabSpace state={state} signedOut={accountKey === "device"} />}
-          </View>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={f.content} showsVerticalScrollIndicator={false}>
-          <SectionStack divided={false}>
-            {tabs}
-            <MotionStep identity={space}>
-              <PerformanceSpace state={state} onOpenJourney={() => setSpace("journey")} />
-            </MotionStep>
-          </SectionStack>
-        </ScrollView>
-      )}
+      <ScrollView contentContainerStyle={f.content} showsVerticalScrollIndicator={false}>
+        <PerformanceSpace
+          state={state}
+          signedOut={accountKey === "device"}
+          onOpenJourney={() => router.push("/progress-journey")}
+          onOpenHealthLab={() => router.push("/progress-health")}
+        />
+      </ScrollView>
     </SafeAreaView>
   );
 }
