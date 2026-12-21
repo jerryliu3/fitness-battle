@@ -185,6 +185,7 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   const focusMemberId = replayFocusId ?? selectedMemberId;
   /** Group lane always shows every contributor; member focus only tints lanes in Individual. */
   const venueHighlightMemberId = lanes ? focusMemberId : replayFocusId;
+  const weeklyContributions = new Map(full.relay.model.segments.map(segment => [segment.id, segment.value]));
   const members = input.members
     .filter(member => !hiddenIds.includes(member.user_id))
     .sort((a, b) => a.user_id.localeCompare(b.user_id))
@@ -197,11 +198,11 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         name: member.display_name,
         label: `${member.display_name}, ${view.volume(value)}`,
         routeFraction: crewVenueMemberRoute(relayModel, value, relayStripeFraction),
+        routeValue: weeklyContributions.get(member.user_id) ?? 0,
         avatarUrl: member.avatar_url ?? null,
       };
     });
   const selected = members.find(member => member.id === selectedMemberId);
-  const weeklyContributions = new Map(full.relay.model.segments.map(segment => [segment.id, segment.value]));
   const comparison = full.lineup
     .filter(member => !hiddenIds.includes(member.user_id))
     .map(member => ({
@@ -287,6 +288,8 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
               profileAction: true,
               comparisonOpen: compareOpen,
               progress: venueProgress,
+              routeTarget: full.relay.target,
+              crewTotal: full.relay.model.total,
               selected: selectedMemberId,
               highlightMemberId: venueHighlightMemberId,
               trackSegments,

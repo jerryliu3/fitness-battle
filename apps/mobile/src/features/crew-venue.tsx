@@ -7,7 +7,9 @@ import { useSceneActive } from "../ui/use-scene-active";
 import { CrewVenueGestureShell } from "../ui/crew-venue-gesture-shell";
 
 export function crewVenueSceneUri() {
-  return new URL("/arena-scene?scene=crew", mobileEnv.apiUrl).href;
+  const url = new URL("/arena-scene?scene=crew", mobileEnv.apiUrl);
+  url.searchParams.set("v", "route-paint");
+  return url.href;
 }
 
 export type CrewVenueProps = {

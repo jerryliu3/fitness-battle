@@ -1,3 +1,4 @@
+import { hydrateCrewSceneRoutePaint } from "@fitness-battle/pursuit/crew/route-paint";
 import { CrewScene } from "@fitness-battle/pursuit/crew-scene";
 import { CrewVenueGestureShell } from "../ui/crew-venue-gesture-shell";
 import type { CrewVenueProps } from "./crew-venue";
@@ -13,7 +14,7 @@ export function CrewVenue({
   return (
     <CrewVenueGestureShell style={{ height: 310 }} onParentScrollLock={onParentScrollLock}>
       <CrewScene
-        model={model}
+        model={hydrateCrewSceneRoutePaint(model)}
         onSelect={onSelect}
         onViewProfile={onViewProfile}
         onToggleComparison={onToggleComparison}
