@@ -73,4 +73,5 @@ export const serverEnv = {
     process.env.POSTHOG_API_KEY?.trim() ||
     process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim() ||
     "",
+  unsplashAccessKey: process.env.UNSPLASH_ACCESS_KEY?.trim() || "",
 };

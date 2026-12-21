@@ -8,9 +8,11 @@ import {
   ONBOARDING_SETUP_STEPS,
   ONBOARDING_STEPS,
   ONBOARDING_VITALS_METRICS,
+  bundledOnboardingCatalog,
   fitOnboardingCanvas,
   guestIntroForAccount,
   hasCompletedOnboardingIntro,
+  onboardingCityPhotoQuery,
   onboardingCountryAndUnitsFromLocale,
   onboardingCrewGoal,
   onboardingCrewPreview,
@@ -21,6 +23,7 @@ import {
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
   parseGuestIntroDraft,
+  parseOnboardingCatalogResponse,
   toggleOnboardingEventSelection,
 } from "./onboarding-journey";
 
@@ -162,4 +165,57 @@ it.each(["running", "cycling", "walking", "strength"] as const)("shows a sport-s
   const expected = { running: "18/30 km", cycling: "54/90 km", walking: "12,000/20,000 steps", strength: "3/5 hrs" };
   expect(onboardingCrewGoal(guest, 1)).toBe(`Weekly goal: ${expected[sport]}`);
   expect(onboardingCrewGoal(guest, 0)).toMatch(/^Weekly goal: 0\//);
+});
+
+describe("onboarding destination catalog", () => {
+  it("builds a bundled fallback catalog with no external photos", () => {
+    const catalog = bundledOnboardingCatalog(new Date("2026-12-22T15:00:00Z"));
+    expect(catalog.photoProviderConfigured).toBe(false);
+    expect(catalog.weekId).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(catalog.events.map((e) => e.sport)).toEqual(["running", "cycling", "walking", "strength"]);
+    expect(catalog.events.every((e) => e.photo === null && e.city.length > 0)).toBe(true);
+    expect(onboardingCityPhotoQuery("Boston", "Boston, Massachusetts")).toBe("Boston Massachusetts city skyline landscape");
+  });
+
+  it("parses valid Unsplash photos and strips untrusted image or attribution hosts", () => {
+    const base = bundledOnboardingCatalog(new Date("2026-12-22T15:00:00Z"));
+    const valid = parseOnboardingCatalogResponse({
+      ...base,
+      photoProviderConfigured: true,
+      events: base.events.map((event, idx) =>
+        idx === 0
+          ? {
+              ...event,
+              photo: {
+                provider: "unsplash",
+                imageUrl: "https://images.unsplash.com/photo-1?w=900&fit=crop&auto=format&q=80",
+                blurHash: "L6PZfSi_.AyE",
+                color: "#1B1E26",
+                photographerName: "Alex Artist",
+                photographerUrl: "https://unsplash.com/@alex?utm_source=overtaek&utm_medium=referral",
+                sourceUrl: "https://unsplash.com/photos/1?utm_source=overtaek&utm_medium=referral",
+              },
+            }
+          : idx === 1
+            ? {
+                ...event,
+                photo: {
+                  provider: "unsplash",
+                  imageUrl: "https://evil.example.com/photo.jpg",
+                  blurHash: null,
+                  color: null,
+                  photographerName: "Bad Host",
+                  photographerUrl: "https://unsplash.com/@bad",
+                  sourceUrl: "https://unsplash.com/photos/2",
+                },
+              }
+            : event,
+      ),
+    });
+
+    expect(valid?.photoProviderConfigured).toBe(true);
+    expect(valid?.events[0]?.photo?.photographerName).toBe("Alex Artist");
+    expect(valid?.events[1]?.photo).toBeNull();
+    expect(parseOnboardingCatalogResponse({ bad: true })).toBeNull();
+  });
 });

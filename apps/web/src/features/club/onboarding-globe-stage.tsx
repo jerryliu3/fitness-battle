@@ -11,11 +11,13 @@ import {
   onboardingDiscoveryJoinLabel,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
+  type OnboardingCatalogEvent,
   type SportId,
 } from "@fitness-battle/shared";
 import { SPLIT_REVEAL_ARROW, SPLIT_REVEAL_CUT_RING } from "@fitness-battle/shared/boot";
 import { SportingWorld } from "@/features/arena/sporting-world";
 import { trackWebEvent } from "@/lib/analytics";
+import { useOnboardingCatalog } from "@/lib/use-onboarding-catalog";
 import { BackButton } from "@/ui/back-button";
 import { AppHeading, AppParagraph, AppText } from "@/ui/section";
 import { Sheet } from "@/ui/sheet";
@@ -65,6 +67,20 @@ export function OnboardingGlobeStage({
     [selectedSport, selectedSports],
   );
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
+  const catalog = useOnboardingCatalog();
+  const catalogBySport = useMemo(
+    () => new Map<SportId, OnboardingCatalogEvent>(catalog.events.map((event) => [event.sport, event])),
+    [catalog.events],
+  );
+  const visiblePhotos = useMemo(
+    () =>
+      SPORTS.slice(carouselPage * 2, carouselPage * 2 + 2)
+        .map((sport) => catalogBySport.get(sport.id))
+        .filter((event): event is OnboardingCatalogEvent & { photo: NonNullable<OnboardingCatalogEvent["photo"]> } =>
+          Boolean(event?.photo),
+        ),
+    [catalogBySport, carouselPage],
+  );
   const horizonFraming = useMemo(() => horizonGlobeFraming(stageWidth, STAGE_HEIGHT, 64), [stageWidth]);
   const totalPages = Math.max(1, Math.ceil(SPORTS.length / 2));
 
@@ -285,16 +301,28 @@ export function OnboardingGlobeStage({
               const joined = selectedSports.includes(sport.id);
               const focused = selectedSport === sport.id;
               const tileCircuit = onboardingWorldCircuitForSport(sport.id);
+              const tileEvent = catalogBySport.get(sport.id);
+              const cityLabel = tileEvent?.city ?? tileCircuit.shortLabel;
+              const photo = tileEvent?.photo ?? null;
               return (
                 <button
                   type="button"
                   key={sport.id}
                   className="onboarding-event-card"
                   data-focused={focused}
-                  aria-label={`${tileCircuit.shortLabel}, ${sport.name}`}
+                  data-photo={photo ? "true" : "false"}
+                  style={photo?.color ? { backgroundColor: photo.color } : undefined}
+                  aria-label={`${cityLabel}, ${sport.name}`}
                   aria-pressed={joined}
                   onClick={() => toggleCard(sport.id)}
                 >
+                  {photo && (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={photo.imageUrl} alt="" className="onboarding-event-card-photo" />
+                      <span className="onboarding-event-card-scrim" aria-hidden="true" />
+                    </>
+                  )}
                   <div className="onboarding-event-card-top">
                     <SportActivityIcon sport={sport.id} size={22} />
                     <span className="onboarding-event-toggle" aria-hidden="true">
@@ -302,13 +330,30 @@ export function OnboardingGlobeStage({
                     </span>
                   </div>
                   <div className="onboarding-event-card-copy">
-                    <AppText role="label">{tileCircuit.shortLabel}</AppText>
-                    <AppText role="caption" secondary>{sport.name}</AppText>
+                    <AppText role="label">{cityLabel}</AppText>
+                    <AppText role="caption" secondary={!photo}>{sport.name}</AppText>
                   </div>
                 </button>
               );
             })}
           </div>
+
+          {visiblePhotos.length > 0 && (
+            <div className="onboarding-photo-credit">
+              {visiblePhotos.map((event) => (
+                <span key={event.sport}>
+                  {`${event.city}: Photo by `}
+                  <a href={event.photo.photographerUrl} target="_blank" rel="noreferrer">
+                    {event.photo.photographerName}
+                  </a>
+                  {" on "}
+                  <a href={event.photo.sourceUrl} target="_blank" rel="noreferrer">
+                    Unsplash
+                  </a>
+                </span>
+              ))}
+            </div>
+          )}
 
           <div className="onboarding-carousel-pager">
             <button
