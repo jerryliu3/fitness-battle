@@ -265,7 +265,8 @@ it("shares historical positions between the retained map and standings and bound
   expect(railMax()).toBeGreaterThan(0);
   const rows = renderer.root.findAllByType("Pressable" as never).filter(node => /^.+, place \d+,/.test(node.props.accessibilityLabel ?? ""));
   expect(rows[0].props.accessibilityLabel).toContain("0.00");
-  await act(async () => scrubber().props.onSeek(scrubber().props.count / 2));
+  const midRunMinutes = (Date.parse("2026-10-26T16:02:30Z") - period.startsAt.getTime()) / 60_000;
+  await act(async () => scrubber().props.onSeek(midRunMinutes));
   const historicalValues = map.props.lanes.map((lane: { value: number }) => lane.value);
   const historicalStandings = rows[0].props.accessibilityLabel;
   expect(historicalValues.some((value: number) => value > 0)).toBe(true);
@@ -284,7 +285,7 @@ it("shares historical positions between the retained map and standings and bound
   const extentMax = rail().props.accessibilityValue.max;
   expect(extentMax).toBeGreaterThanOrEqual(Math.max(...map.props.lanes.map((lane: { value: number }) => lane.value)));
   expect(map.props.lanes.some((lane: { value: number }, index: number) => lane.value > historicalValues[index])).toBe(true);
-  await act(async () => scrubber().props.onSeek(scrubber().props.count / 2));
+  await act(async () => scrubber().props.onSeek(midRunMinutes));
   expect(rail().props.accessibilityValue.max).toBe(extentMax);
 });
 

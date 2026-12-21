@@ -145,12 +145,14 @@ export function localCompetitionReplay(state: CompeteState, selection: Competiti
   return { ...selection, through, athletes: [{ id: "you", name: state.name, avatarUrl: state.avatarUrl, you: true }, ...seatedPeers], events, scope: "local" };
 }
 
-interface AthleteSeries { steps: number[]; values: number[]; efforts: number[]; dailyWindows: { start: number; end: number; steps: number }[] }
+interface ActivityWindow { start: number; end: number; value: number; effort: number }
+interface AthleteSeries { steps: number[]; values: number[]; efforts: number[]; windows: ActivityWindow[] }
 export interface CompetitionReplayIndex {
   replay: CompetitionReplay;
   unit: ArenaDistanceUnit;
   series: Map<string, AthleteSeries>;
   walkingEventEnds: readonly number[];
+  finishTimeMs: number;
 }
 /** O(events + athletes) memory; no full leaderboard snapshot for every event. */
 export function indexCompetitionReplay(input: CompetitionReplay, units: UnitSystem): CompetitionReplayIndex {
@@ -165,25 +167,32 @@ export function indexCompetitionReplay(input: CompetitionReplay, units: UnitSyst
     seen.add(key);
     return e.distanceM > 0 || e.movingSec > 0 || e.effort > 0;
   }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.athleteId.localeCompare(b.athleteId) || a.id.localeCompare(b.id));
-  const series = new Map<string, AthleteSeries>(input.athletes.map(a => [a.id, { steps: [0], values: [0], efforts: [0], dailyWindows: [] }]));
+  const series = new Map<string, AthleteSeries>(input.athletes.map(a => [a.id, { steps: [0], values: [0], efforts: [0], windows: [] }]));
   const walkingEventEnds: number[] = [];
+  let finishTimeMs = periodStart;
   events.forEach((event, i) => {
     const s = series.get(event.athleteId)!;
     const delta = competeVolumeFromTotals(input.sport, event, units);
     s.steps.push(i + 1);
     s.values.push(s.values[s.values.length - 1]! + delta);
     s.efforts.push(s.efforts[s.efforts.length - 1]! + event.effort);
+    const start = Date.parse(event.at);
     if (input.sport === "walking") {
-      const start = Date.parse(event.at);
       const end = Math.min(endOfZonedDay(new Date(start)).getTime(), through);
-      s.dailyWindows.push({ start, end, steps: delta });
+      s.windows.push({ start, end, value: delta, effort: delta });
       walkingEventEnds.push(end);
+      if (end > finishTimeMs) finishTimeMs = end;
+    } else {
+      const end = Math.max(start, Math.min(through, start + (event.movingSec > 0 ? event.movingSec * 1000 : 0)));
+      s.windows.push({ start, end, value: delta, effort: event.effort });
+      if (end > finishTimeMs) finishTimeMs = end;
     }
   });
   return {
     replay: { ...input, events },
     series,
     walkingEventEnds,
+    finishTimeMs,
     unit: competeArenaUnit(input.sport, units),
   };
 }
@@ -200,18 +209,27 @@ export function competitionReplayExtent(index: CompetitionReplayIndex): number {
   return Math.max(0.0001, ...frame.rows.map((row) => row.value));
 }
 
+function evaluateWindows(windows: readonly ActivityWindow[], timeMs: number, exclusiveEnd = false) {
+  let value = 0, effort = 0;
+  for (const w of windows) {
+    const progress = w.end > w.start
+      ? (timeMs >= w.end ? 1 : timeMs <= w.start ? 0 : (timeMs - w.start) / (w.end - w.start))
+      : (exclusiveEnd ? (w.start < timeMs ? 1 : 0) : (timeMs >= w.start ? 1 : 0));
+    value += w.value * progress;
+    effort += w.effort * progress;
+  }
+  return { value, effort };
+}
+
 export function competitionReplayFrame(index: CompetitionReplayIndex, cursor: number, timeMs?: number) {
   const position = Math.max(0, Math.min(index.replay.events.length, Number.isFinite(cursor) ? cursor : 0));
   const step = Math.floor(position), fraction = position - step;
   const afterStep = Math.min(step + 1, index.replay.events.length);
   const rows = index.replay.athletes.map(athlete => {
     const s = index.series.get(athlete.id)!;
-    if (index.replay.sport === "walking" && timeMs !== undefined) {
-      const value = s.dailyWindows.reduce((sum, day) => {
-        const progress = timeMs >= day.end ? 1 : timeMs <= day.start ? 0 : (timeMs - day.start) / (day.end - day.start);
-        return sum + day.steps * progress;
-      }, 0);
-      return { ...athlete, value, effort: value };
+    if (timeMs !== undefined) {
+      const evaluated = evaluateWindows(s.windows, timeMs);
+      return { ...athlete, value: evaluated.value, effort: evaluated.effort };
     }
     const before = atStep(s, step);
     const after = atStep(s, afterStep);
@@ -352,8 +370,10 @@ export function nextCompetitionReplaySpeed(speed: number) {
 /** Last fully-counted replay event for one athlete at the scrub cursor. */
 export interface CompetitionReplayScrubberMarker {
   id: string;
-  /** Event cursor after the place change (0..events.length). */
+  /** Event cursor near the crossing (0..events.length). */
   cursor: number;
+  /** Exact wall-clock timestamp (ms) when the crossing occurs. */
+  timeMs?: number;
   /** Share of replay wall time from period start through `through`. */
   timeFraction: number;
   kind: "gain" | "loss";
@@ -364,7 +384,7 @@ export interface CompetitionReplayScrubberMarker {
 
 const COMPARE_EPSILON = 1e-9;
 
-/** Highlight ticks for field replay scrubbers (position changes for the focused athlete). */
+/** Solve exact activity-window overtake crossings in wall-clock time for the focused athlete. */
 export function competitionReplayScrubberMarkers(
   index: CompetitionReplayIndex,
   athleteId?: string,
@@ -372,58 +392,92 @@ export function competitionReplayScrubberMarkers(
   const focus =
     athleteId ?? index.replay.athletes.find((athlete) => athlete.you)?.id ?? index.replay.athletes[0]?.id;
   if (!focus) return [];
-  const count = index.replay.events.length;
-  if (!count) return [];
+  const focusSeries = index.series.get(focus);
+  if (!focusSeries || !index.replay.events.length) return [];
   const periodStart = Date.parse(index.replay.periodStart);
   const through = Date.parse(index.replay.through);
   const span = through - periodStart;
-  const markers: CompetitionReplayScrubberMarker[] = [];
-  // Track the last strict non-equal ordering per peer so starting-line ties never emit fake overtakes.
-  const lastSide = new Map<string, "ahead" | "behind">();
-  const walking = index.replay.sport === "walking";
-  for (let step = 0; step <= count; step++) {
-    const timeMs = walking ? competitionReplayTimeMs(index, step) : undefined;
-    const rows = competitionReplayFrame(index, step, timeMs).rows;
-    const focusRow = rows.find((entry) => entry.id === focus);
-    if (!focusRow) continue;
-    const gainedFrom: string[] = [];
-    const lostTo: string[] = [];
-    for (const peer of rows) {
-      if (peer.id === focus) continue;
-      const diff = focusRow.value - peer.value;
-      const side = diff > COMPARE_EPSILON ? "ahead" : diff < -COMPARE_EPSILON ? "behind" : undefined;
-      if (!side) continue;
-      const previous = lastSide.get(peer.id);
-      if (step > 0 && previous === "behind" && side === "ahead") gainedFrom.push(peer.id);
-      else if (step > 0 && previous === "ahead" && side === "behind") lostTo.push(peer.id);
-      lastSide.set(peer.id, side);
-    }
-    if (step > 0 && gainedFrom.length) {
-      const markerTimeMs = competitionReplayTimeMs(index, step);
-      markers.push({
-        id: `${focus}:${step}:gain:${focusRow.place}`,
-        cursor: step,
-        timeFraction: span > 0 ? Math.max(0, Math.min(1, (markerTimeMs - periodStart) / span)) : 0,
-        kind: "gain",
-        athleteId: focus,
-        places: gainedFrom.length,
-        peerIds: gainedFrom,
-      });
-    }
-    if (step > 0 && lostTo.length) {
-      const markerTimeMs = competitionReplayTimeMs(index, step);
-      markers.push({
-        id: `${focus}:${step}:loss:${focusRow.place}`,
-        cursor: step,
-        timeFraction: span > 0 ? Math.max(0, Math.min(1, (markerTimeMs - periodStart) / span)) : 0,
-        kind: "loss",
-        athleteId: focus,
-        places: lostTo.length,
-        peerIds: lostTo,
-      });
+  const boundaries = new Set<number>([periodStart, through]);
+  for (const s of index.series.values()) {
+    for (const w of s.windows) {
+      if (w.start >= periodStart && w.start <= through) boundaries.add(w.start);
+      if (w.end >= periodStart && w.end <= through) boundaries.add(w.end);
     }
   }
+  const times = [...boundaries].sort((a, b) => a - b);
+  const sideFor = (diff: number): "ahead" | "behind" | undefined =>
+    diff > COMPARE_EPSILON ? "ahead" : diff < -COMPARE_EPSILON ? "behind" : undefined;
+  const lastSide = new Map<string, "ahead" | "behind">();
+  const focusInit = evaluateWindows(focusSeries.windows, times[0]!).value;
+  const peers = index.replay.athletes.filter((athlete) => athlete.id !== focus);
+  for (const peer of peers) {
+    const side = sideFor(focusInit - evaluateWindows(index.series.get(peer.id)!.windows, times[0]!).value);
+    if (side) lastSide.set(peer.id, side);
+  }
+
+  const crossings: { timeMs: number; kind: "gain" | "loss"; peerId: string }[] = [];
+  const recordSide = (peerId: string, timeMs: number, next: "ahead" | "behind" | undefined) => {
+    if (!next) return;
+    const prev = lastSide.get(peerId);
+    if (prev && prev !== next) crossings.push({ timeMs, kind: next === "ahead" ? "gain" : "loss", peerId });
+    lastSide.set(peerId, next);
+  };
+  for (let i = 1; i < times.length; i++) {
+    const t0 = times[i - 1]!, t1 = times[i]!;
+    if (t1 <= t0) continue;
+    const f0 = evaluateWindows(focusSeries.windows, t0).value;
+    const f1Minus = evaluateWindows(focusSeries.windows, t1, true).value;
+    for (const peer of peers) {
+      const peerWindows = index.series.get(peer.id)!.windows;
+      const d0 = f0 - evaluateWindows(peerWindows, t0).value;
+      const d1 = f1Minus - evaluateWindows(peerWindows, t1, true).value;
+      if ((d0 > COMPARE_EPSILON && d1 < -COMPARE_EPSILON) || (d0 < -COMPARE_EPSILON && d1 > COMPARE_EPSILON)) {
+        const frac = -d0 / (d1 - d0);
+        recordSide(peer.id, t0 + (t1 - t0) * frac, sideFor(d1));
+      } else {
+        recordSide(peer.id, t0, sideFor(d1));
+      }
+    }
+    const fAt = evaluateWindows(focusSeries.windows, t1).value;
+    for (const peer of peers) {
+      const pAt = evaluateWindows(index.series.get(peer.id)!.windows, t1).value;
+      recordSide(peer.id, t1, sideFor(fAt - pAt));
+    }
+  }
+
+  crossings.sort((a, b) => a.timeMs - b.timeMs || a.kind.localeCompare(b.kind) || a.peerId.localeCompare(b.peerId));
+  const markers: CompetitionReplayScrubberMarker[] = [];
+  for (const cross of crossings) {
+    const prevMarker = markers[markers.length - 1];
+    if (prevMarker && prevMarker.kind === cross.kind && Math.abs((prevMarker.timeMs ?? 0) - cross.timeMs) <= 1000) {
+      const nextPeers = [...(prevMarker.peerIds ?? []), cross.peerId];
+      prevMarker.peerIds = nextPeers;
+      prevMarker.places = nextPeers.length;
+      continue;
+    }
+    markers.push({
+      id: `${focus}:${Math.round(cross.timeMs)}:${cross.kind}:${markers.length}`,
+      cursor: competitionReplayCursorFromTimeMs(index, cross.timeMs),
+      timeMs: cross.timeMs,
+      timeFraction: span > 0 ? Math.max(0, Math.min(1, (cross.timeMs - periodStart) / span)) : 0,
+      kind: cross.kind,
+      athleteId: focus,
+      places: 1,
+      peerIds: [cross.peerId],
+    });
+  }
   return markers;
+}
+
+export function competitionReplayMarkersCrossedByTimeMs(
+  markers: readonly CompetitionReplayScrubberMarker[],
+  previousTimeMs: number,
+  nextTimeMs: number,
+): CompetitionReplayScrubberMarker[] {
+  if (nextTimeMs === previousTimeMs) return [];
+  const low = Math.min(previousTimeMs, nextTimeMs);
+  const high = Math.max(previousTimeMs, nextTimeMs);
+  return markers.filter((marker) => marker.timeMs !== undefined && marker.timeMs > low && marker.timeMs <= high);
 }
 
 /** Scrub to the instant before a rank-change tick so rivals still read as tied on the map. */

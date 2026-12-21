@@ -780,7 +780,8 @@ const { colors: appearanceColors } = useAppTheme();
         <ShapeSource id="replay-remaining" shape={replayRemainingRoute}>
           <LineLayer
             id="replay-remaining-line"
-            slot="middle"
+            slot="top"
+            belowLayerID="completed-line"
             style={{
               lineColor: "#637985",
               lineOpacity: 0.42,
@@ -794,7 +795,7 @@ const { colors: appearanceColors } = useAppTheme();
       ) : null}
       {!replayActive && scene.courseBaseline.features.length ? (
         <ShapeSource id="course-baseline" shape={baselineShape}>
-          <LineLayer id="course-baseline-line" slot="middle" style={{
+          <LineLayer id="course-baseline-line" slot="top" belowLayerID="completed-line" style={{
             lineColor: appearanceColors.ink,
             lineOpacity: 0.28,
             lineWidth: routeLineWidth,

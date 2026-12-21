@@ -56,11 +56,11 @@ it("starts with live totals, seeks forward and backward, and explicitly returns 
   expect(timeline().label).toContain("Oct 25");
   expect(timeline().label).toContain("2:00 PM");
   expect(timeline().label).not.toMatch(/:00:00/);
-  await act(async () => seekEvent(1.5));
+  await act(async () => timeline().seekTime((Date.parse("2026-10-21T12:05:00Z") - Date.parse(ledger.periodStart)) / 60_000));
   expect(timeline().startLabel).toContain("Oct 19");
-  expect(timeline().frame!.rows.find(row => row.id === "peer")!.value).toBe(1);
-  await act(async () => seekEvent(.5));
-  expect(timeline().frame!.rows.find(row => row.you)!.value).toBe(.5);
+  expect(timeline().frame!.rows.find(row => row.id === "peer")!.value).toBeCloseTo(1);
+  await act(async () => timeline().seekTime((Date.parse("2026-10-20T12:02:30Z") - Date.parse(ledger.periodStart)) / 60_000));
+  expect(timeline().frame!.rows.find(row => row.you)!.value).toBeCloseTo(.5);
   await act(async () => timeline().live());
   expect(timeline().frame).toBeNull(); expect(timeline().cursor).toBe(2);
 });
@@ -81,7 +81,7 @@ it("pauses on manual seeking and backgrounding, and finishes at live totals", as
   expect(timeline().frame).toBeNull(); expect(timeline().playing).toBe(false);
 });
 it("retains history when changing units and pauses when its tab becomes inactive", async () => {
-  await mount(); await act(async () => seekEvent(1));
+  await mount(); await act(async () => timeline().seekTime((Date.parse("2026-10-20T12:05:00Z") - Date.parse(ledger.periodStart)) / 60_000));
   await act(async () => renderer.update(createElement(Harness, { current: { ...state, units: "us" } as typeof state })));
   expect(timeline().frame!.rows.find(row => row.you)!.value).toBeCloseTo(1000 / 1609.344);
   await act(async () => timeline().toggle());
@@ -176,25 +176,27 @@ it("keeps overtake pass effects alive across scrubber release and subsequent cur
   };
   mocks.request.mockResolvedValue(passLedger);
   await mount();
-  const seekAt = (cursor: number, dragging: boolean) => timeline().seekTime(
-    (competitionReplayTimeMs(timeline().index!, cursor) - Date.parse(passLedger.periodStart)) / 60_000,
+  const seekAtMs = (targetTimeMs: number, dragging: boolean) => timeline().seekTime(
+    (targetTimeMs - Date.parse(passLedger.periodStart)) / 60_000,
     dragging,
   );
-  await act(async () => seekAt(1.2, true));
+  // Midway to e2 start ("you" hasn't started e2 yet): no overtake yet.
+  await act(async () => seekAtMs(Date.parse("2026-10-21T12:00:00Z"), true));
   expect(timeline().replayPassEffects).toEqual([]);
-  await act(async () => seekAt(2.0, true));
+  // Finish e2 [12:00..12:10]: "you" crosses peer at 12:05.
+  await act(async () => seekAtMs(Date.parse("2026-10-21T12:10:00Z"), true));
   expect(timeline().replayPassEffects).toHaveLength(1);
   expect(timeline().replayPassEffects[0]).toMatchObject({ id: "peer", kind: "gain" });
   const seq = timeline().replayPassEffects[0]!.seq!;
   expect(seq).toBeTypeOf("number");
   // Releasing the scrubber must NOT immediately drop the overtake bubble.
-  await act(async () => seekAt(2.0, false));
+  await act(async () => seekAtMs(Date.parse("2026-10-21T12:10:00Z"), false));
   expect(timeline().replayPassEffects).toHaveLength(1);
   expect(timeline().replayPassEffects[0]!.seq).toBe(seq);
   await act(async () => { vi.advanceTimersByTime(1100); });
   expect(timeline().replayPassEffects).toEqual([]);
-  // Re-grabbing the scrubber and dragging back across the marker replays the animation with a new seq.
-  await act(async () => seekAt(1.5, true));
+  // Re-grabbing the scrubber and dragging back across 12:05 replays the animation with a new seq.
+  await act(async () => seekAtMs(Date.parse("2026-10-21T12:00:00Z"), true));
   expect(timeline().replayPassEffects).toHaveLength(1);
   expect(timeline().replayPassEffects[0]!.seq).toBeGreaterThan(seq);
 });

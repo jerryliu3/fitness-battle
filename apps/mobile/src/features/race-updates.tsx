@@ -214,8 +214,8 @@ export function RaceUpdates({
               const action = row.title.startsWith(prefix) ? row.title.slice(prefix.length) : row.title;
               const showActorPrefix = row.title.startsWith(prefix);
               return (
+                <View key={row.id} style={{ transform: [{ scaleY: -1 }] }}>
                 <Animated.View
-                  key={row.id}
                   entering={!reduced && forward && !previous.current?.ids.has(row.id) ? FadeInUp.duration(220) : undefined}
                   layout={reduced ? undefined : LinearTransition.duration(200)}
                   style={{
@@ -224,7 +224,6 @@ export function RaceUpdates({
                     gap: 10,
                     paddingVertical: 1,
                     backgroundColor: "transparent",
-                    transform: [{ scaleY: -1 }],
                   }}
                 >
                   <Pressable
@@ -262,6 +261,7 @@ export function RaceUpdates({
                   </AppText>
                   </Pressable>
                 </Animated.View>
+                </View>
               );
             })}
             </ScrollView>

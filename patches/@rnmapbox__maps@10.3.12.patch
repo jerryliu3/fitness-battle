@@ -551,7 +551,7 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
    }
  
    public func waitForStyleLoad() -> Bool {
-@@ -192,14 +216,65 @@
+@@ -192,14 +216,70 @@
  
    // MARK: - Create, update, and remove methods
  
@@ -582,6 +582,7 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
 +      projectedForReplay = true
 +      let annotation = annotationView
 +      annotation.replayHitTesting = true
++      annotation.isHidden = true
 +      container.addSubview(annotation)
 +      map.replayMarkerOrderChanged = true
 +      replayProjection = view.mapboxMap.onCameraChanged.observe { [weak self, weak map] _ in
@@ -606,8 +607,12 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
 +  func positionReplayPortrait() {
 +    guard projectedForReplay, let map, let view = map.mapView,
 +          let sample = replayPosition ?? point?.coordinates, let annotation = _annotationView, let container = annotation.superview else { return }
-+    let position = view.mapboxMap.point(for: sample)
 +    let size = bounds.size
++    guard size.width > 0, size.height > 0 else {
++      annotation.isHidden = true
++      return
++    }
++    let position = view.mapboxMap.point(for: sample)
 +    let visible = position.x.isFinite && position.y.isFinite && view.bounds.insetBy(dx: -size.width, dy: -size.height).contains(position)
 +    annotation.isHidden = !visible
 +    if visible {

@@ -5,7 +5,7 @@ import { useThemeColors } from "../theme";
 import { PARTICIPANT_SELECTED_GOLD } from "@fitness-battle/shared";
 export type ReplayTimelineMarker = { fraction: number; kind?: "gain" | "loss"; cursor?: number };
 
-export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, label = "Competition replay timeline", timeBased = false, floating = false, markers = [], markerCursor }: { cursor: number; count: number; caption: string; onSeek: (cursor: number, dragging?: boolean) => void; onSeekMarker?: (eventCursor: number) => void; label?: string; timeBased?: boolean; floating?: boolean; markers?: readonly ReplayTimelineMarker[]; markerCursor?: number }) {
+export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, label = "Competition replay timeline", timeBased = false, floating = false, markers = [], markerCursor }: { cursor: number; count: number; caption: string; onSeek: (cursor: number, dragging?: boolean) => void; onSeekMarker?: (eventCursor: number, fraction?: number) => void; label?: string; timeBased?: boolean; floating?: boolean; markers?: readonly ReplayTimelineMarker[]; markerCursor?: number }) {
   const hud = useMapHud();
   const c = useThemeColors();
   const width = useRef(1), left = useRef(0);
@@ -62,7 +62,7 @@ export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, l
           key={`${marker.fraction}:${index}`}
           accessibilityRole="button"
           accessibilityLabel={marker.kind === "loss" ? "Jump to position lost" : "Jump to overtake"}
-          onPress={() => onSeekMarker(marker.cursor!)}
+          onPress={() => onSeekMarker(marker.cursor!, marker.fraction)}
           style={{ position: "absolute", left: `${marker.fraction * 100}%`, marginLeft: -size / 2 - 4, top: top - 4, padding: 4 }}
         >
           {dot}
