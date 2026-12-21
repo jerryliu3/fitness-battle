@@ -17,8 +17,8 @@ const PROGRESS_TABS: readonly {
   value: ProgressTabSpace;
   label: string;
 }[] = [
-  { value: "performance", label: "Performance" },
   { value: "journey", label: "Journey" },
+  { value: "performance", label: "Performance" },
   { value: "health_lab", label: "Health Lab" },
 ];
 
@@ -37,7 +37,7 @@ export function ProgressScreen({
   const rawHorizon = initialHorizon ?? localParams.horizon ?? globalParams.horizon;
 
   const resolveSpace = (v?: string): ProgressTabSpace => {
-    if (!v) return "performance";
+    if (!v) return "journey";
     const lower = v.toLowerCase();
     if (lower === "journey" || lower === "overview" || lower === "history") {
       return "journey";

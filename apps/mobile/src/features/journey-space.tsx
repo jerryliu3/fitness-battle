@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   accountTimeZone, activityAtlasRoutes, atlasCameraFrame, clampTrainingAnchor, clubDuration, competeNow,
   countsForTraining, dayKey, distanceUnitLabel, earliestDataDate, formatDistanceM, formatWeeklyCompetitionRange,
-  monthlyPeriodBounds, shiftTrainingMonth, shiftZonedDay, sportById, sportingAtlasDestinations,
+  monthlyPeriodBounds, shiftTrainingMonth, shiftZonedDay, sportById, sportingAtlasDestinations, sportingAtlasRoutes,
   sportingWorldEarthZoom, trainingRangeNavigation, weeklyPeriodBounds,
   type Activity, type CompeteState, type LngLat, type TrainingRange,
 } from "@fitness-battle/shared";
@@ -16,7 +16,7 @@ import { CompactActivityRow } from "../ui/activity-list-row";
 import { IconButton } from "../ui/icon-button";
 import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
 import { AppIcon } from "../ui/app-icon";
-import { FocusTextButton } from "../ui/focus";
+import { FocusButton, FocusTextButton } from "../ui/focus";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { AppText } from "../ui/section";
 import { ActivityDetailSheet } from "./activity-detail-sheet";
@@ -31,9 +31,7 @@ const PEEK_HEIGHT = 154;
 
 function AtlasSheetBackground({ style }: BottomSheetBackgroundProps) {
   const hud = useMapHud();
-  return <View pointerEvents="none" style={[style, styles.sheetBackground, hud.chrome]}>
-    <MapHudBackdrop radius={24} />
-  </View>;
+  return <View pointerEvents="none" style={[style, styles.sheetBackground, hud.surface]} />;
 }
 
 export function JourneySpace({ state, initialHorizon = "week" }: {
@@ -68,6 +66,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
   const [replay, setReplay] = useState<"idle" | "playing" | "paused">("idle");
   const stopReplay = useCallback(() => setReplay("idle"), []);
   const [raceId, setRaceId] = useState("");
+  const [selectedRaceRoute, setSelectedRaceRoute] = useState("");
   const [group, setGroup] = useState<"city" | "country">("city");
   const [height, setHeight] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -94,6 +93,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
   const races = useMemo(() => sportingAtlasDestinations((raceLoad.current?.races ?? []).filter(
     race => atlasRaceOverlapsHorizon(race, startsAt, endsAt),
   )), [raceLoad.current?.races, startsAt, endsAt]);
+  const raceRoutes = useMemo(() => sportingAtlasRoutes(races), [races]);
   const pins = useMemo(() => atlasDestinationPins(races, group), [races, group]);
   const chosen = selected ? activities.find(activity => activity.id === selected) : undefined;
   const chosenRoute = selected ? routes.find(route => route.activity.id === selected) : undefined;
@@ -104,7 +104,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
     : null;
   const snapPoints = useMemo(() => [PEEK_HEIGHT, Math.max(PEEK_HEIGHT + 1, Math.floor((height - bottom) * 0.70))], [height, bottom]);
   const sheetHeight = snapPoints[Math.max(0, sheetIndex)] ?? PEEK_HEIGHT;
-  const topPadding = 98;
+  const topPadding = 130;
   const historyPadding = bottom + (sheetIndex < 0 ? 50 : sheetHeight);
   const detailPadding = bottom + 92;
   const earthZoom = sportingWorldEarthZoom(Math.min(width, Math.max(220, height - bottom - PEEK_HEIGHT)));
@@ -118,12 +118,13 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
     function* points() {
       if (layer === "races") {
         for (const pin of pins) yield pin.coordinate;
+        for (const route of raceRoutes) yield* route.coordinates;
       } else {
         for (const { lines } of routes) for (const line of lines) yield* line;
       }
     }
     return atlasCameraFrame(points(), viewport, earthZoom, profile?.coordinate ?? EMPTY);
-  }, [layer, pins, routes, viewport, earthZoom, profile?.coordinate]);
+  }, [layer, pins, raceRoutes, routes, viewport, earthZoom, profile?.coordinate]);
 
   // Account refreshes can rebuild the source. Only period, layer, and initial race load move the camera.
   const frameKey = `${start}:${end}:${layer}:${layer === "races" ? Boolean(pins.length) : Boolean(routes.length)}`;
@@ -135,6 +136,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
     setReport(false);
     setReplay("idle");
     setRaceId("");
+    setSelectedRaceRoute("");
     previousCamera.current = null;
     currentCamera.current = null;
     setTarget({ ...periodFrame, heading: 0, duration: 1150 });
@@ -146,17 +148,40 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
     setReplay("idle");
     setSelected(id);
   }, [selected, target]);
+  const clearActivity = useCallback(() => {
+    setSelected(null);
+    stopReplay();
+    if (previousCamera.current) setTarget({ ...previousCamera.current });
+    previousCamera.current = null;
+  }, [stopReplay]);
+  const onMapPress = useCallback(() => { if (selected) clearActivity(); }, [selected, clearActivity]);
+  const onClusterPress = useCallback((center: LngLat, zoom: number) => {
+    clearActivity();
+    setTarget({ center, zoom, duration: 700 });
+  }, [clearActivity]);
   // Stable map callback keeps the history ShapeSource mounted on selection.
   const selectFromMap = useRef(selectActivity);
-  selectFromMap.current = selectActivity;
+  selectFromMap.current = selected ? clearActivity : selectActivity;
   const onRoutePress = useCallback((id: string) => selectFromMap.current(id), []);
   const onCameraIdle = useCallback((camera: AtlasCameraTarget) => { currentCamera.current = camera; }, []);
   const onMapError = useCallback(() => setFailed(true), []);
   const selectRace = useCallback((id: string) => {
     setRaceId(id);
-    const pin = pins.find(item => item.id === id);
-    if (pin) setTarget({ center: pin.coordinate, zoom: Math.max(currentCamera.current?.zoom ?? 0, 5) });
-  }, [pins]);
+    setSelectedRaceRoute("");
+    const city = races.cities.find(item => item.pin.id === id);
+    const paths = raceRoutes.filter(route => city ? route.destinationId === id : (route.countryCode ?? "unknown") === id);
+    const centers = city ? [city.pin.coordinate] : races.cities
+      .filter(item => (item.countryCode ?? "unknown") === id).map(item => item.pin.coordinate);
+    const points = paths.flatMap(route => route.coordinates).concat(centers);
+    if (points.length) setTarget({ ...atlasCameraFrame(points, viewport, earthZoom, EMPTY), heading: 0 });
+  }, [raceRoutes, races.cities, viewport, earthZoom]);
+  const selectRaceRoute = useCallback((id: string) => {
+    const route = raceRoutes.find(item => item.id === id);
+    if (!route) return;
+    setRaceId(group === "city" ? route.destinationId : route.countryCode ?? "unknown");
+    setSelectedRaceRoute(id);
+    setTarget({ ...atlasCameraFrame(route.coordinates, viewport, earthZoom, EMPTY), heading: 0 });
+  }, [raceRoutes, group, viewport, earthZoom]);
 
   const sheetHandle = useCallback(() => (
     <View accessible accessibilityRole="adjustable" accessibilityLabel="Activity sheet"
@@ -215,10 +240,10 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
 
   return (
     <View style={[styles.stage, { backgroundColor: c.soft }]} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
-      {AtlasMap ? <AtlasMap routes={routes} pins={pins} layer={layer} profile={profile} target={target} selected={chosenRoute?.activity.id ?? null}
+      {AtlasMap ? <AtlasMap routes={routes} raceRoutes={raceRoutes} selectedRaceRoute={selectedRaceRoute} onSelectRaceRoute={selectRaceRoute} pins={pins} layer={layer} profile={profile} target={target} selected={chosenRoute?.activity.id ?? null}
         raceId={raceId} replay={replay} onReplayFinish={stopReplay} onSelect={onRoutePress} onSelectRace={selectRace} onCameraIdle={onCameraIdle}
+        onMapPress={onMapPress} onClusterPress={onClusterPress}
         paddingTop={topPadding} paddingBottom={chosen ? detailPadding : historyPadding}
-        attributionBottom={bottom + 6 + (chosen || sheetIndex < 0 ? 0 : sheetHeight)}
         onError={onMapError} /> : (
         <View style={styles.unavailable}>
           <AppText secondary>Activity map unavailable.</AppText>
@@ -229,24 +254,24 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
         <View style={[styles.capsule, styles.controls, hud.chrome]}>
           <MapHudBackdrop radius={14} />
           <Pressable accessibilityRole="button" accessibilityLabel={`Previous ${horizon}`} accessibilityState={{ disabled: !navigation.prevAllowed }}
-            disabled={!navigation.prevAllowed} onPress={() => move(-1)} style={[styles.icon, !navigation.prevAllowed && styles.disabled]}>
+            disabled={!navigation.prevAllowed} onPress={() => { onMapPress(); move(-1); }} style={[styles.icon, !navigation.prevAllowed && styles.disabled]}>
             <AppIcon name="back" size={18} color={hud.ink} />
           </Pressable>
           <AppText role="heading" numberOfLines={1} adjustsFontSizeToFit style={[styles.dateLabel, { color: hud.ink }]}>{title}</AppText>
           <Pressable accessibilityRole="button" accessibilityLabel={`Next ${horizon}`} accessibilityState={{ disabled: !navigation.nextAllowed }}
-            disabled={!navigation.nextAllowed} onPress={() => move(1)} style={[styles.icon, !navigation.nextAllowed && styles.disabled]}>
+            disabled={!navigation.nextAllowed} onPress={() => { onMapPress(); move(1); }} style={[styles.icon, !navigation.nextAllowed && styles.disabled]}>
             <AppIcon name="forward" size={18} color={hud.ink} />
           </Pressable>
         </View>
         <View pointerEvents="box-none" style={styles.controls}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Date range, ${horizon}`} accessibilityState={{ expanded: capsuleOpen }}
-            onPress={() => { setMenuOpen(false); setCapsuleOpen(open => !open); }} style={[styles.icon, styles.glassButton, hud.chrome]}>
+            onPress={() => { onMapPress(); setMenuOpen(false); setCapsuleOpen(open => !open); }} style={[styles.icon, styles.glassButton, hud.chrome]}>
             <MapHudBackdrop radius={22} />
             <AppIcon name="calendar" size={19} color={hud.ink} />
           </Pressable>
           <View pointerEvents="none" style={styles.grow} />
           <Pressable accessibilityRole="button" accessibilityLabel={`Map options, showing ${layerName.toLowerCase()}`}
-            accessibilityState={{ expanded: menuOpen }} onPress={() => { setCapsuleOpen(false); setMenuOpen(open => !open); }}
+            accessibilityState={{ expanded: menuOpen }} onPress={() => { onMapPress(); setCapsuleOpen(false); setMenuOpen(open => !open); }}
             style={[styles.mapOption, hud.chrome]}>
             <MapHudBackdrop radius={12} />
             <AppText role="label" style={{ color: hud.ink }}>{layerName} ▾</AppText>
@@ -258,7 +283,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
             {JOURNEY_HORIZON_CHOICES.map(({ value, label }) => (
               <Pressable key={value} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: value === horizon }}
                 style={styles.dateOption} onPress={() => setHorizon(value)}>
-                <AppText role={value === horizon ? "label" : "body"} style={{ color: hud.ink }}>{label}</AppText>
+                <AppText role="label" style={{ color: hud.ink }}>{label}</AppText>
                 {value === horizon && <AppText role="label" style={{ color: hud.accent }}>✓</AppText>}
               </Pressable>
             ))}
@@ -274,7 +299,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
             </Pressable>
           ))}
           {layer === "races" && <FocusTextButton label={group === "city" ? "Group by country" : "Group by city"} onPress={() => {
-            setGroup(group === "city" ? "country" : "city"); setRaceId(""); setMenuOpen(false);
+            setGroup(group === "city" ? "country" : "city"); setRaceId(""); setSelectedRaceRoute(""); setMenuOpen(false);
           }} />}
         </View>}
       </View>
@@ -299,33 +324,27 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
             : <BottomSheetScrollView contentContainerStyle={styles.sheetContent}><SportingAtlasDetails
               state={state} atlas={races} account={raceLoad.account} current={raceLoad.current}
               offlineMode={raceLoad.offlineMode} user={raceLoad.user} onRetry={raceLoad.retryAtlas}
-              group={group} onGroupChange={value => { setGroup(value); setRaceId(""); }}
-              selectedId={raceId} onSelect={selectRace} /></BottomSheetScrollView>}
+              group={group} onGroupChange={value => { setGroup(value); setRaceId(""); setSelectedRaceRoute(""); }}
+              selectedId={raceId} onSelect={selectRace} raceRoutes={raceRoutes} selectedRaceRoute={selectedRaceRoute} onSelectRaceRoute={selectRaceRoute} /></BottomSheetScrollView>}
         </BottomSheet>
       </View>
       {!chosen && sheetIndex < 0 && <Pressable accessibilityRole="button" accessibilityLabel={`Open history, ${countLabel}`}
-        onPress={() => sheetRef.current?.snapToIndex(reopenSheet.current)} style={[styles.open, { bottom: bottom + 8 }, hud.chrome]}>
+        onPress={() => setSheetIndex(reopenSheet.current)} style={[styles.open, { bottom: bottom + 8 }, hud.chrome]}>
         <MapHudBackdrop radius={24} />
         <AppText role="label" style={{ color: hud.ink }}>{countLabel}</AppText>
       </Pressable>}
       {chosen && <View style={[styles.detail, { bottom: bottom + 8 }, hud.chrome]}>
         <MapHudBackdrop radius={14} />
-        {inlineReplay && <IconButton glass icon={replay === "playing" ? "pause" : "play"}
+        {inlineReplay && <IconButton primary icon={replay === "playing" ? "pause" : "play"}
           label={replay === "playing" ? "Pause route preview" : "Play route preview"} onPress={toggleReplay} />}
         <View style={styles.grow}>
           <AppText role="row" numberOfLines={1} style={{ color: hud.ink }}>{sportById(chosen.sport).name}</AppText>
           <AppText role="caption" numberOfLines={1} style={{ color: hud.muted }}>{date.format(new Date(chosen.startedAt))}</AppText>
         </View>
-        <Pressable accessibilityRole="button" style={[styles.replay, hud.chrome]} onPress={() => { stopReplay(); setReport(true); }}>
-          <MapHudBackdrop radius={12} />
-          <AppText role="label" style={{ color: hud.ink }}>{chosenRoute ? "View full replay" : "View activity"}</AppText>
+        <FocusButton label={chosenRoute ? "View full replay" : "View activity"} onPress={() => { stopReplay(); setReport(true); }} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Close activity details" style={styles.icon} onPress={clearActivity}>
+          <AppText role="heading" style={{ color: hud.ink }}>×</AppText>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close activity details" style={styles.icon} onPress={() => {
-          setSelected(null);
-          stopReplay();
-          if (previousCamera.current) setTarget({ ...previousCamera.current });
-          previousCamera.current = null;
-        }}><AppText role="heading" style={{ color: hud.ink }}>×</AppText></Pressable>
       </View>}
       {report && chosen && <ActivityDetailSheet activity={chosen} state={state} onClose={() => setReport(false)} />}
     </View>
@@ -335,7 +354,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
 const styles = StyleSheet.create({
   stage: { flex: 1, overflow: "hidden" },
   unavailable: { flex: 1, justifyContent: "center", alignItems: "center" },
-  top: { position: "absolute", top: 10, left: 12, right: 12, gap: 6, zIndex: 3 },
+  top: { position: "absolute", top: 42, left: 12, right: 12, gap: 6, zIndex: 3 },
   capsule: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 4 },
   controls: { flexDirection: "row", alignItems: "center" },
   dateLabel: { flex: 1, minWidth: 0, textAlign: "center" },
@@ -356,7 +375,6 @@ const styles = StyleSheet.create({
   handleTarget: { minHeight: 24, alignItems: "center", justifyContent: "center" },
   handle: { width: 40, height: 4, borderRadius: 2 },
   open: { position: "absolute", alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 24 },
-  replay: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12, justifyContent: "center" },
   detail: { position: "absolute", left: 12, right: 12, paddingLeft: 12, paddingVertical: 5, borderRadius: 14, borderWidth: 1,
     flexDirection: "row", alignItems: "center", gap: 4 },
 });

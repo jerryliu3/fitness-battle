@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import Mapbox, { Camera, CircleLayer, LineLayer, MapView, ShapeSource, StyleImport, SymbolLayer } from "@rnmapbox/maps";
 import {
-  activityAtlasHeat, atlasHeatRanks, ATLAS_HEAT_COLORS, sportingWorldAngularDistanceRad, type AtlasRoute, type LngLat, type SportingWorldPin,
+  activityAtlasHeat, atlasHeatRanks, ATLAS_HEAT_COLORS, sportingWorldAngularDistanceRad, type AtlasRoute, type LngLat, type SportingWorldPin, type SportingAtlasRoute,
 } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { useThemeColors } from "../theme";
@@ -68,9 +68,12 @@ function AtlasReplayMarker({ lines, color, running, onFinish }: {
 }
 
 export default function ActivityAtlasMap({
-  routes, pins, layer, profile, target, selected, raceId, replay, onReplayFinish, onSelect, onSelectRace, onCameraIdle, paddingTop, paddingBottom, attributionBottom, onError,
+  routes, raceRoutes, selectedRaceRoute, onSelectRaceRoute, pins, layer, profile, target, selected, raceId, replay, onReplayFinish, onSelect, onSelectRace, onCameraIdle, paddingTop, paddingBottom, onMapPress, onClusterPress, onError,
 }: {
   routes: AtlasRoute[];
+  raceRoutes: readonly SportingAtlasRoute[];
+  selectedRaceRoute: string;
+  onSelectRaceRoute: (id: string) => void;
   pins: readonly SportingWorldPin[];
   layer: "activities" | "races";
   profile: { label: string; coordinate: LngLat } | null;
@@ -84,7 +87,8 @@ export default function ActivityAtlasMap({
   onCameraIdle: (target: AtlasCameraTarget) => void;
   paddingTop: number;
   paddingBottom: number;
-  attributionBottom: number;
+  onMapPress: () => void;
+  onClusterPress: (center: LngLat, zoom: number) => void;
   onError: () => void;
 }) {
   const c = useThemeColors();
@@ -142,6 +146,22 @@ export default function ActivityAtlasMap({
       </ShapeSource>
     );
   }, [layer, onSelect, routes]);
+  const clusterSource = useRef<ComponentRef<typeof ShapeSource>>(null);
+  const starts = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => ({
+    type: "FeatureCollection",
+    features: routes.map(({ lines }) => ({
+      type: "Feature",
+      properties: {},
+      geometry: { type: "Point", coordinates: lines[0][0] },
+    })),
+  }), [routes]);
+  const raceLines = useMemo<GeoJSON.FeatureCollection<GeoJSON.LineString>>(() => ({
+    type: "FeatureCollection",
+    features: raceRoutes.map(({ id, coordinates, distanceM }) => ({
+      type: "Feature", properties: { id, distanceM },
+      geometry: { type: "LineString", coordinates },
+    })),
+  }), [raceRoutes]);
   const destinations = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => ({
     type: "FeatureCollection",
     features: pins.map(pin => ({
@@ -172,8 +192,9 @@ export default function ActivityAtlasMap({
       styleURL="mapbox://styles/mapbox/standard"
       projection="globe"
       pitchEnabled={false}
-      logoPosition={{ bottom: attributionBottom, left: 8 }}
-      attributionPosition={{ bottom: attributionBottom, right: 8 }}
+      logoPosition={{ top: 6, left: 12 }}
+      attributionPosition={{ top: 6, right: 12 }}
+      onPress={onMapPress}
       onMapIdle={({ properties }) => {
         const [lng, lat] = properties.center;
         if (Number.isFinite(lng) && Number.isFinite(lat) && Number.isFinite(properties.zoom)) {
@@ -192,6 +213,46 @@ export default function ActivityAtlasMap({
         maxZoomLevel={19}
       />
       {routeLayer}
+      {layer === "activities" && starts.features.length > 1 && (
+        <ShapeSource id="atlas-activity-starts" ref={clusterSource} shape={starts} cluster clusterRadius={34} clusterMaxZoomLevel={10}
+          onPress={async ({ features }) => {
+            const cluster = features[0];
+            const source = clusterSource.current;
+            if (!source || cluster?.geometry.type !== "Point" || !cluster.properties?.point_count) return;
+            try {
+              const zoom = await source.getClusterExpansionZoom(cluster);
+              if (source === clusterSource.current && Number.isFinite(zoom)) {
+                const [lng, lat] = cluster.geometry.coordinates;
+                onClusterPress([lng, lat], zoom);
+              }
+            } catch {
+              // A period or style change can invalidate a cluster during the native lookup.
+            }
+          }}>
+          <CircleLayer id="atlas-activity-clusters" slot="top" filter={["has", "point_count"]}
+            style={{ circleRadius: 6, circleColor: c.podiumGold, circleStrokeColor: "#fff", circleStrokeWidth: 2, circleEmissiveStrength: 1 }} />
+          <SymbolLayer id="atlas-activity-cluster-labels" slot="top" filter={["has", "point_count"]}
+            style={{ textField: ["concat", ["to-string", ["get", "point_count"]], " activities"],
+              textSize: 12, textOffset: [0, -1], textAnchor: "bottom", textColor: "#fff", textHaloColor: "#142b3b", textHaloWidth: 2 }} />
+        </ShapeSource>
+      )}
+      {layer === "races" && raceLines.features.length > 0 && (
+        <ShapeSource id="atlas-race-courses" shape={raceLines} onPress={({ features }) => {
+          const id = features[0]?.properties?.id;
+          if (typeof id === "string") onSelectRaceRoute(id);
+        }}>
+          <LineLayer id="atlas-race-course-lines" slot="middle" style={{
+            lineColor: c.podiumGold, lineWidth: 4, lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round",
+            lineSortKey: ["-", 0, ["get", "distanceM"]],
+          }} />
+          <LineLayer id="atlas-race-course-highlight" slot="middle" filter={["==", ["get", "id"], selectedRaceRoute]} style={{
+            lineColor: "#fff", lineWidth: 7, lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round",
+          }} />
+          <LineLayer id="atlas-race-course-highlight-core" slot="middle" filter={["==", ["get", "id"], selectedRaceRoute]} style={{
+            lineColor: c.podiumGold, lineWidth: 4, lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round",
+          }} />
+        </ShapeSource>
+      )}
       {layer === "races" && <ShapeSource id="atlas-race-destinations" shape={destinations} onPress={event => {
         const id = event.features?.[0]?.properties?.id;
         if (typeof id === "string") onSelectRace(id);
