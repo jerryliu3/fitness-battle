@@ -8,6 +8,7 @@ import {
   INTEGRATION_ICONS,
   ONBOARDING_SETUP_TITLES as titles,
   PROVIDERS,
+  isProviderLive,
   SPORTS,
   activityFromSample,
   athleteCardModel,
@@ -47,7 +48,9 @@ import "@/features/arena/event-home.css";
 import { readGuestIntroDraft } from "@/lib/guest-intro";
 import "@/features/club/onboarding.css";
 
-const WEB_PROVIDERS = PROVIDERS.filter((p) => p.id !== "apple_health" && p.id !== "google_health");
+const WEB_PROVIDERS = PROVIDERS.filter(
+  (p) => p.id !== "apple_health" && p.id !== "google_health" && isProviderLive(p.id),
+);
 const WEB_PROVIDER_IDS = new Set<ProviderId>(WEB_PROVIDERS.map((p) => p.id));
 
 function detectBrowserLocaleDefaults(): { countryCode: string; units: UnitSystem } {
@@ -100,7 +103,9 @@ function Setup({ preview }: { preview: boolean }) {
   const [photoBusy, setPhotoBusy] = useState(false);
 
   // Wearables & Calibration
-  const [selectedProvider, setSelectedProvider] = useState<ProviderId>("strava");
+  const [selectedProvider, setSelectedProvider] = useState<ProviderId>(
+    () => WEB_PROVIDERS[0]?.id ?? "garmin",
+  );
   const [wearableBusy, setWearableBusy] = useState(false);
   const [wearableNote, setWearableNote] = useState<string | null>(null);
   const [calibrationMode, setCalibrationMode] = useState<"sync" | "provisional">("provisional");
@@ -650,7 +655,7 @@ function Setup({ preview }: { preview: boolean }) {
                 border: "1px solid var(--app-action-highlight)",
               }}
             >
-              <AppText role="caption">Connect Strava, Garmin, WHOOP, or Oura to import recent workouts automatically.</AppText>
+              <AppText role="caption">Connect Garmin, WHOOP, or Oura to import recent workouts automatically.</AppText>
             </div>
           </div>
 

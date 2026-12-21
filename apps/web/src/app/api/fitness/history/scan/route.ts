@@ -9,7 +9,8 @@ import {
   type SleepNight,
 } from "@fitness-battle/shared";
 import { resolveRequestUserId } from "@/lib/auth/request-user";
-import { getServerFitnessProvider, isOAuthProvider } from "@/lib/fitness";
+import { isProviderLive } from "@fitness-battle/shared";
+import { getServerFitnessProvider, isOAuthProvider, providerUnavailableResponse } from "@/lib/fitness";
 import { fitnessSyncWindow, stageFitnessHistoryReview } from "@/lib/fitness-history";
 import { sanitizeActivitySample } from "@/lib/activity-sanitize";
 
@@ -35,6 +36,7 @@ export async function POST(request: Request) {
   if (!body || typeof body.historyLease !== "string" || !body.provider || !isOAuthProvider(body.provider) || body.provider === "garmin") {
     return NextResponse.json({ error: "invalid_history_import" }, { status: 400 });
   }
+  if (!isProviderLive(body.provider)) return providerUnavailableResponse(body.provider);
 
   let window: Awaited<ReturnType<typeof fitnessSyncWindow>>;
   try {

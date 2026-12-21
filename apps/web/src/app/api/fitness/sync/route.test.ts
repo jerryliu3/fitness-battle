@@ -2,13 +2,20 @@ import { beforeEach, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ stage: vi.fn(), read: vi.fn(), window: vi.fn(), finish: vi.fn(), sync: vi.fn(), connection: vi.fn(), setConnection: vi.fn(), activities: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/auth/request-user", () => ({ resolveRequestUserId: async () => "owner" }));
 vi.mock("@/lib/fitness-history", () => ({ fitnessSyncWindow: mock.window, finishFitnessHistory: mock.finish, stageFitnessHistoryReview: mock.stage, readFitnessHistoryReview: mock.read }));
-vi.mock("@/lib/fitness", () => ({ isOAuthProvider: (p: string) => p === "strava" || p === "whoop" || p === "oura", getServerFitnessProvider: () => ({ getConnection: mock.connection, syncActivities: mock.sync }) }));
+vi.mock("@/lib/fitness", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/fitness")>();
+  return {
+    ...actual,
+    isOAuthProvider: (p: string) => p === "strava" || p === "whoop" || p === "oura",
+    getServerFitnessProvider: () => ({ getConnection: mock.connection, syncActivities: mock.sync }),
+  };
+});
 vi.mock("@/lib/fitness-store", () => ({ serviceDb: () => ({ rpc: mock.rpc }), createProviderStore: () => ({ setConnection: mock.setConnection }), persistSyncedActivities: mock.activities, persistReadiness: async () => true }));
 vi.mock("@/lib/daily-health-store", () => ({ persistDailyHealth: async () => {} }));
 vi.mock("@/lib/garmin-record-store", () => ({ persistSleepNight: async () => {} }));
 import { PATCH, POST } from "./route";
 
-function request(extra = {}) { return new Request("http://localhost/api/fitness/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: "strava", ...extra }) }); }
+function request(extra = {}) { return new Request("http://localhost/api/fitness/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: "whoop", ...extra }) }); }
 beforeEach(() => {
   vi.resetAllMocks();
   mock.window.mockResolvedValue({ since: "2026-11-17T17:00:00.000Z", until: "2026-11-17T18:00:00.000Z" });
@@ -19,13 +26,13 @@ beforeEach(() => {
 });
 it("keeps automatic pulls separate from the one-time history import", async () => {
   expect((await POST(request({ automatic: true }))).status).toBe(200);
-  expect(mock.window).toHaveBeenCalledWith("owner", "strava", undefined);
+  expect(mock.window).toHaveBeenCalledWith("owner", "whoop", undefined);
   expect(mock.sync).toHaveBeenCalledWith("owner", expect.objectContaining({ since: "2026-11-17T17:00:00.000Z" }));
   expect(mock.finish).not.toHaveBeenCalled();
 });
 it("completes a confirmed history import only after persistence succeeds", async () => {
   expect((await POST(request({ historyLease: "ticket" }))).status).toBe(200);
-  expect(mock.window).toHaveBeenCalledWith("owner", "strava", "ticket");
+  expect(mock.window).toHaveBeenCalledWith("owner", "whoop", "ticket");
   expect(mock.finish).toHaveBeenCalledWith("owner", "ticket", true);
 });
 it("releases history when persistence fails", async () => {
@@ -52,7 +59,14 @@ it("explains the manual limit without conflating it with an active sync", async 
   expect(mock.sync).not.toHaveBeenCalled();
 });
 
-it.each(["strava", "whoop", "oura"])("stages %s history without advancing the cursor or completing the import", async provider => {
+it("rejects sync when the provider rollout is disabled", async () => {
+  const response = await POST(request({ provider: "strava" }));
+  expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({ error: "provider_unavailable", provider: "strava" });
+  expect(mock.sync).not.toHaveBeenCalled();
+});
+
+it.each(["whoop", "oura"])("stages %s history without advancing the cursor or completing the import", async provider => {
   const activities = [{ id: "a" }];
   mock.stage.mockResolvedValue(true);
   mock.sync.mockResolvedValue({ activities, usedMock: false });

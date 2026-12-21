@@ -1,4 +1,9 @@
-import { PROVIDERS, type Provider, type ProviderId } from "@fitness-battle/shared";
+import {
+  PROVIDERS,
+  isProviderLive,
+  type Provider,
+  type ProviderId,
+} from "@fitness-battle/shared";
 import { Platform } from "react-native";
 
 /** Device-only trackers that belong on one OS. */
@@ -12,6 +17,7 @@ const ANDROID_ONLY = new Set<ProviderId>(["google_health"]);
 export function providersForDevice(): Provider[] {
   const os = Platform.OS;
   return PROVIDERS.filter((provider) => {
+    if (!isProviderLive(provider.id)) return false;
     if (IOS_ONLY.has(provider.id)) return os === "ios";
     if (ANDROID_ONLY.has(provider.id)) return os === "android";
     return true;

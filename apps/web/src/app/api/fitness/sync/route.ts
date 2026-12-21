@@ -6,7 +6,8 @@ import { NextResponse } from "next/server";
 import type { CategorySlug } from "@fitness-battle/shared";
 import { fitnessSyncWindow, finishFitnessHistory, readFitnessHistoryReview, stageFitnessHistoryReview } from "@/lib/fitness-history";
 import { resolveRequestUserId } from "@/lib/auth/request-user";
-import { getServerFitnessProvider, isOAuthProvider } from "@/lib/fitness";
+import { isProviderLive } from "@fitness-battle/shared";
+import { getServerFitnessProvider, isOAuthProvider, providerUnavailableResponse } from "@/lib/fitness";
 import { createProviderStore, serviceDb, persistReadiness, persistSyncedActivities } from "@/lib/fitness-store";
 
 export async function POST(request: Request) {
@@ -26,6 +27,7 @@ export async function POST(request: Request) {
   }
   if (body.backfill || body.since) return NextResponse.json({ error: "history_confirmation_required" }, { status: 400 });
   const providerId = body.provider && isOAuthProvider(body.provider) ? body.provider : "strava";
+  if (!isProviderLive(providerId)) return providerUnavailableResponse(providerId);
   const reviewHistory = body.reviewHistory === true;
   if (reviewHistory && (providerId === "garmin" || typeof body.historyLease !== "string" || body.automatic)) {
     return NextResponse.json({ error: "invalid_history_import" }, { status: 400 });

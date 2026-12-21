@@ -4,7 +4,7 @@ import { AppParagraph } from "@/ui/section";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { accountTimeZone, activityFromSample, competeNow, manualActivityInstant, parseManualActivity, SPORTS, sportById, type ActivitySample, type ReadinessSample, type SportId } from "@fitness-battle/shared";
+import { accountTimeZone, activityFromSample, competeNow, isProviderLive, manualActivityInstant, parseManualActivity, SPORTS, sportById, type ActivitySample, type ProviderId, type ReadinessSample, type SportId } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
 import { Sheet } from "@/ui/sheet";
@@ -36,7 +36,10 @@ export function ActivityActions({ compact = false, includeSync = true }: { compa
   async function sync() {
     if (!ready || busy) return;
     const accountId = user!.id;
-    const providers = state!.links.filter((link) => link.linked && ["strava", "garmin", "whoop", "oura"].includes(link.provider));
+    const syncable = new Set<ProviderId>(
+      (["strava", "garmin", "whoop", "oura"] as const).filter(isProviderLive),
+    );
+    const providers = state!.links.filter((link) => link.linked && syncable.has(link.provider));
     if (!providers.length) { setNote("Connect a tracker in Athlete to sync activities."); return; }
     setBusy(true);
     beginSyncReviewBatch?.(accountId);

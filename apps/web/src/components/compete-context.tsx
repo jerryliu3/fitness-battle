@@ -45,6 +45,7 @@ import {
   type DebugEventId,
   type DebugEventResult,
   type FieldNotice,
+  isProviderLive,
 } from "@fitness-battle/shared";
 import type { CompeteLoadStatus } from "@fitness-battle/shared/boot";
 import {
@@ -648,7 +649,14 @@ export function CompeteProvider({ children, passive = false }: { children: React
     };
   }, [offlineMode, loading, passive, refresh, userId]);
 
-  const connectedPullProviders = (state?.links ?? []).filter(link => link.status === "connected" && ["strava", "whoop", "oura"].includes(link.provider)).map(link => link.provider).sort().join(",");
+  const pullSyncProviders = new Set(
+    (["strava", "whoop", "oura"] as const).filter(isProviderLive),
+  );
+  const connectedPullProviders = (state?.links ?? [])
+    .filter((link) => link.status === "connected" && pullSyncProviders.has(link.provider))
+    .map((link) => link.provider)
+    .sort()
+    .join(",");
   useEffect(() => {
     if (loading || !userId || offlineMode || passive || loadStatus !== "ready" || !connectedPullProviders) return;
     const providers = connectedPullProviders.split(",").filter(Boolean);

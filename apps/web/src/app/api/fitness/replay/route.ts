@@ -1,3 +1,4 @@
+import { isProviderLive } from "@fitness-battle/shared";
 import { getServerFitnessProvider } from "@/lib/fitness";
 import { serviceDb } from "@/lib/fitness-store";
 import type { CategorySlug } from "@fitness-battle/shared";
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
   if (error) return NextResponse.json({ error: "replay_unavailable" }, { status: 503 });
   if (!data) return NextResponse.json({ error: "activity_not_found" }, { status: 404 });
   let samples = normalizeRouteReplay(data.route_replay);
-  if (data.provider === "strava" && samples.length === 0) {
+  if (data.provider === "strava" && isProviderLive("strava") && samples.length === 0) {
     try {
       const distanceM = Number((data as { distance_m?: unknown }).distance_m);
       const route = await getServerFitnessProvider("strava").routeForActivity(

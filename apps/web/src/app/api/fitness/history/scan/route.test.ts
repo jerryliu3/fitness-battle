@@ -17,14 +17,18 @@ vi.mock("@/lib/fitness-history", async (importOriginal) => {
     stageFitnessHistoryReview: mock.stage,
   };
 });
-vi.mock("@/lib/fitness", () => ({
-  isOAuthProvider: (p: string) => ["strava", "whoop", "oura", "garmin"].includes(p),
-  getServerFitnessProvider: () => ({
-    getConnection: mock.connection,
-    syncActivities: mock.sync,
-    routeForActivity: mock.route,
-  }),
-}));
+vi.mock("@/lib/fitness", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/fitness")>();
+  return {
+    ...actual,
+    isOAuthProvider: (p: string) => ["strava", "whoop", "oura", "garmin"].includes(p),
+    getServerFitnessProvider: () => ({
+      getConnection: mock.connection,
+      syncActivities: mock.sync,
+      routeForActivity: mock.route,
+    }),
+  };
+});
 
 import { POST } from "./route";
 
@@ -50,10 +54,10 @@ beforeEach(() => {
 });
 
 it("clamps chunked scan windows to the lease highlight floor", async () => {
-  mock.sync.mockResolvedValue({ activities: [{ id: "strava-1" }], usedMock: false });
+  mock.sync.mockResolvedValue({ activities: [{ id: "whoop-1" }], usedMock: false });
   const res = await POST(req({
     action: "scan",
-    provider: "strava",
+    provider: "whoop",
     historyLease: "lease",
     since: "2018-01-01T00:00:00.000Z",
     until: "2021-01-01T00:00:00.000Z",
@@ -66,31 +70,34 @@ it("clamps chunked scan windows to the lease highlight floor", async () => {
   });
 });
 
-it("extracts Strava split batches and flags rate limiting gracefully", async () => {
-  mock.route
-    .mockResolvedValueOnce({ bestEfforts: { "5k": 1200 } })
-    .mockRejectedValueOnce(new Error("strava_streams_failed:429"));
+it("rejects scan when the provider rollout is disabled", async () => {
+  const res = await POST(req({
+    action: "scan",
+    provider: "strava",
+    historyLease: "lease",
+    since: "2020-01-01T00:00:00.000Z",
+    until: "2021-01-01T00:00:00.000Z",
+  }));
+  expect(res.status).toBe(503);
+  expect(mock.sync).not.toHaveBeenCalled();
+});
+
+it("rejects split batches when the provider rollout is disabled", async () => {
   const res = await POST(req({
     action: "splits",
     provider: "strava",
     historyLease: "lease",
-    items: [
-      { externalId: "101", sport: "running", distanceM: 10000 },
-      { externalId: "102", sport: "running", distanceM: 10000 },
-    ],
+    items: [{ externalId: "101", sport: "running", distanceM: 10000 }],
   }));
-  expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({
-    results: { "101": { bestEfforts: { "5k": 1200 } } },
-    rateLimited: true,
-  });
+  expect(res.status).toBe(503);
+  expect(mock.route).not.toHaveBeenCalled();
 });
 
 it("stages validated baseline + highlight activities in initial mode", async () => {
   mock.stage.mockResolvedValue(true);
   const res = await POST(req({
     action: "stage",
-    provider: "strava",
+    provider: "whoop",
     historyLease: "lease",
     activities: [
       { externalId: "old-pb", startedAt: "2022-01-01T12:00:00Z", categorySlug: "running", metricValue: 5000, movingSec: 1200 },

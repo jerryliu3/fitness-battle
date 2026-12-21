@@ -3,6 +3,7 @@ import {
   evidenceFromConnection,
   evidenceLabel,
   INTEGRATIONS,
+  isProviderLive,
   type FitnessConnection,
   type FitnessProviderId,
 } from "@fitness-battle/shared";
@@ -76,7 +77,7 @@ export async function GET(request: Request) {
     })),
     evidence,
     evidenceLabel: evidenceLabel(evidence),
-    integrations: INTEGRATIONS.map((item) => ({
+    integrations: INTEGRATIONS.filter((item) => item.id === "mock" || isProviderLive(item.id)).map((item) => ({
       id: item.id,
       name: item.name,
       kind: item.kind,

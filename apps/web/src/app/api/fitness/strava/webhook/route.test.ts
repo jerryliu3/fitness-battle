@@ -57,7 +57,7 @@ describe("strava webhook route", () => {
     expect(res.status).toBe(403);
   });
 
-  it("triggers async Strava sync on activity create", async () => {
+  it("ignores activity webhooks while Strava rollout is disabled", async () => {
     mocks.userIdForAthlete.mockResolvedValue("user-strava-1");
     const res = await POST(
       new Request("https://example.com/api/fitness/strava/webhook", {
@@ -70,26 +70,8 @@ describe("strava webhook route", () => {
       }),
     );
     expect(res.status).toBe(200);
-    expect(mocks.afterFns).toHaveLength(1);
-    await mocks.afterFns[0]!();
-    expect(mocks.userIdForAthlete).toHaveBeenCalledWith("strava", "12345");
-    expect(mocks.sync).toHaveBeenCalledWith("user-strava-1", "strava");
-  });
-
-  it("preserves 64-bit owner_id from raw webhook JSON", async () => {
-    mocks.userIdForAthlete.mockResolvedValue("user-big");
-    const res = await POST(
-      new Request("https://example.com/api/fitness/strava/webhook", {
-        method: "POST",
-        body:
-          '{"object_type":"activity","aspect_type":"update","owner_id":9007199254740993}',
-      }),
-    );
-    expect(res.status).toBe(200);
-    await mocks.afterFns[0]!();
-    expect(mocks.userIdForAthlete).toHaveBeenCalledWith(
-      "strava",
-      "9007199254740993",
-    );
+    expect(await res.json()).toMatchObject({ ok: true });
+    expect(mocks.afterFns).toHaveLength(0);
+    expect(mocks.sync).not.toHaveBeenCalled();
   });
 });

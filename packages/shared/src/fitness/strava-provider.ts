@@ -8,6 +8,7 @@ import type {
   FitnessProvider,
   SyncResult,
 } from "./types";
+import { isProviderLive } from "../compete/sports";
 import { stravaAthleteId, stravaObjectId } from "./strava-ids";
 
 export interface StravaEnv {
@@ -351,6 +352,13 @@ export function createStravaProvider(
     id: "strava",
     displayName: "Strava",
     async connect(userId) {
+      if (!isProviderLive("strava")) {
+        return {
+          provider: "strava",
+          status: "disconnected",
+          message: "Strava is not available yet.",
+        };
+      }
       if (!hasCredentials(env)) {
         await mockFitnessProvider.connect(userId);
         const connection: FitnessConnection = {
@@ -385,6 +393,9 @@ export function createStravaProvider(
       return result;
     },
     async completeOAuth(userId, code) {
+      if (!isProviderLive("strava")) {
+        throw new Error("provider_unavailable");
+      }
       if (!hasCredentials(env)) {
         return this.connect(userId);
       }
@@ -418,6 +429,9 @@ export function createStravaProvider(
       );
     },
     async syncActivities(userId, options) {
+      if (!isProviderLive("strava")) {
+        throw new Error("provider_unavailable");
+      }
       if (!hasCredentials(env)) {
         const mockSync = await mockFitnessProvider.syncActivities(
           userId,

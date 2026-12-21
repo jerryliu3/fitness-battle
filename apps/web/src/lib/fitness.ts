@@ -8,6 +8,7 @@ import {
   type OAuth2Env,
   type StravaEnv,
 } from "@fitness-battle/shared";
+import { NextResponse } from "next/server";
 import { getSupabaseConfig } from "./supabase/config";
 import { serverEnv } from "./env";
 import { createProviderStore } from "./fitness-store";
@@ -17,6 +18,14 @@ export type OAuthProviderId = (typeof OAUTH_PROVIDER_IDS)[number];
 
 export function isOAuthProvider(id: string): id is OAuthProviderId {
   return (OAUTH_PROVIDER_IDS as readonly string[]).includes(id);
+}
+
+/** Provider rollout is disabled (not ready for connect/sync). */
+export function providerUnavailableResponse(providerId: string) {
+  return NextResponse.json(
+    { error: "provider_unavailable", provider: providerId },
+    { status: 503 },
+  );
 }
 
 export function isFitnessProviderId(id: string): id is FitnessProviderId {

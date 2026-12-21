@@ -1,4 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../compete/sports", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../compete/sports")>();
+  return { ...actual, isProviderLive: () => true };
+});
+
 import {
   createStravaProvider,
   mapSportToCategory,
