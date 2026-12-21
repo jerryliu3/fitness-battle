@@ -1,7 +1,7 @@
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
-@@ -1,6 +1,238 @@
+@@ -1,6 +1,237 @@
  @_spi(Restricted) @_spi(Experimental) import MapboxMaps
  import Turf
  import MapKit
@@ -180,7 +180,6 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +  @objc private func tick(_ display: CADisplayLink) {
 +    guard let map, let view = map.mapView, view.window != nil else {
 +      stop()
-+      overrideHeading()
 +      stopDisplayLink()
 +      return
 +    }
@@ -240,7 +239,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
  
  public typealias RNMBXMapViewFactoryFunc = (String, RNMBXMapView) -> (MapView?)
  
-@@ -445,6 +677,7 @@
+@@ -445,6 +676,7 @@
  
    @objc public override func layoutSubviews() {
      super.layoutSubviews()
@@ -248,7 +247,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let camera = reactCamera {
        if (isPendingInitialLayout) {
          isPendingInitialLayout = false;
-@@ -693,6 +926,10 @@
+@@ -693,6 +925,10 @@
    }
  
    struct GestureSettings {
@@ -259,7 +258,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +943,62 @@
+@@ -706,11 +942,62 @@
    }
  
    var gestureSettings = GestureSettings()
@@ -322,7 +321,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1042,76 @@
+@@ -754,13 +1041,76 @@
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
@@ -399,7 +398,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1368,7 @@
+@@ -1017,7 +1367,7 @@
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -408,7 +407,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1661,7 +2012,35 @@
+@@ -1661,7 +2011,35 @@
      }
    }
  
@@ -428,7 +427,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +
    public func gestureManager(_ gestureManager: GestureManager, didBegin gestureType: GestureType) {
 +    if gestureSettings.syncReplayFollow {
-+      if gestureType == .rotation || gestureType == .pitch { replayFollowCamera.overrideHeading() }
++      if gestureType == .rotation { replayFollowCamera.overrideHeading() }
 +      replayPanConfirmation?.cancel()
 +      let pan = gestureManager.panGestureRecognizer
 +      if gestureType == .pan && replayTouchSequence.maximumTouches <= 1 && pan.numberOfTouches == 1 && gestureManager.pinchGestureRecognizer.numberOfTouches < 2 {
@@ -444,7 +443,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      #if DEBUG
      print("[RNMBXMapView] gesture didBegin type=\(gestureType) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1672,6 +2051,10 @@
+@@ -1672,6 +2050,10 @@
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool) {

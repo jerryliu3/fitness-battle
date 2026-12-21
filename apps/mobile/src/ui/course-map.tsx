@@ -18,12 +18,12 @@ import {
   courseMarkerCenterOffsetY,
   courseReplayPose,
   courseTravelFraction,
+  courseForwardHeading,
   type CourseReplayFrame,
   courseAthleteDetail,
   courseAthleteSubdetail,
   courseAthleteSubdetailLive,
   createCourseCamera,
-  raceCoursePosition,
   raceCourseRacerPosition,
   raceCourseFinishCheckerFill,
   raceCourseFinishLabelFeature,
@@ -403,7 +403,7 @@ const { colors: appearanceColors } = useAppTheme();
     athlete: selectedId && scene.selected?.id !== selectedId ? undefined : scene.selected,
     request: focusRequest,
   };
-  const canAlignReplayHeading = active && ready && replayActive && positionLock && followAthlete;
+  const canAlignHeading = active && ready && positionLock && followAthlete && !flat;
   const alignmentRequest = useRef<{ course: RaceCourse; session: typeof cardSessionKey; id: string; request: number; playing: boolean } | null>(null);
   const autoHeading = useRef(false);
   const headingFrame = useRef<number | null>(null);
@@ -413,9 +413,11 @@ const { colors: appearanceColors } = useAppTheme();
     headingFrame.current = null;
   }, []);
   useLayoutEffect(() => cancelHeadingFrame, [cancelHeadingFrame]);
-  const followedMetres = replayFocus.current.athlete?.metres;
+  const followedMetres = replayActive
+    ? replayFocus.current.athlete?.metres
+    : (selectedId && scene.selected?.id !== selectedId ? undefined : scene.selected?.metres);
   useLayoutEffect(() => {
-    if (!canAlignReplayHeading || followedMetres === undefined) {
+    if (!canAlignHeading || followedMetres === undefined) {
       alignmentRequest.current = null;
       autoHeading.current = false;
       cancelHeadingFrame();
@@ -433,8 +435,8 @@ const { colors: appearanceColors } = useAppTheme();
       cancelHeadingFrame();
       return;
     }
-    if (!autoHeading.current || (!reset && !replayPlaying)) return;
-    const heading = raceCoursePosition(course, followedMetres).heading;
+    if (!autoHeading.current) return;
+    const heading = courseForwardHeading(course, followedMetres);
     if (syncReplayFollow) {
       if (reset || heading !== headingTarget.current) {
         // The patched iOS camera treats a zero-duration bearing-only ease as
@@ -464,7 +466,7 @@ const { colors: appearanceColors } = useAppTheme();
       if (!settled) headingFrame.current = requestAnimationFrame(turn);
     };
     headingFrame.current = requestAnimationFrame(turn);
-  }, [canAlignReplayHeading, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, syncReplayFollow, cancelHeadingFrame]);
+  }, [canAlignHeading, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, syncReplayFollow, cancelHeadingFrame]);
   const updateReplayFollow = useRef<(() => void) | null>(null);
   const wasNativeScrubbing = useRef(false);
   const glidedSelection = useRef("");
@@ -725,7 +727,11 @@ const { colors: appearanceColors } = useAppTheme();
         }
       }}
       onMapLoadingError={event => {
-        setError(ready && event?.type !== "style" ? "Some map scenery could not load. Check your connection." : "The map could not load. Check your connection and Mapbox access.");
+        if (!ready || event?.type === "style") {
+          setError("The map could not load. Check your connection and Mapbox access.");
+        } else {
+          console.warn("[CourseMap] non-critical map loading error", event);
+        }
         if (!reported.current) { reported.current = true; onReady?.(); }
       }}
       onMapIdle={() => { if (ready && onSnapshot && mapRef.current && !snapshotTaken.current && !snapshotPending.current) { snapshotPending.current = true; void mapRef.current.takeSnap(true).then(uri => { if (uri) { snapshotTaken.current = true; onSnapshot(uri); } }).catch(() => {}).finally(() => { snapshotPending.current = false; }); } if (ready && (initialized.current || replay || unit === "steps") && !reported.current) { reported.current = true; onReady?.(); } }}
@@ -753,12 +759,13 @@ const { colors: appearanceColors } = useAppTheme();
         if (!p || !p.center || !Array.isArray(p.center)) return;
         if ((Math.abs(p.center[0]) < 1e-6 && Math.abs(p.center[1]) < 1e-6) || Number.isNaN(p.center[0]) || Number.isNaN(p.center[1])) return;
         if (!Number.isFinite(p.zoom) || p.zoom < 0) return;
+        const changedHeading = Math.abs(shortestHeadingDelta(pose.current.bearing, p.heading)) > 2;
         const changedOrientation = Math.abs(p.pitch - pose.current.pitch) > 0.1 ||
           Math.abs(shortestHeadingDelta(pose.current.bearing, p.heading)) > 0.1;
         if (p.isUserInteraction && (Math.abs(p.zoom - pose.current.zoom) > 0.001 || changedOrientation)) {
           multipleTouches.current = true;
           cancelPanConfirmation();
-          if (!syncReplayFollow && changedOrientation && mapUserGesture.current) {
+          if (!syncReplayFollow && changedHeading && mapUserGesture.current) {
             autoHeading.current = false;
             cancelHeadingFrame();
           }
