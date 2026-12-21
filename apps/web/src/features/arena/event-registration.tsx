@@ -214,7 +214,7 @@ export function EventRegistration({
                 <div className="registration-ticket-body">
                   {showCourseMap && event !== "sleep" && (
                     <div className="registration-course-map" style={{ borderRadius: 12, overflow: "hidden", marginBottom: 12 }}>
-                      <CoursePreview sport={event} queued={false} state={state} />
+                      <CoursePreview sport={event} queued={false} state={state} discovery={ticketOnly} />
                     </div>
                   )}
                   <div className="registration-ticket-countdown">

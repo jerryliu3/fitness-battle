@@ -818,6 +818,8 @@ export function CompeteProvider({ children, passive = false }: { children: React
         setState(next);
         writeLocal(userIdRef.current, next, savedAt);
         const immediate =
+          withAccount.type === "opt-in" ||
+          withAccount.type === "opt-in-health" ||
           withAccount.type === "set-units" ||
           withAccount.type === "set-avatar" ||
           withAccount.type === "apply-sync" ||

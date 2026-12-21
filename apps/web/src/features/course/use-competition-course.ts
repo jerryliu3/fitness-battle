@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   raceCourseFromAssignment,
   DEMO_RACE_COURSE,
@@ -33,7 +33,8 @@ export function useCompetitionCourse(sport: string, periodStart: string, periodE
       .finally(() => clearTimeout(timeout));
     return () => { clearTimeout(timeout); controller.abort(); };
   }, [key, sport, periodStart, periodEnd, demo, weeklyEvent, enabled, user?.id, offlineMode]);
-  if (!enabled || !weeklyEvent || !periodStart || !periodEnd) return { course: null, error: "", retry: () => setAttempt(value => value + 1) };
-  if (demo) return { course: DEMO_RACE_COURSE, error: "", retry: () => setAttempt(value => value + 1) };
-  return { course: result?.key === key ? result.course : null, error: offlineMode ? "Weekly course needs a connection." : result?.key === key ? result.error : "", retry: () => setAttempt(value => value + 1) };
+  const retry = useCallback(() => setAttempt(value => value + 1), []);
+  if (!enabled || !weeklyEvent || !periodStart || !periodEnd) return { course: null, error: "", retry };
+  if (demo) return { course: DEMO_RACE_COURSE, error: "", retry };
+  return { course: result?.key === key ? result.course : null, error: offlineMode ? "Weekly course needs a connection." : result?.key === key ? result.error : "", retry };
 }

@@ -16,6 +16,7 @@ import {
   hasCompletedOnboardingIntro,
   onboardingCityPhotoQuery,
   onboardingCountryAndUnitsFromLocale,
+  onboardingCalibrationChecklist,
   onboardingCrewGoal,
   onboardingCrewPreview,
   onboardingCrewReplay,
@@ -25,10 +26,12 @@ import {
   onboardingPreviewScore,
   onboardingAccountRecap,
   onboardingAccountSubtitle,
+  onboardingSyncedPersonalRecords,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
   parseGuestIntroDraft,
   parseOnboardingCatalogResponse,
+  resolveOnboardingEventsToJoin,
   toggleOnboardingEventSelection,
 } from "./onboarding-journey";
 
@@ -235,5 +238,40 @@ describe("onboarding destination catalog", () => {
     expect(valid?.events[0]?.photo?.photographerName).toBe("Alex Artist");
     expect(valid?.events[1]?.photo).toBeNull();
     expect(parseOnboardingCatalogResponse({ bad: true })).toBeNull();
+  });
+
+  it("formats synced personal records from real imported activity samples", () => {
+    const records = onboardingSyncedPersonalRecords(
+      [
+        {
+          id: "run-1",
+          provider: "apple_health",
+          externalId: "w-1",
+          categorySlug: "running",
+          startedAt: "2026-12-01T12:00:00Z",
+          metricValue: 10000,
+          movingSec: 2700,
+          avgHr: null,
+          rawName: "Morning Run",
+          bestEfforts: { "5k": 1300 },
+        },
+      ],
+      [],
+      "us",
+      new Date("2026-12-22T15:00:00Z"),
+    );
+    expect(records.some((r) => r.label.includes("5K") && r.value === "21:40")).toBe(true);
+    expect(records.some((r) => r.label.includes("Longest") && r.value.includes("mi"))).toBe(true);
+    expect(onboardingSyncedPersonalRecords([], [], "metric")).toEqual([]);
+    expect(resolveOnboardingEventsToJoin("cycling", ["running", "cycling"])).toEqual(["running", "cycling"]);
+    expect(resolveOnboardingEventsToJoin("running", ["cycling"])).toEqual(["running", "cycling"]);
+    expect(onboardingCalibrationChecklist({
+      synced: false,
+      scannedCount: 0,
+      foundCount: 0,
+      personalRecordCount: 0,
+      divisionLabel: "Rookie",
+      cityLabel: "Toronto",
+    })[0]).toEqual(["Applying starting profile", "Done"]);
   });
 });
