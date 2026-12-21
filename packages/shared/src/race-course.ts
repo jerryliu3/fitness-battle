@@ -362,7 +362,7 @@ export function courseReplayPose(course: RaceCourse, you: { metres: number; late
   return { center, zoom, pitch: COURSE_CHASE_PITCH, bearing: raceCoursePosition(course, you.metres).heading };
 }
 /** Average the forward race tangent across nearby points, so bends are anticipated. */
-function courseForwardHeading(course: RaceCourse, metres: number) {
+export function courseForwardHeading(course: RaceCourse, metres: number) {
   const before = raceCoursePosition(course, Math.max(0, metres - 18));
   const after = raceCoursePosition(course, metres + 18);
   return distance(before.coordinate, after.coordinate, { units: "meters" }) > .01

@@ -8,7 +8,7 @@ vi.mock("../lib/haptics", () => ({ playCue: vi.fn(), playPattern: vi.fn(() => vi
 import { cloneElement, createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createRaceCourse, raceCoursePosition, raceEffortMetres } from "@fitness-battle/shared";
+import { courseForwardHeading, createRaceCourse, raceCoursePosition, raceEffortMetres } from "@fitness-battle/shared";
 const calls = vi.hoisted(() => ({ setCamera: vi.fn(), os: "ios" }));
 vi.mock("react-native", () => ({
   Animated: {
@@ -593,7 +593,7 @@ it("sends iOS heading targets to the native replay clock through a pinch", async
   await act(async () => { renderer = create(draw(.5), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
   const map = renderer.root.findByType("Map" as never);
   await act(async () => map.props.onDidFinishLoadingMap());
-  expect(calls.setCamera).toHaveBeenCalledWith({ heading: raceCoursePosition(course, 500).heading, animationMode: "easeTo", animationDuration: 0 });
+  expect(calls.setCamera).toHaveBeenCalledWith({ heading: courseForwardHeading(course, 500), animationMode: "easeTo", animationDuration: 0 });
   calls.setCamera.mockClear();
   await act(async () => {
     map.props.onTouchStart({ nativeEvent: { touches: [{}, {}] } });
@@ -602,7 +602,7 @@ it("sends iOS heading targets to the native replay clock through a pinch", async
     });
     renderer.update(draw(1.5));
   });
-  expect(calls.setCamera).toHaveBeenCalledWith({ heading: raceCoursePosition(course, 1500).heading, animationMode: "linearTo", animationDuration: 0 });
+  expect(calls.setCamera).toHaveBeenCalledWith({ heading: courseForwardHeading(course, 1500), animationMode: "linearTo", animationDuration: 0 });
 });
 
 it("turns smoothly through bends and yields heading on the Android fallback", async () => {
@@ -631,7 +631,7 @@ it("turns smoothly through bends and yields heading on the Android fallback", as
   expect(headings()[0]?.heading).toBeGreaterThan(0);
   expect(headings()[0]?.heading).toBeLessThan(90);
   await finishCameraTravel();
-  expect(headings().at(-1)?.heading).toBeCloseTo(raceCoursePosition(course, 1500).heading);
+  expect(headings().at(-1)?.heading).toBeCloseTo(courseForwardHeading(course, 1500));
   calls.setCamera.mockClear();
 
   await act(async () => {
@@ -648,14 +648,14 @@ it("turns smoothly through bends and yields heading on the Android fallback", as
   await act(async () => renderer.update(draw(3.8, false)));
   await act(async () => renderer.update(draw(3.8, true)));
   await finishCameraTravel();
-  expect(headings().at(-1)?.heading).toBeCloseTo(raceCoursePosition(course, 3800).heading);
+  expect(headings().at(-1)?.heading).toBeCloseTo(courseForwardHeading(course, 3800));
   expect(headings().every(camera => !("zoomLevel" in camera) && !("pitch" in camera))).toBe(true);
   calls.setCamera.mockClear();
 
   await act(async () => renderer.update(draw(1.5, false, false)));
   await act(async () => renderer.update(draw(1.5, false)));
   await finishCameraTravel();
-  expect(headings().at(-1)?.heading).toBeCloseTo(raceCoursePosition(course, 1500).heading);
+  expect(headings().at(-1)?.heading).toBeCloseTo(courseForwardHeading(course, 1500));
 
   await act(async () => renderer.update(draw(1.5, true)));
   await act(async () => {
@@ -669,7 +669,7 @@ it("turns smoothly through bends and yields heading on the Android fallback", as
   calls.setCamera.mockClear();
   await act(async () => renderer.update(draw(3.8, true)));
   await finishCameraTravel();
-  expect(headings().at(-1)?.heading).toBeCloseTo(raceCoursePosition(course, 3800).heading);
+  expect(headings().at(-1)?.heading).toBeCloseTo(courseForwardHeading(course, 3800));
 });
 
 it("uses the same native motion for distance replays while allowing unlocked map gestures", async () => {
@@ -787,7 +787,7 @@ it("keeps the selected Steps portrait at the same geographic coordinate as the r
   expect(calls.setCamera).toHaveBeenLastCalledWith(expect.objectContaining({
     animationMode: "linearTo", animationDuration: 64,
   }));
-  expect(calls.setCamera.mock.calls.map(([camera]) => camera.centerCoordinate))
+  expect(calls.setCamera.mock.calls.map(([camera]) => camera).filter(camera => "centerCoordinate" in camera).map(camera => camera.centerCoordinate))
     .toEqual([raceCoursePosition(course, 450).coordinate]);
 });
 
@@ -869,4 +869,47 @@ it("keeps athlete node radius and route width identical between live and replay 
   expect(remainingCoords.length).toBeGreaterThanOrEqual(2);
   expect(remainingCoords[0]?.[0]).toBeCloseTo(0, 5);
   expect(remainingCoords[0]?.[1]).toBeCloseTo(0, 5);
+});
+
+it("logs non-critical map loading errors silently after ready and keeps the alert for style errors", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const course = createRaceCourse("City", [[0, 0], [.02, 0]]);
+  await act(async () => {
+    renderer = create(createElement(CourseMap, {
+      course, lanes: [{ id: "you", name: "You", initials: "Y", you: true, value: 0.5 }],
+      unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(),
+    }), { createNodeMock: element => element.type === "Camera" ? calls : null });
+  });
+  const map = renderer.root.findByType("Map" as never);
+  const alerts = () => renderer.root.findAllByType("Text" as never).filter(node => node.props.accessibilityRole === "alert");
+
+  await act(async () => map.props.onDidFinishLoadingMap());
+  await act(async () => map.props.onMapLoadingError({ type: "tile", message: "HTTP 404" }));
+  expect(alerts()).toHaveLength(0);
+  expect(warn).toHaveBeenCalledWith("[CourseMap] non-critical map loading error", { type: "tile", message: "HTTP 404" });
+
+  await act(async () => map.props.onMapLoadingError({ type: "style", message: "Style failed" }));
+  expect(alerts()).toHaveLength(1);
+});
+
+it("keeps heading aligned forward during non-replay position-locked following", async () => {
+  calls.os = "android";
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const course = createRaceCourse("Live bends", [[.1, .1], [.11, .1], [.11, .12]]);
+  const draw = (value: number) => createElement(CourseMap, {
+    course, unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(), mapFollowing: true,
+    lanes: [{ id: "you", name: "You", initials: "Y", value, you: true }],
+  });
+  await act(async () => { renderer = create(draw(0.5), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
+  const map = renderer.root.findByType("Map" as never);
+  await act(async () => map.props.onDidFinishLoadingMap());
+  await finishCameraTravel();
+  calls.setCamera.mockClear();
+
+  await act(async () => renderer.update(draw(1.5)));
+  await finishCameraTravel();
+  const headings = calls.setCamera.mock.calls.map(([camera]) => camera).filter(camera => "heading" in camera);
+  expect(headings.length).toBeGreaterThan(0);
+  expect(headings.at(-1)?.heading).toBeCloseTo(courseForwardHeading(course, 1500));
 });
