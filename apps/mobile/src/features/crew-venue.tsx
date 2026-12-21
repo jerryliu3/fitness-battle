@@ -2,14 +2,31 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import WebView, { type WebViewMessageEvent } from "react-native-webview";
 import type { CrewSceneModel } from "@fitness-battle/pursuit/crew-scene";
+import { finalizeCrewSceneInjectModel } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { useSceneActive } from "../ui/use-scene-active";
 import { CrewVenueGestureShell } from "../ui/crew-venue-gesture-shell";
 
 export function crewVenueSceneUri() {
-  const url = new URL("/arena-scene?scene=crew", mobileEnv.apiUrl);
-  url.searchParams.set("v", "week-fill");
+  const url = new URL("/arena-scene", mobileEnv.apiUrl);
+  url.searchParams.set("scene", "crew");
+  url.searchParams.set("v", "week-fill-2");
   return url.href;
+}
+
+export function allowsCrewVenueSceneRequest(requestUrl: string, uri: string) {
+  if (requestUrl === "about:blank") return true;
+  try {
+    const expected = new URL(uri);
+    const actual = new URL(requestUrl);
+    return (
+      actual.origin === expected.origin
+      && actual.pathname === expected.pathname
+      && actual.searchParams.get("scene") === "crew"
+    );
+  } catch {
+    return false;
+  }
 }
 
 export type CrewVenueProps = {
@@ -33,8 +50,10 @@ export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, 
 
   function inject() {
     if (!ready.current || !latest.current.active) return;
+    const model = finalizeCrewSceneInjectModel(latest.current.model);
+    const payload = JSON.stringify(model);
     ref.current?.injectJavaScript(
-      `window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(latest.current.model)}}));true;`,
+      `(()=>{const n=${payload};const p=window.__overtaekCrewScene;const v=p?{...p,...n,members:n.members??p.members}:n;window.__overtaekCrewScene=v;window.dispatchEvent(new MessageEvent('message',{data:v}));})();true;`,
     );
   }
 
@@ -75,7 +94,8 @@ export function CrewVenue({ model, onSelect, onViewProfile, onToggleComparison, 
       onTouchCancel={() => setScrollLock(false)}
       style={{ flex: 1, backgroundColor: backdrop, opacity: loaded ? 1 : 0 }}
       originWhitelist={[new URL(uri).origin]}
-      onShouldStartLoadWithRequest={({ url }: { url: string }) => url === uri || url === "about:blank"}
+      cacheEnabled={false}
+      onShouldStartLoadWithRequest={({ url }: { url: string }) => allowsCrewVenueSceneRequest(url, uri)}
       scrollEnabled={false}
       nestedScrollEnabled
       overScrollMode="never"
