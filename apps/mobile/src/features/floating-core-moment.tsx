@@ -711,7 +711,7 @@ export function FloatingCoreMoment({
           </Text>
           {pill.overtakeLabel ? (
             <View style={[styles.overtakeBadge, { backgroundColor: c.actionSoft }]}>
-              <Text style={[textStyle("caption"), { color: c.ink, fontWeight: "700" }]}>
+              <Text style={[textStyle("caption"), { color: c.ink }]}>
                 {pill.overtakeLabel}
               </Text>
             </View>
@@ -915,7 +915,6 @@ const styles = StyleSheet.create({
     }),
   },
   scoreText: {
-    fontWeight: "700",
     fontVariant: ["tabular-nums"],
     flexShrink: 1,
   },
@@ -970,7 +969,6 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   receiptText: {
-    fontWeight: "700",
     fontVariant: ["tabular-nums"],
     textAlign: "center",
     marginBottom: 12,

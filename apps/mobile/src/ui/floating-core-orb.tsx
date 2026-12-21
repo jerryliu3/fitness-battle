@@ -150,17 +150,14 @@ export function FloatingCoreOrb({
             numberOfLines={1}
             adjustsFontSizeToFit
             style={[
+              textStyle("metric"),
               styles.chargeValue,
-              {
-                color: orbTextColor,
-                fontSize: Math.round(size * 0.21),
-                lineHeight: Math.round(size * 0.24),
-              },
+              { color: orbTextColor },
             ]}
           >
             {remainingCharge}
           </Text>
-          <Text style={[styles.chargeLabel, { color: orbTextColor }]}>Charge</Text>
+          <Text style={[textStyle("nav"), styles.chargeLabel, { color: orbTextColor }]}>Charge</Text>
         </View>
       </Pressable>
 
@@ -255,13 +252,9 @@ const styles = StyleSheet.create({
     gap: 0,
   },
   chargeValue: {
-    fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
   chargeLabel: {
-    fontSize: 11,
-    fontWeight: "600",
-    lineHeight: 13,
     opacity: 0.78,
   },
   pillRow: {
