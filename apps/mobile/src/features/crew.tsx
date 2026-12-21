@@ -1,6 +1,5 @@
 import { TextField } from "../ui/text-field";
 import { useFocusStyles } from "../ui/focus";
-import { useThemeColors } from "../theme";
 import { AthleteProfileSheet } from "./athlete-profile-sheet";
 import { RankAvatar } from "../ui/rank-symbol";
 import { AppText, SectionStack } from "../ui/section";
@@ -56,6 +55,66 @@ import { useCachedApi } from "../lib/use-cached-api";
 import { playCue } from "../lib/haptics";
 import { FocusButton, FocusSheet } from "../ui/focus";
 import { AnchoredMenu, AnchoredMenuItem, useAnchoredMenu } from "../ui/anchored-menu";
+import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
+import type { AppIconName } from "../ui/app-icon";
+
+function CrewHeaderInviteButton({ onPress }: { onPress: () => void }) {
+  const hud = useMapHud();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Invite to crew"
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingHorizontal: 4,
+        flexShrink: 0,
+        opacity: pressed ? 0.72 : 1,
+      })}
+    >
+      <AppIcon name="userPlus" size={20} color={hud.ink} />
+      <AppText role="label" style={{ color: hud.ink }}>
+        Invite
+      </AppText>
+    </Pressable>
+  );
+}
+
+function CrewHeaderGlassIconButton({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: AppIconName;
+  label: string;
+  onPress: () => void;
+}) {
+  const hud = useMapHud();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        overflow: "hidden",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        ...hud.chrome,
+        opacity: pressed ? 0.78 : 1,
+      })}
+    >
+      <MapHudBackdrop radius={22} />
+      <AppIcon name={icon} size={20} color={hud.ink} />
+    </Pressable>
+  );
+}
 export interface PrivateCrew {
   id: string;
   name: string;
@@ -121,15 +180,7 @@ function inviteLink(code: string): string {
 }
 
 export function CrewHub({ membersOnly = false, crewId = "", onParentScrollLock }: { membersOnly?: boolean; crewId?: string; onParentScrollLock?: (locked: boolean) => void } = {}) {
-const c=useThemeColors();
 const f=useFocusStyles();
-  const headerAction = {
-    width: 44, height: 44, borderRadius: 22, borderWidth: 1,
-    borderColor: c.line, backgroundColor: c.card,
-    alignItems: "center", justifyContent: "center", flexShrink: 0,
-  } as const;
-
-
   const { state, refresh, dispatch } = useCompeteStore();
   const { user } = useAuth();
   const { blocks } = useAthleteBlocks();
@@ -603,9 +654,9 @@ const f=useFocusStyles();
                   <View style={{ transform: [{ rotate: switcherMenu.open ? "270deg" : "90deg" }] }}><AppIcon name="chevron" size={16} /></View>
                 </Pressable>
               </View>
-              {user && <View style={{ flexDirection: "row", gap: 8 }}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Invite to crew" onPress={() => open("invite")} style={[headerAction, { width: undefined, minWidth: 68, paddingHorizontal: 14 }]}><AppText role="label">Invite</AppText></Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel="Crew settings" onPress={() => open("manage")} style={headerAction}><AppIcon name="settings" size={20} /></Pressable>
+              {user && <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <CrewHeaderInviteButton onPress={() => open("invite")} />
+                <CrewHeaderGlassIconButton icon="settings" label="Crew settings" onPress={() => open("manage")} />
               </View>}
           </View>
           <CrewOverview crewId={crew.id} crewName={crew.name} key={`${user?.id}:${crew.id}`} members={members} entries={entries} sport={crew.sport} format={crew.format} targetSessions={crew.target_sessions} targetHours={crew.target_hours ?? 10} targetDistanceM={crew.journey_km * 1000} previousDistanceM={previousDistanceM} units={state?.units} now={(state ? competeNow(state) : new Date()).toISOString()} displayTimeZone={state ? accountTimeZone(state) : undefined} hiddenIds={hiddenIds} onSelectMember={id => setViewingMember(members.find(m => m.user_id === id) ?? null)} onViewMembers={() => open("members")} onParentScrollLock={onParentScrollLock} />
