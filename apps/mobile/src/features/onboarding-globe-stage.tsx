@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { Image, Linking, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Reanimated, {
   cancelAnimation,
@@ -20,11 +20,13 @@ import {
   onboardingHorizonWorldModel,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
+  type OnboardingCatalogEvent,
   type SportId,
 } from "@fitness-battle/shared";
 import { SPLIT_REVEAL_ARROW, SPLIT_REVEAL_CUT_RING } from "@fitness-battle/shared/boot";
 import { useTrackMobileEvent } from "../lib/analytics";
 import { playCue } from "../lib/haptics";
+import { useOnboardingCatalog } from "../lib/onboarding-catalog";
 import { SHELL_RADIUS, useAppTheme } from "../theme";
 import { AppIcon } from "../ui/app-icon";
 import { FocusButton, FocusSheet } from "../ui/focus";
@@ -112,6 +114,7 @@ export function OnboardingGlobeStage({
   const [screen0HeaderH, setScreen0HeaderH] = useState(56);
   const [screen1HeaderH, setScreen1HeaderH] = useState(64);
   const [screen1FooterH, setScreen1FooterH] = useState(296);
+  const [carouselIndex, setCarouselIndex] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
   const carouselRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const carouselStepRef = useRef(0);
@@ -129,6 +132,20 @@ export function OnboardingGlobeStage({
     [horizonWorldModel, horizonPinId],
   );
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
+  const catalog = useOnboardingCatalog();
+  const catalogBySport = useMemo(
+    () => new Map<SportId, OnboardingCatalogEvent>(catalog.events.map((event) => [event.sport, event])),
+    [catalog.events],
+  );
+  const visiblePhotos = useMemo(
+    () =>
+      [SPORTS[carouselIndex]!, SPORTS[(carouselIndex + 1) % SPORTS.length]!]
+        .map((sport) => catalogBySport.get(sport.id))
+        .filter((event): event is OnboardingCatalogEvent & { photo: NonNullable<OnboardingCatalogEvent["photo"]> } =>
+          Boolean(event?.photo),
+        ),
+    [catalogBySport, carouselIndex],
+  );
   const horizonFraming = useMemo(
     () => horizonGlobeFraming(stageSize.width, stageSize.height, screen0HeaderH + 46),
     [stageSize.width, stageSize.height, screen0HeaderH],
@@ -229,6 +246,7 @@ export function OnboardingGlobeStage({
   function scrollToSportIndex(index: number, animated = true) {
     const clamped = Math.max(0, Math.min(SPORTS.length - 1, index));
     carouselStepRef.current = clamped;
+    setCarouselIndex(clamped);
     carouselRef.current?.scrollTo({ x: clamped * cardSpan, animated: animated && !reduced });
   }
 
@@ -522,7 +540,9 @@ export function OnboardingGlobeStage({
             onScroll={(e) => {
               const x = e.nativeEvent.contentOffset.x;
               if (cardSpan <= 0) return;
-              carouselStepRef.current = Math.max(0, Math.min(SPORTS.length - 1, Math.round(x / cardSpan)));
+              const nextIdx = Math.max(0, Math.min(SPORTS.length - 1, Math.round(x / cardSpan)));
+              carouselStepRef.current = nextIdx;
+              setCarouselIndex((prev) => (prev === nextIdx ? prev : nextIdx));
             }}
             contentContainerStyle={{ gap: carouselGap }}
           >
@@ -530,26 +550,63 @@ export function OnboardingGlobeStage({
               const joined = selectedSports.includes(sport.id);
               const focused = selectedSport === sport.id;
               const tileCircuit = onboardingWorldCircuitForSport(sport.id);
+              const tileEvent = catalogBySport.get(sport.id);
+              const cityLabel = tileEvent?.city ?? tileCircuit.shortLabel;
+              const photo = tileEvent?.photo ?? null;
               return (
                 <Pressable
                   key={sport.id}
                   accessibilityRole="button"
-                  accessibilityLabel={`${sport.name}, ${tileCircuit.shortLabel}, ${weekDateRange}`}
+                  accessibilityLabel={`${sport.name}, ${cityLabel}, ${weekDateRange}`}
                   accessibilityState={{ selected: joined }}
                   onPress={() => toggleCard(sport.id)}
                   style={{
                     width: cardWidth,
                     minHeight: 112,
                     borderRadius: 18,
-                    borderWidth: 1.5,
-                    borderColor: joined ? colors.actionPrimary : focused ? colors.ink : colors.line,
-                    backgroundColor: joined ? colors.actionSoft : colors.card,
+                    overflow: "hidden",
+                    borderWidth: photo ? (joined ? 2 : 1.5) : 1.5,
+                    borderColor: joined
+                      ? colors.actionPrimary
+                      : focused
+                        ? photo
+                          ? "#FFFFFF"
+                          : colors.ink
+                        : photo
+                          ? "rgba(255, 255, 255, 0.24)"
+                          : colors.line,
+                    backgroundColor: photo?.color ?? (joined ? colors.actionSoft : colors.card),
                     padding: 14,
                     justifyContent: "space-between",
                   }}
                 >
-                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                    <AppIcon name={sport.id} size={22} color={colors.ink} />
+                  {photo && (
+                    <>
+                      <Image
+                        source={{ uri: photo.imageUrl }}
+                        resizeMode="cover"
+                        style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}
+                      />
+                      <Svg
+                        pointerEvents="none"
+                        width="100%"
+                        height="100%"
+                        preserveAspectRatio="none"
+                        viewBox="0 0 100 100"
+                        style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}
+                      >
+                        <Defs>
+                          <LinearGradient id={`cardScrim-${sport.id}`} x1="0" y1="0" x2="0" y2="1">
+                            <Stop offset="0" stopColor="#0F1115" stopOpacity="0.22" />
+                            <Stop offset="1" stopColor="#0F1115" stopOpacity="0.82" />
+                          </LinearGradient>
+                        </Defs>
+                        <Rect width="100" height="100" fill={`url(#cardScrim-${sport.id})`} />
+                      </Svg>
+                    </>
+                  )}
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 1 }}>
+                    <AppIcon name={sport.id} size={22} color={photo ? "#FFFFFF" : colors.ink} />
                     <View
                       pointerEvents="none"
                       style={{
@@ -557,8 +614,12 @@ export function OnboardingGlobeStage({
                         height: 24,
                         borderRadius: 12,
                         borderWidth: joined ? 0 : 1.5,
-                        borderColor: colors.muted,
-                        backgroundColor: joined ? colors.actionPrimary : "transparent",
+                        borderColor: photo ? "rgba(255, 255, 255, 0.72)" : colors.muted,
+                        backgroundColor: joined
+                          ? colors.actionPrimary
+                          : photo
+                            ? "rgba(15, 17, 21, 0.36)"
+                            : "transparent",
                         alignItems: "center",
                         justifyContent: "center",
                       }}
@@ -567,24 +628,58 @@ export function OnboardingGlobeStage({
                         accessible={false}
                         allowFontScaling={false}
                         role="nav"
-                        style={{ color: joined ? colors.textOnAction : colors.muted }}
+                        style={{ color: joined ? colors.textOnAction : photo ? "#FFFFFF" : colors.muted }}
                       >
                         {joined ? "✓" : "+"}
                       </AppText>
                     </View>
                   </View>
-                  <View style={{ gap: 2 }}>
-                    <AppText role="label" numberOfLines={1}>
+                  <View style={{ gap: 2, zIndex: 1 }}>
+                    <AppText role="label" numberOfLines={1} style={photo ? { color: "#FFFFFF" } : undefined}>
                       {sport.name}
                     </AppText>
-                    <AppText role="caption" secondary numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.84}>
-                      {`${tileCircuit.shortLabel} · ${weekDateRange}`}
+                    <AppText
+                      role="caption"
+                      secondary={!photo}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.84}
+                      style={photo ? { color: "rgba(255, 255, 255, 0.84)" } : undefined}
+                    >
+                      {`${cityLabel} · ${weekDateRange}`}
                     </AppText>
                   </View>
                 </Pressable>
               );
             })}
           </ScrollView>
+
+          {visiblePhotos.length > 0 && (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
+              {visiblePhotos.map((event) => (
+                <View key={event.sport} style={{ flexDirection: "row", alignItems: "center" }}>
+                  <AppText role="nav" secondary>{`${event.city}: Photo by `}</AppText>
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={() => void Linking.openURL(event.photo.photographerUrl).catch(() => {})}
+                  >
+                    <AppText role="nav" secondary style={{ textDecorationLine: "underline" }}>
+                      {event.photo.photographerName}
+                    </AppText>
+                  </Pressable>
+                  <AppText role="nav" secondary>{" on "}</AppText>
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={() => void Linking.openURL(event.photo.sourceUrl).catch(() => {})}
+                  >
+                    <AppText role="nav" secondary style={{ textDecorationLine: "underline" }}>
+                      Unsplash
+                    </AppText>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
 
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 }}>
             <Pressable
