@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./geometry": "./src/geometry.ts",
     "./crew-scene": "./src/crew/scene.tsx",
+    "./crew/route-paint": "./src/crew/route-paint.ts",
     "./avatar": "./src/avatar.ts",
     "./live-pursuit": "./src/live-pursuit.tsx",
     "./live-pursuit.css": "./src/live-pursuit.css",

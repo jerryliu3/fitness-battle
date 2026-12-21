@@ -10,6 +10,8 @@ export type CrewSceneMember = {
   label: string;
   /** Lap progress along the weekly route (0 = finish gate), capped at 1. */
   routeFraction: number;
+  /** Full-week contribution toward `routeTarget` (arena host recomputes group paint from this). */
+  routeValue?: number;
   avatarUrl?: string | null;
 };
 
@@ -24,6 +26,10 @@ export type CrewSceneTrackSegment = {
 export interface CrewSceneModel {
   type: "crew-scene";
   progress: number;
+  /** Contract route target (e.g. moving_sec). With per-member routeValue, arena host recomputes progress paint. */
+  routeTarget?: number | null;
+  /** Full-crew week total (same units as routeTarget); fallback paint when routeValue is omitted. */
+  crewTotal?: number | null;
   selected: string | null;
   highlightMemberId?: string | null;
   members: CrewSceneMember[];

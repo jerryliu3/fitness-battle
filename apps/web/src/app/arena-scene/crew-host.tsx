@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { hydrateCrewSceneRoutePaint } from "@fitness-battle/pursuit/crew/route-paint";
 import { CrewScene, type CrewSceneModel } from "@fitness-battle/pursuit/crew-scene";
 
 function send(data: object) {
@@ -13,7 +14,7 @@ export function CrewHost() {
   useEffect(() => {
     function receive(event: MessageEvent<CrewSceneModel>) {
       if (event.data?.type !== "crew-scene" || !Array.isArray(event.data.members)) return;
-      setModel(event.data);
+      setModel(hydrateCrewSceneRoutePaint(event.data));
     }
     window.addEventListener("message", receive);
     send({ type: "crew-ready" });
