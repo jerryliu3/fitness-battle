@@ -331,6 +331,7 @@ export {
   type HistoryHighlightSummary,
   type ExtractedHistoryHighlights,
 } from "./highlights";
+export { crewVenueWeekRouteProgress } from "./crew-venue-progress";
 export {
   crewRelay,
   crewVenueRouteProgress,

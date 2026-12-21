@@ -11,6 +11,7 @@ import {
   crewVenueMemberRoute,
   crewVenueRouteProgress,
   crewVenueRouteSegments,
+  crewVenueWeekRouteProgress,
   PARTICIPANT_SELECTED_GOLD,
   readCrewReplay,
   resolveCrewWeekMetric,
@@ -178,9 +179,22 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
   const selectMember = (id: string | null) => setSelectedMemberId(current => current === id ? null : id);
   const relayModel = view.relay.model;
   const paintRelayModel = frame >= 1 ? full.relay.model : relayModel;
-  const trackSegments = useMemo(() => crewVenueRouteSegments(paintRelayModel), [paintRelayModel]);
   const venueBackdrop = mode === "dark" ? "#233831" : "#c4d2c4";
-  const venueProgress = useMemo(() => crewVenueRouteProgress(paintRelayModel), [paintRelayModel]);
+  const groupRouteFill = crewVenueWeekRouteProgress(full.relay.model.total, full.relay.target);
+  const groupTrackSegments = useMemo(
+    () => crewVenueRouteSegments(full.relay.model),
+    [full.relay.model],
+  );
+  const laneRouteFill = useMemo(
+    () => crewVenueRouteProgress(paintRelayModel),
+    [paintRelayModel],
+  );
+  const laneTrackSegments = useMemo(
+    () => crewVenueRouteSegments(paintRelayModel),
+    [paintRelayModel],
+  );
+  const venueProgress = lanes ? laneRouteFill : groupRouteFill;
+  const trackSegments = lanes ? laneTrackSegments : groupTrackSegments;
   const replayFocusId = frame < 1 && events.length ? crewReplayHighlightMember(events, frame) : null;
   const focusMemberId = replayFocusId ?? selectedMemberId;
   /** Group lane always shows every contributor; member focus only tints lanes in Individual. */
