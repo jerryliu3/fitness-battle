@@ -42,6 +42,8 @@ export { oauth1AuthorizationHeader, oauth1BaseString } from "./oauth1";
 export type { OAuth2Env } from "./oauth2";
 export {
   BACKFILL_DAYS,
+  HISTORY_IMPORT_BATCH_SIZE,
+  MAX_HISTORY_IMPORT_WORKOUTS,
   INCREMENTAL_SYNC_DAYS,
   SYNC_STALE_HOURS,
   HISTORY_LOOKBACK_OPTIONS,
@@ -61,6 +63,7 @@ export {
   type SyncWindow,
 } from "./sync-window";
 export {
+  commitHistoryInBatches,
   runCloudHistoryScan,
   type CloudHistoryScanDeps,
   type HistoryScanOutcome,

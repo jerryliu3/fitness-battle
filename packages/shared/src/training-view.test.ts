@@ -189,10 +189,10 @@ describe("training date boundaries & navigation limiting", () => {
     expect(clampTrainingAnchor(wayPast, earliest, now, "week")).toBe(earliest);
   });
 
-  it("anchors account history at signup or up to ninety days of imported data", () => {
+  it("anchors account history at signup or earliest imported workout", () => {
     const state = freshState(now);
     state.activities = [activity("old", "2025-06-14T08:00:00Z")];
-    expect(earliestDataDate(state, now, "2026-10-01T12:00:00Z")?.toISOString()).toBe("2026-07-03T04:00:00.000Z");
+    expect(earliestDataDate(state, now, "2026-10-01T12:00:00Z")?.toISOString()).toBe("2025-06-14T04:00:00.000Z");
 
     state.activities = [activity("imported", "2026-09-20T12:00:00Z")];
     expect(earliestDataDate(state, now, "2026-10-01T12:00:00Z")?.toISOString()).toBe("2026-09-20T04:00:00.000Z");

@@ -319,6 +319,7 @@ export {
 } from "./progress";
 export {
   DEFAULT_ALL_TIME_START_ISO,
+  capHistoryWorkouts,
   historyScanChunks,
   historyProgressViewModel,
   historyImportResultCopy,

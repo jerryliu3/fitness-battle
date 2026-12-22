@@ -12,7 +12,7 @@ import {
   SPORTS,
   activityFromSample,
   athleteCardModel,
-  commitOnboardingCalibrationSamples,
+  commitHistoryInBatches,
   competeNow,
   detectDeviceTimeZone,
   filterHighlightSamplesForRecordReview,
@@ -38,7 +38,10 @@ import {
   type HistoryImportProgress,
   type OnboardingRhythmId,
   type ProviderId,
+  type ReadinessSample,
+  type SleepNight,
   type SportId,
+  type SyncResult,
   type SyncedPersonalRecordItem,
   type UnitSystem,
 } from "@fitness-battle/shared";
@@ -478,8 +481,10 @@ export default function Onboarding() {
           });
           if (!alive) return;
 
-          let baselineSamples: ActivitySample[] = [];
-          let highlightSamples: ActivitySample[] = [];
+          let keptSamples: ActivitySample[] = [];
+          let readiness: ReadinessSample[] = [];
+          let dailyHealth: SyncResult["dailyHealth"] = [];
+          let sleepNights: SleepNight[] = [];
 
           if (activeProvider === "apple_health" || activeProvider === "google_health") {
             const deps = {
@@ -508,12 +513,10 @@ export default function Onboarding() {
             if (res.ok || res.authorized) {
               dispatch({ type: "apply-sync", provider: activeProvider, accountId: user.id, activities: [], linkStatus: "connected" });
             }
-            if (res.extracted) {
-              baselineSamples = res.extracted.baseline;
-              highlightSamples = res.extracted.highlights;
-            } else {
-              baselineSamples = res.activities ?? [];
-            }
+            keptSamples = res.kept ?? res.activities ?? [];
+            readiness = [];
+            dailyHealth = res.healthExtra?.dailyHealth ?? [];
+            sleepNights = res.healthExtra?.sleepNights ?? [];
           } else {
             const outcome = await runCloudHistoryScan({
               provider: activeProvider,
@@ -530,68 +533,47 @@ export default function Onboarding() {
               isCancelled: () => !alive,
             });
             if (!alive) return;
-            baselineSamples = outcome.extracted.baseline;
-            highlightSamples = outcome.extracted.highlights;
-            if (outcome.extracted.kept.length > 0) {
-              await requestApi(mobileEnv.apiUrl, accessToken, "/api/fitness/history/scan", {
-                body: {
-                  action: "stage",
-                  provider: activeProvider,
-                  historyLease: ticket.lease,
-                  activities: outcome.extracted.kept,
-                  readiness: outcome.readiness,
-                  dailyHealth: outcome.dailyHealth,
-                  sleepNights: outcome.sleepNights,
-                },
-              });
-            }
+            keptSamples = outcome.kept;
+            readiness = outcome.readiness;
+            dailyHealth = outcome.dailyHealth;
+            sleepNights = outcome.sleepNights;
           }
 
-          const outcome = await commitOnboardingCalibrationSamples({
-            provider: activeProvider,
-            lease: ticket.lease,
-            baselineSamples,
-            highlightSamples,
-            existingActivities: state.activities,
-            units,
-            scannedCount,
-            isAlive: () => alive,
-            onSyncStep: () => setCalibStep(2),
-            deferHighlightCommit: highlightSamples.length > 0,
-            commitBaseline: async (selected) => {
-              await requestApi(mobileEnv.apiUrl, accessToken, "/api/fitness/sync", {
-                method: "PATCH",
-                body: { historyLease: ticket!.lease, selected },
-              });
-            },
-            commitHighlights: async (provider, lease, activities) => {
+          foundCount = keptSamples.length;
+          scannedCount = Math.max(scannedCount, foundCount);
+          personalRecords = onboardingSyncedPersonalRecords(keptSamples, state.activities, units);
+          setPendingHighlightCommit(null);
+          if (keptSamples.length > 0 && alive) {
+            setCalibStep(2);
+            await commitHistoryInBatches(keptSamples, async (batch) => {
               await requestApi(mobileEnv.apiUrl, accessToken, "/api/fitness/history", {
-                method: "PATCH",
-                body: { provider, lease, activities },
+                method: "PUT",
+                body: { action: "batch", provider: activeProvider, lease: ticket!.lease, activities: batch },
               });
-            },
-            releaseLease: async (lease) => {
-              await requestApi(mobileEnv.apiUrl, accessToken, "/api/fitness/history", {
-                method: "DELETE",
-                body: { lease },
-              });
-            },
-            onVerifiedRefresh: () => refresh({ skipSyncReview: true }),
-          });
-          foundCount = outcome.foundCount;
-          scannedCount = outcome.scannedCount;
-          verified = outcome.verified;
-          personalRecords = outcome.personalRecords;
-          if (outcome.deferredHighlights.length > 0 && ticket) {
-            setPendingHighlightCommit({
-              provider: activeProvider,
-              lease: ticket.lease,
-              highlightSamples: outcome.deferredHighlights,
             });
-          } else {
-            setPendingHighlightCommit(null);
+            const lastActivityAt = keptSamples.map((a) => a.startedAt).sort().at(-1) ?? null;
+            await requestApi(mobileEnv.apiUrl, accessToken, "/api/fitness/history", {
+              method: "PUT",
+              body: {
+                action: "complete",
+                provider: activeProvider,
+                lease: ticket.lease,
+                readiness,
+                dailyHealth,
+                sleepNights,
+                lastActivityAt,
+              },
+            });
+            ticket = undefined;
+            verified = true;
+            await refresh({ skipSyncReview: true });
+          } else if (alive) {
+            await requestApi(mobileEnv.apiUrl, accessToken, "/api/fitness/history", {
+              method: "DELETE",
+              body: { lease: ticket.lease },
+            }).catch(() => {});
+            ticket = undefined;
           }
-          if (!outcome.leaseOpen) ticket = undefined;
         }
       } catch (err) {
         if (alive && state) {

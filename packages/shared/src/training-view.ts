@@ -246,7 +246,7 @@ export function trainingAtlas(
 export function formatTrainingHours(seconds:number):string { return (Math.max(0,seconds)/3600).toLocaleString("en-US",{maximumFractionDigits:2}); }
 
 /** Max calendar lookback before account creation for synced history (training atlas / volume bars). */
-export const ACCOUNT_CHART_PREFILL_DAYS = 90;
+export const ACCOUNT_CHART_PREFILL_DAYS = 36500;
 
 function earliestRecordedDataDate(state: CompeteState, now = competeNow(state)): Date | null {
   let min: number | undefined;
@@ -269,8 +269,7 @@ function earliestRecordedDataDate(state: CompeteState, now = competeNow(state)):
 }
 
 /**
- * Earliest navigable chart history: recorded data, account creation, and up to
- * {@link ACCOUNT_CHART_PREFILL_DAYS} of pre-signup history after a one-time import.
+ * Earliest navigable chart history: recorded data or account creation.
  */
 export function earliestDataDate(
   state: CompeteState,
@@ -283,12 +282,9 @@ export function earliestDataDate(
   if (!Number.isFinite(createdMs) || createdMs > now.getTime()) return recorded;
   const displayTz = accountTimeZone(state);
   const created = startOfZonedDay(new Date(createdMs), displayTz);
-  const prefillFloor = shiftZonedDay(created, -ACCOUNT_CHART_PREFILL_DAYS, displayTz);
   if (!recorded) return created;
   const recordedDay = startOfZonedDay(recorded, displayTz);
-  if (recordedDay.getTime() >= created.getTime()) return created;
-  if (recordedDay.getTime() >= prefillFloor.getTime()) return recordedDay;
-  return prefillFloor;
+  return recordedDay.getTime() < created.getTime() ? recordedDay : created;
 }
 
 export function trainingRangeNavigation(
