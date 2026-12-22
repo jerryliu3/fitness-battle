@@ -1,5 +1,4 @@
 import {
-  WEEK_RECAP_COLORS,
   canShowNotificationOptIn,
   notificationOptInCopy,
   type NotificationPreferences,
@@ -94,13 +93,11 @@ export function NotificationOptInStrip({
   surface,
   hasOvertake,
   variant = "sheet",
-  compact = false,
   debug = false,
 }: {
   surface: NotificationPromptSurface;
   hasOvertake?: boolean;
-  variant?: "sheet" | "recap" | "floating";
-  compact?: boolean;
+  variant?: "sheet" | "floating";
   debug?: boolean;
 }) {
   const c = useThemeColors();
@@ -110,47 +107,14 @@ export function NotificationOptInStrip({
   );
   if (!visible) return null;
 
-  const isRecap = variant === "recap";
-  const isFloating = variant === "floating";
-  const ctaBg = isRecap ? "rgba(255, 255, 255, 0.12)" : c.actionSoft;
-  const ctaBorder = isRecap ? "rgba(255, 255, 255, 0.22)" : c.line;
-  const ctaTextColor = isRecap ? WEEK_RECAP_COLORS.text : c.ink;
-  const dismissTextColor = isRecap
-    ? "rgba(249, 247, 236, 0.72)"
-    : c.muted;
-
-  if (compact) {
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Notify me"
-        accessibilityState={{ disabled: busy }}
-        disabled={busy}
-        onPress={() => void accept()}
-        style={({ pressed }) => [
-          styles.compactButton,
-          { backgroundColor: ctaBg, borderColor: ctaBorder },
-          busy && styles.disabled,
-          pressed && styles.pressed,
-        ]}
-      >
-        <AppIcon name="notifications" size={14} color={ctaTextColor} />
-        <AppText role="caption" style={{ color: ctaTextColor }}>
-          {busy ? "Enabling…" : "Notify me"}
-        </AppText>
-      </Pressable>
-    );
-  }
-
   return (
     <View
       style={[
         styles.row,
-        isFloating && [
+        variant === "floating" && [
           styles.floatingBar,
           { backgroundColor: c.card, borderColor: c.line },
         ],
-        isRecap && styles.recapCard,
       ]}
     >
       <Pressable
@@ -161,16 +125,16 @@ export function NotificationOptInStrip({
         onPress={() => void accept()}
         style={({ pressed }) => [
           styles.ctaButton,
-          { backgroundColor: ctaBg, borderColor: ctaBorder },
+          { backgroundColor: c.actionSoft, borderColor: c.line },
           busy && styles.disabled,
           pressed && styles.pressed,
         ]}
       >
-        <AppIcon name="notifications" size={16} color={ctaTextColor} />
+        <AppIcon name="notifications" size={16} color={c.ink} />
         <AppText
           role="label"
           numberOfLines={1}
-          style={{ color: ctaTextColor, flexShrink: 1 }}
+          style={{ color: c.ink, flexShrink: 1 }}
         >
           {busy ? "Enabling…" : copy.ctaLabel}
         </AppText>
@@ -189,7 +153,7 @@ export function NotificationOptInStrip({
           pressed && styles.pressed,
         ]}
       >
-        <AppText role="caption" style={{ color: dismissTextColor }}>
+        <AppText role="caption" style={{ color: c.muted }}>
           {copy.dismissLabel}
         </AppText>
       </Pressable>
@@ -216,27 +180,6 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
-  },
-  compactButton: {
-    alignSelf: "flex-end",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 32,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    marginTop: 4,
-  },
-  recapCard: {
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
-    borderColor: "rgba(255, 255, 255, 0.15)",
-    borderWidth: 1,
-    borderRadius: 18,
-    paddingTop: 10,
-    paddingBottom: 10,
-    paddingHorizontal: 12,
   },
   ctaButton: {
     flex: 1,

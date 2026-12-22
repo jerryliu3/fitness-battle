@@ -13,5 +13,14 @@ export function raceCourseFromAssignment(value: unknown, periodStart: string, pe
     || typeof row.periodStart !== "string" || typeof row.periodEnd !== "string"
     || Date.parse(row.periodStart) !== Date.parse(periodStart)
     || Date.parse(row.periodEnd) !== Date.parse(periodEnd)) throw new Error("The weekly course is invalid.");
-  return createRaceCourse(row.name, row.coordinates as LngLat[]);
+  const course = createRaceCourse(row.name, row.coordinates as LngLat[]);
+  const elevation = row.elevation as RaceCourse["elevation"];
+  if (Array.isArray(elevation) && elevation.length >= 2 && elevation.length <= 20_000 &&
+    elevation.every((sample, i) => sample && Number.isFinite(sample.distanceM) &&
+      Number.isFinite(sample.elevationM) && (i === 0 || sample.distanceM > elevation[i - 1]!.distanceM) &&
+      (i === elevation.length - 1 || sample.distanceM < course.length)) &&
+    elevation[0]!.distanceM === 0 && Math.abs(elevation.at(-1)!.distanceM - course.length) <= 1) {
+    course.elevation = elevation.map(({ distanceM, elevationM }) => ({ distanceM, elevationM }));
+  }
+  return course;
 }

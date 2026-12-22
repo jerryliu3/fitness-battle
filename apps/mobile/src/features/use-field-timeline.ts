@@ -9,8 +9,7 @@ import {
 import { AppState } from "react-native";
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
-import { requestApi } from "../lib/api";
-import { mobileEnv } from "../lib/env";
+import { fetchCompetitionReplay } from "../lib/competition-replay-api";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { useReplayFocusAthleteId } from "./replay-focus-context";
 
@@ -55,12 +54,11 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     setError("");
     const load = async () => {
       if (!user || offlineMode || debugActive) return localCompetitionReplay(latest.current!, selection, debugActive);
-      const query = `sport=${selection.sport}&track=${selection.track}&start=${encodeURIComponent(selection.periodStart)}&end=${encodeURIComponent(selection.periodEnd)}`;
-      return requestApi<CompetitionReplay>(mobileEnv.apiUrl, accessToken, `/api/compete/replay?${query}`);
+      return fetchCompetitionReplay(accessToken, selection, replay ? 60_000 : undefined);
     };
     void load().then(data => { if (!cancelled) setLedger({ key, data }); }).catch(() => { if (!cancelled) setError("Replay unavailable"); });
     return () => { cancelled = true;  };
-  }, [key, active, attempt, state?.activities, state?.enrollments, accessToken]);
+  }, [key, active, attempt, state?.activities, state?.enrollments, accessToken, replay]);
   const loadedIndex = useMemo(() => ledger?.key === key && state ? indexCompetitionReplay(ledger.data, state.units) : null, [ledger, key, state?.units]);
   const heldIndex = useRef<{ key: string; index: NonNullable<typeof loadedIndex> } | null>(null);
   const index = (playing || scrubbing) && heldIndex.current?.key === key ? heldIndex.current.index : loadedIndex;

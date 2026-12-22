@@ -3,8 +3,7 @@ import { competeNow, competePeriodWindow, competitionTrack, competitionActivityL
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
-import { requestApi } from "../lib/api";
-import { mobileEnv } from "../lib/env";
+import { fetchCompetitionReplay } from "../lib/competition-replay-api";
 
 export function useEventActivity(state: CompeteState, sport: SportId, active: boolean) {
   const { user, accessToken, offlineMode } = useAuth();
@@ -27,8 +26,7 @@ export function useEventActivity(state: CompeteState, sport: SportId, active: bo
     const selection = { sport, track, periodStart: start, periodEnd: end };
     if (!user || offlineMode || debugActive) { setLoad({ key, data: localCompetitionReplay(state, selection) }); return; }
     if (saving) return;
-    const query = `sport=${sport}&track=${track}&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`;
-    void requestApi<CompetitionReplay>(mobileEnv.apiUrl, accessToken, `/api/compete/replay?${query}`)
+    void fetchCompetitionReplay(accessToken, selection)
       .then(data => { if (!cancelled) setLoad({ key, data }); })
       .catch(() => { if (!cancelled) setLoad({ key, data: localCompetitionReplay(state, selection) }); });
     return () => { cancelled = true; };

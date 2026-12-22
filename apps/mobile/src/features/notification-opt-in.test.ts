@@ -104,15 +104,15 @@ describe("NotificationOptInStrip", () => {
     await act(async () => {
       renderer = create(
         createElement(NotificationOptInStrip, {
-          surface: "week_recap",
-          variant: "recap",
+          surface: "competition_moment",
+          variant: "floating",
         }),
       );
     });
 
     const buttons = renderer.root.findAllByType("Pressable" as never);
     expect(buttons[0].props.accessibilityLabel).toBe(
-      "Notify me when the week settles",
+      "Notify me when my position changes",
     );
     expect(buttons[1].props.accessibilityLabel).toBe("Maybe later");
 

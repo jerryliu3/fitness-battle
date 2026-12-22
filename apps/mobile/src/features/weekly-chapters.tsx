@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { accountTimeZone, competitionTrack, formatAccountPeriodDateRange, formatEloDelta, sportById, type CompeteState, type SportId } from "@fitness-battle/shared";
 import { CompetitionReplayButton } from "./competition-replay";
-import { ResultBreakdownContent, eloDeltaPalette, podiumMedalColor } from "./result-card";
+import { ResultReceipt, eloDeltaPalette, podiumMedalColor } from "./result-receipt";
 
 export function WeeklyChapters({ state }: { state: CompeteState }) {
   const f = useFocusStyles();
@@ -133,7 +133,7 @@ export function WeeklyChapters({ state }: { state: CompeteState }) {
                     </Pressable>
                     {isOpen ? (
                       <View style={s.expandedWrap}>
-                        <ResultBreakdownContent result={r} units={state.units} deltaText={deltaText} />
+                        <ResultReceipt result={r} units={state.units} deltaText={deltaText} account={state} />
                         <CompetitionReplayButton state={state} selection={r} label="Replay this round" secondary={false} />
                       </View>
                     ) : null}

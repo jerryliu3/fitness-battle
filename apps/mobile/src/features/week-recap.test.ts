@@ -1,156 +1,143 @@
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { freshState, type PeriodResult } from "@fitness-battle/shared";
+import { freshState, type Activity, type CompetitionReplay, type PeriodResult } from "@fitness-battle/shared";
+import { WeekRecap } from "./week-recap";
 
-const mock = vi.hoisted(() => ({ earned: vi.fn(), cue: vi.fn(), push: vi.fn() }));
+const mock = vi.hoisted(() => ({ cue: vi.fn(), dark: false }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("react-native", async () => import("../../vitest/react-native-shim"));
-vi.mock("./deferred-course-map", () => ({ DeferredCourseMap: "DeferredCourseMap" }));
-vi.mock("react-native-url-polyfill/auto", () => ({}));
-vi.mock("../lib/env", () => ({
-  mobileEnv: {
-    apiUrl: "https://test.local",
-    supabaseUrl: "http://test",
-    supabaseAnonKey: "x",
-    mapboxAccessToken: "",
-  },
-}));
-vi.mock("../lib/supabase", () => ({
-  supabase: {
-    auth: { getSession: async () => ({ data: { session: null } }) },
-  },
-}));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaProvider: "Provider", SafeAreaView: "SafeArea", initialWindowMetrics: null }));
 vi.mock("react-native-svg", () => ({
-  default: "Svg",
-  Circle: "Circle",
-  Defs: "Defs",
-  LinearGradient: "LinearGradient",
-  Path: "Path",
-  Polygon: "Polygon",
-  Rect: "Rect",
-  Stop: "Stop",
+  default: "Svg", Circle: "Circle", Defs: "Defs", G: "G", LinearGradient: "LinearGradient", Path: "Path", Rect: "Rect", Stop: "Stop", Text: "SvgText",
 }));
-vi.mock("../theme", async () => {
-  const { getAppColors } = await import("@fitness-battle/shared");
-  const colors = getAppColors("light");
-  return {
-    useThemeColors: () => colors,
-    useAppTheme: () => ({ mode: "light" as const, colors }),
-    createThemedStyles: <T,>(factory: (c: typeof colors) => T) => () => factory(colors),
-    useThemedStyles: <T,>(factory: (c: typeof colors) => T) => factory(colors),
-    cardElevationStyle: () => ({}),
-  };
-});
+vi.mock("../theme", () => ({ useAppTheme: () => ({ mode: mock.dark ? "dark" : "light" }) }));
 vi.mock("expo-status-bar", () => ({ StatusBar: "StatusBar" }));
-vi.mock("expo-router", () => ({ useRouter: () => ({ push: mock.push }) }));
-vi.mock("../ui/section", () => ({ AppText: "Text" }));
-vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
-vi.mock("../ui/focus", () => ({ FocusButton: "Button", FocusSheet: "Sheet" }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => true }));
-vi.mock("../ui/mascot/animated-ember", () => ({ AnimatedEmber: "Mascot" }));
-vi.mock("../ui/standard-line-chart", () => ({ StandardLineChart: "Chart" }));
-vi.mock("../ui/user-avatar", () => ({ UserAvatar: "UserAvatar" }));
-vi.mock("../ui/activity-route", () => ({ ActivityRoute: "ActivityRoute" }));
-vi.mock("./notification-opt-in", () => ({ NotificationOptInStrip: "NotificationOptInStrip" }));
-vi.mock("../lib/haptics", () => ({ playPattern: mock.earned, playCue: mock.cue }));
-vi.mock("./athlete-preferences", () => ({ AthletePreferencesFields: "AthletePreferencesFields" }));
-vi.mock("./competition-replay", () => ({ CompetitionReplayButton: "Replay" }));
-vi.mock("./result-card", () => ({ ResultCard: "ResultCard", formatPeriodDateRange: () => "Nov 2 – Nov 8" }));
-vi.mock("./week-recap-background", () => ({ WeekRecapBackground: "Background" }));
-vi.mock("./week-recap-fit", () => ({ WeekRecapFit: ({ children }: { children: unknown }) => children }));
-import { WeekRecap } from "./week-recap";
+vi.mock("../ui/boot-readiness", () => ({ useBootOpened: () => true }));
+vi.mock("../lib/haptics", () => ({ playCue: mock.cue }));
+vi.mock("./competition-replay", () => ({ CompetitionReplayModal: "Replay" }));
+vi.mock("./deferred-course-map", () => ({ nativeCourseMapAvailable: false }));
+vi.mock("./use-competition-course", () => ({ useCompetitionCourse: () => ({ course: null }) }));
 
 const running: PeriodResult = {
   id: "running", sport: "running", track: "open", periodStart: "2026-11-02T05:00:00Z", periodEnd: "2026-11-09T05:00:00Z",
-  place: 1, fieldSize: 8, effort: 5, movingSec: 1800, distanceM: 5000, eloBefore: 1100, eloAfter: 1105,
+  place: 1, fieldSize: 2, effort: 5, movingSec: 1800, distanceM: 5000, eloBefore: 1100, eloAfter: 1105,
   frozen: false, settledAt: "2026-11-09T05:00:00Z",
 };
-let view: ReactTestRenderer | undefined;
-afterEach(() => { if (view) act(() => view!.unmount()); view = undefined; vi.clearAllMocks(); });
-const press = (label: string) => act(() => {
-  const node = view!.root.find((el) => el.props.label === label || el.props.accessibilityLabel === label);
-  node.props.onPress();
-});
-const step = () => view!.root.findByProps({ accessibilityRole: "progressbar" }).props.accessibilityValue.now;
+const activity: Activity = { id: "run", sport: "running", startedAt: "2026-11-04T15:00:00Z", distanceM: 5000,
+  movingSec: 1800, avgHr: null, verified: true, source: "strava" };
+const replay: CompetitionReplay = {
+  ...running, through: running.periodEnd, scope: "field",
+  athletes: [{ id: "self", name: "Alex", you: true }, { id: "peer", name: "Sam", you: false }],
+  events: [
+    { id: "a", athleteId: "self", at: activity.startedAt, distanceM: 5000, movingSec: 1800, effort: 5 },
+    { id: "b", athleteId: "peer", at: activity.startedAt, distanceM: 4000, movingSec: 1600, effort: 4 },
+  ],
+};
 
-describe("native week recap navigation", () => {
-  it("shows sport results before one breakdown, supports Back and acknowledges only after the last page", () => {
+let view: ReactTestRenderer | undefined;
+afterEach(() => { if (view) act(() => view!.unmount()); view = undefined; mock.dark = false; vi.clearAllMocks(); });
+const control = (label: string | RegExp) => view!.root.findAllByType("Pressable" as never).find(el =>
+  typeof label === "string" ? el.props.accessibilityLabel === label : label.test(el.props.accessibilityLabel))!;
+const press = (label: string | RegExp) => act(() => control(label).props.onPress());
+const step = () => view!.root.findByProps({ accessibilityRole: "progressbar" }).props.accessibilityValue.now;
+const text = () => view!.root.findAllByType("Text" as never).map(el => el.props.children).join(" ");
+
+describe("The Overtaek Post", () => {
+  it("lists events without links, navigates with the recap controls, and dismisses once", () => {
     const cycling = { ...running, id: "cycling", sport: "cycling" as const };
-    const state = { ...freshState(), periodResults: [running, cycling] };
+    const state = { ...freshState(), primary: "running" as const, periodResults: [running, cycling] };
     const close = vi.fn();
     act(() => { view = create(createElement(WeekRecap, { state, results: [cycling, running], onClose: close })); });
     expect(step()).toBe(1);
-    press("Reveal my finish →");
-    expect(view!.root.findByType("ResultCard" as never).props.result.id).toBe("running");
-    expect(view!.root.findByType("ResultCard" as never).props.variant).toBe("recap");
+    expect(text()).toContain("The Overtaek Post");
+    expect(text()).not.toContain("1st place");
+    expect(text()).toContain("Cycling");
+    expect(control(/^Open .* results$/)).toBeUndefined();
+    press("Reveal my results →");
+    expect(step()).toBe(2);
     press("Cycling results →");
     expect(step()).toBe(3);
     press("Back");
     expect(step()).toBe(2);
-    expect(close).not.toHaveBeenCalled();
     press("Cycling results →");
-    expect(view!.root.findByType("ResultCard" as never).props.result.id).toBe("cycling");
-    press("See breakdown");
+    press("Week in review →");
     expect(step()).toBe(4);
     expect(close).not.toHaveBeenCalled();
     press("Done");
+    press("Done");
     expect(close).toHaveBeenCalledTimes(1);
-    expect(mock.earned).toHaveBeenCalledTimes(1);
   });
-  it("waits for the archived replay before showing a podium", async () => {
-    let finish!: (value: null) => void;
-    const loadReplay = vi.fn(() => new Promise<null>(resolve => { finish = resolve; }));
-    act(() => { view = create(createElement(WeekRecap, {
-      state: freshState(), results: [running], loadReplay, onClose: vi.fn(),
-    })); });
-    press("Reveal my finish →");
-    expect(view!.root.findAllByType("ResultCard" as never)).toHaveLength(0);
-    expect(view!.root.findAllByProps({ accessibilityLabel: "Loading results" })).toHaveLength(1);
-    await act(async () => finish(null));
-    expect(view!.root.findByType("ResultCard" as never).props.result.id).toBe("running");
-  });
-  it("opens Preferences sheet directly on top without leaving or resetting the breakdown page", () => {
-    const state = { ...freshState(), periodResults: [running] };
+
+  it("opens a quiet edition with no events and supports explicit exit", () => {
     const close = vi.fn();
-    const dispatch = vi.fn();
-    act(() => {
-      view = create(createElement(WeekRecap, {
-        state, results: [running], dispatch, onClose: close,
-      }));
-    });
-    press("Reveal my finish →");
-    press("See breakdown");
-    expect(step()).toBe(3);
-    press("Update settings");
-    const sheet = view!.root.find((el) => el.type === ("Sheet" as never) && el.props.title === "Preferences");
-    expect(sheet.props.open).toBe(true);
-    expect(sheet.props.modal).toBe(false);
-    expect(close).not.toHaveBeenCalled();
-    expect(mock.push).not.toHaveBeenCalled();
-    act(() => sheet.props.onClose());
-    expect(step()).toBe(3);
+    act(() => { view = create(createElement(WeekRecap, {
+      state: freshState(), results: [], nonRaceWeek: running, onClose: close,
+    })); });
+    expect(text()).toContain("A quiet week");
+    press("Week in review →");
+    expect(text()).toContain("No training\nrecorded");
+    expect(control("Reveal training minutes")).toBeUndefined();
+    press("Exit recap");
+    expect(close).toHaveBeenCalledOnce();
   });
-  it("does not celebrate already acknowledged results when reopening their recap", () => {
-    const state = { ...freshState(), periodResults: [{ ...running, acknowledgedAt: "2026-11-09T08:00:00Z" }] };
-    act(() => { view = create(createElement(WeekRecap, { state, results: [{ ...running, acknowledgedAt: null }], onClose: vi.fn() })); });
-    press("Reveal my finish →");
-    expect(mock.earned).not.toHaveBeenCalled();
+
+  it("keeps the score readable while fetching, avoids repeating podium scores, and restores story inspection after replay", async () => {
+    let finish!: (value: CompetitionReplay) => void;
+    const loadReplay = vi.fn(() => new Promise<CompetitionReplay>(resolve => { finish = resolve; }));
+    await act(async () => { view = create(createElement(WeekRecap, {
+      state: { ...freshState(), units: "metric" }, results: [running], loadReplay, onClose: vi.fn(),
+    })); });
+    await act(async () => control("Reveal my results →").props.onPress());
+    expect(text()).toContain("5 km");
+    expect(view!.root.findAllByProps({ accessibilityLabel: "Loading results" })).toHaveLength(1);
+    await act(async () => finish(replay));
+    expect(text()).toContain("On the podium");
+    expect(text().match(/5 km/g)).toHaveLength(1);
+    press("Next field story: Together");
+    press("Wednesday, 9 km");
+    press("Replay standings");
+    const modal = view!.root.findByType("Replay" as never);
+    act(() => modal.props.onClose());
+    expect(step()).toBe(2);
+    expect(control("Wednesday, 9 km").props.accessibilityState.selected).toBe(true);
+    expect(loadReplay).toHaveBeenCalledOnce();
+  });
+
+  it("reveals and focuses the 30-minute Iris, keeps all strokes, and uses the updated appearance", () => {
+    const props = { state: { ...freshState(), activities: [activity] }, results: [], nonRaceWeek: running, onClose: vi.fn() };
+    act(() => { view = create(createElement(WeekRecap, props)); });
+    press("Week in review →");
+    expect(text()).not.toContain("Total minutes");
+    press("Reveal training minutes");
+    expect(text()).toContain("30 Total minutes");
+    press("Monday, 0 minutes");
+    expect(text()).toContain("0 Monday · min");
+    const allMarks = view!.root.findAllByType("Path" as never).flatMap(el => el.props.d.match(/M/g) ?? []);
+    expect(allMarks).toHaveLength(60);
+    press("About the iris minute marks");
+    expect(text()).toContain("Two lines = one training minute");
+    mock.dark = true;
+    act(() => view!.update(createElement(WeekRecap, props)));
+    expect(text()).toContain("0 Monday · min");
+    expect(view!.root.findByType("SafeArea" as never).props.style.backgroundColor).toBe("#12342b");
+    press("Back");
+    press("Week in review →");
+    expect(text()).toContain("0 Monday · min");
   });
 });
 
-it("shows the Training XP that feeds the weekly Effort Score", () => {
-  const state = { ...freshState(), periodResults: [running] };
-  state.activities = [{ id: "run", sport: "running", startedAt: "2026-11-04T15:00:00Z", distanceM: 5000,
-    movingSec: 1800, avgHr: null, verified: true, source: "strava" }];
-  act(() => { view = create(createElement(WeekRecap, { state, results: [running], onClose: vi.fn() })); });
-  press("Reveal my finish →");
-  press("See breakdown");
-  const tab = view!.root.findAllByProps({ accessibilityRole: "tab" })
-    .find(node => node.findByType("Text" as never).props.children === "Training XP")!;
-  act(() => tab.props.onPress());
-  const chart = view!.root.findByType("Chart" as never);
-  expect(chart.props.accessibilityLabel).toBe("Cumulative Training XP in the settled week");
-  expect(chart.props.formatY(8)).toBe("8 Training XP");
+it("stays on the same chapter when a pending event settles", () => {
+  const state = { ...freshState(), enrollments: [{
+    sport: running.sport, waveStart: running.periodStart, weekEnd: running.periodEnd,
+    capacity: 8, peerIds: [], syntheticIds: [], autoEnrollNext: false,
+  }] };
+  const props = { state, nonRaceWeek: running, onClose: vi.fn() };
+  act(() => { view = create(createElement(WeekRecap, { ...props, results: [] })); });
+  press("Reveal my results →");
+  expect(text()).toContain("Pending");
+  act(() => view!.update(createElement(WeekRecap, { ...props, results: [running] })));
+  expect(step()).toBe(2);
+  expect(text()).toContain("1st place");
 });
