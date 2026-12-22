@@ -74,24 +74,40 @@ function useAnimatedCoreNumbers(targets: CoreNumbers, reduced: boolean): CoreNum
   return reduced ? targets : display;
 }
 
-export function SyncEnergyCore({ activities, history = activities, benchmarkSeconds, units = "metric", draining: _draining = false, size = 196, sideTotals = false, active = true }: {
-  activities: SyncReviewReceipt["activities"]; history?: readonly SyncReviewReceipt["activities"][number][]; benchmarkSeconds: number; units?: CompeteState["units"]; draining?: boolean; size?: number; sideTotals?: boolean; active?: boolean;
+/** Reusable liquid-filled gold Energy Core battery orb shared across SyncReview and Floating Core. */
+export function EnergyCoreOrb({
+  fraction,
+  label,
+  caption,
+  size = 196,
+  active = true,
+  animated = true,
+  accessibilityLabel,
+}: {
+  fraction: number;
+  label: string;
+  caption: string;
+  size?: number;
+  active?: boolean;
+  animated?: boolean;
+  accessibilityLabel?: string;
 }) {
   const c = useThemeColors();
   const reduced = useReducedMotion();
   const id = useId().replace(/:/g, "");
-  const seconds = activities.reduce((sum, a) => sum + a.movingSec, 0);
-  const xp = trainingXpInPeriod({activities}, new Date(0), new Date(Date.now()+1), undefined, history);
-  const distance = activities.reduce((sum, a) => sum + a.distanceM, 0);
-  const fraction = benchmarkSeconds > 0 ? Math.min(1, seconds / benchmarkSeconds) : 0;
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 0));
 
-  const charge = useSharedValue(0), phase = useSharedValue(0), vibration = useSharedValue(0);
+  const charge = useSharedValue(clamped), phase = useSharedValue(0), vibration = useSharedValue(0);
   useEffect(() => {
-    charge.value = withTiming(fraction, { duration: CHARGE_DURATION_MS, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.System });
+    if (!animated) {
+      charge.value = clamped;
+      return;
+    }
+    charge.value = withTiming(clamped, { duration: CHARGE_DURATION_MS, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.System });
     return () => cancelAnimation(charge);
-  }, [fraction, charge]);
+  }, [clamped, animated, charge]);
 
-  const energized = active && !reduced && fraction > 0;
+  const energized = active && !reduced && clamped > 0;
   useEffect(() => {
     phase.value = 0; vibration.value = 0;
     if (!energized) return;
@@ -107,6 +123,42 @@ export function SyncEnergyCore({ activities, history = activities, benchmarkSeco
   });
   const ringProps = useAnimatedProps(() => ({ strokeDashoffset: circumference * (1 - charge.value), strokeOpacity: charge.value > 0 ? 1 : 0 }));
   const boltStyle = useAnimatedStyle(() => ({ opacity: .4 + charge.value * .6, transform: [{ translateX: vibration.value * charge.value * 2 }, { rotate: `${vibration.value * charge.value * 4}deg` }, { scale: 1 + charge.value * .1 }] }));
+  const isLight = c.paper === "#f8f9f6";
+
+  return (
+    <View accessible accessibilityLabel={accessibilityLabel ?? `${label} ${caption}`} style={{ width: size, height: size, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+      <Svg width={size} height={size} viewBox="0 0 224 224" style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <LinearGradient id={`${id}fill`} x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0" stopColor="#dca21c" stopOpacity={isLight ? 1 : 0.36}/>
+            <Stop offset=".45" stopColor={isLight ? "#ffe178" : c.tennis} stopOpacity={isLight ? 1 : 0.24}/>
+            <Stop offset="1" stopColor={isLight ? "#fffdf0" : c.tennis} stopOpacity={isLight ? 1 : 0.08}/>
+          </LinearGradient>
+          <ClipPath id={`${id}clip`}><Circle cx="112" cy="112" r="82"/></ClipPath>
+        </Defs>
+        <Circle cx="112" cy="112" r="94" fill="none" stroke={c.line} strokeWidth="6"/>
+        <Ring cx="112" cy="112" r="94" fill="none" stroke={c.tennis} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${circumference} ${circumference}`} rotation="-90" origin="112,112" animatedProps={ringProps}/>
+        <Circle cx="112" cy="112" r="82" fill={c.card}/>
+        <Water clipPath={`url(#${id}clip)`} fill={`url(#${id}fill)`} animatedProps={waterProps}/>
+      </Svg>
+      <View pointerEvents="none" style={{ width: Math.round(size * 0.72), alignItems: "center", justifyContent: "center", gap: 1 }}>
+        <Animated.View style={boltStyle}><Svg width={Math.round(size * .16)} height={Math.round(size * .2)} viewBox="0 0 32 36"><Path d="M19 2L5 21h10l-2 13 15-21H18z" fill={c.tennis} stroke="#dca21c" strokeWidth=".5"/></Svg></Animated.View>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[textStyle(size < 130 ? "label" : "metric"), { color: c.ink, fontVariant: ["tabular-nums"], textAlign: "center" }]}>{label}</Text>
+        <Text style={[textStyle(size < 130 ? "nav" : "caption"), { color: c.muted, textAlign: "center" }]}>{caption}</Text>
+      </View>
+    </View>
+  );
+}
+
+export function SyncEnergyCore({ activities, history = activities, benchmarkSeconds, units = "metric", draining: _draining = false, size = 196, sideTotals = false, active = true }: {
+  activities: SyncReviewReceipt["activities"]; history?: readonly SyncReviewReceipt["activities"][number][]; benchmarkSeconds: number; units?: CompeteState["units"]; draining?: boolean; size?: number; sideTotals?: boolean; active?: boolean;
+}) {
+  const c = useThemeColors();
+  const reduced = useReducedMotion();
+  const seconds = activities.reduce((sum, a) => sum + a.movingSec, 0);
+  const xp = trainingXpInPeriod({activities}, new Date(0), new Date(Date.now()+1), undefined, history);
+  const distance = activities.reduce((sum, a) => sum + a.distanceM, 0);
+  const fraction = benchmarkSeconds > 0 ? Math.min(1, seconds / benchmarkSeconds) : 0;
 
   const shown = useAnimatedCoreNumbers({ xp, distance, seconds, count: activities.length }, reduced);
   const settled = shown.xp === xp;
@@ -115,7 +167,6 @@ export function SyncEnergyCore({ activities, history = activities, benchmarkSeco
   const xpLabel = isZero
     ? "+0"
     : `+${shownXp.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
-  const isLight = c.paper === "#f8f9f6";
   const summaryItems: { icon: AppIconName; label: string; value: string }[] = [
     { icon: "distance", label: "Distance", value: formatVolume("running", shown.distance, shown.seconds, units) },
     { icon: "time", label: "Total time", value: clubDuration(shown.seconds) },
@@ -131,27 +182,7 @@ export function SyncEnergyCore({ activities, history = activities, benchmarkSeco
 
   return <View style={{ width: "100%", alignItems: "center", justifyContent: "center", gap: sideTotals ? 0 : 14, position: "relative" }}>
     {sideTotals && sideTotal(summaryItems[1]!, "left")}
-    <View accessible accessibilityLabel={`Selected activity energy, ${xpLabel} Training XP`} style={{ width: size, height: size, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
-      <Svg width={size} height={size} viewBox="0 0 224 224" style={StyleSheet.absoluteFill}>
-        <Defs>
-          <LinearGradient id={`${id}fill`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0" stopColor="#dca21c" stopOpacity={isLight ? 1 : 0.36}/>
-            <Stop offset=".45" stopColor={isLight ? "#ffe178" : c.tennis} stopOpacity={isLight ? 1 : 0.24}/>
-            <Stop offset="1" stopColor={isLight ? "#fffdf0" : c.tennis} stopOpacity={isLight ? 1 : 0.08}/>
-          </LinearGradient>
-          <ClipPath id={`${id}clip`}><Circle cx="112" cy="112" r="82"/></ClipPath>
-        </Defs>
-        <Circle cx="112" cy="112" r="94" fill="none" stroke={c.line} strokeWidth="6"/>
-        <Ring cx="112" cy="112" r="94" fill="none" stroke={c.tennis} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${circumference} ${circumference}`} rotation="-90" origin="112,112" animatedProps={ringProps}/>
-        <Circle cx="112" cy="112" r="82" fill={c.card}/>
-        <Water clipPath={`url(#${id}clip)`} fill={`url(#${id}fill)`} animatedProps={waterProps}/>
-      </Svg>
-      <View style={{ width: Math.round(size * 0.72), alignItems: "center", justifyContent: "center", gap: 1 }}>
-        <Animated.View style={boltStyle}><Svg width={Math.round(size * .16)} height={Math.round(size * .2)} viewBox="0 0 32 36"><Path d="M19 2L5 21h10l-2 13 15-21H18z" fill={c.tennis} stroke="#dca21c" strokeWidth=".5"/></Svg></Animated.View>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[textStyle("metric"), { color: c.ink, fontVariant: ["tabular-nums"], textAlign: "center" }]}>{xpLabel}</Text>
-        <Text style={[textStyle("caption"), { color: c.muted, textAlign: "center" }]}>Training XP</Text>
-      </View>
-    </View>
+    <EnergyCoreOrb fraction={fraction} label={xpLabel} caption="Training XP" size={size} active={active} accessibilityLabel={`Selected activity energy, ${xpLabel} Training XP`} />
     {sideTotals ? sideTotal(summaryItems[2]!, "right") : <View style={{ flexDirection: "row", alignItems: "center", width: "100%" }}>
       {summaryItems.flatMap((item, idx) => [
         ...(idx > 0 ? [<View key={`${item.label}-divider`} style={{ width: 1, height: 28, backgroundColor: c.line }} />] : []),
