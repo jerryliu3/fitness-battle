@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
-import { activityRoute, formatClockTime, normalizeRouteReplay, routeReplayAt, sportById, syncReviewMetrics, type CompeteState, type SyncReviewMetric, type RouteReplaySample, type Activity } from "@fitness-battle/shared";
+import { MEDAL_GOLD, activityRoute, formatClockTime, normalizeRouteReplay, routeReplayAt, sportById, syncReviewMetrics, type CompeteState, type SyncReviewMetric, type RouteReplaySample, type Activity } from "@fitness-battle/shared";
 import { ActivityFocusedReport, formatSpeedOrPace } from "../features/activity-focused-report";
 import { LayersMenu } from "./course-options";
 import { AppIcon, type AppIconName } from "./app-icon";
@@ -40,7 +40,7 @@ export function ActivityRoute({ activity, state, milestone = false, units = "met
     <View style={{ gap: 12 }}>
       {activity.id.startsWith("local-route-") && <AppText role="caption">Local file preview · original activity date · Open only</AppText>}
       {milestone && <AppText role="caption">Full activity route · the record segment is not identified.</AppText>}
-      <RouteStaticPreview coordinates={coordinates} height={220} strokeColor="176c75" playLabel="Explore"
+      <RouteStaticPreview coordinates={coordinates} height={220} strokeColor={MEDAL_GOLD.srgbHex} playLabel="Explore"
         onPress={() => setOpen(true)} />
       {open && <Modal visible presentationStyle="fullScreen" animationType={reduced ? "none" : "fade"} onRequestClose={() => setOpen(false)}>
         <SafeAreaProvider style={{ flex: 1 }}>
@@ -288,7 +288,7 @@ function ActivityReplayMap({ activity, units, durationMs, onPlaybackState, onRou
 
   const player = unavailable ? (
     <View style={s.unavailableBox}>
-      <RouteStaticPreview coordinates={coordinates} width={window.width} height={window.height} strokeColor="176c75" showPlayBadge={false} />
+      <RouteStaticPreview coordinates={coordinates} width={window.width} height={window.height} strokeColor={MEDAL_GOLD.srgbHex} showPlayBadge={false} />
       <AppText role="caption" style={[s.unavailableCaption, { top: insets.top + 64 }]}>
         Route outline only. Interactive maps and flyovers are currently unavailable.
       </AppText>

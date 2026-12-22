@@ -31,7 +31,7 @@ export interface MobileRouteStaticPreviewProps {
   strokeWidth?: number;
   /** Padding around bounds. Default: 40 */
   padding?: number;
-  /** Whether to render start and end pin markers. Default: true */
+  /** Whether to render Mapbox A/B start and finish pins. Default: false */
   showMarkers?: boolean;
   /** Whether to show 'Play 3D Replay' pill badge. Default: true */
   showPlayBadge?: boolean;
@@ -51,7 +51,7 @@ export function RouteStaticPreview({
   strokeColor = MEDAL_GOLD.srgbHex,
   strokeWidth = 4,
   padding = 40,
-  showMarkers = true,
+  showMarkers = false,
   showPlayBadge = true,
   playLabel,
   onPress,

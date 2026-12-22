@@ -45,17 +45,12 @@
 .compete-coarse-block{fill:#c0ceb9}
 .compete-coarse-park{fill:#78986f;opacity:.8}
 .compete-coarse-casing{stroke:#fafaf6}
-.compete-coarse-core{stroke:#999386}
-.compete-coarse-start{fill:var(--app-podium-gold);stroke:#fafaf6}
-.compete-coarse-finish{fill:#fafaf6;stroke:#999386}
+.compete-coarse-core{stroke:var(--app-podium-gold)}
 :is([data-theme="dark"],.dark) .compete-coarse-bg{fill:#19221e}
 :is([data-theme="dark"],.dark) .compete-coarse-road{stroke:#27332e}
 :is([data-theme="dark"],.dark) .compete-coarse-block{fill:#131b17}
 :is([data-theme="dark"],.dark) .compete-coarse-park{fill:#243b2d;opacity:.82}
 :is([data-theme="dark"],.dark) .compete-coarse-casing{stroke:#0f1513}
-:is([data-theme="dark"],.dark) .compete-coarse-core{stroke:var(--app-podium-gold)}
-:is([data-theme="dark"],.dark) .compete-coarse-start{stroke:#0f1513}
-:is([data-theme="dark"],.dark) .compete-coarse-finish{fill:#0f1513;stroke:var(--app-podium-gold)}
 .compete-art{position:absolute;z-index:-1;right:0;bottom:0;width:100%;height:100%;pointer-events:none}
 .compete-sport-cover .compete-art{z-index:0}
 .compete-recovery-card .compete-art{z-index:0;width:240px;height:200px}

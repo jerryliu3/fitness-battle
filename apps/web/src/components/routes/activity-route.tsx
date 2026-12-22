@@ -35,7 +35,7 @@ export function ActivityRoute({ activity, milestone = false, units = "metric" }:
   if (!coordinates || !activity) return null;
   return <div className="club-activity-route">
     {activity.id.startsWith("local-route-") && <p className="fb-note">Local file preview · original activity date · Open only</p>}
-    <RouteStaticPreview coordinates={coordinates} width={600} height={260} strokeColor="176c75"
+    <RouteStaticPreview coordinates={coordinates} width={600} height={260} strokeColor={MEDAL_GOLD.srgbHex}
       playLabel="Explore" alt="Explore route" onClick={() => setOpen(true)} />
     <Sheet open={open} onClose={() => setOpen(false)} title="Your route" body="" fullScreen>
       <div className="club-activity-replay">

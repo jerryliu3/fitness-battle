@@ -5,7 +5,7 @@ import { AppHeading, AppText, AppParagraph, SectionHeader, TextAction } from "@/
 import { WorkoutSizeIcon } from "@/ui/workout-size-icon";
 import { useId, useState } from "react";
 import { usePathname } from "next/navigation";
-import { accountTimeZone, activityRoute, APP_ICON_PATHS, clubDuration, formatAccountDateTime, formatVolume, homeRecentActivities, workoutSizeSummary, sportById, webProductPath, type Activity, type CompeteState } from "@fitness-battle/shared";
+import { MEDAL_GOLD, accountTimeZone, activityRoute, APP_ICON_PATHS, clubDuration, formatAccountDateTime, formatVolume, homeRecentActivities, workoutSizeSummary, sportById, webProductPath, type Activity, type CompeteState } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { useCrewActivities } from "@/features/rally/use-crew-activities";
 import { Sheet } from "@/ui/sheet";
@@ -58,7 +58,7 @@ export function LatestActivity({ state, onOpen }: { state: CompeteState; onOpen:
     {crew.error && <AppParagraph typographyRole="caption" role="status" className="fb-note">{crew.error}</AppParagraph>}
     <Sheet open={Boolean(detail)} title={detail ? `${detail.name}'s activity` : "Crewmate activity"} body="" onClose={() => setSelected(null)}>
       {detail && <><SectionHeader title={`${detail.name} · ${sportById(detail.sport).name}`}/>
-        {detailRoute && <RouteStaticPreview coordinates={detailRoute} width={600} height={320} strokeColor="176c75" showMarkers showPlayBadge={false} alt={`${detail.name}'s route`} />}
+        {detailRoute && <RouteStaticPreview coordinates={detailRoute} width={600} height={320} strokeColor={MEDAL_GOLD.srgbHex} showPlayBadge={false} alt={`${detail.name}'s route`} />}
         <AppParagraph typographyRole="body" className="fb-copy">Crewmate · {clubDuration(detail.movingSec)} · {formatVolume(detail.sport, detail.distanceM, detail.movingSec, state.units)}</AppParagraph>
         <AppParagraph typographyRole="caption" className="fb-note">{formatAccountDateTime(state, detail.startedAt)}</AppParagraph></>}
     </Sheet>

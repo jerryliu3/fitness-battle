@@ -3,7 +3,7 @@ import { REGISTERED_EVENT_CARD_ASPECT, pageCarouselStyles, registeredEventCardWi
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SPORTS, sportById, type SportId, COARSE_COURSE_ROUTES, COMPETE_ART, COMPETE_ART_COLORS, CREDENTIAL_ART, COMPETE_CATEGORIES, SHELL_SPACING, competeCarouselSnapOffsets, competeHomeRank, COMPETE_ICONS, SPORT_ICON_PATHS, APP_ICON_PATHS, competeHomeResult, exploreEventPresentation, sortSpecialEvents, specialEventFormatLabel, specialEventPhase, specialEventStatusBadge, type CompeteCategory, type CompeteEvent, type CompeteState, type SpecialEventEdition } from "@fitness-battle/shared";
-import Svg, { Defs, LinearGradient, Stop, Rect, Path, Circle, G } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Stop, Rect, Path, G } from "react-native-svg";
 import { cardElevationStyle, useAppTheme, useThemeColors } from "../theme";
 import { AppText } from "../ui/section";
 import { ActivityIcon, isActivityIconName } from "../ui/activity-icon";
@@ -188,7 +188,7 @@ export function CoarseCourseCover({
   const block = dark ? "#131b17" : "#c0ceb9";
   const park = dark ? "#243b2d" : "#78986f";
   const courseCasing = dark ? "#0f1513" : "#fafaf6";
-  const courseCore = dark ? c.podiumGold : "#999386";
+  const courseCore = c.podiumGold;
   return (
     <View pointerEvents="none" accessible={false} style={{ width, height, overflow: "hidden", backgroundColor: bg }}>
       <Svg width={width} height={height} viewBox="0 0 240 140" preserveAspectRatio="xMidYMid slice">
@@ -208,8 +208,6 @@ export function CoarseCourseCover({
         </G>
         <Path d={route.path} fill="none" stroke={courseCasing} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
         <Path d={route.path} fill="none" stroke={courseCore} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-        <Circle cx={route.start[0]} cy={route.start[1]} r="4.5" fill={c.podiumGold} stroke={c.white} strokeWidth="1.5" />
-        <Circle cx={route.finish[0]} cy={route.finish[1]} r="4.5" fill={courseCasing} stroke={courseCore} strokeWidth="1.5" />
       </Svg>
     </View>
   );

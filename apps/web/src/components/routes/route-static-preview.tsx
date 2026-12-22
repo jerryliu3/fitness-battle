@@ -6,6 +6,7 @@ import { typographyStyle } from "../../ui/section";
 
 import { useMemo, useState } from "react";
 import {
+  MEDAL_GOLD,
   buildMapboxStaticImageUrl,
   decodePolyline,
   type LngLat,
@@ -30,7 +31,7 @@ export interface RouteStaticPreviewProps {
   strokeOpacity?: number;
   /** Padding around the route bounding box. Default: 40 */
   padding?: number;
-  /** Whether to render start and finish pin overlays. Default: true */
+  /** Whether to render Mapbox A/B start and finish pins. Default: false */
   showMarkers?: boolean;
   /** Whether to show the floating 'Play 3D Replay' pill badge overlay. Default: true */
   showPlayBadge?: boolean;
@@ -50,11 +51,11 @@ export function RouteStaticPreview({
   width = 600,
   height = 400,
   mapStyle = "mapbox/outdoors-v12",
-  strokeColor = "FF5500",
+  strokeColor = MEDAL_GOLD.srgbHex,
   strokeWidth = 4,
   strokeOpacity = 0.9,
   padding = 40,
-  showMarkers = true,
+  showMarkers = false,
   showPlayBadge = true,
   playLabel,
   onClick,

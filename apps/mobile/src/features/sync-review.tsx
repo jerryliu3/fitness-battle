@@ -19,7 +19,7 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { accountTimeZone, competeNow, syncChargeBenchmark, formatAccountDateTime, sportById, activityRoute, SHELL_TYPOGRAPHY, SYNC_REVIEW_SAVE_DELAY_MS, type CompeteState, type CompetitionMoment as Moment, type SyncReviewReceipt } from "@fitness-battle/shared";
+import { MEDAL_GOLD, accountTimeZone, competeNow, syncChargeBenchmark, formatAccountDateTime, sportById, activityRoute, SHELL_TYPOGRAPHY, SYNC_REVIEW_SAVE_DELAY_MS, type CompeteState, type CompetitionMoment as Moment, type SyncReviewReceipt } from "@fitness-battle/shared";
 import { AppIcon } from "../ui/app-icon";
 import { ActivityIcon } from "../ui/activity-icon";
 import { MaterialClose } from "../ui/material-back";
@@ -223,7 +223,7 @@ const c=useThemeColors();
                   coordinates={coords}
                   width={cardWidth}
                   height={mapHeight}
-                  strokeColor="176c75"
+                  strokeColor={MEDAL_GOLD.srgbHex}
                   showPlayBadge={false}
                   style={{ height: mapHeight, borderRadius: 0, borderWidth: 0 }}
                   onPress={() => openDetail(a.id)}

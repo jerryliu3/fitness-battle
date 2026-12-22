@@ -304,7 +304,7 @@ export interface StaticMapUrlOptions {
   strokeOpacity?: number; // default 0.9
   padding?: number; // default 40
   retina?: boolean; // default true (@2x)
-  showStartEndPins?: boolean; // default true
+  showStartEndPins?: boolean; // default false
   mapboxToken: string;
 }
 
@@ -322,7 +322,7 @@ export function buildMapboxStaticImageUrl(options: StaticMapUrlOptions): string 
     strokeOpacity = 0.9,
     padding = 40,
     retina = true,
-    showStartEndPins = true,
+    showStartEndPins = false,
     mapboxToken,
   } = options;
 
