@@ -83,14 +83,15 @@ export function RoundTakeover({
       hiddenIds={hiddenIds}
       loadReplay={canLoadReplay ? loadReplay : undefined}
       onClose={() => {
-        if (showResults) {
+        if (debugActive) {
+          resetDebugState?.();
+        } else if (showResults) {
           setDismissedResult(receipt ?? null);
           if (pendingIds.length) dispatch({ type: "acknowledge-reveal", revealIds: pendingIds });
         } else if (breakdownTarget) {
           setDismissedBreakdown(breakdownTarget.periodStart);
           void AsyncStorage.setItem(breakdownKey, breakdownTarget.periodStart).catch(() => {});
         }
-        if (debugActive) resetDebugState?.();
         if (replay || breakdownRequested) router.replace("/arena");
       }}
     />
