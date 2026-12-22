@@ -75,7 +75,7 @@ function CrewHeaderInviteButton({ onPress }: { onPress: () => void }) {
         opacity: pressed ? 0.72 : 1,
       })}
     >
-      <AppIcon name="userPlus" size={20} color={hud.ink} />
+      <AppIcon name="plus" size={20} color={hud.ink} />
       <AppText role="label" style={{ color: hud.ink }}>
         Invite
       </AppText>
