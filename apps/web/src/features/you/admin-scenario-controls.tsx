@@ -63,6 +63,7 @@ export function AdminScenarioControls({ target, owner, onTargetChange, contextua
       }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error);
+      if (!body.actionId || !body.affectedAthlete) throw new Error("Commit not confirmed. Reload before retrying.");
       if (sequence.current === request) { onCommitted?.(); setNote(`Saved. Affected athlete: ${body.affectedAthlete}. Return to their app and refresh Compete. Audit ID: ${body.actionId}. Reload the preview before another action.`); }
     } catch (error) { if (sequence.current === request) setNote(readable(error instanceof Error ? error.message : "Scenario failed. Reload preview.")); }
     finally { if (sequence.current === request) { setBusy(false); setPreview(null); setConfirmation(""); } onMutationBusy?.(false); }
@@ -80,11 +81,11 @@ export function AdminScenarioControls({ target, owner, onTargetChange, contextua
       <label>Sport<select disabled={externalBusy || busy} value={sport} onChange={(event) => { setSport(event.target.value as SportId); setConfirmation(""); setOpponent(""); }}>{SPORTS.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
       <label>Scenario<select disabled={externalBusy || busy} value={action} onChange={(event) => { setAction(event.target.value as ScenarioAction); setConfirmation(""); }}>{[["Activity", ["add-activity", "reset-activities"]], ["Registration", ["register", "stop-renewal", "resume-renewal", "remove-registration"]], ["Competition", ["join-field", "overtake"]], ["Results", ["replay-results"]]].map(([label, ids]) => <optgroup key={String(label)} label={String(label)}>{ACTIONS.filter(row => ids.includes(row.id)).map(row => <option key={row.id} value={row.id}>{row.label}</option>)}</optgroup>)}</select></label>
       <AppParagraph typographyRole="body">{ACTIONS.find((row) => row.id === action)?.help}</AppParagraph>
-      {(activity || overtake) && sport !== "strength" && <label>Score track<select disabled={externalBusy || busy} value={verified ? "verified" : "open"} onChange={(event) => setVerified(event.target.value === "verified")}><option value="open">Manual · Open only</option><option value="verified">GPS · Open + Verified</option></select></label>}
+      {(activity || overtake) && sport !== "strength" && <label>Score track<select disabled={externalBusy || busy} value={verified ? "verified" : "open"} onChange={(event) => { setVerified(event.target.value === "verified"); setConfirmation(""); }}><option value="open">Manual · Open only</option><option value="verified">GPS · Open + Verified</option></select></label>}
       {activity && <>
-        {sport !== "strength" && <label>Miles<input className="fb-input" type="number" min="0" step="0.1" disabled={externalBusy || busy} value={miles} onChange={(event) => setMiles(event.target.value)}/></label>}
-        <label>Duration (minutes)<input className="fb-input" type="number" min="1" disabled={externalBusy || busy} value={minutes} onChange={(event) => setMinutes(event.target.value)}/></label>
-        <label>Activity time (your browser’s timezone; blank = now)<input className="fb-input" type="datetime-local" disabled={externalBusy || busy} value={startedAt} onChange={(event) => setStartedAt(event.target.value)}/></label>
+        {sport !== "strength" && <label>Miles<input className="fb-input" type="number" min="0" step="0.1" disabled={externalBusy || busy} value={miles} onChange={(event) => { setMiles(event.target.value); setConfirmation(""); }}/></label>}
+        <label>Duration (minutes)<input className="fb-input" type="number" min="1" disabled={externalBusy || busy} value={minutes} onChange={(event) => { setMinutes(event.target.value); setConfirmation(""); }}/></label>
+        <label>Activity time (your browser’s timezone; blank = now)<input className="fb-input" type="datetime-local" disabled={externalBusy || busy} value={startedAt} onChange={(event) => { setStartedAt(event.target.value); setConfirmation(""); }}/></label>
         <AppParagraph typographyRole="body">Use earlier dates to test day grouping. The activity must fall within the competition window to affect its standings.</AppParagraph>
       </>}
       {(overtake || action === "join-field") && <>
