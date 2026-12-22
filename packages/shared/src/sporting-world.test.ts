@@ -4,6 +4,7 @@ import { createRaceCourse } from "./race-course";
 import {
   adaptiveGlobeSpinDegPerSec,
   advanceGlobeSpinLongitude,
+  globeSpinCameraTargetLongitude,
   buildSportingWorldModel,
   horizonGlobeFraming,
   normalizeLongitude,
@@ -188,7 +189,8 @@ describe("sporting-world shared model", () => {
 
     expect(advanceGlobeSpinLongitude(-178, 1000, -6)).toBe(176);
     expect(advanceGlobeSpinLongitude(10, 0, -6)).toBe(10);
-    expect(advanceGlobeSpinLongitude(179, 1000, 10.5, { wrap: false })).toBeCloseTo(189.5, 5);
+    expect(globeSpinCameraTargetLongitude(179.5, 2.5, 10.5)).toBeCloseTo(182, 5);
+    expect(globeSpinCameraTargetLongitude(10, 2.5, 10.5)).toBeCloseTo(12.5, 5);
     expect(unwrapLongitudeNear(190, -170)).toBeCloseTo(190, 5);
 
     const nearDatelineA: [number, number] = [-170, 0];

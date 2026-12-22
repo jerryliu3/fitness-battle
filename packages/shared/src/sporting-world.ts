@@ -140,6 +140,26 @@ export function advanceGlobeSpinLongitude(
   return options?.wrap === false ? next : normalizeLongitude(next);
 }
 
+/**
+ * Mapbox camera target for the next spin segment. Longitude stays normalized for state, but when the
+ * eastward (or westward) segment crosses ±180° we command a short unwrapped target (≤ one segment past
+ * the antimeridian) so linear easing does not rewind. Never accumulates multi-turn longitude values.
+ */
+export function globeSpinCameraTargetLongitude(
+  centerLngNormalized: number,
+  segDeg: number,
+  spinDegPerSec: number,
+): number {
+  const nextNorm = normalizeLongitude(centerLngNormalized + segDeg);
+  if (spinDegPerSec >= 0 && nextNorm + 0.001 < centerLngNormalized) {
+    return centerLngNormalized + segDeg;
+  }
+  if (spinDegPerSec < 0 && nextNorm - 0.001 > centerLngNormalized) {
+    return centerLngNormalized - segDeg;
+  }
+  return nextNorm;
+}
+
 /** Spin smoothly near visible event hubs and ease faster across sparse ocean spans. */
 export function adaptiveGlobeSpinDegPerSec(
   pins: readonly SportingWorldPin[],

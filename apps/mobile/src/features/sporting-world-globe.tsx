@@ -13,7 +13,7 @@ import Mapbox, {
 } from "@rnmapbox/maps";
 import {
   adaptiveGlobeSpinDegPerSec,
-  advanceGlobeSpinLongitude,
+  globeSpinCameraTargetLongitude,
   normalizeLongitude,
   selectHorizonSpinPin,
   selectNearestVisiblePin,
@@ -163,11 +163,12 @@ export default function SportingWorldGlobeNative({
       }
       const dt = Math.min(240, Math.max(0, now - lastTs));
       lastTs = now;
-      const centerLng = normalizeLongitude(spinLngRef.current);
-      const center: readonly [number, number] = [centerLng, spinLatitudeRef.current];
+      const center: readonly [number, number] = [spinLngRef.current, spinLatitudeRef.current];
       const speed = adaptiveGlobeSpinDegPerSec(pinsRef.current, center);
-      spinLngRef.current = advanceGlobeSpinLongitude(spinLngRef.current, dt, speed, { wrap: false });
-      const targetLng = advanceGlobeSpinLongitude(spinLngRef.current, SEGMENT_MS, speed, { wrap: false });
+      const dtDeg = (speed * dt) / 1000;
+      const segDeg = (speed * SEGMENT_MS) / 1000;
+      spinLngRef.current = normalizeLongitude(spinLngRef.current + dtDeg);
+      const targetLng = globeSpinCameraTargetLongitude(spinLngRef.current, segDeg, speed);
       const targetZoom = zoomPropRef.current;
       currentZoomRef.current = targetZoom;
       cameraRef.current?.setCamera({
@@ -183,7 +184,7 @@ export default function SportingWorldGlobeNative({
       if (onAutoSelectPinRef.current) {
         const nearestId = selectHorizonSpinPin(
           pinsRef.current,
-          [centerLng, spinLatitudeRef.current],
+          [spinLngRef.current, spinLatitudeRef.current],
           currentPinIdRef.current,
           targetZoom,
           now - lastSwitchAt,
@@ -469,11 +470,9 @@ export default function SportingWorldGlobeNative({
               textField: ["get", "shortLabel"],
               textSize: showAllPinLabels ? 11 : 12.5,
               textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
-              textColor: showAllPinLabels
-                ? ["case", ["==", ["get", "selected"], 1], c.podiumGold, c.white]
-                : c.white,
-              textHaloColor: showAllPinLabels ? c.podiumGold : "#142b3b",
-              textHaloWidth: showAllPinLabels ? ["case", ["==", ["get", "selected"], 1], 0, 2.25] : 2.5,
+              textColor: showAllPinLabels ? c.ink : c.white,
+              textHaloColor: showAllPinLabels ? c.white : "#142b3b",
+              textHaloWidth: showAllPinLabels ? 2 : 2.5,
               textAnchor: "bottom",
               textOffset: [0, -1.35],
               textAllowOverlap: showAllPinLabels,
