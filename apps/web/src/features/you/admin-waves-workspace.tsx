@@ -60,6 +60,22 @@ export function AdminWavesWorkspace() {
     });
   }
 
+  function refreshSnapshots(waveStart?: string) {
+    if (busy) return;
+    void perform(async (signal, current) => {
+      const { refreshed } = await read("/api/admin/routes/refresh-snapshots", signal, waveStart ? { waveStart } : {});
+      if (!current()) return;
+      const eventRows = Number(refreshed?.weekly_event_venues ?? 0);
+      const waveRows = Number(refreshed?.weekly_race_routes ?? 0);
+      setNote(
+        waveStart
+          ? `Refreshed frozen map for this wave (${eventRows} event venue row(s), ${waveRows} weekly row(s)).`
+          : `Refreshed in-progress weeks (${eventRows} event venue row(s), ${waveRows} weekly row(s)). Past weeks unchanged.`,
+      );
+      load();
+    });
+  }
+
   const participants = selectedWave && overview?.participantsByWave
     ? overview.participantsByWave[selectedWave] ?? []
     : [];
@@ -68,9 +84,12 @@ export function AdminWavesWorkspace() {
     <div style={{ display: "grid", gap: 20 }}>
       <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
         <SectionHeader title="Competition waves" action={
-          <button type="button" className="fb-btn-line" disabled={busy} onClick={load}>Refresh</button>
+          <div className="focus-actions">
+            <button type="button" className="fb-btn-line" disabled={busy} onClick={() => refreshSnapshots()}>Apply catalog map to in-progress weeks</button>
+            <button type="button" className="fb-btn-line" disabled={busy} onClick={load}>Refresh</button>
+          </div>
         } />
-        <AppParagraph typographyRole="body">Select a wave to see seated athletes, the assigned GPS course, and override controls. Past waves stay frozen.</AppParagraph>
+        <AppParagraph typographyRole="body">Select a wave to see seated athletes, the assigned GPS course, and override controls. After snapping routes in the catalog, use Apply catalog map to push matched geometry onto current (non-past) frozen snapshots for testing.</AppParagraph>
         {overview ? (
           <AdminTable ariaLabel="Competition route assignments">
             <thead>
@@ -130,6 +149,11 @@ export function AdminWavesWorkspace() {
               ) : (
                 <AppParagraph typographyRole="body">Loading route map…</AppParagraph>
               )}
+              <div className="focus-actions">
+                <button type="button" className="fb-btn-line" disabled={busy} onClick={() => refreshSnapshots(selectedRow.wave_start)}>
+                  Apply catalog map to this wave
+                </button>
+              </div>
               {!selectedRow.started ? (
                 <>
                   <SectionHeader title="Override route" />
@@ -142,7 +166,7 @@ export function AdminWavesWorkspace() {
                   <button type="button" className="fb-btn" disabled={busy || !(overrideRouteId || selectedRow.route_id)} onClick={assignWaveRoute}>Save wave assignment</button>
                 </>
               ) : (
-                <AppParagraph typographyRole="body">This wave has started; its route is frozen.</AppParagraph>
+                <AppParagraph typographyRole="body">This wave has started — change the map via catalog snap plus Apply catalog map above (not route ID override).</AppParagraph>
               )}
             </div>
           </div>
