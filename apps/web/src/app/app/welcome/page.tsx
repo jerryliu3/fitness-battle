@@ -16,6 +16,8 @@ import {
   guestIntroForAccount,
   initialPortrait,
   isGuestPhoto,
+  onboardingAccountRecap,
+  onboardingAccountSubtitle,
   onboardingAthleteCard,
   onboardingPortrait,
   onboardingPreviewScore,
@@ -43,6 +45,7 @@ import { resolveSafePostLoginPath } from "@/lib/auth/login-redirect";
 import { readGuestIntroDraft } from "@/lib/guest-intro";
 import { BackButton } from "@/ui/back-button";
 import { AppHeading, AppParagraph, AppText } from "@/ui/section";
+import { SportActivityIcon } from "@/ui/sport-activity-icon";
 import "@/features/club/onboarding.css";
 
 function Welcome({ preview }: { preview: boolean }) {
@@ -79,6 +82,10 @@ function Welcome({ preview }: { preview: boolean }) {
   const existingPhoto = !preview && user ? state?.avatarUrl : undefined;
 
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
+  const accountRecap = useMemo(
+    () => onboardingAccountRecap(selectedSports, selectedSport),
+    [selectedSports, selectedSport],
+  );
   const activePortrait = useMemo(() => draft.portrait ?? initialPortrait(selectedSport), [draft.portrait, selectedSport]);
   const previewScore = useMemo(
     () => onboardingPreviewScore(selectedRhythm, overtookAlex),
@@ -340,7 +347,7 @@ function Welcome({ preview }: { preview: boolean }) {
                 ? ONBOARDING_RHYTHM_SUBTITLE
                 : step === "overtake"
                   ? `${onboardingSampleWorkoutCopy(selectedSport).activity} · Move from 2nd to 1st.`
-                  : `Save your card and lock your spot in ${circuit.shortLabel}'s wave.`}
+                  : onboardingAccountSubtitle(accountRecap.count)}
             </AppParagraph>
           </div>
           {step === "overtake" && <div data-card-slot className="onboarding-card-slot-small" />}
@@ -462,7 +469,28 @@ function Welcome({ preview }: { preview: boolean }) {
       {step === "account" && (
         <>
           <div className="onboarding-account-rings" aria-hidden="true" />
-          <div data-card-slot className="onboarding-card-slot-save" />
+          <div className="onboarding-account-hero">
+            <div data-card-slot className="onboarding-card-slot-save" />
+            <div className="onboarding-account-recap" aria-label="Selected events">
+              <div className="onboarding-account-recap-head">
+                <AppText role="nav">
+                  {accountRecap.count === 1 ? "1 EVENT" : `${accountRecap.count} EVENTS`}
+                </AppText>
+                <span>{accountRecap.windowLabel}</span>
+              </div>
+              <div className="onboarding-account-recap-icons">
+                {accountRecap.events.map((item) => (
+                  <div key={item.sport} className="onboarding-account-recap-tile">
+                    <span className="onboarding-account-recap-badge">
+                      <SportActivityIcon sport={item.sport} size={18} />
+                    </span>
+                    <AppText role="label">{item.city}</AppText>
+                    <AppText role="nav" secondary>{item.sportName}</AppText>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
           {socialEnabled && !emailExpanded ? (
             <>
               <SocialAuthButtons

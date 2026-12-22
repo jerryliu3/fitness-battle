@@ -98,7 +98,10 @@ it("walks Screens 1–5 in preview mode without writing storage or calling signU
   expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(2545);
   await act(async () => overtake.props.onComplete());
 
-  // Screen 5: Account form in preview routes to onboarding preview
+  // Screen 5: Account form in preview shows selected events recap + countdown and routes to onboarding preview
+  const recap = r.root.findAllByType("div").find((d) => d.props["aria-label"] === "Selected events");
+  expect(recap).toBeTruthy();
+  expect(r.root.findAllByType("span").some((s) => s.props.className === "onboarding-account-countdown")).toBe(true);
   await act(async () => r.root.findByType("form").props.onSubmit({ preventDefault: vi.fn() }));
   expect(mock.push).toHaveBeenCalledWith("/app/onboarding?preview=1&sport=cycling");
   expect(mock.signUp).not.toHaveBeenCalled();
