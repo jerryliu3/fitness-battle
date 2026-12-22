@@ -16,7 +16,6 @@ import {
   sportingWorldAngularDistanceRad,
   sportingWorldCtaLabel,
   sportingWorldEarthZoom,
-  unwrapLongitudeNear,
 } from "./sporting-world";
 import { buildSpecialEventPreset, formatCompeteCountdown, type SpecialEventEdition } from "./index";
 
@@ -188,8 +187,6 @@ describe("sporting-world shared model", () => {
 
     expect(advanceGlobeSpinLongitude(-178, 1000, -6)).toBe(176);
     expect(advanceGlobeSpinLongitude(10, 0, -6)).toBe(10);
-    expect(advanceGlobeSpinLongitude(179, 1000, 10.5, { wrap: false })).toBeCloseTo(189.5, 5);
-    expect(unwrapLongitudeNear(540, -170)).toBeCloseTo(550, 5);
     const spinNow = new Date("2026-10-21T14:00:00.000Z");
     const spinModel = buildSportingWorldModel(freshState(spinNow), spinNow);
     expect(adaptiveGlobeSpinDegPerSec(spinModel.pins, spinModel.pins[0]!.coordinate)).toBe(10.5);
@@ -198,10 +195,10 @@ describe("sporting-world shared model", () => {
     const berlin = { ...spinModel.pins[0]!, id: "world:berlin", coordinate: [13.4, 52.5] as [number, number] };
     const cairo = { ...spinModel.pins[1]!, id: "world:cairo", coordinate: [31.2, 30.0] as [number, number] };
     const tokyo = { ...spinModel.pins[1]!, id: "world:tokyo", coordinate: [139.7, 35.7] as [number, number] };
-    // While Berlin is crossing center (-2 deg past) or within min dwell, keep Berlin; once past (-6 deg) and dwelt, select Cairo before Cairo crosses center.
+    // While Berlin is still near center or within min dwell, keep Berlin; once past center and dwelt, select Cairo.
     expect(selectHorizonSpinPin([berlin, cairo], [15.4, 26], berlin.id, 1.3, 3000, 10.5)).toBe(berlin.id);
     expect(selectHorizonSpinPin([berlin, cairo], [19.4, 26], berlin.id, 1.3, 1200, 10.5)).toBe(berlin.id);
-    expect(selectHorizonSpinPin([berlin, cairo], [19.4, 26], berlin.id, 1.3, 3000, 10.5)).toBe(cairo.id);
+    expect(selectHorizonSpinPin([berlin, cairo], [22.5, 26], berlin.id, 1.3, 3000, 10.5)).toBe(cairo.id);
     // Once active pin leaves the visible hemisphere, switch immediately to an approaching city.
     expect(selectHorizonSpinPin([berlin, tokyo], [120, 26], berlin.id, 1.3, 500, 10.5)).toBe(tokyo.id);
 

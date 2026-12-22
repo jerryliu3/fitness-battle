@@ -11,15 +11,7 @@ import Mapbox, {
   StyleImport,
   SymbolLayer,
 } from "@rnmapbox/maps";
-import {
-  adaptiveGlobeSpinDegPerSec,
-  advanceGlobeSpinLongitude,
-  normalizeLongitude,
-  selectHorizonSpinPin,
-  selectNearestVisiblePin,
-  unwrapLongitudeNear,
-  type SportingWorldPin,
-} from "@fitness-battle/shared";
+import { adaptiveGlobeSpinDegPerSec, advanceGlobeSpinLongitude, selectHorizonSpinPin, selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { useAppTheme, useThemeColors } from "../theme";
 import { useLocalLightPreset } from "../ui/use-local-light-preset";
@@ -128,9 +120,9 @@ export default function SportingWorldGlobeNative({
     const targetZoom = !autoSpinRef.current && userAdjustedZoomRef.current ? currentZoomRef.current : zoomPropRef.current;
     currentPinIdRef.current = selected.id;
     currentZoomRef.current = targetZoom;
-    spinLngRef.current = autoSpinRef.current
-      ? unwrapLongitudeNear(spinLngRef.current, selected.coordinate[0])
-      : selected.coordinate[0];
+    if (!autoSpinRef.current) {
+      spinLngRef.current = selected.coordinate[0];
+    }
     programmaticCameraUntilRef.current = Date.now() + cameraDurationRef.current + 180;
     scrollBaseZoomRef.current = null;
     cameraRef.current?.setCamera({
@@ -162,11 +154,10 @@ export default function SportingWorldGlobeNative({
       }
       const dt = Math.min(240, Math.max(0, now - lastTs));
       lastTs = now;
-      const centerLng = normalizeLongitude(spinLngRef.current);
-      const center: readonly [number, number] = [centerLng, spinLatitudeRef.current];
+      const center: readonly [number, number] = [spinLngRef.current, spinLatitudeRef.current];
       const speed = adaptiveGlobeSpinDegPerSec(pinsRef.current, center);
-      spinLngRef.current = advanceGlobeSpinLongitude(spinLngRef.current, dt, speed, { wrap: false });
-      const targetLng = advanceGlobeSpinLongitude(spinLngRef.current, SEGMENT_MS, speed, { wrap: false });
+      spinLngRef.current = advanceGlobeSpinLongitude(spinLngRef.current, dt, speed);
+      const targetLng = advanceGlobeSpinLongitude(spinLngRef.current, SEGMENT_MS, speed);
       const targetZoom = zoomPropRef.current;
       currentZoomRef.current = targetZoom;
       cameraRef.current?.setCamera({
@@ -182,7 +173,7 @@ export default function SportingWorldGlobeNative({
       if (onAutoSelectPinRef.current) {
         const nearestId = selectHorizonSpinPin(
           pinsRef.current,
-          [centerLng, spinLatitudeRef.current],
+          [spinLngRef.current, spinLatitudeRef.current],
           currentPinIdRef.current,
           targetZoom,
           now - lastSwitchAt,
