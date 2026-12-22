@@ -323,8 +323,11 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
 
   const commitDialAnchor = useCallback(
     (atMs = Date.now()) => {
-      setDialAnchorAt(atMs);
-      if (owner) void AsyncStorage.setItem(keys.dialAnchorAt, String(atMs));
+      setDialAnchorAt(prev => {
+        if (prev != null && Math.abs(atMs - prev) < 60_000) return prev;
+        if (owner) void AsyncStorage.setItem(keys.dialAnchorAt, String(atMs));
+        return atMs;
+      });
     },
     [owner, keys.dialAnchorAt],
   );

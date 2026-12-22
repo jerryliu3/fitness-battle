@@ -100,7 +100,7 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", next => {
-      if (next === "background" || next === "inactive") commitDialAnchor();
+      if (next === "background") commitDialAnchor();
     });
     return () => subscription.remove();
   }, [commitDialAnchor]);
@@ -112,11 +112,13 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
   const gapVisible = showChrome && syncing && gapEligible;
   const syncFailed = loadStatus === "failed" && !syncing && gapEligible;
   const inCatchup = catchupActive || (catchup > 0 && catchup < 1);
+  const pendingCatchup =
+    gapEligible && !syncing && !inCatchup && !catchupStarted.current;
 
   const displayMinute =
     inCatchup
       ? anchorMinute + (targetMinute - anchorMinute) * catchup
-      : syncing
+      : syncing || pendingCatchup
         ? Math.min(targetMinute, anchorMinute)
         : targetMinute;
 
