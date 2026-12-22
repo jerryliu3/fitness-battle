@@ -26,6 +26,7 @@ import {
   defaultCompeteFieldView,
   normalizeCompeteFieldView,
   formatArenaValue,
+  onboardingSampleWorkoutCopy,
   type FieldMapChromeSlot,
   type FieldViewDimension,
   nextCompetitionReplaySpeed,
@@ -34,6 +35,7 @@ import {
   type RaceCourse,
   type CompetitionReplayTuning,
   type CompetitionMoment as Moment,
+  type SportId,
 } from "@fitness-battle/shared";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useCompeteStore } from "../lib/compete-store";
@@ -156,6 +158,12 @@ export function CompetitionMoment({
   const previousCount = useRef(initialCompleted ? 1 : 0);
   const previousFocus = useRef(0);
   const confirmed = useRef(false);
+  useEffect(() => {
+    if (!active) confirmed.current = false;
+  }, [active]);
+  useEffect(() => {
+    confirmed.current = false;
+  }, [moment.id]);
   const progressRef = useRef(progress);
   const lastReduced = useRef(reduced);
   const waitingForMap = viewDimension === "4d" && !sceneReady && (!localMapFallback || interactiveHold);
@@ -178,7 +186,7 @@ export function CompetitionMoment({
     if (!playing || progressRef.current >= 1 || waitingForMap) return;
     const from = progressRef.current;
     const baseDuration = interactiveHold
-      ? 1450
+      ? 2200
       : replayTuning?.durationMs ?? (6500 + count * 2200) * (embedded ? 1.5 : 1);
     const duration = baseDuration / speed;
     return startActivePlayback(duration * (1 - from), (next) => setProgress(from + (1 - from) * next));
@@ -283,11 +291,13 @@ export function CompetitionMoment({
     </View>
   );
 
+  const sampleCopy = useMemo(
+    () => onboardingSampleWorkoutCopy(moment.sport as SportId),
+    [moment.sport],
+  );
+
   const startInteractiveSurge = () => {
-    if (ended) {
-      confirm();
-      return;
-    }
+    if (ended) return;
     setHolding(true);
     if (reduced) {
       setProgress(1);
@@ -303,45 +313,76 @@ export function CompetitionMoment({
   const endInteractiveSurge = () => {
     setHolding(false);
     setSpeed(1);
+    if (!reduced && progressRef.current < 1) {
+      setPlaying(false);
+    }
+  };
+
+  const replayInteractive = () => {
+    previousCount.current = 0;
+    previousFocus.current = 0;
+    progressRef.current = 0;
+    stopHaptics.current();
+    setHolding(false);
+    setPlaying(false);
+    setSpeed(1);
+    setProgress(0);
+    setReplayGeneration((value) => value + 1);
+    confirmed.current = false;
+    onOvertakeCountChange?.(0);
   };
 
   const actionRow = interactiveHold ? (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 8 }}>
       <View
         style={{
           alignSelf: "center",
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 8,
           backgroundColor: c.card,
           borderWidth: 1,
           borderColor: ended ? c.statusSuccess : c.actionPrimary,
-          borderRadius: 999,
+          borderRadius: 16,
           paddingHorizontal: 14,
-          paddingVertical: 7,
+          paddingVertical: 9,
+          gap: 3,
+          width: "100%",
         }}
       >
-        <View
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: 4,
-            backgroundColor: ended ? c.statusSuccess : c.actionPrimary,
-          }}
-        />
-        <AppText role="label">
-          {ended ? "PASSED ALEX · +45 EFFORT EARNED" : "OVERTAKE READY · +45 EFFORT"}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: 4,
+              backgroundColor: ended ? c.statusSuccess : c.actionPrimary,
+            }}
+          />
+          <AppText role="label" numberOfLines={1}>
+            {ended ? sampleCopy.resultHeadline : `2nd place · ${sampleCopy.activity}`}
+          </AppText>
+        </View>
+        <AppText role="caption" secondary numberOfLines={1}>
+          {ended ? sampleCopy.resultDetail : "Hold below to move forward — release to pause."}
         </AppText>
       </View>
       <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
         {onBack && <IconButton icon="back" label="Back" onPress={onBack} />}
+        {ended && <IconButton icon="replay" label="Replay" onPress={replayInteractive} />}
         <View style={{ flex: 1 }}>
-          <FocusButton
-            label={ended ? "Continue to Claim Card" : holding || playing ? "Surging past Alex…" : "Hold to Overtake Alex"}
-            onPressIn={ended ? undefined : startInteractiveSurge}
-            onPressOut={ended ? undefined : endInteractiveSurge}
-            onPress={ended ? confirm : startInteractiveSurge}
-          />
+          {ended ? (
+            <FocusButton
+              key="continue"
+              label="Continue"
+              onPress={confirm}
+            />
+          ) : (
+            <FocusButton
+              key="surge"
+              label={holding || playing ? "Moving forward…" : "Hold to pass Alex"}
+              onPressIn={startInteractiveSurge}
+              onPressOut={endInteractiveSurge}
+              onPress={() => {}}
+            />
+          )}
         </View>
       </View>
     </View>
@@ -484,7 +525,7 @@ export function CompetitionMoment({
             </View>
           </View>
         )}
-        {progressChip}
+        {!interactiveHold ? progressChip : null}
       </View>
 
       {!reduced && frame.passEffects.length > 0 && (
