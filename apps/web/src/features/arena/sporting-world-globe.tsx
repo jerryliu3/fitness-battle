@@ -5,7 +5,7 @@ import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import {
   adaptiveGlobeSpinDegPerSec,
-  advanceGlobeSpinLongitude,
+  globeSpinCameraTargetLongitude,
   normalizeLongitude,
   selectHorizonSpinPin,
   selectNearestVisiblePin,
@@ -264,11 +264,12 @@ export default function SportingWorldGlobeWeb({
       }
       const dt = Math.min(240, Math.max(0, now - lastTs));
       lastTs = now;
-      const centerLng = normalizeLongitude(spinLngRef.current);
-      const center: [number, number] = [centerLng, spinLatitudeRef.current];
+      const center: [number, number] = [spinLngRef.current, spinLatitudeRef.current];
       const speed = adaptiveGlobeSpinDegPerSec(pinsRef.current, center);
-      spinLngRef.current = advanceGlobeSpinLongitude(spinLngRef.current, dt, speed, { wrap: false });
-      const targetLng = advanceGlobeSpinLongitude(spinLngRef.current, SEGMENT_MS, speed, { wrap: false });
+      const dtDeg = (speed * dt) / 1000;
+      const segDeg = (speed * SEGMENT_MS) / 1000;
+      spinLngRef.current = normalizeLongitude(spinLngRef.current + dtDeg);
+      const targetLng = globeSpinCameraTargetLongitude(spinLngRef.current, segDeg, speed);
       const targetZoom = zoomPropRef.current;
       lastReportedZoomRef.current = targetZoom;
       map.easeTo({
@@ -282,7 +283,7 @@ export default function SportingWorldGlobeWeb({
       if (callbacksRef.current.onAutoSelectPin) {
         const nearestId = selectHorizonSpinPin(
           pinsRef.current,
-          [centerLng, spinLatitudeRef.current],
+          [spinLngRef.current, spinLatitudeRef.current],
           currentPinIdRef.current,
           targetZoom,
           now - lastSwitchAt,
