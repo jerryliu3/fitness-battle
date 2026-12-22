@@ -23,6 +23,7 @@ import {
   portraitGroups,
   portraitSvg,
   portraitSwatch,
+  toggleOnboardingEventSelection,
   type GuestIntroDraft,
   type OnboardingRhythmId,
   type OnboardingStep,
@@ -69,7 +70,8 @@ function Welcome({ preview }: { preview: boolean }) {
 
   const authenticatedIntro = Boolean(user) && !preview;
   const steps: readonly OnboardingStep[] = authenticatedIntro ? ONBOARDING_STEPS.filter((s) => s !== "account") : ONBOARDING_STEPS;
-  const selectedSport: SportId = draft.sport ?? "running";
+  const selectedSports: readonly SportId[] = draft.selectedSports ?? [];
+  const selectedSport: SportId = draft.sport ?? selectedSports[0] ?? "running";
   const selectedRhythm: OnboardingRhythmId = draft.rhythm ?? "regular";
   const overtookAlex = Boolean(draft.overtookAlex);
   const existingPhoto = !preview && user ? state?.avatarUrl : undefined;
@@ -180,6 +182,17 @@ function Welcome({ preview }: { preview: boolean }) {
 
   const selectSport = (sport: SportId) => {
     setDraft((d) => ({ ...d, sport }));
+  };
+
+  const toggleSport = (sport: SportId) => {
+    setDraft((d) => {
+      const nextSelected = toggleOnboardingEventSelection(d.selectedSports ?? [], sport);
+      return {
+        ...d,
+        selectedSports: nextSelected,
+        sport: nextSelected.includes(sport) ? sport : (nextSelected[0] ?? sport),
+      };
+    });
   };
 
   async function updatePortrait(field: keyof Portrait, value: number) {
@@ -338,10 +351,12 @@ function Welcome({ preview }: { preview: boolean }) {
         <OnboardingGlobeStage
           stage={globeStage}
           selectedSport={selectedSport}
+          selectedSports={selectedSports}
           loginHref={`/login?from=onboarding${preview ? "&preview=1" : ""}${nextQuery ? `&${nextQuery}` : ""}`}
           showSignIn={!authenticatedIntro}
           onStageChange={setGlobeStage}
           onSelectSport={selectSport}
+          onToggleSport={toggleSport}
           onContinue={() => void next()}
         />
       )}

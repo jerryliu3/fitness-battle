@@ -40,6 +40,51 @@ export const ONBOARDING_HORIZON_COPY = {
   signIn: "I already have an account",
 } as const;
 
+export const ONBOARDING_DISCOVERY_COPY = {
+  title: "Pick your sports",
+  subtitle: "Join one or more this week — host cities rotate every Monday.",
+  rulesPrefix: "Learn how ",
+  rulesLink: "virtual events",
+  rulesSuffix: " work",
+  rulesTitle: "How weekly virtual events work",
+  rulesItems: [
+    {
+      title: "Virtual, from anywhere",
+      body: "No travel or live GPS tracking required. Any qualifying workout counts wherever you train.",
+    },
+    {
+      title: "Weekly Eastern window",
+      body: "Events run Monday to Monday (America/New_York). Entries confirm once you sign in.",
+    },
+    {
+      title: "Qualifying workouts",
+      body: "Running and cycling score distance; Steps counts daily tracker steps; Strength scores session time.",
+    },
+    {
+      title: "Public results, private routes",
+      body: "Your athlete alias, sport, and weekly standing are visible in your group. Raw routes stay private.",
+    },
+  ],
+} as const;
+
+export function toggleOnboardingEventSelection(selected: readonly SportId[], sport: SportId): SportId[] {
+  return selected.includes(sport)
+    ? selected.filter((item) => item !== sport)
+    : [...selected, sport];
+}
+
+export function onboardingDiscoveryJoinLabel(selectedCount: number): string {
+  if (selectedCount <= 0) return "Choose an event";
+  return selectedCount === 1 ? "Join 1 event" : `Join ${selectedCount} events`;
+}
+
+/** Wrap a continuous horizontal carousel scroll offset to the 0-based leftmost item index. */
+export function onboardingCarouselCircularIndex(offsetPx: number, stepSpan: number, count: number): number {
+  if (!Number.isFinite(offsetPx) || !Number.isFinite(stepSpan) || stepSpan <= 0 || count <= 0) return 0;
+  const raw = Math.round(offsetPx / stepSpan);
+  return ((raw % count) + count) % count;
+}
+
 export const ONBOARDING_TITLES: Record<OnboardingStep, string> = {
   sport: "What moves you?",
   rhythm: "Your weekly rhythm",
@@ -82,6 +127,7 @@ export const ONBOARDING_LOOK_PRESETS: readonly OnboardingLookPreset[] = [
 
 export type GuestIntroDraft = {
   sport?: SportId;
+  selectedSports?: SportId[];
   rhythm?: OnboardingRhythmId;
   lookId?: string;
   portrait?: Portrait;
@@ -95,6 +141,7 @@ export type GuestIntroDraft = {
 
 export const EMPTY_GUEST_INTRO: GuestIntroDraft = {
   sport: "running",
+  selectedSports: [],
   rhythm: "regular",
   lookId: "runner",
   overtookAlex: false,
@@ -120,9 +167,13 @@ export function parseGuestIntroDraft(raw: string | null): GuestIntroDraft | null
     if (!value || typeof value !== "object") return null;
     const draft = value as Partial<GuestIntroDraft>;
     if (draft.sport !== undefined && !SPORT_IDS.includes(draft.sport as SportId)) return null;
+    const selectedSports = Array.isArray(draft.selectedSports)
+      ? Array.from(new Set(draft.selectedSports.filter((s): s is SportId => SPORT_IDS.includes(s as SportId))))
+      : undefined;
     const portrait = parsePortrait(draft.portrait);
     return {
       ...(SPORT_IDS.includes(draft.sport as SportId) ? { sport: draft.sport as SportId } : {}),
+      ...(selectedSports !== undefined ? { selectedSports } : {}),
       ...(typeof draft.rhythm === "string" && RHYTHM_IDS.has(draft.rhythm) ? { rhythm: draft.rhythm as OnboardingRhythmId } : {}),
       ...(typeof draft.lookId === "string" && LOOK_IDS.has(draft.lookId) ? { lookId: draft.lookId } : {}),
       ...(portrait ? { portrait } : {}),
@@ -260,10 +311,20 @@ export function onboardingWorldCircuitForSport(sport: SportId, now: Date = new D
 }
 
 /** SportingWorldModel scoped to the 4 primary onboarding sports for Screen 1's globe. */
-export function onboardingWorldModel(selectedSport: SportId, now: Date = new Date()): SportingWorldModel {
+export function onboardingWorldModel(
+  selectedSport: SportId,
+  now: Date = new Date(),
+  selectedSports: readonly SportId[] = [],
+): SportingWorldModel {
   const base = freshState(now);
   const model = buildSportingWorldModel({ ...base, primary: selectedSport }, now);
-  const pins = model.pins.filter((pin) => SPORT_IDS.includes(pin.sport as SportId));
+  const selectedSet = new Set(selectedSports);
+  const pins = model.pins
+    .filter((pin) => SPORT_IDS.includes(pin.sport as SportId))
+    .map((pin) => ({
+      ...pin,
+      registered: selectedSet.has(pin.sport as SportId),
+    }));
   const selectedPin = pins.find((pin) => pin.sport === selectedSport) ?? pins[0];
   return {
     ...model,

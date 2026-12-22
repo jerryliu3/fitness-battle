@@ -72,7 +72,7 @@ export function portraitSwatch(field: keyof Portrait, index: number) {
 
 export function initialPortrait(sport?: SportId | null): Portrait {
   const activity = activities.findIndex(item => item.id === sport);
-  return { face: 0, tone: 3, activity: Math.max(0, activity), color: 0 };
+  return { face: 0, tone: 2, activity: Math.max(0, activity), color: 0 };
 }
 
 export function portraitImage({ face, activity, tone }: Portrait) {
