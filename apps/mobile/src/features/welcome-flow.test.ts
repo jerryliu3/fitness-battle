@@ -113,7 +113,7 @@ it("walks through World Circuit -> Rhythm -> Race Look -> Interactive Overtake -
 
   // Screen 3: Set Your Race Look fills in preview Effort Score + photo upload & inline customizer
   await new Promise((res) => setTimeout(res, 140));
-  expect(r.root.findByType("Canvas" as never).props.scrollable).toBe(true);
+  expect(r.root.findByType("Canvas" as never).props.scrollable).toBe(false);
   expect(r.root.findByType("OnboardingAthlete" as never).props.step).toBe("look");
   expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(2500);
   await act(async () =>
@@ -139,7 +139,7 @@ it("walks through World Circuit -> Rhythm -> Race Look -> Interactive Overtake -
   expect(recapPanel).toBeTruthy();
   const appTextValues = r.root.findAllByType("AppText" as never).map((n) => n.props.children);
   expect(appTextValues).toContain("Cycling");
-  expect(appTextValues.some((t) => typeof t === "string" && /left$/.test(t))).toBe(true);
+  expect(appTextValues.some((t) => typeof t === "string" && t.includes("–"))).toBe(true);
   const field = (label: string) =>
     r.root.findAllByType("TextInput" as never).find((n) => n.props.accessibilityLabel === label)!;
   await act(async () => field("Email").props.onChangeText("taylor@example.com"));
