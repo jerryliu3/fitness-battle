@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Animated, BackHandler, Easing, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, BackHandler, Easing, Modal, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -130,15 +130,13 @@ export function WeekRecap({ state, results, nonRaceWeek, debug = false, onClose,
                   <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 10 }}>
                     {edition.events.map((row, i) => {
                       const name = chapterName(row);
-                      return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`Open ${name} results`}
-                        onPress={() => move(i + 1)} style={{
+                      return <View key={row.id} style={{
                           flexBasis: fontScale > 1.35 || (i === edition.events.length - 1 && i % 2 === 0) ? "100%" : "46%",
                           flexGrow: 1, minHeight: 48, paddingVertical: 4, borderTopWidth: StyleSheet.hairlineWidth,
                           borderColor: palette.rule, ...postStyles.row,
                         }}>
                         <PostText kind="row" style={{ flex: 1 }}>{name}</PostText>
-                        <PostText style={{ color: palette.accent }}>↗︎</PostText>
-                      </Pressable>;
+                      </View>;
                     })}
                   </View>
                 </>}
@@ -208,11 +206,9 @@ function EventPage({ state, event, loadReplay, hiddenIds, debug, position, updat
   const field = useMemo(() => postField(state, event, ledger, hiddenIds, debug), [state, event, ledger, hiddenIds, debug]);
   const story = position.inspection.story && field.stories.includes(position.inspection.story) ? position.inspection.story : field.defaultStory;
   const showReplay = field.replayAvailable ? openReplay : undefined;
-  const metric = state.units === "metric";
   return <View style={{ gap: 9, flex: 1 }}>
     {course && <PostCourse course={course} cycling={event.sport === "cycling"} distance={event.result?.distanceM ?? 0}
       animated={active && !reduced} reduced={reduced} map={Boolean(position.map)} settled={Boolean(position.settled)}
-      lengthLabel={`${(course.length / (metric ? 1000 : 1609.344)).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${metric ? "km" : "mi"}`}
       onSettled={() => update({ settled: true })} onToggle={() => { void playCue("selection"); update({ map: !position.map, settled: true }); }}
       onReplay={showReplay} />}
     <PostScoreline field={field} story={story} pending={!event.result} />

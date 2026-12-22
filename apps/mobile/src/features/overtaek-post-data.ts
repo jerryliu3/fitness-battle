@@ -206,7 +206,7 @@ export function coverPaths(training: ReturnType<typeof postTraining>, editionKey
   }
   const arranged = routes.map(({ points, gps }, i) => {
     const angle = i * Math.PI * 2 / routes.length - 0.7;
-    const anchor = gps ? points[0]! : [0, 0];
+    const anchor = points[0]!;
     const cosine = Math.cos(angle), sine = Math.sin(angle);
     const positioned = points.map(([x, y]): Point => {
       const xx = x - anchor[0]!;

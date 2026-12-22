@@ -136,26 +136,23 @@ function CourseMap({ course, distance }: { course: RaceCourse; distance: number 
   </Svg>;
 }
 
-export function PostCourse({ course, cycling, distance, animated, reduced, map, settled, lengthLabel, onSettled, onToggle, onReplay }: {
+export function PostCourse({ course, cycling, distance, animated, reduced, map, settled, onSettled, onToggle, onReplay }: {
   course: RaceCourse; cycling: boolean; distance: number; animated: boolean; reduced: boolean; map: boolean; settled: boolean;
-  lengthLabel: string; onSettled(): void; onToggle(): void; onReplay?: () => void;
+  onSettled(): void; onToggle(): void; onReplay?: () => void;
 }) {
   const c = usePostPalette();
   const elevation = Boolean(course.elevation?.length) && !map;
-  const title = elevation ? "Course elevation" : "Course map";
   const badge = { backgroundColor: c.paper, paddingHorizontal: 5, paddingVertical: 3 };
   return <View style={{ aspectRatio: 2, width: "100%", backgroundColor: c.wash }}>
     {elevation ? <Elevation course={course} distance={distance} cycling={cycling} animated={animated} reduced={reduced}
       onSettled={onSettled} settled={settled} /> : <CourseMap course={course} distance={distance} />}
-    <PostText kind="tag" style={[badge, { position: "absolute", top: 7, left: 7 }]}>{title}</PostText>
-    <PostText kind="tag" style={[badge, { position: "absolute", top: 7, right: 7 }]}>{lengthLabel}</PostText>
     <View style={{ position: "absolute", bottom: 0, left: 7 }}>
       {course.elevation?.length ? <PostButton label={elevation ? "Course map" : "Elevation"} onPress={onToggle}>
         <PostText kind="tag" style={badge}>{elevation ? "Course map" : "Elevation"} ↔</PostText>
-      </PostButton> : <PostText kind="tag" style={[badge, { marginBottom: 7 }]}>Start</PostText>}
+      </PostButton> : null}
     </View>
     {onReplay && <View style={{ position: "absolute", bottom: 0, right: 7 }}>
-      <PostButton label="Replay race" onPress={onReplay}><PostText kind="tag" style={badge}>Replay race ↗︎</PostText></PostButton>
+      <PostButton label="Replay race" primary onPress={onReplay} />
     </View>}
   </View>;
 }
