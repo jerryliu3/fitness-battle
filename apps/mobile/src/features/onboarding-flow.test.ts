@@ -94,6 +94,7 @@ vi.mock("../lib/platform-providers", () => ({
 vi.mock("../lib/device-health", () => ({
   createAppleHealthDeps: vi.fn(),
   createHealthConnectDeps: vi.fn(),
+  requestDeviceHealthAuthorization: vi.fn(async () => ({ ok: true })),
   syncAppleHealth: vi.fn(),
   syncHealthConnect: vi.fn(),
 }));

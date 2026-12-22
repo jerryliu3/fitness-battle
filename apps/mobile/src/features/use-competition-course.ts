@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   raceCourseFromAssignment,
   DEMO_RACE_COURSE,
@@ -67,8 +67,9 @@ export function useCompetitionCourse(sport: string, periodStart: string, periodE
       .catch(() => { if (!cancelled) setResult({ key, course: null, error: "Course unavailable." }); });
     return () => { cancelled = true; };
   }, [key, cacheKey, attempt, sport, periodStart, periodEnd, demo, weeklyEvent, enabled, user?.id, accessToken, offlineMode, connectionRevision]);
-  if (!enabled || !weeklyEvent || !periodStart || !periodEnd) return { course: null, error: "", retry: () => setAttempt(value => value + 1) };
-  if (demo) return { course: DEMO_RACE_COURSE, error: "", retry: () => setAttempt(value => value + 1) };
+  const retry = useCallback(() => setAttempt(value => value + 1), []);
+  if (!enabled || !weeklyEvent || !periodStart || !periodEnd) return { course: null, error: "", retry };
+  if (demo) return { course: DEMO_RACE_COURSE, error: "", retry };
   const currentCourse = result?.key === key ? result.course : (attempt === 0 ? courseCache.get(cacheKey) ?? null : null);
-  return { course: currentCourse, error: offlineMode ? "Weekly course needs a connection." : result?.key === key ? result.error : "", retry: () => setAttempt(value => value + 1) };
+  return { course: currentCourse, error: offlineMode ? "Weekly course needs a connection." : result?.key === key ? result.error : "", retry };
 }

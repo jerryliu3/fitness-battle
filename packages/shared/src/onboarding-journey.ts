@@ -3,7 +3,16 @@ import { VITALS_LAB_METRICS, type VitalsLabMetricDisplay } from "./vitals-lab-bo
 import { crewWeekRelay, type CrewWeekRelayInput } from "./compete/crew-relay";
 import { rankForElo } from "./compete/ranks";
 import { freshState } from "./compete/engine";
-import { SPORTS, SPORT_IDS, type SportId, type UnitSystem } from "./compete/sports";
+import {
+  formatRecordValue,
+  personalRecordHistory,
+  recordAttemptValue,
+  recordChipLabel,
+  recordSpecFor,
+} from "./compete/progress";
+import { activityFromSample } from "./fitness/samples";
+import { SPORTS, SPORT_IDS, type Activity, type SportId, type UnitSystem } from "./compete/sports";
+import type { ActivitySample } from "./types";
 import { athleteCardModelForPeer, type AthleteCardModel } from "./athlete-card";
 import { athleteLocationLine, COUNTRY_OPTIONS } from "./countries";
 import { parsePortrait, type Portrait } from "./portraits";
@@ -500,6 +509,176 @@ export const ONBOARDING_CANVAS = { width: 360, height: 640 };
 export function fitOnboardingCanvas(width: number, height: number, contentHeight: number) {
   const scale = Math.max(0, Math.min(1.2, width / ONBOARDING_CANVAS.width, height / Math.max(1, contentHeight)));
   return { scale, width: ONBOARDING_CANVAS.width * scale, height: contentHeight * scale };
+}
+
+export interface SyncedPersonalRecordItem {
+  id: string;
+  sport: SportId;
+  label: string;
+  value: string;
+}
+
+/** Format top real personal records discovered during tracker sync (never fabricates records). */
+export function onboardingSyncedPersonalRecords(
+  samples: readonly ActivitySample[],
+  existingActivities: readonly Activity[],
+  units: UnitSystem,
+  now: Date = new Date(),
+  maxItems = 4,
+): SyncedPersonalRecordItem[] {
+  const byId = new Map<string, Activity>();
+  for (const act of existingActivities) byId.set(act.id, act);
+  for (const sample of samples) {
+    const converted = activityFromSample(sample, "recorded");
+    if (converted && !byId.has(converted.id)) byId.set(converted.id, converted);
+  }
+  const combined = Array.from(byId.values());
+  if (combined.length === 0) return [];
+
+  const history = personalRecordHistory({ ...freshState(now), activities: combined }, now);
+  const latestByRecord = new Map<string, (typeof history)[number]>();
+  for (const attempt of history) {
+    latestByRecord.set(`${attempt.sport}:${attempt.distanceId}`, attempt);
+  }
+
+  return Array.from(latestByRecord.values())
+    .sort((a, b) => {
+      const aDur = a.distanceId === "longest_duration" ? 1 : 0;
+      const bDur = b.distanceId === "longest_duration" ? 1 : 0;
+      if (aDur !== bDur) return aDur - bDur;
+      return b.startedAt.localeCompare(a.startedAt);
+    })
+    .slice(0, maxItems)
+    .flatMap((attempt) => {
+      const spec = recordSpecFor(attempt.sport, attempt.distanceId);
+      if (!spec) return [];
+      return [
+        {
+          id: `${attempt.sport}:${attempt.distanceId}`,
+          sport: attempt.sport,
+          label: recordChipLabel(attempt.sport, spec.label),
+          value: formatRecordValue(recordAttemptValue(attempt), attempt.distanceId, units),
+        },
+      ];
+    });
+}
+
+/** Deterministic list of unique sports/events to join, keeping primary sport first if missing. */
+export function resolveOnboardingEventsToJoin(
+  primarySport: SportId,
+  selectedSports: readonly SportId[],
+): SportId[] {
+  const unique = selectedSports.filter((item, idx) => selectedSports.indexOf(item) === idx);
+  return unique.includes(primarySport) ? unique : [primarySport, ...unique];
+}
+
+/** Shared calibration progress rows rendered by both mobile and web post-auth onboarding. */
+export function onboardingCalibrationChecklist({
+  synced,
+  scannedCount,
+  foundCount,
+  personalRecordCount,
+  divisionLabel,
+  cityLabel,
+  sportLabels = [],
+}: {
+  synced: boolean;
+  scannedCount: number;
+  foundCount: number;
+  personalRecordCount: number;
+  divisionLabel: string;
+  cityLabel: string;
+  sportLabels?: readonly string[];
+}): readonly [string, string][] {
+  const uniqueSports = sportLabels.filter((name, idx) => name && sportLabels.indexOf(name) === idx);
+  const waveRows: [string, string][] = (uniqueSports.length > 0 ? uniqueSports : [cityLabel]).map((name) => [
+    `Joining ${name} wave`,
+    "Ready",
+  ]);
+  if (synced) {
+    return [
+      ["Scanning workout history", scannedCount > 0 ? `${scannedCount} scanned` : "Checked"],
+      ["Personal records synced", personalRecordCount > 0 ? `${personalRecordCount} found` : `${foundCount} workouts`],
+      ["Assigned starting division", divisionLabel],
+      ...waveRows,
+      ["Wearable synced", "Connected"],
+    ];
+  }
+  return [
+    ["Applying starting profile", "Done"],
+    ["Assigned starting division", divisionLabel],
+    ...waveRows,
+  ];
+}
+
+/** Shared calibration sample normalization + commit/release step for device & cloud providers. */
+export async function commitOnboardingCalibrationSamples({
+  provider,
+  lease,
+  baselineSamples,
+  highlightSamples,
+  existingActivities,
+  units,
+  scannedCount,
+  isAlive,
+  onSyncStep,
+  commitBaseline,
+  commitHighlights,
+  releaseLease,
+  onVerifiedRefresh,
+}: {
+  provider: string;
+  lease: string;
+  baselineSamples: readonly ActivitySample[];
+  highlightSamples: readonly ActivitySample[];
+  existingActivities: readonly Activity[];
+  units: UnitSystem;
+  scannedCount: number;
+  isAlive: () => boolean;
+  onSyncStep: () => void;
+  commitBaseline: (selectedIds: string[]) => Promise<void>;
+  commitHighlights: (provider: string, lease: string, highlights: readonly ActivitySample[]) => Promise<void>;
+  releaseLease: (lease: string) => Promise<void>;
+  onVerifiedRefresh: () => Promise<unknown>;
+}): Promise<{
+  foundCount: number;
+  scannedCount: number;
+  verified: boolean;
+  personalRecords: SyncedPersonalRecordItem[];
+  leaseOpen: boolean;
+}> {
+  const baselineActivities = baselineSamples.flatMap((sample) => {
+    const activity = activityFromSample(sample, "recorded");
+    return activity ? [activity] : [];
+  });
+  const foundCount = baselineActivities.length + highlightSamples.length;
+  const totalScanned = Math.max(scannedCount, foundCount);
+  const personalRecords = onboardingSyncedPersonalRecords(
+    [...baselineSamples, ...highlightSamples],
+    existingActivities,
+    units,
+  );
+
+  if (!isAlive()) {
+    return { foundCount, scannedCount: totalScanned, verified: false, personalRecords, leaseOpen: true };
+  }
+
+  if (baselineActivities.length > 0) {
+    onSyncStep();
+    await commitBaseline(baselineActivities.map((a) => a.id));
+    await onVerifiedRefresh();
+    return { foundCount, scannedCount: totalScanned, verified: true, personalRecords, leaseOpen: false };
+  }
+
+  if (highlightSamples.length > 0) {
+    onSyncStep();
+    await commitHighlights(provider, lease, highlightSamples);
+    await onVerifiedRefresh();
+    return { foundCount, scannedCount: totalScanned, verified: true, personalRecords, leaseOpen: false };
+  }
+
+  await releaseLease(lease).catch(() => {});
+  return { foundCount, scannedCount: totalScanned, verified: false, personalRecords, leaseOpen: false };
 }
 
 export function onboardingCrewGoal(draft: GuestIntroDraft, progress: number) {

@@ -9,18 +9,20 @@ import {
   ONBOARDING_SETUP_TITLES as titles,
   PROVIDERS,
   SPORTS,
-  activityFromSample,
   athleteCardModel,
+  commitOnboardingCalibrationSamples,
   detectDeviceTimeZone,
   guestIntroForAccount,
   isGuestPhoto,
   onboardingAthleteCard,
+  onboardingCalibrationChecklist,
   onboardingCountryAndUnitsFromLocale,
   onboardingPortrait,
   onboardingRhythmDesign,
   onboardingRhythmScore,
   onboardingWorldCircuitForSport,
   rankForElo,
+  resolveOnboardingEventsToJoin,
   runCloudHistoryScan,
   sportById,
   type FitnessHistoryTicket,
@@ -28,6 +30,7 @@ import {
   type OnboardingRhythmId,
   type ProviderId,
   type SportId,
+  type SyncedPersonalRecordItem,
   type UnitSystem,
 } from "@fitness-battle/shared";
 import { CountryCombobox } from "@/ui/country-combobox";
@@ -110,10 +113,16 @@ function Setup({ preview }: { preview: boolean }) {
   const [calibStep, setCalibStep] = useState(0);
   const [calibDone, setCalibDone] = useState(false);
   const [calibError, setCalibError] = useState<string | null>(null);
-  const [scanStats, setScanStats] = useState<{ scanned: number; found: number; verified: boolean }>({
+  const [scanStats, setScanStats] = useState<{
+    scanned: number;
+    found: number;
+    verified: boolean;
+    personalRecords: SyncedPersonalRecordItem[];
+  }>({
     scanned: 0,
     found: 0,
     verified: false,
+    personalRecords: [],
   });
   const [alertsBusy, setAlertsBusy] = useState(false);
   const calibrationStartedForRun = useRef<string | null>(null);
@@ -145,6 +154,14 @@ function Setup({ preview }: { preview: boolean }) {
       setSelectedProvider(returnProvider);
     } else if (typeof saved?.calibrationMode === "string") {
       setCalibrationMode(saved.calibrationMode === "sync" ? "sync" : "provisional");
+      const savedProvider =
+        typeof saved.calibrationProvider === "string" && WEB_PROVIDER_IDS.has(saved.calibrationProvider as ProviderId)
+          ? (saved.calibrationProvider as ProviderId)
+          : null;
+      if (savedProvider) {
+        setCalibrationProvider(savedProvider);
+        setSelectedProvider(savedProvider);
+      }
     }
 
     const rawName = typeof saved?.name === "string"
@@ -182,9 +199,9 @@ function Setup({ preview }: { preview: boolean }) {
   useEffect(() => {
     if (loadedKey !== key || preview) return;
     try {
-      sessionStorage.setItem(key, JSON.stringify({ step, name, countryCode, units, timezone, rhythm, calibrationMode }));
+      sessionStorage.setItem(key, JSON.stringify({ step, name, countryCode, units, timezone, rhythm, calibrationMode, calibrationProvider }));
     } catch {}
-  }, [loadedKey, key, preview, step, name, countryCode, units, timezone, rhythm, calibrationMode]);
+  }, [loadedKey, key, preview, step, name, countryCode, units, timezone, rhythm, calibrationMode, calibrationProvider]);
 
   useEffect(() => {
     if (!preview && state?.onboardingCompleted) router.replace(resolvePostOnboardingPath(params.get("next")));
@@ -199,7 +216,7 @@ function Setup({ preview }: { preview: boolean }) {
       dispatch({ type: "set-country", countryCode });
       dispatch({ type: "set-units", units });
       dispatch({ type: "set-timezone", timezone });
-      const eventsToJoin = selectedSports.includes(sport) ? selectedSports : [sport, ...selectedSports];
+      const eventsToJoin = resolveOnboardingEventsToJoin(sport, selectedSports);
       for (const item of eventsToJoin) {
         if (!state.ratings.some((r) => r.sport === item && r.optedIn)) dispatch({ type: "opt-in", sport: item, accountId: user.id });
       }
@@ -219,21 +236,65 @@ function Setup({ preview }: { preview: boolean }) {
     setCalibDone(false);
     setCalibError(null);
     setCalibStep(0);
-    setScanStats({ scanned: 0, found: 0, verified: false });
+    setScanStats({ scanned: 0, found: 0, verified: false, personalRecords: [] });
 
-    const finishSteps = async (foundCount: number, scannedCount: number, verified: boolean) => {
-      for (let s = 1; s <= 4; s++) {
-        if (!alive) return;
-        setCalibStep(s);
-        if (s < 4) await new Promise((resolve) => setTimeout(resolve, 360));
-      }
+    const instant =
+      typeof window === "undefined"
+      || typeof window.matchMedia !== "function"
+      || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const finishSteps = async (
+      foundCount: number,
+      scannedCount: number,
+      verified: boolean,
+      personalRecords: SyncedPersonalRecordItem[],
+    ) => {
+      const pause = (ms: number) =>
+        instant || ms <= 0 ? Promise.resolve() : new Promise<void>((resolve) => setTimeout(resolve, ms));
+
       if (!alive) return;
-      setScanStats({ scanned: scannedCount, found: foundCount, verified });
+      setCalibStep(1);
+      if (scannedCount > 0 && !instant) {
+        for (const frac of [0.25, 0.55, 0.85, 1]) {
+          if (!alive) return;
+          setScanStats((prev) => ({ ...prev, scanned: Math.max(prev.scanned, Math.round(scannedCount * frac)) }));
+          await pause(375);
+        }
+      } else {
+        await pause(1500);
+      }
+
+      if (!alive) return;
+      setCalibStep(2);
+      if (foundCount > 0 && !instant) {
+        for (const frac of [0.35, 0.7, 1]) {
+          if (!alive) return;
+          setScanStats((prev) => ({
+            ...prev,
+            scanned: scannedCount,
+            found: Math.max(prev.found, Math.round(foundCount * frac)),
+          }));
+          await pause(500);
+        }
+      } else {
+        setScanStats((prev) => ({ ...prev, scanned: scannedCount, found: foundCount }));
+        await pause(1500);
+      }
+
+      if (!alive) return;
+      setCalibStep(3);
+      setScanStats({ scanned: scannedCount, found: foundCount, verified, personalRecords });
+      await pause(1500);
+
+      if (!alive) return;
+      setCalibStep(4);
+      await pause(1500);
+      if (!alive) return;
       setCalibDone(true);
     };
 
     if (preview || calibrationMode === "provisional" || !user || !state || offlineMode) {
-      void finishSteps(0, 0, false);
+      void finishSteps(0, 0, false, []);
       return () => { alive = false; };
     }
 
@@ -242,12 +303,13 @@ function Setup({ preview }: { preview: boolean }) {
       let scannedCount = 0;
       let foundCount = 0;
       let verified = false;
+      let personalRecords: SyncedPersonalRecordItem[] = [];
       let ticket: FitnessHistoryTicket | undefined;
 
       try {
         setCalibStep(1);
         if (activeProvider === "garmin") {
-          await finishSteps(0, 0, false);
+          await finishSteps(0, 0, false, []);
           return;
         }
 
@@ -300,41 +362,44 @@ function Setup({ preview }: { preview: boolean }) {
           });
         }
 
-        const baselineActivities = outcome.extracted.baseline.flatMap((sample) => {
-          const a = activityFromSample(sample, "recorded");
-          return a ? [a] : [];
+        const committed = await commitOnboardingCalibrationSamples({
+          provider: activeProvider,
+          lease: ticket.lease,
+          baselineSamples: outcome.extracted.baseline,
+          highlightSamples: outcome.extracted.highlights,
+          existingActivities: state.activities,
+          units,
+          scannedCount,
+          isAlive: () => alive,
+          onSyncStep: () => setCalibStep(2),
+          commitBaseline: async (selected) => {
+            await historyJson("/api/fitness/sync", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ historyLease: ticket!.lease, selected }),
+            });
+          },
+          commitHighlights: async (provider, lease, activities) => {
+            await historyJson("/api/fitness/history", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ provider, lease, activities }),
+            });
+          },
+          releaseLease: async (lease) => {
+            await historyJson("/api/fitness/history", {
+              method: "DELETE",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ lease }),
+            });
+          },
+          onVerifiedRefresh: () => refresh({ skipSyncReview: true }),
         });
-        foundCount = baselineActivities.length + outcome.extracted.highlights.length;
-        scannedCount = Math.max(scannedCount, foundCount);
-
-        if (baselineActivities.length > 0) {
-          setCalibStep(2);
-          await historyJson("/api/fitness/sync", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ historyLease: ticket.lease, selected: baselineActivities.map((a) => a.id) }),
-          });
-          ticket = undefined;
-          verified = true;
-          await refresh({ skipSyncReview: true });
-        } else if (outcome.extracted.highlights.length > 0) {
-          setCalibStep(2);
-          await historyJson("/api/fitness/history", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ provider: activeProvider, lease: ticket.lease, activities: outcome.extracted.highlights }),
-          });
-          ticket = undefined;
-          verified = true;
-          await refresh({ skipSyncReview: true });
-        } else {
-          await historyJson("/api/fitness/history", {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ lease: ticket.lease }),
-          }).catch(() => {});
-          ticket = undefined;
-        }
+        foundCount = committed.foundCount;
+        scannedCount = committed.scannedCount;
+        verified = committed.verified;
+        personalRecords = committed.personalRecords;
+        if (!committed.leaseOpen) ticket = undefined;
       } catch (err) {
         if (alive) setCalibError(err instanceof Error ? err.message : "Could not finish history calibration.");
       } finally {
@@ -347,7 +412,7 @@ function Setup({ preview }: { preview: boolean }) {
         }
       }
 
-      if (alive) await finishSteps(foundCount, scannedCount, verified);
+      if (alive) await finishSteps(foundCount, scannedCount, verified, personalRecords);
     })();
 
     return () => { alive = false; };
@@ -391,6 +456,7 @@ function Setup({ preview }: { preview: boolean }) {
   const activeProviderMeta = WEB_PROVIDERS.find((p) => p.id === (calibrationProvider ?? selectedProvider));
 
   function lockInStudio() {
+    setSaveError(null);
     if (!preview && user && canWrite) {
       dispatch({ type: "rename", name: displayName });
       dispatch({ type: "set-country", countryCode });
@@ -548,25 +614,21 @@ function Setup({ preview }: { preview: boolean }) {
     router.replace(resolvePostOnboardingPath(params.get("next")));
   }
 
-  const calibRows = scanStats.verified || (calibrationMode === "sync" && scanStats.scanned > 0)
-    ? [
-        ["Scanning workout history", scanStats.scanned > 0 ? `${scanStats.scanned} scanned` : "Checked"],
-        ["Normalizing pace & effort", scanStats.found > 0 ? `${scanStats.found} workouts` : "Baseline ready"],
-        ["Assigned starting division", liveRankName],
-        [`Matched ${circuit.shortLabel} wave`, "Ready"],
-      ]
-    : [
-        ["Applying starting profile", "Done"],
-        ["Assigned starting division", liveRankName],
-        [`Seeded ${circuit.shortLabel} wave`, "Ready"],
-        ["Sync a wearable anytime in Profile", "Optional"],
-      ];
+  const calibRows = onboardingCalibrationChecklist({
+    synced: scanStats.verified || (calibrationMode === "sync" && scanStats.scanned > 0),
+    scannedCount: scanStats.scanned,
+    foundCount: scanStats.found,
+    personalRecordCount: scanStats.personalRecords.length,
+    divisionLabel: liveRankName,
+    cityLabel: circuit.shortLabel,
+    sportLabels: resolveOnboardingEventsToJoin(sport, selectedSports).map((s) => sportById(s).name),
+  });
 
   const headerTitle =
     step === 0
       ? titles[0]
       : step === 2
-        ? (calibDone ? (scanStats.verified ? "Career verified." : "Wave seeded.") : "Calibrating...")
+        ? (calibDone ? (scanStats.verified ? "Career verified." : "Calibration complete.") : "Calibrating...")
         : titles[step];
 
   const headerSub =
@@ -578,7 +640,7 @@ function Setup({ preview }: { preview: boolean }) {
           ? calibDone
             ? scanStats.verified
               ? "Your training history updated your card with verified data."
-              : "You're seeded and ready. Connect a tracker anytime in Profile."
+              : "You're ready to go. Connect a tracker anytime in Profile."
             : activeProviderMeta
               ? `Reading ${activeProviderMeta.name} history and matching your division...`
               : "Preparing your athlete profile and matching your division..."
@@ -637,6 +699,8 @@ function Setup({ preview }: { preview: boolean }) {
             />
             <OnboardingUnits value={units} onChange={setUnits} />
           </div>
+
+          {saveError && <AppParagraph role="alert">{saveError}</AppParagraph>}
 
           <button type="button" className="fb-btn" onClick={lockInStudio}>
             Continue
@@ -727,7 +791,7 @@ function Setup({ preview }: { preview: boolean }) {
 
           <div className="onboarding-calib-card">
             {calibRows.map(([label, value], i) => {
-              const done = calibStep > i;
+              const done = calibDone || calibStep >= 4 || calibStep > i;
               return (
                 <div key={label} className="onboarding-calib-row" data-done={done}>
                   <span>
@@ -743,6 +807,20 @@ function Setup({ preview }: { preview: boolean }) {
               );
             })}
           </div>
+
+          {calibDone && scanStats.personalRecords.length > 0 && (
+            <div className="onboarding-pr-panel" aria-label="Synced personal records">
+              <AppText role="nav" secondary>PERSONAL RECORDS SYNCED</AppText>
+              <div className="onboarding-pr-grid">
+                {scanStats.personalRecords.map((pr) => (
+                  <div key={pr.id} className="onboarding-pr-item">
+                    <AppText role="caption" secondary>{pr.label}</AppText>
+                    <AppText role="label">{pr.value}</AppText>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {calibError && <AppParagraph role="alert">{calibError}</AppParagraph>}
 

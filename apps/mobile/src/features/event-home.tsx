@@ -316,13 +316,16 @@ function useRetriedCompetitionCourse(
   periodEnd: string,
   debug: boolean,
   enabled: boolean,
+  optedIn = true,
 ) {
   const { offlineMode } = useAuth();
   const result = useCompetitionCourse(sport, periodStart, periodEnd, debug, enabled);
   const [retries, setRetries] = useState(0);
+  const retryRef = useRef(result.retry);
+  retryRef.current = result.retry;
   useEffect(() => {
     setRetries(0);
-  }, [sport, periodStart, periodEnd, debug]);
+  }, [sport, periodStart, periodEnd, debug, optedIn]);
   useEffect(() => {
     if (result.course) {
       setRetries(0);
@@ -333,10 +336,10 @@ function useRetriedCompetitionCourse(
     }
     const timer = setTimeout(() => {
       setRetries((count) => count + 1);
-      result.retry();
+      retryRef.current();
     }, COURSE_RETRY_DELAYS_MS[retries]!);
     return () => clearTimeout(timer);
-  }, [result.course, result.error, result.retry, enabled, offlineMode, retries]);
+  }, [result.course, result.error, enabled, offlineMode, retries]);
   const retrying = !result.course && Boolean(result.error) && !offlineMode && retries < COURSE_RETRY_DELAYS_MS.length;
   return { ...result, error: retrying ? "" : result.error };
 }
@@ -372,7 +375,11 @@ export function CoursePreview({
     ? { startsAt: new Date(periodStart), endsAt: new Date(periodEnd) }
     : competitionCourseWindow(state, competeNow(state), sport);
   const { debugActive, accountKey } = useCompeteStore();
-  const { course, error: courseError } = useRetriedCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), Boolean(debugActive), true);
+  const optedIn = Boolean(
+    state.ratings.some(r => r.sport === sport && r.optedIn) ||
+    state.enrollments?.some(e => e.sport === sport),
+  );
+  const { course, error: courseError } = useRetriedCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), Boolean(debugActive), true, optedIn);
 
   if (isMetricCompete(sport)) {
     if (queued) {

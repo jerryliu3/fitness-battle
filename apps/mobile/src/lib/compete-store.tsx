@@ -1125,7 +1125,12 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         if (accountRef.current !== id || lifecycle.current !== epoch) return;
         scheduleSave(
           stateRef.current ?? next,
-          action.type === "set-units" || action.type === "set-timezone" || action.type === "set-avatar" || action.type === "complete-onboarding",
+          action.type === "opt-in" ||
+            action.type === "opt-in-health" ||
+            action.type === "set-units" ||
+            action.type === "set-timezone" ||
+            action.type === "set-avatar" ||
+            action.type === "complete-onboarding",
           action.type === "set-avatar" && !loadReady.current,
         );
       }).catch(() => {

@@ -819,3 +819,74 @@ export async function syncHealthConnect(
     };
   }
 }
+
+/** Trigger native HealthKit / Health Connect read permission immediately from Connect CTA. */
+export async function requestDeviceHealthAuthorization(
+  provider: "apple_health" | "google_health",
+  overrides?: { apple?: Partial<SyncAppleHealthDeps>; google?: Partial<SyncHealthConnectDeps> },
+): Promise<{ ok: boolean; message?: string }> {
+  if (provider === "apple_health") {
+    const deps = createAppleHealthDeps(overrides?.apple);
+    const kit = resolveAppleHealthKit({
+      platform: deps.platform,
+      nativeModule: deps.nativeModule,
+      packageExport: deps.packageExport,
+    });
+    if (kit === "unsupported") {
+      return { ok: false, message: "Apple Health is only available on iOS." };
+    }
+    if (kit === "unavailable") {
+      return {
+        ok: false,
+        message: "Apple Health needs a development or TestFlight build with HealthKit. It is not available in Expo Go.",
+      };
+    }
+    return await new Promise((resolve) => {
+      try {
+        kit.initHealthKit(
+          {
+            permissions: {
+              read: ["Workout", "StepCount", "RestingHeartRate", "HeartRateVariability", "SleepAnalysis", "WorkoutRoute"]
+                .map((key) => kit.Constants.Permissions[key])
+                .filter(Boolean),
+              write: [],
+            },
+          },
+          (error) => (error ? resolve({ ok: false, message: healthKitErrorMessage(error) }) : resolve({ ok: true })),
+        );
+      } catch (err) {
+        resolve({ ok: false, message: healthKitErrorMessage(err) });
+      }
+    });
+  }
+
+  const deps = createHealthConnectDeps(overrides?.google);
+  const platform = deps.platform ?? Platform.OS;
+  if (platform !== "android") return { ok: false, message: "Health Connect is only available on Android." };
+  const health = deps.healthModule === undefined ? defaultLoadHealthConnect() : deps.healthModule;
+  if (!health) {
+    return { ok: false, message: "Health Connect needs a development build. It is not available in Expo Go." };
+  }
+  if (typeof health.initialize !== "function" || typeof health.requestPermission !== "function") {
+    return { ok: false, message: "Health Connect native module is unavailable in this build." };
+  }
+  try {
+    const ready = await health.initialize();
+    if (!ready) return { ok: false, message: "Health Connect is not available on this device." };
+    const granted = await health.requestPermission([
+      { accessType: "read", recordType: "ExerciseSession" },
+      { accessType: "read", recordType: "Distance" },
+      { accessType: "read", recordType: "Steps" },
+      { accessType: "read", recordType: "RestingHeartRate" },
+      { accessType: "read", recordType: "HeartRateVariabilityRmssd" },
+      { accessType: "read", recordType: "SleepSession" },
+      { accessType: "read", recordType: "ReadHealthDataHistory" },
+    ]);
+    if (!healthConnectGrantedExerciseRead(granted ?? [])) {
+      return { ok: false, message: "Health Connect permission was not granted. Allow workout access and try again." };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: healthKitErrorMessage(err) };
+  }
+}

@@ -1077,10 +1077,7 @@
 }
 
 .onboarding-calib-card {
-  border-radius: 18px;
-  border: 1px solid var(--line, var(--app-border-subtle));
-  background: var(--card, var(--app-surface-card));
-  padding: 8px 16px;
+  padding: 4px 0;
 }
 
 .onboarding-calib-row {
@@ -1099,6 +1096,30 @@
 
 .onboarding-calib-row[data-done="false"] {
   opacity: 0.42;
+}
+
+.onboarding-pr-panel {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1px solid var(--line, var(--app-border-subtle));
+  background: var(--card, var(--app-surface-card));
+}
+
+.onboarding-pr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.onboarding-pr-item {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line, var(--app-border-subtle));
+  background: var(--paper, var(--app-surface-canvas));
 }
 
 .onboarding-notif-card {

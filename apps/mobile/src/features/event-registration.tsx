@@ -309,7 +309,7 @@ export function EventRegistration({
             <>
               {showCourseMap && event !== "sleep" ? (
                 <View style={{ borderRadius: 14, overflow: "hidden" }}>
-                  <CoursePreview state={state} sport={event} queued={false} aspectRatio={2.4} blockingReady={false} />
+                  <CoursePreview state={state} sport={event} queued={false} discovery={ticketOnly} aspectRatio={2.4} blockingReady={false} />
                 </View>
               ) : null}
               <View style={{ gap: 6 }}>
