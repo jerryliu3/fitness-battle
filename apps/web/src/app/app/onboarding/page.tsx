@@ -12,6 +12,7 @@ import {
   athleteCardModel,
   commitOnboardingCalibrationSamples,
   detectDeviceTimeZone,
+  filterHighlightSamplesForRecordReview,
   guestIntroForAccount,
   isGuestPhoto,
   onboardingAthleteCard,
@@ -25,6 +26,7 @@ import {
   resolveOnboardingEventsToJoin,
   runCloudHistoryScan,
   sportById,
+  type ActivitySample,
   type FitnessHistoryTicket,
   type HistoryImportProgress,
   type OnboardingRhythmId,
@@ -47,6 +49,7 @@ import { resolvePostOnboardingPath } from "@/lib/auth/login-redirect";
 import { createClient } from "@/lib/supabase/client";
 import { uploadWebProfileAvatar } from "@/lib/profile/avatar-upload";
 import { EventRegistration } from "@/features/arena/event-registration";
+import { CoursePreview } from "@/features/arena/course-preview";
 import "@/features/arena/event-home.css";
 import { readGuestIntroDraft } from "@/lib/guest-intro";
 import "@/features/club/onboarding.css";
@@ -128,6 +131,13 @@ function Setup({ preview }: { preview: boolean }) {
   const [ticketSport, setTicketSport] = useState<SportId>("running");
   const alertsHandled = useRef(false);
   const calibrationStartedForRun = useRef<string | null>(null);
+  const [pendingHighlightCommit, setPendingHighlightCommit] = useState<{
+    provider: ProviderId;
+    lease: string;
+    highlightSamples: ActivitySample[];
+  } | null>(null);
+  const [selectedRecordIds, setSelectedRecordIds] = useState<Set<string>>(() => new Set());
+  const [recordsBusy, setRecordsBusy] = useState(false);
 
   useEffect(() => { top.current?.scrollIntoView({ block: "start" }); }, [step]);
 
@@ -148,7 +158,7 @@ function Setup({ preview }: { preview: boolean }) {
     const returnProvider = returnProviderParam && WEB_PROVIDER_IDS.has(returnProviderParam) ? returnProviderParam : null;
     const savedStep = returnProvider
       ? 2
-      : Math.max(0, Math.min(3, Math.trunc(Number(saved?.step) || 0)));
+      : Math.max(0, Math.min(4, Math.trunc(Number(saved?.step) || 0)));
 
     if (returnProvider) {
       setCalibrationMode("sync");
@@ -358,6 +368,7 @@ function Setup({ preview }: { preview: boolean }) {
           scannedCount,
           isAlive: () => alive,
           onSyncStep: () => setCalibStep(2),
+          deferHighlightCommit: outcome.extracted.highlights.length > 0,
           commitBaseline: async (selected) => {
             await historyJson("/api/fitness/sync", {
               method: "PATCH",
@@ -385,6 +396,15 @@ function Setup({ preview }: { preview: boolean }) {
         scannedCount = committed.scannedCount;
         verified = committed.verified;
         personalRecords = committed.personalRecords;
+        if (committed.deferredHighlights.length > 0 && ticket) {
+          setPendingHighlightCommit({
+            provider: activeProvider,
+            lease: ticket.lease,
+            highlightSamples: committed.deferredHighlights,
+          });
+        } else {
+          setPendingHighlightCommit(null);
+        }
         if (!committed.leaseOpen) ticket = undefined;
       } catch (err) {
         if (alive) setCalibError(err instanceof Error ? err.message : "Could not finish history calibration.");
@@ -406,8 +426,56 @@ function Setup({ preview }: { preview: boolean }) {
 
   const eventsToJoin = resolveOnboardingEventsToJoin(sport, selectedSports);
 
+  const commitPendingHighlights = async (selected: Set<string>) => {
+    const pending = pendingHighlightCommit;
+    if (!pending || offlineMode) return;
+    const activities = filterHighlightSamplesForRecordReview(
+      pending.highlightSamples,
+      scanStats.personalRecords,
+      selected,
+    );
+    if (activities.length > 0) {
+      await historyJson("/api/fitness/history", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: pending.provider, lease: pending.lease, activities }),
+      });
+    }
+    await historyJson("/api/fitness/history", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lease: pending.lease }),
+    }).catch(() => {});
+    setPendingHighlightCommit(null);
+    await refresh({ skipSyncReview: true });
+  };
+
+  const goToTicketStep = () => {
+    setTicketSport(eventsToJoin[0] ?? sport);
+    setStep(4);
+  };
+
+  const advanceAfterCalibration = () => {
+    if (scanStats.personalRecords.length > 0) {
+      setSelectedRecordIds(new Set(scanStats.personalRecords.map((record) => record.id)));
+      setStep(3);
+      return;
+    }
+    void commitPendingHighlights(new Set())
+      .then(goToTicketStep)
+      .catch((err) => setCalibError(err instanceof Error ? err.message : "Could not save personal records."));
+  };
+
+  const finishRecordReview = () => {
+    setRecordsBusy(true);
+    void commitPendingHighlights(selectedRecordIds)
+      .then(goToTicketStep)
+      .catch((err) => setCalibError(err instanceof Error ? err.message : "Could not save personal records."))
+      .finally(() => setRecordsBusy(false));
+  };
+
   useEffect(() => {
-    if (step !== 3 || registered || !state || loadedKey !== key || (!preview && (!user || !canWrite))) return;
+    if (step !== 4 || registered || !state || loadedKey !== key || (!preview && (!user || !canWrite))) return;
     if (!preview && user) {
       dispatch({ type: "rename", name: name.trim() || "Athlete" });
       dispatch({ type: "set-country", countryCode });
@@ -655,7 +723,7 @@ function Setup({ preview }: { preview: boolean }) {
       ? titles[0]
       : step === 2
         ? (calibDone ? (scanStats.verified ? "Career verified." : "Calibration complete.") : "Calibrating...")
-        : step === 3
+        : step === 4
           ? "Get ready!"
           : titles[step];
 
@@ -672,7 +740,9 @@ function Setup({ preview }: { preview: boolean }) {
             : activeProviderMeta
               ? `Reading ${activeProviderMeta.name} history and matching your division...`
               : "Preparing your athlete profile and matching your division..."
-          : "Your entry is ready for this week's wave. You can join more events anytime.";
+          : step === 3
+            ? "Uncheck anything you do not want added to your athlete profile."
+            : "Your entry is ready for this week's wave. You can join more events anytime.";
 
   const renderTicket = (item: SportId) => (
     <EventRegistration
@@ -684,7 +754,7 @@ function Setup({ preview }: { preview: boolean }) {
       hideTicketAction
       busy={saving || (!preview && !canWrite)}
       error={saveError ?? ""}
-      onBack={() => { setRegistered(false); setStep(2); }}
+      onBack={() => { setRegistered(false); setStep(scanStats.personalRecords.length > 0 ? 3 : 2); }}
       onClaim={handleTicketContinue}
       onView={handleTicketContinue}
     />
@@ -692,6 +762,13 @@ function Setup({ preview }: { preview: boolean }) {
 
   return (
     <section ref={top} className="onboarding fb-stack">
+      {state && step < 4 ? (
+        <div className="onboarding-map-prefetch" aria-hidden>
+          {eventsToJoin.map((item) => (
+            <CoursePreview key={item} sport={item} queued={false} state={state} discovery />
+          ))}
+        </div>
+      ) : null}
       <div className="onboarding-progress" role="img" aria-label={`Setup step ${step + 1} of ${titles.length}`}>
         {titles.map((title, i) => <span key={title} data-complete={i <= step} />)}
       </div>
@@ -869,20 +946,6 @@ function Setup({ preview }: { preview: boolean }) {
             })}
           </div>
 
-          {calibDone && scanStats.personalRecords.length > 0 && (
-            <div className="onboarding-pr-panel" aria-label="Synced personal records">
-              <AppText role="nav" secondary>PERSONAL RECORDS SYNCED</AppText>
-              <div className="onboarding-pr-grid">
-                {scanStats.personalRecords.map((pr) => (
-                  <div key={pr.id} className="onboarding-pr-item">
-                    <AppText role="caption" secondary>{pr.label}</AppText>
-                    <AppText role="label">{pr.value}</AppText>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           {calibError && <AppParagraph role="alert">{calibError}</AppParagraph>}
           {saveError && <AppParagraph role="alert">{saveError}</AppParagraph>}
 
@@ -892,10 +955,7 @@ function Setup({ preview }: { preview: boolean }) {
               type="button"
               className="fb-btn"
               disabled={!calibDone}
-              onClick={() => {
-                setTicketSport(eventsToJoin[0] ?? sport);
-                setStep(3);
-              }}
+              onClick={advanceAfterCalibration}
             >
               {calibDone ? "Continue" : "Calibrating…"}
             </button>
@@ -904,6 +964,44 @@ function Setup({ preview }: { preview: boolean }) {
       )}
 
       {step === 3 && (
+        <>
+          <div className="onboarding-pr-review" role="group" aria-label="Personal records to import">
+            {scanStats.personalRecords.map((record) => {
+              const selected = selectedRecordIds.has(record.id);
+              return (
+                <label key={record.id} className="onboarding-pr-review-row" data-selected={selected}>
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    onChange={() => {
+                      setSelectedRecordIds((current) => {
+                        const next = new Set(current);
+                        if (next.has(record.id)) next.delete(record.id);
+                        else next.add(record.id);
+                        return next;
+                      });
+                    }}
+                  />
+                  <span className="onboarding-pr-review-copy">
+                    <strong>{record.label}</strong>
+                    <small>{record.dateLabel}</small>
+                  </span>
+                  <strong>{record.value}</strong>
+                </label>
+              );
+            })}
+          </div>
+          {calibError && <AppParagraph role="alert">{calibError}</AppParagraph>}
+          <div className="onboarding-actions">
+            <BackButton disabled={recordsBusy} onClick={() => setStep(2)} />
+            <button type="button" className="fb-btn" disabled={recordsBusy} onClick={finishRecordReview}>
+              {recordsBusy ? "Saving…" : "Continue"}
+            </button>
+          </div>
+        </>
+      )}
+
+      {step === 4 && (
         <>
           {eventsToJoin.length > 1 && (
             <div className="onboarding-ticket-pills" role="tablist" aria-label="Confirmed events">
@@ -962,7 +1060,7 @@ function Setup({ preview }: { preview: boolean }) {
           )}
 
           <div className="onboarding-actions">
-            <BackButton disabled={saving || alertsBusy} onClick={() => { setRegistered(false); setStep(2); }} />
+            <BackButton disabled={saving || alertsBusy} onClick={() => { setRegistered(false); setStep(scanStats.personalRecords.length > 0 ? 3 : 2); }} />
             <button
               type="button"
               className="fb-btn"
