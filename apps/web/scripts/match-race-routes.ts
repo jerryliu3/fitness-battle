@@ -5,6 +5,7 @@
  *   cd apps/web && pnpm exec tsx scripts/match-race-routes.ts --id central-park-loop
  *   cd apps/web && pnpm exec tsx scripts/match-race-routes.ts --id a,b,c --mode walk
  *   cd apps/web && pnpm exec tsx scripts/match-race-routes.ts --active --mode hike
+ *   cd apps/web && pnpm exec tsx scripts/match-race-routes.ts --catalog --mode walk
  *
  * Requires: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, GEOAPIFY_API_KEY
  */
@@ -49,12 +50,17 @@ if (!url || !serviceKey || !geoapifyApiKey) {
 }
 
 const idArg = arg("--id");
+const catalogAll = process.argv.includes("--catalog");
 const activeOnly = process.argv.includes("--active");
 const modeArg = arg("--mode");
 const mode = modeArg && MODES.has(modeArg as MapMatchMode) ? modeArg as MapMatchMode : "walk";
 
-if (!idArg && !activeOnly) {
-  console.error("Pass --id <route-id> or comma-separated ids, or --active for all active catalog routes.");
+if (!idArg && !activeOnly && !catalogAll) {
+  console.error("Pass --id <route-id>, comma-separated ids, --active (rotation), or --catalog (every race_routes row).");
+  process.exit(1);
+}
+if (activeOnly && catalogAll) {
+  console.error("Use only one of --active or --catalog.");
   process.exit(1);
 }
 
@@ -65,7 +71,7 @@ const db = createClient(url, serviceKey, { auth: { persistSession: false } });
 async function main(geoapifyKey: string) {
   const reports = await matchRaceRouteCatalogEntries(db, {
     routeIds,
-    activeOnly,
+    activeOnly: catalogAll ? false : activeOnly,
     mode,
     geoapifyApiKey: geoapifyKey,
   });
