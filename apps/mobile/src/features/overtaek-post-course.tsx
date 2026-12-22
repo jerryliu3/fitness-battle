@@ -6,6 +6,9 @@ import { fitLine, linePosition, svgPath, type Point } from "./overtaek-post-data
 import { useArtFrames } from "./overtaek-post-art";
 import { PostButton, PostText, usePostPalette } from "./overtaek-post-ui";
 
+import { nativeCourseMapAvailable } from "./deferred-course-map";
+import { mobileEnv } from "../lib/env";
+
 const width = 356, height = 178;
 
 const Landscape = memo(function Landscape() {
@@ -142,16 +145,20 @@ export function PostCourse({ course, cycling, distance, animated, reduced, map, 
 }) {
   const c = usePostPalette();
   const elevation = Boolean(course.elevation?.length) && !map;
+  const Basemap = !elevation && nativeCourseMapAvailable && mobileEnv.mapboxAccessToken
+    ? (require("./overtaek-post-basemap").default as typeof import("./overtaek-post-basemap").default)
+    : null;
   const badge = { backgroundColor: c.paper, paddingHorizontal: 5, paddingVertical: 3 };
   return <View style={{ aspectRatio: 2, width: "100%", backgroundColor: c.wash }}>
     {elevation ? <Elevation course={course} distance={distance} cycling={cycling} animated={animated} reduced={reduced}
       onSettled={onSettled} settled={settled} /> : <CourseMap course={course} distance={distance} />}
-    <View style={{ position: "absolute", bottom: 0, left: 7 }}>
+    {Basemap && <Basemap key={`${course.name}:${c.dark}`} course={course} distance={distance} dark={c.dark} />}
+    <View style={{ position: "absolute", bottom: 5, left: 7 }}>
       {course.elevation?.length ? <PostButton label={elevation ? "Course map" : "Elevation"} onPress={onToggle}>
         <PostText kind="tag" style={badge}>{elevation ? "Course map" : "Elevation"} ↔</PostText>
       </PostButton> : null}
     </View>
-    {onReplay && <View style={{ position: "absolute", bottom: 0, right: 7 }}>
+    {onReplay && <View style={{ position: "absolute", bottom: 5, right: 7 }}>
       <PostButton label="Replay race" primary onPress={onReplay} />
     </View>}
   </View>;

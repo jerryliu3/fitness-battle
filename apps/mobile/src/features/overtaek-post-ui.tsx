@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View, type TextProps, type TextStyle } from "react-native";
 
-import { POST_SANS, POST_SERIF, POST_TYPOGRAPHY, postMastheadSizing, postReadoutSizing } from "@fitness-battle/shared";
+import { SHELL_RADIUS, POST_SANS, POST_SERIF, POST_TYPOGRAPHY, postMastheadSizing, postReadoutSizing } from "@fitness-battle/shared";
 
 export function postPalette(dark: boolean) {
   return {
@@ -55,6 +55,6 @@ export const postStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   button: { ...postStyles.touch },
-  primary: { backgroundColor: "#ffc74c", paddingHorizontal: 12, paddingVertical: 9 },
+  primary: { borderRadius: SHELL_RADIUS.pill, backgroundColor: "#ffc74c", paddingHorizontal: 12, paddingVertical: 9 },
   cta: { color: "#132b2a", textAlign: "center" },
 });

@@ -17,6 +17,7 @@ vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => true }));
 vi.mock("../ui/boot-readiness", () => ({ useBootOpened: () => true }));
 vi.mock("../lib/haptics", () => ({ playCue: mock.cue }));
 vi.mock("./competition-replay", () => ({ CompetitionReplayModal: "Replay" }));
+vi.mock("./deferred-course-map", () => ({ nativeCourseMapAvailable: false }));
 vi.mock("./use-competition-course", () => ({ useCompetitionCourse: () => ({ course: null }) }));
 
 const running: PeriodResult = {
