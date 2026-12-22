@@ -32,7 +32,7 @@ export function AdminAthletesWorkspace() {
       <form onSubmit={event => { event.preventDefault(); search(query.trim(), 0); }} className="focus-actions">
         <label className="fb-copy">Name or account ID<input className="fb-input" type="search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} /></label>
         <button className="fb-btn" type="submit">Search</button>
-        {ATHLETE_UUID.test(query.trim()) && <AdminButton onClick={() => setSelected({ id: query.trim(), displayName: null })}>Open account ID</AdminButton>}
+        {ATHLETE_UUID.test(query.trim()) && <button type="button" className="fb-btn-line" onClick={() => setSelected({ id: query.trim(), displayName: null })}>Open account ID</button>}
       </form>
       <AdminRequestFeedback busy={api.busy} receipt={api.receipt} notice={api.notice} />
       {rows && (rows.length ? <AdminTable ariaLabel="Athletes"><thead><tr><th scope="col">Athlete</th><th scope="col">Account</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td><AdminButton aria-pressed={selected?.id === row.id} onClick={() => setSelected(row)}><UserAvatar name={row.displayName || "Athlete"} size={32} /> {row.displayName || "Unnamed athlete"}</AdminButton></td><td><code>{row.id.slice(0, 8)}…</code></td></tr>)}</tbody></AdminTable> : <AdminEmptyState title="No matching athletes" description="Try another name or an exact account ID." />)}
