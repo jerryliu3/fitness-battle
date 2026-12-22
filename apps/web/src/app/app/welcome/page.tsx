@@ -468,7 +468,7 @@ function Welcome({ preview }: { preview: boolean }) {
                 <AppText role="nav">
                   {accountRecap.count === 1 ? "1 EVENT" : `${accountRecap.count} EVENTS`}
                 </AppText>
-                <span>{accountRecap.windowLabel}</span>
+                <span className="onboarding-account-countdown">{accountRecap.windowLabel}</span>
               </div>
               <div className="onboarding-account-recap-icons">
                 {accountRecap.events.map((item) => (
