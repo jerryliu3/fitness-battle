@@ -89,6 +89,7 @@ function Setup({ preview }: { preview: boolean }) {
   const [units, setUnits] = useState<UnitSystem>(localeDefaults.units);
   const [timezone, setTimezone] = useState(() => detectDeviceTimeZone());
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
+  const [avatarPortraitChoice, setAvatarPortraitChoice] = useState<import("@fitness-battle/shared").Portrait | undefined>();
   const [guestImported, setGuestImported] = useState(false);
 
   // Card Studio sheets
@@ -378,13 +379,14 @@ function Setup({ preview }: { preview: boolean }) {
     setStep(1);
   }
 
-  async function choosePhoto(file: File) {
+  async function choosePhoto(file: File, portrait?: import("@fitness-battle/shared").Portrait) {
     setPhotoBusy(true);
     setSaveError(null);
     try {
       const photo = await uploadWebProfileAvatar({ file });
       if (!isGuestPhoto(photo)) throw new Error("Choose a smaller photo.");
       setPhotoDataUrl(photo);
+      if (portrait) setAvatarPortraitChoice(portrait);
       setPhotoSheetOpen(false);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Could not read that photo.");
@@ -497,7 +499,13 @@ function Setup({ preview }: { preview: boolean }) {
               requireStorage: true,
             });
         if (owner.current !== user.id) return;
-        dispatch({ type: "set-avatar", avatarUrl, accountId: user.id });
+        const portrait = avatarPortraitChoice ?? guest?.portrait;
+        dispatch({
+          type: "set-avatar",
+          avatarUrl,
+          ...(portrait ? { avatarPortrait: portrait } : {}),
+          accountId: user.id,
+        });
       }
     } catch (err) {
       finished.current = false;
@@ -859,7 +867,7 @@ function Setup({ preview }: { preview: boolean }) {
         <PortraitPicker
           sport={sport}
           onClose={() => setPortraitPickerOpen(false)}
-          onChoose={(file) => void choosePhoto(file)}
+          onChoose={(file, portrait) => void choosePhoto(file, portrait)}
         />
       )}
 

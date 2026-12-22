@@ -6,7 +6,7 @@ import { freshState } from "./compete/engine";
 import { SPORTS, SPORT_IDS, type SportId, type UnitSystem } from "./compete/sports";
 import { athleteCardModelForPeer, type AthleteCardModel } from "./athlete-card";
 import { athleteLocationLine, COUNTRY_OPTIONS } from "./countries";
-import { type Portrait } from "./portraits";
+import { parsePortrait, type Portrait } from "./portraits";
 import { type RankSymbolId } from "./rank-symbols";
 import { buildSportingWorldModel, sportingWorldEventCity, type SportingWorldModel } from "./sporting-world";
 import { weeklyPeriodBounds } from "./period";
@@ -105,20 +105,6 @@ export function isGuestPhoto(value: unknown): value is string {
 const RHYTHM_IDS = new Set<string>(ONBOARDING_RHYTHMS.map((r) => r.id));
 const LOOK_IDS = new Set<string>(ONBOARDING_LOOK_PRESETS.map((p) => p.id));
 
-function parseGuestPortrait(value: unknown): Portrait | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const p = value as Partial<Portrait>;
-  if (
-    typeof p.face === "number" && Number.isInteger(p.face) && p.face >= 0 && p.face < 2 &&
-    typeof p.tone === "number" && Number.isInteger(p.tone) && p.tone >= 0 && p.tone < 8 &&
-    typeof p.activity === "number" && Number.isInteger(p.activity) && p.activity >= 0 && p.activity < 5 &&
-    typeof p.color === "number" && Number.isInteger(p.color) && p.color >= 0 && p.color < 6
-  ) {
-    return { face: p.face, tone: p.tone, activity: p.activity, color: p.color };
-  }
-  return undefined;
-}
-
 /** Device-local profile preparation. Never carries competition facts or permissions. */
 export function parseGuestIntroDraft(raw: string | null): GuestIntroDraft | null {
   if (!raw) return null;
@@ -127,7 +113,7 @@ export function parseGuestIntroDraft(raw: string | null): GuestIntroDraft | null
     if (!value || typeof value !== "object") return null;
     const draft = value as Partial<GuestIntroDraft>;
     if (draft.sport !== undefined && !SPORT_IDS.includes(draft.sport as SportId)) return null;
-    const portrait = parseGuestPortrait(draft.portrait);
+    const portrait = parsePortrait(draft.portrait);
     return {
       ...(SPORT_IDS.includes(draft.sport as SportId) ? { sport: draft.sport as SportId } : {}),
       ...(typeof draft.rhythm === "string" && RHYTHM_IDS.has(draft.rhythm) ? { rhythm: draft.rhythm as OnboardingRhythmId } : {}),

@@ -25,6 +25,7 @@ import {
   type WaveEnrollment,
 } from "../matching";
 import type { RankSymbolId } from "../rank-symbols";
+import { parsePortrait, portraitFromAvatarUrl } from "../portraits";
 import { formatWalkingSteps } from "./journal";
 import { mergeActivities, normalizeSampleActivity, provenanceOf } from "./ledger";
 import { isTrainingGoal } from "./suggestion";
@@ -130,6 +131,7 @@ export interface Action {
   gender?: import("./sports").ProfileGender | null;
   countryCode?: string | null;
   avatarUrl?: string | null;
+  avatarPortrait?: import("../portraits").Portrait | null;
   rankSymbol?: RankSymbolId | null;
   cardHighlights?: string[];
   units?: UnitSystem;
@@ -320,6 +322,17 @@ export function migrateCompeteState(parsed: CompeteState): CompeteState {
       (parsed as CompeteState).avatarUrl!.trim().length > 0
         ? (parsed as CompeteState).avatarUrl!.trim()
         : null,
+    avatarPortrait: (() => {
+      const url =
+        typeof (parsed as CompeteState).avatarUrl === "string"
+          ? (parsed as CompeteState).avatarUrl!.trim()
+          : null;
+      return (
+        parsePortrait((parsed as CompeteState).avatarPortrait) ??
+        portraitFromAvatarUrl(url) ??
+        undefined
+      );
+    })(),
     lifetimeOvertakes:
       typeof (parsed as CompeteState).lifetimeOvertakes === "number" &&
       Number.isFinite((parsed as CompeteState).lifetimeOvertakes)
@@ -1040,7 +1053,24 @@ function reduceCompeteAction(
         typeof action.avatarUrl === "string" && action.avatarUrl.trim().length > 0
           ? action.avatarUrl.trim()
           : null;
-      return { ...rolled, avatarUrl };
+      const next: CompeteState = { ...rolled, avatarUrl };
+      if (avatarUrl === null) {
+        delete next.avatarPortrait;
+        return next;
+      }
+      if (action.avatarPortrait !== undefined) {
+        if (action.avatarPortrait === null) delete next.avatarPortrait;
+        else {
+          const portrait = parsePortrait(action.avatarPortrait);
+          if (portrait) next.avatarPortrait = portrait;
+          else delete next.avatarPortrait;
+        }
+        return next;
+      }
+      const fromUrl = portraitFromAvatarUrl(avatarUrl);
+      if (fromUrl) next.avatarPortrait = fromUrl;
+      else if (avatarUrl !== rolled.avatarUrl) delete next.avatarPortrait;
+      return next;
     }
     case "set-rank-symbol": {
       const rankSymbol = action.rankSymbol ?? null;

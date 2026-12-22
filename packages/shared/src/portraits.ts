@@ -23,6 +23,48 @@ export const portraitGroups = [
 
 export type Portrait = Record<typeof portraitGroups[number]["field"], number>;
 
+const portraitRanges = { face: 2, tone: 8, activity: 5, color: 6 } as const;
+
+export function parsePortrait(value: unknown): Portrait | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const p = value as Partial<Portrait>;
+  if (
+    typeof p.face === "number" && Number.isInteger(p.face) && p.face >= 0 && p.face < portraitRanges.face &&
+    typeof p.tone === "number" && Number.isInteger(p.tone) && p.tone >= 0 && p.tone < portraitRanges.tone &&
+    typeof p.activity === "number" && Number.isInteger(p.activity) && p.activity >= 0 && p.activity < portraitRanges.activity &&
+    typeof p.color === "number" && Number.isInteger(p.color) && p.color >= 0 && p.color < portraitRanges.color
+  ) {
+    return { face: p.face, tone: p.tone, activity: p.activity, color: p.color };
+  }
+  return undefined;
+}
+
+/** Recover vector picker settings from a preset avatar URL, when present. */
+export function portraitFromAvatarUrl(avatarUrl: string | null | undefined): Portrait | undefined {
+  if (!avatarUrl) return undefined;
+  const match = avatarUrl.match(/presets\/v1\/(\d+)-(\d+)-(\d+)-(\d+)(?:\.jpg)?(?:\?|$|#)/i)
+    ?? avatarUrl.match(/presets\/v1\/(\d+)-(\d+)-(\d+)-(\d+)(?:\.jpg)?$/i);
+  if (!match) return undefined;
+  return parsePortrait({
+    face: Number(match[1]),
+    activity: Number(match[2]),
+    tone: Number(match[3]),
+    color: Number(match[4]),
+  });
+}
+
+export function portraitForAvatarEditor(state: {
+  avatarUrl?: string | null;
+  avatarPortrait?: Portrait | null;
+  primary?: SportId | null;
+}): Portrait {
+  return (
+    parsePortrait(state.avatarPortrait) ??
+    portraitFromAvatarUrl(state.avatarUrl) ??
+    initialPortrait(state.primary)
+  );
+}
+
 export function portraitSwatch(field: keyof Portrait, index: number) {
   if (field === "color") return gradients[index];
   if (field === "tone") return [tones[index]!];

@@ -17,15 +17,16 @@ function Preview({ portrait, size }: { portrait: Portrait; size: number }) {
   </View>;
 }
 
-export function PortraitPicker({ sport, onClose, onChoose }: {
+export function PortraitPicker({ sport, value, onClose, onChoose }: {
   sport?: SportId | null;
+  value?: Portrait;
   onClose: () => void;
-  onChoose: (base64: string) => void;
+  onChoose: (base64: string, portrait: Portrait) => void;
 }) {
   const c = useThemeColors();
   const { height, width } = useWindowDimensions();
   const swatchSize = Math.min(32, Math.floor((width - 48) / 8) - 8);
-  const [portrait, setPortrait] = useState(() => initialPortrait(sport));
+  const [portrait, setPortrait] = useState(() => value ?? initialPortrait(sport));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const finish = useCallback((url: string) => {
@@ -34,9 +35,9 @@ export function PortraitPicker({ sport, onClose, onChoose }: {
       setError(true);
       return;
     }
-    onChoose(url.split(",")[1]!);
+    onChoose(url.split(",")[1]!, portrait);
     onClose();
-  }, [onChoose, onClose]);
+  }, [onChoose, onClose, portrait]);
   const ring = (selected: boolean) => ({
     borderWidth: 2, borderRadius: 100, padding: 2, borderColor: selected ? c.ink : "transparent",
   });

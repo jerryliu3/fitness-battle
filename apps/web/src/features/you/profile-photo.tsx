@@ -4,7 +4,9 @@ import { RankAvatar } from "@/ui/rank-symbol";
 import { AppParagraph } from "@/ui/section";
 
 import { useEffect, useRef, useState } from "react";
-import { APP_ICON_PATHS, effectiveRankSymbol, type CompeteState } from "@fitness-battle/shared";
+import {
+  APP_ICON_PATHS, effectiveRankSymbol, portraitForAvatarEditor, type CompeteState, type Portrait,
+} from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
 import { createClient } from "@/lib/supabase/client";
@@ -26,7 +28,7 @@ export function ProfilePhoto({ state, email }: { state: CompeteState; email?: st
   if (owner.current.id !== user?.id) owner.current = { id: user?.id };
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  async function onAvatarChosen(file?: File) {
+  async function onAvatarChosen(file?: File, portraitChoice?: Portrait | null) {
     if (!file || !mounted.current || owner.current.id !== user?.id) return;
     if (flight.current) return;
     flight.current = true;
@@ -48,7 +50,14 @@ export function ProfilePhoto({ state, email }: { state: CompeteState; email?: st
         // Signed-in athletes (email present) must use storage — never data URLs.
         requireStorage: Boolean(email),
       });
-      if (isCurrent()) dispatch({ type: "set-avatar", avatarUrl: newUrl, accountId: account.id });
+      if (isCurrent()) {
+        dispatch({
+          type: "set-avatar",
+          avatarUrl: newUrl,
+          ...(portraitChoice !== undefined ? { avatarPortrait: portraitChoice } : { avatarPortrait: null }),
+          accountId: account.id,
+        });
+      }
     } catch (err) {
       if (isCurrent()) setAvatarError(
         err instanceof Error ? err.message : "Failed to upload photo.",
@@ -78,7 +87,7 @@ export function ProfilePhoto({ state, email }: { state: CompeteState; email?: st
         previousAvatarUrl: state.avatarUrl,
         supabase,
       });
-      if (isCurrent()) dispatch({ type: "set-avatar", avatarUrl: null, accountId: account.id });
+      if (isCurrent()) dispatch({ type: "set-avatar", avatarUrl: null, avatarPortrait: null, accountId: account.id });
     } catch (err) {
       if (isCurrent()) setAvatarError(
         err instanceof Error ? err.message : "Failed to remove photo.",
@@ -110,6 +119,7 @@ export function ProfilePhoto({ state, email }: { state: CompeteState; email?: st
       {state.avatarUrl && <button type="button" className="fb-btn-line" disabled={avatarBusy} onClick={() => { setOpen(false); void onRemovePhoto(); }}>Delete photo</button>}
       <button type="button" className="fb-btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
     </Sheet>
-    {picking && <PortraitPicker sport={state.primary} onClose={() => setPicking(false)} onChoose={onAvatarChosen} />}
+    {picking && <PortraitPicker sport={state.primary} value={portraitForAvatarEditor(state)}
+      onClose={() => setPicking(false)} onChoose={onAvatarChosen} />}
   </div>;
 }

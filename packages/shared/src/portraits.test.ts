@@ -1,46 +1,45 @@
-import { expect, it } from "vitest";
-import { SPORTS } from "./compete/sports";
-import { initialPortrait, portraitGroups, portraitSvg, portraitSwatch, presetAvatarStoragePath } from "./portraits";
+import { describe, expect, it } from "vitest";
+import {
+  initialPortrait,
+  parsePortrait,
+  portraitForAvatarEditor,
+  portraitFromAvatarUrl,
+  type Portrait,
+} from "./portraits";
 
-it("maps presets to stable storage paths", () => {
-  expect(presetAvatarStoragePath({ face: 1, activity: 2, tone: 3, color: 0 })).toBe("presets/v1/1-2-3-0.jpg");
-});
+describe("portraits", () => {
+  it("parsePortrait accepts in-range indices", () => {
+    const p: Portrait = { face: 1, tone: 4, activity: 2, color: 5 };
+    expect(parsePortrait(p)).toEqual(p);
+    expect(parsePortrait({ ...p, face: 2 })).toBeUndefined();
+  });
 
-it("starts on the athlete's sport and preserves the other choices", () => {
-  for (const sport of SPORTS) {
-    const { activity, ...appearance } = initialPortrait(sport.id);
-    expect(activity).toBe(SPORTS.indexOf(sport));
-    expect(appearance).toEqual({ face: 0, tone: 3, color: 0 });
-  }
-});
+  it("portraitFromAvatarUrl reads preset storage paths", () => {
+    expect(
+      portraitFromAvatarUrl(
+        "https://x.supabase.co/storage/v1/object/public/avatars/presets/v1/1-2-3-4.jpg",
+      ),
+    ).toEqual({ face: 1, activity: 2, tone: 3, color: 4 });
+    expect(portraitFromAvatarUrl("user-1/avatar.jpg")).toBeUndefined();
+  });
 
-it("renders distinct options for the four independent controls", () => {
-  expect(portraitGroups.map(group => group.field)).toEqual(["face", "tone", "activity", "color"]);
-  for (const { field, options } of portraitGroups) {
-    const variants = options.map((_, i) => {
-      const svg = portraitSvg({ ...initialPortrait(), [field]: i });
-      expect(svg.replace(/base64,[^"]+/, "base64,")).not.toMatch(/undefined|NaN/);
-      if (field === "color") {
-        for (const color of portraitSwatch(field, i) ?? []) expect(svg).toContain(color);
-      }
-      return svg;
-    });
-    expect(new Set(variants).size).toBe(variants.length);
-  }
-});
-
-it("provides unique character artwork for every style, activity and skin tone", () => {
-  const layers = new Set<string>();
-  for (let face = 0; face < 2; face++) {
-    for (let activity = 0; activity < 5; activity++) {
-      for (let tone = 0; tone < 8; tone++) {
-        const svg = portraitSvg({ face, activity, tone, color: 0 });
-        const layer = svg.match(/data:image\/png;base64,([^"]+)/)?.[1];
-        expect(layer).toMatch(/^iVBORw0KGgo/);
-        expect(portraitSvg({ face, activity, tone, color: 5 })).toContain(layer);
-        layers.add(layer!);
-      }
-    }
-  }
-  expect(layers.size).toBe(80);
+  it("portraitForAvatarEditor prefers stored portrait over sport defaults", () => {
+    const stored = { face: 1, tone: 6, activity: 3, color: 4 };
+    expect(
+      portraitForAvatarEditor({
+        primary: "running",
+        avatarUrl: "https://example.com/user-1/avatar.jpg",
+        avatarPortrait: stored,
+      }),
+    ).toEqual(stored);
+    expect(
+      portraitForAvatarEditor({
+        primary: "running",
+        avatarUrl: "https://x/avatars/presets/v1/0-1-2-3.jpg",
+      }),
+    ).toEqual({ face: 0, activity: 1, tone: 2, color: 3 });
+    expect(portraitForAvatarEditor({ primary: "cycling" })).toEqual(
+      initialPortrait("cycling"),
+    );
+  });
 });

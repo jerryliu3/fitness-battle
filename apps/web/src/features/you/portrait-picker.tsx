@@ -15,15 +15,16 @@ function Preview({ portrait, size }: { portrait: Portrait; size: number }) {
     src={portraitSvgDataUri(portrait)} />;
 }
 
-export function PortraitPicker({ sport, onClose, onChoose }: {
+export function PortraitPicker({ sport, value, onClose, onChoose }: {
   sport?: SportId | null;
+  value?: Portrait;
   onClose: () => void;
-  onChoose: (file: File) => void;
+  onChoose: (file: File, portrait: Portrait) => void;
 }) {
-  const [portrait, setPortrait] = useState(() => initialPortrait(sport));
+  const [portrait, setPortrait] = useState(() => value ?? initialPortrait(sport));
   function choose() {
     // The existing photo uploader rasterizes the file to JPEG before storing it.
-    onChoose(new File([portraitSvg(portrait)], "portrait.svg", { type: "image/svg+xml" }));
+    onChoose(new File([portraitSvg(portrait)], "portrait.svg", { type: "image/svg+xml" }), portrait);
     onClose();
   }
   return <Sheet open title="Choose avatar" body="" onClose={onClose}>

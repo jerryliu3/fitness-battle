@@ -5,7 +5,9 @@ import { AppText } from "../ui/section";
 import {
   buildAvatarCleanupPathsForProfileChange,
   APP_ICON_PATHS,
+  portraitForAvatarEditor,
   type CompeteState,
+  type Portrait,
 } from "@fitness-battle/shared";
 import * as ImagePicker from "expo-image-picker";
 
@@ -48,7 +50,7 @@ const c=useThemeColors();
       mounted.current = false;
     };
   }, []);
-  async function change(remove = false, portrait?: string) {
+  async function change(remove = false, portraitJpeg?: string, portraitChoice?: Portrait | null) {
     if (!user || flight.current) return;
     flight.current = true;
     setBusy(true);
@@ -56,7 +58,7 @@ const c=useThemeColors();
     const id = user.id;
     try {
       let url: string | null = null;
-      let base64 = portrait;
+      let base64 = portraitJpeg;
       if (!remove && !base64) {
         if (await photoLibraryDenied()) {
           setError(
@@ -107,8 +109,19 @@ const c=useThemeColors();
         );
         if (removeError) throw removeError;
       }
-      if (mounted.current && ownerRef.current === id)
-        dispatch({ type: "set-avatar", avatarUrl: url, accountId: id });
+      if (mounted.current && ownerRef.current === id) {
+        const avatarPortrait =
+          remove ? null
+          : portraitChoice !== undefined ? portraitChoice
+          : base64 ? null
+          : undefined;
+        dispatch({
+          type: "set-avatar",
+          avatarUrl: url,
+          ...(avatarPortrait !== undefined ? { avatarPortrait } : {}),
+          accountId: id,
+        });
+      }
     } catch (e) {
       if (mounted.current && ownerRef.current === id) {
         void playCue("error");
@@ -228,8 +241,12 @@ const c=useThemeColors();
           />
         ) : null}
       </AnchoredMenu>
-      {portraitOwner === user?.id && <PortraitPicker sport={state.primary} onClose={() => setPortraitOwner(null)}
-        onChoose={bytes => { if (user && ownerRef.current === user.id) void change(false, bytes); }} />}
+      {portraitOwner === user?.id && <PortraitPicker sport={state.primary}
+        value={portraitForAvatarEditor(state)}
+        onClose={() => setPortraitOwner(null)}
+        onChoose={(bytes, portrait) => {
+          if (user && ownerRef.current === user.id) void change(false, bytes, portrait);
+        }} />}
       {error ? (
         <AppText role="caption" secondary  accessibilityLiveRegion="polite">
           {error}
