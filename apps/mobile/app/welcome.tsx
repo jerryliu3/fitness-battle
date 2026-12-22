@@ -81,10 +81,10 @@ export default function Welcome() {
   const setupRoute = invite ? { pathname: "/onboarding" as const, params: { invite } } : "/onboarding";
   const colors = useThemeColors();
   const accountId = preview ? undefined : user?.id;
-  const waitingForProfile = !preview && (loading || Boolean(user && !state));
+  const waitingForProfile = !preview && Boolean(user) && (loading || !state);
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState<OnboardingStep>("sport");
-  useBootLoading(!preview && (loading || !ready), "welcome");
+  useBootLoading(!preview && (loading || (Boolean(user) && !ready)), "welcome");
   const [draft, setDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
   const [cardDraft, setCardDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
   const [globeStage, setGlobeStage] = useState<GlobeStage>(0);
@@ -150,6 +150,13 @@ export default function Welcome() {
     if (!ready || (!preview && state?.onboardingCompleted)) return;
     void prefetchOnboardingCourseFromApi();
   }, [ready, preview, state?.onboardingCompleted]);
+
+  useEffect(() => {
+    if (!preview && !user) {
+      setStep("sport");
+      setGlobeStage(0);
+    }
+  }, [user, preview]);
 
   useEffect(() => {
     if (waitingForProfile) return;

@@ -4,6 +4,6 @@ import { router } from "expo-router";
 export const SIGNED_OUT_LANDING_PATH = "/welcome" as const;
 
 export async function signOutToLanding(signOut: () => Promise<void>) {
-  await signOut();
   router.replace(SIGNED_OUT_LANDING_PATH);
+  await signOut();
 }

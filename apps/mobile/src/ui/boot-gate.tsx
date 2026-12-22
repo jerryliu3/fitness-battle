@@ -18,7 +18,10 @@ export function BootGate({ children }: { children: ReactNode }) {
   const { state, loadStatus, accountKey } = useCompeteStore();
   const { ready: privacyReady, error: privacyError } = useAthleteBlocks();
   const [animationDone, setLocalAnimationDone] = useState(bootAnimationCompleted);
-  const dataReady = !authLoading && (privacyReady || Boolean(privacyError)) && loadStatus !== "loading" && isCompeteDataReady(loadStatus, state);
+  const competeReady = user
+    ? isCompeteDataReady(loadStatus, state)
+    : loadStatus !== "loading";
+  const dataReady = !authLoading && (privacyReady || Boolean(privacyError)) && competeReady;
   const [opened, setOpened] = useState(false);
   const [laidOut, setLaidOut] = useState(false);
   const { pending, report } = useBootRequests();
