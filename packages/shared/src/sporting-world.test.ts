@@ -15,7 +15,6 @@ import {
   sportingWorldAngularDistanceRad,
   SPORTING_WORLD_ZOOM,
   unwrapLongitudeNear,
-  sportingWorldAngularDistanceRad,
   sportingWorldCtaLabel,
   sportingWorldEarthZoom,
 } from "./sporting-world";
