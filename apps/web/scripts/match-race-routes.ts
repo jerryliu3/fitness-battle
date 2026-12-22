@@ -62,12 +62,12 @@ const routeIds = idArg?.split(",").map((id) => id.trim()).filter(Boolean);
 
 const db = createClient(url, serviceKey, { auth: { persistSession: false } });
 
-async function main() {
+async function main(geoapifyKey: string) {
   const reports = await matchRaceRouteCatalogEntries(db, {
     routeIds,
     activeOnly,
     mode,
-    geoapifyApiKey,
+    geoapifyApiKey: geoapifyKey,
   });
   for (const row of reports) {
     console.log(`${row.routeId}\t${row.status}${row.error ? `\t${row.error}` : ""}`);
@@ -76,7 +76,7 @@ async function main() {
   process.exit(failed > 0 ? 1 : 0);
 }
 
-main().catch((error) => {
+main(geoapifyApiKey).catch((error) => {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);
 });
