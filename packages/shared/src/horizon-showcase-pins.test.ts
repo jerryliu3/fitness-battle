@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { onboardingHorizonWorldModel, onboardingWorldModel } from "./onboarding-journey";
-import {
-  oceanSmoothingFillersForPins,
-  selectSpreadRoutePins,
-} from "./horizon-showcase-pins";
+import { oceanSmoothingFillersForPins, selectSpreadRoutePins } from "./horizon-showcase-pins";
 import { WEEKLY_RACE_ROUTE_PINS, weeklyRaceRoutePinForEvent } from "./weekly-race-route-catalog";
 import { weeklyEventRouteId } from "./weekly-event-venues";
 
@@ -22,7 +19,7 @@ describe("horizon showcase pins", () => {
     expect(pin.id).toBe(weeklyEventRouteId(period, "running", runningIds));
   });
 
-  it("builds a horizon model with route-backed extras", () => {
+  it("builds a horizon model with weekly hosts plus showcased route paths only", () => {
     const now = new Date("2026-10-21T14:00:00.000Z");
     const real = onboardingWorldModel("running", now);
     const horizon = onboardingHorizonWorldModel(real);
@@ -30,6 +27,7 @@ describe("horizon showcase pins", () => {
     const extras = horizon.pins.filter((p) => p.id.startsWith("horizon"));
     expect(extras.length).toBeGreaterThanOrEqual(20);
     expect(extras.some((p) => p.id.startsWith("horizon:event-"))).toBe(true);
+    expect(extras.some((p) => p.shortLabel === "Papeete")).toBe(false);
   });
 
   it("may skip ocean fillers when route spread already covers gaps", () => {
