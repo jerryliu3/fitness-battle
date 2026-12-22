@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { onboardingHorizonWorldModel, onboardingWorldModel } from "./onboarding-journey";
-import {
-  middleEastShowcaseHubIfNeeded,
-  oceanSmoothingFillersForPins,
-  selectSpreadRoutePins,
-} from "./horizon-showcase-pins";
+import { oceanSmoothingFillersForPins, selectSpreadRoutePins } from "./horizon-showcase-pins";
 import { WEEKLY_RACE_ROUTE_PINS, weeklyRaceRoutePinForEvent } from "./weekly-race-route-catalog";
 import { weeklyEventRouteId } from "./weekly-event-venues";
 
@@ -32,14 +28,6 @@ describe("horizon showcase pins", () => {
     expect(extras.length).toBeGreaterThanOrEqual(20);
     expect(extras.some((p) => p.id.startsWith("horizon:event-"))).toBe(true);
     expect(extras.some((p) => p.shortLabel === "Papeete")).toBe(false);
-    expect(extras.some((p) => p.shortLabel === "Dubai")).toBe(true);
-  });
-
-  it("adds Dubai when no nearby showcase pin already covers the Middle East", () => {
-    expect(middleEastShowcaseHubIfNeeded([])?.shortLabel).toBe("Dubai");
-    expect(
-      middleEastShowcaseHubIfNeeded([{ coordinate: [2.3522, 48.8566] }])?.shortLabel,
-    ).toBe("Dubai");
   });
 
   it("may skip ocean fillers when route spread already covers gaps", () => {

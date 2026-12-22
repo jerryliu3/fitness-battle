@@ -17,15 +17,6 @@ export const OCEAN_SMOOTHING_FILLERS: ReadonlyArray<{
   { id: "filler-perth", shortLabel: "Perth", location: "Perth, Australia", sport: "running", coordinate: [115.8605, -31.9505] },
 ];
 
-/** Always-eligible showcase hub for sparse Middle East / west-Asia spans (shown when no nearby pin already covers it). */
-export const MIDDLE_EAST_SHOWCASE_HUB = {
-  id: "filler-dubai",
-  shortLabel: "Dubai",
-  location: "Dubai, UAE",
-  sport: "running" as const,
-  coordinate: [55.2708, 25.2048] as [number, number],
-};
-
 const FILLER_MIN_DISTANCE_RAD = 0.35;
 const GAP_TRIGGER_RAD = 1.05;
 
@@ -80,15 +71,6 @@ function largestVisibleGapRad(pins: readonly { coordinate: [number, number] }[])
     if (gap > maxGap) maxGap = gap;
   }
   return maxGap;
-}
-
-export function middleEastShowcaseHubIfNeeded(
-  occupied: readonly { coordinate: [number, number] }[],
-): typeof MIDDLE_EAST_SHOWCASE_HUB | null {
-  const tooClose = occupied.some(
-    (pin) => sportingWorldAngularDistanceRad(pin.coordinate, MIDDLE_EAST_SHOWCASE_HUB.coordinate) < FILLER_MIN_DISTANCE_RAD,
-  );
-  return tooClose ? null : MIDDLE_EAST_SHOWCASE_HUB;
 }
 
 export function oceanSmoothingFillersForPins(
