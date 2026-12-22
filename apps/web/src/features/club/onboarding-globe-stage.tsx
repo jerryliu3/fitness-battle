@@ -12,11 +12,13 @@ import {
   onboardingHorizonWorldModel,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
+  type OnboardingCatalogEvent,
   type SportId,
 } from "@fitness-battle/shared";
 import { SPLIT_REVEAL_ARROW, SPLIT_REVEAL_CUT_RING } from "@fitness-battle/shared/boot";
 import { SportingWorld } from "@/features/arena/sporting-world";
 import { trackWebEvent } from "@/lib/analytics";
+import { useOnboardingCatalog } from "@/lib/use-onboarding-catalog";
 import { BackButton } from "@/ui/back-button";
 import { AppHeading, AppParagraph, AppText } from "@/ui/section";
 import { Sheet } from "@/ui/sheet";
@@ -57,6 +59,7 @@ export function OnboardingGlobeStage({
   const [cameraDurationMs, setCameraDurationMs] = useState(560);
   const [animationMode, setAnimationMode] = useState<"easeTo" | "flyTo">("easeTo");
   const [hasDraggedGlobe, setHasDraggedGlobe] = useState(false);
+  const [carouselIndex, setCarouselIndex] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
   const dragLoggedRef = useRef(false);
   const carouselStepRef = useRef(0);
@@ -73,6 +76,20 @@ export function OnboardingGlobeStage({
     [horizonWorldModel, horizonPinId],
   );
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
+  const catalog = useOnboardingCatalog();
+  const catalogBySport = useMemo(
+    () => new Map<SportId, OnboardingCatalogEvent>(catalog.events.map((event) => [event.sport, event])),
+    [catalog.events],
+  );
+  const visiblePhotos = useMemo(
+    () =>
+      [SPORTS[carouselIndex]!, SPORTS[(carouselIndex + 1) % SPORTS.length]!]
+        .map((sport) => catalogBySport.get(sport.id))
+        .filter((event): event is OnboardingCatalogEvent & { photo: NonNullable<OnboardingCatalogEvent["photo"]> } =>
+          Boolean(event?.photo),
+        ),
+    [catalogBySport, carouselIndex],
+  );
   const horizonFraming = useMemo(() => horizonGlobeFraming(stageWidth, STAGE_HEIGHT, 96), [stageWidth]);
 
   useEffect(() => {
@@ -121,6 +138,7 @@ export function OnboardingGlobeStage({
   function scrollToSportIndex(index: number, animated = true) {
     const clamped = Math.max(0, Math.min(SPORTS.length - 1, index));
     carouselStepRef.current = clamped;
+    setCarouselIndex(clamped);
     const el = rowRef.current;
     const span = el ? webCardSpan(el) : 0;
     if (el && span > 0) {
@@ -289,23 +307,37 @@ export function OnboardingGlobeStage({
               const el = e.currentTarget;
               const span = webCardSpan(el);
               if (span <= 0) return;
-              carouselStepRef.current = Math.max(0, Math.min(SPORTS.length - 1, Math.round(el.scrollLeft / span)));
+              const nextIdx = Math.max(0, Math.min(SPORTS.length - 1, Math.round(el.scrollLeft / span)));
+              carouselStepRef.current = nextIdx;
+              setCarouselIndex((prev) => (prev === nextIdx ? prev : nextIdx));
             }}
           >
             {SPORTS.map((sport) => {
               const joined = selectedSports.includes(sport.id);
               const focused = selectedSport === sport.id;
               const tileCircuit = onboardingWorldCircuitForSport(sport.id);
+              const tileEvent = catalogBySport.get(sport.id);
+              const cityLabel = tileEvent?.city ?? tileCircuit.shortLabel;
+              const photo = tileEvent?.photo ?? null;
               return (
                 <button
                   type="button"
                   key={sport.id}
                   className="onboarding-event-card"
                   data-focused={focused}
-                  aria-label={`${sport.name}, ${tileCircuit.shortLabel}, ${weekDateRange}`}
+                  data-photo={photo ? "true" : "false"}
+                  style={photo?.color ? { backgroundColor: photo.color } : undefined}
+                  aria-label={`${sport.name}, ${cityLabel}, ${weekDateRange}`}
                   aria-pressed={joined}
                   onClick={() => toggleCard(sport.id)}
                 >
+                  {photo && (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={photo.imageUrl} alt="" className="onboarding-event-card-photo" />
+                      <span className="onboarding-event-card-scrim" aria-hidden="true" />
+                    </>
+                  )}
                   <div className="onboarding-event-card-top">
                     <SportActivityIcon sport={sport.id} size={22} />
                     <span className="onboarding-event-toggle" aria-hidden="true">
@@ -314,12 +346,29 @@ export function OnboardingGlobeStage({
                   </div>
                   <div className="onboarding-event-card-copy">
                     <AppText role="label">{sport.name}</AppText>
-                    <AppText role="caption" secondary>{`${tileCircuit.shortLabel} · ${weekDateRange}`}</AppText>
+                    <AppText role="caption" secondary={!photo}>{`${cityLabel} · ${weekDateRange}`}</AppText>
                   </div>
                 </button>
               );
             })}
           </div>
+
+          {visiblePhotos.length > 0 && (
+            <div className="onboarding-photo-credit">
+              {visiblePhotos.map((event) => (
+                <span key={event.sport}>
+                  {`${event.city}: Photo by `}
+                  <a href={event.photo.photographerUrl} target="_blank" rel="noreferrer">
+                    {event.photo.photographerName}
+                  </a>
+                  {" on "}
+                  <a href={event.photo.sourceUrl} target="_blank" rel="noreferrer">
+                    Unsplash
+                  </a>
+                </span>
+              ))}
+            </div>
+          )}
 
           <div className="onboarding-carousel-pager">
             <button

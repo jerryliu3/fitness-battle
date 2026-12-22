@@ -463,3 +463,146 @@ export function onboardingCrewGoal(draft: GuestIntroDraft, progress: number) {
   const unit = sport === "walking" ? "steps" : sport === "strength" ? "hrs" : "km";
   return `Weekly goal: ${format(relay.model.total)}/${format(relay.target ?? 0)} ${unit}`;
 }
+
+export type OnboardingDestinationPhoto = {
+  provider: "unsplash";
+  imageUrl: string;
+  blurHash: string | null;
+  color: string | null;
+  photographerName: string;
+  photographerUrl: string;
+  sourceUrl: string;
+};
+
+export type OnboardingCatalogEvent = {
+  sport: SportId;
+  sportName: string;
+  city: string;
+  location: string;
+  title: string;
+  timeLeftLabel: string;
+  coordinate: [number, number];
+  photo: OnboardingDestinationPhoto | null;
+};
+
+export type OnboardingCatalogResponse = {
+  weekId: string;
+  photoProviderConfigured: boolean;
+  events: OnboardingCatalogEvent[];
+};
+
+const ALLOWED_UNSPLASH_IMAGE_HOSTS = new Set(["images.unsplash.com"]);
+const ALLOWED_UNSPLASH_SITE_HOSTS = new Set(["unsplash.com", "www.unsplash.com"]);
+
+function isAllowedHttpsUrl(raw: unknown, allowedHosts: Set<string>): raw is string {
+  if (typeof raw !== "string" || !raw.trim()) return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" && allowedHosts.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function parseDestinationPhoto(raw: unknown): OnboardingDestinationPhoto | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (r.provider !== "unsplash") return null;
+  if (!isAllowedHttpsUrl(r.imageUrl, ALLOWED_UNSPLASH_IMAGE_HOSTS)) return null;
+  if (!isAllowedHttpsUrl(r.photographerUrl, ALLOWED_UNSPLASH_SITE_HOSTS)) return null;
+  if (!isAllowedHttpsUrl(r.sourceUrl, ALLOWED_UNSPLASH_SITE_HOSTS)) return null;
+  const photographerName = typeof r.photographerName === "string" ? r.photographerName.trim().slice(0, 120) : "";
+  if (!photographerName) return null;
+  return {
+    provider: "unsplash",
+    imageUrl: r.imageUrl,
+    blurHash: typeof r.blurHash === "string" && r.blurHash.length <= 120 ? r.blurHash : null,
+    color: typeof r.color === "string" && /^#[0-9a-fA-F]{3,8}$/.test(r.color) ? r.color : null,
+    photographerName,
+    photographerUrl: r.photographerUrl,
+    sourceUrl: r.sourceUrl,
+  };
+}
+
+/** Deterministic landscape search query for a weekly host city photo. */
+export function onboardingCityPhotoQuery(city: string, location?: string): string {
+  const cleanCity = city.trim();
+  const region = location?.split(",").slice(1).join(" ").trim();
+  const base = region && !region.toLowerCase().includes(cleanCity.toLowerCase())
+    ? `${cleanCity} ${region}`
+    : cleanCity;
+  return `${base} city skyline landscape`.replace(/\s+/g, " ").trim();
+}
+
+/** Default weekly onboarding catalog without external photography. */
+export function bundledOnboardingCatalog(now: Date = new Date()): OnboardingCatalogResponse {
+  const bounds = weeklyPeriodBounds(now);
+  const weekId = bounds.startsAt.toISOString().slice(0, 10);
+  return {
+    weekId,
+    photoProviderConfigured: false,
+    events: SPORTS.map((sport) => {
+      const circuit = onboardingWorldCircuitForSport(sport.id, now);
+      return {
+        sport: sport.id,
+        sportName: sport.name,
+        city: circuit.shortLabel,
+        location: circuit.location,
+        title: circuit.title,
+        timeLeftLabel: circuit.timeLeftLabel,
+        coordinate: circuit.coordinate,
+        photo: null,
+      };
+    }),
+  };
+}
+
+/** Validates an untrusted /api/onboarding/catalog JSON payload, rejecting non-Unsplash photo URLs. */
+export function parseOnboardingCatalogResponse(raw: unknown): OnboardingCatalogResponse | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.weekId !== "string" || !r.weekId.trim()) return null;
+  if (typeof r.photoProviderConfigured !== "boolean") return null;
+  if (!Array.isArray(r.events)) return null;
+
+  const events: OnboardingCatalogEvent[] = [];
+  for (const item of r.events) {
+    if (!item || typeof item !== "object") return null;
+    const e = item as Record<string, unknown>;
+    if (typeof e.sport !== "string" || !(SPORT_IDS as readonly string[]).includes(e.sport)) return null;
+    if (
+      typeof e.sportName !== "string" ||
+      typeof e.city !== "string" ||
+      typeof e.location !== "string" ||
+      typeof e.title !== "string" ||
+      typeof e.timeLeftLabel !== "string"
+    ) {
+      return null;
+    }
+    if (
+      !Array.isArray(e.coordinate) ||
+      e.coordinate.length !== 2 ||
+      typeof e.coordinate[0] !== "number" ||
+      !Number.isFinite(e.coordinate[0]) ||
+      typeof e.coordinate[1] !== "number" ||
+      !Number.isFinite(e.coordinate[1])
+    ) {
+      return null;
+    }
+    events.push({
+      sport: e.sport as SportId,
+      sportName: e.sportName,
+      city: e.city,
+      location: e.location,
+      title: e.title,
+      timeLeftLabel: e.timeLeftLabel,
+      coordinate: [e.coordinate[0], e.coordinate[1]],
+      photo: parseDestinationPhoto(e.photo),
+    });
+  }
+  return {
+    weekId: r.weekId,
+    photoProviderConfigured: r.photoProviderConfigured,
+    events,
+  };
+}
