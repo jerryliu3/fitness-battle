@@ -446,6 +446,25 @@ export function CompeteResults({ state, onHistory, onRankings }: { state: Compet
   </View>;
 }
 
+export function OvertaekRankingsEntry({ onPress }: { onPress(): void }) {
+  const c = useThemeColors();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: "row", alignItems: "center", gap: 12, padding: 14, minHeight: 64,
+        borderRadius: 20, borderWidth: 1, borderColor: c.line,
+        backgroundColor: c.actionSoft, opacity: pressed ? 0.7 : 1,
+      })}>
+      <CompeteIcon name="crown" gold />
+      <View style={{ flex: 1, gap: 2 }}>
+        <AppText role="row">Overtaek rankings</AppText>
+        <AppText role="caption" secondary>See your percentile and standings</AppText>
+      </View>
+      <AppIcon name="chevron" size={18} />
+    </Pressable>
+  );
+}
+
 function CredentialBannerFill() {
   const id = useId();
   return (
