@@ -462,8 +462,8 @@ function Welcome({ preview }: { preview: boolean }) {
         <>
           <div className="onboarding-account-rings" aria-hidden="true" />
           <div className="onboarding-account-hero">
-            <div data-card-slot className="onboarding-card-slot-save" />
-            <div className="onboarding-account-recap" aria-label="Selected events">
+            <div data-card-slot className="onboarding-card-slot-save" aria-hidden="true" />
+            <div className="onboarding-account-recap" aria-label="Selected events" style={{ width: "100%" }}>
               <div className="onboarding-account-recap-head">
                 <AppText role="nav">
                   {accountRecap.count === 1 ? "1 EVENT" : `${accountRecap.count} EVENTS`}

@@ -9,7 +9,7 @@ const targets: Record<OnboardingStep, { x: number; y: number; width: number }> =
   rhythm: { x: 96, y: 66, width: 168 },
   look: { x: 102, y: 4, width: 156 },
   overtake: { x: 244, y: 0, width: 100 },
-  account: { x: 16, y: 96, width: 142 },
+  account: { x: 90, y: 72, width: 180 },
 };
 
 /** One scene stays mounted; only the layout bounds and in-memory model change. */
