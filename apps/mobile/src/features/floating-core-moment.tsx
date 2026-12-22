@@ -252,7 +252,7 @@ export function FloatingCoreMoment({
       <View pointerEvents="box-none" style={[styles.header, { top: insets.top + 8 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={onBack ? "Back to activities" : "Close route"} style={styles.tool}
           onPress={() => { pause(true); (onBack ?? onConfirm)(); }}>
-          <Text style={styles.back}>{onBack ? "‹" : "×"}</Text>
+          <Text style={[textStyle("heading"), styles.ink]}>{onBack ? "‹" : "×"}</Text>
         </Pressable>
         <View style={styles.score}>
           <Text style={[textStyle("label"), styles.ink]}>{pill.text}</Text>
@@ -355,8 +355,8 @@ function ChargeOrb({ size, fraction, remaining }: { size: number; fraction: numb
           rotation={-90} origin="50,50" />
         <Circle cx={50} cy={50} r={40} fill="url(#charge)" />
       </Svg>
-      <Text style={{ color: INK, fontSize: size * 0.22, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{remaining}</Text>
-      <Text style={{ color: INK, fontSize: size * 0.125 }}>Charge</Text>
+      <Text style={[textStyle("heading"), styles.ink, styles.chargeValue]}>{remaining}</Text>
+      <Text style={[textStyle("caption"), styles.ink]}>Charge</Text>
     </View>
   );
 }
@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
   ink: { color: INK },
   dark: { backgroundColor: INK },
   header: { position: "absolute", left: 14, right: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 3 },
-  back: { color: INK, fontSize: 31, lineHeight: 36 },
+  chargeValue: { fontVariant: ["tabular-nums"] },
   score: { ...floating, flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1.5, borderColor: GOLD, borderRadius: 40, paddingHorizontal: 13, minHeight: 40 },
   overtake: { backgroundColor: "#FFF2C7", color: "#7A4700", borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3 },
   tools: { position: "absolute", right: 14, gap: 10 },
