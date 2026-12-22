@@ -16,13 +16,6 @@ import {
   primaryFreezePeriodStart,
   competeNow,
   formatMemberSince,
-  clubLifetimeTotals,
-  formatDistanceM,
-  distanceUnitLabel,
-  personalRecordHistory,
-  formatRecordValue,
-  recordAttemptValue,
-  recordSpecFor,
   RANK_BANDS,
   RANK_MATERIALS,
   type ProviderId,
@@ -62,8 +55,7 @@ import { AthleteCrest } from "../src/features/athlete-crest";
 import { AthleteProfileEditor } from "../src/features/athlete-edit-panel";
 import { RankSymbol } from "../src/ui/rank-symbol";
 import { Achievements } from "../src/features/club-achievements";
-import { AwardShelf } from "../src/ui/award-shelf";
-import { athleteCardModel, awardCards } from "@fitness-battle/shared";
+import { athleteCardModel } from "@fitness-battle/shared";
 
 function isDeviceProvider(
   id: ProviderId,
@@ -753,12 +745,6 @@ const styles=useThemedStyles(stylesThemes);
   const now = competeNow(state);
   const memberSince = user.createdAt ? formatMemberSince(user.createdAt) : null;
   const cardModel = { ...athleteCardModel(state, now), memberSince };
-  const season = clubLifetimeTotals(state);
-  const unit = distanceUnitLabel(state.units);
-  const records = personalRecordHistory(state, now);
-  const awards = awardCards(state);
-  const topRecords = records.slice(0, 3);
-
   const copyProfileShareUrl = () => {
     const copy =
       Platform.OS === "web" && typeof navigator !== "undefined" && navigator.clipboard
@@ -866,77 +852,6 @@ const styles=useThemedStyles(stylesThemes);
         </View>
 
         <Achievements state={state} />
-
-        {/* Awards Shelf under Athlete Crest */}
-        {awards.length > 0 && (
-          <View style={f.section}>
-            <SectionHeader
-              title="Podium & Awards"
-              subtitle="Season awards and battle honors"
-              action={
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="View all podiums and awards"
-                  onPress={() => router.push("/progress-achievements")}
-                  style={{ minHeight: 44, justifyContent: "center", maxWidth: "100%" }}
-                >
-                  <AppText role="caption" secondary>View all →</AppText>
-                </Pressable>
-              }
-            />
-            <AwardShelf cards={awards} />
-          </View>
-        )}
-
-        {/* Since the first mile stats */}
-        <View style={f.section}>
-          <SectionHeader title="Since the first mile" subtitle="Counted training · 2026" />
-          <View style={[f.row, { paddingVertical: 12, justifyContent: "space-around" }]}>
-            <View style={{ alignItems: "center", gap: 4, flex: 1 }}>
-              <AppText role="display">{formatDistanceM(season.meters, state.units)}</AppText>
-              <AppText role="caption" secondary>{unit} total</AppText>
-            </View>
-            <View style={{ alignItems: "center", gap: 4, flex: 1 }}>
-              <AppText role="display">{season.sessions}</AppText>
-              <AppText role="caption" secondary>Sessions</AppText>
-            </View>
-            <View style={{ alignItems: "center", gap: 4, flex: 1 }}>
-              <AppText role="display">{season.weeks}</AppText>
-              <AppText role="caption" secondary>Active weeks</AppText>
-            </View>
-            <View style={{ alignItems: "center", gap: 4, flex: 1 }}>
-              <AppText role="display">{state.lifetimeOvertakes ?? 0}</AppText>
-              <AppText role="caption" secondary>Overtakes</AppText>
-            </View>
-          </View>
-        </View>
-
-        {/* A few proud moments */}
-        <View style={f.section}>
-          <SectionHeader title="A few proud moments" subtitle="Milestones earned by showing up" />
-          <View style={[f.row, { gap: 12 }]}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push("/progress-history")}
-              style={[f.card, { flex: 1, padding: 14, backgroundColor: SHELL_COLORS.card, gap: 4 }]}
-            >
-              <AppText role="label">Four weeks strong</AppText>
-              <AppText role="caption" secondary>4 active weeks in a row</AppText>
-            </Pressable>
-            {topRecords[0] ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push("/progress-achievements")}
-                style={[f.card, { flex: 1, padding: 14, backgroundColor: SHELL_COLORS.card, gap: 4 }]}
-              >
-                <AppText role="label">A new best</AppText>
-                <AppText role="caption" secondary>
-                  {formatRecordValue(recordAttemptValue(topRecords[0]), topRecords[0].distanceId, state.units)} · {recordSpecFor(topRecords[0].sport, topRecords[0].distanceId)?.label ?? topRecords[0].distanceId}
-                </AppText>
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
 
         {!state.onboardingCompleted ? (
           <View style={f.card}>
