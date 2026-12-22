@@ -60,16 +60,16 @@ export function AdminSpecialEventsWorkspace() {
   const [weeks, setWeeks] = useState(1);
   const [monday, setMonday] = useState(() => easternInput(draft.startsAt).slice(0, 10));
   const [advanced, setAdvanced] = useState(false);
-  const dirty = JSON.stringify(draft) !== baseline || JSON.stringify(schedule) !== JSON.stringify(scheduleInputs(draft)) || advanced;
+  const [cadenceWeeks, setCadenceWeeks] = useState(1);
+  const dirty = JSON.stringify(draft) !== baseline || JSON.stringify(schedule) !== JSON.stringify(scheduleInputs(draft)) || advanced || cadenceWeeks !== 1;
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || typeof window === "undefined") return;
     const guard = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [dirty]);
   const [configText, setConfigText] = useState("");
   const [configError, setConfigError] = useState("");
-  const [cadenceWeeks, setCadenceWeeks] = useState(1);
 
   function resetDraft(next = newDraft()) {
     setCadenceWeeks(1);
@@ -180,8 +180,8 @@ export function AdminSpecialEventsWorkspace() {
   function discardOr(run: () => void) { if (dirty) ask("Discard unsaved changes?", "Your unsaved event edits will be lost.", run); else run(); }
   function go(next: number) {
     if (advanced) { setConfigError("Apply or discard JSON before continuing."); return; }
-    if (next >= 2) { try { validateSpecialEventConfig(draft.config); } catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid rules."); return; } }
-    if (next === 3) { try { validateSpecialEventEditionInput(scheduledDraft()); } catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid edition."); return; } }
+    if (next > step && next >= 2) { try { validateSpecialEventConfig(draft.config); } catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid rules."); return; } }
+    if (next > step && next === 3) { try { validateSpecialEventEditionInput(scheduledDraft()); } catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid edition."); return; } }
     setConfigError(""); setStep(next);
   }
   return (
