@@ -6,6 +6,9 @@ import {
   SPORTS,
   buildSpecialEventPreset,
   specialEventFormatLabel,
+  validateSpecialEventConfig,
+  validateSpecialEventEditionInput,
+  validateSpecialEventTemplateInput,
   type SaveSpecialEventEditionInput,
   type SpecialEventEdition,
   type SpecialEventPresetId,
@@ -28,6 +31,7 @@ const toInput = (e: SpecialEventEdition, published = Boolean(e.published)): Save
 });
 
 import { adminEventPhase, EVENT_PHASES } from "./admin-event-lifecycle";
+import { AdminEventRules } from "./admin-event-rules";
 
 const TEXT_FIELDS = [
   ["title", "Title"],
@@ -48,12 +52,16 @@ export function AdminSpecialEventsWorkspace() {
   const [editions, setEditions] = useState<SpecialEventEdition[]>([]);
   const [templates, setTemplates] = useState<SpecialEventTemplate[]>([]);
   const [draft, setDraft] = useState<SaveSpecialEventEditionInput>(() => newDraft());
-  const [configText, setConfigText] = useState(() => JSON.stringify(newDraft().config, null, 2));
+  const [advanced, setAdvanced] = useState(false);
+  const [configText, setConfigText] = useState("");
+  const [configError, setConfigError] = useState("");
   const [cadenceWeeks, setCadenceWeeks] = useState(1);
 
   function resetDraft(next = newDraft()) {
     setDraft(next);
     setConfigText(JSON.stringify(next.config, null, 2));
+    setAdvanced(false);
+    setConfigError("");
   }
 
   function load() {
@@ -79,15 +87,32 @@ export function AdminSpecialEventsWorkspace() {
   }
 
   function parseConfigJson(): SaveSpecialEventEditionInput["config"] | null {
-    try { return JSON.parse(configText) as SaveSpecialEventEditionInput["config"]; }
-    catch { setNote("Config JSON is invalid.", "error"); return null; }
+    try { return validateSpecialEventConfig(advanced ? JSON.parse(configText) : draft.config); }
+    catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid event rules."); return null; }
+  }
+
+  function updateRules(config: SaveSpecialEventEditionInput["config"]) {
+    setDraft(previous => ({ ...previous, config }));
+    setConfigText(JSON.stringify(config, null, 2));
+    try { validateSpecialEventConfig(config); setConfigError(""); }
+    catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid event rules."); }
+  }
+
+  function applyAdvanced() {
+    const config = parseConfigJson();
+    if (!config) return;
+    updateRules(config);
+    setAdvanced(false);
   }
 
   function saveDraft(overridePublished?: boolean) {
     const config = parseConfigJson();
     if (!config) return;
+    let payload: SaveSpecialEventEditionInput;
+    try { payload = validateSpecialEventEditionInput({ ...draft, config, published: overridePublished ?? draft.published }); }
+    catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid edition."); return; }
     save(
-      { ...draft, config, published: overridePublished ?? draft.published },
+      payload,
       draft.id ? "Special event edition updated." : "Special event edition created.",
       true,
     );
@@ -97,8 +122,7 @@ export function AdminSpecialEventsWorkspace() {
     const config = parseConfigJson();
     if (!config) return;
     const existing = templates.find((t) => t.seriesKey === draft.seriesKey);
-    save(
-      {
+    const payload = {
         kind: "template",
         id: existing?.id ?? null,
         seriesKey: draft.seriesKey,
@@ -109,7 +133,10 @@ export function AdminSpecialEventsWorkspace() {
         cadenceWeeks,
         active: true,
         nextStartAt: draft.startsAt,
-      },
+      };
+    try { validateSpecialEventTemplateInput(payload); }
+    catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid template."); return; }
+    save(payload,
       existing ? "Repeating template updated." : "Repeating template saved.",
     );
   }
@@ -138,7 +165,7 @@ export function AdminSpecialEventsWorkspace() {
           action={draft.id ? <button type="button" className="fb-btn-line" disabled={busy} onClick={() => resetDraft()}>New edition</button> : null}
         />
         <AppParagraph typographyRole="body">
-          Full-week editions pre-register the week prior and lock Monday 6:00 AM ET. Pick a preset or edit the 4-axis config JSON.
+          Full-week editions pre-register the week prior and lock Monday 6:00 AM ET. Pick a preset or configure the event rules.
         </AppParagraph>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {SPECIAL_EVENT_PRESETS.map((p) => (
@@ -167,18 +194,22 @@ export function AdminSpecialEventsWorkspace() {
           ))}
         </div>
 
-        <label className="fb-copy">
-          4-Axis Config JSON
-          <textarea className="fb-input" rows={9} style={{ width: "100%" }} value={configText} disabled={busy} onChange={(e) => setConfigText(e.target.value)} />
-        </label>
+        {advanced ? <>
+          <label className="fb-copy">Advanced JSON<textarea className="fb-input" rows={12} style={{ width: "100%" }} value={configText} disabled={busy} onChange={e => { setConfigText(e.target.value); setConfigError(""); }} /></label>
+          <div className="focus-actions"><AdminButton disabled={busy} onClick={applyAdvanced}>Apply JSON</AdminButton><AdminButton disabled={busy} onClick={() => { setAdvanced(false); setConfigError(""); }}>Discard JSON edits</AdminButton></div>
+        </> : <>
+          <AdminEventRules config={draft.config} disabled={busy} onChange={updateRules} />
+          <AdminButton disabled={busy} onClick={() => { setConfigText(JSON.stringify(draft.config, null, 2)); setAdvanced(true); }}>Advanced JSON</AdminButton>
+        </>}
+        {configError && <p role="alert" className="fb-copy">{configError}</p>}
 
         <div className="focus-actions" style={{ alignItems: "center", flexWrap: "wrap" }}>
-          <button type="button" className="fb-btn" disabled={busy} onClick={() => saveDraft()}>{draft.id ? "Save changes" : "Save edition"}</button>
+          <button type="button" className="fb-btn" disabled={busy || advanced} onClick={() => saveDraft()}>{draft.id ? "Save changes" : "Save edition"}</button>
           {!draft.published ? <button type="button" className="fb-btn-line" disabled={busy} onClick={() => saveDraft(true)}>Save & publish</button> : null}
           <select aria-label="Repeat cadence weeks" className="fb-input" style={{ width: "auto" }} value={cadenceWeeks} disabled={busy} onChange={(e) => setCadenceWeeks(Number(e.target.value))}>
             {[1, 2, 3, 4].map((w) => <option key={w} value={w}>Every {w} wk{w > 1 ? "s" : ""}</option>)}
           </select>
-          <button type="button" className="fb-btn-line" disabled={busy} onClick={saveAsTemplate}>Save as repeating template</button>
+          <button type="button" className="fb-btn-line" disabled={busy || advanced} onClick={saveAsTemplate}>Save as repeating template</button>
         </div>
       </section>}
 
