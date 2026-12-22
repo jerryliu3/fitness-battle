@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { LngLat } from "../routeGeoUtils";
 import { stitchMatchedChunkLines } from "./chunking";
 import { effectiveRaceRouteCoordinates, flattenGeoJsonLineCoordinates } from "./geometry";
 import { parseGeoapifyMatchResponse } from "./geoapify-response";
@@ -14,8 +15,8 @@ describe("map matching helpers", () => {
   });
 
   it("chooses matched geometry only when active and status matched", () => {
-    const raw = [[0, 0], [0.01, 0]] as const;
-    const matched = [[0, 0], [0.01, 0.001]] as const;
+    const raw: LngLat[] = [[0, 0], [0.01, 0]];
+    const matched: LngLat[] = [[0, 0], [0.01, 0.001]];
     expect(effectiveRaceRouteCoordinates({
       coordinates: [...raw],
       matched_geometry: [...matched],
