@@ -24,21 +24,27 @@ vi.mock("../ui/use-local-light-preset", () => ({ useLocalLightPreset: () => "day
 vi.mock("../ui/use-scene-active", () => ({ useSceneActive: () => true }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => false }));
 
+import type { AtlasRoute, LngLat } from "@fitness-battle/shared";
 import ActivityAtlasMap from "./activity-atlas-map";
 
-const route = {
+const route: AtlasRoute = {
   activity: {
     id: "a1",
     sport: "running",
     startedAt: "2026-12-01T12:00:00Z",
+    distanceM: 5000,
+    movingSec: 1800,
+    avgHr: 145,
+    verified: true,
+    source: "strava",
     summaryPolyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
   },
-  lines: [[[-73.99, 40.73], [-73.98, 40.74]]] as const,
+  lines: [[[-73.99, 40.73], [-73.98, 40.74]]],
 };
 
 describe("ActivityAtlasMap", () => {
   it("seeds the camera at the provided initial frame instead of globe zoom", () => {
-    const initialCamera = { center: [-73.985, 40.735] as const, zoom: 11.4 };
+    const initialCamera = { center: [-73.985, 40.735] as LngLat, zoom: 11.4 };
     let renderer: ReactTestRenderer;
     act(() => {
       renderer = create(
