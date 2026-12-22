@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { AdminWaveFieldParticipants } from "@/lib/admin-wave-participants";
 import { AdminButton, AdminConfirmDialog, AdminEmptyState, AdminRequestFeedback, AdminTable } from "@/features/admin/components/admin-primitives";
 import { AppHeading, AppParagraph, AppText } from "@/ui/section";
@@ -9,31 +9,33 @@ import { formatWaveWhen, useAdminRouteApi } from "./admin-route-shared";
 
 type Action = "close-field" | "restart-field";
 type Preview = { id: string; updated_at: string; member_ids: string[]; wave_start: string; week_end: string };
-export function AdminWaveFields({ fields, onChanged }: { fields: AdminWaveFieldParticipants[]; onChanged: () => void }) {
+export function AdminWaveFields({ fields, onChanged, onBusy }: { fields: AdminWaveFieldParticipants[]; onChanged: () => void; onBusy: (busy: boolean) => void }) {
+  const [locked, setLocked] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
   const visible = fields.filter(field => [field.fieldName, field.sport, ...field.members.flatMap(member => [member.displayName, member.email ?? "", member.id])].some(value => value.toLowerCase().includes(query.trim().toLowerCase())));
   const field = visible.find(row => row.fieldId === selected) ?? visible[0];
   return <>
     <label className="fb-copy">Search fields or athletes
-      <input className="fb-input" type="search" value={query} onChange={event => setQuery(event.target.value)} />
+      <input className="fb-input" type="search" disabled={locked} value={query} onChange={event => setQuery(event.target.value)} />
     </label>
     {!visible.length ? <AdminEmptyState title="No matching fields" /> : <>
       {Array.from(new Set(visible.map(row => row.sport))).sort().map(sport => <div key={sport} className="waves-field">
         <AppHeading level={3} role="heading">{sport}</AppHeading>
-        {visible.filter(row => row.sport === sport).map(row => <AdminButton key={row.fieldId} aria-pressed={field?.fieldId === row.fieldId} onClick={() => setSelected(row.fieldId)}>{row.fieldName} · {row.members.length} athletes</AdminButton>)}
+        {visible.filter(row => row.sport === sport).map(row => <AdminButton key={row.fieldId} disabled={locked} aria-pressed={field?.fieldId === row.fieldId} onClick={() => setSelected(row.fieldId)}>{row.fieldName} · {row.members.length} athletes</AdminButton>)}
       </div>)}
-      {field && <FieldDetail key={field.fieldId} field={field} query={query} onChanged={onChanged} />}
+      {field && <FieldDetail key={field.fieldId} field={field} query={query} onChanged={onChanged} onBusy={value => { setLocked(value); onBusy(value); }} />}
     </>}
   </>;
 }
 
-function FieldDetail({ field, query, onChanged }: { field: AdminWaveFieldParticipants; query: string; onChanged: () => void }) {
+function FieldDetail({ field, query, onChanged, onBusy }: { field: AdminWaveFieldParticipants; query: string; onChanged: () => void; onBusy: (busy: boolean) => void }) {
   const { busy, receipt, notice, perform, read, setReceipt } = useAdminRouteApi();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [reason, setReason] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [action, setAction] = useState<Action | null>(null);
+  useEffect(() => { onBusy(busy || action !== null); }, [busy, action]);
   const target = field.members[0]?.id;
   const eligible = preview && Date.parse(preview.wave_start) < Date.now() && Date.parse(preview.week_end) > Date.now();
   function load() {
@@ -42,7 +44,7 @@ function FieldDetail({ field, query, onChanged }: { field: AdminWaveFieldPartici
     void perform(async (signal, current) => {
       const data = await read("/api/admin/fields?target=" + encodeURIComponent(target), signal);
       const row = (data.fields as Preview[]).find(item => item.id === field.fieldId);
-      if (current()) setPreview(row ?? null);
+      if (current()) setPreview(row && row.member_ids.includes(target) ? row : null);
     }, "read");
   }
   function commit() {
