@@ -453,14 +453,18 @@ export function OnboardingGlobeStage({
               {showSignIn && (
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={ONBOARDING_HORIZON_COPY.signIn}
                   onPress={onSignIn}
                   style={({ pressed }) => ({
+                    alignSelf: "center",
                     minHeight: 44,
                     justifyContent: "center",
                     opacity: pressed ? 0.65 : 1,
                   })}
                 >
-                  <AppText role="label">Sign in</AppText>
+                  <AppText role="label" style={{ textAlign: "center" }}>
+                    {ONBOARDING_HORIZON_COPY.signIn}
+                  </AppText>
                 </Pressable>
               )}
 

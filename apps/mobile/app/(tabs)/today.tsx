@@ -1,7 +1,8 @@
 import { markLaunch } from "../../src/lib/launch-timing";
 import { SHELL_SPACING, type Activity } from "@fitness-battle/shared";
-import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { View } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -23,16 +24,19 @@ export default function Home() {
   const deckGesture = useMemo(() => Gesture.Native(), []);
   const [removed, setRemoved] = useState<Activity | null>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
-  const [studioReady, setStudioReady] = useState(false);
+  const [homeFocused, setHomeFocused] = useState(false);
   const [inspectedActivity, setInspectedActivity] = useState<Activity | null>(null);
-  const homePainted = viewportHeight > 0 && studioReady;
-  useBootLoading(!state || !homePainted, "home-layout");
+
+  useFocusEffect(useCallback(() => {
+    setHomeFocused(true);
+    return () => setHomeFocused(false);
+  }, []));
+
+  useBootLoading(homeFocused && (!state || viewportHeight === 0), "home-layout");
 
   useEffect(() => {
     setRemoved(null);
     setInspectedActivity(null);
-    setStudioReady(false);
-    setViewportHeight(0);
   }, [accountKey]);
 
   if (!state) {
@@ -55,22 +59,14 @@ export default function Home() {
         setViewportHeight(height);
       }}>
         {viewportHeight > 0 ? (
-          <View style={{ flex: 1, opacity: homePainted ? 1 : 0 }}>
-            <PersonalStudio
-              key={accountKey}
-              state={state}
-              viewportHeight={viewportHeight}
-              deckGesture={deckGesture}
-              scrollOffset={scrollOffset}
-              onOpen={setInspectedActivity}
-              onStudioReady={setStudioReady}
-            />
-          </View>
-        ) : null}
-        {!homePainted ? (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.paper }]} pointerEvents="none">
-            <HomeShellSkeleton />
-          </View>
+          <PersonalStudio
+            key={accountKey}
+            state={state}
+            viewportHeight={viewportHeight}
+            deckGesture={deckGesture}
+            scrollOffset={scrollOffset}
+            onOpen={setInspectedActivity}
+          />
         ) : null}
       </View>
       <Toast message={removed ? "Session removed." : ""} durationMs={null} onDismiss={() => setRemoved(null)}
