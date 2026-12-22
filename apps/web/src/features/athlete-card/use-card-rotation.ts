@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type DragEvent, type Keyboard
 import { dragPose, nearestPose, pointerPose, REST_POSE, type CardPose } from "./card-optics";
 import { useCardPose } from "./use-card-pose";
 
+const IDLE_RESET_MS = 8_000;
+
 export function useCardRotation(disabled: boolean) {
   const [inspecting, setInspecting] = useState(false);
   const pose = useCardPose(disabled);
@@ -18,11 +20,26 @@ export function useCardRotation(disabled: boolean) {
   // Changing motion preferences or leaving the page must release capture.
   useEffect(() => stopDrag, [disabled, stopDrag]);
 
-  const reset = () => {
+  const lastInteraction = useRef(Date.now());
+  const bumpInteraction = useCallback(() => {
+    lastInteraction.current = Date.now();
+  }, []);
+
+  const reset = useCallback(() => {
     stopDrag();
     setInspecting(false);
     pose.moveTo(nearestPose(pose.getCurrent(), disabled ? { x: 0, y: 0 } : REST_POSE), disabled);
-  };
+    bumpInteraction();
+  }, [bumpInteraction, disabled, pose, stopDrag]);
+
+  useEffect(() => {
+    if (disabled || !inspecting) return;
+    const tick = setInterval(() => {
+      if (drag.current) return;
+      if (Date.now() - lastInteraction.current >= IDLE_RESET_MS) reset();
+    }, 500);
+    return () => clearInterval(tick);
+  }, [disabled, inspecting, reset]);
   const flip = () => {
     stopDrag();
     setInspecting(true);
@@ -39,6 +56,7 @@ export function useCardRotation(disabled: boolean) {
       return;
     }
     event.preventDefault();
+    bumpInteraction();
     // Hosts with their own swipe (folio page turn, etc.) must not also claim this.
     event.stopPropagation();
     if (event.pointerType === "mouse") {
@@ -54,6 +72,7 @@ export function useCardRotation(disabled: boolean) {
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (disabled) return;
+    bumpInteraction();
     const active = drag.current;
     if (active) {
       if (active.id !== event.pointerId) return;
@@ -69,6 +88,7 @@ export function useCardRotation(disabled: boolean) {
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    bumpInteraction();
     if (event.key === "Home" || event.key === "Escape") { event.preventDefault(); event.stopPropagation(); reset(); return; }
     if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); flip(); return; }
     if (disabled) return;
@@ -90,7 +110,10 @@ export function useCardRotation(disabled: boolean) {
     cardHandlers: { onPointerDown, onDragStart, onKeyDown, onLostPointerCapture: stopDrag },
     stageHandlers: {
       onPointerMove,
-      onPointerUp: (event: PointerEvent<HTMLDivElement>) => { if (drag.current?.id === event.pointerId) stopDrag(); },
+      onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
+        bumpInteraction();
+        if (drag.current?.id === event.pointerId) stopDrag();
+      },
       onPointerLeave: () => { if (!disabled && !drag.current && !inspecting) pose.reset(); },
       onPointerCancel: () => { stopDrag(); if (!disabled) reset(); },
     },
