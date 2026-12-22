@@ -241,19 +241,20 @@
 .onboarding-account-hero {
   position: relative;
   z-index: 1;
-  display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  gap: 12px;
 }
 
 .onboarding-card-slot-save {
-  width: 168px;
-  height: 226px;
+  width: min(190px, 52vw);
+  height: min(242px, 66vw);
 }
 
 .onboarding-account-recap {
   display: grid;
+  width: 100%;
   border-radius: 18px;
   border: 1px solid var(--app-action-highlight);
   background: var(--card, var(--app-surface-card));
@@ -273,10 +274,10 @@
 
 .onboarding-account-recap-icons {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-around;
-  gap: 10px;
-  padding: 14px 10px;
+  flex-wrap: nowrap;
+  justify-content: space-evenly;
+  gap: 8px;
+  padding: 14px 8px;
 }
 
 .onboarding-account-recap-tile {
@@ -360,14 +361,9 @@
     height: min(380px, calc(100vw - 64px) * (380 / 280));
   }
 
-  .onboarding-account-hero {
-    grid-template-columns: 140px minmax(0, 1fr);
-    gap: 10px;
-  }
-
   .onboarding-card-slot-save {
-    width: 140px;
-    height: 188px;
+    width: min(168px, 50vw);
+    height: min(214px, 64vw);
   }
 }
 
@@ -1096,6 +1092,53 @@
 
 .onboarding-calib-row[data-done="false"] {
   opacity: 0.42;
+}
+
+.onboarding-map-prefetch {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.onboarding-pr-review {
+  display: grid;
+  gap: 10px;
+}
+
+.onboarding-pr-review-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line, var(--app-border-subtle));
+  background: var(--card, var(--app-surface-card));
+}
+
+.onboarding-pr-review-row[data-selected="true"] {
+  border-color: var(--app-action-highlight);
+  background: var(--app-action-soft);
+}
+
+.onboarding-pr-review-row input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.onboarding-pr-review-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.onboarding-pr-review-copy small {
+  color: var(--muted);
+  font: var(--type-caption);
 }
 
 .onboarding-pr-panel {

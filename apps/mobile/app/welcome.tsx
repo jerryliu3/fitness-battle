@@ -643,78 +643,75 @@ export default function Welcome() {
                       right: 16 * scale,
                       top: 96 * scale,
                       bottom: 12 * scale,
-                      justifyContent: "space-between",
                     }}
                   >
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 * scale }}>
-                      <View pointerEvents="none" style={{ width: 142 * scale, height: 191 * scale }} />
+                    <View pointerEvents="none" style={{ height: 196 * scale }} />
+                    <View
+                      accessibilityLabel="Selected events"
+                      style={{
+                        width: "100%",
+                        borderRadius: 18,
+                        borderWidth: 1,
+                        borderColor: colors.actionHighlight,
+                        backgroundColor: colors.card,
+                        overflow: "hidden",
+                      }}
+                    >
                       <View
-                        accessibilityLabel="Selected events"
                         style={{
-                          flex: 1,
-                          borderRadius: 18,
-                          borderWidth: 1,
-                          borderColor: colors.actionHighlight,
-                          backgroundColor: colors.card,
-                          overflow: "hidden",
+                          backgroundColor: colors.actionPrimary,
+                          paddingHorizontal: 11 * scale,
+                          paddingVertical: 7 * scale,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 6,
                         }}
                       >
-                        <View
-                          style={{
-                            backgroundColor: colors.actionPrimary,
-                            paddingHorizontal: 11 * scale,
-                            paddingVertical: 7 * scale,
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: 6,
-                          }}
-                        >
-                          <AppText role="nav" style={{ color: colors.textOnAction }} numberOfLines={1}>
-                            {accountRecap.count === 1 ? "1 EVENT" : `${accountRecap.count} EVENTS`}
-                          </AppText>
-                          <AppText role="nav" style={{ color: colors.textOnAction }} numberOfLines={1}>
-                            {accountRecap.windowLabel}
-                          </AppText>
-                        </View>
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            flexWrap: "wrap",
-                            alignItems: "flex-start",
-                            justifyContent: "space-around",
-                            gap: 8 * scale,
-                            paddingHorizontal: 10 * scale,
-                            paddingVertical: 12 * scale,
-                          }}
-                        >
-                          {accountRecap.events.map((item) => (
-                            <View key={item.sport} style={{ alignItems: "center", gap: 4 * scale, minWidth: 52 * scale }}>
-                              <View
-                                style={{
-                                  width: 34 * scale,
-                                  height: 34 * scale,
-                                  borderRadius: 999,
-                                  backgroundColor: colors.actionTint,
-                                  borderWidth: 1,
-                                  borderColor: colors.actionHighlight,
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                }}
-                              >
-                                <AppIcon name={item.sport} size={18} color={colors.ink} />
-                              </View>
-                              <AppText role="label" numberOfLines={1} style={{ textAlign: "center" }}>
-                                {item.sportName}
-                              </AppText>
-                              <AppText role="nav" secondary numberOfLines={1} style={{ textAlign: "center" }}>
-                                {item.city}
-                              </AppText>
+                        <AppText role="nav" style={{ color: colors.textOnAction }} numberOfLines={1}>
+                          {accountRecap.count === 1 ? "1 EVENT" : `${accountRecap.count} EVENTS`}
+                        </AppText>
+                        <AppText role="nav" style={{ color: colors.textOnAction }} numberOfLines={1}>
+                          {accountRecap.windowLabel}
+                        </AppText>
+                      </View>
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "flex-start",
+                          justifyContent: "space-evenly",
+                          gap: 6 * scale,
+                          paddingHorizontal: 8 * scale,
+                          paddingVertical: 12 * scale,
+                        }}
+                      >
+                        {accountRecap.events.map((item) => (
+                          <View key={item.sport} style={{ alignItems: "center", gap: 4 * scale, flex: 1, minWidth: 0 }}>
+                            <View
+                              style={{
+                                width: 34 * scale,
+                                height: 34 * scale,
+                                borderRadius: 999,
+                                backgroundColor: colors.actionTint,
+                                borderWidth: 1,
+                                borderColor: colors.actionHighlight,
+                                alignItems: "center",
+                                justifyContent: "center",
+                              }}
+                            >
+                              <AppIcon name={item.sport} size={18} color={colors.ink} />
                             </View>
-                          ))}
-                        </View>
+                            <AppText role="label" numberOfLines={1} style={{ textAlign: "center" }}>
+                              {item.sportName}
+                            </AppText>
+                            <AppText role="nav" secondary numberOfLines={1} style={{ textAlign: "center" }}>
+                              {item.city}
+                            </AppText>
+                          </View>
+                        ))}
                       </View>
                     </View>
+                    <View style={{ flexGrow: 1, minHeight: 12 * scale, maxHeight: 36 * scale }} />
                     <AuthEntryForm
                       scale={scale}
                       socialEnabled={socialEnabled}
