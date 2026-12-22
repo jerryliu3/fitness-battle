@@ -3,10 +3,9 @@
 import { useEffect, useState } from "react";
 import { WEEKLY_COMPETE_EVENT_KEYS, type WeeklyCompeteEventKey } from "@fitness-battle/shared";
 import { waveLifecycle, type WaveLifecycle, type AdminWaveIndexEntry, type AdminWaveDetail, type AdminStoredCourse } from "@/lib/admin-wave-overview";
-import type { AdminWaveFieldParticipants } from "@/lib/admin-wave-participants";
-import { AdminButton, AdminConfirmDialog, AdminDetailPanel, AdminEmptyState, AdminRequestFeedback, AdminTable } from "@/features/admin/components/admin-primitives";
+import { AdminWaveFields } from "./admin-wave-fields";
+import { AdminButton, AdminConfirmDialog, AdminDetailPanel, AdminEmptyState, AdminRequestFeedback } from "@/features/admin/components/admin-primitives";
 import { AppHeading, AppParagraph, AppText, SectionHeader } from "@/ui/section";
-import { UserAvatar } from "@/ui/user-avatar";
 import { RouteMapPreview, formatWaveWhen, useAdminRouteApi } from "./admin-route-shared";
 import "./admin-waves-workspace.css";
 
@@ -172,7 +171,7 @@ export function AdminWavesWorkspace() {
               </div>}
               {selectedRow.kind === "wave" && <div className="waves-section">
                 <SectionHeader title="Seated athletes" />
-                {detail.participants.length ? detail.participants.map(field => <FieldAthletesCard key={field.fieldId} field={field} />) : <AdminEmptyState title="No seated fields" description="No participant fields have been recorded for this wave." />}
+                {detail.participants.length ? <AdminWaveFields key={selectedRow.key} fields={detail.participants} onChanged={() => load(selectedRow.key)} /> : <AdminEmptyState title="No seated fields" description="No participant fields have been recorded for this wave." />}
               </div>}
             </>}
           </AdminDetailPanel>
@@ -204,16 +203,3 @@ function StoredCourse({ label, course }: { label: string; course: AdminStoredCou
   </article>;
 }
 
-function FieldAthletesCard({ field }: { field: AdminWaveFieldParticipants }) {
-  return <div className="waves-field">
-    <div className="waves-field-heading"><AppHeading level={3} role="heading">{field.fieldName}</AppHeading><AppText role="caption" secondary>{field.sport} · {field.members.length} athletes</AppText></div>
-    <AdminTable ariaLabel={`Athletes in ${field.fieldName}`}>
-      <thead><tr><th scope="col">Athlete</th><th scope="col">Account ID</th><th scope="col">Email</th></tr></thead>
-      <tbody>{field.members.map(member => <tr key={member.id}>
-        <td><div className="waves-athlete"><UserAvatar name={member.displayName} size={32} /><AppText role="row">{member.displayName}</AppText></div></td>
-        <td><code className="fb-copy">{member.id}</code></td><td>{member.email ?? "—"}</td>
-      </tr>)}</tbody>
-    </AdminTable>
-    <AppText role="caption" secondary>{field.fieldId}</AppText>
-  </div>;
-}
