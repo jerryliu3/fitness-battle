@@ -2,8 +2,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCheckerFill, raceCourseFinishLabelFeature, raceCourseLineWidthExpression, courseInitialZoom, MEDAL_GOLD, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCoordinate, raceCourseLineWidthExpression, courseInitialZoom, MEDAL_GOLD, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
 import { CourseCallout } from "./course-callout";
+import { CourseBenchmarkPin } from "./course-benchmark-pin";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
 import { useAppearanceMode } from "@/theme/appearance-provider";
 import { webEnv } from "@/lib/env";
@@ -33,20 +34,14 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     () => ({ type: "FeatureCollection" as const, features: [...scene.courseBaseline.features] }),
     [scene.courseBaseline],
   );
-  const finishCheckerGeoJson = useMemo(
-    () => scene.finishRouteMetres != null && scene.finishRouteMetres > 0
-      ? raceCourseFinishCheckerFill(course, scene.finishRouteMetres)
-      : { type: "FeatureCollection" as const, features: [] },
-    [course, scene.finishRouteMetres],
+  const showRaceBenchmarks = !onSnapshot && scene.finishRouteMetres != null && scene.finishRouteMetres > 0;
+  const startBenchmarkCoordinate = useMemo(() => raceCourseFinishCoordinate(course, 0), [course]);
+  const finishBenchmarkCoordinate = useMemo(
+    () => (showRaceBenchmarks ? raceCourseFinishCoordinate(course, scene.finishRouteMetres!) : null),
+    [course, showRaceBenchmarks, scene.finishRouteMetres],
   );
-  const finishLabelGeoJson = useMemo(
-    () => scene.finishRouteMetres != null && scene.finishRouteMetres > 0
-      ? raceCourseFinishLabelFeature(course, scene.finishRouteMetres, flat)
-      : { type: "FeatureCollection" as const, features: [] },
-    [course, scene.finishRouteMetres, flat],
-  );
-  const latest = useRef({ scene, finishCheckerGeoJson, finishLabelGeoJson, onSelect, onFollowChange, onReady, onSnapshot });
-  latest.current = { scene, finishCheckerGeoJson, finishLabelGeoJson, onSelect, onFollowChange, onReady, onSnapshot };
+  const latest = useRef({ scene, onSelect, onFollowChange, onReady, onSnapshot });
+  latest.current = { scene, onSelect, onFollowChange, onReady, onSnapshot };
   const reduced = useRef(false);
   const camera = useRef<ReturnType<typeof createCourseCamera> | null>(null);
   useEffect(() => {
@@ -72,42 +67,17 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     preference.addEventListener("change", preferenceChanged);
     const interrupt = (event: { originalEvent?: unknown }) => { if (event.originalEvent) { sized = true; camera.current?.interrupt(); setFollowing(false); latest.current.onFollowChange?.(false); } };
     instance.on("movestart", interrupt);
-    instance.on("zoomend", () => setCameraZoom(instance.getZoom()));
+    const syncZoom = () => setCameraZoom(instance.getZoom());
+    instance.on("zoom", syncZoom);
+    instance.on("zoomend", syncZoom);
     instance.on("error", () => setError("Some map data could not load. Check your connection and Mapbox access."));
     instance.on("idle", () => setError(""));
     instance.on("load", () => {
       const s = latest.current.scene;
       instance.addSource("course-baseline", { type: "geojson", data: { type: "FeatureCollection", features: [...s.courseBaseline.features] } });
       instance.addSource("completed", { type: "geojson", data: s.trails });
-      instance.addSource("course-finish-checker", { type: "geojson", data: latest.current.finishCheckerGeoJson });
-      instance.addSource("course-finish-label", { type: "geojson", data: latest.current.finishLabelGeoJson });
       instance.addLayer({ id: "course-baseline-line", type: "line", source: "course-baseline", slot: "middle", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": mode === "dark" ? "#e8edf0" : "#142b3b", "line-opacity": 0.25, "line-width": raceCourseLineWidthExpression(sharedLane) } });
       instance.addLayer({ id: "completed-line", type: "line", source: "completed", slot: "middle", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "priority"] }, paint: { "line-color": ["get", "color"], "line-emissive-strength": 1, "line-width": raceCourseLineWidthExpression(sharedLane) } });
-      instance.addLayer({ id: "course-finish-checker-fill", type: "fill", source: "course-finish-checker", slot: "middle", paint: { "fill-color": ["get", "fill"], "fill-opacity": 1, "fill-emissive-strength": 1 } });
-      instance.addLayer({
-        id: "course-finish-label-text",
-        type: "symbol",
-        source: "course-finish-label",
-        slot: "middle",
-        layout: {
-          "text-field": ["get", "label"],
-          "text-font": ["DIN Pro Bold", "Arial Unicode MS Bold"],
-          "text-size": ["interpolate", ["exponential", 2], ["zoom"], 14, 5, 16, 13, 19, 96],
-          "text-pitch-alignment": "map",
-          "text-rotation-alignment": "map",
-          "text-rotate": ["get", "bearing"],
-          "text-anchor": "bottom",
-          "text-offset": [0, -0.45],
-          "text-allow-overlap": true,
-          "text-ignore-placement": true,
-        },
-        paint: {
-          "text-color": MEDAL_GOLD.srgb,
-          "text-halo-color": "#ffffff",
-          "text-halo-width": 1.8,
-          "text-emissive-strength": 1,
-        },
-      });
       setReady(true); setError(""); setCameraZoom(instance.getZoom());
       const prepared = () => { if (!initialized) { initialized = true; latest.current.onReady?.(); if (latest.current.onSnapshot) { try { latest.current.onSnapshot(instance.getCanvas().toDataURL("image/png")); } catch {} } } };
       instance.on("idle", prepared);
@@ -128,14 +98,6 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     if (!ready || !baseline) return;
     baseline.setData(baselineGeoJson);
   }, [ready, baselineGeoJson]);
-  useEffect(() => {
-    const instance = map.current;
-    const checker = instance?.getSource("course-finish-checker") as mapboxgl.GeoJSONSource | undefined;
-    const label = instance?.getSource("course-finish-label") as mapboxgl.GeoJSONSource | undefined;
-    if (!ready) return;
-    checker?.setData(finishCheckerGeoJson);
-    label?.setData(finishLabelGeoJson);
-  }, [ready, finishCheckerGeoJson, finishLabelGeoJson]);
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance?.getSource("completed")) return;
@@ -211,6 +173,14 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   const control = (label: string, action: () => void) => <button type="button" className="fb-btn-line" style={{ whiteSpace: "nowrap", minHeight: 38 }} onClick={() => { action(); const next = camera.current?.following ?? false; setFollowing(next); onFollowChange?.(next); }}>{label}</button>;
   return <div className="geographic-map" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", position: "relative", "--map-controls-bottom": `${controlsBottom}px` } as React.CSSProperties}>
     <div ref={container} aria-label="Geographic race course. Drag to explore; pinch or scroll to zoom." style={{ flex: 1, minHeight: 0, position: "relative", overflow: "hidden" }} />
+    {ready && map.current && showRaceBenchmarks ? (
+      <>
+        <CourseBenchmarkPin map={map.current} coordinate={startBenchmarkCoordinate} kind="start" zoom={cameraZoom} />
+        {finishBenchmarkCoordinate ? (
+          <CourseBenchmarkPin map={map.current} coordinate={finishBenchmarkCoordinate} kind="finish" zoom={cameraZoom} />
+        ) : null}
+      </>
+    ) : null}
     {ready && map.current ? scene.callouts.map(lane => {
       const subdetail = courseAthleteSubdetail(lanes, lane, unit);
       const selected = lane.id === selectedId;

@@ -338,6 +338,21 @@ export function coursePortraitRadius(zoom = COURSE_PORTRAIT_FULL_ZOOM, focal = f
   return minRadius + (maxRadius - minRadius) * t;
 }
 
+export const COURSE_BENCHMARK_PIN_BASE_PX = 48;
+export const COURSE_BENCHMARK_PIN_MIN_ZOOM = COURSE_PORTRAIT_MIN_ZOOM;
+export const COURSE_BENCHMARK_PIN_FULL_ZOOM = COURSE_PORTRAIT_FULL_ZOOM;
+/** Screen-space multiplier for start/goal pins — grows when zoomed out so the route ends stay visible in overview. */
+export function courseBenchmarkPinScale(zoom = COURSE_BENCHMARK_PIN_FULL_ZOOM) {
+  if (!Number.isFinite(zoom)) return 1;
+  const t = Math.max(
+    0,
+    Math.min(1, (zoom - COURSE_BENCHMARK_PIN_MIN_ZOOM) / (COURSE_BENCHMARK_PIN_FULL_ZOOM - COURSE_BENCHMARK_PIN_MIN_ZOOM)),
+  );
+  const zoomedOutScale = 2.9;
+  const zoomedInScale = 1;
+  return zoomedOutScale + (zoomedInScale - zoomedOutScale) * t;
+}
+
 /** Stable screen-space tiers keep tied racers' cards from stacking on one another. */
 export function courseCalloutLayout(slot: number) {
   const tier = Math.floor(slot / 2);

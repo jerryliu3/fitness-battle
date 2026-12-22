@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { distance } from "@turf/turf";
-import { COURSE_PORTRAIT_MAX_RADIUS, COURSE_PORTRAIT_MIN_RADIUS, courseAthleteDetail, courseAthleteSubdetail, courseInitialZoom, coursePortraitRadius, coursePreviewLanes, raceCourseLineWidthExpression, raceCourseScene } from "./course-scene";
+import { COURSE_PORTRAIT_MAX_RADIUS, COURSE_PORTRAIT_MIN_RADIUS, courseAthleteDetail, courseAthleteSubdetail, courseBenchmarkPinScale, courseInitialZoom, coursePortraitRadius, coursePreviewLanes, raceCourseLineWidthExpression, raceCourseScene } from "./course-scene";
 import { createRaceCourse, raceCoursePosition, raceCourseRacerPosition } from "./race-course";
 
 it("gives each real racer a covered trail ending at its dot, without exposing future geometry", () => {
@@ -193,6 +193,12 @@ it("keeps you in a center start position regardless of ID sorting or selected ri
     expect(Math.abs(you.lateralMetres)).toBeCloseTo(count % 2 ? 0 : 4);
     expect(new Set(scene.callouts.map(lane => lane.lateralMetres)).size).toBe(count);
   }
+});
+
+it("grows benchmark pins when zoomed out and caps them when zoomed in", () => {
+  expect(courseBenchmarkPinScale(11)).toBeGreaterThan(2.5);
+  expect(courseBenchmarkPinScale(17)).toBeCloseTo(1);
+  expect(courseBenchmarkPinScale(14)).toBeGreaterThan(courseBenchmarkPinScale(16));
 });
 
 it("scales course portrait radius down when zoomed out and enforces strict min and max caps", () => {

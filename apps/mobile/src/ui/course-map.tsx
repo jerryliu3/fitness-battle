@@ -9,7 +9,7 @@ import { AthleteNode, athleteNodeDiameter } from "./athlete-node";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type MutableRefObject, type ReactNode } from "react";
 import { Animated, Easing, View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer, SymbolLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
+import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, MarkerView, CameraGestureObserver } from "@rnmapbox/maps";
 import {
   COURSE_CHASE_PITCH,
   COURSE_MARKER_GROUND_CLEARANCE,
@@ -25,8 +25,7 @@ import {
   courseAthleteSubdetailLive,
   createCourseCamera,
   raceCourseRacerPosition,
-  raceCourseFinishCheckerFill,
-  raceCourseFinishLabelFeature,
+  raceCourseFinishCoordinate,
   MEDAL_GOLD,
   raceCourseSubline,
   raceCourseStartCoordinate,
@@ -50,6 +49,7 @@ import { AppText, textStyle } from "./section";
 import { useReducedMotion } from "./use-reduced-motion";
 import { useCourseReplayMotion } from "./use-course-replay-motion";
 import { useSceneActive } from "./use-scene-active";
+import { CourseBenchmarkPin } from "./course-benchmark-pin";
 
 function PassEffectPulse({
   loss,
@@ -259,17 +259,14 @@ const { colors: appearanceColors } = useAppTheme();
   const startScale = Math.max(0.12, Math.min(1, 2 ** (0.75 * zoomFromFullSize)));
   let startX = -startMarkers.reduce((total, marker) => total + marker.width, 0) / 2;
   const [ready, setReady] = useState(false), [error, setError] = useState(""), [flat, setFlat] = useState(restored.current ? restored.current.pitch === 0 : initialFlat);
-  const finishCheckerShape = useMemo(
-    () => scene.finishRouteMetres != null && scene.finishRouteMetres > 0
-      ? raceCourseFinishCheckerFill(course, scene.finishRouteMetres)
-      : null,
-    [course, scene.finishRouteMetres],
+  const showRaceBenchmarks = !onSnapshot && scene.finishRouteMetres != null && scene.finishRouteMetres > 0;
+  const startBenchmarkCoordinate = useMemo(
+    () => raceCourseFinishCoordinate(course, 0),
+    [course],
   );
-  const finishLabelShape = useMemo(
-    () => scene.finishRouteMetres != null && scene.finishRouteMetres > 0
-      ? raceCourseFinishLabelFeature(course, scene.finishRouteMetres, flat)
-      : null,
-    [course, scene.finishRouteMetres, flat],
+  const finishBenchmarkCoordinate = useMemo(
+    () => (showRaceBenchmarks ? raceCourseFinishCoordinate(course, scene.finishRouteMetres!) : null),
+    [course, showRaceBenchmarks, scene.finishRouteMetres],
   );
   const flatRef = useRef(flat);
   flatRef.current = flat;
@@ -833,7 +830,7 @@ const { colors: appearanceColors } = useAppTheme();
         }
         pose.current = { center: [p.center[0], p.center[1]], zoom: p.zoom, pitch: p.pitch, bearing: p.heading };
         onCameraTickRef.current?.();
-        setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
+        setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.02 ? p.zoom : prev));
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;
         if (!positionLock && !replay && controller.following && p.isUserInteraction && mapUserGesture.current) {
@@ -894,42 +891,29 @@ const { colors: appearanceColors } = useAppTheme();
           }}
         />
       </ShapeSource>
-      {!onSnapshot && finishCheckerShape ? (
-        <ShapeSource id="course-finish-checker" shape={finishCheckerShape}>
-          <FillLayer
-            id="course-finish-checker-fill"
-            slot="top"
-            style={{
-              fillColor: ["get", "fill"],
-              fillOpacity: 1,
-              fillEmissiveStrength: 1,
-            }}
-          />
-        </ShapeSource>
+      {showRaceBenchmarks ? (
+        <MarkerView
+          key="course-start-benchmark"
+          coordinate={startBenchmarkCoordinate}
+          anchor={{ x: 0.5, y: 1 }}
+          allowOverlap
+          allowOverlapWithPuck
+          allowZElevate={false}
+        >
+          <CourseBenchmarkPin kind="start" zoom={cameraZoom} />
+        </MarkerView>
       ) : null}
-      {!onSnapshot && finishLabelShape ? (
-        <ShapeSource id="course-finish-label" shape={finishLabelShape}>
-          <SymbolLayer
-            id="course-finish-label-text"
-            slot="top"
-            style={{
-              textField: ["get", "label"],
-              textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
-              textSize: ["interpolate", ["exponential", 2], ["zoom"], 14, 5, 16, 13, 19, 96],
-              textColor: MEDAL_GOLD.srgb,
-              textHaloColor: "#ffffff",
-              textHaloWidth: 1.8,
-              textEmissiveStrength: 1,
-              textPitchAlignment: "map",
-              textRotationAlignment: "map",
-              textRotate: ["get", "bearing"],
-              textAnchor: "bottom",
-              textOffset: [0, -0.45],
-              textAllowOverlap: true,
-              textIgnorePlacement: true,
-            }}
-          />
-        </ShapeSource>
+      {finishBenchmarkCoordinate ? (
+        <MarkerView
+          key="course-finish-benchmark"
+          coordinate={finishBenchmarkCoordinate}
+          anchor={{ x: 0.5, y: 1 }}
+          allowOverlap
+          allowOverlapWithPuck
+          allowZElevate={false}
+        >
+          <CourseBenchmarkPin kind="finish" zoom={cameraZoom} />
+        </MarkerView>
       ) : null}
       {!reduced && replay ? replay.passEffects.filter(pass => !hiddenIds.includes(pass.id)).map(pass => {
         const lane = scene.callouts.find(lane => lane.id === pass.id);

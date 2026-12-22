@@ -31,7 +31,14 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("./athlete-node", async importOriginal => ({ ...await importOriginal<typeof import("./athlete-node")>(), AthleteNode: "AthleteNode" }));
-vi.mock("react-native-svg", () => ({ default: "Svg", G: "G" }));
+vi.mock("react-native-svg", () => ({
+  default: "Svg",
+  G: "G",
+  Line: "Line",
+  Path: "Path",
+  Rect: "Rect",
+  Text: "SvgText",
+}));
 vi.mock("./field-overlay-motion", () => ({ FieldOverlayView: "FieldOverlayView" }));
 vi.mock("./section", () => ({ AppText: "AppText", textStyle: () => ({}) }));
 vi.mock("./use-reduced-motion", () => ({ useReducedMotion: () => false }));
@@ -806,7 +813,7 @@ it("keeps all portraits visible at the shared Steps start even when following a 
   expect(markers[1]?.props.priority).toBe(0);
 });
 
-it("keeps athlete node radius and route width identical between live and replay scrubbing when zoomed in, and renders flat map-aligned finish crosswalk", async () => {
+it("keeps athlete node radius and route width identical between live and replay scrubbing when zoomed in, and renders start and goal benchmark pins", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const course = createRaceCourse("City", [[0, 0], [0.02, 0]]);
   const lanes = [
@@ -839,19 +846,10 @@ it("keeps athlete node radius and route width identical between live and replay 
   expect(Array.isArray(liveLineWidth)).toBe(true);
   expect((liveLineWidth as number[]).at(-1)).toBe(26);
 
-  const checkerFill = renderer.root.findAllByType("Fill" as never).find(n => n.props.id === "course-finish-checker-fill");
-  expect(checkerFill?.props.style).toMatchObject({ fillOpacity: 1, fillEmissiveStrength: 1 });
-  const goalSymbol = renderer.root.findAllByType("Symbol" as never).find(n => n.props.id === "course-finish-label-text");
-  expect(goalSymbol?.props.style).toMatchObject({
-    textHaloColor: "#ffffff",
-    textEmissiveStrength: 1,
-    textPitchAlignment: "map",
-    textRotationAlignment: "map",
-    textRotate: ["get", "bearing"],
-    textAnchor: "bottom",
-    textOffset: [0, -0.45],
-  });
-  expect(renderer.root.findAllByType("MarkerView" as never).some(m => m.props.accessibilityLabel === "Finish line")).toBe(false);
+  const benchmarkPins = renderer.root.findAllByProps({ accessibilityLabel: "Race goal" } as never);
+  expect(benchmarkPins.length).toBeGreaterThanOrEqual(1);
+  expect(renderer.root.findAllByProps({ accessibilityLabel: "Race start" } as never).length).toBeGreaterThanOrEqual(1);
+  expect(renderer.root.findAllByType("Fill" as never).some(n => n.props.id === "course-finish-checker-fill")).toBe(false);
 
   // Even when shared-lane racers are offset side-by-side at the starting line (0m),
   // the remaining route still follows the centerline GPS road.
