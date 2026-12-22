@@ -5,18 +5,24 @@ import { dragPose, nearestPose, pointerPose, REST_POSE, type CardPose } from "./
 import { useCardPose } from "./use-card-pose";
 
 const IDLE_RESET_MS = 8_000;
+const REST_DRIFT_DEG = 2;
+
+function poseDrift(pose: CardPose, rest: CardPose) {
+  return Math.abs(pose.x - rest.x) + Math.abs(pose.y - rest.y);
+}
 
 export function useCardRotation(disabled: boolean) {
   const [inspecting, setInspecting] = useState(false);
   const pose = useCardPose(disabled);
+  const { stage, moveTo, dragTo, backVisible, getTarget, getCurrent } = pose;
   const drag = useRef<{ id: number; element: HTMLDivElement; x: number; y: number; start: CardPose; moved: boolean } | null>(null);
   const stopDrag = useCallback(() => {
     const active = drag.current;
     drag.current = null;
     if (!active) return;
-    pose.stage.current?.removeAttribute("data-dragging");
+    stage.current?.removeAttribute("data-dragging");
     if (active.element.hasPointerCapture(active.id)) active.element.releasePointerCapture(active.id);
-  }, [pose.stage]);
+  }, [stage]);
   // Changing motion preferences or leaving the page must release capture.
   useEffect(() => stopDrag, [disabled, stopDrag]);
 
@@ -28,24 +34,29 @@ export function useCardRotation(disabled: boolean) {
   const reset = useCallback(() => {
     stopDrag();
     setInspecting(false);
-    pose.moveTo(nearestPose(pose.getCurrent(), disabled ? { x: 0, y: 0 } : REST_POSE), disabled);
+    moveTo(nearestPose(getCurrent(), disabled ? { x: 0, y: 0 } : REST_POSE), disabled);
     bumpInteraction();
-  }, [bumpInteraction, disabled, pose, stopDrag]);
+  }, [bumpInteraction, disabled, getCurrent, moveTo, stopDrag]);
 
   useEffect(() => {
     if (disabled || !inspecting) return;
+    const rest = disabled ? { x: 0, y: 0 } : REST_POSE;
     const tick = setInterval(() => {
       if (drag.current) return;
-      if (Date.now() - lastInteraction.current >= IDLE_RESET_MS) reset();
+      if (Date.now() - lastInteraction.current < IDLE_RESET_MS) return;
+      if (poseDrift(getCurrent(), rest) <= REST_DRIFT_DEG) return;
+      reset();
     }, 500);
     return () => clearInterval(tick);
-  }, [disabled, inspecting, reset]);
+  }, [disabled, getCurrent, inspecting, reset]);
+
   const flip = () => {
     stopDrag();
     setInspecting(true);
-    const current = pose.getTarget();
+    const current = getTarget();
     const front = Math.cos(current.x * Math.PI / 180) * Math.cos(current.y * Math.PI / 180) >= 0;
-    pose.moveTo(nearestPose(current, { x: 0, y: front ? 180 : 0 }), disabled);
+    moveTo(nearestPose(current, { x: 0, y: front ? 180 : 0 }), disabled);
+    bumpInteraction();
   };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (disabled || event.button !== 0 || event.isPrimary === false || drag.current) return;
@@ -62,10 +73,10 @@ export function useCardRotation(disabled: boolean) {
     if (event.pointerType === "mouse") {
       event.currentTarget.focus({ preventScroll: true });
     }
-    pose.moveTo(pose.getCurrent(), true);
+    moveTo(getCurrent(), true);
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { id: event.pointerId, element: event.currentTarget, x: event.clientX, y: event.clientY, start: pose.getCurrent(), moved: false };
-    pose.stage.current?.setAttribute("data-dragging", "true");
+    drag.current = { id: event.pointerId, element: event.currentTarget, x: event.clientX, y: event.clientY, start: getCurrent(), moved: false };
+    stage.current?.setAttribute("data-dragging", "true");
   };
   const onDragStart = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -80,10 +91,10 @@ export function useCardRotation(disabled: boolean) {
       const dy = event.clientY - active.y;
       if (!active.moved && Math.hypot(dx, dy) < 3) return;
       if (!active.moved) { active.moved = true; setInspecting(true); }
-      pose.dragTo(dragPose(active.start, dx, dy));
+      dragTo(dragPose(active.start, dx, dy));
     } else if (!inspecting && event.pointerType === "mouse") {
       const rect = event.currentTarget.getBoundingClientRect();
-      pose.moveTo(nearestPose(pose.getCurrent(), pointerPose((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height)));
+      moveTo(nearestPose(getCurrent(), pointerPose((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height)));
     }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -93,7 +104,7 @@ export function useCardRotation(disabled: boolean) {
     if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); flip(); return; }
     if (disabled) return;
     const step = event.shiftKey ? 45 : 15;
-    const current = pose.getTarget();
+    const current = getTarget();
     const changes: Record<string, CardPose> = {
       ArrowLeft: { x: current.x, y: current.y - step }, ArrowRight: { x: current.x, y: current.y + step },
       ArrowUp: { x: current.x - step, y: current.y }, ArrowDown: { x: current.x + step, y: current.y },
@@ -102,10 +113,10 @@ export function useCardRotation(disabled: boolean) {
     event.preventDefault();
     event.stopPropagation();
     setInspecting(true);
-    pose.moveTo(changes[event.key]);
+    moveTo(changes[event.key]!);
   };
   return {
-    stage: pose.stage, reset, flip, backVisible: pose.backVisible,
+    stage, reset, flip, backVisible,
     // Captured moves bubble to the stage; handling them on both nodes doubles work.
     cardHandlers: { onPointerDown, onDragStart, onKeyDown, onLostPointerCapture: stopDrag },
     stageHandlers: {

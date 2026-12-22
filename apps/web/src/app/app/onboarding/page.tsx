@@ -141,6 +141,10 @@ function Setup({ preview }: { preview: boolean }) {
     verified: boolean;
     personalRecords: SyncedPersonalRecordItem[];
   } | null>(null);
+  const calibDoneRef = useRef(calibDone);
+  useEffect(() => {
+    calibDoneRef.current = calibDone;
+  }, [calibDone]);
   const [pendingHighlightCommit, setPendingHighlightCommit] = useState<{
     provider: ProviderId;
     lease: string;
@@ -247,9 +251,25 @@ function Setup({ preview }: { preview: boolean }) {
       scannedCount: number,
       verified: boolean,
       personalRecords: SyncedPersonalRecordItem[],
+      replay: "full" | "instant" = "full",
     ) => {
       const pause = (ms: number) =>
         instant || ms <= 0 ? Promise.resolve() : new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+      const commitCalibration = () => {
+        calibrationSnapshotRef.current = { runKey, foundCount, scannedCount, verified, personalRecords };
+        const selected = new Set(personalRecords.map((record) => record.id));
+        setSelectedRecordIds(selected);
+        setScanStats({ scanned: scannedCount, found: foundCount, verified, personalRecords });
+        setCalibStep(4);
+        setCalibDone(true);
+      };
+
+      if (replay === "instant") {
+        if (!alive) return;
+        commitCalibration();
+        return;
+      }
 
       if (!alive) return;
       setCalibStep(1);
@@ -283,22 +303,21 @@ function Setup({ preview }: { preview: boolean }) {
       if (!alive) return;
       setCalibStep(3);
       setScanStats({ scanned: scannedCount, found: foundCount, verified, personalRecords });
+      setSelectedRecordIds(new Set(personalRecords.map((record) => record.id)));
       await pause(1500);
 
       if (!alive) return;
       setCalibStep(4);
       await pause(1500);
       if (!alive) return;
-      calibrationSnapshotRef.current = { runKey, foundCount, scannedCount, verified, personalRecords };
-      setSelectedRecordIds(new Set(personalRecords.map((record) => record.id)));
-      setCalibDone(true);
+      commitCalibration();
     };
 
     if (calibrationStartedForRun.current === runKey) {
-      if (calibDone) return;
+      if (calibDoneRef.current) return;
       const snap = calibrationSnapshotRef.current;
       if (snap?.runKey === runKey) {
-        void finishSteps(snap.foundCount, snap.scannedCount, snap.verified, snap.personalRecords);
+        void finishSteps(snap.foundCount, snap.scannedCount, snap.verified, snap.personalRecords, "instant");
         return () => { alive = false; };
       }
       calibrationStartedForRun.current = null;
@@ -430,7 +449,7 @@ function Setup({ preview }: { preview: boolean }) {
         if (alive && state) {
           const message = err instanceof Error ? err.message : "";
           if (isOnboardingHistoryImportLockedError(message)) {
-            const recovered = onboardingRecordsFromExistingActivities(state.activities, units);
+            const recovered = onboardingRecordsFromExistingActivities(state.activities, units, { provider: activeProvider });
             foundCount = recovered.foundCount;
             scannedCount = Math.max(scannedCount, recovered.foundCount);
             verified = recovered.verified;
