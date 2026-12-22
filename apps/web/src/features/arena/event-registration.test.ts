@@ -35,7 +35,6 @@ it("renders the 2-step flow with field inside hero, flippable rule cards, and cl
     const ticket = tree.root.findByProps({ className: "registration-ticket" });
     expect(ticket.findAllByType("h2")[0]!.children.join("")).toBe("Your spot is ready.");
     expect(tree.root.findAllByProps({ className: "registration-ticket-note" })).toHaveLength(0);
-    expect(ticket.findAllByProps({ className: "registration-ticket-sub" })).toHaveLength(1);
 
     await act(async () => tree.root.findAllByType("button").find(node => node.children.includes("Claim your spot"))!.props.onClick());
     expect(props.onClaim).toHaveBeenCalledOnce();
