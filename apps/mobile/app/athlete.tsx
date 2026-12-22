@@ -36,6 +36,7 @@ import { FitnessHistoryImport } from "../src/features/fitness-history-import";
 import { DataSyncActions } from "../src/features/data-sync-actions";
 import { mobileEnv, publicProfileOrigin } from "../src/lib/env";
 import { useAuth } from "../src/lib/auth";
+import { signOutToLanding } from "../src/lib/sign-out-landing";
 import { isTransportError } from "../src/lib/network";
 import { GUEST_OAUTH_SIGNUP_PENDING, GUEST_SIGNUP_PENDING_KEY, readGuestIntroDraft } from "../src/lib/guest-intro";
 import { useCompeteStore } from "../src/lib/compete-store";
@@ -547,7 +548,7 @@ const styles=useThemedStyles(stylesThemes);
               </View>
             )}
           />
-          <FocusSheet open={confirmSignOut} title="Sign out?" onClose={() => setConfirmSignOut(false)}><AppText role="body" secondary>You can sign in again to return to your account.</AppText><FocusButton label="Sign out" onPress={() => { setConfirmSignOut(false); void signOut(); }} /><FocusButton label="Cancel" secondary onPress={() => setConfirmSignOut(false)} /></FocusSheet>
+          <FocusSheet open={confirmSignOut} title="Sign out?" onClose={() => setConfirmSignOut(false)}><AppText role="body" secondary>You can sign in again to return to your account.</AppText><FocusButton label="Sign out" onPress={() => { setConfirmSignOut(false); void signOutToLanding(signOut); }} /><FocusButton label="Cancel" secondary onPress={() => setConfirmSignOut(false)} /></FocusSheet>
         </SectionStack>
 </ScrollView>
       </SafeAreaView>

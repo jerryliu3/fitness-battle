@@ -6,6 +6,7 @@ import { AppearanceControl } from "@/theme/appearance-provider";
 import { AppParagraph, AppText, typographyStyle, SectionHeader, Section, AppHeading, TextAction } from "@/ui/section";
 
 import { isAdminEmail } from "@/lib/auth/admin-access";
+import { signOutToAppLanding } from "@/lib/auth/sign-out-landing";
 import { ReportIssue } from "@/components/report-issue";
 import { ResetPassword } from "@/components/reset-password";
 import { useAuth } from "@/components/auth-context";
@@ -732,7 +733,7 @@ function YouContent({ surface, inlineConnections = false }: { surface: "progress
                   <Link href="/terms">Terms of Service</Link>
                 </AppParagraph>
                 {user ? <ResetPassword /> : null}
-                <button type="button" className="fb-btn-line" onClick={() => void signOut()}>Sign out</button>
+                <button type="button" className="fb-btn-line" onClick={() => void signOutToAppLanding(signOut, router.replace)}>Sign out</button>
                 <ReportIssue />
                 {legacyBackup && <button type="button" className="fb-btn-line" onClick={() => {
                   const url = URL.createObjectURL(new Blob([legacyBackup], { type: "application/json" }));
