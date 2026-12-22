@@ -404,6 +404,23 @@ function Setup({ preview }: { preview: boolean }) {
     return () => { alive = false; };
   }, [step, loadedKey, key, calibrationMode, calibrationProvider, preview]);
 
+  const eventsToJoin = resolveOnboardingEventsToJoin(sport, selectedSports);
+
+  useEffect(() => {
+    if (step !== 3 || registered || !state || loadedKey !== key || (!preview && (!user || !canWrite))) return;
+    if (!preview && user) {
+      dispatch({ type: "rename", name: name.trim() || "Athlete" });
+      dispatch({ type: "set-country", countryCode });
+      dispatch({ type: "set-units", units });
+      dispatch({ type: "set-timezone", timezone });
+      for (const item of eventsToJoin) {
+        if (!state.ratings.some((r) => r.sport === item && r.optedIn)) dispatch({ type: "opt-in", sport: item, accountId: user.id });
+      }
+      dispatch({ type: "set-primary", sport });
+    }
+    setRegistered(true);
+  }, [step, registered, state, loadedKey, key, preview, user, canWrite, sport, selectedSports, name, countryCode, units, timezone, dispatch, eventsToJoin]);
+
   if (!state || loadedKey !== key) return <AppParagraph>Loading setup…</AppParagraph>;
 
   const circuit = onboardingWorldCircuitForSport(sport);
@@ -538,23 +555,7 @@ function Setup({ preview }: { preview: boolean }) {
     setStep(2);
   }
 
-  const eventsToJoin = resolveOnboardingEventsToJoin(sport, selectedSports);
   const activeTicketSport = eventsToJoin.includes(ticketSport) ? ticketSport : (eventsToJoin[0] ?? sport);
-
-  useEffect(() => {
-    if (step !== 3 || registered || !state || loadedKey !== key || (!preview && (!user || !canWrite))) return;
-    if (!preview && user) {
-      dispatch({ type: "rename", name: name.trim() || "Athlete" });
-      dispatch({ type: "set-country", countryCode });
-      dispatch({ type: "set-units", units });
-      dispatch({ type: "set-timezone", timezone });
-      for (const item of eventsToJoin) {
-        if (!state.ratings.some((r) => r.sport === item && r.optedIn)) dispatch({ type: "opt-in", sport: item, accountId: user.id });
-      }
-      dispatch({ type: "set-primary", sport });
-    }
-    setRegistered(true);
-  }, [step, registered, state, loadedKey, key, preview, user, canWrite, sport, selectedSports, name, countryCode, units, timezone, dispatch, eventsToJoin]);
 
   async function handleAlertsChoice(enable: boolean) {
     if (alertsBusy) return;
