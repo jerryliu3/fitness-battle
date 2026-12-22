@@ -3,7 +3,9 @@ import { cityBySlug, CITY_OPTIONS } from "./cities";
 import { countryName } from "./countries";
 import { countsForTraining } from "./compete/journal";
 import type { Activity } from "./compete/sports";
+import { dayKey, monthlyPeriodBounds, weeklyPeriodBounds } from "./period";
 import type { LngLat } from "./routeGeoUtils";
+import { shiftTrainingMonth, type TrainingRange } from "./training-view";
 
 export interface AtlasRoute {
   activity: Activity;
@@ -244,4 +246,54 @@ export function activityAtlasHeat(routes: readonly AtlasRoute[]): {
 export function atlasHeatRanks(lines: readonly AtlasHeatLine[]): Map<number, number> {
   const levels = [...new Set(lines.map(line => line.visits))].sort((a, b) => a - b);
   return new Map(levels.map((visits, index) => [visits, index / Math.max(1, levels.length - 1)]));
+}
+
+export interface DefaultJourneyPeriod {
+  horizon: TrainingRange;
+  anchor: Date;
+  startsAt: Date;
+  endsAt: Date;
+  routes: AtlasRoute[];
+}
+
+function routesInBounds(routes: readonly AtlasRoute[], startsAt: Date, endsAt: Date): AtlasRoute[] {
+  const start = startsAt.getTime();
+  const end = endsAt.getTime();
+  return routes.filter((route) => {
+    const at = Date.parse(route.activity.startedAt);
+    return at >= start && at < end;
+  });
+}
+
+/**
+ * Pick the most recent time range containing routed activities (week -> month -> year -> latest prior month),
+ * falling back to the current week when no routes exist at all.
+ */
+export function defaultJourneyPeriod(
+  activities: readonly Activity[],
+  now: Date,
+  timeZone: string,
+): DefaultJourneyPeriod {
+  const allRoutes = activityAtlasRoutes(activities, now);
+  const week = weeklyPeriodBounds(now, timeZone);
+  const weekRoutes = routesInBounds(allRoutes, week.startsAt, week.endsAt);
+  if (weekRoutes.length) return { horizon: "week", anchor: now, ...week, routes: weekRoutes };
+
+  const month = monthlyPeriodBounds(now, timeZone);
+  const monthRoutes = routesInBounds(allRoutes, month.startsAt, month.endsAt);
+  if (monthRoutes.length) return { horizon: "month", anchor: now, ...month, routes: monthRoutes };
+
+  const january = shiftTrainingMonth(month.startsAt, 1 - Number(dayKey(month.startsAt, timeZone).slice(5, 7)), timeZone);
+  const year = { startsAt: january, endsAt: shiftTrainingMonth(january, 12, timeZone) };
+  const yearRoutes = routesInBounds(allRoutes, year.startsAt, year.endsAt);
+  if (yearRoutes.length) return { horizon: "year", anchor: now, ...year, routes: yearRoutes };
+
+  const latest = allRoutes[0];
+  if (latest) {
+    const anchor = new Date(latest.activity.startedAt);
+    const priorMonth = monthlyPeriodBounds(anchor, timeZone);
+    return { horizon: "month", anchor, ...priorMonth, routes: routesInBounds(allRoutes, priorMonth.startsAt, priorMonth.endsAt) };
+  }
+
+  return { horizon: "week", anchor: now, ...week, routes: [] };
 }
