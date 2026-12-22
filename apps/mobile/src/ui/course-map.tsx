@@ -170,8 +170,11 @@ const { colors: appearanceColors } = useAppTheme();
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost && !hiddenIds.includes(lane.id)).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
   const replayActive = Boolean(replay);
-  const smoothReplay = active && replayActive && unit === "steps" && !scrubbing && !reduced;
-  const syncReplayMarkers = Platform.OS === "ios" && positionLock && active && Boolean(replay) && !reduced;
+  // External screen-space overlays (e.g. Floating Core lightning) need one committed frame
+  // shared by the camera, gold route, marker portrait, and getPointInView projection.
+  const directProjection = Boolean(projectAthleteRef);
+  const smoothReplay = active && replayActive && unit === "steps" && !scrubbing && !reduced && !directProjection;
+  const syncReplayMarkers = Platform.OS === "ios" && positionLock && active && Boolean(replay) && !reduced && !directProjection;
   const syncReplayFollow = syncReplayMarkers && followAthlete;
   const gestureSettings = positionLock ? {
     pinchPanEnabled: !followAthlete,

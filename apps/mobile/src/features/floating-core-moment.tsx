@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   AppState,
@@ -49,7 +49,7 @@ import { textStyle } from "../ui/section";
 import { EnergyCoreOrb } from "../ui/sync-energy-core";
 import { UserAvatar } from "../ui/user-avatar";
 import { useCourseFollow } from "../ui/use-course-follow";
-import { useReducedMotion } from "../ui/use-reduced-motion";
+import { useReducedMotionPreference } from "../ui/use-reduced-motion";
 import { AthleteProfileSheet, type AthleteProfileSelection } from "./athlete-profile-sheet";
 import { GeographicCourse } from "./geographic-course";
 import { StandingsList } from "./standings-list";
@@ -91,7 +91,9 @@ export function FloatingCoreMoment({
   const { state } = useCompeteStore();
   const { blocks } = useAthleteBlocks();
   const hiddenIds = useMemo(() => blocks.map((block) => block.id), [blocks]);
-  const reduced = useReducedMotion();
+  const reducedPreference = useReducedMotionPreference();
+  // Wait for the OS preference before treating it as true; otherwise mount jumps straight to progress=1.
+  const reduced = reducedPreference === true;
   const period = state ? competePeriodWindow(state, undefined, moment.sport) : null;
   const assigned = useCompetitionCourse(
     moment.sport,
@@ -103,9 +105,9 @@ export function FloatingCoreMoment({
   const activeCourse = course ?? assigned.course ?? (debug ? DEMO_RACE_COURSE : null);
 
   const [layoutSize, setLayoutSize] = useState({ width: windowDims.width || 390, height: windowDims.height || 844 });
-  const orbSize = floatingCoreOrbSize(layoutSize.width);
-  const orbBottomOffset = Math.max(insets.bottom + 18, 28);
-  const [orbCenterYFromBottom, setOrbCenterYFromBottom] = useState(() => orbBottomOffset + 44 + 12 + orbSize / 2);
+  const orbSize = Math.round(Math.max(148, Math.min(196, floatingCoreOrbSize(layoutSize.width) * 1.95)));
+  const orbBottomOffset = Math.max(insets.bottom + 8, 16);
+  const [orbCenterYFromBottom, setOrbCenterYFromBottom] = useState(() => orbBottomOffset + orbSize / 2);
 
   const { following, setFollowing, focusRequest, focus, toggleFollow } = useCourseFollow();
   const [fitRequest, setFitRequest] = useState(0);
@@ -161,8 +163,8 @@ export function FloatingCoreMoment({
   const headerName = youLane?.name ?? "You";
   const headerDetail = pill.overtakeLabel ? `${pill.text} · ${pill.overtakeLabel}` : pill.text;
   const cameraPadding = useMemo<CourseCameraPadding>(
-    () => ({ paddingTop: insets.top + 72, paddingBottom: Math.round(Math.max(180, layoutSize.height * 0.3)), paddingLeft: 0, paddingRight: 0 }),
-    [insets.top, layoutSize.height],
+    () => ({ paddingTop: insets.top + 72, paddingBottom: Math.round(Math.max(240, orbBottomOffset + orbSize + 56)), paddingLeft: 0, paddingRight: 0 }),
+    [insets.top, orbBottomOffset, orbSize],
   );
   const scores = useMemo(() => (state ? weeklyBoard(state, moment.sport, competitionTrack(moment.sport)) : []), [state, moment.sport]);
 
@@ -337,12 +339,10 @@ export function FloatingCoreMoment({
           completeTransfer();
           return;
         }
-        projectAthleteNow(next);
         refreshVfxFrame(now, dtSec, next);
         frameRef.current = requestAnimationFrame(tick);
       };
 
-      projectAthleteNow(progressRef.current);
       frameRef.current = requestAnimationFrame(tick);
     },
     [moment, durationMs, completeTransfer, projectAthleteNow, refreshVfxFrame],
@@ -363,9 +363,17 @@ export function FloatingCoreMoment({
     };
   }, [stopLoop]);
 
+  // Project only the committed progress after React updates CourseMap so the lightning,
+  // gold trail tip, and MarkerView portrait all share one exact coordinate and camera frame.
+  useLayoutEffect(() => {
+    if (playing && !done && !reduced) {
+      projectAthleteNow(progress);
+    }
+  }, [progress, playing, done, reduced, projectAthleteNow]);
+
   useEffect(() => {
-    if (active && reduced && progressRef.current < 1) completeTransfer();
-  }, [active, reduced, completeTransfer]);
+    if (active && reducedPreference === true && progressRef.current < 1) completeTransfer();
+  }, [active, reducedPreference, completeTransfer]);
 
   useEffect(() => {
     stopLoop(false);
@@ -394,7 +402,6 @@ export function FloatingCoreMoment({
     progressRef.current = 0;
     setProgress(0);
     focus();
-    startPlayback(false);
   };
 
   const handleCameraTick = useCallback(() => {
@@ -538,7 +545,7 @@ export function FloatingCoreMoment({
           pointerEvents="box-none"
           style={[styles.orbDock, { bottom: orbBottomOffset }]}
           onLayout={(event) => {
-            setOrbCenterYFromBottom(orbBottomOffset + event.nativeEvent.layout.height - orbSize / 2);
+            setOrbCenterYFromBottom(orbBottomOffset + event.nativeEvent.layout.height / 2);
           }}
         >
           <Pressable
@@ -572,27 +579,32 @@ export function FloatingCoreMoment({
           </Pressable>
         </View>
       ) : (
-        <CompeteSheet active fixedDock defaultIndex={0} expandRequest={0} overview={sheetActions}>
-          <StandingsList
-            selectedId={scene.ranked.find((lane) => lane.you)?.id}
-            ranked={scene.ranked}
-            hiddenIds={hiddenIds}
-            unit={moment.unit}
-            scores={scores}
-            onOpenProfile={(lane, rank) =>
-              setProfileAthlete({
-                id: lane.id,
-                name: lane.name,
-                avatarUrl: lane.avatarUrl,
-                you: lane.you,
-                score: scores.find((row) => row.id === lane.id)?.elo,
-                contextLabel: "This round",
-                contextValue: formatArenaValue(lane.value, moment.unit),
-                contextDetail: `Place ${rank} · ${moment.sport}`,
-              })
-            }
-          />
-        </CompeteSheet>
+        <>
+          <View pointerEvents="box-none" style={[styles.floatingActions, { bottom: Math.max(insets.bottom, 8) + 64 }]}>
+            {sheetActions}
+          </View>
+          <CompeteSheet active fixedDock defaultIndex={0} expandRequest={0}>
+            <StandingsList
+              selectedId={scene.ranked.find((lane) => lane.you)?.id}
+              ranked={scene.ranked}
+              hiddenIds={hiddenIds}
+              unit={moment.unit}
+              scores={scores}
+              onOpenProfile={(lane, rank) =>
+                setProfileAthlete({
+                  id: lane.id,
+                  name: lane.name,
+                  avatarUrl: lane.avatarUrl,
+                  you: lane.you,
+                  score: scores.find((row) => row.id === lane.id)?.elo,
+                  contextLabel: "This round",
+                  contextValue: formatArenaValue(lane.value, moment.unit),
+                  contextDetail: `Place ${rank} · ${moment.sport}`,
+                })
+              }
+            />
+          </CompeteSheet>
+        </>
       )}
 
       <AthleteProfileSheet athlete={profileAthlete} onClose={() => setProfileAthlete(null)} />
@@ -639,17 +651,26 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
+    flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    justifyContent: "center",
     zIndex: 18,
   },
   skipPill: {
+    position: "absolute",
+    right: 16,
     minHeight: 44,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     borderRadius: 999,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
+  },
+  floatingActions: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    zIndex: 28,
   },
   actionRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   pillBtn: {

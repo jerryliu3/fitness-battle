@@ -9,14 +9,17 @@ import {
 } from "@fitness-battle/shared";
 
 const env = vi.hoisted(() => ({
-  reduced: false,
+  reduced: false as boolean | null,
   width: 390,
   height: 844,
   announce: vi.fn(),
   appStateHandler: null as ((status: string) => void) | null,
 }));
 
-vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => env.reduced }));
+vi.mock("../ui/use-reduced-motion", () => ({
+  useReducedMotion: () => env.reduced ?? true,
+  useReducedMotionPreference: () => env.reduced,
+}));
 vi.mock("./use-competition-course", () => ({
   useCompetitionCourse: () => ({ course: null, error: "", retry: vi.fn() }),
 }));
@@ -250,10 +253,14 @@ describe("FloatingCoreMoment", () => {
     expect(renderer.root.findByType("StandingsList" as never).props.ranked).toHaveLength(2);
     expect(onConfirm).not.toHaveBeenCalled();
 
-    // Replay resets without calling onConfirm
+    // Replay resets to 0 and stays paused (fully manual — never auto-plays)
     await act(async () => findButton(renderer, "Replay transfer")!.props.onPress());
     expect(renderer.root.findAllByType("CompeteSheet" as never)).toHaveLength(0);
+    expect(renderer.root.findByType("FloatingCoreLightning" as never).props.active).toBe(false);
     expect(onConfirm).not.toHaveBeenCalled();
+
+    // Orb size is ~2x the original (~183px on 390pt screen)
+    expect(renderer.root.findByType("EnergyCoreOrb" as never).props.size).toBeGreaterThanOrEqual(160);
 
     // Skip jumps straight to completion sheet; Done confirms once
     await act(async () => findButton(renderer, "Skip animation")!.props.onPress());
@@ -326,6 +333,27 @@ describe("FloatingCoreMoment", () => {
     expect(textsOf(renderer)).toContain("+4.0 mi added");
     expect(textsOf(renderer).some((t) => t.includes("overtake"))).toBe(false);
     expect(renderer.root.findByType("FloatingCoreLightning" as never).props.active).toBe(false);
+
+    await act(async () => renderer.unmount());
+  });
+
+  it("starts at progress=0 while reduced-motion preference is still loading (null)", async () => {
+    env.reduced = null;
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(
+        createElement(FloatingCoreMoment, {
+          moment: makeMoment({ youBefore: 2, youAfter: 12 }),
+          remaining: 1,
+          course,
+          onConfirm: vi.fn(),
+        }),
+      );
+    });
+
+    expect(textsOf(renderer)).toContain("10.0 mi ready");
+    expect(renderer.root.findAllByType("EnergyCoreOrb" as never)).toHaveLength(1);
+    expect(renderer.root.findAllByType("CompeteSheet" as never)).toHaveLength(0);
 
     await act(async () => renderer.unmount());
   });
