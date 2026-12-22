@@ -23,7 +23,6 @@ import {
   onboardingPreviewScore,
   onboardingRhythmDesign,
   onboardingSampleWorkoutCopy,
-  onboardingWorldCircuitForSport,
   portraitGroups,
   portraitSvg,
   portraitSwatch,
@@ -81,7 +80,6 @@ function Welcome({ preview }: { preview: boolean }) {
   const overtookAlex = Boolean(draft.overtookAlex);
   const existingPhoto = !preview && user ? state?.avatarUrl : undefined;
 
-  const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
   const accountRecap = useMemo(
     () => onboardingAccountRecap(selectedSports, selectedSport),
     [selectedSports, selectedSport],
@@ -290,14 +288,7 @@ function Welcome({ preview }: { preview: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const completed = {
-        ...draft,
-        photo: draft.photo ?? (existingPhoto ? undefined : onboardingPortrait(draft)),
-        introCompleted: true,
-      };
-      setDraft(completed);
-      localStorage.setItem(GUEST_INTRO_DRAFT_KEY, JSON.stringify(completed));
-      localStorage.setItem(GUEST_SIGNUP_PENDING_KEY, GUEST_OAUTH_SIGNUP_PENDING);
+      saveCompletedIntro(GUEST_OAUTH_SIGNUP_PENDING);
       const action = provider === "google" ? signInWithGoogle : signInWithApple;
       const result = await action({ next: nextPath, from: "signup" });
       if (result.error) {
@@ -337,7 +328,8 @@ function Welcome({ preview }: { preview: boolean }) {
       <OnboardingAthlete model={card} step={step} root={top} />
 
       {step !== "sport" && step !== "look" && (
-        <div className="onboarding-heading" data-compact={step === "overtake"}>
+        <div className="onboarding-heading" data-compact={step === "overtake"} style={step === "account" ? { alignItems: "center" } : undefined}>
+          {step === "account" && back}
           <div style={{ flex: 1, minWidth: 0 }}>
             <AppHeading level={1} role="display">
               {step === "overtake" ? "Sample race" : ONBOARDING_TITLES[step]}
@@ -499,7 +491,7 @@ function Welcome({ preview }: { preview: boolean }) {
                 onGoogle={() => void createSocialAccount("google")}
                 onEmail={() => { setError(null); setEmailExpanded(true); }}
               />
-              <div className="onboarding-actions">{back}</div>
+              {error && <AppParagraph role="alert">{error}</AppParagraph>}
             </>
           ) : (
             <form className="onboarding-account" onSubmit={createAccount}>
@@ -512,12 +504,10 @@ function Welcome({ preview }: { preview: boolean }) {
                 <input type="password" autoComplete="new-password" minLength={6} required value={password} onChange={(e) => setPassword(e.target.value)} disabled={confirmation} />
               </label>
               {confirmation && <AppParagraph role="status">Check your email to confirm your account and continue setup.</AppParagraph>}
-              <div className="onboarding-actions">
-                {back}
-                <button className="fb-btn" type="submit" disabled={busy || confirmation || !email.trim() || password.length < 6}>
-                  {busy ? "Creating…" : "Continue"}
-                </button>
-              </div>
+              {error && <AppParagraph role="alert">{error}</AppParagraph>}
+              <button className="fb-btn" type="submit" disabled={busy || confirmation || !email.trim() || password.length < 6}>
+                {busy ? "Creating…" : "Continue"}
+              </button>
             </form>
           )}
           <AppParagraph typographyRole="caption">
@@ -526,7 +516,7 @@ function Welcome({ preview }: { preview: boolean }) {
         </>
       )}
 
-      {error && <AppParagraph role="alert">{error}</AppParagraph>}
+      {step !== "account" && error && <AppParagraph role="alert">{error}</AppParagraph>}
 
       {step !== "sport" && step !== "account" && step !== "overtake" && (
         <div className="onboarding-actions">

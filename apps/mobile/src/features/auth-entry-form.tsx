@@ -63,6 +63,16 @@ export function AuthEntryForm({
     [f.input, scale],
   );
 
+  const feedback = error ? (
+    <AppText role="caption" accessibilityRole="alert" numberOfLines={2} adjustsFontSizeToFit style={{ color: c.statusError }}>
+      {error}
+    </AppText>
+  ) : notice ? (
+    <AppText role="caption" secondary numberOfLines={2} adjustsFontSizeToFit>
+      {notice}
+    </AppText>
+  ) : null;
+
   if (socialEnabled && !emailExpanded) {
     return (
       <View style={{ gap: 12 * scale }}>
@@ -73,22 +83,9 @@ export function AuthEntryForm({
           onGoogle={onGoogle}
           onEmail={onExpandEmail}
         />
-        {socialFooter ? (
-          socialFooter
-        ) : (
-          <>
-            {error ? (
-              <AppText role="body" accessibilityRole="alert" style={{ color: c.statusError }}>
-                {error}
-              </AppText>
-            ) : notice ? (
-              <AppText role="caption" secondary>
-                {notice}
-              </AppText>
-            ) : null}
-            <LegalLinks consent />
-          </>
-        )}
+        {feedback}
+        {socialFooter}
+        <LegalLinks consent />
       </View>
     );
   }
@@ -124,11 +121,7 @@ export function AuthEntryForm({
           if (!busy && !submitDisabled && email.trim() && password.length > 0) onSubmitEmail();
         }}
       />
-      {(error || notice) && (
-        <AppText role="caption" accessibilityRole={error ? "alert" : "text"} numberOfLines={2} adjustsFontSizeToFit style={error ? { color: c.statusError } : undefined}>
-          {error ?? notice}
-        </AppText>
-      )}
+      {feedback}
       <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
         {emailBackControl}
         <View style={{ flex: 1 }}>
