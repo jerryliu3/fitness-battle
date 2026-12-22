@@ -632,7 +632,6 @@ const f=useFocusStyles();
         <SectionStack divided={false}>
           <CrewGuestVenue onParentScrollLock={onParentScrollLock} />
           <View style={f.section}>
-            {user && <Text style={f.kicker}>Your people</Text>}
             <AppText accessibilityRole="header" role="display">Make room for your people.</AppText>
             <AppText role="body" secondary>
               {user
