@@ -79,6 +79,6 @@ function AthleteDetail({ identity, owner, mutationBusy, onBusy }: { identity: Ad
     <AdminRequestFeedback busy={fieldApi.busy} receipt={fieldApi.receipt} notice={fieldApi.notice} />
     {fields && (fields.length ? fields.map(field => <div key={field.id}><strong>{field.name}</strong><AppParagraph>{field.sport} · ends {formatWaveWhen(field.week_end)} ET</AppParagraph></div>) : <AppParagraph>No active fields.</AppParagraph>)}
     <AdminAthleteSettlement target={identity.id} name={account?.name || identity.displayName || identity.id} revision={account?.updatedAt ?? null} disabled={mutationBusy || accountApi.busy} onBusy={onBusy} onRefresh={load} />
-    {owner && <AdminScenarioControls target={identity.id} owner={owner} onTargetChange={() => {}} contextual onMutationBusy={onBusy} onCommitted={load} />}
+    {owner && <AdminScenarioControls target={identity.id} owner={owner} onTargetChange={() => {}} contextual externalBusy={mutationBusy} onMutationBusy={onBusy} onCommitted={load} />}
   </section>;
 }
