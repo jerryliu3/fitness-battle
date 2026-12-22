@@ -5,11 +5,12 @@ import { buildSleepView } from "./compete/health";
 import { competitionQueue } from "./compete/participation";
 import { competitionTrack, SPORTS, type CompeteState, type SportId } from "./compete/sports";
 import { COMPETE_CATEGORIES, type CompeteCategory, type CompeteEvent } from "./compete-home";
+import { marathonRaceRouteForEvent } from "./marathon-race-routes";
 import {
-  marathonRaceRouteForEvent,
-  MARATHON_RACE_ROUTE_CATALOG,
-  type MarathonRaceRouteRecord,
-} from "./marathon-race-routes";
+  findWeeklyRaceRoutePin,
+  WEEKLY_RACE_ROUTE_PINS,
+  type WeeklyRaceRoutePin,
+} from "./weekly-race-route-catalog";
 import {
   competitionEasternWeekStartIso,
   type WeeklyCompeteEventKey,
@@ -95,23 +96,12 @@ type WorldCityRecord = {
   coordinate: [number, number];
 };
 
-const INTERNATIONAL_HOST_CITIES: readonly WorldCityRecord[] = [
-  { id: "kyoto", name: "Kyoto", location: "Kyoto, Japan", coordinate: [135.7681, 35.0116] },
-  { id: "london", name: "London", location: "London, UK", coordinate: [-0.1276, 51.5072] },
-  { id: "zurich", name: "Zurich", location: "Zurich, Switzerland", coordinate: [8.5417, 47.3769] },
-  { id: "sydney", name: "Sydney", location: "Sydney, Australia", coordinate: [151.2093, -33.8688] },
-  { id: "paris", name: "Paris", location: "Paris, France", coordinate: [2.3522, 48.8566] },
-];
-
-const ALL_WORLD_CITIES: readonly WorldCityRecord[] = [
-  ...MARATHON_RACE_ROUTE_CATALOG.map((route) => ({
-    id: route.id,
-    name: route.name,
-    location: route.location,
-    coordinate: route.coordinates[0]!,
-  })),
-  ...INTERNATIONAL_HOST_CITIES,
-];
+const ALL_WORLD_CITIES: readonly WorldCityRecord[] = WEEKLY_RACE_ROUTE_PINS.map((pin) => ({
+  id: pin.id,
+  name: pin.name,
+  location: pin.location,
+  coordinate: pin.coordinate,
+}));
 
 /** Zoom level where the globe sphere fills `diameterPx` logical pixels (`D = (512 / π) * 2^z`). */
 export function sportingWorldEarthZoom(diameterPx: number): number {
@@ -292,18 +282,8 @@ function shortCityLabel(location: string, fallbackName: string): string {
 function catalogLocationForCourse(
   courseName: string,
   coordinate?: readonly [number, number],
-): MarathonRaceRouteRecord | undefined {
-  const normalized = courseName.trim().toLowerCase();
-  const byName = MARATHON_RACE_ROUTE_CATALOG.find(
-    (entry) => entry.name.toLowerCase() === normalized,
-  );
-  if (byName) return byName;
-  if (!coordinate) return undefined;
-  return MARATHON_RACE_ROUTE_CATALOG.find(
-    (entry) =>
-      entry.coordinates[0] &&
-      sportingWorldAngularDistanceRad(coordinate, entry.coordinates[0]) < 0.008,
-  );
+): WeeklyRaceRoutePin | undefined {
+  return findWeeklyRaceRoutePin(courseName, coordinate);
 }
 
 const ALL_WORLD_EVENTS: readonly CompeteEvent[] = ["running", "cycling", "walking", "strength", "sleep"];
