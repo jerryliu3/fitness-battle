@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import type { AdminRaceRoute } from "@/lib/admin-route-input";
 import type { AdminRouteAssignment } from "@/lib/admin-route-overview";
 import type { AdminWaveFieldParticipants } from "@/lib/admin-wave-participants";
+import { AdminRequestFeedback } from "@/features/admin/components/admin-primitives";
 import { AppParagraph, AppText, SectionHeader } from "@/ui/section";
 import {
-  AdminStatusNote,
   AdminTable,
   RouteMapPreview,
   adminCell,
@@ -16,7 +16,7 @@ import {
 } from "./admin-route-shared";
 
 export function AdminWavesWorkspace() {
-  const { busy, note, setNote, perform, read } = useAdminRouteApi();
+  const { busy, receipt, notice, setReceipt, perform, read } = useAdminRouteApi();
   const [overview, setOverview] = useState<RouteOverview | null>(null);
   const [routes, setRoutes] = useState<{ id: string; name: string }[]>([]);
   const [selectedWave, setSelectedWave] = useState<string | null>(null);
@@ -29,8 +29,7 @@ export function AdminWavesWorkspace() {
       if (!current()) return;
       setOverview(data.overview ?? null);
       setRoutes((data.routes ?? []).map((row: { id: string; name: string }) => ({ id: row.id, name: row.name })));
-      if (!data.overview?.assignments?.length) setNote("No frozen wave assignments yet.");
-    });
+    }, "read");
   }
 
   useEffect(() => { load(); }, []);
@@ -43,10 +42,11 @@ export function AdminWavesWorkspace() {
       setRoutePreview(null);
       return;
     }
+    setRoutePreview(null);
     void perform(async (signal, current) => {
       const { route } = await read(`/api/admin/routes?id=${encodeURIComponent(routeId)}`, signal);
       if (current()) setRoutePreview(route as AdminRaceRoute);
-    });
+    }, "read");
   }, [selectedRow?.route_id]);
 
   function assignWaveRoute() {
@@ -54,7 +54,7 @@ export function AdminWavesWorkspace() {
     void perform(async (signal, current) => {
       await read("/api/admin/routes/assign", signal, { waveStart: selectedWave, routeId: overrideRouteId.trim() });
       if (!current()) return;
-      setNote("Upcoming wave reassigned.");
+      setReceipt("Upcoming wave reassigned.");
       setOverrideRouteId("");
       load();
     });
@@ -67,7 +67,7 @@ export function AdminWavesWorkspace() {
       if (!current()) return;
       const eventRows = Number(refreshed?.weekly_event_venues ?? 0);
       const waveRows = Number(refreshed?.weekly_race_routes ?? 0);
-      setNote(
+      setReceipt(
         waveStart
           ? `Refreshed frozen map for this wave (${eventRows} event venue row(s), ${waveRows} weekly row(s)).`
           : `Refreshed in-progress weeks (${eventRows} event venue row(s), ${waveRows} weekly row(s)). Past weeks unchanged.`,
@@ -82,6 +82,7 @@ export function AdminWavesWorkspace() {
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
+      <AdminRequestFeedback receipt={receipt} notice={notice} busy={busy} />
       <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
         <SectionHeader title="Competition waves" action={
           <div className="focus-actions">
@@ -104,11 +105,10 @@ export function AdminWavesWorkspace() {
               {overview.assignments.length ? overview.assignments.map(row => (
                 <tr
                   key={row.wave_start}
-                  onClick={() => setSelectedWave(row.wave_start)}
-                  style={{ cursor: "pointer", background: selectedWave === row.wave_start ? "var(--wash)" : undefined }}
+                  style={{ background: selectedWave === row.wave_start ? "var(--app-accent-secondary-soft)" : undefined }}
                 >
                   <td style={adminCell}>
-                    {formatWaveWhen(row.wave_start)}
+                    <button type="button" className="fb-btn-line" disabled={busy} aria-pressed={selectedWave === row.wave_start} onClick={() => setSelectedWave(row.wave_start)}>{formatWaveWhen(row.wave_start)}</button>
                     <br />
                     <code className="fb-copy">{row.wave_start}</code>
                   </td>
@@ -126,7 +126,7 @@ export function AdminWavesWorkspace() {
             </tbody>
           </AdminTable>
         ) : (
-          <AppParagraph typographyRole="body">Loading waves…</AppParagraph>
+          <AppParagraph typographyRole="body">{busy ? "Loading waves…" : "Waves unavailable. Refresh to try again."}</AppParagraph>
         )}
       </section>
 
@@ -147,7 +147,7 @@ export function AdminWavesWorkspace() {
               {routePreview?.coordinates?.length ? (
                 <RouteMapPreview coordinates={routePreview.coordinates} name={routePreview.name} height={260} />
               ) : (
-                <AppParagraph typographyRole="body">Loading route map…</AppParagraph>
+                <AppParagraph typographyRole="body">{busy ? "Loading route map…" : "Route map unavailable."}</AppParagraph>
               )}
               <div className="focus-actions">
                 <button type="button" className="fb-btn-line" disabled={busy} onClick={() => refreshSnapshots(selectedRow.wave_start)}>
@@ -173,7 +173,7 @@ export function AdminWavesWorkspace() {
         </section>
       ) : null}
 
-      <AdminStatusNote note={note} />
+
     </div>
   );
 }

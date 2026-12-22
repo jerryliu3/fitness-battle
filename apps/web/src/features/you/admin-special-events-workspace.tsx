@@ -14,7 +14,8 @@ import {
   type SportId,
 } from "@fitness-battle/shared";
 import { AppParagraph, SectionHeader } from "@/ui/section";
-import { AdminStatusNote, AdminTable, adminCell, formatWaveWhen, useAdminRouteApi } from "./admin-route-shared";
+import { AdminRequestFeedback } from "@/features/admin/components/admin-primitives";
+import { AdminTable, adminCell, formatWaveWhen, useAdminRouteApi } from "./admin-route-shared";
 
 const newDraft = (preset: SpecialEventPresetId = "daily_survivor", sport: SportId = "running"): SaveSpecialEventEditionInput => ({
   id: null,
@@ -39,7 +40,8 @@ const TEXT_FIELDS = [
 ] as const;
 
 export function AdminSpecialEventsWorkspace() {
-  const { busy, note, setNote, perform, read } = useAdminRouteApi();
+  const { busy, receipt, notice, setNote, setReceipt, perform, read } = useAdminRouteApi();
+  const [loaded, setLoaded] = useState(false);
   const [editions, setEditions] = useState<SpecialEventEdition[]>([]);
   const [templates, setTemplates] = useState<SpecialEventTemplate[]>([]);
   const [draft, setDraft] = useState<SaveSpecialEventEditionInput>(() => newDraft());
@@ -57,7 +59,8 @@ export function AdminSpecialEventsWorkspace() {
       if (!current()) return;
       setEditions((data.editions ?? []) as SpecialEventEdition[]);
       setTemplates((data.templates ?? []) as SpecialEventTemplate[]);
-    });
+      setLoaded(true);
+    }, "read");
   }
 
   useEffect(() => { load(); }, []);
@@ -66,7 +69,7 @@ export function AdminSpecialEventsWorkspace() {
     void perform(async (signal, current) => {
       await read("/api/admin/special-events", signal, payload);
       if (!current()) return;
-      setNote(message);
+      setReceipt(message);
       if (clear) resetDraft();
       load();
     });
@@ -74,7 +77,7 @@ export function AdminSpecialEventsWorkspace() {
 
   function parseConfigJson(): SaveSpecialEventEditionInput["config"] | null {
     try { return JSON.parse(configText) as SaveSpecialEventEditionInput["config"]; }
-    catch { setNote("Config JSON is invalid."); return null; }
+    catch { setNote("Config JSON is invalid.", "error"); return null; }
   }
 
   function saveDraft(overridePublished?: boolean) {
@@ -110,16 +113,9 @@ export function AdminSpecialEventsWorkspace() {
 
   function patchAdmin(body: Record<string, unknown>, message: (data: Record<string, unknown>) => string) {
     void perform(async (signal, current) => {
-      const response = await fetch("/api/admin/special-events", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal,
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Could not update special events.");
+      const data = await read("/api/admin/special-events", signal, body, "PATCH");
       if (!current()) return;
-      setNote(message(data));
+      setReceipt(message(data));
       load();
     });
   }
@@ -127,6 +123,7 @@ export function AdminSpecialEventsWorkspace() {
   const now = new Date();
   return (
     <div style={{ display: "grid", gap: 20 }}>
+      <AdminRequestFeedback receipt={receipt} notice={notice} busy={busy} />
       <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
         <SectionHeader
           title={draft.id ? `Edit edition · ${draft.title}` : "Create special event edition"}
@@ -212,7 +209,7 @@ export function AdminSpecialEventsWorkspace() {
                   </div>
                 </td>
               </tr>
-            )) : <tr><td colSpan={6} style={adminCell}>No special event editions scheduled yet.</td></tr>}
+            )) : <tr><td colSpan={6} style={adminCell}>{loaded ? "No special event editions scheduled yet." : busy ? "Loading editions…" : "Editions unavailable. Refresh to try again."}</td></tr>}
           </tbody>
         </AdminTable>
       </section>
@@ -262,12 +259,12 @@ export function AdminSpecialEventsWorkspace() {
                   </button>
                 </td>
               </tr>
-            )) : <tr><td colSpan={5} style={adminCell}>No repeating templates yet.</td></tr>}
+            )) : <tr><td colSpan={5} style={adminCell}>{loaded ? "No repeating templates yet." : busy ? "Loading templates…" : "Templates unavailable. Refresh to try again."}</td></tr>}
           </tbody>
         </AdminTable>
       </section>
 
-      <AdminStatusNote note={note} />
+
     </div>
   );
 }

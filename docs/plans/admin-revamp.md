@@ -300,7 +300,7 @@ The final workspaces are Overview, Waves, Courses, Special events, Athletes and 
 |---|---|---|
 | 01 | Baseline and regression safety | In review — see [baseline and verification](admin-baseline.md) |
 | 02 | Dedicated shell | Implemented on stacked branch `admin/02-shell`; CI and visual review pending |
-| 03 | Shared primitives | Planned |
+| 03 | Shared primitives | Implemented on stacked branch `admin/03-primitives`; CI and visual review pending |
 | 04 | Course library | Planned |
 | 05 | Course editor and QA | Planned |
 | 06 | Waves and frozen geometry | Planned |

@@ -1,0 +1,97 @@
+.admin-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--app-border-subtle);
+  background: var(--app-surface-card);
+  color: var(--app-text-primary);
+  cursor: pointer;
+  font: var(--type-label);
+}
+.admin-button.is-primary {
+  background: var(--app-action-primary);
+  color: var(--app-text-on-action);
+  border-color: transparent;
+}
+.admin-button:not(:disabled):hover { border-color: var(--app-text-secondary); }
+.admin-button:disabled { opacity: .5; cursor: default; }
+.admin-button:focus-visible, .admin-table-scroll:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 3px;
+}
+.admin-table-scroll {
+  overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--app-border-subtle);
+  border-radius: 12px;
+}
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font: var(--type-body);
+  color: var(--app-text-primary);
+}
+.admin-table th, .admin-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--app-border-subtle);
+  text-align: start;
+  vertical-align: middle;
+}
+.admin-table th { background: var(--app-accent-secondary-soft); font: var(--type-label); }
+.admin-table tbody tr:last-child td { border-bottom: 0; }
+.admin-table td { overflow-wrap: anywhere; }
+.admin-filter-bar, .admin-confirm-actions {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.admin-confirm-actions { justify-content: flex-end; margin-top: 20px; }
+.admin-filter-bar > label { display: grid; gap: 6px; min-width: 0; }
+.admin-detail-panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  background: var(--app-surface-card);
+  border: 1px solid var(--app-border-subtle);
+  border-radius: 16px;
+}
+.admin-form-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.admin-form-section legend { padding: 0; margin-bottom: 12px; font: var(--type-heading); }
+.admin-form-section > label { display: grid; gap: 6px; min-width: 0; }
+.admin-form-section > label:has(input[type="checkbox"]) { display: flex; align-items: center; }
+.admin-form-section input:not([type="checkbox"]), .admin-form-section textarea { max-width: 100%; }
+.admin-notice {
+  border: 1px solid var(--app-border-subtle);
+  border-inline-start: 3px solid var(--app-accent-secondary);
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: var(--app-surface-card);
+  color: var(--app-text-primary);
+}
+.admin-notice.is-success { border-inline-start-color: var(--app-status-success); background: var(--app-status-success-soft); }
+.admin-notice.is-warning { border-inline-start-color: var(--app-action-primary); }
+.admin-notice.is-error { border-inline-start-color: var(--app-status-error); }
+.admin-notice p, .admin-request-pending { margin: 0; overflow-wrap: anywhere; }
+.admin-request-feedback { display: grid; gap: 8px; }
+.admin-request-feedback:empty { display: none; }
+.admin-request-pending { color: var(--app-text-secondary); }
+.admin-empty-state { display: grid; gap: 8px; justify-items: start; padding: 20px; }
+.admin-empty-state h3, .admin-empty-state p { margin: 0; }
+@media (max-width: 600px) {
+  .admin-filter-bar > label { flex: 1 1 100%; }
+  .admin-confirm-actions > button { flex: 1 1 120px; }
+}
