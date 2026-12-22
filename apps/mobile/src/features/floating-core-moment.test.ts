@@ -2,7 +2,6 @@ import { createElement, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  computeDrainDurationSec,
   createRaceCourse,
   freshState,
   type CompetitionMoment as Moment,
@@ -31,6 +30,9 @@ vi.mock("../lib/compete-store", () => ({
 }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
+vi.mock("../theme", () => ({
+  useThemeColors: () => ({ ink: "#172D3D", card: "#FFFFFF", line: "#EEE", tennis: "#FFBC13", actionSoft: "#FFF5D1", textOnAction: "#172D3D" }),
+}));
 vi.mock("../ui/map-hud", () => ({ MapHudBackdrop: "MapHudBackdrop", useMapHud: () => ({ chrome: {}, ink: "#172D3D" }) }));
 vi.mock("../ui/material-back", () => ({ MaterialClose: "MaterialClose" }));
 vi.mock("../ui/field-follow-chip", () => ({ FieldFollowChip: "FieldFollowChip" }));
@@ -197,7 +199,7 @@ describe("FloatingCoreMoment", () => {
     await act(async () => findButton(renderer, "Hold to move")!.props.onPressIn());
     await stepFrame(0);
     expect(map().progress).toBeCloseTo(pausedAt);
-    await stepFrame(computeDrainDurationSec(500) * 1000);
+    await stepFrame(15_000);
     expect(map().arrived).toBe(true);
     expect(textsOf(renderer)).toContain("+10.0 mi added");
     expect(renderer.root.findByType("CompeteSheet" as never).props.fixedDock).toBe(true);

@@ -9,7 +9,6 @@ import {
   competitionTrack,
   competePeriodWindow,
   computeActivePower,
-  computeDrainDurationSec,
   computeSettlePower,
   easeMotionProgress,
   floatingCoreChargeTotal,
@@ -27,6 +26,7 @@ import {
 } from "@fitness-battle/shared";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useCompeteStore } from "../lib/compete-store";
+import { useThemeColors } from "../theme";
 import { playCue } from "../lib/haptics";
 import { AppIcon } from "../ui/app-icon";
 import { CompeteSheet } from "../ui/compete-sheet";
@@ -45,6 +45,7 @@ import { useCompetitionCourse } from "./use-competition-course";
 const REPLAY = { zoomBoost: 0, focus: 0, passEffects: [] };
 const ignoreMapChrome = () => {};
 const REST = { progress: 0, power: 0, flowPhase: 0, overtakePulse: 0 };
+const ROUTE_DURATION_MS = 15_000;
 const MILE_METRES = 1609.344;
 const HAPTIC_CUES = {
   impact_medium: "medium", impact_light: "light", impact_heavy: "heavy", notification_success: "success",
@@ -76,6 +77,7 @@ export function FloatingCoreMoment({
   const [width, setWidth] = useState(window.width);
   const orbSize = Math.round(Math.max(148, Math.min(196, floatingCoreOrbSize(width) * 1.95)));
   const hud = useMapHud();
+  const c = useThemeColors();
   const reduced = useReducedMotion();
   const { state } = useCompeteStore();
   const { blocks } = useAthleteBlocks();
@@ -163,7 +165,6 @@ export function FloatingCoreMoment({
     void playCue(HAPTIC_CUES[HAPTIC_PRESETS.holdStart]);
     const from = frameState.current;
     const fromClock = invertMotionProgress(from.progress);
-    const duration = computeDrainDurationSec(totalCharge) * 1000;
     let started: number | null = null;
     let last = 0;
     let lastHaptic = 0;
@@ -171,7 +172,7 @@ export function FloatingCoreMoment({
     const tick = (now: number) => {
       started ??= now;
       const elapsed = now - started;
-      const clock = Math.min(1, fromClock + elapsed / duration);
+      const clock = Math.min(1, fromClock + elapsed / ROUTE_DURATION_MS);
       const progress = easeMotionProgress(clock);
       if (clock >= 1 || progress >= 1) {
         complete();
@@ -240,21 +241,21 @@ export function FloatingCoreMoment({
         fitRequest={fitRequest}
       />
       <View pointerEvents="box-none" style={[styles.header, { top: insets.top + 8 }]}>
-        <MaterialClose onPress={confirm} label="Close route progress" />
+        <MaterialClose onPress={confirm} label="Close route progress" tinted />
         <View style={[styles.score, hud.chrome]}>
-          <MapHudBackdrop radius={24} />
+          <MapHudBackdrop radius={24} tinted />
           <Text style={[textStyle("label"), { color: hud.ink }]}>{pill.text}</Text>
-          {pill.overtakeLabel ? <Text style={[textStyle("caption"), { color: hud.ink }]}>{pill.overtakeLabel}</Text> : null}
+          {pill.overtakeLabel ? <Text style={[textStyle("caption"), styles.overtakeChip, { backgroundColor: c.actionSoft, color: c.ink }]}>{pill.overtakeLabel}</Text> : null}
         </View>
         <View style={styles.toolSpacer} />
       </View>
       <View pointerEvents="box-none" style={[styles.tools, { top: insets.top + 112 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Fit route" style={[styles.tool, hud.chrome]}
           onPress={() => { setFollowing(false); setFitRequest(n => n + 1); }}>
-          <MapHudBackdrop radius={22} />
+          <MapHudBackdrop radius={22} tinted />
           <AppIcon name="expand" size={20} color={hud.ink} />
         </Pressable>
-        <FieldFollowChip following={following} athleteName="me" onPress={() => toggleFollow()} />
+        <FieldFollowChip following={following} athleteName="me" tinted onPress={() => toggleFollow()} />
       </View>
 
       {!done ? (
@@ -276,22 +277,22 @@ export function FloatingCoreMoment({
               size={orbSize} active={playing} animated={false} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Skip animation" style={[styles.skip, styles.action, hud.chrome]} onPress={complete}>
-            <MapHudBackdrop radius={24} />
+            <MapHudBackdrop radius={24} tinted />
             <Text style={[textStyle("label"), { color: hud.ink }]}>Skip</Text>
           </Pressable>
         </View>
       ) : (
         <CompeteSheet active fixedDock keepMaterialOnExpand defaultIndex={1} expandRequest={0} overview={
           <View style={styles.actionRow}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Replay" style={[styles.action, styles.equalAction, hud.chrome]}
+            <Pressable accessibilityRole="button" accessibilityLabel="Replay"
+              style={[styles.action, styles.equalAction, { backgroundColor: c.card, borderColor: c.line, borderWidth: 1 }]}
               onPress={() => { pause(true); update(REST); focus(); }}>
-              <MapHudBackdrop radius={24} />
-              <AppIcon name="replay" size={18} color={hud.ink} />
-              <Text style={[textStyle("label"), { color: hud.ink }]}>Replay</Text>
+              <AppIcon name="replay" size={18} color={c.ink} />
+              <Text style={[textStyle("label"), { color: c.ink }]}>Replay</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={continueLabel} style={[styles.action, styles.equalAction, hud.chrome]} onPress={confirm}>
-              <MapHudBackdrop radius={24} />
-              <Text style={[textStyle("label"), { color: hud.ink }]}>{continueLabel}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={continueLabel}
+              style={[styles.action, styles.equalAction, { backgroundColor: c.tennis }]} onPress={confirm}>
+              <Text style={[textStyle("label"), { color: c.textOnAction }]}>{continueLabel}</Text>
             </Pressable>
           </View>
         }>
@@ -320,6 +321,7 @@ const styles = StyleSheet.create({
   dock: { position: "absolute", left: 0, right: 0, alignItems: "center", justifyContent: "center" },
   skip: { position: "absolute", right: 16 },
   action: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  overtakeChip: { borderRadius: 12, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 3 },
   actionRow: { flexDirection: "row", gap: 8 },
   equalAction: { flex: 1 },
 });

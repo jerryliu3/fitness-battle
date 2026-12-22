@@ -1,4 +1,4 @@
-vi.mock("./course-liquid-surge", () => ({ CourseLiquidAvatar: "CourseLiquidAvatar", CourseLiquidRoute: "CourseLiquidRoute" }));
+vi.mock("./course-liquid-surge", () => ({ CourseLiquidRoute: "CourseLiquidRoute" }));
 vi.mock("./map-attribution", () => ({ MapAttribution: "MapAttribution" }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) }));
 vi.mock("./app-icon", () => ({ AppIcon: "AppIcon" }));
@@ -51,7 +51,7 @@ vi.mock("react-native-gesture-handler", () => ({
     },
   },
 }));
-vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer" }));
+vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer", RasterDemSource: "RasterDemSource", Terrain: "Terrain" }));
 import CourseMap from "./course-map";
 let renderer: ReactTestRenderer;
 type TestFrame = (time: number) => void;
@@ -202,7 +202,10 @@ it("follows automatic progress along the route and settles on the racer", async 
   }
 });
 
-it.each(["ios", "android"])("keeps %s lock during two-finger gestures and unlocks on a one-finger pan", async os => {
+it.each([
+  { os: "ios", fueling: false }, { os: "android", fueling: false },
+  { os: "ios", fueling: true }, { os: "android", fueling: true },
+])("keeps $os lock during two-finger gestures and unlocks on a pan (fueling=$fueling)", async ({ os, fueling }) => {
   calls.os = os;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -211,6 +214,8 @@ it.each(["ios", "android"])("keeps %s lock during two-finger gestures and unlock
     lanes: [{ id: "you", name: "You", initials: "Y", you: true, value: 0 }],
     unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(),
     onFollowChange: vi.fn(), followAthlete: true, mapFollowing: true,
+    replay: fueling ? { zoomBoost: 0, focus: 0, passEffects: [] } : undefined,
+    liquidSurge: fueling ? { power: 0, flowPhase: 0, overtakePulse: 0, arrived: false } : undefined,
   };
   await act(async () => { renderer = create(createElement(CourseMap, props), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
   const map = renderer.root.findByType("Map" as never);

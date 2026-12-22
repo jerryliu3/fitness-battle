@@ -27,14 +27,14 @@ export function useMapHud() {
   );
 }
 
-export function MapHudBackdrop({ radius }: { radius: number }) {
+export function MapHudBackdrop({ radius, tinted = false }: { radius: number; tinted?: boolean }) {
   const { mode, colors } = useAppTheme();
   const fallback = useThemeColors();
   const palette = colors ?? fallback;
   return (
     <View pointerEvents="none" accessible={false} style={[FILL, { borderRadius: radius, overflow: "hidden" }]}>
-      <MaterialPanel style={FILL} fallbackColor={palette?.card} cornerRadius={radius} />
-      {mode === "light" ? <View style={[FILL, { backgroundColor: palette?.mapHudSurface }]} /> : null}
+      <MaterialPanel style={FILL} fallbackColor={tinted ? palette?.mapHudSurface : palette?.card} cornerRadius={radius} />
+      {mode === "light" || tinted ? <View style={[FILL, { backgroundColor: palette?.mapHudSurface }]} /> : null}
     </View>
   );
 }
