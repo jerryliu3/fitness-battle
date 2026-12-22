@@ -24,7 +24,9 @@ function preferredEntry(rows: AdminWaveIndexEntry[], now: number) {
 }
 
 export function AdminWavesWorkspace() {
-  const { busy, receipt, notice, setReceipt, setNote, perform, read } = useAdminRouteApi();
+  const { busy: routeBusy, receipt, notice, setReceipt, setNote, perform, read } = useAdminRouteApi();
+  const [fieldBusy, setFieldBusy] = useState(false);
+  const busy = routeBusy || fieldBusy;
   const [rows, setRows] = useState<AdminWaveIndexEntry[] | null>(null);
   const [limited, setLimited] = useState(false);
   const [routes, setRoutes] = useState<{ id: string; name: string; is_active: boolean }[]>([]);
@@ -171,7 +173,7 @@ export function AdminWavesWorkspace() {
               </div>}
               {selectedRow.kind === "wave" && <div className="waves-section">
                 <SectionHeader title="Seated athletes" />
-                {detail.participants.length ? <AdminWaveFields key={selectedRow.key} fields={detail.participants} onChanged={() => load(selectedRow.key)} /> : <AdminEmptyState title="No seated fields" description="No participant fields have been recorded for this wave." />}
+                {detail.participants.length ? <AdminWaveFields key={selectedRow.key} fields={detail.participants} onBusy={setFieldBusy} onChanged={() => load(selectedRow.key)} /> : <AdminEmptyState title="No seated fields" description="No participant fields have been recorded for this wave." />}
               </div>}
             </>}
           </AdminDetailPanel>
