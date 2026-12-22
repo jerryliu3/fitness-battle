@@ -19,7 +19,10 @@ import {
   guestIntroForAccount,
   isGuestPhoto,
   onboardingAthleteCard,
+  onboardingAthleteCardWithSyncedRecords,
   onboardingCalibrationChecklist,
+  isOnboardingHistoryImportLockedError,
+  onboardingRecordsFromExistingActivities,
   onboardingCountryAndUnitsFromLocale,
   onboardingPortrait,
   onboardingRhythmDesign,
@@ -170,6 +173,13 @@ export default function Onboarding() {
   const flipAnim = useRef(new Animated.Value(0)).current;
   const trackerIntroAnim = useRef(new Animated.Value(0)).current;
   const calibrationStartedForRun = useRef<string | null>(null);
+  const calibrationSnapshotRef = useRef<{
+    runKey: string;
+    foundCount: number;
+    scannedCount: number;
+    verified: boolean;
+    personalRecords: SyncedPersonalRecordItem[];
+  } | null>(null);
 
   useEffect(() => {
     if (!state) return;
@@ -311,14 +321,7 @@ export default function Onboarding() {
   useEffect(() => {
     if (step !== 2 || !ready) return;
     const runKey = `${calibrationMode}:${calibrationProvider ?? "none"}:${preview ? "preview" : "live"}`;
-    if (calibrationStartedForRun.current === runKey) return;
-    calibrationStartedForRun.current = runKey;
-
     let alive = true;
-    setCalibDone(false);
-    setCalibError(null);
-    setCalibStep(0);
-    setScanStats({ scanned: 0, found: 0, verified: false, personalRecords: [] });
 
     const finishSteps = async (
       foundCount: number,
@@ -367,9 +370,26 @@ export default function Onboarding() {
       setCalibStep(4);
       await pause(1500);
       if (!alive) return;
+      calibrationSnapshotRef.current = { runKey, foundCount, scannedCount, verified, personalRecords };
+      setSelectedRecordIds(new Set(personalRecords.map((record) => record.id)));
       setCalibDone(true);
       void playPattern("confirm");
     };
+
+    if (calibrationStartedForRun.current === runKey) {
+      if (calibDone) return;
+      const snap = calibrationSnapshotRef.current;
+      if (snap?.runKey === runKey) {
+        void finishSteps(snap.foundCount, snap.scannedCount, snap.verified, snap.personalRecords);
+        return () => { alive = false; };
+      }
+      calibrationStartedForRun.current = null;
+    }
+    calibrationStartedForRun.current = runKey;
+    setCalibDone(false);
+    setCalibError(null);
+    setCalibStep(0);
+    setScanStats({ scanned: 0, found: 0, verified: false, personalRecords: [] });
 
     if (preview || calibrationMode === "provisional" || !user || !state) {
       void finishSteps(0, 0, false, []);
@@ -554,8 +574,18 @@ export default function Onboarding() {
           if (!outcome.leaseOpen) ticket = undefined;
         }
       } catch (err) {
-        if (alive) {
-          setCalibError(err instanceof Error ? err.message : "Could not finish history calibration.");
+        if (alive && state) {
+          const message = err instanceof Error ? err.message : "";
+          if (isOnboardingHistoryImportLockedError(message)) {
+            const recovered = onboardingRecordsFromExistingActivities(state.activities, units);
+            foundCount = recovered.foundCount;
+            scannedCount = Math.max(scannedCount, recovered.foundCount);
+            verified = recovered.verified;
+            personalRecords = recovered.personalRecords;
+            setCalibError(null);
+          } else {
+            setCalibError(message || "Could not finish history calibration.");
+          }
         }
       } finally {
         if (ticket && liveApi) {
@@ -706,15 +736,21 @@ export default function Onboarding() {
         }),
         sport: sportById(sport).name,
       };
-  const studioCardModel =
-    !scanStats.verified && (baseStudioModel.score ?? 0) === 0
-      ? {
-          ...baseStudioModel,
-          score: baselineScore,
-          rank: rankForElo(baselineScore).name,
-          design: baselineDesign,
-        }
-      : baseStudioModel;
+  const studioCardModel = (() => {
+    const base =
+      !scanStats.verified && (baseStudioModel.score ?? 0) === 0
+        ? {
+            ...baseStudioModel,
+            score: baselineScore,
+            rank: rankForElo(baselineScore).name,
+            design: baselineDesign,
+          }
+        : baseStudioModel;
+    if (scanStats.personalRecords.length > 0 && step >= 2 && step <= 3) {
+      return onboardingAthleteCardWithSyncedRecords(base, scanStats.personalRecords, selectedRecordIds);
+    }
+    return base;
+  })();
 
   const liveEffortScore = studioCardModel.score ?? 0;
   const liveRankName = studioCardModel.rank ?? rankForElo(liveEffortScore).name;

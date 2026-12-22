@@ -26,6 +26,7 @@ import {
   onboardingPreviewScore,
   onboardingAccountRecap,
   onboardingAccountSubtitle,
+  athleteCardHighlightsFromSyncedRecords,
   onboardingSyncedPersonalRecords,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
@@ -261,6 +262,13 @@ describe("onboarding destination catalog", () => {
       new Date("2026-12-22T15:00:00Z"),
     );
     expect(records.some((r) => r.label.includes("5K") && r.value === "21:40")).toBe(true);
+    const selected = new Set(records.map((r) => r.id));
+    const highlights = athleteCardHighlightsFromSyncedRecords(records, selected);
+    expect(highlights.length).toBeGreaterThan(0);
+    expect(highlights.every((h) => h.kind === "record")).toBe(true);
+    const one = records[0]!;
+    expect(athleteCardHighlightsFromSyncedRecords(records, new Set())).toEqual([]);
+    expect(athleteCardHighlightsFromSyncedRecords(records, new Set([one.id]))[0]?.value).toBe(one.value);
     expect(records.some((r) => r.label.includes("Longest") && r.value.includes("mi"))).toBe(true);
     expect(onboardingSyncedPersonalRecords([], [], "metric")).toEqual([]);
     expect(resolveOnboardingEventsToJoin("cycling", ["running", "cycling"])).toEqual(["running", "cycling"]);

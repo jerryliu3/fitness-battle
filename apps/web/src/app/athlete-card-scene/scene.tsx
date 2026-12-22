@@ -28,7 +28,7 @@ export function AthleteCardScene() {
   useEffect(() => {
     if (message) signalEmbedHost("athlete-card-rendered", parentOrigin() ?? "*");
   }, [message]);
-  return <main style={{ ...appearanceVariables(message?.appearance ?? "system"), minHeight: "100dvh", background: "transparent", padding: "0 2.5%", overflow: "hidden" }}>
+  return <main style={{ ...appearanceVariables(message?.appearance ?? "system"), minHeight: "100dvh", background: "transparent", padding: "3% 6%", overflow: "hidden" }}>
     <style>{"html,body { background: transparent !important; }"}</style>
     {message ? <AthleteCrest model={message.model} active={message.active} /> : null}
   </main>;

@@ -13,7 +13,7 @@ import {
 import { activityFromSample } from "./fitness/samples";
 import { SPORTS, SPORT_IDS, type Activity, type SportId, type UnitSystem } from "./compete/sports";
 import type { ActivitySample } from "./types";
-import { athleteCardModelForPeer, type AthleteCardModel } from "./athlete-card";
+import { athleteCardModelForPeer, type AthleteCardHighlightItem, type AthleteCardModel } from "./athlete-card";
 import { athleteLocationLine, COUNTRY_OPTIONS } from "./countries";
 import { parsePortrait, type Portrait } from "./portraits";
 import { type RankSymbolId } from "./rank-symbols";
@@ -517,7 +517,52 @@ export interface SyncedPersonalRecordItem {
   activityId: string;
   label: string;
   value: string;
+  /** ISO started-at for card dates. */
+  date: string;
   dateLabel: string;
+}
+
+/** Map synced onboarding records to card face/back highlights (respects review selection). */
+export function athleteCardHighlightsFromSyncedRecords(
+  records: readonly SyncedPersonalRecordItem[],
+  selectedRecordIds: ReadonlySet<string>,
+  limit = 3,
+): AthleteCardHighlightItem[] {
+  return records
+    .filter((record) => selectedRecordIds.has(record.id))
+    .slice(0, limit)
+    .map((record) => ({
+      id: record.id,
+      kind: "record" as const,
+      label: record.label,
+      value: record.value,
+      date: record.date,
+    }));
+}
+
+export function onboardingAthleteCardWithSyncedRecords(
+  model: AthleteCardModel,
+  records: readonly SyncedPersonalRecordItem[],
+  selectedRecordIds: ReadonlySet<string>,
+): AthleteCardModel {
+  const highlights = athleteCardHighlightsFromSyncedRecords(records, selectedRecordIds);
+  if (!highlights.length) return { ...model, records: [], personalBests: [] };
+  return { ...model, records: highlights, personalBests: highlights };
+}
+
+export function isOnboardingHistoryImportLockedError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return lower.includes("already complete") || lower.includes("history_locked") || lower.includes("in progress");
+}
+
+export function onboardingRecordsFromExistingActivities(
+  existingActivities: readonly Activity[],
+  units: UnitSystem,
+  now: Date = new Date(),
+): { foundCount: number; verified: boolean; personalRecords: SyncedPersonalRecordItem[] } {
+  const personalRecords = onboardingSyncedPersonalRecords([], existingActivities, units, now);
+  const foundCount = existingActivities.length;
+  return { foundCount, verified: foundCount > 0, personalRecords };
 }
 
 /** Drop highlight activities that only back deselected personal records. */
@@ -574,6 +619,7 @@ export function onboardingSyncedPersonalRecords(
           activityId: attempt.activityId,
           label: recordChipLabel(attempt.sport, spec.label),
           value: formatRecordValue(recordAttemptValue(attempt), attempt.distanceId, units),
+          date: attempt.startedAt,
           dateLabel: formatAppDateTime(new Date(attempt.startedAt), { timeZone: APP_TIMEZONE }),
         },
       ];

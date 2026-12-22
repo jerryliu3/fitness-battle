@@ -16,7 +16,10 @@ import {
   guestIntroForAccount,
   isGuestPhoto,
   onboardingAthleteCard,
+  onboardingAthleteCardWithSyncedRecords,
   onboardingCalibrationChecklist,
+  isOnboardingHistoryImportLockedError,
+  onboardingRecordsFromExistingActivities,
   onboardingCountryAndUnitsFromLocale,
   onboardingPortrait,
   onboardingRhythmDesign,
@@ -131,6 +134,13 @@ function Setup({ preview }: { preview: boolean }) {
   const [ticketSport, setTicketSport] = useState<SportId>("running");
   const alertsHandled = useRef(false);
   const calibrationStartedForRun = useRef<string | null>(null);
+  const calibrationSnapshotRef = useRef<{
+    runKey: string;
+    foundCount: number;
+    scannedCount: number;
+    verified: boolean;
+    personalRecords: SyncedPersonalRecordItem[];
+  } | null>(null);
   const [pendingHighlightCommit, setPendingHighlightCommit] = useState<{
     provider: ProviderId;
     lease: string;
@@ -225,14 +235,7 @@ function Setup({ preview }: { preview: boolean }) {
   useEffect(() => {
     if (step !== 2 || loadedKey !== key) return;
     const runKey = `${calibrationMode}:${calibrationProvider ?? "none"}:${preview ? "preview" : "live"}`;
-    if (calibrationStartedForRun.current === runKey) return;
-    calibrationStartedForRun.current = runKey;
-
     let alive = true;
-    setCalibDone(false);
-    setCalibError(null);
-    setCalibStep(0);
-    setScanStats({ scanned: 0, found: 0, verified: false, personalRecords: [] });
 
     const instant =
       typeof window === "undefined"
@@ -286,8 +289,25 @@ function Setup({ preview }: { preview: boolean }) {
       setCalibStep(4);
       await pause(1500);
       if (!alive) return;
+      calibrationSnapshotRef.current = { runKey, foundCount, scannedCount, verified, personalRecords };
+      setSelectedRecordIds(new Set(personalRecords.map((record) => record.id)));
       setCalibDone(true);
     };
+
+    if (calibrationStartedForRun.current === runKey) {
+      if (calibDone) return;
+      const snap = calibrationSnapshotRef.current;
+      if (snap?.runKey === runKey) {
+        void finishSteps(snap.foundCount, snap.scannedCount, snap.verified, snap.personalRecords);
+        return () => { alive = false; };
+      }
+      calibrationStartedForRun.current = null;
+    }
+    calibrationStartedForRun.current = runKey;
+    setCalibDone(false);
+    setCalibError(null);
+    setCalibStep(0);
+    setScanStats({ scanned: 0, found: 0, verified: false, personalRecords: [] });
 
     if (preview || calibrationMode === "provisional" || !user || !state || offlineMode) {
       void finishSteps(0, 0, false, []);
@@ -407,7 +427,19 @@ function Setup({ preview }: { preview: boolean }) {
         }
         if (!committed.leaseOpen) ticket = undefined;
       } catch (err) {
-        if (alive) setCalibError(err instanceof Error ? err.message : "Could not finish history calibration.");
+        if (alive && state) {
+          const message = err instanceof Error ? err.message : "";
+          if (isOnboardingHistoryImportLockedError(message)) {
+            const recovered = onboardingRecordsFromExistingActivities(state.activities, units);
+            foundCount = recovered.foundCount;
+            scannedCount = Math.max(scannedCount, recovered.foundCount);
+            verified = recovered.verified;
+            personalRecords = recovered.personalRecords;
+            setCalibError(null);
+          } else {
+            setCalibError(message || "Could not finish history calibration.");
+          }
+        }
       } finally {
         if (ticket) {
           await historyJson("/api/fitness/history", {
@@ -512,15 +544,21 @@ function Setup({ preview }: { preview: boolean }) {
         }),
         sport: sportById(sport).name,
       };
-  const studioCardModel =
-    !scanStats.verified && (baseStudioModel.score ?? 0) === 0
-      ? {
-          ...baseStudioModel,
-          score: baselineScore,
-          rank: rankForElo(baselineScore).name,
-          design: baselineDesign,
-        }
-      : baseStudioModel;
+  const studioCardModel = (() => {
+    const base =
+      !scanStats.verified && (baseStudioModel.score ?? 0) === 0
+        ? {
+            ...baseStudioModel,
+            score: baselineScore,
+            rank: rankForElo(baselineScore).name,
+            design: baselineDesign,
+          }
+        : baseStudioModel;
+    if (scanStats.personalRecords.length > 0 && step >= 2 && step <= 3) {
+      return onboardingAthleteCardWithSyncedRecords(base, scanStats.personalRecords, selectedRecordIds);
+    }
+    return base;
+  })();
 
   const liveEffortScore = studioCardModel.score ?? 0;
   const liveRankName = studioCardModel.rank ?? rankForElo(liveEffortScore).name;
