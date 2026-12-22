@@ -16,6 +16,7 @@ import {
   primaryFreezePeriodStart,
   competeNow,
   formatMemberSince,
+  APP_COLORS,
   RANK_BANDS,
   RANK_MATERIALS,
   type ProviderId,
@@ -631,6 +632,8 @@ const styles=useThemedStyles(stylesThemes);
   if (!user) return null;
 
   if (panel === "scoring") {
+    const rankListInk = APP_COLORS.light.ink;
+    const rankListMuted = APP_COLORS.light.muted;
     return (
       <SafeAreaView style={f.safe} edges={["top"]}>
         {pageHeader}
@@ -661,8 +664,8 @@ const styles=useThemedStyles(stylesThemes);
               >
                 <RankSymbol rank={band.id} size={48} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <AppText role="label">{band.name}</AppText>
-                  <AppText role="caption" secondary>
+                  <AppText role="label" style={{ color: rankListInk }}>{band.name}</AppText>
+                  <AppText role="caption" style={{ color: rankListMuted }}>
                     {band.min}+ · {band.blurb}
                   </AppText>
                 </View>

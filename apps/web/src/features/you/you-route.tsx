@@ -24,7 +24,7 @@ import { SeasonHistory } from "@/features/split/components/season-history";
 import { AwardShelf } from "./award-shelf";
 import { AthletePreferencesFields } from "./athlete-preferences";
 import { buildSplitBoard } from "@/features/split/model";
-import { APP_ICON_PATHS, SETTINGS_ICON_PATHS, activityFromSample, INTEGRATION_ICONS, awardCards, BACKFILL_DAYS, competeNow, competitionTrack, evidenceLabel, primaryFreezePeriodStart, PROVIDERS, RANK_BANDS, RANK_MATERIALS, sleepRenewal, type ActivitySample, type ProviderId, type ReadinessMark, type ReadinessSample } from "@fitness-battle/shared";
+import { APP_COLORS, APP_ICON_PATHS, SETTINGS_ICON_PATHS, activityFromSample, INTEGRATION_ICONS, awardCards, BACKFILL_DAYS, competeNow, competitionTrack, evidenceLabel, primaryFreezePeriodStart, PROVIDERS, RANK_BANDS, RANK_MATERIALS, sleepRenewal, type ActivitySample, type ProviderId, type ReadinessMark, type ReadinessSample } from "@fitness-battle/shared";
 import { RankSymbol } from "@/ui/rank-symbol";
 import { AuthPrompt } from "@/components/auth-gate";
 import { AthletePublicView } from "./athlete-public-view";
@@ -781,8 +781,8 @@ function YouContent({ surface, inlineConnections = false }: { surface: "progress
                 <div key={band.name} className="fb-row" style={{ display: "flex", alignItems: "center", gap: 14, padding: 12, borderRadius: 14, border: `1px solid ${RANK_MATERIALS[band.id].rowBorder}`, background: RANK_MATERIALS[band.id].rowTint }}>
                   <RankSymbol rank={band.id} size={52} />
                   <span className="fb-grow">
-                    <strong>{band.name}</strong>
-                    <AppText as="small" role="body" secondary>
+                    <AppText role="label" style={{ color: APP_COLORS.light.ink }}>{band.name}</AppText>
+                    <AppText as="small" role="body" style={{ color: APP_COLORS.light.muted }}>
                       {band.min}+ · {band.blurb}
                     </AppText>
                   </span>
