@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ComponentProps, type ComponentRef } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from "react";
 import { Animated, Easing } from "react-native";
 import Reanimated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -67,7 +67,8 @@ export default function SportingWorldGlobeNative({
   const reduced = useReducedMotion();
   const cameraRef = useRef<ComponentRef<typeof Camera>>(null);
   const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
-  const activeHighlightId = highlightedId === undefined ? selected?.id ?? null : highlightedId;
+  const [previewPinId, setPreviewPinId] = useState<string | null>(null);
+  const activeHighlightId = previewPinId ?? (highlightedId === undefined ? selected?.id ?? null : highlightedId);
 
   // Track active pin & camera zoom synchronously to avoid 120Hz React prop races and infinite camera loops.
   const currentPinIdRef = useRef<string>(selected?.id ?? "");
@@ -85,6 +86,7 @@ export default function SportingWorldGlobeNative({
   useEffect(() => {
     if (selected?.id && Date.now() >= programmaticCameraUntilRef.current) {
       currentPinIdRef.current = selected.id;
+      setPreviewPinId(null);
     }
   }, [selected?.id]);
 
@@ -242,6 +244,7 @@ export default function SportingWorldGlobeNative({
         rotateEnabled={interactive}
         onCameraChanged={({ properties, gestures }) => {
           const isUserGesture = Boolean(gestures?.isGestureActive);
+          const gestureEnded = prevGestureActiveRef.current && !isUserGesture;
           if (isUserGesture && !prevGestureActiveRef.current) {
             onMapGestureBegin?.();
           }
@@ -256,25 +259,32 @@ export default function SportingWorldGlobeNative({
             }
             onZoomChange?.(nextZoom, isUserGesture);
           }
-          if (!onAutoSelectPin || !isUserGesture || programmatic) return;
 
           const center = properties?.center;
-          if (
+          const hasCenter =
             Array.isArray(center) &&
             center.length >= 2 &&
             typeof center[0] === "number" &&
-            typeof center[1] === "number"
-          ) {
-            const nearestId = selectNearestVisiblePin(
-              pins,
-              [center[0], center[1]],
-              currentPinIdRef.current,
-              currentZoomRef.current,
-            );
-            if (nearestId !== currentPinIdRef.current) {
-              currentPinIdRef.current = nearestId;
-              onAutoSelectPin(nearestId);
-            }
+            typeof center[1] === "number";
+          const nearestId = hasCenter
+            ? selectNearestVisiblePin(
+                pins,
+                [center[0], center[1]],
+                currentPinIdRef.current,
+                currentZoomRef.current,
+              )
+            : null;
+
+          if (isUserGesture && !programmatic && nearestId) {
+            currentPinIdRef.current = nearestId;
+            setPreviewPinId((current) => (current === nearestId ? current : nearestId));
+            return;
+          }
+
+          if (gestureEnded && !programmatic && onAutoSelectPin && nearestId) {
+            setPreviewPinId(null);
+            currentPinIdRef.current = nearestId;
+            onAutoSelectPin(nearestId);
           }
         }}
       >
@@ -304,6 +314,7 @@ export default function SportingWorldGlobeNative({
             const tapped = pins.find((p) => p.id === hitId);
             if (!tapped) return;
             currentPinIdRef.current = tapped.id;
+            setPreviewPinId(null);
             programmaticCameraUntilRef.current = Date.now() + 550;
             scrollBaseZoomRef.current = null;
             cameraRef.current?.setCamera({

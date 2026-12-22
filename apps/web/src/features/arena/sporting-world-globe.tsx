@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
@@ -43,7 +43,8 @@ export default function SportingWorldGlobeWeb({
   const readyRef = useRef(false);
   const markersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
   const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
-  const activeHighlight = highlightedId === undefined ? selected?.id ?? null : highlightedId;
+  const [previewPinId, setPreviewPinId] = useState<string | null>(null);
+  const activeHighlight = previewPinId ?? (highlightedId === undefined ? selected?.id ?? null : highlightedId);
   const callbacksRef = useRef({ onSelectPin, onAutoSelectPin, onZoomChange, onMapGestureBegin });
   callbacksRef.current = { onSelectPin, onAutoSelectPin, onZoomChange, onMapGestureBegin };
   const cameraDurationRef = useRef(cameraDurationMs);
@@ -112,11 +113,27 @@ export default function SportingWorldGlobeWeb({
     });
 
     map.on("moveend", () => {
+      if (
+        userInteractedRef.current &&
+        callbacksRef.current.onAutoSelectPin &&
+        Date.now() >= programmaticUntilRef.current
+      ) {
+        const center = map.getCenter();
+        const nearestId = selectNearestVisiblePin(
+          pinsRef.current,
+          [center.lng, center.lat],
+          currentPinIdRef.current,
+          map.getZoom(),
+        );
+        currentPinIdRef.current = nearestId;
+        callbacksRef.current.onAutoSelectPin(nearestId);
+      }
       userInteractedRef.current = false;
+      setPreviewPinId(null);
     });
 
     map.on("move", () => {
-      if (!userInteractedRef.current || !callbacksRef.current.onAutoSelectPin || Date.now() < programmaticUntilRef.current) {
+      if (!userInteractedRef.current || Date.now() < programmaticUntilRef.current) {
         return;
       }
       const center = map.getCenter();
@@ -128,7 +145,7 @@ export default function SportingWorldGlobeWeb({
       );
       if (nearestId !== currentPinIdRef.current) {
         currentPinIdRef.current = nearestId;
-        callbacksRef.current.onAutoSelectPin(nearestId);
+        setPreviewPinId(nearestId);
       }
     });
 
@@ -203,6 +220,7 @@ export default function SportingWorldGlobeWeb({
       btn.onclick = (e) => {
         e.stopPropagation();
         currentPinIdRef.current = pin.id;
+        setPreviewPinId(null);
         programmaticUntilRef.current = Date.now() + cameraDurationRef.current + 180;
         userInteractedRef.current = false;
         const opts = { center: pin.coordinate, zoom: lastReportedZoomRef.current, duration: cameraDurationRef.current };
