@@ -45,6 +45,8 @@ Editing raw coordinates resets match fields to `pending`.
 { "allActive": true, "mode": "walk" }
 ```
 
+**Admin Routes** also has **Snap all active routes** on the catalog card (same API).
+
 Modes: `walk` | `hike` | `bicycle` | `road_bike` | `drive`.
 
 ## CLI (batch / automation / agents)
@@ -56,6 +58,7 @@ cd apps/web
 pnpm exec tsx scripts/match-race-routes.ts --id central-park-loop --mode walk
 pnpm exec tsx scripts/match-race-routes.ts --id route-a,route-b --mode bicycle
 pnpm exec tsx scripts/match-race-routes.ts --active --mode walk
+pnpm exec tsx scripts/match-race-routes.ts --catalog --mode walk
 ```
 
 Stdout is TSV: `routeId<TAB>status`. Exit code `1` if any route failed.

@@ -127,6 +127,32 @@ export function AdminRoutesWorkspace() {
     });
   }
 
+  function runBulkMapMatch() {
+    if (busy) return;
+    const activeCount = routes.filter((route) => route.inRotation).length;
+    if (!activeCount) {
+      setNote("No active routes in the catalog.");
+      return;
+    }
+    const mode = matchMode;
+    if (!window.confirm(`Snap ${activeCount} active route${activeCount === 1 ? "" : "s"} to roads (${mode})? Raw GPS is unchanged; this calls Geoapify for each route.`)) {
+      return;
+    }
+    void perform(async (signal, current) => {
+      const { reports } = await read("/api/admin/routes/match", signal, { allActive: true, mode });
+      if (!current()) return;
+      const rows = (reports ?? []) as { routeId: string; status: string; error?: string }[];
+      const matched = rows.filter((row) => row.status === "matched").length;
+      const flagged = rows.filter((row) => row.status === "flagged").length;
+      const failed = rows.filter((row) => row.status === "failed").length;
+      setNote(
+        `Bulk match (${mode}): ${matched} matched, ${flagged} flagged, ${failed} failed of ${rows.length}.`,
+      );
+      loadCatalog();
+      if (draft?.id && editorOpen) beginEditRoute(draft.id);
+    });
+  }
+
   function runMapMatch() {
     if (!draft?.id || busy) return;
     void perform(async (signal, current) => {
@@ -164,6 +190,27 @@ export function AdminRoutesWorkspace() {
         <AppParagraph typographyRole="body">
           Active rotation{overview?.activeIds.length ? `: ${overview.activeIds.join(" → ")}` : " is empty."} New competition waves pick from active routes unless overridden on the Waves page.
         </AppParagraph>
+        <div className="focus-actions" style={{ alignItems: "end", flexWrap: "wrap", gap: 12 }}>
+          <label className="fb-copy" style={{ margin: 0 }}>
+            Bulk match mode
+            <select
+              className="fb-input"
+              style={{ display: "block", minWidth: 140 }}
+              value={matchMode}
+              disabled={busy}
+              onChange={event => setMatchMode(event.target.value as MapMatchMode)}
+            >
+              <option value="walk">walk</option>
+              <option value="hike">hike</option>
+              <option value="bicycle">bicycle</option>
+              <option value="road_bike">road_bike</option>
+              <option value="drive">drive</option>
+            </select>
+          </label>
+          <button type="button" className="fb-btn-line" disabled={busy || !routes.some(route => route.inRotation)} onClick={runBulkMapMatch}>
+            Snap all active routes
+          </button>
+        </div>
         {overview ? (
           <AdminTable ariaLabel="Route catalog">
             <thead>
