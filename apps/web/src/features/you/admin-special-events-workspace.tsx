@@ -6,7 +6,6 @@ import {
   SPORTS,
   buildSpecialEventPreset,
   specialEventFormatLabel,
-  specialEventPhase,
   type SaveSpecialEventEditionInput,
   type SpecialEventEdition,
   type SpecialEventPresetId,
@@ -14,7 +13,7 @@ import {
   type SportId,
 } from "@fitness-battle/shared";
 import { AppParagraph, SectionHeader } from "@/ui/section";
-import { AdminRequestFeedback } from "@/features/admin/components/admin-primitives";
+import { AdminRequestFeedback, AdminConfirmDialog, AdminButton } from "@/features/admin/components/admin-primitives";
 import { AdminTable, adminCell, formatWaveWhen, useAdminRouteApi } from "./admin-route-shared";
 
 const newDraft = (preset: SpecialEventPresetId = "daily_survivor", sport: SportId = "running"): SaveSpecialEventEditionInput => ({
@@ -27,6 +26,8 @@ const toInput = (e: SpecialEventEdition, published = Boolean(e.published)): Save
   config: e.config, registrationOpensAt: e.registrationOpensAt, registrationClosesAt: e.registrationClosesAt,
   startsAt: e.startsAt, endsAt: e.endsAt, published,
 });
+
+import { adminEventPhase, EVENT_PHASES } from "./admin-event-lifecycle";
 
 const TEXT_FIELDS = [
   ["title", "Title"],
@@ -41,6 +42,8 @@ const TEXT_FIELDS = [
 
 export function AdminSpecialEventsWorkspace() {
   const { busy, receipt, notice, setNote, setReceipt, perform, read } = useAdminRouteApi();
+  const [tab, setTab] = useState<"editions" | "templates" | "editor">("editions");
+  const [confirm, setConfirm] = useState<{ title: string; description: string; run: () => void } | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [editions, setEditions] = useState<SpecialEventEdition[]>([]);
   const [templates, setTemplates] = useState<SpecialEventTemplate[]>([]);
@@ -121,10 +124,15 @@ export function AdminSpecialEventsWorkspace() {
   }
 
   const now = new Date();
+  function ask(title: string, description: string, run: () => void) { setConfirm({ title, description, run }); }
   return (
     <div style={{ display: "grid", gap: 20 }}>
       <AdminRequestFeedback receipt={receipt} notice={notice} busy={busy} />
-      <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
+      <div role="group" aria-label="Event workspace" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {(["editions", "templates", "editor"] as const).map(item => <AdminButton key={item} disabled={busy} aria-pressed={tab === item} onClick={() => setTab(item)}>{item === "editions" ? "Editions" : item === "templates" ? "Recurring templates" : "Create / edit"}</AdminButton>)}
+        <AdminButton disabled={busy} onClick={load}>Refresh catalog</AdminButton>
+      </div>
+      {tab === "editor" && <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
         <SectionHeader
           title={draft.id ? `Edit edition · ${draft.title}` : "Create special event edition"}
           action={draft.id ? <button type="button" className="fb-btn-line" disabled={busy} onClick={() => resetDraft()}>New edition</button> : null}
@@ -172,11 +180,13 @@ export function AdminSpecialEventsWorkspace() {
           </select>
           <button type="button" className="fb-btn-line" disabled={busy} onClick={saveAsTemplate}>Save as repeating template</button>
         </div>
-      </section>
+      </section>}
 
-      <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
-        <SectionHeader title="Scheduled editions" action={<button type="button" className="fb-btn-line" disabled={busy} onClick={load}>Refresh</button>} />
-        <AdminTable ariaLabel="Special event editions">
+      {tab === "editions" && <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
+        <SectionHeader title="Event editions" action={<button type="button" className="fb-btn-line" disabled={busy} onClick={load}>Refresh</button>} />
+        <AppParagraph>Showing up to 100 recent editions. Dates are Eastern time.</AppParagraph>
+        {EVENT_PHASES.map(phase => { const group = editions.filter(e => adminEventPhase(e, now) === phase); return group.length ? <div key={phase}><SectionHeader title={`${phase} (${group.length})`} />
+        <AdminTable ariaLabel={`${phase} event editions`}>
           <thead>
             <tr>
               <th style={adminCell}>Edition</th>
@@ -188,28 +198,28 @@ export function AdminSpecialEventsWorkspace() {
             </tr>
           </thead>
           <tbody>
-            {editions.length ? editions.map((e) => (
+            {group.map((e) => (
               <tr key={e.id}>
                 <td style={adminCell}><strong>{e.title}</strong><br /><code className="fb-copy">{e.slug}</code></td>
                 <td style={adminCell}>{specialEventFormatLabel(e.config)}<br />{e.sport}</td>
                 <td style={adminCell}>Starts: {formatWaveWhen(e.startsAt)}<br />Ends: {formatWaveWhen(e.endsAt)}</td>
                 <td style={adminCell}>{e.entrantCount}</td>
-                <td style={adminCell}>{e.published ? "Published" : "Draft"} · {specialEventPhase(e, now)}</td>
+                <td style={adminCell}>{adminEventPhase(e, now)} · {e.finalizedAt ? "Finalized" : "Not finalized"}</td>
                 <td style={adminCell}>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button type="button" className="fb-btn-line" disabled={busy} onClick={() => { resetDraft(toInput(e)); setNote(""); }}>Edit</button>
-                    <button type="button" className="fb-btn-line" disabled={busy} onClick={() => save(toInput(e, !e.published), e.published ? "Edition unpublished." : "Edition published to Compete.")}>
+                    <button type="button" className="fb-btn-line" disabled={busy} onClick={() => { resetDraft(toInput(e)); setNote(""); setTab("editor"); }}>Edit</button>
+                    <button type="button" className="fb-btn-line" disabled={busy || Date.parse(e.startsAt) <= now.getTime()} onClick={() => ask(e.published ? "Unpublish edition?" : "Publish edition?", e.title + " · " + formatWaveWhen(e.startsAt) + " ET. Changes visibility on Compete.", () => save(toInput(e, !e.published), e.published ? "Edition unpublished." : "Edition published to Compete."))}>
                       {e.published ? "Unpublish" : "Publish"}
                     </button>
                     {!e.finalizedAt ? (
-                      <button type="button" className="fb-btn-line" disabled={busy} onClick={() => patchAdmin({ editionId: e.id, action: "finalize" }, () => "Edition finalized.")}>Finalize</button>
+                      <button type="button" className="fb-btn-line" disabled={busy || !e.published || Date.parse(e.startsAt) > now.getTime()} onClick={() => ask("Finalize edition?", e.title + " · " + formatWaveWhen(e.startsAt) + " ET. Finalize event grouping.", () => patchAdmin({ editionId: e.id, action: "finalize" }, () => "Finalize request completed. Check refreshed state."))}>Finalize</button>
                     ) : !e.settledAt ? (
-                      <button type="button" className="fb-btn-line" disabled={busy} onClick={() => patchAdmin({ editionId: e.id, action: "settle_round" }, () => "Round settled.")}>Settle round</button>
+                      <button type="button" className="fb-btn-line" disabled={busy || !e.published || Date.parse(e.startsAt) > now.getTime()} onClick={() => ask("Settle round?", e.title + " · " + formatWaveWhen(e.startsAt) + " ET. Request settlement of the eligible round; server determines eligibility.", () => patchAdmin({ editionId: e.id, action: "settle_round" }, () => "Settlement request completed. Check refreshed state."))}>Settle round</button>
                     ) : null}
                   </div>
                 </td>
               </tr>
-            )) : <tr><td colSpan={6} style={adminCell}>{loaded ? "No special event editions scheduled yet." : busy ? "Loading editions…" : "Editions unavailable. Refresh to try again."}</td></tr>}
+            ))}
           </tbody>
         </AdminTable>
       </section>
@@ -222,7 +232,7 @@ export function AdminSpecialEventsWorkspace() {
               type="button"
               className="fb-btn-line"
               disabled={busy}
-              onClick={() => patchAdmin({ action: "materialize_templates" }, (d) => `Scheduler ran · ${Number(d.created ?? 0)} edition(s) created.`)}
+              onClick={() => ask("Run template scheduler?", "Run all eligible active templates. This can create and publish editions, not just edit a template.", () => patchAdmin({ action: "materialize_templates" }, (d) => `Scheduler ran · ${Number(d.created ?? 0)} edition(s) created.`))}
             >
               Run scheduler
             </button>
@@ -253,7 +263,7 @@ export function AdminSpecialEventsWorkspace() {
                     type="button"
                     className="fb-btn-line"
                     disabled={busy}
-                    onClick={() => save({ kind: "template", ...t, active: !t.active }, t.active ? "Template paused." : "Template resumed.")}
+                    onClick={() => ask(t.active ? "Pause template?" : "Resume template?", t.title + " · " + t.seriesKey, () => save({ kind: "template", ...t, active: !t.active }, t.active ? "Template paused." : "Template resumed."))}
                   >
                     {t.active ? "Pause" : "Resume"}
                   </button>
@@ -262,9 +272,8 @@ export function AdminSpecialEventsWorkspace() {
             )) : <tr><td colSpan={5} style={adminCell}>{loaded ? "No repeating templates yet." : busy ? "Loading templates…" : "Templates unavailable. Refresh to try again."}</td></tr>}
           </tbody>
         </AdminTable>
-      </section>
-
-
+      </section>}
+      {confirm && <AdminConfirmDialog open title={confirm.title} description={confirm.description} confirmLabel="Confirm" onCancel={() => setConfirm(null)} onConfirm={() => { if (busy) return; const run = confirm.run; setConfirm(null); run(); }} />}
     </div>
   );
 }
