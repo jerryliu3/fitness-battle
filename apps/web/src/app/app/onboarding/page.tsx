@@ -11,20 +11,21 @@ import {
   SPORTS,
   activityFromSample,
   athleteCardModel,
-  countryFlagEmoji,
-  countryName,
   detectDeviceTimeZone,
   guestIntroForAccount,
   isGuestPhoto,
   onboardingAthleteCard,
   onboardingCountryAndUnitsFromLocale,
   onboardingPortrait,
+  onboardingRhythmDesign,
+  onboardingRhythmScore,
   onboardingWorldCircuitForSport,
   rankForElo,
   runCloudHistoryScan,
   sportById,
   type FitnessHistoryTicket,
   type HistoryImportProgress,
+  type OnboardingRhythmId,
   type ProviderId,
   type SportId,
   type UnitSystem,
@@ -87,6 +88,7 @@ function Setup({ preview }: { preview: boolean }) {
   const [countryCode, setCountryCode] = useState(localeDefaults.countryCode);
   const [sport, setSport] = useState<SportId>("running");
   const [selectedSports, setSelectedSports] = useState<SportId[]>([]);
+  const [rhythm, setRhythm] = useState<OnboardingRhythmId>("regular");
   const [units, setUnits] = useState<UnitSystem>(localeDefaults.units);
   const [timezone, setTimezone] = useState(() => detectDeviceTimeZone());
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
@@ -94,15 +96,13 @@ function Setup({ preview }: { preview: boolean }) {
   const [guestImported, setGuestImported] = useState(false);
 
   // Card Studio sheets
-  const [nameSheetOpen, setNameSheetOpen] = useState(false);
-  const [draftNameInput, setDraftNameInput] = useState("");
   const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const [portraitPickerOpen, setPortraitPickerOpen] = useState(false);
-  const [countrySheetOpen, setCountrySheetOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
 
   // Wearables & Calibration
-  const [selectedProvider, setSelectedProvider] = useState<ProviderId>("strava");
+  const [selectedProvider, setSelectedProvider] = useState<ProviderId | null>(null);
+  const [skipWarningOpen, setSkipWarningOpen] = useState(false);
   const [wearableBusy, setWearableBusy] = useState(false);
   const [wearableNote, setWearableNote] = useState<string | null>(null);
   const [calibrationMode, setCalibrationMode] = useState<"sync" | "provisional">("provisional");
@@ -169,6 +169,10 @@ function Setup({ preview }: { preview: boolean }) {
     );
     setSport(initialSport);
     setSelectedSports(guest?.selectedSports?.length ? guest.selectedSports : [initialSport]);
+    setRhythm(
+      guest?.rhythm
+        ?? (typeof saved?.rhythm === "string" ? (saved.rhythm as OnboardingRhythmId) : "regular"),
+    );
     setTimezone(typeof saved?.timezone === "string" ? saved.timezone : detectDeviceTimeZone());
     setPhotoDataUrl(guest?.photo);
     setGuestImported(Boolean(guest));
@@ -178,9 +182,9 @@ function Setup({ preview }: { preview: boolean }) {
   useEffect(() => {
     if (loadedKey !== key || preview) return;
     try {
-      sessionStorage.setItem(key, JSON.stringify({ step, name, countryCode, units, timezone, calibrationMode }));
+      sessionStorage.setItem(key, JSON.stringify({ step, name, countryCode, units, timezone, rhythm, calibrationMode }));
     } catch {}
-  }, [loadedKey, key, preview, step, name, countryCode, units, timezone, calibrationMode]);
+  }, [loadedKey, key, preview, step, name, countryCode, units, timezone, rhythm, calibrationMode]);
 
   useEffect(() => {
     if (!preview && state?.onboardingCompleted) router.replace(resolvePostOnboardingPath(params.get("next")));
@@ -233,7 +237,7 @@ function Setup({ preview }: { preview: boolean }) {
       return () => { alive = false; };
     }
 
-    const activeProvider = calibrationProvider ?? selectedProvider;
+    const activeProvider = calibrationProvider ?? selectedProvider ?? "strava";
     void (async () => {
       let scannedCount = 0;
       let foundCount = 0;
@@ -353,11 +357,15 @@ function Setup({ preview }: { preview: boolean }) {
 
   const circuit = onboardingWorldCircuitForSport(sport);
   const displayName = name.trim() || "Athlete";
-  const firstName = displayName.split(/\s+/)[0] || "Athlete";
   const activeAvatarUrl = photoDataUrl ?? state.avatarUrl ?? onboardingPortrait({ sport, name: displayName, city: "", countryCode });
 
-  const studioCardModel = preview
-    ? onboardingAthleteCard({ sport, name: displayName, city: "", countryCode, photo: activeAvatarUrl })
+  const baselineScore = onboardingRhythmScore(rhythm);
+  const baselineDesign = onboardingRhythmDesign(rhythm);
+  const baseStudioModel = preview
+    ? onboardingAthleteCard(
+        { sport, name: displayName, city: "", countryCode, photo: activeAvatarUrl },
+        { previewScore: baselineScore, design: baselineDesign },
+      )
     : {
         ...athleteCardModel({
           ...state,
@@ -368,10 +376,19 @@ function Setup({ preview }: { preview: boolean }) {
         }),
         sport: sportById(sport).name,
       };
+  const studioCardModel =
+    !scanStats.verified && (baseStudioModel.score ?? 0) === 0
+      ? {
+          ...baseStudioModel,
+          score: baselineScore,
+          rank: rankForElo(baselineScore).name,
+          design: baselineDesign,
+        }
+      : baseStudioModel;
 
   const liveEffortScore = studioCardModel.score ?? 0;
   const liveRankName = studioCardModel.rank ?? rankForElo(liveEffortScore).name;
-  const selectedProviderMeta = WEB_PROVIDERS.find((p) => p.id === selectedProvider) ?? WEB_PROVIDERS[0]!;
+  const activeProviderMeta = WEB_PROVIDERS.find((p) => p.id === (calibrationProvider ?? selectedProvider));
 
   function lockInStudio() {
     if (!preview && user && canWrite) {
@@ -400,22 +417,22 @@ function Setup({ preview }: { preview: boolean }) {
     }
   }
 
-  async function startWearableConnect() {
+  async function startWearableConnect(provider: ProviderId) {
     if (wearableBusy) return;
     setWearableNote(null);
     if (preview) {
       calibrationStartedForRun.current = null;
       setCalibrationMode("sync");
-      setCalibrationProvider(selectedProvider);
+      setCalibrationProvider(provider);
       setStep(2);
       return;
     }
 
-    const alreadyConnected = state?.links.some((l) => l.provider === selectedProvider && l.status === "connected");
+    const alreadyConnected = state?.links.some((l) => l.provider === provider && l.status === "connected");
     if (alreadyConnected) {
       calibrationStartedForRun.current = null;
       setCalibrationMode("sync");
-      setCalibrationProvider(selectedProvider);
+      setCalibrationProvider(provider);
       setStep(2);
       return;
     }
@@ -431,7 +448,7 @@ function Setup({ preview }: { preview: boolean }) {
       const response = await fetch("/api/fitness/connect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: selectedProvider }),
+        body: JSON.stringify({ provider }),
       });
       const body = (await response.json()) as { authorizeUrl?: string; status?: string; message?: string };
       if (!response.ok) throw new Error(body.message ?? "Could not start tracker connection.");
@@ -446,10 +463,10 @@ function Setup({ preview }: { preview: boolean }) {
       }
       if (body.status === "connected") {
         try { sessionStorage.removeItem(`onboarding-connect-return:${user.id}`); } catch {}
-        dispatch({ type: "apply-sync", provider: selectedProvider, activities: [], linkStatus: "connected" });
+        dispatch({ type: "apply-sync", provider, activities: [], linkStatus: "connected" });
         calibrationStartedForRun.current = null;
         setCalibrationMode("sync");
-        setCalibrationProvider(selectedProvider);
+        setCalibrationProvider(provider);
         setStep(2);
         return;
       }
@@ -547,22 +564,24 @@ function Setup({ preview }: { preview: boolean }) {
 
   const headerTitle =
     step === 0
-      ? (displayName !== "Athlete" ? `Looking sharp, ${firstName}.` : titles[0])
+      ? titles[0]
       : step === 2
         ? (calibDone ? (scanStats.verified ? "Career verified." : "Wave seeded.") : "Calibrating...")
         : titles[step];
 
   const headerSub =
     step === 0
-      ? "Pulled from your account. Tap anything to tweak."
+      ? "Review your details"
       : step === 1
-        ? "Sync your workouts to start with your real Effort Score and division."
+        ? "Pick one tracker to start syncing workouts automatically."
         : step === 2
           ? calibDone
             ? scanStats.verified
               ? "Your training history updated your card with verified data."
               : "You're seeded and ready. Connect a tracker anytime in Profile."
-            : `Reading ${selectedProviderMeta.name} history and matching your division...`
+            : activeProviderMeta
+              ? `Reading ${activeProviderMeta.name} history and matching your division...`
+              : "Preparing your athlete profile and matching your division..."
           : step === 3
             ? `Get a heads-up when a rival passes you or your ${circuit.shortLabel} wave is about to close.`
             : "Your entry is locked for this week's wave. You can join more events anytime.";
@@ -580,97 +599,96 @@ function Setup({ preview }: { preview: boolean }) {
             {headerSub}
           </AppParagraph>
         </div>
-        {step === 2 && calibDone && (
-          <span className="onboarding-live-pill" style={{ borderColor: "var(--app-action-primary)" }}>
-            {liveRankName.toUpperCase()}
-          </span>
-        )}
       </div>
 
       {step === 0 && (
         <>
           <div style={{ display: "flex", justifyContent: "center" }}>
-            <div style={{ width: "min(280px, 100%)" }}>
-              <AthleteCrest model={studioCardModel} />
-            </div>
-          </div>
-
-          <div className="onboarding-studio-chips">
-            <button type="button" className="onboarding-studio-chip" onClick={() => setPhotoSheetOpen(true)}>
-              <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--app-action-primary)" }} />
-              Edit Photo
-            </button>
             <button
               type="button"
-              className="onboarding-studio-chip"
-              onClick={() => {
-                setDraftNameInput(displayName === "Athlete" ? "" : displayName);
-                setNameSheetOpen(true);
-              }}
+              aria-label="Edit profile photo"
+              onClick={() => setPhotoSheetOpen(true)}
+              style={{ border: 0, background: "transparent", padding: 0, width: "min(220px, 100%)", cursor: "pointer" }}
             >
-              Name: <strong>{displayName}</strong> ✎
-            </button>
-            <button type="button" className="onboarding-studio-chip" onClick={() => setCountrySheetOpen(true)}>
-              {countryFlagEmoji(countryCode) ? `${countryFlagEmoji(countryCode)} ` : ""}
-              {countryCode || "US"} · <strong>{units === "us" ? "mi" : "km"}</strong>
+              <AthleteCrest model={studioCardModel} />
             </button>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "center" }}>
+          <div className="onboarding-profile-fields">
+            <label className="fb-field">
+              Name
+              <input
+                aria-label="Name"
+                placeholder="Your name"
+                value={name}
+                maxLength={80}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <CountryCombobox
+              label="Country"
+              value={countryCode}
+              onChange={(nextCode) => {
+                setCountryCode(nextCode);
+                if (nextCode) {
+                  setUnits(onboardingCountryAndUnitsFromLocale({ regionCode: nextCode }).units);
+                }
+              }}
+            />
             <OnboardingUnits value={units} onChange={setUnits} />
           </div>
 
-          <AppParagraph typographyRole="caption" style={{ textAlign: "center", color: "var(--muted)" }}>
-            Units and region auto-detected from your browser. Change anytime in Settings.
-          </AppParagraph>
-
           <button type="button" className="fb-btn" onClick={lockInStudio}>
-            Lock In Card
+            Continue
           </button>
         </>
       )}
 
       {step === 1 && (
         <>
-          <div className="onboarding-wearable-hub">
-            <div style={{ width: "min(190px, 100%)", marginInline: "auto" }}>
-              <AthleteCrest model={studioCardModel} />
-            </div>
-            <div className="onboarding-provider-grid">
-              {WEB_PROVIDERS.map((provider) => {
-                const icon = INTEGRATION_ICONS[provider.id];
-                return (
-                  <button
-                    key={provider.id}
-                    type="button"
-                    className="onboarding-provider-pill"
-                    aria-pressed={selectedProvider === provider.id}
-                    onClick={() => setSelectedProvider(provider.id)}
-                  >
-                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <div className="onboarding-provider-list" role="radiogroup" aria-label="Activity tracker">
+            {WEB_PROVIDERS.map((provider) => {
+              const icon = INTEGRATION_ICONS[provider.id];
+              const selected = selectedProvider === provider.id;
+              return (
+                <button
+                  key={provider.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className="onboarding-provider-row"
+                  onClick={() => {
+                    setWearableNote(null);
+                    setSelectedProvider((cur) => (cur === provider.id ? null : provider.id));
+                  }}
+                >
+                  <span className="onboarding-provider-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24">
                       <path d={icon.path} fill={icon.color} fillRule="evenodd" />
                     </svg>
-                    <span>{provider.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div
-              style={{
-                borderRadius: 12,
-                padding: "10px 12px",
-                background: "var(--app-action-tint)",
-                border: "1px solid var(--app-action-highlight)",
-              }}
-            >
-              <AppText role="caption">Connect Strava, Garmin, WHOOP, or Oura to import recent workouts automatically.</AppText>
-            </div>
+                  </span>
+                  <span className="onboarding-provider-copy">
+                    <strong>{provider.name}</strong>
+                    <small>{provider.blurb}</small>
+                  </span>
+                  <span className="onboarding-provider-radio" aria-hidden="true" />
+                </button>
+              );
+            })}
           </div>
 
           <div style={{ display: "grid", gap: 6 }}>
             <AppText role="caption" secondary>
               <strong style={{ color: "var(--app-action-primary)", marginRight: 6 }}>✓</strong>
-              Pulls recent workout history so your home tab starts live
+              Brings in your past workout history so your feed starts live
+            </AppText>
+            <AppText role="caption" secondary>
+              <strong style={{ color: "var(--app-action-primary)", marginRight: 6 }}>✓</strong>
+              Completes your athlete profile with verified personal bests
+            </AppText>
+            <AppText role="caption" secondary>
+              <strong style={{ color: "var(--app-action-primary)", marginRight: 6 }}>✓</strong>
+              Unlocks a starting effort bonus and matches your level
             </AppText>
             <AppText role="caption" secondary>
               <strong style={{ color: "var(--app-action-primary)", marginRight: 6 }}>✓</strong>
@@ -682,19 +700,27 @@ function Setup({ preview }: { preview: boolean }) {
 
           <div className="onboarding-actions">
             <BackButton disabled={wearableBusy} onClick={() => setStep(0)} />
-            <button type="button" className="fb-btn" disabled={wearableBusy} onClick={() => void startWearableConnect()}>
-              {wearableBusy ? "Connecting…" : `Connect ${selectedProviderMeta.name}`}
+            <button
+              type="button"
+              className="fb-btn"
+              disabled={wearableBusy}
+              onClick={() => {
+                if (!selectedProvider) {
+                  setSkipWarningOpen(true);
+                  return;
+                }
+                void startWearableConnect(selectedProvider);
+              }}
+            >
+              {wearableBusy ? "Connecting…" : "Continue"}
             </button>
           </div>
-          <button type="button" className="fb-btn-ghost" disabled={wearableBusy} onClick={skipWearables}>
-            Keep Provisional Score for now
-          </button>
         </>
       )}
 
       {step === 2 && (
         <>
-          <div className="onboarding-calib-stage" style={{ width: "min(250px, 100%)", marginInline: "auto" }}>
+          <div className="onboarding-calib-stage" style={{ width: "min(228px, 100%)", marginInline: "auto" }}>
             <AthleteCrest model={studioCardModel} />
             {!calibDone && <div className="onboarding-scan-bar" aria-hidden="true" />}
           </div>
@@ -721,7 +747,7 @@ function Setup({ preview }: { preview: boolean }) {
           {calibError && <AppParagraph role="alert">{calibError}</AppParagraph>}
 
           <button type="button" className="fb-btn" disabled={!calibDone} onClick={() => setStep(3)}>
-            {calibDone ? (scanStats.verified ? "Claim Verified License" : "Continue") : "Calibrating…"}
+            {calibDone ? "Continue" : "Calibrating…"}
           </button>
         </>
       )}
@@ -809,39 +835,38 @@ function Setup({ preview }: { preview: boolean }) {
             disabled={saving || (!preview && !canWrite)}
             onClick={() => void finish()}
           >
-            {saving ? "Entering…" : "Enter the Start Line"}
+            {saving ? "Entering…" : "Continue"}
           </button>
         </>
       )}
 
-      <Sheet open={nameSheetOpen} title="Edit Athlete Name" body="Shown on your 3D Athlete Card and weekly wave standings." onClose={() => setNameSheetOpen(false)}>
+      <Sheet
+        open={skipWarningOpen}
+        title="Continue without a tracker?"
+        body="Not recommended — connecting Garmin, Strava, or another wearable verifies your workouts and starts your score live."
+        onClose={() => setSkipWarningOpen(false)}
+      >
         <div className="fb-stack" style={{ marginTop: 12 }}>
-          <label className="fb-field">
-            Athlete name
-            <input
-              aria-label="Athlete name"
-              value={draftNameInput}
-              maxLength={80}
-              onChange={(e) => setDraftNameInput(e.target.value)}
-            />
-          </label>
+          <button type="button" className="fb-btn" onClick={() => setSkipWarningOpen(false)}>
+            Choose a tracker
+          </button>
           <button
             type="button"
-            className="fb-btn"
+            className="fb-btn-line"
             onClick={() => {
-              if (draftNameInput.trim()) setName(draftNameInput.trim());
-              setNameSheetOpen(false);
+              setSkipWarningOpen(false);
+              skipWearables();
             }}
           >
-            Save Name
+            Continue anyway
           </button>
         </div>
       </Sheet>
 
-      <Sheet open={photoSheetOpen} title="Update Race Look" body="" onClose={() => setPhotoSheetOpen(false)}>
+      <Sheet open={photoSheetOpen} title="Update profile photo" body="" onClose={() => setPhotoSheetOpen(false)}>
         <div className="fb-stack" style={{ marginTop: 12 }}>
           <label className="onboarding-photo fb-btn">
-            {photoBusy ? "Reading photo…" : "Upload profile photo"}
+            {photoBusy ? "Reading photo…" : "Upload photo"}
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp"
@@ -875,25 +900,6 @@ function Setup({ preview }: { preview: boolean }) {
           onChoose={(file, portrait) => void choosePhoto(file, portrait)}
         />
       )}
-
-      <Sheet open={countrySheetOpen} title="Region & Country" body="" onClose={() => setCountrySheetOpen(false)}>
-        <div className="fb-stack" style={{ marginTop: 12 }}>
-          <CountryCombobox
-            label="Country"
-            value={countryCode}
-            onChange={(nextCode) => {
-              setCountryCode(nextCode);
-              if (nextCode) {
-                setUnits(onboardingCountryAndUnitsFromLocale({ regionCode: nextCode }).units);
-              }
-              setCountrySheetOpen(false);
-            }}
-          />
-          {countryName(countryCode) ? (
-            <AppText role="caption" secondary>Selected: {countryName(countryCode)}</AppText>
-          ) : null}
-        </div>
-      </Sheet>
     </section>
   );
 }

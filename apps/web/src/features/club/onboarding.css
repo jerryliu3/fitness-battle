@@ -151,18 +151,23 @@
 .onboarding-units {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: stretch;
+  gap: 8px;
 }
 
 .onboarding-units-toggle {
   position: relative;
   display: flex;
-  width: min(210px, 100%);
+  width: 100%;
   padding: 4px;
   border-radius: 24px;
   background: var(--soft, var(--app-soft));
   border: 1px solid var(--line, var(--app-border-subtle));
+}
+
+.onboarding-profile-fields {
+  display: grid;
+  gap: 12px;
 }
 
 .onboarding-units-thumb {
@@ -958,58 +963,93 @@
   background: var(--app-status-success);
 }
 
-.onboarding-studio-chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
-.onboarding-studio-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 13px;
-  border-radius: 999px;
+.onboarding-provider-list {
+  display: grid;
+  border-radius: 18px;
   border: 1px solid var(--line, var(--app-border-subtle));
   background: var(--card, var(--app-surface-card));
-  color: var(--ink, var(--app-text-primary));
-  font: var(--type-label);
-  cursor: pointer;
+  overflow: hidden;
 }
 
-.onboarding-wearable-hub {
-  display: grid;
-  gap: 14px;
-  padding: 18px;
-  border-radius: 22px;
-  border: 1px solid var(--line, var(--app-border-subtle));
-  background: var(--card, var(--app-surface-card));
-}
-
-.onboarding-provider-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.onboarding-provider-pill {
+.onboarding-provider-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 12px;
-  border: 1.5px solid var(--line, var(--app-border-subtle));
-  background: var(--paper, var(--app-surface-canvas));
+  gap: 12px;
+  width: 100%;
+  padding: 13px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line, var(--app-border-subtle));
+  background: transparent;
   color: var(--ink, var(--app-text-primary));
-  font: var(--type-label);
+  text-align: left;
   cursor: pointer;
+  animation: onboardingFadeSlide 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.onboarding-provider-pill[aria-pressed="true"] {
-  border-color: var(--action-primary, var(--app-action-primary));
+.onboarding-provider-row:nth-child(2) { animation-delay: 50ms; }
+.onboarding-provider-row:nth-child(3) { animation-delay: 100ms; }
+.onboarding-provider-row:nth-child(4) { animation-delay: 150ms; }
+.onboarding-provider-row:nth-child(5) { animation-delay: 200ms; }
+
+@keyframes onboardingFadeSlide {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.onboarding-provider-row:last-child {
+  border-bottom: 0;
+}
+
+.onboarding-provider-row[aria-checked="true"] {
   background: var(--app-action-soft);
+}
+
+.onboarding-provider-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--paper, var(--app-surface-canvas));
+  border: 1px solid var(--line, var(--app-border-subtle));
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.onboarding-provider-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.onboarding-provider-copy strong {
+  font: var(--type-label);
+}
+
+.onboarding-provider-copy small {
+  font: var(--type-caption);
+  color: var(--muted, var(--app-text-secondary));
+}
+
+.onboarding-provider-radio {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line, var(--app-border-subtle));
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.onboarding-provider-row[aria-checked="true"] .onboarding-provider-radio {
+  border-width: 6px;
+  border-color: var(--action-primary, var(--app-action-primary));
+}
+
+.onboarding-no-watch-note {
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--app-action-tint);
+  border: 1px solid var(--app-action-highlight);
 }
 
 .onboarding-calib-stage {
@@ -1020,14 +1060,14 @@
 
 .onboarding-scan-bar {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  top: 40%;
-  height: 36px;
-  background: var(--app-action-tint);
-  border-bottom: 2px solid var(--action-primary, var(--app-action-primary));
+  left: 10px;
+  right: 10px;
+  top: 44%;
+  height: 44px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--action-primary, var(--app-action-primary)) 22%, transparent) 48%, var(--action-primary, var(--app-action-primary)) 50%, color-mix(in srgb, var(--action-primary, var(--app-action-primary)) 16%, transparent) 54%, transparent 100%);
   pointer-events: none;
-  animation: onboardingScanSweep 1.6s ease-in-out infinite;
+  animation: onboardingScanSweep 1.7s ease-in-out infinite;
 }
 
 @keyframes onboardingScanSweep {

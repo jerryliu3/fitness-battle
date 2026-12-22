@@ -62,13 +62,15 @@ it.each([false, true])("walks Screens 6–10: Card Studio -> Wearables -> Calibr
   let r!: ReactTestRenderer;
   await act(async () => { r = create(createElement(Onboarding)); });
 
-  // Screen 6: Card Studio auto-populates country & units from navigator.language (en-GB -> GB, metric)
+  // Screen 6: Finish customizing auto-populates country & units from navigator.language (en-GB -> GB, metric)
   expect(r.root.findByType("AthleteCrest" as never).props.model.countryCode).toBe("GB");
-  expect(r.root.findByType("Units" as never).props.value).toBe("metric");
-  await act(async () => button(r, "Lock In Card").props.onClick());
+  expect(r.root.findByType("Units" as never).props).toMatchObject({ value: "metric" });
+  await act(async () => button(r, "Continue").props.onClick());
 
-  // Screen 7: Wearables -> skip to Provisional Calibration
-  await act(async () => button(r, "Keep Provisional Score for now").props.onClick());
+  // Screen 7: Wearables starts unselected; tapping Continue opens warning dialog
+  expect(r.root.findAllByType("AthleteCrest" as never)).toHaveLength(0);
+  await act(async () => button(r, "Continue").props.onClick());
+  await act(async () => button(r, "Continue anyway").props.onClick());
 
   // Screen 8: Calibration finishes cleanly
   await act(async () => new Promise((res) => setTimeout(res, 1300)));
@@ -83,7 +85,7 @@ it.each([false, true])("walks Screens 6–10: Card Studio -> Wearables -> Calibr
   expect(ticket.props).toMatchObject({ event: sport, registered: true, ticketOnly: true, showCourseMap: true, hideTicketAction: true });
   expect(mock.dispatch.mock.calls.some(([a]) => a.type === "complete-onboarding")).toBe(false);
 
-  await act(async () => button(r, "Enter the Start Line").props.onClick());
+  await act(async () => button(r, "Continue").props.onClick());
   if (preview) {
     expect(mock.dispatch).not.toHaveBeenCalled();
     expect(mock.storage.size).toBe(0);
@@ -104,12 +106,13 @@ it.each([false, true])("saves the selected photo on Enter the Start Line and ret
   let r!: ReactTestRenderer;
   await act(async () => { r = create(createElement(Onboarding)); });
 
-  await act(async () => button(r, "Lock In Card").props.onClick());
-  await act(async () => button(r, "Keep Provisional Score for now").props.onClick());
+  await act(async () => button(r, "Continue").props.onClick());
+  await act(async () => button(r, "Continue").props.onClick());
+  await act(async () => button(r, "Continue anyway").props.onClick());
   await act(async () => new Promise((res) => setTimeout(res, 1300)));
   await act(async () => button(r, "Continue").props.onClick());
   await act(async () => button(r, "Not now").props.onClick());
-  await act(async () => button(r, "Enter the Start Line").props.onClick());
+  await act(async () => button(r, "Continue").props.onClick());
 
   expect(mock.upload).toHaveBeenCalledWith(expect.objectContaining({ userId: "a", previousAvatarUrl: state.avatarUrl, requireStorage: true }));
   if (failure) {
