@@ -56,14 +56,15 @@ export function AdminScenarioControls({ target, owner, onTargetChange, contextua
     try {
       const date = startedAt ? new Date(startedAt) : null;
       if (date && !Number.isFinite(date.getTime())) throw new Error("Choose a valid activity time.");
+      const actionId = crypto.randomUUID();
       const response = await fetch("/api/admin/scenarios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-        target, updatedAt: preview.updatedAt, actionId: crypto.randomUUID(), action, sport, opponent, direction,
+        target, updatedAt: preview.updatedAt, actionId, action, sport, opponent, direction,
         distanceM: sport === "strength" ? 0 : Number(miles) * 1609.344, movingSec: Number(minutes) * 60,
         startedAt: date?.toISOString() ?? "", verified: sport === "strength" ? false : verified, reason, confirmation,
       }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error);
-      if (!body.actionId || !body.affectedAthlete) throw new Error("Commit not confirmed. Reload before retrying.");
+      if (body.persisted !== true || body.actionId !== actionId || body.affectedAthlete !== (action === "overtake" && direction === "be-passed" ? opponent : target)) throw new Error("Commit not confirmed. Reload before retrying.");
       if (sequence.current === request) { onCommitted?.(); setNote(`Saved. Affected athlete: ${body.affectedAthlete}. Return to their app and refresh Compete. Audit ID: ${body.actionId}. Reload the preview before another action.`); }
     } catch (error) { if (sequence.current === request) setNote(readable(error instanceof Error ? error.message : "Scenario failed. Reload preview.")); }
     finally { if (sequence.current === request) { setBusy(false); setPreview(null); setConfirmation(""); } onMutationBusy?.(false); }
@@ -94,7 +95,7 @@ export function AdminScenarioControls({ target, owner, onTargetChange, contextua
       </>}
       {overtake && <label>Direction<select disabled={externalBusy || busy} value={direction} onChange={(event) => { setDirection(event.target.value); setConfirmation(""); }}><option value="pass">Selected athlete passes opponent</option><option value="be-passed">Opponent passes selected athlete</option></select></label>}
       {overtake && <AppParagraph>Activity will be added to {direction === "pass" ? target : opponent || "the opponent"} to pass {direction === "pass" ? opponent || "the opponent" : target}.</AppParagraph>}
-      <label>Reason<input className="fb-input" maxLength={1000} disabled={externalBusy || busy} value={reason} onChange={(event) => setReason(event.target.value)}/></label>
+      <label>Reason<input className="fb-input" maxLength={1000} disabled={externalBusy || busy} value={reason} onChange={(event) => { setReason(event.target.value); setConfirmation(""); }}/></label>
       <label>Type SCENARIO {target}<input className="fb-input" disabled={externalBusy || busy} value={confirmation} onChange={(event) => setConfirmation(event.target.value)}/></label>
       <button className="fb-btn" disabled={externalBusy || busy || reason.trim().length < 8 || confirmation !== `SCENARIO ${target}`} onClick={() => void run()}>Apply scenario to account</button>
     </>}
