@@ -121,13 +121,13 @@ const isValidPose = (p?: CourseCameraPose | null): p is CourseCameraPose =>
   Boolean(p && p.center && Array.isArray(p.center) && (Math.abs(p.center[0]) >= 1e-6 || Math.abs(p.center[1]) >= 1e-6) && !Number.isNaN(p.center[0]) && !Number.isNaN(p.center[1]) && typeof p.zoom === "number" && p.zoom > 1);
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget, finishRouteMetres = null, cameraPitch, cameraPadding, projectAthleteRef, onCameraTick, fitRequest = 0, lightPresetOverride }: {
+export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, highlightCourse = false, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget, finishRouteMetres = null, cameraPitch, cameraPadding, projectAthleteRef, onCameraTick, fitRequest = 0, lightPresetOverride }: {
   presentationActive?: boolean;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   mapFollowing?: boolean; onFollowChipPress?: () => void; followAthleteName?: string;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; replayPlaying?: boolean; scrubbing?: boolean; distanceTarget?: CourseDistanceTarget | null;
-  hiddenIds?: readonly string[]; course: RaceCourse; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; optionsTop?: number | null;
+  hiddenIds?: readonly string[]; course: RaceCourse; lanes: ArenaSceneLane[]; highlightCourse?: boolean; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; optionsTop?: number | null;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
   overlaysHidden?: boolean;
   finishRouteMetres?: number | null;
@@ -184,8 +184,22 @@ const { colors: appearanceColors } = useAppTheme();
     [course, displayLanes, unit, selectedId, sharedLane, Boolean(replay), finishRouteMetres],
   );
   const baselineShape = useMemo(
-    () => ({ type: "FeatureCollection" as const, features: [...scene.courseBaseline.features] }),
-    [scene.courseBaseline],
+    () => ({
+      type: "FeatureCollection" as const,
+      features: scene.courseBaseline.features.length
+        ? [...scene.courseBaseline.features]
+        : highlightCourse && course.coordinates.length >= 2
+          ? [
+              {
+                type: "Feature" as const,
+                id: "highlight-course",
+                properties: { role: "baseline" },
+                geometry: { type: "LineString" as const, coordinates: course.coordinates },
+              },
+            ]
+          : [],
+    }),
+    [scene.courseBaseline, highlightCourse, course.coordinates],
   );
   const replayProgressMetres = scene.selected?.metres ?? 0;
   const replayLateralMetres = sharedLane ? 0 : (scene.selected?.lateralMetres ?? 0);
@@ -845,16 +859,21 @@ const { colors: appearanceColors } = useAppTheme();
           />
         </ShapeSource>
       ) : null}
-      {!replayActive && scene.courseBaseline.features.length ? (
+      {!replayActive && baselineShape.features.length ? (
         <ShapeSource id="course-baseline" shape={baselineShape}>
-          <LineLayer id="course-baseline-line" slot="top" belowLayerID="completed-line" style={{
-            lineColor: appearanceColors.ink,
-            lineOpacity: 0.28,
-            lineWidth: routeLineWidth,
-            lineEmissiveStrength: 1,
-            lineCap: "round",
-            lineJoin: "round",
-          }} />
+          <LineLayer
+            id="course-baseline-line"
+            slot="top"
+            belowLayerID={highlightCourse ? undefined : "completed-line"}
+            style={{
+              lineColor: highlightCourse ? MEDAL_GOLD.srgb : appearanceColors.ink,
+              lineOpacity: highlightCourse ? 0.92 : 0.28,
+              lineWidth: routeLineWidth,
+              lineEmissiveStrength: 1,
+              lineCap: "round",
+              lineJoin: "round",
+            }}
+          />
         </ShapeSource>
       ) : null}
       <ShapeSource id="completed" shape={visibleTrails}>

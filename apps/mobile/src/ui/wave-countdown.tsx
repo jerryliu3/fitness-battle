@@ -5,7 +5,7 @@ import { waveCountdown } from "@fitness-battle/shared";
 export { waveCountdown } from "@fitness-battle/shared";
 
 /** Keep the parent's competition clock intact, including debug previews. */
-export function WaveCountdown({ start, now, prominent = false, inline = false }: { start: string; now: Date; prominent?: boolean; inline?: boolean }) {
+export function WaveCountdown({ start, now, prominent = false, inline = false, hideRemaining = false }: { start: string; now: Date; prominent?: boolean; inline?: boolean; hideRemaining?: boolean }) {
   const baseline = now.getTime();
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -22,5 +22,5 @@ export function WaveCountdown({ start, now, prominent = false, inline = false }:
     return () => { clearInterval(timer); subscription.remove(); };
   }, [baseline, start]);
   if (inline) return <>Upcoming wave ({waveCountdown(start, baseline + elapsed)})</>;
-  return <AppText role={prominent ? "display" : "body"} accessibilityLabel="Time until competition starts">{baseline + elapsed >= Date.parse(start) ? "Your wave has started" : `${waveCountdown(start, baseline + elapsed)}${prominent ? "" : " remaining"}`}</AppText>;
+  return <AppText role={prominent ? "display" : "body"} accessibilityLabel="Time until competition starts">{baseline + elapsed >= Date.parse(start) ? "Your wave has started" : `${waveCountdown(start, baseline + elapsed)}${prominent || hideRemaining ? "" : " remaining"}`}</AppText>;
 }

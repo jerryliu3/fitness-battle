@@ -83,7 +83,10 @@ vi.mock("../features/athlete-crest", () => ({ AthleteCrest: "AthleteCrest" }));
 vi.mock("../features/portrait-picker", () => ({ PortraitPicker: "PortraitPicker" }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("../lib/expo-push-register", () => ({ requestNativeNotificationPermission: mock.requestPermission }));
-vi.mock("../lib/wave-start-reminder", () => ({ scheduleWaveStartReminder: mock.scheduleReminder }));
+vi.mock("../lib/wave-start-reminder", () => ({
+  scheduleWaveStartReminder: mock.scheduleReminder,
+  reconcileWaveStartReminders: vi.fn(async () => undefined),
+}));
 vi.mock("../lib/push-notifications", () => ({ dismissNotificationOptIn: mock.dismissPrompt, enableNativePush: mock.enablePush }));
 vi.mock("../lib/platform-providers", () => ({
   providersForDevice: () => [
@@ -148,21 +151,19 @@ it.each([false, true])("walks Screens 6–10: Card Studio -> Wearable Primer -> 
   await act(async () => button(r, "Continue").props.onPress());
   await act(async () => button(r, "Continue anyway").props.onPress());
 
-  // Screen 8: Career Calibration completes cleanly without fake numbers
+  // Screen 8: Career Calibration advances cleanly to Confirmed Ticket on Continue
   const continueBtn = await waitForButton(r, "Continue");
   expect(continueBtn).toBeDefined();
   await act(async () => continueBtn.props.onPress());
 
-  // Screen 9: Rivalry Alerts -> Not now
-  await act(async () => pressable(r, "Not now").props.onPress());
-  expect(mock.requestPermission).not.toHaveBeenCalled();
-
-  // Screen 10: Confirmed Wave Pass with Start Line Map + Continue CTA
+  // Screen 9: Confirmed Wave Pass with Start Line Map -> Continue opens pre-permission notification dialog -> Not now
   const ticket = r.root.findByType("EventRegistration" as never);
   expect(ticket.props).toMatchObject({ event: "running", registered: true, ticketOnly: true, showCourseMap: true, hideTicketAction: true });
   expect(mock.dispatch.mock.calls.some(([a]) => a.type === "complete-onboarding")).toBe(false);
 
   await act(async () => button(r, "Continue").props.onPress());
+  await act(async () => button(r, "Not now").props.onPress());
+  expect(mock.requestPermission).not.toHaveBeenCalled();
   if (preview) {
     expect(mock.dispatch).not.toHaveBeenCalled();
     expect(mock.save).not.toHaveBeenCalled();
@@ -186,8 +187,8 @@ it.each([false, true])("preserves the chosen photo and sport through registratio
   await act(async () => button(r, "Continue").props.onPress());
   await act(async () => button(r, "Continue anyway").props.onPress());
   await act(async () => (await waitForButton(r, "Continue")).props.onPress());
-  await act(async () => pressable(r, "Not now").props.onPress());
   await act(async () => button(r, "Continue").props.onPress());
+  await act(async () => button(r, "Not now").props.onPress());
 
   expect(mock.upload).toHaveBeenCalledWith(expect.any(ArrayBuffer), "a");
   if (failure) {

@@ -77,19 +77,16 @@ export function OnboardingGlobeStage({
   );
   const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
   const catalog = useOnboardingCatalog();
+  const [creditSport, setCreditSport] = useState<SportId | null>(null);
   const catalogBySport = useMemo(
     () => new Map<SportId, OnboardingCatalogEvent>(catalog.events.map((event) => [event.sport, event])),
     [catalog.events],
   );
-  const visiblePhotos = useMemo(
-    () =>
-      [SPORTS[carouselIndex]!, SPORTS[(carouselIndex + 1) % SPORTS.length]!]
-        .map((sport) => catalogBySport.get(sport.id))
-        .filter((event): event is OnboardingCatalogEvent & { photo: NonNullable<OnboardingCatalogEvent["photo"]> } =>
-          Boolean(event?.photo),
-        ),
-    [catalogBySport, carouselIndex],
-  );
+  const activeCreditEvent = useMemo(() => {
+    if (!creditSport) return null;
+    const ev = catalogBySport.get(creditSport);
+    return ev?.photo ? ev : null;
+  }, [catalogBySport, creditSport]);
   const horizonFraming = useMemo(() => horizonGlobeFraming(stageWidth, STAGE_HEIGHT, 96), [stageWidth]);
 
   useEffect(() => {
@@ -346,27 +343,82 @@ export function OnboardingGlobeStage({
                   </div>
                   <div className="onboarding-event-card-copy">
                     <AppText role="label">{sport.name}</AppText>
-                    <AppText role="caption" secondary={!photo}>{`${cityLabel} · ${weekDateRange}`}</AppText>
+                    <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                      <AppText role="caption" secondary={!photo}>{cityLabel}</AppText>
+                      {photo && (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Photo credit for ${cityLabel}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCreditSport((cur) => (cur === sport.id ? null : sport.id));
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setCreditSport((cur) => (cur === sport.id ? null : sport.id));
+                            }
+                          }}
+                          style={{
+                            width: 17,
+                            height: 17,
+                            borderRadius: 9,
+                            background: creditSport === sport.id ? "rgba(255,255,255,0.94)" : "rgba(255,255,255,0.22)",
+                            color: creditSport === sport.id ? "#0F1115" : "#FFFFFF",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flexShrink: 0,
+                            cursor: "pointer",
+                          }}
+                        >
+                          <AppText role="nav">i</AppText>
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </button>
               );
             })}
           </div>
 
-          {visiblePhotos.length > 0 && (
-            <div className="onboarding-photo-credit">
-              {visiblePhotos.map((event) => (
-                <span key={event.sport}>
-                  {`${event.city}: Photo by `}
-                  <a href={event.photo.photographerUrl} target="_blank" rel="noreferrer">
-                    {event.photo.photographerName}
-                  </a>
-                  {" on "}
-                  <a href={event.photo.sourceUrl} target="_blank" rel="noreferrer">
-                    Unsplash
-                  </a>
-                </span>
-              ))}
+          {activeCreditEvent?.photo && (
+            <div
+              className="onboarding-photo-credit"
+              style={{
+                position: "absolute",
+                top: -36,
+                left: "50%",
+                transform: "translateX(-50%)",
+                zIndex: 30,
+                background: "rgba(255,255,255,0.96)",
+                border: "1px solid rgba(15,17,21,0.1)",
+                boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                padding: "4px 10px",
+                borderRadius: 999,
+                whiteSpace: "nowrap",
+              }}
+            >
+              <span>
+                {`${activeCreditEvent.city}: Photo by `}
+                <a href={activeCreditEvent.photo.photographerUrl} target="_blank" rel="noreferrer">
+                  {activeCreditEvent.photo.photographerName}
+                </a>
+                {" on "}
+                <a href={activeCreditEvent.photo.sourceUrl} target="_blank" rel="noreferrer">
+                  Unsplash
+                </a>
+              </span>
+              <button
+                type="button"
+                aria-label="Close photo credit"
+                onClick={() => setCreditSport(null)}
+                style={{ border: 0, background: "transparent", color: "inherit", cursor: "pointer", padding: "0 2px" }}
+              >
+                ✕
+              </button>
             </div>
           )}
 

@@ -65,7 +65,7 @@ describe("guest profile handoff", () => {
 describe("10-screen onboarding architecture", () => {
   it("exposes 5 pre-auth steps and 5 post-auth steps plus rhythm & look presets", () => {
     expect(ONBOARDING_STEPS).toEqual(["sport", "rhythm", "look", "overtake", "account"]);
-    expect(ONBOARDING_SETUP_STEPS).toEqual(["studio", "wearables", "calibration", "alerts", "ticket"]);
+    expect(ONBOARDING_SETUP_STEPS).toEqual(["studio", "wearables", "calibration", "ticket"]);
     expect(ONBOARDING_RHYTHMS.map((r) => r.id)).toEqual(["casual", "regular", "dedicated", "peak"]);
     expect(ONBOARDING_RHYTHMS.find((r) => r.recommended)?.id).toBe("regular");
     expect(ONBOARDING_TITLES.rhythm).toBe("Your weekly target");
