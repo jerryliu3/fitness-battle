@@ -1,9 +1,13 @@
 import {
   bundledOnboardingCatalog,
   onboardingCityPhotoQuery,
+  onboardingWorldCircuitForSport,
+  SPORTS,
+  WEEKLY_RACE_ROUTE_PINS,
   type OnboardingCatalogResponse,
   type OnboardingDestinationPhoto,
 } from "@fitness-battle/shared";
+import { fetchLiveWeeklyRaceRoutePins } from "./onboarding-route-pins";
 import { serverEnv } from "./env";
 
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -155,13 +159,36 @@ async function resolveCatalog(
   };
 }
 
+async function onboardingCatalogBase(now: Date): Promise<OnboardingCatalogResponse> {
+  const routePins = (await fetchLiveWeeklyRaceRoutePins()) ?? [...WEEKLY_RACE_ROUTE_PINS];
+  const weekId = bundledOnboardingCatalog(now).weekId;
+  return {
+    weekId,
+    photoProviderConfigured: false,
+    routePins,
+    events: SPORTS.map((sport) => {
+      const circuit = onboardingWorldCircuitForSport(sport.id, now, routePins);
+      return {
+        sport: sport.id,
+        sportName: sport.name,
+        city: circuit.shortLabel,
+        location: circuit.location,
+        title: circuit.title,
+        timeLeftLabel: circuit.timeLeftLabel,
+        coordinate: circuit.coordinate,
+        photo: null,
+      };
+    }),
+  };
+}
+
 export async function getOnboardingCatalog(options?: {
   now?: Date;
   fetchImpl?: typeof fetch;
   accessKey?: string;
 }): Promise<OnboardingCatalogResponse> {
   const now = options?.now ?? new Date();
-  const base = bundledOnboardingCatalog(now);
+  const base = await onboardingCatalogBase(now);
   const accessKey = (options?.accessKey ?? serverEnv.unsplashAccessKey).trim();
   if (!accessKey) return base;
 

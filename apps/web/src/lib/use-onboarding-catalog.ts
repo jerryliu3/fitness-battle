@@ -11,8 +11,6 @@ let cachedCatalog: OnboardingCatalogResponse | null = null;
 let inFlight: Promise<OnboardingCatalogResponse | null> | null = null;
 
 async function fetchOnboardingCatalog(): Promise<OnboardingCatalogResponse | null> {
-  const fallback = bundledOnboardingCatalog();
-  if (cachedCatalog && cachedCatalog.weekId === fallback.weekId) return cachedCatalog;
   if (inFlight) return inFlight;
 
   const work = (async () => {

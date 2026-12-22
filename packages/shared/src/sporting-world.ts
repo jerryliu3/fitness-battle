@@ -282,8 +282,9 @@ function shortCityLabel(location: string, fallbackName: string): string {
 function catalogLocationForCourse(
   courseName: string,
   coordinate?: readonly [number, number],
+  routePins?: readonly WeeklyRaceRoutePin[],
 ): WeeklyRaceRoutePin | undefined {
-  return findWeeklyRaceRoutePin(courseName, coordinate);
+  return findWeeklyRaceRoutePin(courseName, coordinate, routePins);
 }
 
 const ALL_WORLD_EVENTS: readonly CompeteEvent[] = ["running", "cycling", "walking", "strength", "sleep"];
@@ -296,8 +297,12 @@ function isRaceCourseObject(value: unknown): value is RaceCourse {
   return Boolean(value && typeof value === "object" && "name" in value && "coordinates" in value);
 }
 
-function eventCityFallback(eventId: CompeteEvent, periodStartIso: string): WorldCityRecord {
-  const route = marathonRaceRouteForEvent(periodStartIso, eventId as WeeklyCompeteEventKey);
+function eventCityFallback(
+  eventId: CompeteEvent,
+  periodStartIso: string,
+  routePins?: readonly WeeklyRaceRoutePin[],
+): WorldCityRecord {
+  const route = marathonRaceRouteForEvent(periodStartIso, eventId as WeeklyCompeteEventKey, routePins);
   return { id: route.id, name: route.name, location: route.location, coordinate: route.coordinates[0]! };
 }
 
@@ -307,6 +312,7 @@ export function sportingWorldEventCity(
   eventId: CompeteEvent,
   now: Date,
   loadedCourse?: RaceCourse | null,
+  routePins?: readonly WeeklyRaceRoutePin[],
 ): { pinId: string; location: string; shortLabel: string; title: string; coordinate: [number, number] } {
   const weekAnchor = eventId === "sleep" ? weeklyPeriodBounds(now) : competitionCourseWindow(state, now, eventId);
   const periodStartIso = competitionEasternWeekStartIso(weekAnchor.startsAt);
@@ -314,7 +320,7 @@ export function sportingWorldEventCity(
     const loadedCoord: [number, number] | undefined = loadedCourse.coordinates[0]
       ? [loadedCourse.coordinates[0][0], loadedCourse.coordinates[0][1]]
       : undefined;
-    const matched = catalogLocationForCourse(loadedCourse.name, loadedCoord);
+    const matched = catalogLocationForCourse(loadedCourse.name, loadedCoord, routePins);
     const location = matched?.location ?? loadedCourse.name;
     const title = loadedCourse.name;
     const id = matched?.id ?? loadedCourse.name;
@@ -323,10 +329,10 @@ export function sportingWorldEventCity(
       location,
       shortLabel: shortCityLabel(location, title),
       title,
-      coordinate: loadedCoord ?? eventCityFallback(eventId, periodStartIso).coordinate,
+      coordinate: loadedCoord ?? eventCityFallback(eventId, periodStartIso, routePins).coordinate,
     };
   }
-  const fallback = eventCityFallback(eventId, periodStartIso);
+  const fallback = eventCityFallback(eventId, periodStartIso, routePins);
   return {
     pinId: `world:${eventId}:${fallback.id}`,
     location: fallback.location,
@@ -402,8 +408,9 @@ export function buildSportingWorldModel(
   state: CompeteState,
   now: Date,
   courseOrMap?: RaceCourse | Partial<Record<CompeteEvent, RaceCourse | null>> | null,
-  options?: { specialEvents?: readonly SpecialEventEdition[] },
+  options?: { specialEvents?: readonly SpecialEventEdition[]; routePins?: readonly WeeklyRaceRoutePin[] },
 ): SportingWorldModel {
+  const routePins = options?.routePins;
   const focusSport: SportId = resolveSportingWorldFocusSport(state);
   const orderedEvents: CompeteEvent[] = [
     focusSport,
@@ -428,7 +435,7 @@ export function buildSportingWorldModel(
         : null
       : courseOrMap?.[eventId] ?? null;
 
-    const city = sportingWorldEventCity(state, eventId, now, loadedCourse);
+    const city = sportingWorldEventCity(state, eventId, now, loadedCourse, routePins);
     const sportName = isSleep
       ? "Recovery"
       : SPORTS.find((s) => s.id === eventId)?.name ?? (isStrength ? "Strength" : "Event");

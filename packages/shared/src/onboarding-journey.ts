@@ -23,7 +23,11 @@ import {
   selectSpreadRoutePins,
 } from "./horizon-showcase-pins";
 import { buildSportingWorldModel, sportingWorldEventCity, type SportingWorldModel } from "./sporting-world";
-import { WEEKLY_RACE_ROUTE_PINS } from "./weekly-race-route-catalog";
+import {
+  parseWeeklyRaceRoutePins,
+  WEEKLY_RACE_ROUTE_PINS,
+  type WeeklyRaceRoutePin,
+} from "./weekly-race-route-catalog";
 import { APP_TIMEZONE, formatAppDateTime, weeklyPeriodBounds } from "./period";
 
 export const ONBOARDING_PORTRAITS = {
@@ -312,9 +316,13 @@ export function currentWeekNumber(now: Date = new Date()): number {
 }
 
 /** Real weekly host city & pin metadata for Screen 1 globe selection. */
-export function onboardingWorldCircuitForSport(sport: SportId, now: Date = new Date()) {
+export function onboardingWorldCircuitForSport(
+  sport: SportId,
+  now: Date = new Date(),
+  routePins: readonly WeeklyRaceRoutePin[] = WEEKLY_RACE_ROUTE_PINS,
+) {
   const dummy = freshState(now);
-  const city = sportingWorldEventCity(dummy, sport, now);
+  const city = sportingWorldEventCity(dummy, sport, now, undefined, routePins);
   const bounds = weeklyPeriodBounds(now);
   const msLeft = Math.max(0, bounds.endsAt.getTime() - now.getTime());
   const daysLeft = Math.floor(msLeft / 86_400_000);
@@ -376,9 +384,10 @@ export function onboardingWorldModel(
   selectedSport: SportId,
   now: Date = new Date(),
   selectedSports: readonly SportId[] = [],
+  routePins: readonly WeeklyRaceRoutePin[] = WEEKLY_RACE_ROUTE_PINS,
 ): SportingWorldModel {
   const base = freshState(now);
-  const model = buildSportingWorldModel({ ...base, primary: selectedSport }, now);
+  const model = buildSportingWorldModel({ ...base, primary: selectedSport }, now, undefined, { routePins });
   const selectedSet = new Set(selectedSports);
   const pins = model.pins
     .filter((pin) => SPORT_IDS.includes(pin.sport as SportId))
@@ -395,7 +404,7 @@ export function onboardingWorldModel(
   };
 }
 
-function horizonPinFromRoute(host: (typeof WEEKLY_RACE_ROUTE_PINS)[number]) {
+function horizonPinFromRoute(host: WeeklyRaceRoutePin) {
   const sport: SportId = host.competeSport === "cycling" ? "cycling" : "running";
   const sportName = SPORTS.find((s) => s.id === sport)?.name ?? "Running";
   const shortLabel = host.location.split(",")[0]?.trim() || host.name;
@@ -417,9 +426,12 @@ function horizonPinFromRoute(host: (typeof WEEKLY_RACE_ROUTE_PINS)[number]) {
 }
 
 /** Ambient globe model for Screen 0: weekly hosts plus ~20 spread catalog cities (optional ocean fillers). */
-export function onboardingHorizonWorldModel(realModel: SportingWorldModel): SportingWorldModel {
+export function onboardingHorizonWorldModel(
+  realModel: SportingWorldModel,
+  routePins: readonly WeeklyRaceRoutePin[] = WEEKLY_RACE_ROUTE_PINS,
+): SportingWorldModel {
   const exclude = horizonShowcaseCityKeys(realModel.pins);
-  const spread = selectSpreadRoutePins(WEEKLY_RACE_ROUTE_PINS, exclude, 20);
+  const spread = selectSpreadRoutePins(routePins, exclude, 20);
   const fillers = oceanSmoothingFillersForPins(spread, 5);
   const extraPins = [
     ...spread.map((host) => horizonPinFromRoute(host)),
@@ -832,6 +844,7 @@ export type OnboardingCatalogEvent = {
 export type OnboardingCatalogResponse = {
   weekId: string;
   photoProviderConfigured: boolean;
+  routePins: WeeklyRaceRoutePin[];
   events: OnboardingCatalogEvent[];
 };
 
@@ -882,11 +895,13 @@ export function onboardingCityPhotoQuery(city: string, location?: string): strin
 export function bundledOnboardingCatalog(now: Date = new Date()): OnboardingCatalogResponse {
   const bounds = weeklyPeriodBounds(now);
   const weekId = bounds.startsAt.toISOString().slice(0, 10);
+  const routePins = [...WEEKLY_RACE_ROUTE_PINS];
   return {
     weekId,
     photoProviderConfigured: false,
+    routePins,
     events: SPORTS.map((sport) => {
-      const circuit = onboardingWorldCircuitForSport(sport.id, now);
+      const circuit = onboardingWorldCircuitForSport(sport.id, now, routePins);
       return {
         sport: sport.id,
         sportName: sport.name,
@@ -944,9 +959,14 @@ export function parseOnboardingCatalogResponse(raw: unknown): OnboardingCatalogR
       photo: parseDestinationPhoto(e.photo),
     });
   }
+  const routePins = [
+    ...(parseWeeklyRaceRoutePins(r.routePins) ?? WEEKLY_RACE_ROUTE_PINS),
+  ];
+
   return {
     weekId: r.weekId,
     photoProviderConfigured: r.photoProviderConfigured,
+    routePins,
     events,
   };
 }

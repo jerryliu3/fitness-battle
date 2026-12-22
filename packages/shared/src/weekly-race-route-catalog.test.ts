@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { findWeeklyRaceRoutePin, weeklyRaceRoutePinForEvent } from "./weekly-race-route-catalog";
+import {
+  findWeeklyRaceRoutePin,
+  parseWeeklyRaceRoutePins,
+  weeklyRaceRoutePinForEvent,
+} from "./weekly-race-route-catalog";
 import { competeSportForWeeklyEvent } from "./weekly-event-venues";
 
 describe("weekly race route catalog", () => {
@@ -12,6 +16,13 @@ describe("weekly race route catalog", () => {
     expect(cyclingPin.competeSport).toBe("cycling");
     expect(runningPin.competeSport).toBe("running");
     expect(runningPin.id).not.toBe(cyclingPin.id);
+  });
+
+  it("parses API route pin payloads and rejects malformed rows", () => {
+    const pin = weeklyRaceRoutePinForEvent(period, "running");
+    expect(parseWeeklyRaceRoutePins([pin])?.[0]?.id).toBe(pin.id);
+    expect(parseWeeklyRaceRoutePins({ pins: [pin] })).toBeNull();
+    expect(parseWeeklyRaceRoutePins([{ ...pin, coordinate: [0] }])).toBeNull();
   });
 
   it("finds catalog entries by course title or nearby coordinate", () => {

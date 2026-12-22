@@ -64,19 +64,26 @@ export function OnboardingGlobeStage({
   const dragLoggedRef = useRef(false);
   const carouselStepRef = useRef(0);
 
+  const catalog = useOnboardingCatalog();
+  const routePins = catalog.routePins;
   const realWorldModel = useMemo(
-    () => onboardingWorldModel(selectedSport, undefined, selectedSports),
-    [selectedSport, selectedSports],
+    () => onboardingWorldModel(selectedSport, undefined, selectedSports, routePins),
+    [selectedSport, selectedSports, routePins],
   );
   const weekDateRange = useMemo(() => formatWeeklyCompetitionCompactRange(), []);
-  const horizonWorldModel = useMemo(() => onboardingHorizonWorldModel(realWorldModel), [realWorldModel]);
+  const horizonWorldModel = useMemo(
+    () => onboardingHorizonWorldModel(realWorldModel, routePins),
+    [realWorldModel, routePins],
+  );
   const [horizonPinId, setHorizonPinId] = useState(realWorldModel.defaultSelectedId);
   const activeHorizonPin = useMemo(
     () => horizonWorldModel.pins.find((pin) => pin.id === horizonPinId) ?? horizonWorldModel.pins[0],
     [horizonWorldModel, horizonPinId],
   );
-  const circuit = useMemo(() => onboardingWorldCircuitForSport(selectedSport), [selectedSport]);
-  const catalog = useOnboardingCatalog();
+  const circuit = useMemo(
+    () => onboardingWorldCircuitForSport(selectedSport, undefined, routePins),
+    [selectedSport, routePins],
+  );
   const [creditSport, setCreditSport] = useState<SportId | null>(null);
   const catalogBySport = useMemo(
     () => new Map<SportId, OnboardingCatalogEvent>(catalog.events.map((event) => [event.sport, event])),
