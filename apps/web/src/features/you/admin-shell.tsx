@@ -13,7 +13,8 @@ import { UserAvatar } from "@/ui/user-avatar";
 import "./admin-shell.css";
 
 const NAV = [
-  { href: "/app/admin", label: "Round lab", icon: "time" },
+  { href: "/app/admin", label: "Round lab (legacy)", icon: "time" },
+  { href: "/app/admin/sandbox", label: "Sandbox", icon: "time" },
   { href: "/app/admin/routes", label: "Routes", icon: "distance" },
   { href: "/app/admin/waves", label: "Waves", icon: "layers" },
   { href: "/app/admin/special-events", label: "Special events", icon: "trophy" },
