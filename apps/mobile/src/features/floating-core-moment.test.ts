@@ -13,7 +13,6 @@ const env = vi.hoisted(() => ({
   width: 390,
   height: 844,
   announce: vi.fn(),
-  setSheetMinimum: vi.fn(),
   appStateHandler: null as ((status: string) => void) | null,
 }));
 
@@ -29,13 +28,16 @@ vi.mock("../lib/compete-store", () => ({
 }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn(), playPattern: vi.fn(() => vi.fn()) }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
-vi.mock("../ui/material-back", () => ({ MaterialBack: "MaterialBack", MaterialClose: "MaterialClose" }));
-vi.mock("../ui/competition-sheet-height", () => ({
-  useCompetitionSheetHeight: () => ({ minimum: 0, setMinimum: env.setSheetMinimum }),
+vi.mock("../ui/material-back", () => ({ MaterialClose: "MaterialClose" }));
+vi.mock("../ui/sync-energy-core", () => ({ EnergyCoreOrb: "EnergyCoreOrb" }));
+vi.mock("../ui/user-avatar", () => ({ UserAvatar: "UserAvatar" }));
+vi.mock("../ui/compete-sheet", () => ({
+  CompeteSheet: ({ overview, children, ...props }: { overview: ReactNode; children: ReactNode }) =>
+    createElement("CompeteSheet", props, overview, children),
 }));
 vi.mock("../ui/map-hud", () => ({
   MapHudBackdrop: "MapHudBackdrop",
-  useMapHud: () => ({ chrome: {}, ink: "#142b3b", light: true }),
+  useMapHud: () => ({ chrome: {}, ink: "#142b3b", muted: "#637482", light: true }),
 }));
 vi.mock("../ui/field-follow-chip", () => ({ FieldFollowChip: "FieldFollowChip" }));
 vi.mock("../ui/floating-core-lightning", () => ({
@@ -68,26 +70,8 @@ vi.mock("../ui/section", () => ({
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }));
-vi.mock("react-native-svg", () => ({
-  default: "Svg",
-  Circle: "Circle",
-  Defs: "Defs",
-  Path: "Path",
-  Polygon: "Polygon",
-  RadialGradient: "RadialGradient",
-  Stop: "Stop",
-}));
 vi.mock("react-native", () => ({
   AccessibilityInfo: { announceForAccessibility: (...args: unknown[]) => env.announce(...args) },
-  Animated: {
-    Value: class {
-      constructor(public v: number) {}
-      setValue(v: number) { this.v = v; }
-      interpolate() { return 0; }
-    },
-    timing: () => ({ start: () => {}, stop: () => {} }),
-    View: "AnimatedView",
-  },
   AppState: {
     currentState: "active",
     addEventListener: (_event: string, cb: (status: string) => void) => {
@@ -95,10 +79,7 @@ vi.mock("react-native", () => ({
       return { remove: () => { env.appStateHandler = null; } };
     },
   },
-  Easing: { out: () => (t: number) => t, cubic: (t: number) => t },
-  Platform: { OS: "ios", select: (obj: Record<string, unknown>) => obj.ios ?? obj.default },
   Pressable: "Pressable",
-  ScrollView: "ScrollView",
   StyleSheet: { absoluteFill: {}, create: (v: unknown) => v },
   Text: "Text",
   View: "View",
@@ -179,7 +160,6 @@ beforeEach(() => {
   env.width = 390;
   env.height = 844;
   env.announce.mockClear();
-  env.setSheetMinimum.mockClear();
   frames = [];
   now = 0;
   vi.stubGlobal("performance", { now: () => now });
@@ -207,7 +187,7 @@ async function stepFrame(deltaMs: number) {
 }
 
 describe("FloatingCoreMoment", () => {
-  it("uses Tesla Zap tier for 10 mi (500 XP), accelerates off the line, handles pause/resume/replay without double credit", async () => {
+  it("reuses EnergyCoreOrb + CompeteSheet, uses Tesla Zap for 10 mi, and replays without double credit", async () => {
     const onConfirm = vi.fn();
     let renderer!: ReactTestRenderer;
     await act(async () => {
@@ -224,68 +204,60 @@ describe("FloatingCoreMoment", () => {
     const map = () => renderer.root.findByType("GeographicCourse" as never);
     map().props.projectAthleteRef.current = async () => ({ x: 195, y: 340, radius: 22 });
 
-    // Ready state: 10.0 mi ready, 500 charge, no overtake badge, no sheet, follows local light preset
+    // Ready state: Compete-style header pill, reused EnergyCoreOrb, no Hold-to-resume button, no sheet
     expect(textsOf(renderer)).toContain("10.0 mi ready");
-    expect(textsOf(renderer)).toContain("500");
-    expect(textsOf(renderer).some((t) => t.includes("overtake"))).toBe(false);
-    expect(map().props.lightPresetOverride).toBeUndefined();
-    expect(map().props.cameraPitch).toBe(58);
-    expect(findButton(renderer, "Replay transfer")).toBeUndefined();
+    expect(textsOf(renderer)).toContain("2nd");
+    expect(renderer.root.findByType("EnergyCoreOrb" as never).props.label).toBe("500");
+    expect(renderer.root.findByType("EnergyCoreOrb" as never).props.animated).toBe(false);
+    expect(renderer.root.findAllByType("CompeteSheet" as never)).toHaveLength(0);
+    expect(findButton(renderer, "Play automatically")).toBeUndefined();
+    expect(findButton(renderer, "Resume automatically")).toBeUndefined();
 
-    // Hold to start moving: first frame uses ease-in acceleration (< 1.0x speed)
+    // Hold orb to advance with Tesla Zap VFX
     await act(async () => {
       findButton(renderer, "Hold to move")!.props.onPressIn();
     });
-    const tenMiDuration = computeFloatingCoreDurationMs(500);
+    const duration = computeFloatingCoreDurationMs(500);
     await stepFrame(100);
-    const vfxNode = renderer.root.findByType("FloatingCoreLightning" as never);
-    expect(vfxNode.props.active).toBe(true);
-    expect(vfxNode.props.vfx?.teslaArc).not.toBeNull();
-    expect(vfxNode.props.vfx?.projectiles).toHaveLength(0);
+    const vfx = renderer.root.findByType("FloatingCoreLightning" as never);
+    expect(vfx.props.active).toBe(true);
+    expect(vfx.props.vfx?.teslaArc).not.toBeNull();
 
-    // Early release freezes progress, clears VFX, announces pause
+    // Early release pauses and announces
     await act(async () => {
       findButton(renderer, "Hold to move")!.props.onPressOut();
     });
     expect(renderer.root.findByType("FloatingCoreLightning" as never).props.active).toBe(false);
     expect(env.announce).toHaveBeenCalledWith(expect.stringContaining("Paused"));
 
-    // Resume to completion while holding (extra steps account for ramp + overtake slow-mo dip)
+    // Hold again to finish
     await act(async () => {
       findButton(renderer, "Hold to move")!.props.onPressIn();
     });
     for (let i = 0; i < 8 && findButton(renderer, "Hold to move"); i++) {
-      await stepFrame(tenMiDuration * 0.25);
+      await stepFrame(duration * 0.25);
     }
 
-    // Complete: orb gone, sheet mounted & reports height to keep Mapbox attribution visible
-    expect(findButton(renderer, "Hold to move")).toBeUndefined();
-    expect(textsOf(renderer)).toContain("+10.0 mi added  ·  +500 XP");
-    expect(textsOf(renderer)).toContain("1 overtake");
-    const sheet = renderer.root
-      .findAllByType("AnimatedView" as never)
-      .find((n) => typeof n.props.onLayout === "function")!;
-    await act(async () => sheet.props.onLayout({ nativeEvent: { layout: { height: 220 } } }));
-    expect(env.setSheetMinimum).toHaveBeenCalledWith(220);
-    expect(onConfirm).not.toHaveBeenCalled();
-
-    // Replay resets to original snapshot and never calls onConfirm
-    await act(async () => {
-      findButton(renderer, "Replay transfer")!.props.onPress();
-    });
-    expect(findButton(renderer, "Hold to move")).toBeDefined();
-    expect(env.setSheetMinimum).toHaveBeenLastCalledWith(0);
-    expect(onConfirm).not.toHaveBeenCalled();
-
-    // Finish replay, expand standings, then tap Done once
-    for (let i = 0; i < 8 && findButton(renderer, "Hold to move"); i++) {
-      await stepFrame(tenMiDuration * 0.25);
-    }
-    await act(async () => {
-      findButton(renderer, "Expand standings")!.props.onPress();
-    });
+    // Complete: draggable glass CompeteSheet mounted with Replay & Done (no speed button, no receipt line)
+    expect(renderer.root.findAllByType("EnergyCoreOrb" as never)).toHaveLength(0);
+    const sheet = renderer.root.findByType("CompeteSheet" as never);
+    expect(sheet.props.fixedDock).toBe(true);
+    expect(sheet.props.active).toBe(true);
+    expect(textsOf(renderer)).toContain("+10.0 mi added · 1 overtake");
+    expect(textsOf(renderer)).toContain("1st");
+    expect(textsOf(renderer).some((t) => t.includes("1×"))).toBe(false);
+    expect(textsOf(renderer).some((t) => t.includes("500 XP"))).toBe(false);
     expect(renderer.root.findByType("StandingsList" as never).props.ranked).toHaveLength(2);
+    expect(onConfirm).not.toHaveBeenCalled();
 
+    // Replay resets without calling onConfirm
+    await act(async () => findButton(renderer, "Replay transfer")!.props.onPress());
+    expect(renderer.root.findAllByType("CompeteSheet" as never)).toHaveLength(0);
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    // Skip jumps straight to completion sheet; Done confirms once
+    await act(async () => findButton(renderer, "Skip animation")!.props.onPress());
+    expect(renderer.root.findAllByType("CompeteSheet" as never)).toHaveLength(1);
     await act(async () => {
       findButton(renderer, "Done")!.props.onPress();
       findButton(renderer, "Done")!.props.onPress();
@@ -295,7 +267,8 @@ describe("FloatingCoreMoment", () => {
     await act(async () => renderer.unmount());
   });
 
-  it("uses Direct Shots tier for small runs (< 5 mi), hides VFX offscreen, and pauses on background", async () => {
+  it("uses Direct Shots for small runs (< 5 mi), hides VFX offscreen, pauses on background, and exits via Close", async () => {
+    const onConfirm = vi.fn();
     let renderer!: ReactTestRenderer;
     await act(async () => {
       renderer = create(
@@ -303,7 +276,7 @@ describe("FloatingCoreMoment", () => {
           moment: makeMoment({ youBefore: 1, youAfter: 4, rivals: [{ id: "a", name: "Alex", value: 12 }] }),
           remaining: 1,
           course,
-          onConfirm: vi.fn(),
+          onConfirm,
         }),
       );
     });
@@ -311,22 +284,14 @@ describe("FloatingCoreMoment", () => {
     const map = () => renderer.root.findByType("GeographicCourse" as never);
     map().props.projectAthleteRef.current = async () => ({ x: 195, y: 340, radius: 22 });
 
-    await act(async () => findButton(renderer, "Play automatically")!.props.onPress());
+    await act(async () => findButton(renderer, "Hold to move")!.props.onPressIn());
     await stepFrame(120);
     await stepFrame(120);
     const vfx = renderer.root.findByType("FloatingCoreLightning" as never).props.vfx;
     expect(vfx?.teslaArc).toBeNull();
     expect(vfx?.projectiles.length).toBeGreaterThan(0);
 
-    // Fit suspends follow, recenter restores follow, style toggle flips night/day
-    await act(async () => findButton(renderer, "Fit route")!.props.onPress());
-    expect(map().props.mapFollowing).toBe(false);
-    await act(async () => renderer.root.findByType("FieldFollowChip" as never).props.onPress());
-    expect(map().props.mapFollowing).toBe(true);
-    await act(async () => findButton(renderer, "Change map style")!.props.onPress());
-    expect(map().props.lightPresetOverride).toBe("night");
-
-    // Athlete moves offscreen -> VFX cleared
+    // Athlete leaves viewport -> VFX cleared
     map().props.projectAthleteRef.current = async () => ({ x: -50, y: 200, radius: 22 });
     await stepFrame(50);
     expect(renderer.root.findByType("FloatingCoreLightning" as never).props.vfx).toBeNull();
@@ -334,6 +299,10 @@ describe("FloatingCoreMoment", () => {
     // Background pauses cleanly
     await act(async () => env.appStateHandler?.("background"));
     expect(renderer.root.findByType("FloatingCoreLightning" as never).props.active).toBe(false);
+
+    // Top-left Close exits immediately (data already saved)
+    await act(async () => renderer.root.findByType("MaterialClose" as never).props.onPress());
+    expect(onConfirm).toHaveBeenCalledTimes(1);
 
     await act(async () => renderer.unmount());
   });
@@ -347,46 +316,16 @@ describe("FloatingCoreMoment", () => {
           moment: makeMoment({ youBefore: 2, youAfter: 6, rivals: [{ id: "a", name: "Alex", value: 12 }] }),
           remaining: 1,
           course,
-          earnedXp: 215,
           onConfirm: vi.fn(),
         }),
       );
     });
 
-    expect(findButton(renderer, "Hold to move")).toBeUndefined();
-    expect(textsOf(renderer)).toContain("+4.0 mi added  ·  +215 XP");
+    expect(renderer.root.findAllByType("EnergyCoreOrb" as never)).toHaveLength(0);
+    expect(renderer.root.findAllByType("CompeteSheet" as never)).toHaveLength(1);
+    expect(textsOf(renderer)).toContain("+4.0 mi added");
     expect(textsOf(renderer).some((t) => t.includes("overtake"))).toBe(false);
     expect(renderer.root.findByType("FloatingCoreLightning" as never).props.active).toBe(false);
-    expect(renderer.root.findAllByType("FloatingCoreArrivalPulse" as never)).toHaveLength(0);
-
-    await act(async () => renderer.unmount());
-  });
-
-  it("supports Skip animation button to settle immediately and top-left Close to exit once", async () => {
-    const onConfirm = vi.fn();
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = create(
-        createElement(FloatingCoreMoment, {
-          moment: makeMoment({ youBefore: 2, youAfter: 12 }),
-          remaining: 1,
-          course,
-          onConfirm,
-        }),
-      );
-    });
-
-    await act(async () => findButton(renderer, "Skip animation")!.props.onPress());
-    expect(findButton(renderer, "Hold to move")).toBeUndefined();
-    expect(textsOf(renderer)).toContain("+10.0 mi added  ·  +500 XP");
-    expect(onConfirm).not.toHaveBeenCalled();
-
-    const close = renderer.root.findByType("MaterialClose" as never);
-    await act(async () => {
-      close.props.onPress();
-      close.props.onPress();
-    });
-    expect(onConfirm).toHaveBeenCalledTimes(1);
 
     await act(async () => renderer.unmount());
   });

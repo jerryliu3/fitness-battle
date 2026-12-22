@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
-  Animated,
   AppState,
-  Easing,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -25,11 +21,9 @@ import {
   floatingCoreChargeTotal,
   floatingCoreDistancePill,
   floatingCoreOrbSize,
-  floatingCoreReceiptText,
   floatingCoreRemainingCharge,
   floatingCoreScene,
   formatArenaValue,
-  nextCompetitionReplaySpeed,
   ordinalPlace,
   raceCourseRacerPosition,
   raceEffortMetres,
@@ -45,14 +39,15 @@ import { useCompeteStore } from "../lib/compete-store";
 import { playCue, playPattern } from "../lib/haptics";
 import { useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
-import { MaterialClose } from "../ui/material-back";
-import { useCompetitionSheetHeight } from "../ui/competition-sheet-height";
+import { CompeteSheet } from "../ui/compete-sheet";
 import type { CourseAthleteProjection, CourseCameraPadding } from "../ui/course-map";
 import { FieldFollowChip } from "../ui/field-follow-chip";
 import { FloatingCoreArrivalPulse, FloatingCoreLightning, type FloatingCoreVfxSnapshot } from "../ui/floating-core-lightning";
-import { FloatingCoreOrb } from "../ui/floating-core-orb";
 import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
+import { MaterialClose } from "../ui/material-back";
 import { textStyle } from "../ui/section";
+import { EnergyCoreOrb } from "../ui/sync-energy-core";
+import { UserAvatar } from "../ui/user-avatar";
 import { useCourseFollow } from "../ui/use-course-follow";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { AthleteProfileSheet, type AthleteProfileSelection } from "./athlete-profile-sheet";
@@ -93,7 +88,6 @@ export function FloatingCoreMoment({
   const hud = useMapHud();
   const insets = useSafeAreaInsets();
   const windowDims = useWindowDimensions();
-  const { setMinimum: setSheetMinimum } = useCompetitionSheetHeight();
   const { state } = useCompeteStore();
   const { blocks } = useAthleteBlocks();
   const hiddenIds = useMemo(() => blocks.map((block) => block.id), [blocks]);
@@ -110,19 +104,16 @@ export function FloatingCoreMoment({
 
   const [layoutSize, setLayoutSize] = useState({ width: windowDims.width || 390, height: windowDims.height || 844 });
   const orbSize = floatingCoreOrbSize(layoutSize.width);
-  const orbBottomOffset = Math.max(insets.bottom + 14, 24);
+  const orbBottomOffset = Math.max(insets.bottom + 18, 28);
   const [orbCenterYFromBottom, setOrbCenterYFromBottom] = useState(() => orbBottomOffset + 44 + 12 + orbSize / 2);
 
   const { following, setFollowing, focusRequest, focus, toggleFollow } = useCourseFollow();
   const [fitRequest, setFitRequest] = useState(0);
   const [styleOverride, setStyleOverride] = useState<"day" | "night" | undefined>(undefined);
   const [profileAthlete, setProfileAthlete] = useState<AthleteProfileSelection | null>(null);
-  const [standingsOpen, setStandingsOpen] = useState(false);
 
   const [progress, setProgress] = useState(() => (reduced && active ? 1 : 0));
   const [playing, setPlaying] = useState(false);
-  const [holding, setHolding] = useState(false);
-  const [speed, setSpeed] = useState(1);
   const [pulseTrigger, setPulseTrigger] = useState(0);
   const [vfx, setVfx] = useState<FloatingCoreVfxSnapshot | null>(null);
   const [pulseAnchor, setPulseAnchor] = useState<CourseAthleteProjection | null>(null);
@@ -131,8 +122,6 @@ export function FloatingCoreMoment({
   progressRef.current = progress;
   const playingRef = useRef(false);
   const holdingRef = useRef(false);
-  const speedRef = useRef(speed);
-  speedRef.current = speed;
   const frameRef = useRef<number | null>(null);
   const lastTimeRef = useRef(0);
   const holdElapsedSecRef = useRef(0);
@@ -168,7 +157,9 @@ export function FloatingCoreMoment({
   const remainingCharge = floatingCoreRemainingCharge(totalCharge, progress);
   const pill = floatingCoreDistancePill(moment, scene);
   const done = scene.done;
-  const receiptText = useMemo(() => floatingCoreReceiptText(moment, totalCharge), [moment, totalCharge]);
+  const youLane = scene.lanes.find((lane) => lane.id === moment.plan.youId);
+  const headerName = youLane?.name ?? "You";
+  const headerDetail = pill.overtakeLabel ? `${pill.text} · ${pill.overtakeLabel}` : pill.text;
   const cameraPadding = useMemo<CourseCameraPadding>(
     () => ({ paddingTop: insets.top + 72, paddingBottom: Math.round(Math.max(180, layoutSize.height * 0.3)), paddingLeft: 0, paddingRight: 0 }),
     [insets.top, layoutSize.height],
@@ -267,7 +258,6 @@ export function FloatingCoreMoment({
       holdElapsedSecRef.current = 0;
       slowMoRemainingMsRef.current = 0;
       setPlaying(false);
-      setHolding(false);
       clearVfx();
       if (announcePause && wasPlaying && progressRef.current > 0 && progressRef.current < 1) {
         const pausedPill = floatingCoreDistancePill(moment, floatingCoreScene(moment, progressRef.current));
@@ -307,7 +297,6 @@ export function FloatingCoreMoment({
       holdElapsedSecRef.current = 0;
       slowMoRemainingMsRef.current = 0;
       setPlaying(true);
-      setHolding(fromHold);
       lastTimeRef.current = nowMs();
       void playCue("medium");
 
@@ -328,7 +317,7 @@ export function FloatingCoreMoment({
           timeScale = FLOATING_CORE_PACING.overtakeSlowMoScale;
         }
 
-        const next = Math.min(1, progressRef.current + (speedRef.current * ramp * timeScale * elapsedMs) / durationMs);
+        const next = Math.min(1, progressRef.current + (ramp * timeScale * elapsedMs) / durationMs);
         progressRef.current = next;
         setProgress(next);
 
@@ -367,17 +356,12 @@ export function FloatingCoreMoment({
     return () => {
       mountedRef.current = false;
       subscription.remove();
-      setSheetMinimum(0);
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
       playingRef.current = false;
       holdingRef.current = false;
     };
-  }, [stopLoop, setSheetMinimum]);
-
-  useEffect(() => {
-    if (!done) setSheetMinimum(0);
-  }, [done, setSheetMinimum]);
+  }, [stopLoop]);
 
   useEffect(() => {
     if (active && reduced && progressRef.current < 1) completeTransfer();
@@ -387,7 +371,6 @@ export function FloatingCoreMoment({
     stopLoop(false);
     announcedDoneRef.current = false;
     previousOvertakeRef.current = 0;
-    setStandingsOpen(false);
     setPulseTrigger(0);
     setPulseAnchor(null);
     const initial = reduced && active ? 1 : 0;
@@ -395,15 +378,6 @@ export function FloatingCoreMoment({
     setProgress(initial);
     if (initial === 1) announcedDoneRef.current = true;
   }, [moment.id, stopLoop]);
-
-  const sheetAnim = useRef(new Animated.Value(done ? 1 : 0)).current;
-  useEffect(() => {
-    if (!done) { sheetAnim.setValue(0); return; }
-    if (reduced) { sheetAnim.setValue(1); return; }
-    const anim = Animated.timing(sheetAnim, { toValue: 1, duration: 350, easing: Easing.out(Easing.cubic), useNativeDriver: true });
-    anim.start();
-    return () => anim.stop();
-  }, [done, reduced, sheetAnim]);
 
   const handleConfirm = () => {
     if (confirmedRef.current) return;
@@ -414,7 +388,6 @@ export function FloatingCoreMoment({
 
   const handleReplay = () => {
     stopLoop(false);
-    setStandingsOpen(false);
     setPulseTrigger(0);
     setPulseAnchor(null);
     previousOvertakeRef.current = 0;
@@ -428,9 +401,29 @@ export function FloatingCoreMoment({
     if (playingRef.current) projectAthleteNow(progressRef.current);
   }, [projectAthleteNow]);
 
-  const followAthleteName = scene.lanes.find((lane) => lane.id === moment.plan.youId)?.name ?? "You";
   const continueLabel = remaining > 1 ? `Continue (${remaining - 1} more)` : "Done";
-  const sheetTranslateY = sheetAnim.interpolate({ inputRange: [0, 1], outputRange: [340, 0] });
+
+  const sheetActions = (
+    <View style={styles.actionRow}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Replay transfer"
+        onPress={handleReplay}
+        style={({ pressed }) => [styles.pillBtn, { backgroundColor: c.tennis, opacity: pressed ? 0.85 : 1 }]}
+      >
+        <AppIcon name="replay" size={18} color={c.textOnAction} />
+        <Text style={[textStyle("label"), { color: c.textOnAction }]}>Replay</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={continueLabel}
+        onPress={handleConfirm}
+        style={({ pressed }) => [styles.pillBtn, { backgroundColor: c.surfaceInverse, opacity: pressed ? 0.85 : 1 }]}
+      >
+        <Text style={[textStyle("label"), { color: c.textOnInverse }]}>{continueLabel}</Text>
+      </Pressable>
+    </View>
+  );
 
   return (
     <View
@@ -474,25 +467,44 @@ export function FloatingCoreMoment({
         ) : null}
       </View>
 
-      <View style={[styles.backWrap, { top: insets.top + 8 }]}>
+      {/* Top header matching the Compete full-page glass header */}
+      <View pointerEvents="box-none" style={[styles.topHeader, { top: insets.top + 8 }]}>
         <MaterialClose onPress={handleConfirm} label="Close route progress" />
-      </View>
-
-      <View
-        pointerEvents="none"
-        accessibilityRole="text"
-        accessibilityLabel={pill.overtakeLabel ? `${pill.text}, ${pill.overtakeLabel}` : pill.text}
-        style={[styles.pillWrap, { top: insets.top + 8 }]}
-      >
-        <View style={[styles.scorePill, { backgroundColor: c.card, borderColor: c.tennis }]}>
-          <Text numberOfLines={1} style={[textStyle("label"), styles.tabular, { color: c.ink, flexShrink: 1 }]}>
-            {pill.text}
-          </Text>
-          {pill.overtakeLabel ? (
-            <View style={[styles.overtakeBadge, { backgroundColor: c.actionSoft }]}>
-              <Text style={[textStyle("caption"), { color: c.ink }]}>{pill.overtakeLabel}</Text>
+        <View pointerEvents="box-none" style={styles.headerCenter}>
+          <View
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={`${headerName}, ${headerDetail}, ${ordinalPlace(scene.rank)} place`}
+            style={[styles.headerPill, hud.chrome]}
+          >
+            <MapHudBackdrop radius={24} />
+            <View
+              pointerEvents="none"
+              accessible={false}
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: hud.light ? "rgba(255, 255, 255, 0.25)" : "rgba(20, 20, 19, 0.52)" },
+              ]}
+            />
+            <UserAvatar src={youLane?.avatarUrl} name={headerName} size={28} highlight="gold" />
+            <View style={{ minWidth: 0, flexShrink: 1 }}>
+              <Text numberOfLines={1} style={[textStyle("label"), { color: hud.ink }]}>
+                {headerName}
+              </Text>
+              <Text numberOfLines={1} style={[textStyle("caption"), styles.tabular, { color: hud.muted }]}>
+                {headerDetail}
+              </Text>
             </View>
-          ) : null}
+            <View
+              style={[
+                styles.headerDivider,
+                { backgroundColor: hud.light ? "rgba(20, 43, 59, 0.14)" : "rgba(255, 255, 255, 0.18)" },
+              ]}
+            />
+            <Text style={[textStyle("heading"), styles.tabular, { color: hud.ink, flexShrink: 0 }]}>
+              {ordinalPlace(scene.rank)}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -518,104 +530,69 @@ export function FloatingCoreMoment({
           <MapHudBackdrop radius={22} />
           <AppIcon name="layers" size={20} color={hud.ink} />
         </Pressable>
-        <FieldFollowChip following={following} athleteName={followAthleteName} onPress={() => toggleFollow()} />
+        <FieldFollowChip following={following} athleteName={headerName} onPress={() => toggleFollow()} />
       </View>
 
       {!done ? (
-        <FloatingCoreOrb
-          size={orbSize}
-          progress={progress}
-          remainingCharge={remainingCharge}
-          tier={tier}
-          active={playing}
-          holding={holding}
-          bottomOffset={orbBottomOffset}
-          onPressIn={() => { if (!done && progressRef.current < 1) startPlayback(true); }}
-          onPressOut={() => { if (holdingRef.current) stopLoop(true); }}
-          onTogglePlay={() => {
-            if (playingRef.current) stopLoop(true);
-            else if (progressRef.current >= 1) handleReplay();
-            else startPlayback(false);
+        <View
+          pointerEvents="box-none"
+          style={[styles.orbDock, { bottom: orbBottomOffset }]}
+          onLayout={(event) => {
+            setOrbCenterYFromBottom(orbBottomOffset + event.nativeEvent.layout.height - orbSize / 2);
           }}
-          onSkip={completeTransfer}
-          onOrbCenterLayout={setOrbCenterYFromBottom}
-        />
-      ) : (
-        <Animated.View
-          onLayout={(event) => setSheetMinimum(Math.ceil(event.nativeEvent.layout.height))}
-          style={[
-            styles.sheet,
-            { backgroundColor: c.card, borderColor: c.line, paddingBottom: Math.max(insets.bottom, 12), transform: [{ translateY: sheetTranslateY }] },
-          ]}
         >
-          <View style={[styles.grabber, { backgroundColor: c.line }]} />
-          <Text accessibilityRole="text" style={[textStyle("heading"), styles.tabular, styles.receiptText, { color: c.ink }]}>
-            {receiptText}
-          </Text>
-          <View style={styles.actionRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Playback speed ${speed} times`}
-              hitSlop={6}
-              onPress={() => setSpeed(nextCompetitionReplaySpeed)}
-              style={({ pressed }) => [styles.speedButton, { backgroundColor: c.soft, borderColor: c.line, opacity: pressed ? 0.75 : 1 }]}
-            >
-              <Text style={[textStyle("label"), styles.tabular, { color: c.ink }]}>{speed}×</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Replay transfer"
-              onPress={handleReplay}
-              style={({ pressed }) => [styles.pillBtn, { backgroundColor: c.tennis, opacity: pressed ? 0.85 : 1 }]}
-            >
-              <AppIcon name="replay" size={18} color={c.textOnAction} />
-              <Text style={[textStyle("label"), { color: c.textOnAction }]}>Replay</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={continueLabel}
-              onPress={handleConfirm}
-              style={({ pressed }) => [styles.pillBtn, { backgroundColor: c.surfaceInverse, opacity: pressed ? 0.85 : 1 }]}
-            >
-              <Text style={[textStyle("label"), { color: c.textOnInverse }]}>{continueLabel}</Text>
-            </Pressable>
-          </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={standingsOpen ? "Collapse standings" : "Expand standings"}
-            accessibilityState={{ expanded: standingsOpen }}
-            onPress={() => setStandingsOpen((open) => !open)}
-            style={({ pressed }) => [styles.standingsToggle, { opacity: pressed ? 0.7 : 1 }]}
+            accessibilityLabel={`Hold to move, ${remainingCharge} charge remaining`}
+            accessibilityHint="Press and hold to advance along the course. Release to pause."
+            accessibilityState={{ busy: playing }}
+            onPressIn={() => { if (!done && progressRef.current < 1) startPlayback(true); }}
+            onPressOut={() => { if (holdingRef.current) stopLoop(true); }}
+            style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.96 : 1 }] })}
           >
-            <Text style={[textStyle("label"), { color: c.ink }]}>Standings</Text>
-            <Text style={[textStyle("caption"), styles.tabular, { color: c.muted }]}>
-              {ordinalPlace(scene.rank)} place {standingsOpen ? "⌄" : "⌃"}
-            </Text>
+            <EnergyCoreOrb
+              fraction={1 - progress}
+              label={`${remainingCharge}`}
+              caption="Charge"
+              size={orbSize}
+              active={playing}
+              animated={false}
+              accessibilityLabel={`${remainingCharge} charge remaining`}
+            />
           </Pressable>
-          {standingsOpen ? (
-            <ScrollView style={styles.standingsScroll} contentContainerStyle={{ paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
-              <StandingsList
-                selectedId={scene.ranked.find((lane) => lane.you)?.id}
-                ranked={scene.ranked}
-                hiddenIds={hiddenIds}
-                unit={moment.unit}
-                scores={scores}
-                onOpenProfile={(lane, rank) =>
-                  setProfileAthlete({
-                    id: lane.id,
-                    name: lane.name,
-                    avatarUrl: lane.avatarUrl,
-                    you: lane.you,
-                    score: scores.find((row) => row.id === lane.id)?.elo,
-                    contextLabel: "This round",
-                    contextValue: formatArenaValue(lane.value, moment.unit),
-                    contextDetail: `Place ${rank} · ${moment.sport}`,
-                  })
-                }
-              />
-            </ScrollView>
-          ) : null}
-        </Animated.View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Skip animation"
+            hitSlop={8}
+            onPress={completeTransfer}
+            style={({ pressed }) => [styles.skipPill, hud.chrome, pressed && { opacity: 0.75 }]}
+          >
+            <MapHudBackdrop radius={999} />
+            <Text style={[textStyle("label"), { color: hud.ink }]}>Skip</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <CompeteSheet active fixedDock defaultIndex={0} expandRequest={0} overview={sheetActions}>
+          <StandingsList
+            selectedId={scene.ranked.find((lane) => lane.you)?.id}
+            ranked={scene.ranked}
+            hiddenIds={hiddenIds}
+            unit={moment.unit}
+            scores={scores}
+            onOpenProfile={(lane, rank) =>
+              setProfileAthlete({
+                id: lane.id,
+                name: lane.name,
+                avatarUrl: lane.avatarUrl,
+                you: lane.you,
+                score: scores.find((row) => row.id === lane.id)?.elo,
+                contextLabel: "This round",
+                contextValue: formatArenaValue(lane.value, moment.unit),
+                contextDetail: `Place ${rank} · ${moment.sport}`,
+              })
+            }
+          />
+        </CompeteSheet>
       )}
 
       <AthleteProfileSheet athlete={profileAthlete} onClose={() => setProfileAthlete(null)} />
@@ -623,52 +600,66 @@ export function FloatingCoreMoment({
   );
 }
 
-const shadow = (opacity: number, radius: number, offsetY: number, elevation: number) =>
-  Platform.select({
-    ios: { shadowColor: "#142b3b", shadowOpacity: opacity, shadowRadius: radius, shadowOffset: { width: 0, height: offsetY } },
-    android: { elevation },
-    default: {},
-  });
-
 const styles = StyleSheet.create({
   root: { flex: 1, position: "relative" },
-  backWrap: { position: "absolute", left: 14, zIndex: 24 },
-  pillWrap: { position: "absolute", left: 66, right: 66, alignItems: "center", zIndex: 22 },
-  scorePill: {
-    minHeight: 42,
-    maxWidth: "100%",
+  topHeader: {
+    position: "absolute",
+    left: 14,
+    right: 14,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    ...shadow(0.14, 10, 3, 4),
+    zIndex: 24,
   },
+  headerCenter: {
+    position: "absolute",
+    left: 52,
+    right: 52,
+    top: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    maxWidth: "100%",
+    minHeight: 40,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 24,
+    overflow: "hidden",
+  },
+  headerDivider: { width: 1, alignSelf: "stretch", minHeight: 28 },
   tabular: { fontVariant: ["tabular-nums"] },
-  overtakeBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, flexShrink: 0 },
   rightTools: { position: "absolute", right: 14, gap: 10, alignItems: "center", zIndex: 22 },
   toolButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  sheet: {
+  orbDock: {
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: 0,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    zIndex: 30,
-    maxHeight: "62%",
-    ...shadow(0.16, 16, -4, 12),
+    alignItems: "center",
+    gap: 12,
+    zIndex: 18,
   },
-  grabber: { alignSelf: "center", width: 40, height: 4, borderRadius: 2, marginBottom: 10 },
-  receiptText: { textAlign: "center", marginBottom: 12 },
+  skipPill: {
+    minHeight: 44,
+    paddingHorizontal: 20,
+    borderRadius: 999,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   actionRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  speedButton: { minWidth: 52, height: 48, borderRadius: 24, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
-  pillBtn: { flex: 1, height: 48, borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 16 },
-  standingsToggle: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6, paddingHorizontal: 4 },
-  standingsScroll: { maxHeight: 240 },
+  pillBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 24,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 16,
+  },
 });
