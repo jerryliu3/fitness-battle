@@ -30,6 +30,6 @@ The default admin URL is /app/admin. Use Routes for course catalog, geometry and
 
 ## Verification record
 
-PR14 CI run 51195606336, job 158125432811, failed six tests: two shell expectations, four wave component tests accessing window, and legacy page test (seven named failures in logs; count by individual test names). PR15 updates affected expectations and browser guard; fresh CI required. Local checkout blocked by github.com DNS resolution in execution environment. No authenticated browser or production operations performed.
+PR14 CI run 51195606336, job 158125432811, failed seven tests: two shell expectations, four wave component tests accessing window, and one legacy page test. PR15 updates affected expectations and browser guard; fresh CI required. Local checkout blocked by github.com DNS resolution in execution environment. No authenticated browser or production operations performed.
 
 Rollback: revert PR15 independently; retain legacy fallback. Do not merge or deploy based solely on draft PR count.
