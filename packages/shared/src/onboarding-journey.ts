@@ -19,7 +19,7 @@ import { parsePortrait, type Portrait } from "./portraits";
 import { type RankSymbolId } from "./rank-symbols";
 import {
   horizonShowcaseCityKeys,
-  oceanSmoothingFillersForPins,
+  middleEastShowcaseHubIfNeeded,
   selectSpreadRoutePins,
 } from "./horizon-showcase-pins";
 import { buildSportingWorldModel, sportingWorldEventCity, type SportingWorldModel } from "./sporting-world";
@@ -425,36 +425,45 @@ function horizonPinFromRoute(host: WeeklyRaceRoutePin) {
   };
 }
 
-/** Ambient globe model for Screen 0: weekly hosts plus ~20 spread catalog cities (optional ocean fillers). */
+function horizonPinFromShowcaseHub(hub: {
+  id: string;
+  shortLabel: string;
+  location: string;
+  sport: SportId;
+  coordinate: [number, number];
+}) {
+  const sportName = SPORTS.find((s) => s.id === hub.sport)?.name ?? "Running";
+  return {
+    id: `horizon-${hub.id}`,
+    kind: "gps" as const,
+    targetSection: "registration" as const,
+    targetKey: hub.sport,
+    sport: hub.sport,
+    sportName,
+    title: `${hub.shortLabel} · ${sportName}`,
+    shortLabel: hub.shortLabel,
+    location: hub.location,
+    coordinate: hub.coordinate,
+    status: null,
+    activeWeek: false,
+    registered: false,
+  };
+}
+
+/** Ambient globe model for Screen 0: this week's hosts plus spread catalog routes with highlighted paths only. */
 export function onboardingHorizonWorldModel(
   realModel: SportingWorldModel,
   routePins: readonly WeeklyRaceRoutePin[] = WEEKLY_RACE_ROUTE_PINS,
 ): SportingWorldModel {
   const exclude = horizonShowcaseCityKeys(realModel.pins);
-  const spread = selectSpreadRoutePins(routePins, exclude, 20);
-  const fillers = oceanSmoothingFillersForPins(spread, 5);
+  const highlightedRoutes = selectSpreadRoutePins(routePins, exclude, 20);
+  const occupied = [...realModel.pins, ...highlightedRoutes.map((host) => ({ coordinate: host.coordinate }))];
+  const middleEastHub = middleEastShowcaseHubIfNeeded(occupied);
   const extraPins = [
-    ...spread.map((host) => horizonPinFromRoute(host)),
-    ...fillers
-      .filter((hub) => !exclude.has(hub.shortLabel.toLowerCase()))
-      .map((hub) => {
-        const sportName = SPORTS.find((s) => s.id === hub.sport)?.name ?? "Running";
-        return {
-          id: `horizon-${hub.id}`,
-          kind: "gps" as const,
-          targetSection: "registration" as const,
-          targetKey: hub.sport,
-          sport: hub.sport,
-          sportName,
-          title: `${hub.shortLabel} · ${sportName}`,
-          shortLabel: hub.shortLabel,
-          location: hub.location,
-          coordinate: hub.coordinate,
-          status: null,
-          activeWeek: false,
-          registered: false,
-        };
-      }),
+    ...highlightedRoutes.map((host) => horizonPinFromRoute(host)),
+    ...(middleEastHub && !exclude.has(middleEastHub.shortLabel.toLowerCase())
+      ? [horizonPinFromShowcaseHub(middleEastHub)]
+      : []),
   ];
   return {
     ...realModel,

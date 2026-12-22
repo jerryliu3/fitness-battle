@@ -114,10 +114,27 @@ export function normalizeLongitude(lng: number): number {
   return wrapped === -180 ? 180 : wrapped;
 }
 
+/** Shift a normalized longitude onto the same 360° branch as an unwrapped spin longitude. */
+export function unwrapLongitudeNear(unwrappedLng: number, normalizedLng: number): number {
+  const base = normalizeLongitude(unwrappedLng);
+  let delta = normalizedLng - base;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  return unwrappedLng + delta;
+}
+
 /** Advance globe longitude smoothly for continuous ambient rotation (eastward by default). */
-export function advanceGlobeSpinLongitude(lng: number, elapsedMs: number, degPerSec = 10.5): number {
-  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return normalizeLongitude(lng);
-  return normalizeLongitude(lng + (degPerSec * elapsedMs) / 1000);
+export function advanceGlobeSpinLongitude(
+  lng: number,
+  elapsedMs: number,
+  degPerSec = 10.5,
+  options?: { wrap?: boolean },
+): number {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) {
+    return options?.wrap === false ? lng : normalizeLongitude(lng);
+  }
+  const next = lng + (degPerSec * elapsedMs) / 1000;
+  return options?.wrap === false ? next : normalizeLongitude(next);
 }
 
 /** Spin smoothly near visible event hubs and ease faster across sparse ocean spans. */

@@ -16,6 +16,7 @@ import {
   sportingWorldAngularDistanceRad,
   sportingWorldCtaLabel,
   sportingWorldEarthZoom,
+  unwrapLongitudeNear,
 } from "./sporting-world";
 import { buildSpecialEventPreset, formatCompeteCountdown, type SpecialEventEdition } from "./index";
 
@@ -187,6 +188,8 @@ describe("sporting-world shared model", () => {
 
     expect(advanceGlobeSpinLongitude(-178, 1000, -6)).toBe(176);
     expect(advanceGlobeSpinLongitude(10, 0, -6)).toBe(10);
+    expect(advanceGlobeSpinLongitude(179, 1000, 10.5, { wrap: false })).toBeCloseTo(189.5, 5);
+    expect(unwrapLongitudeNear(540, -170)).toBeCloseTo(550, 5);
     const spinNow = new Date("2026-10-21T14:00:00.000Z");
     const spinModel = buildSportingWorldModel(freshState(spinNow), spinNow);
     expect(adaptiveGlobeSpinDegPerSec(spinModel.pins, spinModel.pins[0]!.coordinate)).toBe(10.5);
