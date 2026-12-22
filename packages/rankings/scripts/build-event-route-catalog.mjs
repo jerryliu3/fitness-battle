@@ -136,3 +136,28 @@ fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`);
 console.log(`Wrote ${routes.length} routes to ${outPath}`);
 if (failed.length) console.warn(`Skipped ${failed.length}:`, failed);
+
+const marathonPath = path.join(repoRoot, "packages/shared/fixtures/marathon-race-routes.json");
+const pinPath = path.join(repoRoot, "packages/shared/fixtures/weekly-race-route-pins.json");
+const marathonRoutes = JSON.parse(fs.readFileSync(marathonPath, "utf8")).routes ?? [];
+const pinManifest = [
+  ...marathonRoutes.map((route) => ({
+    id: route.id,
+    name: route.name,
+    location: route.location,
+    competeSport: "running",
+    coordinate: route.coordinates[0],
+  })),
+  ...routes.map((route) => ({
+    id: route.id,
+    name: route.name,
+    location: route.location,
+    competeSport: route.competeSport,
+    coordinate: route.coordinates[0],
+  })),
+].sort((a, b) => a.id.localeCompare(b.id));
+fs.writeFileSync(
+  pinPath,
+  `${JSON.stringify({ generatedAt: new Date().toISOString(), pinCount: pinManifest.length, pins: pinManifest }, null, 2)}\n`,
+);
+console.log(`Wrote ${pinManifest.length} pins to ${pinPath}`);

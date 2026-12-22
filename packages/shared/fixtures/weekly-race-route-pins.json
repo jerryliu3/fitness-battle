@@ -1,0 +1,666 @@
+{
+  "generatedAt": "2026-12-22T16:55:47.407Z",
+  "pinCount": 66,
+  "pins": [
+    {
+      "id": "event-cycling-amstel-gold-race",
+      "name": "Amstel Gold Race",
+      "location": "Maastricht, Netherlands",
+      "competeSport": "cycling",
+      "coordinate": [
+        5.69992,
+        50.8655
+      ]
+    },
+    {
+      "id": "event-cycling-challenge-roth-bike",
+      "name": "Challenge Roth Bike",
+      "location": "Roth, Germany",
+      "competeSport": "cycling",
+      "coordinate": [
+        11.187093,
+        49.205073
+      ]
+    },
+    {
+      "id": "event-cycling-im-austria-bike",
+      "name": "IM Austria Bike",
+      "location": "Klagenfurt, Austria",
+      "competeSport": "cycling",
+      "coordinate": [
+        14.261400000000002,
+        46.61563
+      ]
+    },
+    {
+      "id": "event-cycling-im-barcelona-bike",
+      "name": "IM Barcelona Bike",
+      "location": "Barcelona, Spain",
+      "competeSport": "cycling",
+      "coordinate": [
+        2.66661,
+        41.614527
+      ]
+    },
+    {
+      "id": "event-cycling-im-copenhagen-bike",
+      "name": "IM Copenhagen Bike",
+      "location": "Copenhagen, Denmark",
+      "competeSport": "cycling",
+      "coordinate": [
+        12.645212,
+        55.652314
+      ]
+    },
+    {
+      "id": "event-cycling-im-emilia-bike",
+      "name": "IM Emilia-Romagna Bike",
+      "location": "Cervia, Italy",
+      "competeSport": "cycling",
+      "coordinate": [
+        12.36604,
+        44.2491
+      ]
+    },
+    {
+      "id": "event-cycling-im-frankfurt-bike",
+      "name": "IM Frankfurt Bike",
+      "location": "Frankfurt, Germany",
+      "competeSport": "cycling",
+      "coordinate": [
+        8.622547,
+        50.020426
+      ]
+    },
+    {
+      "id": "event-cycling-im-hamburg-bike",
+      "name": "IM Hamburg Bike",
+      "location": "Hamburg, Germany",
+      "competeSport": "cycling",
+      "coordinate": [
+        10.0008003,
+        53.5555496
+      ]
+    },
+    {
+      "id": "event-cycling-im-kona-bike",
+      "name": "IM WC Kona Bike",
+      "location": "Kona, USA",
+      "competeSport": "cycling",
+      "coordinate": [
+        -155.997006,
+        19.640562
+      ]
+    },
+    {
+      "id": "event-cycling-im-nice-bike",
+      "name": "IM France Nice Bike",
+      "location": "Nice, France",
+      "competeSport": "cycling",
+      "coordinate": [
+        7.26728,
+        43.69493
+      ]
+    },
+    {
+      "id": "event-cycling-im-switzerland-bike",
+      "name": "IM Switzerland Bike",
+      "location": "Thun, Switzerland",
+      "competeSport": "cycling",
+      "coordinate": [
+        7.628292160341516,
+        46.73922734311782
+      ]
+    },
+    {
+      "id": "event-cycling-im-texas-bike",
+      "name": "IM Texas Bike",
+      "location": "The Woodlands, USA",
+      "competeSport": "cycling",
+      "coordinate": [
+        119.56818,
+        23.5263
+      ]
+    },
+    {
+      "id": "event-cycling-im-wales-bike",
+      "name": "IM Wales Bike",
+      "location": "Tenby, UK",
+      "competeSport": "cycling",
+      "coordinate": [
+        -4.703839,
+        51.66943
+      ]
+    },
+    {
+      "id": "event-cycling-im-western-australia-bike",
+      "name": "IM Western Australia Bike",
+      "location": "Busselton, Australia",
+      "competeSport": "cycling",
+      "coordinate": [
+        115.345312,
+        -33.644187
+      ]
+    },
+    {
+      "id": "event-cycling-letape-du-tour-2026",
+      "name": "L'Étape du Tour 2026",
+      "location": "Alpe d'Huez, France",
+      "competeSport": "cycling",
+      "coordinate": [
+        6.02902,
+        45.05764
+      ]
+    },
+    {
+      "id": "event-cycling-liege-bastogne-liege",
+      "name": "Liège-Bastogne-Liège",
+      "location": "Liège, Belgium",
+      "competeSport": "cycling",
+      "coordinate": [
+        5.61451,
+        50.60473
+      ]
+    },
+    {
+      "id": "event-cycling-mallorca-312-167",
+      "name": "Mallorca 312 — 167km",
+      "location": "Mallorca, Spain",
+      "competeSport": "cycling",
+      "coordinate": [
+        3.11673061437352,
+        39.8069944519943
+      ]
+    },
+    {
+      "id": "event-cycling-mallorca-312-225",
+      "name": "Mallorca 312 — 225km",
+      "location": "Mallorca, Spain",
+      "competeSport": "cycling",
+      "coordinate": [
+        3.11673010475883,
+        39.8070030841627
+      ]
+    },
+    {
+      "id": "event-cycling-mallorca-312-312",
+      "name": "Mallorca 312",
+      "location": "Mallorca, Spain",
+      "competeSport": "cycling",
+      "coordinate": [
+        3.11673061437352,
+        39.8069944519943
+      ]
+    },
+    {
+      "id": "event-cycling-maratona-dolomites-138",
+      "name": "Maratona dles Dolomites 138km",
+      "location": "Corvara, Italy",
+      "competeSport": "cycling",
+      "coordinate": [
+        11.89589,
+        46.57785
+      ]
+    },
+    {
+      "id": "event-cycling-milan-san-remo",
+      "name": "Milan-San Remo",
+      "location": "San Remo, Italy",
+      "competeSport": "cycling",
+      "coordinate": [
+        9.17465,
+        45.21279
+      ]
+    },
+    {
+      "id": "event-cycling-paris-roubaix-challenge-170",
+      "name": "Paris-Roubaix Challenge 170km",
+      "location": "Roubaix, France",
+      "competeSport": "cycling",
+      "coordinate": [
+        3.469,
+        50.03537
+      ]
+    },
+    {
+      "id": "event-cycling-paris-roubaix-pro",
+      "name": "Paris-Roubaix (pro route)",
+      "location": "Roubaix, France",
+      "competeSport": "cycling",
+      "coordinate": [
+        2.89949,
+        49.44708
+      ]
+    },
+    {
+      "id": "event-cycling-quebrantahuesos",
+      "name": "Quebrantahuesos",
+      "location": "Sabiñánigo, Spain",
+      "competeSport": "cycling",
+      "coordinate": [
+        -0.357855968177319,
+        42.50541703775525
+      ]
+    },
+    {
+      "id": "event-cycling-strade-bianche",
+      "name": "Strade Bianche",
+      "location": "Siena, Italy",
+      "competeSport": "cycling",
+      "coordinate": [
+        11.31137,
+        43.30212
+      ]
+    },
+    {
+      "id": "event-cycling-tdf-gap-alpe-dhuez",
+      "name": "TDF 2026 Gap-Alpe d'Huez",
+      "location": "Alpe d'Huez, France",
+      "competeSport": "cycling",
+      "coordinate": [
+        6.08206,
+        44.57969
+      ]
+    },
+    {
+      "id": "event-cycling-tour-of-flanders",
+      "name": "Tour of Flanders",
+      "location": "Oudenaarde, Belgium",
+      "competeSport": "cycling",
+      "coordinate": [
+        4.38191,
+        51.21469
+      ]
+    },
+    {
+      "id": "event-running-amsterdam-marathon",
+      "name": "Amsterdam Marathon",
+      "location": "Amsterdam, Netherlands",
+      "competeSport": "running",
+      "coordinate": [
+        4.8616,
+        52.345746
+      ]
+    },
+    {
+      "id": "event-running-baltimore-marathon",
+      "name": "Baltimore Marathon",
+      "location": "Baltimore, USA",
+      "competeSport": "running",
+      "coordinate": [
+        -76.622202,
+        39.287338
+      ]
+    },
+    {
+      "id": "event-running-barcelona-marathon",
+      "name": "Barcelona Marathon",
+      "location": "Barcelona, Spain",
+      "competeSport": "running",
+      "coordinate": [
+        2.169161,
+        41.388797
+      ]
+    },
+    {
+      "id": "event-running-berlin-marathon",
+      "name": "Berlin Marathon",
+      "location": "Berlin, Germany",
+      "competeSport": "running",
+      "coordinate": [
+        13.3602,
+        52.515214
+      ]
+    },
+    {
+      "id": "event-running-challenge-roth-run",
+      "name": "Challenge Roth Run",
+      "location": "Roth, Germany",
+      "competeSport": "running",
+      "coordinate": [
+        11.1059492,
+        49.2406969
+      ]
+    },
+    {
+      "id": "event-running-copenhagen-marathon",
+      "name": "Copenhagen Marathon",
+      "location": "Copenhagen, Denmark",
+      "competeSport": "running",
+      "coordinate": [
+        12.569018,
+        55.703135
+      ]
+    },
+    {
+      "id": "event-running-dublin-marathon",
+      "name": "Dublin Marathon",
+      "location": "Dublin, Ireland",
+      "competeSport": "running",
+      "coordinate": [
+        -6.255259,
+        53.334439
+      ]
+    },
+    {
+      "id": "event-running-edinburgh-marathon",
+      "name": "Edinburgh Marathon",
+      "location": "Edinburgh, UK",
+      "competeSport": "running",
+      "coordinate": [
+        -3.189118,
+        55.945945
+      ]
+    },
+    {
+      "id": "event-running-frankfurt-marathon",
+      "name": "Frankfurt Marathon",
+      "location": "Frankfurt, Germany",
+      "competeSport": "running",
+      "coordinate": [
+        8.654043,
+        50.112274
+      ]
+    },
+    {
+      "id": "event-running-gold-coast-marathon",
+      "name": "Gold Coast Marathon",
+      "location": "Gold Coast, Australia",
+      "competeSport": "running",
+      "coordinate": [
+        153.416349,
+        -27.966322
+      ]
+    },
+    {
+      "id": "event-running-hamburg-marathon",
+      "name": "Hamburg Marathon",
+      "location": "Hamburg, Germany",
+      "competeSport": "running",
+      "coordinate": [
+        9.975536,
+        53.560791
+      ]
+    },
+    {
+      "id": "event-running-honolulu-marathon",
+      "name": "Honolulu Marathon",
+      "location": "Honolulu, USA",
+      "competeSport": "running",
+      "coordinate": [
+        -157.848016,
+        21.291088
+      ]
+    },
+    {
+      "id": "event-running-im-kona-run",
+      "name": "IM WC Kona Run",
+      "location": "Kona, USA",
+      "competeSport": "running",
+      "coordinate": [
+        -155.997079,
+        19.6399
+      ]
+    },
+    {
+      "id": "event-running-im-nice-run",
+      "name": "IM France Nice Run",
+      "location": "Nice, France",
+      "competeSport": "running",
+      "coordinate": [
+        7.26777,
+        43.69487
+      ]
+    },
+    {
+      "id": "event-running-london-marathon",
+      "name": "London Marathon",
+      "location": "London, UK",
+      "competeSport": "running",
+      "coordinate": [
+        0.01158,
+        51.47309
+      ]
+    },
+    {
+      "id": "event-running-los-angeles-marathon",
+      "name": "Los Angeles Marathon",
+      "location": "Los Angeles, USA",
+      "competeSport": "running",
+      "coordinate": [
+        -118.24562,
+        34.07259
+      ]
+    },
+    {
+      "id": "event-running-madrid-marathon",
+      "name": "Madrid Marathon",
+      "location": "Madrid, Spain",
+      "competeSport": "running",
+      "coordinate": [
+        -3.691306,
+        40.440287
+      ]
+    },
+    {
+      "id": "event-running-manchester-marathon",
+      "name": "Manchester Marathon",
+      "location": "Manchester, UK",
+      "competeSport": "running",
+      "coordinate": [
+        -2.281654,
+        53.463686
+      ]
+    },
+    {
+      "id": "event-running-marine-corps-marathon",
+      "name": "Marine Corps Marathon",
+      "location": "Arlington, USA",
+      "competeSport": "running",
+      "coordinate": [
+        -77.06276,
+        38.882523
+      ]
+    },
+    {
+      "id": "event-running-melbourne-marathon",
+      "name": "Melbourne Marathon",
+      "location": "Melbourne, Australia",
+      "competeSport": "running",
+      "coordinate": [
+        144.975629,
+        -37.818599
+      ]
+    },
+    {
+      "id": "event-running-osaka-marathon",
+      "name": "Osaka Marathon",
+      "location": "Osaka, Japan",
+      "competeSport": "running",
+      "coordinate": [
+        135.520616,
+        34.686181
+      ]
+    },
+    {
+      "id": "event-running-paris-marathon",
+      "name": "Paris Marathon",
+      "location": "Paris, France",
+      "competeSport": "running",
+      "coordinate": [
+        2.3094,
+        48.86929
+      ]
+    },
+    {
+      "id": "event-running-philadelphia-marathon",
+      "name": "Philadelphia Marathon",
+      "location": "Philadelphia, USA",
+      "competeSport": "running",
+      "coordinate": [
+        -75.176262,
+        39.961986
+      ]
+    },
+    {
+      "id": "event-running-prague-marathon",
+      "name": "Prague Marathon",
+      "location": "Prague, Czech Republic",
+      "competeSport": "running",
+      "coordinate": [
+        14.420676,
+        50.087591
+      ]
+    },
+    {
+      "id": "event-running-rome-marathon",
+      "name": "Rome Marathon",
+      "location": "Rome, Italy",
+      "competeSport": "running",
+      "coordinate": [
+        12.489396,
+        41.892035
+      ]
+    },
+    {
+      "id": "event-running-rotterdam-marathon",
+      "name": "Rotterdam Marathon",
+      "location": "Rotterdam, Netherlands",
+      "competeSport": "running",
+      "coordinate": [
+        4.482235,
+        51.912461
+      ]
+    },
+    {
+      "id": "event-running-seoul-marathon",
+      "name": "Seoul Marathon",
+      "location": "Seoul, South Korea",
+      "competeSport": "running",
+      "coordinate": [
+        126.977258,
+        37.573131
+      ]
+    },
+    {
+      "id": "event-running-shanghai-marathon",
+      "name": "Shanghai Marathon",
+      "location": "Shanghai, China",
+      "competeSport": "running",
+      "coordinate": [
+        121.48582,
+        31.238383
+      ]
+    },
+    {
+      "id": "event-running-stockholm-marathon",
+      "name": "Stockholm Marathon",
+      "location": "Stockholm, Sweden",
+      "competeSport": "running",
+      "coordinate": [
+        18.082413,
+        59.345855
+      ]
+    },
+    {
+      "id": "event-running-sydney-marathon",
+      "name": "Sydney Marathon",
+      "location": "Sydney, Australia",
+      "competeSport": "running",
+      "coordinate": [
+        151.208004,
+        -33.833204
+      ]
+    },
+    {
+      "id": "event-running-tokyo-marathon",
+      "name": "Tokyo Marathon",
+      "location": "Tokyo, Japan",
+      "competeSport": "running",
+      "coordinate": [
+        139.692341,
+        35.689939
+      ]
+    },
+    {
+      "id": "event-running-valencia-marathon",
+      "name": "Valencia Marathon",
+      "location": "Valencia, Spain",
+      "competeSport": "running",
+      "coordinate": [
+        -0.35457,
+        39.45745
+      ]
+    },
+    {
+      "id": "event-running-vienna-marathon",
+      "name": "Vienna Marathon",
+      "location": "Vienna, Austria",
+      "competeSport": "running",
+      "coordinate": [
+        16.41568,
+        48.23163
+      ]
+    },
+    {
+      "id": "event-running-zurich-marathon",
+      "name": "Zürich Marathon",
+      "location": "Zurich, Switzerland",
+      "competeSport": "running",
+      "coordinate": [
+        8.543322,
+        47.366848
+      ]
+    },
+    {
+      "id": "marathon-boston-marathon-2026",
+      "name": "Boston Marathon 2026",
+      "location": "Boston, MA",
+      "competeSport": "running",
+      "coordinate": [
+        -71.51809,
+        42.2298
+      ]
+    },
+    {
+      "id": "marathon-chicago-marathon-2025",
+      "name": "Bank of America Chicago Marathon 2025",
+      "location": "Chicago, IL",
+      "competeSport": "running",
+      "coordinate": [
+        -87.620677,
+        41.880905
+      ]
+    },
+    {
+      "id": "marathon-nyrr-nyc-marathon-2026",
+      "name": "TCS New York City Marathon 2026",
+      "location": "New York, NY",
+      "competeSport": "running",
+      "coordinate": [
+        -74.06196451,
+        40.60177765
+      ]
+    },
+    {
+      "id": "marathon-sf-marathon-2026",
+      "name": "The San Francisco Marathon 2026 (Full)",
+      "location": "San Francisco, CA",
+      "competeSport": "running",
+      "coordinate": [
+        -122.393725,
+        37.795272
+      ]
+    },
+    {
+      "id": "marathon-toronto-waterfront-marathon-2026",
+      "name": "TCS Toronto Waterfront Marathon 2026",
+      "location": "Toronto, ON",
+      "competeSport": "running",
+      "coordinate": [
+        -79.382723,
+        43.660415
+      ]
+    }
+  ]
+}
