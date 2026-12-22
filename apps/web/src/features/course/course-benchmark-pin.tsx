@@ -10,6 +10,7 @@ import {
   type LngLat,
 } from "@fitness-battle/shared";
 import { colors as appearanceColors } from "@/theme/app-colors";
+import styles from "./course-benchmark-pin.module.css";
 
 const VIEW_W = 48;
 const VIEW_H = 72;
@@ -59,13 +60,11 @@ function BenchmarkSvg({ kind, scale }: { kind: "start" | "finish"; scale: number
         </>
       )}
       <text
+        className={styles.label}
         x={POLE_X}
         y={labelY}
         textAnchor="middle"
         fill={kind === "finish" ? MEDAL_GOLD.srgb : ink}
-        fontSize={11}
-        fontWeight={700}
-        fontFamily="var(--font-ui, system-ui, sans-serif)"
       >
         {label}
       </text>

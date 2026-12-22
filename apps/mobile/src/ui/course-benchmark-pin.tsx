@@ -6,6 +6,7 @@ import {
   courseBenchmarkPinScale,
 } from "@fitness-battle/shared";
 import { useAppTheme } from "../theme";
+import { chartTextProps } from "./section";
 
 const VIEW_W = 48;
 const VIEW_H = 72;
@@ -68,12 +69,11 @@ export function CourseBenchmarkPin({
         <G>
           {kind === "start" ? <StartPennant ink={colors.ink} /> : <FinishPennant />}
           <SvgText
+            {...chartTextProps("label")}
             x={POLE_X}
             y={kind === "finish" ? 58 : 54}
             textAnchor="middle"
             fill={kind === "finish" ? MEDAL_GOLD.srgb : colors.ink}
-            fontSize={11}
-            fontWeight="700"
           >
             {label}
           </SvgText>
