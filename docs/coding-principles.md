@@ -239,7 +239,8 @@ Garmin's push connection does not offer pull-based history import. Apply the
 The signed-in Compete leaderboard ranks Overtaek accounts by sport, globally
 or within the viewer's current official sport level. Distance uses eligible
 counted sessions. Effort Score uses the latest recorded official score at
-the close of the window. Week and month use the previous completed Eastern
+the close of the window. All time includes committed starting ratings when
+no score event exists. Week and month use the previous completed Eastern
 calendar period with half-open bounds. Rank movement compares adjacent
 windows in the same cohort, using current level membership for both windows
 when comparing by level. Athletes without a previous rank have no movement

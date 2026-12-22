@@ -52,7 +52,8 @@ begin
     ),
     crewmates as (
       select distinct peer.user_id from public.crew_members m
-      join public.crew_members peer on peer.crew_id = m.crew_id and peer.status = 'active'
+      join public.crew_members peer on peer.crew_id = m.crew_id and peer.status = 'active' and peer.user_id <> viewer
+      join cohort c on c.id = peer.user_id
       where m.user_id = viewer and m.status = 'active'
     ),
     windows as (
@@ -70,19 +71,27 @@ begin
         and coalesce(a.compete_key, '') !~ '^(strava-stub-|garmin-stub-|whoop-stub-|oura-stub-|mock-)'
       group by c.id, w.previous
       union all
-      select c.id, w.previous, score.score_after
+      select c.id, w.previous, coalesce(score.score_after,
+        case score_track when 'verified' then rating.verified_elo else rating.open_elo end)
       from windows w cross join cohort c
-      join lateral (
+      left join lateral (
         select e.score_after from public.effort_score_events e
         where p_metric = 'effort' and e.user_id = c.id and e.sport = p_sport
           and e.track = score_track and e.occurred_at < w.ends
         order by e.occurred_at desc, e.id desc limit 1
       ) score on true
+      -- New effort accounts can have a committed starting rating before the first update event.
+      left join public.sport_ratings rating on p_window = 'all' and score.score_after is null
+        and rating.user_id = c.id and rating.sport = p_sport and exists (
+          select 1 from public.athlete_prefs pref where pref.user_id = c.id
+            and jsonb_typeof(pref.effort_accounts -> p_sport -> 'state') = 'object'
+        )
+      where p_metric = 'effort' and (score.score_after is not null or rating.user_id is not null)
     ),
     ranked as materialized (
       select s.*, rank() over (partition by previous order by value desc) as place,
         row_number() over (partition by previous order by value desc, id) as position,
-        round(100 * (cume_dist() over (partition by previous order by value))::numeric, 1) as percentile,
+        trunc(100 * (cume_dist() over (partition by previous order by value))::numeric, 1) as percentile,
         min(value) over (partition by previous) as low,
         max(value) over (partition by previous) as high
       from scores s

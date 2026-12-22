@@ -2,7 +2,7 @@ import {
   countryFlagEmoji, countryName, formatDistanceM, ordinalPlace, RANK_BANDS, RANK_MATERIALS, sportById,
   type SportId, type UnitSystem,
 } from "@fitness-battle/shared";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { supabase } from "../lib/supabase";
 import { createThemedStyles, useThemeColors, useThemedStyles } from "../theme";
@@ -72,15 +72,16 @@ function LevelRows({ position, rowHeight, children }: {
   children: ReactNode;
 }) {
   const c = useThemeColors();
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const initialized = useRef(false);
   return (
     <ScrollView ref={scroll} accessibilityLabel="Level standings" nestedScrollEnabled
       style={{ maxHeight: rowHeight * 7, borderColor: c.line, borderTopWidth: 1, borderBottomWidth: 1 }}
       onContentSizeChange={() => {
-        if (initialized.current) return;
+        const list = scroll.current;
+        if (initialized.current || !list) return;
         initialized.current = true;
-        scroll.current?.scrollTo({ y: Math.max(0, (position ?? 1) - 4) * rowHeight, animated: false });
+        list.scrollTo({ y: Math.max(0, (position ?? 1) - 4) * rowHeight, animated: false });
       }}>
       {children}
     </ScrollView>
@@ -144,7 +145,7 @@ function Field({ board, account, scope, window, metric, units }: {
     )}
     {board.total === 0 ? <AppText secondary>No ranked athletes in this window.</AppText> : <>
       {board.me ? <View>
-        <AppText role="hero">{ordinalPlace(Math.round(board.me.percentile))}</AppText>
+        <AppText role="hero">{Number.isInteger(board.me.percentile) ? ordinalPlace(board.me.percentile) : number.format(board.me.percentile)}</AppText>
         <AppText secondary>Percentile · {format(board.me.value)}</AppText>
         <AppText role="row">#{board.me.place.toLocaleString()} of {board.total.toLocaleString()}</AppText>
       </View> : <AppText secondary>You have no ranked result in this window.</AppText>}
@@ -210,7 +211,7 @@ export function AthleteStandings({ sport, account, scope, window, metric, units 
         result === undefined ? <ActivityIndicator accessibilityLabel="Loading standings" /> :
         result === null ? <View style={{ gap: 6 }}>
           <AppText secondary>Standings couldn’t load.</AppText>
-          <TextAction label="Try again" onPress={() => { setResult(undefined); setRevision(value => value + 1); }} />
+          <TextAction label="Try again" accessibilityLabel={`Retry ${sportById(sport).name.toLowerCase()} standings`} onPress={() => { setResult(undefined); setRevision(value => value + 1); }} />
         </View> :
         "unavailable" in result ? <AppText secondary>Your level standings open once you have an official rank in this sport.</AppText> :
         <Field board={result} {...{ account, scope, window, metric, units }} />}
