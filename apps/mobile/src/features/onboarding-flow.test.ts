@@ -146,8 +146,8 @@ it.each([false, true])("walks Screens 6–10: Card Studio -> Wearable Primer -> 
   expect(r.root.findAllByType("FocusSegments" as never).find((n) => n.props.label === "Units")!.props.value).toBe("metric");
   await act(async () => button(r, "Continue").props.onPress());
 
-  // Screen 7: Wearables starts unselected; tapping Continue opens warning dialog before continuing without tracker
-  expect(r.root.findAllByType("AthleteCrest" as never)).toHaveLength(0);
+  // Screen 7: Wearables hides the persistent crest offscreen (still mounted to avoid calibration remount).
+  expect(r.root.findAllByType("AthleteCrest" as never)).toHaveLength(1);
   await act(async () => button(r, "Continue").props.onPress());
   await act(async () => button(r, "Continue anyway").props.onPress());
 
