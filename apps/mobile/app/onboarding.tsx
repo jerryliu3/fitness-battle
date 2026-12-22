@@ -960,12 +960,12 @@ export default function Onboarding() {
               <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Upload profile photo"
+                  accessibilityLabel="Upload photo"
                   disabled={photoBusy}
                   onPress={() => void choosePhotoFromLibrary()}
                   style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: SHELL_RADIUS.pill, borderWidth: 1, borderColor: c.line, backgroundColor: c.card }}
                 >
-                  <AppText role="nav" secondary>{photoBusy ? "Reading photo…" : "Upload profile photo"}</AppText>
+                  <AppText role="nav" secondary>Upload photo</AppText>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -1362,7 +1362,10 @@ export default function Onboarding() {
                 <FocusButton
                   label={calibDone ? "Continue" : "Calibrating…"}
                   disabled={!calibDone}
-                  onPress={() => setStep(3)}
+                  onPress={() => {
+                    setTicketSport(eventsToJoin[0] ?? sport);
+                    setStep(3);
+                  }}
                 />
               </View>
             </View>

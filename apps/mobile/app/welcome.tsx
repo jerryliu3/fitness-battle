@@ -417,20 +417,15 @@ export default function Welcome() {
 
       <SafeAreaView pointerEvents="box-none" style={{ flex: 1 }} edges={step === "sport" ? [] : ["top", "bottom"]}>
         {step !== "sport" && <OnboardingProgress index={index} count={steps.length} />}
-        {step === "sport" ? (
-          <OnboardingGlobeStage
-            stage={globeStage}
-            selectedSport={selectedSport}
-            selectedSports={selectedSports}
-            showSignIn={!user || preview}
-            onStageChange={setGlobeStage}
-            onSelectSport={selectSport}
-            onToggleSport={toggleSport}
-            onContinue={() => void next()}
-            onSignIn={() => void signInExisting()}
-          />
-        ) : (
-        <OnboardingCanvas height={ONBOARDING_CANVAS.height} pointerEvents={step === "overtake" ? "none" : "box-none"} scrollable={false}>
+        <View
+          pointerEvents={step === "sport" ? "none" : "box-none"}
+          style={
+            step === "sport"
+              ? { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, opacity: 0 }
+              : { flex: 1 }
+          }
+        >
+        <OnboardingCanvas height={ONBOARDING_CANVAS.height} pointerEvents={step === "sport" || step === "overtake" ? "none" : "box-none"} scrollable={false}>
           {(scale) => {
             const box = (top: number, height: number) => ({
               position: "absolute" as const,
@@ -646,8 +641,9 @@ export default function Welcome() {
                       position: "absolute",
                       left: 16 * scale,
                       right: 16 * scale,
-                      top: 74 * scale,
-                      gap: 22 * scale,
+                      top: 96 * scale,
+                      bottom: 12 * scale,
+                      justifyContent: "space-between",
                     }}
                   >
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 * scale }}>
@@ -709,10 +705,10 @@ export default function Welcome() {
                                 <AppIcon name={item.sport} size={18} color={colors.ink} />
                               </View>
                               <AppText role="label" numberOfLines={1} style={{ textAlign: "center" }}>
-                                {item.city}
+                                {item.sportName}
                               </AppText>
                               <AppText role="nav" secondary numberOfLines={1} style={{ textAlign: "center" }}>
-                                {item.sportName}
+                                {item.city}
                               </AppText>
                             </View>
                           ))}
@@ -754,6 +750,19 @@ export default function Welcome() {
             );
           }}
         </OnboardingCanvas>
+        </View>
+        {step === "sport" && (
+          <OnboardingGlobeStage
+            stage={globeStage}
+            selectedSport={selectedSport}
+            selectedSports={selectedSports}
+            showSignIn={!user || preview}
+            onStageChange={setGlobeStage}
+            onSelectSport={selectSport}
+            onToggleSport={toggleSport}
+            onContinue={() => void next()}
+            onSignIn={() => void signInExisting()}
+          />
         )}
       </SafeAreaView>
     </View>

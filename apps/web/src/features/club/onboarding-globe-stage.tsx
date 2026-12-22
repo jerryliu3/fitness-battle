@@ -341,44 +341,43 @@ export function OnboardingGlobeStage({
                       {joined ? "✓" : "+"}
                     </span>
                   </div>
-                  <div className="onboarding-event-card-copy" style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 6 }}>
-                    <div>
-                      <AppText role="label">{sport.name}</AppText>
-                      <AppText role="caption" secondary={!photo}>{`${cityLabel} · ${weekDateRange}`}</AppText>
-                    </div>
-                    {photo && (
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`Photo credit for ${cityLabel}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setCreditSport((cur) => (cur === sport.id ? null : sport.id));
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
+                  <div className="onboarding-event-card-copy">
+                    <AppText role="label">{sport.name}</AppText>
+                    <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                      <AppText role="caption" secondary={!photo}>{cityLabel}</AppText>
+                      {photo && (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Photo credit for ${cityLabel}`}
+                          onClick={(e) => {
                             e.stopPropagation();
                             setCreditSport((cur) => (cur === sport.id ? null : sport.id));
-                          }
-                        }}
-                        style={{
-                          width: 20,
-                          height: 20,
-                          borderRadius: 10,
-                          background: creditSport === sport.id ? "rgba(255,255,255,0.92)" : "rgba(15,17,21,0.52)",
-                          border: "1px solid rgba(255,255,255,0.36)",
-                          color: creditSport === sport.id ? "#0F1115" : "#FFFFFF",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          flexShrink: 0,
-                          cursor: "pointer",
-                        }}
-                      >
-                        <AppText role="nav">i</AppText>
-                      </span>
-                    )}
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setCreditSport((cur) => (cur === sport.id ? null : sport.id));
+                            }
+                          }}
+                          style={{
+                            width: 17,
+                            height: 17,
+                            borderRadius: 9,
+                            background: creditSport === sport.id ? "rgba(255,255,255,0.94)" : "rgba(255,255,255,0.22)",
+                            color: creditSport === sport.id ? "#0F1115" : "#FFFFFF",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flexShrink: 0,
+                            cursor: "pointer",
+                          }}
+                        >
+                          <AppText role="nav">i</AppText>
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </button>
               );
@@ -386,7 +385,22 @@ export function OnboardingGlobeStage({
           </div>
 
           {activeCreditEvent?.photo && (
-            <div className="onboarding-photo-credit" style={{ alignSelf: "center", background: "rgba(15,17,21,0.86)", color: "rgba(255,255,255,0.85)", padding: "5px 10px", borderRadius: 999 }}>
+            <div
+              className="onboarding-photo-credit"
+              style={{
+                position: "absolute",
+                top: -36,
+                left: "50%",
+                transform: "translateX(-50%)",
+                zIndex: 30,
+                background: "rgba(255,255,255,0.96)",
+                border: "1px solid rgba(15,17,21,0.1)",
+                boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                padding: "4px 10px",
+                borderRadius: 999,
+                whiteSpace: "nowrap",
+              }}
+            >
               <span>
                 {`${activeCreditEvent.city}: Photo by `}
                 <a href={activeCreditEvent.photo.photographerUrl} target="_blank" rel="noreferrer">

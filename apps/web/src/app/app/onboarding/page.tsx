@@ -696,7 +696,7 @@ function Setup({ preview }: { preview: boolean }) {
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
               <label className="onboarding-photo fb-btn-line" style={{ cursor: "pointer" }}>
-                {photoBusy ? "Reading photo…" : "Upload profile photo"}
+                Upload photo
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
@@ -875,7 +875,10 @@ function Setup({ preview }: { preview: boolean }) {
               type="button"
               className="fb-btn"
               disabled={!calibDone}
-              onClick={() => setStep(3)}
+              onClick={() => {
+                setTicketSport(eventsToJoin[0] ?? sport);
+                setStep(3);
+              }}
             >
               {calibDone ? "Continue" : "Calibrating…"}
             </button>

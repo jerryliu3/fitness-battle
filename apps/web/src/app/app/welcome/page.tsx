@@ -476,8 +476,8 @@ function Welcome({ preview }: { preview: boolean }) {
                     <span className="onboarding-account-recap-badge">
                       <SportActivityIcon sport={item.sport} size={18} />
                     </span>
-                    <AppText role="label">{item.city}</AppText>
-                    <AppText role="nav" secondary>{item.sportName}</AppText>
+                    <AppText role="label">{item.sportName}</AppText>
+                    <AppText role="nav" secondary>{item.city}</AppText>
                   </div>
                 ))}
               </div>

@@ -420,7 +420,7 @@ export function CoursePreview({
   const blockedIds = blocks.map(block => block.id);
   const { previewLanes, unit, cacheKey } = coursePreviewParams(state, sport, queued, blockedIds, accountKey, course);
   const snapKey = `overview:${cacheKey}:${lightPreset}`;
-  return <View style={{ position: "relative", borderRadius: immersiveCover ? 0 : 12, overflow: "hidden" }}><SnapshotPreview key={`${accountKey}:${sport}:${state.units}:${lightPreset}`} cacheKey={discovery ? `${snapKey}:discovery:gold` : snapKey} course={course} courseError={courseError} lanes={discovery ? [] : previewLanes} highlightCourse={discovery} unit={unit} immersiveCover={immersiveCover} aspectRatio={aspectRatio} blockingReady={blockingReady} fallback={fallback} />
+  return <View style={{ position: "relative", borderRadius: immersiveCover ? 0 : 12, overflow: "hidden" }}><SnapshotPreview key={`${accountKey}:${sport}:${state.units}:${lightPreset}`} cacheKey={discovery ? `${snapKey}:discovery:gold2` : snapKey} course={course} courseError={courseError} lanes={discovery ? [] : previewLanes} highlightCourse={discovery} collapseOnFailure={discovery} unit={unit} immersiveCover={immersiveCover} aspectRatio={aspectRatio} blockingReady={blockingReady} fallback={fallback} />
     {course ? (
       <View
         style={{
@@ -457,7 +457,7 @@ export function CoursePreview({
     ) : null}
   </View>;
 }
-function SnapshotPreview({ cacheKey, course, courseError = "", lanes, highlightCourse = false, unit, immersiveCover = false, aspectRatio = EVENT_CARD_ASPECT, blockingReady = true, fallback }: { cacheKey: string; course: ReturnType<typeof useCompetitionCourse>["course"]; courseError?: string; lanes: ArenaSceneLane[]; highlightCourse?: boolean; unit: string; immersiveCover?: boolean; aspectRatio?: number; blockingReady?: boolean; fallback?: React.ReactNode }) {
+function SnapshotPreview({ cacheKey, course, courseError = "", lanes, highlightCourse = false, collapseOnFailure = false, unit, immersiveCover = false, aspectRatio = EVENT_CARD_ASPECT, blockingReady = true, fallback }: { cacheKey: string; course: ReturnType<typeof useCompetitionCourse>["course"]; courseError?: string; lanes: ArenaSceneLane[]; highlightCourse?: boolean; collapseOnFailure?: boolean; unit: string; immersiveCover?: boolean; aspectRatio?: number; blockingReady?: boolean; fallback?: React.ReactNode }) {
   const c = useThemeColors();
   const { offlineMode } = useAuth();
   const [shown, setShown] = useState<{ key: string; uri: string } | null>(() => {
@@ -486,10 +486,13 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, highlightC
     setShown({ key: cacheKey, uri: value });
   };
   // The live map only renders hidden beneath the frozen image while a new snapshot is captured.
+  if (collapseOnFailure && !uri && (!canMapCapture || timedOut)) {
+    return null;
+  }
   return <View pointerEvents="none" style={{ width: "100%", aspectRatio, borderRadius: immersiveCover ? 0 : 18, overflow: "hidden", backgroundColor: c.paper }}>
     {capturing && course ? <GeographicCourse key={cacheKey} course={course} lanes={lanes} highlightCourse={highlightCourse} unit={unit} selectedId="" focusRequest={0} onSelect={() => {}} onSnapshot={capture} optionsTop={0} /> : null}
-    <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", backgroundColor: c.paper }}>
-      {uri ? <Image source={{ uri }} resizeMode="cover" accessibilityLabel="Course overview" style={{ width: "100%", height: "100%" }} /> : capturing ? null : fallback ?? <AppText role="caption" secondary>{unit === "hrs" || unit === "steps" ? "Chart preview" : canMapCapture ? "Loading course…" : "Preview unavailable"}</AppText>}
+    <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", backgroundColor: collapseOnFailure ? c.soft : c.paper }}>
+      {uri ? <Image source={{ uri }} resizeMode="cover" accessibilityLabel="Course overview" style={{ width: "100%", height: "100%" }} /> : capturing || collapseOnFailure ? null : fallback ?? <AppText role="caption" secondary>{unit === "hrs" || unit === "steps" ? "Chart preview" : canMapCapture ? "Loading course…" : "Preview unavailable"}</AppText>}
     </View>
   </View>;
 }

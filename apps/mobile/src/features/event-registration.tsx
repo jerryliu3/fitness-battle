@@ -179,7 +179,7 @@ export function EventRegistration({
   const stamp = useRef(new Animated.Value(0)).current;
   const entry = useRef(new Animated.Value(0)).current;
   const stepProgress = useRef(new Animated.Value(registered ? 1 : 0)).current;
-  const claimed = registered;
+  const claimed = registered || ticketOnly;
   const claimPending = !claimed && (busy || claiming);
 
   useEffect(() => {
@@ -309,9 +309,9 @@ export function EventRegistration({
                   <CoursePreview state={state} sport={event} queued={false} discovery={ticketOnly} aspectRatio={2.4} blockingReady={false} />
                 </View>
               ) : null}
-              <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-                <AppText role={ticketOnly ? "body" : "display"} secondary>Your wave starts in</AppText>
-                {step === 1 || ticketOnly ? <WaveCountdown start={detail.start} now={now} prominent={!ticketOnly} hideRemaining /> : <AppText role={ticketOnly ? "body" : "display"}>00:00:00</AppText>}
+              <View style={{ gap: 4 }}>
+                <AppText role="caption" secondary>YOUR WAVE STARTS IN</AppText>
+                {step === 1 || ticketOnly ? <WaveCountdown start={detail.start} now={now} prominent hideRemaining /> : <AppText role="display">00:00:00</AppText>}
               </View>
               <View style={{ transform: [{ rotate: "-5deg" }], alignSelf: "flex-start" }}>
                 <Animated.View

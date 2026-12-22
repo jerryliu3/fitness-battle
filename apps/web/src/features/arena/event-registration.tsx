@@ -216,9 +216,9 @@ export function EventRegistration({
                       <CoursePreview sport={event} queued={false} state={state} discovery={ticketOnly} />
                     </div>
                   )}
-                  <div className="registration-ticket-countdown" style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-                    <AppText role={ticketOnly ? "display" : "body"} secondary>Your wave starts in</AppText>
-                    {claimed && <WaveCountdown start={detail.start} now={now} />}
+                  <div className="registration-ticket-countdown">
+                    <AppText role="caption" secondary>YOUR WAVE STARTS IN</AppText>
+                    {(claimed || ticketOnly) && <WaveCountdown start={detail.start} now={now} />}
                   </div>
                   <div className="registration-entry-stamp" aria-label={`${detail.name}, ${detail.dateRange}, ${detail.stampYear}`}>
                     <CompeteIcon name={event} size={30} />

@@ -184,8 +184,22 @@ const { colors: appearanceColors } = useAppTheme();
     [course, displayLanes, unit, selectedId, sharedLane, Boolean(replay), finishRouteMetres],
   );
   const baselineShape = useMemo(
-    () => ({ type: "FeatureCollection" as const, features: [...scene.courseBaseline.features] }),
-    [scene.courseBaseline],
+    () => ({
+      type: "FeatureCollection" as const,
+      features: scene.courseBaseline.features.length
+        ? [...scene.courseBaseline.features]
+        : highlightCourse && course.coordinates.length >= 2
+          ? [
+              {
+                type: "Feature" as const,
+                id: "highlight-course",
+                properties: { role: "baseline" },
+                geometry: { type: "LineString" as const, coordinates: course.coordinates },
+              },
+            ]
+          : [],
+    }),
+    [scene.courseBaseline, highlightCourse, course.coordinates],
   );
   const replayProgressMetres = scene.selected?.metres ?? 0;
   const replayLateralMetres = sharedLane ? 0 : (scene.selected?.lateralMetres ?? 0);
@@ -845,16 +859,21 @@ const { colors: appearanceColors } = useAppTheme();
           />
         </ShapeSource>
       ) : null}
-      {!replayActive && scene.courseBaseline.features.length ? (
+      {!replayActive && baselineShape.features.length ? (
         <ShapeSource id="course-baseline" shape={baselineShape}>
-          <LineLayer id="course-baseline-line" slot="top" belowLayerID="completed-line" style={{
-            lineColor: highlightCourse ? MEDAL_GOLD.srgb : appearanceColors.ink,
-            lineOpacity: highlightCourse ? 0.92 : 0.28,
-            lineWidth: routeLineWidth,
-            lineEmissiveStrength: 1,
-            lineCap: "round",
-            lineJoin: "round",
-          }} />
+          <LineLayer
+            id="course-baseline-line"
+            slot="top"
+            belowLayerID={highlightCourse ? undefined : "completed-line"}
+            style={{
+              lineColor: highlightCourse ? MEDAL_GOLD.srgb : appearanceColors.ink,
+              lineOpacity: highlightCourse ? 0.92 : 0.28,
+              lineWidth: routeLineWidth,
+              lineEmissiveStrength: 1,
+              lineCap: "round",
+              lineJoin: "round",
+            }}
+          />
         </ShapeSource>
       ) : null}
       <ShapeSource id="completed" shape={visibleTrails}>
