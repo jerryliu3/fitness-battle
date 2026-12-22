@@ -94,6 +94,7 @@ export function AdminSpecialEventsWorkspace() {
   }
 
   useEffect(() => { load(); }, []);
+  useEffect(() => { const hash = window.location.hash.slice(1); if (hash.startsWith("edition-")) document.getElementById(hash)?.scrollIntoView({ block: "center" }); }, [editions]);
 
   function save(payload: unknown, message: string, clear = false) {
     void perform(async (signal, current) => {
@@ -272,7 +273,7 @@ export function AdminSpecialEventsWorkspace() {
           </thead>
           <tbody>
             {group.map((e) => (
-              <tr key={e.id}>
+              <tr key={e.id} id={"edition-" + e.id}>
                 <td style={adminCell}><strong>{e.title}</strong><br /><code className="fb-copy">{e.slug}</code></td>
                 <td style={adminCell}>{specialEventFormatLabel(e.config)}<br />{e.sport}</td>
                 <td style={adminCell}>Starts: {formatWaveWhen(e.startsAt)}<br />Ends: {formatWaveWhen(e.endsAt)}</td>
