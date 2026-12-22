@@ -66,6 +66,15 @@ export function isGeographicWeeklyEvent(eventKey: WeeklyCompeteEventKey): boolea
   return eventKey === "running" || eventKey === "cycling" || eventKey === "walking";
 }
 
+/** Catalog pool for `race_routes.compete_sport` (walking/strength share running courses). */
+export function competeSportForWeeklyEvent(
+  eventKey: WeeklyCompeteEventKey,
+): "running" | "cycling" | null {
+  if (eventKey === "running" || eventKey === "walking" || eventKey === "strength") return "running";
+  if (eventKey === "cycling") return "cycling";
+  return null;
+}
+
 export function weeklyEventOptedIn(state: CompeteState, event: WeeklyCompeteEventKey): boolean {
   if (event === "sleep") {
     return state.healthRatings.some((rating) => rating.metric === "sleep" && rating.optedIn);

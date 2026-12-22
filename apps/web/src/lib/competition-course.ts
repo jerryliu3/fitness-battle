@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  competeSportForWeeklyEvent,
   competitionEasternWeekStartIso,
   effectiveRaceRouteCoordinates,
   raceCourseFromAssignment,
@@ -55,7 +56,9 @@ export async function registeredCompetitionVenue(
   let snapshot = await readSnapshot();
   if (snapshot.error) throw snapshot.error;
   if (!snapshot.data) {
-    const catalog = await db.from("race_routes").select("id").eq("is_active", true).order("id");
+    const poolSport = competeSportForWeeklyEvent(eventKey);
+    if (!poolSport) throw new Error("competition_route_unavailable");
+    const catalog = await db.from("race_routes").select("id").eq("is_active", true).eq("compete_sport", poolSport).order("id");
     if (catalog.error) throw catalog.error;
     if (!catalog.data?.length) throw new Error("competition_route_unavailable");
     const routeId = weeklyEventRouteId(

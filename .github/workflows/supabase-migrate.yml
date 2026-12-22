@@ -10,6 +10,9 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/**"
+      - "packages/shared/fixtures/event-race-route-catalog.json"
+      - "packages/rankings/scripts/push-event-route-catalog.mjs"
+      - "packages/rankings/scripts/psql-util.mjs"
       - ".github/workflows/supabase-migrate.yml"
   workflow_dispatch:
 
@@ -36,3 +39,25 @@ jobs:
           fi
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
           supabase db push --remote --include-all --yes
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Upsert event race route catalog
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          if [ ! -f packages/shared/fixtures/event-race-route-catalog.json ]; then
+            echo "No event route catalog fixture; skipping ingest."
+            exit 0
+          fi
+          if [ -z "$SUPABASE_DB_PASSWORD" ] || [ -z "$SUPABASE_PROJECT_REF" ]; then
+            echo "Missing database credentials; skipping catalog ingest."
+            exit 0
+          fi
+          ENC_PASS=$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')
+          export EVENT_ROUTE_DB_URL="postgresql://postgres.${SUPABASE_PROJECT_REF}:${ENC_PASS}@db.${SUPABASE_PROJECT_REF}.supabase.co:5432/postgres"
+          node packages/rankings/scripts/push-event-route-catalog.mjs --db-url "$EVENT_ROUTE_DB_URL"

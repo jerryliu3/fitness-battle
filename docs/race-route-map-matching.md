@@ -2,6 +2,16 @@
 
 Non-destructive snapping for **`public.race_routes`** catalog geometry. Raw `coordinates` stay immutable except through explicit admin saves; matched output and QA metrics live in parallel columns.
 
+## Weekly event route library (production ingest)
+
+Famous running and cycling courses ship as `event-{running|cycling}-*` rows in `public.race_routes` with `compete_sport` set so weekly venue shuffle keeps cycling courses off running events.
+
+1. Apply `supabase/migrations/20261222220000_race_route_compete_sport.sql` (included in main CI migrate).
+2. Regenerate the fixture when staging GPX changes: `node packages/rankings/scripts/build-event-route-catalog.mjs`.
+3. **Production** — merging `packages/shared/fixtures/event-race-route-catalog.json` to `main` runs `.github/workflows/supabase-migrate.yml`, which upserts active routes (`match_status: pending`, raw geometry usable immediately). Manual: `node packages/rankings/scripts/push-event-route-catalog.mjs --db-url "$DATABASE_URL"`.
+
+Audit staging (optional): `node packages/rankings/scripts/audit-route-library.mjs` writes GPX under `packages/rankings/fixtures/route-library-staging/` (gitignored; not required at runtime).
+
 ## Prerequisites
 
 1. **Migration** — apply `supabase/migrations/20261222143000_race_route_map_matching.sql` to your Supabase project (`supabase db push` or deploy migrations).
