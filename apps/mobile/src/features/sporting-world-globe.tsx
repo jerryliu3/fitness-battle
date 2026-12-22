@@ -13,7 +13,7 @@ import Mapbox, {
 } from "@rnmapbox/maps";
 import { selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
-import { useThemeColors } from "../theme";
+import { useAppTheme, useThemeColors } from "../theme";
 import { useLocalLightPreset } from "../ui/use-local-light-preset";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
@@ -63,6 +63,8 @@ export default function SportingWorldGlobeNative({
   onZoomChange?: (zoom: number, fromUserGesture: boolean) => void;
 }) {
   const c = useThemeColors();
+  const { mode } = useAppTheme();
+  const unregisteredFill = mode === "dark" ? c.white : "#142b3b";
   const lightPreset = useLocalLightPreset();
   const reduced = useReducedMotion();
   const cameraRef = useRef<ComponentRef<typeof Camera>>(null);
@@ -337,7 +339,7 @@ export default function SportingWorldGlobeNative({
               circleRadius: ["case", ["==", ["get", "selected"], 1], 6.5, 4.75],
               circleColor: lightPins
                 ? c.white
-                : ["case", ["==", ["get", "registered"], 1], c.podiumGold, "#142b3b"],
+                : ["case", ["==", ["get", "registered"], 1], c.podiumGold, unregisteredFill],
               circleEmissiveStrength: 1,
               circleStrokeColor: lightPins
                 ? ["case", ["==", ["get", "selected"], 1], c.podiumGold, c.white]
