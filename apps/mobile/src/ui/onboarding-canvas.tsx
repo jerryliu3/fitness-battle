@@ -23,6 +23,7 @@ export function OnboardingCanvas({
   const lastFocused = useRef<unknown>(null);
   const scrollY = useRef(0);
   const [shift, setShift] = useState(0);
+  const [keyboardInset, setKeyboardInset] = useState(0);
   function revealField(keyboardTop = Keyboard.metrics?.()?.screenY) {
     const input = TextInput.State.currentlyFocusedInput?.();
     if (Platform.OS !== "web" && input) lastFocused.current = input;
@@ -41,11 +42,25 @@ export function OnboardingCanvas({
     });
   }
   useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", e => revealField(e.endCoordinates.screenY));
-    const frame = Keyboard.addListener(Platform.OS === "web" ? "keyboardWillChangeFrame" : "keyboardDidChangeFrame", e => revealField(e.endCoordinates.screenY));
-    const hide = Keyboard.addListener("keyboardDidHide", () => { offset.current = 0; lastFocused.current = null; setShift(0); });
+    const frameEvent = (e: { endCoordinates: { screenY: number; height: number } }) => {
+      if (Platform.OS !== "web") setKeyboardInset(e.endCoordinates.height);
+      revealField(e.endCoordinates.screenY);
+    };
+    const show = Keyboard.addListener("keyboardDidShow", frameEvent);
+    const frame = Keyboard.addListener(Platform.OS === "web" ? "keyboardWillChangeFrame" : "keyboardDidChangeFrame", frameEvent);
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      offset.current = 0;
+      lastFocused.current = null;
+      setShift(0);
+      setKeyboardInset(0);
+    });
     return () => { show.remove(); frame.remove(); hide.remove(); };
   }, []);
+
+  useEffect(() => {
+    if (!keyboardInset) return;
+    requestAnimationFrame(() => revealField());
+  }, [keyboardInset]);
   const [contentHeight, setContentHeight] = useState(height ?? ONBOARDING_CANVAS.height);
   const { scale } = fitOnboardingCanvas(viewport.width, viewport.height, height ?? contentHeight);
   // Native text, SVG and WebViews must lay out at their displayed size. Scaling
@@ -75,7 +90,16 @@ export function OnboardingCanvas({
       scrollable ? (
         <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets keyboardDismissMode="none" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
           onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
-          contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center" }}>
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            // A tall fixed canvas centered in the viewport can scroll less than the
+            // keyboard covers (account email sits low). Extra trailing space restores
+            // enough offset for revealField without rescaling the composition.
+            minHeight: keyboardInset > 0 ? viewport.height + keyboardInset : undefined,
+            paddingBottom: keyboardInset > 0 ? keyboardInset : 0,
+          }}>
           {content}
         </ScrollView>
       ) : (
