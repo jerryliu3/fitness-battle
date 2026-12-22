@@ -391,6 +391,20 @@ export function OnboardingGlobeStage({
             </View>
             <AppText role="label">OVERTAEK</AppText>
           </View>
+          {showSignIn && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={ONBOARDING_HORIZON_COPY.signIn}
+              onPress={onSignIn}
+              style={({ pressed }) => ({
+                minHeight: 44,
+                justifyContent: "center",
+                opacity: pressed ? 0.65 : 1,
+              })}
+            >
+              <AppText role="label">Sign in</AppText>
+            </Pressable>
+          )}
         </SafeAreaView>
 
         <View style={{ position: "relative" }}>
@@ -442,21 +456,7 @@ export function OnboardingGlobeStage({
 
             <View style={{ gap: 6 }}>
               <FocusButton fit label={ONBOARDING_HORIZON_COPY.cta} onPress={enterWave} />
-              {showSignIn && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={ONBOARDING_HORIZON_COPY.signIn}
-                  onPress={onSignIn}
-                  style={({ pressed }) => ({
-                    minHeight: 44,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    opacity: pressed ? 0.65 : 1,
-                  })}
-                >
-                  <AppText role="label">{ONBOARDING_HORIZON_COPY.signIn}</AppText>
-                </Pressable>
-              )}
+
             </View>
           </View>
         </View>
