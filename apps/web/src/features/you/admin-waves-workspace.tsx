@@ -65,7 +65,7 @@ export function AdminWavesWorkspace() {
     }, "read");
   }
 
-  useEffect(() => { load(new URLSearchParams(window.location.search).get("wave")); }, []);
+  useEffect(() => { load(typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("wave")); }, []);
 
   function select(row: AdminWaveIndexEntry | undefined) {
     if (busy) return;
