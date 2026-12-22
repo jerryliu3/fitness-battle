@@ -44,7 +44,7 @@ const step = () => view!.root.findByProps({ accessibilityRole: "progressbar" }).
 const text = () => view!.root.findAllByType("Text" as never).map(el => el.props.children).join(" ");
 
 describe("The Overtaek Post", () => {
-  it("opens events from the index, preserves Back, and dismisses from Done once", () => {
+  it("lists events without links, navigates with the recap controls, and dismisses once", () => {
     const cycling = { ...running, id: "cycling", sport: "cycling" as const };
     const state = { ...freshState(), primary: "running" as const, periodResults: [running, cycling] };
     const close = vi.fn();
@@ -52,7 +52,11 @@ describe("The Overtaek Post", () => {
     expect(step()).toBe(1);
     expect(text()).toContain("The Overtaek Post");
     expect(text()).not.toContain("1st place");
-    press("Open Cycling results");
+    expect(text()).toContain("Cycling");
+    expect(control(/^Open .* results$/)).toBeUndefined();
+    press("Reveal my results →");
+    expect(step()).toBe(2);
+    press("Cycling results →");
     expect(step()).toBe(3);
     press("Back");
     expect(step()).toBe(2);
@@ -130,7 +134,7 @@ it("stays on the same chapter when a pending event settles", () => {
   }] };
   const props = { state, nonRaceWeek: running, onClose: vi.fn() };
   act(() => { view = create(createElement(WeekRecap, { ...props, results: [] })); });
-  press("Open Running results");
+  press("Reveal my results →");
   expect(text()).toContain("Pending");
   act(() => view!.update(createElement(WeekRecap, { ...props, results: [running] })));
   expect(step()).toBe(2);

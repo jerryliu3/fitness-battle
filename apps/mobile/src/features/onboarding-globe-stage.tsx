@@ -446,7 +446,6 @@ export function OnboardingGlobeStage({
               {showSignIn && (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={ONBOARDING_HORIZON_COPY.signIn}
                   onPress={onSignIn}
                   style={({ pressed }) => ({
                     minHeight: 44,
