@@ -191,7 +191,7 @@ const { colors: appearanceColors } = useAppTheme();
       type: "FeatureCollection" as const,
       features: scene.courseBaseline.features.length
         ? [...scene.courseBaseline.features]
-        : highlightCourse && course.coordinates.length >= 2
+        : (highlightCourse || scene.trails.features.length === 0) && course.coordinates.length >= 2
           ? [
               {
                 type: "Feature" as const,
@@ -202,7 +202,7 @@ const { colors: appearanceColors } = useAppTheme();
             ]
           : [],
     }),
-    [scene.courseBaseline, highlightCourse, course.coordinates],
+    [scene.courseBaseline, scene.trails.features.length, highlightCourse, course.coordinates],
   );
   const replayProgressMetres = scene.selected?.metres ?? 0;
   const replayLateralMetres = sharedLane ? 0 : (scene.selected?.lateralMetres ?? 0);
