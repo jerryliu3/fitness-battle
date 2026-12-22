@@ -30,27 +30,6 @@
   text-size-adjust: none;
 }
 .stage { position: relative; display: grid; place-items: center; perspective: 1200px; padding: 11% 11% 8%; }
-.poseReset {
-  position: absolute;
-  right: 0.35rem;
-  bottom: 0.15rem;
-  z-index: 6;
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--app-surface, #fff) 88%, transparent);
-  color: var(--ink);
-  font-size: 1.05rem;
-  line-height: 1;
-  cursor: pointer;
-  touch-action: manipulation;
-  box-shadow: 0 1px 6px #142b3b1a;
-}
-.poseReset:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .object { position: relative; width: 100%; max-width: 300px; container-type: inline-size; transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; touch-action: none; }
 .object:focus { outline: none; }
 .object:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 9px; }

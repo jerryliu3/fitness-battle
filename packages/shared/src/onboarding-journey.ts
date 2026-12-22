@@ -11,7 +11,7 @@ import {
   recordSpecFor,
 } from "./compete/progress";
 import { activityFromSample } from "./fitness/samples";
-import { SPORTS, SPORT_IDS, type Activity, type SportId, type UnitSystem } from "./compete/sports";
+import { SPORTS, SPORT_IDS, type Activity, type ProviderId, type SportId, type UnitSystem } from "./compete/sports";
 import type { ActivitySample } from "./types";
 import { athleteCardModelForPeer, type AthleteCardHighlightItem, type AthleteCardModel } from "./athlete-card";
 import { athleteLocationLine, COUNTRY_OPTIONS } from "./countries";
@@ -552,16 +552,20 @@ export function onboardingAthleteCardWithSyncedRecords(
 
 export function isOnboardingHistoryImportLockedError(message: string): boolean {
   const lower = message.toLowerCase();
-  return lower.includes("already complete") || lower.includes("history_locked") || lower.includes("in progress");
+  return lower.includes("history_locked") || lower.includes("already complete");
 }
 
 export function onboardingRecordsFromExistingActivities(
   existingActivities: readonly Activity[],
   units: UnitSystem,
-  now: Date = new Date(),
+  options: { provider?: ProviderId; now?: Date } = {},
 ): { foundCount: number; verified: boolean; personalRecords: SyncedPersonalRecordItem[] } {
-  const personalRecords = onboardingSyncedPersonalRecords([], existingActivities, units, now);
-  const foundCount = existingActivities.length;
+  const { provider, now = new Date() } = options;
+  const scoped = provider
+    ? existingActivities.filter((activity) => activity.source === provider)
+    : existingActivities;
+  const personalRecords = onboardingSyncedPersonalRecords([], scoped, units, now);
+  const foundCount = scoped.length;
   return { foundCount, verified: foundCount > 0, personalRecords };
 }
 

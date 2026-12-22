@@ -27,6 +27,8 @@ import {
   onboardingAccountRecap,
   onboardingAccountSubtitle,
   athleteCardHighlightsFromSyncedRecords,
+  isOnboardingHistoryImportLockedError,
+  onboardingRecordsFromExistingActivities,
   onboardingSyncedPersonalRecords,
   onboardingWorldCircuitForSport,
   onboardingWorldModel,
@@ -269,6 +271,37 @@ describe("onboarding destination catalog", () => {
     const one = records[0]!;
     expect(athleteCardHighlightsFromSyncedRecords(records, new Set())).toEqual([]);
     expect(athleteCardHighlightsFromSyncedRecords(records, new Set([one.id]))[0]?.value).toBe(one.value);
+    expect(isOnboardingHistoryImportLockedError("History import is already complete or in progress.")).toBe(true);
+    expect(isOnboardingHistoryImportLockedError("error: history_locked")).toBe(true);
+    expect(isOnboardingHistoryImportLockedError("Sync is in progress on another device")).toBe(false);
+    const recovered = onboardingRecordsFromExistingActivities(
+      [
+        {
+          id: "a1",
+          sport: "running",
+          startedAt: "2026-12-01T12:00:00Z",
+          distanceM: 5000,
+          movingSec: 1500,
+          avgHr: null,
+          verified: true,
+          source: "apple_health",
+        },
+        {
+          id: "a2",
+          sport: "running",
+          startedAt: "2026-12-02T12:00:00Z",
+          distanceM: 8000,
+          movingSec: 2400,
+          avgHr: null,
+          verified: true,
+          source: "strava",
+        },
+      ],
+      "us",
+      { provider: "apple_health" },
+    );
+    expect(recovered.foundCount).toBe(1);
+    expect(recovered.verified).toBe(true);
     expect(records.some((r) => r.label.includes("Longest") && r.value.includes("mi"))).toBe(true);
     expect(onboardingSyncedPersonalRecords([], [], "metric")).toEqual([]);
     expect(resolveOnboardingEventsToJoin("cycling", ["running", "cycling"])).toEqual(["running", "cycling"]);
