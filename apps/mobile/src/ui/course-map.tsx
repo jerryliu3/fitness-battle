@@ -919,22 +919,27 @@ const { colors: appearanceColors } = useAppTheme();
       }} />
       {replayActive && replayRemainingRoute ? (
         <ShapeSource id="replay-remaining" shape={replayRemainingRoute}>
-          <LineLayer
-            id="replay-remaining-line"
-            slot="top"
-            belowLayerID="completed-line"
-            style={{
-              lineColor: isFuelingCourse ? "#183E4E" : "#637985",
-              lineOpacity: isFuelingCourse ? 1 : 0.42,
-              lineWidth: isFuelingCourse ? 10 : routeLineWidth,
-              lineEmissiveStrength: 1,
-              lineCap: "round",
-              lineJoin: "round",
-            }}
-          />
-          {isFuelingCourse ? <LineLayer id="fuel-course-dashes" slot="top" belowLayerID="completed-line" style={{
-            lineColor: "#FFFFFF", lineWidth: 2.6, lineDasharray: [2, 8], lineEmissiveStrength: 1,
-          }} /> : null}
+          {[
+            <LineLayer
+              key="replay-remaining-line"
+              id="replay-remaining-line"
+              slot="top"
+              belowLayerID="completed-line"
+              style={{
+                lineColor: isFuelingCourse ? "#183E4E" : "#637985",
+                lineOpacity: isFuelingCourse ? 1 : 0.42,
+                lineWidth: isFuelingCourse ? 10 : routeLineWidth,
+                lineEmissiveStrength: 1,
+                lineCap: "round",
+                lineJoin: "round",
+              }}
+            />,
+            ...(isFuelingCourse ? [
+              <LineLayer key="fuel-course-dashes" id="fuel-course-dashes" slot="top" belowLayerID="completed-line" style={{
+                lineColor: "#FFFFFF", lineWidth: 2.6, lineDasharray: [2, 8], lineEmissiveStrength: 1,
+              }} />,
+            ] : []),
+          ]}
         </ShapeSource>
       ) : null}
       {!replayActive && baselineShape.features.length ? (
