@@ -63,8 +63,7 @@ export function RouteStaticPreview({
   alt = "GPS route thumbnail preview",
   className = "",
 }: RouteStaticPreviewProps) {
-  const [loaded, setLoaded] = useState(false);
-  const [hasError, setHasError] = useState(false);
+  const [imageState, setImageState] = useState<{ url: string; status: "loaded" | "failed" } | null>(null);
 
   const activeToken =
     mapboxToken !== undefined ? mapboxToken : webEnv.mapboxAccessToken;
@@ -111,6 +110,8 @@ export function RouteStaticPreview({
     activeToken,
   ]);
 
+  const loaded = imageState?.url === imageUrl && imageState?.status === "loaded";
+  const hasError = imageState?.url === imageUrl && imageState?.status === "failed";
   const isClickable = Boolean(onClick);
 
   return (
@@ -141,12 +142,13 @@ export function RouteStaticPreview({
       {/* 2. Mapbox Static Image */}
       {imageUrl && !hasError ? (
         <img
+          key={imageUrl}
           src={imageUrl}
           alt={alt}
           loading="lazy"
           decoding="async"
-          onLoad={() => setLoaded(true)}
-          onError={() => setHasError(true)}
+          onLoad={() => setImageState({ url: imageUrl, status: "loaded" })}
+          onError={() => setImageState({ url: imageUrl, status: "failed" })}
           className={`h-full w-full object-cover transition-opacity duration-300 ${
             loaded ? "opacity-100" : "opacity-0"
           }`}
