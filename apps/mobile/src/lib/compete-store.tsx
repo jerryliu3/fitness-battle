@@ -123,6 +123,9 @@ interface CompeteContextValue {
   dismissFieldNotice: () => void;
   standingsStale: boolean;
   lastSyncedAt: number | null;
+  /** Persisted rhythm-hand anchor; not bumped on every network sync. */
+  dialAnchorAt: number | null;
+  commitDialAnchor: (atMs?: number) => void;
   homeBackgroundSyncing: boolean;
   refresh: (options?: { ifStale?: boolean; skipSyncReview?: boolean }) => Promise<boolean>;
   saveError: string | null;
@@ -277,6 +280,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
   const [fieldNotice, setFieldNotice] = useState<FieldNotice | null>(null);
   const [standingsStale, setStandingsStale] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [dialAnchorAt, setDialAnchorAt] = useState<number | null>(null);
   const stateRef = useRef<CompeteState | null>(null);
   const accountRef = useRef<string | null>(owner);
   accountRef.current = owner;
@@ -317,6 +321,14 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     if (owner) await AsyncStorage.setItem(keys.lastSyncedAt, String(at));
   }, [owner, keys.lastSyncedAt]);
 
+  const commitDialAnchor = useCallback(
+    (atMs = Date.now()) => {
+      setDialAnchorAt(atMs);
+      if (owner) void AsyncStorage.setItem(keys.dialAnchorAt, String(atMs));
+    },
+    [owner, keys.dialAnchorAt],
+  );
+
   useEffect(() => {
     if (auth.loading) return;
     let alive = true;
@@ -344,6 +356,8 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     seenRef.current = { ids: null, ready: false, opened: false };
     setState(null);
     stateRef.current = null;
+    setLastSyncedAt(null);
+    setDialAnchorAt(null);
     setSaveError(null);
     setDraftBackupFailed(false);
     setSaving(false);
@@ -351,15 +365,21 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     setFieldNotice(null);
     setReturnGain(0);
     void (async () => {
-      const [raw, syncedRaw, dirtyRaw] = await Promise.all([
+      const [raw, syncedRaw, dialAnchorRaw, dirtyRaw] = await Promise.all([
         AsyncStorage.getItem(keys.state),
         AsyncStorage.getItem(keys.lastSyncedAt),
+        AsyncStorage.getItem(keys.dialAnchorAt),
         AsyncStorage.getItem(keys.dirty),
       ]);
       let next = rollClock(freshState());
       let hasCache = false;
       let syncedAt = syncedRaw ? Number(syncedRaw) : null;
       if (syncedAt != null && !Number.isFinite(syncedAt)) syncedAt = null;
+      let dialAnchor =
+        dialAnchorRaw != null && dialAnchorRaw !== ""
+          ? Number(dialAnchorRaw)
+          : syncedAt;
+      if (dialAnchor != null && !Number.isFinite(dialAnchor)) dialAnchor = syncedAt;
       if (raw) {
         try {
           const parsed = JSON.parse(raw);
@@ -399,6 +419,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         stateRef.current = cached;
         setState(cached);
         setLastSyncedAt(syncedAt);
+        setDialAnchorAt(dialAnchor);
         setLoadStatus("local");
         if (live) setStandingsStale(hasCache);
       }
@@ -1228,6 +1249,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
       `${scoped.state}:recovery`,
       scoped.dirty,
       scoped.seen,
+      scoped.dialAnchorAt,
       ...(accountRef.current === expectedId
         ? [
             "fb-compete-v1",
@@ -1376,6 +1398,8 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         dismissFieldNotice,
         standingsStale,
         lastSyncedAt,
+        dialAnchorAt,
+        commitDialAnchor,
         homeBackgroundSyncing: Boolean(
           owner &&
           !auth.offlineMode &&
