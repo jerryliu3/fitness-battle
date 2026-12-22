@@ -246,6 +246,7 @@
 .sporting-world-marker-pill{padding:4px 10px;border-radius:999px;background:#fff;border:1px solid rgba(20,43,59,0.14);color:var(--app-ink);font:var(--type-caption);white-space:nowrap}
 .sporting-world-marker[data-kind="special"] .sporting-world-marker-pill{border-color:var(--app-podium-gold);color:var(--app-ink)}
 .sporting-world-marker-dot{position:relative;display:block;width:10px;height:10px;border-radius:50%;background:#142b3b;border:2px solid #ffffff}
+:is([data-theme="dark"],.dark) .sporting-world-marker[data-registered="false"] .sporting-world-marker-dot{background:#ffffff;border-color:#ffffff}
 .sporting-world-marker[data-registered="true"] .sporting-world-marker-dot{background:var(--app-podium-gold);border-color:#ffffff}
 .sporting-world-marker[data-selected="true"] .sporting-world-marker-dot{width:13px;height:13px}
 .sporting-world-marker[data-selected="true"][data-registered="false"] .sporting-world-marker-dot{border-color:var(--app-podium-gold)}
