@@ -51,6 +51,11 @@ vi.mock("../lib/auth", () => ({
 vi.mock("../lib/compete-store", () => ({
   useCompeteStore: () => ({ clearAccountData: mock.clearAccountData }),
 }));
+vi.mock("../lib/sign-out-landing", () => ({
+  signOutToLanding: vi.fn(async (signOut: () => Promise<void>) => {
+    await signOut();
+  }),
+}));
 vi.mock("../ui/section", () => ({ AppText: "AppText" }));
 vi.mock("../ui/focus", () => ({
   useFocusStyles: () => ({
