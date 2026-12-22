@@ -72,6 +72,7 @@ export function AdminSpecialEventsWorkspace() {
   const [cadenceWeeks, setCadenceWeeks] = useState(1);
 
   function resetDraft(next = newDraft()) {
+    setCadenceWeeks(1);
     setDraft(next);
     setBaseline(JSON.stringify(next));
     setSchedule(scheduleInputs(next));
@@ -101,7 +102,7 @@ export function AdminSpecialEventsWorkspace() {
       await read("/api/admin/special-events", signal, payload);
       if (!current()) return;
       setReceipt(message);
-      if (clear) resetDraft();
+      if (clear) { resetDraft(); setTab("editions"); }
       load();
     });
   }
