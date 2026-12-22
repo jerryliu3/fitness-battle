@@ -271,6 +271,8 @@ export interface CompeteState {
   gender?: ProfileGender | null;
   countryCode?: string | null;
   avatarUrl?: string | null;
+  /** Saved vector avatar choices when the profile photo came from the portrait picker. */
+  avatarPortrait?: import("../portraits").Portrait | null;
   /** Explicit preferred laurel rank symbol; falls back to current effort score band when omitted. */
   rankSymbol?: RankSymbolId | null;
   /** Up to 3 customized Athlete Card Row-1 highlight ids (PBs, achievements, stats). Unset uses primary PBs. */

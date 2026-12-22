@@ -107,6 +107,7 @@ export default function Onboarding() {
   const [units, setUnits] = useState<UnitSystem>(localeDefaults.units);
   const [timezone, setTimezone] = useState(() => detectDeviceTimeZone());
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
+  const [avatarPortraitChoice, setAvatarPortraitChoice] = useState<import("@fitness-battle/shared").Portrait | undefined>();
   const [guestImported, setGuestImported] = useState(false);
 
   // Card Studio sheets
@@ -648,7 +649,13 @@ export default function Onboarding() {
           ? photoToUpload
           : await uploadNativeProfileAvatar(decodePhoto(photoToUpload.split(",")[1]!), user.id);
         if (owner.current !== user.id) return;
-        dispatch({ type: "set-avatar", avatarUrl, accountId: user.id });
+        const portrait = avatarPortraitChoice ?? guest?.portrait;
+        dispatch({
+          type: "set-avatar",
+          avatarUrl,
+          ...(portrait ? { avatarPortrait: portrait } : {}),
+          accountId: user.id,
+        });
       }
     } catch (err) {
       finished.current = false;
@@ -1174,8 +1181,9 @@ export default function Onboarding() {
           <PortraitPicker
             sport={sport}
             onClose={() => setPortraitPickerOpen(false)}
-            onChoose={(bytes) => {
+            onChoose={(bytes, portrait) => {
               setPhotoDataUrl(`data:image/jpeg;base64,${bytes}`);
+              setAvatarPortraitChoice(portrait);
             }}
           />
         )}

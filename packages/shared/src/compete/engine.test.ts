@@ -527,5 +527,19 @@ describe("compete engine", () => {
       avatarUrl: null,
     });
     expect(cleared.avatarUrl).toBeNull();
+
+    const portrait = { face: 1, tone: 5, activity: 2, color: 3 };
+    const vector = reduceCompete(state, {
+      type: "set-avatar",
+      avatarUrl: "https://project.supabase.co/storage/v1/object/public/avatars/user-1/avatar.jpg",
+      avatarPortrait: portrait,
+    });
+    expect(vector.avatarPortrait).toEqual(portrait);
+    expect(
+      reduceCompete(vector, {
+        type: "set-avatar",
+        avatarUrl: "https://cdn/presets/v1/0-1-2-3.jpg",
+      }).avatarPortrait,
+    ).toEqual({ face: 0, activity: 1, tone: 2, color: 3 });
   });
 });
