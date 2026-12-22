@@ -165,6 +165,7 @@ export function JourneySpace({ state, initialHorizon, onBack }: {
   // Account refreshes can rebuild the source. Only period, layer, and initial race load move the camera.
   const frameKey = `${start}:${end}:${layer}:${layer === "races" ? Boolean(pins.length) : Boolean(routes.length)}`;
   const appliedFrame = useRef("");
+  const hasAnimatedPeriodFit = useRef(false);
   useEffect(() => {
     if (!height || appliedFrame.current === frameKey) return;
     appliedFrame.current = frameKey;
@@ -176,7 +177,9 @@ export function JourneySpace({ state, initialHorizon, onBack }: {
     setSelectedRaceRoute("");
     previousCamera.current = null;
     currentCamera.current = null;
-    setTarget({ ...periodFrame, heading: 0, duration: 1150 });
+    const duration = hasAnimatedPeriodFit.current ? 1150 : 0;
+    hasAnimatedPeriodFit.current = true;
+    setTarget({ ...periodFrame, heading: 0, duration });
   }, [frameKey, height, periodFrame]);
 
   const selectActivity = useCallback((id: string) => {
@@ -277,12 +280,13 @@ export function JourneySpace({ state, initialHorizon, onBack }: {
 
   return (
     <View style={[styles.stage, { backgroundColor: c.soft }]} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
-      {AtlasMap ? <AtlasMap routes={routes} raceRoutes={raceRoutes} selectedRaceRoute={selectedRaceRoute} onSelectRaceRoute={selectRaceRoute} pins={pins} layer={layer} profile={profile} target={target} selected={chosenRoute?.activity.id ?? null}
+      {AtlasMap && height > 0 ? <AtlasMap routes={routes} raceRoutes={raceRoutes} selectedRaceRoute={selectedRaceRoute} onSelectRaceRoute={selectRaceRoute} pins={pins} layer={layer} profile={profile}
+        initialCamera={periodFrame} target={target} selected={chosenRoute?.activity.id ?? null}
         raceId={raceId} replay={replay} onReplayFinish={stopReplay} onSelect={onRoutePress} onSelectRace={selectRace} onCameraIdle={onCameraIdle}
         onMapPress={onMapPress} onClusterPress={onClusterPress}
         paddingTop={topPadding} paddingBottom={chosen ? detailPadding : historyPadding}
         ornamentBottom={PEEK_HEIGHT + 8}
-        onError={onMapError} /> : (
+        onError={onMapError} /> : AtlasMap ? null : (
         <View style={styles.unavailable}>
           <AppText secondary>Activity map unavailable.</AppText>
           {failed && <FocusTextButton label="Reload activity map" onPress={() => setFailed(false)} />}
