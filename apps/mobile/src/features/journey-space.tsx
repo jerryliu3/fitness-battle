@@ -96,7 +96,11 @@ export function JourneySpace({ state, initialHorizon = "week", onBack }: {
     const at = Date.parse(activity.startedAt);
     return at >= start && at < end && at <= now.getTime() && countsForTraining(activity);
   }).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)), [state.activities, start, end, now]);
-  const routes = useMemo(() => activityAtlasRoutes(activities, now), [activities, now]);
+  const allRoutes = useMemo(() => activityAtlasRoutes(state.activities, now), [state.activities, now]);
+  const routes = useMemo(() => allRoutes.filter(route => {
+    const at = Date.parse(route.activity.startedAt);
+    return at >= start && at < end;
+  }), [allRoutes, start, end]);
   const races = useMemo(() => sportingAtlasDestinations((raceLoad.current?.races ?? []).filter(
     race => atlasRaceOverlapsHorizon(race, startsAt, endsAt),
   )), [raceLoad.current?.races, startsAt, endsAt]);
@@ -111,7 +115,7 @@ export function JourneySpace({ state, initialHorizon = "week", onBack }: {
     : null;
   const snapPoints = useMemo(() => [PEEK_HEIGHT, Math.max(PEEK_HEIGHT + 1, Math.floor((height - bottom) * 0.70))], [height, bottom]);
   const sheetHeight = snapPoints[Math.max(0, sheetIndex)] ?? PEEK_HEIGHT;
-  const topPadding = insets.top + 108;
+  const topPadding = insets.top + 156;
   const historyPadding = sheetIndex < 0 ? bottom + 60 : sheetHeight;
   const detailPadding = bottom + 92;
   const earthZoom = sportingWorldEarthZoom(Math.min(width, Math.max(220, height - bottom - PEEK_HEIGHT)));
@@ -128,12 +132,32 @@ export function JourneySpace({ state, initialHorizon = "week", onBack }: {
       if (layer === "races") {
         for (const pin of pins) yield pin.coordinate;
         for (const route of raceRoutes) yield* route.coordinates;
-      } else {
+      } else if (routes.length) {
         for (const { lines } of routes) for (const line of lines) yield* line;
+      } else {
+        const prior = allRoutes.find(route => Date.parse(route.activity.startedAt) < start);
+        if (prior) {
+          const priorDate = new Date(prior.activity.startedAt);
+          const bounds = horizon === "week"
+            ? weeklyPeriodBounds(priorDate, tz)
+            : horizon === "month"
+              ? monthlyPeriodBounds(priorDate, tz)
+              : (() => {
+                const m = monthlyPeriodBounds(priorDate, tz);
+                const jan = shiftTrainingMonth(m.startsAt, 1 - Number(dayKey(m.startsAt, tz).slice(5, 7)), tz);
+                return { startsAt: jan, endsAt: shiftTrainingMonth(jan, 12, tz) };
+              })();
+          const pStart = bounds.startsAt.getTime();
+          const pEnd = bounds.endsAt.getTime();
+          for (const route of allRoutes) {
+            const at = Date.parse(route.activity.startedAt);
+            if (at >= pStart && at < pEnd) for (const line of route.lines) yield* line;
+          }
+        }
       }
     }
     return atlasCameraFrame(points(), viewport, earthZoom, profile?.coordinate ?? EMPTY);
-  }, [layer, pins, raceRoutes, routes, viewport, earthZoom, profile?.coordinate]);
+  }, [layer, pins, raceRoutes, routes, allRoutes, start, horizon, tz, viewport, earthZoom, profile?.coordinate]);
 
   // Account refreshes can rebuild the source. Only period, layer, and initial race load move the camera.
   const frameKey = `${start}:${end}:${layer}:${layer === "races" ? Boolean(pins.length) : Boolean(routes.length)}`;
@@ -263,13 +287,13 @@ export function JourneySpace({ state, initialHorizon = "week", onBack }: {
       )}
       <View pointerEvents="box-none" style={[styles.top, { top: insets.top + 8 }]}>
         <View pointerEvents="box-none" style={styles.topRow}>
-          {onBack && (
+          {onBack ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack}
               style={[styles.icon, styles.glassButton, hud.chrome]}>
               <MapHudBackdrop radius={22} />
               <AppIcon name="back" size={18} color={hud.ink} />
             </Pressable>
-          )}
+          ) : <View style={styles.headerSpacer} />}
           <View style={[styles.capsule, styles.controls, hud.chrome]}>
             <MapHudBackdrop radius={14} />
             <Pressable accessibilityRole="button" accessibilityLabel={`Previous ${horizon}`} accessibilityState={{ disabled: !navigation.prevAllowed }}
@@ -282,6 +306,9 @@ export function JourneySpace({ state, initialHorizon = "week", onBack }: {
               <AppIcon name="forward" size={18} color={hud.ink} />
             </Pressable>
           </View>
+          <View style={styles.headerSpacer} />
+        </View>
+        <View pointerEvents="box-none" style={styles.secondaryActions}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Map options, showing ${layerName.toLowerCase()}`}
             accessibilityState={{ expanded: menuOpen }} onPress={() => { onMapPress(); setCapsuleOpen(false); setMenuOpen(open => !open); }}
             style={[styles.mapOption, hud.chrome]}>
@@ -374,8 +401,9 @@ const styles = StyleSheet.create({
   stage: { flex: 1, overflow: "hidden" },
   unavailable: { flex: 1, justifyContent: "center", alignItems: "center" },
   top: { position: "absolute", top: 8, left: 12, right: 12, gap: 6, zIndex: 3 },
-  topRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  capsule: { flex: 1, minWidth: 0, borderRadius: 14, borderWidth: 1, paddingHorizontal: 2 },
+  topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
+  headerSpacer: { width: 44, height: 44 },
+  capsule: { flex: 1, maxWidth: 238, minWidth: 0, borderRadius: 14, borderWidth: 1, paddingHorizontal: 2 },
   controls: { flexDirection: "row", alignItems: "center" },
   dateLabel: { flex: 1, minWidth: 0, textAlign: "center" },
   dateOptions: { minWidth: 145 },

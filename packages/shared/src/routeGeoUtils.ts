@@ -371,3 +371,62 @@ export function buildMapboxStaticImageUrl(options: StaticMapUrlOptions): string 
 
   return `https://api.mapbox.com/styles/v1/${cleanStyle}/static/${overlayString}/auto/${width}x${height}${retinaSuffix}?access_token=${mapboxToken}&padding=${padding}`;
 }
+
+export interface StaticHeatmapRoute {
+  coordinates: LngLat[];
+  color: string;
+  width?: number;
+  opacity?: number;
+}
+
+/**
+ * Construct a Mapbox Static Images API URL rendering multiple routes as a heatmap without pins.
+ */
+export function buildMapboxStaticHeatmapUrl(options: {
+  routes: readonly StaticHeatmapRoute[];
+  width?: number;
+  height?: number;
+  mapStyle?: string;
+  padding?: number;
+  retina?: boolean;
+  mapboxToken: string;
+}): string {
+  const {
+    routes,
+    width = 600,
+    height = 680,
+    mapStyle = "mapbox/dark-v11",
+    padding = 56,
+    retina = true,
+    mapboxToken,
+  } = options;
+  if (!mapboxToken || !routes.length) return "";
+
+  const retinaSuffix = retina ? "@2x" : "";
+  const cleanStyle = mapStyle.replace(/^\//, "");
+  const prefix = `https://api.mapbox.com/styles/v1/${cleanStyle}/static/`;
+  const suffix = `/auto/${width}x${height}${retinaSuffix}?access_token=${mapboxToken}&padding=${padding}`;
+  const maxOverlayLen = Math.max(0, 7600 - prefix.length - suffix.length);
+
+  const valid = routes.filter((r) => r.coordinates.length >= 2).slice(0, 20);
+  const maxPoints = valid.length > 10 ? 18 : valid.length > 5 ? 28 : 48;
+  const overlays: string[] = [];
+  let length = 0;
+
+  for (const route of valid) {
+    const simplified = simplifyForStaticMap(route.coordinates, maxPoints);
+    if (!simplified.urlSafePolyline) continue;
+    const hex = route.color.trim().replace("#", "");
+    const lineW = route.width ?? 4;
+    const glow = `path-${Math.round(lineW * 2.2)}+${hex}-0.38(${simplified.urlSafePolyline})`;
+    const core = `path-${lineW}+${hex}-${route.opacity ?? 0.95}(${simplified.urlSafePolyline})`;
+    const pair = `${glow},${core}`;
+    const added = pair.length + (overlays.length > 0 ? 1 : 0);
+    if (overlays.length > 0 && length + added > maxOverlayLen) break;
+    overlays.push(pair);
+    length += added;
+  }
+
+  if (!overlays.length) return "";
+  return `${prefix}${overlays.join(",")}${suffix}`;
+}
