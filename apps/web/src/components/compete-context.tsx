@@ -175,7 +175,8 @@ function writeLocal(userId: string | null, state: CompeteState, savedAt: string)
   }
 }
 
-export function CompeteProvider({ children, passive = false }: { children: ReactNode; passive?: boolean }) {
+/** Admin can hydrate and refresh the real account without triggering consumer recaps or automatic fitness sync. */
+export function CompeteProvider({ children, passive = false, consumerExperience = true }: { children: ReactNode; passive?: boolean; consumerExperience?: boolean }) {
   const { pending: bootCovering, report: reportBootCover } = useBootRequests();
   const { user, loading, offlineMode } = useAuth();
   const userId = user?.id ?? null;
@@ -505,7 +506,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
   }, [attempt, offlineMode, loading, passive, publish, scheduleSave, userId, userDisplayName, userEmail]);
 
   useEffect(() => {
-    if (!state || loadStatus === "loading" || loadStatus === "failed") return;
+    if (!consumerExperience || !state || loadStatus === "loading" || loadStatus === "failed") return;
     const accountKey = userId ?? "guest";
     seedArenaBaselinesFromState(state, accountKey, readStorageItem, writeStorageItem);
     const next = seenFieldFromState(state, accountKey);
@@ -536,7 +537,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
       return;
     }
     setFieldNotice(notice);
-  }, [loadStatus, state, userId]);
+  }, [consumerExperience, loadStatus, state, userId]);
 
   const retryLoad = useCallback(() => {
     const accountId = userIdRef.current;
@@ -635,7 +636,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
   }, [publish]);
 
   useEffect(() => {
-    if (loading || !userId || offlineMode || passive) return;
+    if (!consumerExperience || loading || !userId || offlineMode || passive) return;
     const kick = () => {
       if (document.visibilityState === "hidden") return;
       void refresh({ ifStale: true });
@@ -646,11 +647,11 @@ export function CompeteProvider({ children, passive = false }: { children: React
       document.removeEventListener("visibilitychange", kick);
       window.removeEventListener("online", kick);
     };
-  }, [offlineMode, loading, passive, refresh, userId]);
+  }, [consumerExperience, offlineMode, loading, passive, refresh, userId]);
 
   const connectedPullProviders = (state?.links ?? []).filter(link => link.status === "connected" && ["strava", "whoop", "oura"].includes(link.provider)).map(link => link.provider).sort().join(",");
   useEffect(() => {
-    if (loading || !userId || offlineMode || passive || loadStatus !== "ready" || !connectedPullProviders) return;
+    if (!consumerExperience || loading || !userId || offlineMode || passive || loadStatus !== "ready" || !connectedPullProviders) return;
     const providers = connectedPullProviders.split(",").filter(Boolean);
     let stopped = false, running = false;
     const sync = async (force = false) => {
@@ -677,7 +678,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
     document.addEventListener("visibilitychange", kick);
     window.addEventListener("online", kick);
     return () => { stopped = true; clearInterval(timer); document.removeEventListener("visibilitychange", kick); window.removeEventListener("online", kick); };
-  }, [loading, userId, offlineMode, passive, loadStatus, refresh, connectedPullProviders]);
+  }, [consumerExperience, loading, userId, offlineMode, passive, loadStatus, refresh, connectedPullProviders]);
 
   const dismissFieldNotice = useCallback(() => {
     const accountKey = userIdRef.current ?? "guest";
@@ -696,7 +697,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
   }, []);
 
   const experience = useCompetitionExperience(
-    loadStatus === "loading" || loadStatus === "failed" ? null : state,
+    !consumerExperience || loadStatus === "loading" || loadStatus === "failed" ? null : state,
     userId ?? "guest",
     readStorageItem,
     (key, value) => { if (!debugActiveRef.current) writeStorageItem(key, value); },
@@ -850,7 +851,7 @@ export function CompeteProvider({ children, passive = false }: { children: React
 
   const syncReview = useSyncReviewGate(
     api.dispatch,
-    loadStatus === "failed" || loadStatus === "loading" ? null : state,
+    !consumerExperience || loadStatus === "failed" || loadStatus === "loading" ? null : state,
     userId ?? null,
     syncReviewBlocked,
     experience.observe,
@@ -865,9 +866,9 @@ export function CompeteProvider({ children, passive = false }: { children: React
         beginSyncReviewBatch: syncReview.begin,
         endSyncReviewBatch: syncReview.end,
       }}>
-    <AccountSaveToast key={`${userId ?? "guest"}:${noticeAttempt}`} message={saveError} conflict={saveConflict} draftBackupFailed={draftBackupFailed} saving={saving || retryingSave} onRetry={retryLoad}/>
+    {consumerExperience && <AccountSaveToast key={`${userId ?? "guest"}:${noticeAttempt}`} message={saveError} conflict={saveConflict} draftBackupFailed={draftBackupFailed} saving={saving || retryingSave} onRetry={retryLoad}/>}
     {children}
-      {!bootCovering && (syncReview.receipt || experience.moment) && state ? (
+      {consumerExperience && !bootCovering && (syncReview.receipt || experience.moment) && state ? (
         <Suspense fallback={<AppParagraph typographyRole="body" role="status">Opening today’s recap…</AppParagraph>}>
           <SyncReview
             key={userId ?? "guest"}
