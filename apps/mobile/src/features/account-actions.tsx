@@ -15,6 +15,7 @@ import { requestApi } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
 import { mobileEnv } from "../lib/env";
+import { signOutToLanding } from "../lib/sign-out-landing";
 import { FocusButton, FocusSheet } from "../ui/focus";
 
 export function AccountActions({
@@ -118,7 +119,7 @@ const c=useThemeColors();
         }
         // Cleanup the deleted account even if auth signed it out while the request was in flight.
         // The store only resets the active UI when the expected account is still selected.
-        if (await clearAccountData(id)) await signOut();
+        if (await clearAccountData(id)) await signOutToLanding(signOut);
       }
     } catch (e) {
       if (mounted.current && ownerRef.current === id) {

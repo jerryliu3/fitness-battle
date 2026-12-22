@@ -53,6 +53,7 @@ import { reconcileWaveStartReminders } from "../src/lib/wave-start-reminder";
 import { registerBackgroundHealthSync } from "../src/lib/background-health-sync";
 import { AthleteBlocksProvider, useAthleteBlocks } from "../src/lib/athlete-blocks";
 import { AuthProvider, useAuth } from "../src/lib/auth";
+import { signOutToLanding } from "../src/lib/sign-out-landing";
 import {
   MobilePostHogProvider,
   MobileScreenTracker,
@@ -90,7 +91,7 @@ const SHELL_COLORS=useThemeColors();
   if (!error) return <View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} />;
   return <View style={{ flex: 1, padding: 24, justifyContent: "center", gap: 16 }}>
     <AppText role="body">{error}</AppText>
-    {error ? <><Text accessibilityRole="button" onPress={() => void reload()} style={{ ...textStyle("label"), color: SHELL_COLORS.ink }}>Retry</Text><Text accessibilityRole="button" onPress={() => void signOut()} style={{ ...textStyle("label"), color: SHELL_COLORS.ink }}>Sign out</Text></> : null}
+    {error ? <><Text accessibilityRole="button" onPress={() => void reload()} style={{ ...textStyle("label"), color: SHELL_COLORS.ink }}>Retry</Text><Text accessibilityRole="button" onPress={() => void signOutToLanding(signOut)} style={{ ...textStyle("label"), color: SHELL_COLORS.ink }}>Sign out</Text></> : null}
   </View>;
 }
 

@@ -4,13 +4,15 @@ import { AppParagraph, AppHeading } from "@/ui/section";
 import { useAuth } from "@/components/auth-context";
 import { isAuthorizedForDesign, isLocalHost } from "@/lib/auth/design-access";
 import { buildLoginHref } from "@/lib/auth/login-redirect";
+import { signOutToAppLanding } from "@/lib/auth/sign-out-landing";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 export function DesignAccessGate({ children }: { children: ReactNode }) {
   const { user, loading, signOut } = useAuth();
   const pathname = usePathname();
+  const router = useRouter();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -69,7 +71,7 @@ export function DesignAccessGate({ children }: { children: ReactNode }) {
             </Link>
             <button
               type="button"
-              onClick={() => void signOut()}
+              onClick={() => void signOutToAppLanding(signOut, router.replace)}
               className="fb-btn-line"
             >
               Sign out
