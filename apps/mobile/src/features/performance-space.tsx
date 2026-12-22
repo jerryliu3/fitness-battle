@@ -18,11 +18,10 @@ import { Defs, Line, LinearGradient, Path, Polygon, Circle, Stop } from "react-n
 import {
   accountTimeZone,
   activityAtlasHeat,
-  activityAtlasRoutes,
   ATLAS_HEAT_COLORS,
   atlasHeatRanks,
   buildMapboxStaticHeatmapUrl,
-  weeklyPeriodBounds,
+  defaultJourneyPeriod,
   formatHealthNumber,
   recordedHealthSeries,
   athleteProfileSummary,
@@ -263,25 +262,8 @@ export function PerformanceSpace({
   const journeyHeatmapUrl = useMemo(() => {
     const token = mobileEnv.mapboxAccessToken;
     if (!token) return "";
-    const allRoutes = activityAtlasRoutes(state.activities, now);
-    if (!allRoutes.length) return "";
-    const week = weeklyPeriodBounds(now, displayTz);
-    const startMs = week.startsAt.getTime();
-    const endMs = week.endsAt.getTime();
-    let scoped = allRoutes.filter((r) => {
-      const at = Date.parse(r.activity.startedAt);
-      return at >= startMs && at < endMs;
-    });
-    if (!scoped.length) {
-      const latestPrior = allRoutes.find((r) => Date.parse(r.activity.startedAt) < startMs) ?? allRoutes[0]!;
-      const priorWeek = weeklyPeriodBounds(new Date(latestPrior.activity.startedAt), displayTz);
-      const pStart = priorWeek.startsAt.getTime();
-      const pEnd = priorWeek.endsAt.getTime();
-      scoped = allRoutes.filter((r) => {
-        const at = Date.parse(r.activity.startedAt);
-        return at >= pStart && at < pEnd;
-      });
-    }
+    const { routes: scoped } = defaultJourneyPeriod(state.activities, now, displayTz);
+    if (!scoped.length) return "";
     const { overview } = activityAtlasHeat(scoped);
     const ranks = atlasHeatRanks(overview);
     const styledRoutes = overview.flatMap((entry) => {

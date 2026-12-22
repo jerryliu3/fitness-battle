@@ -4,7 +4,7 @@ import BottomSheet, { BottomSheetSectionList, BottomSheetScrollView, type Bottom
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   accountTimeZone, activityAtlasRoutes, atlasCameraFrame, clampTrainingAnchor, clubDuration, competeNow,
-  countsForTraining, dayKey, distanceUnitLabel, earliestDataDate, formatDistanceM, formatWeeklyCompetitionRange,
+  countsForTraining, dayKey, defaultJourneyPeriod, distanceUnitLabel, earliestDataDate, formatDistanceM, formatWeeklyCompetitionRange,
   monthlyPeriodBounds, shiftTrainingMonth, shiftZonedDay, sportById, sportingAtlasDestinations, sportingAtlasRoutes,
   sportingWorldEarthZoom, trainingRangeNavigation, weeklyPeriodBounds,
   type Activity, type CompeteState, type LngLat, type TrainingRange,
@@ -40,7 +40,7 @@ function AtlasSheetBackground({ style }: BottomSheetBackgroundProps) {
   );
 }
 
-export function JourneySpace({ state, initialHorizon = "week", onBack }: {
+export function JourneySpace({ state, initialHorizon, onBack }: {
   state: CompeteState;
   initialHorizon?: TrainingRange;
   onBack?: () => void;
@@ -55,8 +55,9 @@ export function JourneySpace({ state, initialHorizon = "week", onBack }: {
   const tz = accountTimeZone(state);
   const now = useMemo(() => competeNow(state), [state]);
   const earliest = useMemo(() => earliestDataDate(state, now, user?.createdAt), [state, now, user?.createdAt]);
-  const [horizon, setHorizon] = useState(initialHorizon);
-  const [anchor, setAnchor] = useState<Date | null>(null);
+  const autoPeriod = useMemo(() => defaultJourneyPeriod(state.activities, now, tz), [state.activities, now, tz]);
+  const [horizon, setHorizon] = useState<TrainingRange>(initialHorizon ?? autoPeriod.horizon);
+  const [anchor, setAnchor] = useState<Date | null>(initialHorizon ? null : autoPeriod.anchor);
   const viewed = anchor ?? now;
   const [capsuleOpen, setCapsuleOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -82,7 +83,9 @@ export function JourneySpace({ state, initialHorizon = "week", onBack }: {
   const previousCamera = useRef<AtlasCameraTarget | null>(null);
   const raceLoad = useSportingAtlasRaces(layer === "races");
 
-  useEffect(() => { setHorizon(initialHorizon); }, [initialHorizon]);
+  useEffect(() => {
+    if (initialHorizon) { setHorizon(initialHorizon); setAnchor(null); }
+  }, [initialHorizon]);
   const { startsAt, endsAt } = useMemo(() => {
     if (horizon === "week") return weeklyPeriodBounds(viewed, tz);
     const month = monthlyPeriodBounds(viewed, tz);

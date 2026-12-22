@@ -14,7 +14,7 @@ export default function ProgressJourney() {
         <JourneySpace
           key={accountKey}
           state={state}
-          initialHorizon={horizon === "month" || horizon === "year" ? horizon : "week"}
+          initialHorizon={horizon === "week" || horizon === "month" || horizon === "year" ? horizon : undefined}
           onBack={() => router.back()}
         />
       )}
