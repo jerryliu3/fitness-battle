@@ -57,9 +57,10 @@ function FieldDetail({ field, query, onChanged, onBusy }: { field: AdminWaveFiel
     setAction(null);
     setPreview(null);
     void perform(async (signal, current) => {
-      const data = await read("/api/admin/fields", signal, { action: chosen, fieldId: field.fieldId, target, updatedAt: preview.updated_at, reason, confirmation, actionId: crypto.randomUUID() });
+      const actionId = crypto.randomUUID();
+      const data = await read("/api/admin/fields", signal, { action: chosen, fieldId: field.fieldId, target, updatedAt: preview.updated_at, reason, confirmation, actionId });
       if (!current()) return;
-      if (data.persisted !== true) throw new Error("Field operation was not acknowledged.");
+      if (data.persisted !== true || data.actionId !== actionId) throw new Error("Field operation was not acknowledged.");
       setReceipt("Field operation saved. " + data.affectedAthletes + " athletes affected. Receipt: " + data.actionId);
       setReason(""); setConfirmation("");
     });
