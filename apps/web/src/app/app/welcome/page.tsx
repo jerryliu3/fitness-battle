@@ -10,6 +10,7 @@ import {
   GUEST_SIGNUP_PENDING_KEY,
   ONBOARDING_LOOK_PRESETS,
   ONBOARDING_RHYTHMS,
+  ONBOARDING_RHYTHM_SUBTITLE,
   ONBOARDING_STEPS,
   ONBOARDING_TITLES,
   guestIntroForAccount,
@@ -318,7 +319,7 @@ function Welcome({ preview }: { preview: boolean }) {
   ) : null;
 
   return (
-    <section ref={top} className="onboarding fb-stack">
+    <section ref={top} data-step={step} className="onboarding fb-stack">
       {step !== "sport" && (
         <div className="onboarding-progress" role="img" aria-label={`Step ${index + 1} of ${steps.length}`}>
           {steps.map((s, i) => <span key={s} data-complete={i <= index} />)}
@@ -335,7 +336,7 @@ function Welcome({ preview }: { preview: boolean }) {
             </AppHeading>
             <AppParagraph typographyRole="caption" style={{ color: "var(--muted)", marginTop: 4 }}>
               {step === "rhythm"
-                ? "Sets your starting Effort Score before syncing a watch."
+                ? ONBOARDING_RHYTHM_SUBTITLE
                 : step === "overtake"
                   ? overtookAlex
                     ? "You surged past Alex into #1 and earned +45 Effort."

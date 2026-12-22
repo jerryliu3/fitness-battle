@@ -87,11 +87,13 @@ export function onboardingCarouselCircularIndex(offsetPx: number, stepSpan: numb
 
 export const ONBOARDING_TITLES: Record<OnboardingStep, string> = {
   sport: "What moves you?",
-  rhythm: "Your weekly rhythm",
+  rhythm: "Your weekly target",
   look: "Set your race look",
   overtake: "Make training fun.",
   account: "Make it official.",
 };
+
+export const ONBOARDING_RHYTHM_SUBTITLE = "Set your weekly workout goal to build your profile.";
 
 export const ONBOARDING_SETUP_TITLES = [
   "Looking sharp.",
