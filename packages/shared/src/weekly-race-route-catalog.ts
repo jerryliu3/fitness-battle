@@ -13,7 +13,7 @@ export type WeeklyRaceRoutePin = {
   coordinate: [number, number];
 };
 
-const PIN_LIST = (pinsFixture as { pins: WeeklyRaceRoutePin[] }).pins as readonly WeeklyRaceRoutePin[];
+const PIN_LIST = (pinsFixture as unknown as { pins: WeeklyRaceRoutePin[] }).pins as readonly WeeklyRaceRoutePin[];
 
 const pinsById = new Map(PIN_LIST.map((pin) => [pin.id, pin]));
 
