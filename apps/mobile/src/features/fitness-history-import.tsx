@@ -363,16 +363,9 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
       }
       if (!mounted.current) return;
 
-      if (mode === "highlights") {
-        if (!highlightSamples.length) throw new Error("No new personal records found in that time range.");
-        const draft: HighlightReviewDraft = { lease: ticket.lease, provider, mode, highlights: highlightSamples, summary };
-        afterClose.current = () => { if (mounted.current) setHighlightReview(draft); };
-        setProvider(null);
-        ticket = undefined;
-        return;
+      if (!keptSamples.length) {
+        throw new Error(mode === "highlights" ? "No workouts found in that time range." : "No activities found for that time range.");
       }
-
-      if (!keptSamples.length) throw new Error("No activities found for that time range.");
 
       await commitHistoryInBatches(keptSamples, async (batch) => {
         await requestApi(mobileEnv.apiUrl, token, "/api/fitness/history", {
@@ -387,10 +380,7 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
           action: "complete",
           provider,
           lease: ticket.lease,
-          readiness,
-          dailyHealth,
-          sleepNights,
-          lastActivityAt,
+          ...(mode === "initial" ? { readiness, dailyHealth, sleepNights, lastActivityAt } : {}),
         },
       });
       if (!mounted.current) return;
@@ -398,14 +388,14 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
       setProvider(null);
       setStatus((prev) => ({
         completed: true,
-        provider,
-        days: Number(days),
-        lastHighlightSyncAt: prev?.lastHighlightSyncAt ?? null,
+        provider: mode === "initial" ? provider : (prev?.provider ?? provider),
+        days: mode === "initial" ? Number(days) : (prev?.days ?? null),
+        lastHighlightSyncAt: mode === "highlights" ? new Date().toISOString() : (prev?.lastHighlightSyncAt ?? null),
       }));
       void refresh({ skipSyncReview: true });
       setConfirmation({
         pending: false,
-        mode: "initial",
+        mode,
         boost: result.boost,
         highlightCount: highlightSamples.length,
         importedCount: keptSamples.length,
@@ -434,10 +424,10 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
   return <>
     {showSettings && (
       <View style={{ gap: 12 }}>
-        <SectionHeader title={completed ? "Sync record history" : "Import fitness history"} />
+        <SectionHeader title={completed ? "Sync workout history" : "Import fitness history"} />
         <AppText secondary>
           {completed
-            ? "Scan your tracker for personal bests, longest distances, and longest durations. Doesn't change your Effort Score."
+            ? "Import up to 3,000 workouts (most recent first) plus personal records without changing your Effort Score."
             : "Import up to 3,000 workouts from your tracker (most recent first) plus all your personal records."}
         </AppText>
         <FocusButton

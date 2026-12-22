@@ -113,10 +113,13 @@ export function historyImportResultCopy(input: {
       : { title: "Importing your workout history…", body: "Saving your workouts and calibrating your Effort Boost." };
   }
   if (isHighlights) {
-    const count = input.highlightCount ?? 0;
+    const count = input.importedCount ?? input.highlightCount ?? 0;
+    const truncatedNote = input.truncated
+      ? " Imported your most recent 3,000 workouts — contact support if you'd like to import older history."
+      : "";
     return {
-      title: "Records synced",
-      body: `${count} historical ${count === 1 ? "record is" : "records are"} now in your PB charts.`,
+      title: "History synced",
+      body: `Synced ${count.toLocaleString("en-US")} ${count === 1 ? "workout" : "workouts"} and personal records without changing your Effort Score.${truncatedNote}`,
     };
   }
   const truncatedNote = input.truncated

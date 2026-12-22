@@ -184,15 +184,20 @@ it("exposes repeatable Sync record history in settings after initial import comp
         highlightSince: "2008-01-01T00:00:00.000Z",
       };
     }
-    if (path === "/api/fitness/history" && options?.method === "PATCH") {
-      return { persisted: true, count: 1 };
+    if (path === "/api/fitness/history" && options?.method === "PUT" && options?.body?.action === "batch") {
+      return { persisted: true, count: options.body.activities.length };
+    }
+    if (path === "/api/fitness/history" && options?.method === "PUT" && options?.body?.action === "complete") {
+      return { persisted: true };
     }
     return { completed: true, provider: "strava", days: 14 };
   });
-  const hl = { id: "apple_health-pb", provider: "apple_health", externalId: "pb", categorySlug: "running", startedAt: "2021-05-01T12:00:00Z", metricValue: 5000, movingSec: 1180, historyHighlight: true };
+  const hl = { id: "apple_health-pb", provider: "apple_health", externalId: "pb", categorySlug: "running", startedAt: "2021-05-01T12:00:00Z", metricValue: 5000, movingSec: 1180 };
   mock.device.mockResolvedValue({
     ok: true,
     activities: [hl],
+    kept: [hl],
+    truncated: false,
     extracted: {
       baseline: [],
       highlights: [hl],
@@ -207,14 +212,12 @@ it("exposes repeatable Sync record history in settings after initial import comp
 
   await act(async () => button("Sync record history").props.onPress());
   await act(async () => button("Scan for records").props.onPress());
-  await act(async () => renderer.root.findAllByType(FocusSheet)[0]!.props.onClosed());
-  await act(async () => button("Save 1 record").props.onPress());
 
   expect(mock.request).toHaveBeenCalledWith("https://example.test", "alice-token", "/api/fitness/history", {
-    method: "PATCH",
-    body: { provider: "apple_health", lease: "hl-ticket", activities: [hl] },
+    method: "PUT",
+    body: { action: "batch", provider: "apple_health", lease: "hl-ticket", activities: [hl] },
   });
-  expect(renderer.root.findByType(FocusSheet).props.title).toBe("Records synced");
+  expect(renderer.root.findByType(FocusSheet).props.title).toBe("History synced");
 });
 
 it("does not apply a late import to a different account", async () => {

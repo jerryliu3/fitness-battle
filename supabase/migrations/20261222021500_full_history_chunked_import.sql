@@ -74,10 +74,10 @@ begin
   if not exists (
     select 1 from public.fitness_history_imports
     where user_id = p_user
-      and provider = p_provider
-      and lease = p_lease
-      and completed_at is null
-      and lease_until > now()
+      and (
+        (provider = p_provider and lease = p_lease and completed_at is null and lease_until > now())
+        or (highlight_provider = p_provider and highlight_lease = p_lease and highlight_lease_until > now())
+      )
   ) then
     return false;
   end if;

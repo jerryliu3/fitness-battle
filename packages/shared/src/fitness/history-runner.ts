@@ -119,15 +119,13 @@ export async function runCloudHistoryScan(deps: CloudHistoryScanDeps): Promise<H
       existingActivities: deps.existingActivities,
     }).summary.totalHighlights;
     emit({ windowsDone: idx + 1, currentYear: chunk.year });
-    if (ticket.mode !== "highlights" && allSamples.length >= maxWorkouts) {
+    if (allSamples.length >= maxWorkouts) {
       hitCap = true;
       break;
     }
   }
 
-  const capped = ticket.mode === "highlights"
-    ? { kept: allSamples, truncated: false }
-    : capHistoryWorkouts(allSamples, maxWorkouts);
+  const capped = capHistoryWorkouts(allSamples, maxWorkouts);
   const workingSamples = capped.kept;
   const truncated = hitCap || capped.truncated;
 

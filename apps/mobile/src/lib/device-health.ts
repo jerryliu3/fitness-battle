@@ -365,15 +365,13 @@ async function runExtendedDeviceSync(options: {
       highlightsFound,
       currentYear: chunk.year,
     });
-    if (deps.historyMode !== "highlights" && scannedSamples.length >= MAX_HISTORY_IMPORT_WORKOUTS) {
+    if (scannedSamples.length >= MAX_HISTORY_IMPORT_WORKOUTS) {
       hitCap = true;
       break;
     }
   }
 
-  const capped = deps.historyMode === "highlights"
-    ? { kept: dedupeActivitySamples(scannedSamples), truncated: false }
-    : capHistoryWorkouts(scannedSamples, MAX_HISTORY_IMPORT_WORKOUTS);
+  const capped = capHistoryWorkouts(scannedSamples, MAX_HISTORY_IMPORT_WORKOUTS);
   const activities = capped.kept;
   const truncated = hitCap || capped.truncated;
   if (options.enrichRoutes) {
@@ -397,9 +395,11 @@ async function runExtendedDeviceSync(options: {
     return {
       ok: true,
       authorized: true,
-      message: extracted.highlights.length ? `Found ${extracted.highlights.length} highlight records.` : "No new records found.",
-      count: extracted.highlights.length,
-      activities: extracted.highlights,
+      message: activities.length ? `Found ${activities.length} workouts.` : "No new workouts found.",
+      count: activities.length,
+      activities,
+      kept: activities,
+      truncated,
       extracted,
       scannedCount: activities.length,
     };

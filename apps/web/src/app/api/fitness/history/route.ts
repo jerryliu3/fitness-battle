@@ -147,9 +147,6 @@ export async function PUT(request: Request) {
 
   try {
     const window = await fitnessSyncWindow(userId, provider, body.lease);
-    if (window.mode !== "initial") {
-      return NextResponse.json({ error: "invalid_history_import" }, { status: 400 });
-    }
 
     if (body.action === "batch") {
       if (!Array.isArray(body.activities)) {
@@ -159,7 +156,7 @@ export async function PUT(request: Request) {
         return NextResponse.json({ error: "too_many_activities" }, { status: 400 });
       }
       const floor = window.highlightSince ?? window.since;
-      const baselineFloor = window.baselineSince ?? window.since;
+      const baselineFloor = window.mode === "highlights" ? window.until : (window.baselineSince ?? window.since);
       const sanitized = body.activities
         .map((item) => sanitizeActivitySample(provider, item))
         .filter((item): item is ActivitySample => item != null && item.startedAt >= floor && item.startedAt <= window.until);
@@ -169,6 +166,10 @@ export async function PUT(request: Request) {
     }
 
     if (body.action === "complete") {
+      if (window.mode === "highlights") {
+        await finishFitnessHistory(userId, body.lease, true);
+        return NextResponse.json({ persisted: true });
+      }
       const baselineFloor = window.baselineSince ?? window.since;
       const inDayWindow = (day: string) =>
         /^\d{4}-\d{2}-\d{2}$/.test(day) &&
