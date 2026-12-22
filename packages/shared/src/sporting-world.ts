@@ -114,27 +114,10 @@ export function normalizeLongitude(lng: number): number {
   return wrapped === -180 ? 180 : wrapped;
 }
 
-/** Shift a normalized longitude onto the same 360° branch as an unwrapped spin longitude. */
-export function unwrapLongitudeNear(unwrappedLng: number, normalizedLng: number): number {
-  const base = normalizeLongitude(unwrappedLng);
-  let delta = normalizedLng - base;
-  if (delta > 180) delta -= 360;
-  if (delta < -180) delta += 360;
-  return unwrappedLng + delta;
-}
-
 /** Advance globe longitude smoothly for continuous ambient rotation (eastward by default). */
-export function advanceGlobeSpinLongitude(
-  lng: number,
-  elapsedMs: number,
-  degPerSec = 10.5,
-  options?: { wrap?: boolean },
-): number {
-  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) {
-    return options?.wrap === false ? lng : normalizeLongitude(lng);
-  }
-  const next = lng + (degPerSec * elapsedMs) / 1000;
-  return options?.wrap === false ? next : normalizeLongitude(next);
+export function advanceGlobeSpinLongitude(lng: number, elapsedMs: number, degPerSec = 10.5): number {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return normalizeLongitude(lng);
+  return normalizeLongitude(lng + (degPerSec * elapsedMs) / 1000);
 }
 
 /** Spin smoothly near visible event hubs and ease faster across sparse ocean spans. */
@@ -224,7 +207,7 @@ export function selectNearestVisiblePin(
 
 /**
  * Ambient Screen 0 city ticker selector: advances to an approaching visible city before
- * it crosses the center line, cycling roughly every 3-5s without picking cities already behind center.
+ * it crosses the center line, cycling roughly every 2-3s without picking cities already behind center.
  */
 export function selectHorizonSpinPin(
   pins: readonly SportingWorldPin[],
@@ -233,7 +216,7 @@ export function selectHorizonSpinPin(
   zoom: number = SPORTING_WORLD_ZOOM.earth,
   msSinceLastSwitch = Infinity,
   spinDegPerSec = 10.5,
-  minDwellMs = 2600,
+  minDwellMs = 2000,
 ): string {
   if (!pins.length || !center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) {
     return currentSelectedId;
@@ -247,13 +230,13 @@ export function selectHorizonSpinPin(
     currentPin != null && sportingWorldAngularDistanceRad(center, currentPin.coordinate) <= maxVisibleRad;
   if (currentVisible && currentPin) {
     // Never switch away while the active city is still approaching/crossing center or within min dwell.
-    if (signedAhead(currentPin.coordinate[0]) > -3 || msSinceLastSwitch < minDwellMs) {
+    if (signedAhead(currentPin.coordinate[0]) > -8 || msSinceLastSwitch < minDwellMs) {
       return currentSelectedId;
     }
   }
 
   // Aim slightly ahead of center in the spin direction so the next city lights up before reaching center.
-  const leadCenter: readonly [number, number] = [normalizeLongitude(center[0] + dir * 16), center[1]];
+  const leadCenter: readonly [number, number] = [normalizeLongitude(center[0] + dir * 22), center[1]];
   const approaching = pins
     .map((pin) => ({
       id: pin.id,
@@ -261,7 +244,7 @@ export function selectHorizonSpinPin(
       visDist: sportingWorldAngularDistanceRad(center, pin.coordinate),
       leadDist: sportingWorldAngularDistanceRad(leadCenter, pin.coordinate),
     }))
-    .filter((entry) => entry.visDist <= maxVisibleRad && entry.aheadLng >= 3 && entry.aheadLng <= 58);
+    .filter((entry) => entry.visDist <= maxVisibleRad && entry.aheadLng >= 2 && entry.aheadLng <= 72);
 
   if (approaching.length > 0) {
     approaching.sort((a, b) => a.leadDist - b.leadDist);
