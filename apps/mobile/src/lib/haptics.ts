@@ -11,6 +11,7 @@ const impacts: Record<string, Haptics.ImpactFeedbackStyle> = {
   soft: Haptics.ImpactFeedbackStyle.Soft,
   light: Haptics.ImpactFeedbackStyle.Light,
   medium: Haptics.ImpactFeedbackStyle.Medium,
+  heavy: Haptics.ImpactFeedbackStyle.Heavy,
 };
 
 const notifications: Record<string, Haptics.NotificationFeedbackType> = {

@@ -596,7 +596,12 @@ it("holds background activity until pull presents it while preserving the server
   expect(api.hasPendingSyncReview).toBe(false);
   const screen = renderer.root.findByType("SyncReview" as never);
   expect(screen.props.receipt.activities[0].id).toBe(activity.id);
-  await act(async () => { screen.props.onComplete([activity.id]); });
+  fetcher.mockResolvedValueOnce(Response.json({
+    state: { ...api.state, activities: [...api.state!.activities, activity] },
+    updatedAt: "remote-revision",
+  }));
+  await act(async () => { await screen.props.onComplete([activity.id]); });
+  expect(accountSaveCalls()).toHaveLength(1);
   expect(api.state!.activities.some(a => a.id === activity.id)).toBe(true);
   expect(mock.values.get(`${accountStorageKeys("alice").state}:revision`)).toBe("remote-revision");
 });
@@ -698,7 +703,12 @@ it.each([true, false])("detects Garmin imports at startup only with a prior acco
     await act(async () => { api.presentSyncReview("alice"); await flush(); });
     const screen = renderer.root.findByType("SyncReview" as never);
     expect(screen.props.receipt.activities.map((a: { id: string }) => a.id)).toEqual([activity.id]);
-    await act(async () => { screen.props.onComplete([activity.id]); await flush(); });
+    fetcher.mockResolvedValueOnce(Response.json({
+      state: { ...cached, activities: [...cached.activities, activity] },
+      updatedAt: "garmin-revision",
+    }));
+    await act(async () => { await screen.props.onComplete([activity.id]); });
+    expect(accountSaveCalls()).toHaveLength(1);
     expect(api.state!.activities.filter(a => a.id === activity.id)).toHaveLength(1);
     await act(async () => { await api.refresh(); await flush(); });
     expect(renderer.root.findAllByType("SyncReview" as never).some(screen => screen.props.receipt)).toBe(false);

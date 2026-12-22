@@ -2,7 +2,7 @@ import { markLaunch } from "./launch-timing";
 import { Toast } from "../ui/toast";
 import { useBootLoading, useBootOpened } from "../ui/boot-readiness";
 import { playCue, playPattern } from "./haptics";
-import { clubAchievements, weeklyActivityStreak, competeNow, rankForElo, trainingXpInPeriod } from "@fitness-battle/shared";
+import { clubAchievements, weeklyActivityStreak, competeNow, rankForElo, sportById, trainingXpInPeriod } from "@fitness-battle/shared";
 import { useCompetitionExperience } from "./use-competition-experience";
 import { useSyncReviewGate } from "./use-sync-review";
 import {
@@ -44,6 +44,7 @@ import {
   type DebugEventResult,
   type FieldNotice,
   type SportId,
+  type SyncReviewReceipt,
 } from "@fitness-battle/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { usePathname, useRouter } from "expo-router";
@@ -1031,11 +1032,9 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
             }
           }
         });
+      return saveChain.current;
     };
-    if (immediate) {
-      run();
-      return;
-    }
+    if (immediate) return run();
     saveTimer.current = setTimeout(() => {
       saveTimer.current = null;
       run();
@@ -1071,7 +1070,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
   }, [owner, auth.offlineMode, loadStatus, standingsStale]);
 
   const dispatch = useCallback(
-    (action: Action) => {
+    (action: Action, immediateSave = false) => {
       if (conflictRef.current) setNoticeAttempt(value => value + 1);
       const prev = stateRef.current;
       if (!prev) return;
@@ -1115,7 +1114,10 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         ...action,
         accountId: action.accountId ?? id ?? undefined,
       });
-      if (JSON.stringify(next) === JSON.stringify(before)) return;
+      if (JSON.stringify(next) === JSON.stringify(before)) {
+        if (immediateSave && unsavedRef.current) return scheduleSave(prev, true);
+        return;
+      }
       if (isCompeteSyncAction(action)) {
         pendingActionsRef.current.push(...serializeCompeteSyncActions(action));
       } else if (isCompeteAccountIntentAction(action)) {
@@ -1142,14 +1144,14 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         remember(countedActivityIds(next), true);
       const scoped = accountStorageKeys(id);
       const epoch = lifecycle.current;
-      void AsyncStorage.multiSet([
+      const saved = AsyncStorage.multiSet([
         [scoped.state, JSON.stringify(next)],
         [scoped.dirty, "1"],
       ]).then(() => {
         if (accountRef.current !== id || lifecycle.current !== epoch) return;
-        scheduleSave(
+        return scheduleSave(
           stateRef.current ?? next,
-          action.type === "opt-in" ||
+          immediateSave || action.type === "opt-in" ||
             action.type === "opt-in-health" ||
             action.type === "set-units" ||
             action.type === "set-timezone" ||
@@ -1161,6 +1163,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         if (accountRef.current === id && lifecycle.current === epoch)
           setSaveError("Could not save on this device.");
       });
+      if (immediateSave) return saved;
     },
     [readBaselineItem, writeBaselineItem, scheduleSave, remember],
   );
@@ -1326,13 +1329,22 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     [owner, writeBaselineItem],
   );
 
+  const [preparingRoute, setPreparingRoute] = useState<{ account: string | null } | null>(null);
+  const savedReview = useRef<{ receipt: SyncReviewReceipt; state: CompeteState } | null>(null);
   const earnedXpBySportRef = useRef<Partial<Record<SportId, number>>>({});
+  useEffect(() => {
+    savedReview.current = null;
+    earnedXpBySportRef.current = {};
+    setPreparingRoute(null);
+  }, [owner]);
   const resetDebugState = useCallback(() => {
     const prior = preDebugStateRef.current;
     preDebugStateRef.current = null;
     debugActiveRef.current = false;
     setDebugActive(false);
     earnedXpBySportRef.current = {};
+    savedReview.current = null;
+    setPreparingRoute(null);
     syncReview.reset();
     experience.clear(prior ?? undefined);
     if (!prior) return;
@@ -1340,18 +1352,23 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     setState(prior);
   }, []);
 
-  const renderSyncOverlay = () => (syncReview.receipt || (bootOpened && experience.moment)) && state ? (
+  const preparing = preparingRoute !== null && preparingRoute.account === accountRef.current;
+  const renderSyncOverlay = () => (syncReview.receipt || preparing || (bootOpened && experience.moment)) && state ? (
     <Suspense fallback={<SyncReviewLoadingFallback />}>
       <SyncReview
         key={accountRef.current ?? "guest"}
         debug={debugActive}
         receipt={syncReview.receipt}
+        preparing={preparing}
+        savedReview={savedReview.current?.receipt.account === accountRef.current ? savedReview.current : null}
         moment={experience.moment}
         earnedXp={experience.moment ? earnedXpBySportRef.current[experience.moment.sport] : undefined}
         remaining={experience.remaining}
+        nextSport={experience.nextSport ? sportById(experience.nextSport).name : undefined}
         onAcknowledge={() => {
           if (experience.moment) delete earnedXpBySportRef.current[experience.moment.sport];
           experience.acknowledge();
+          if (experience.remaining <= 1) savedReview.current = null;
           if (debugActive && experience.remaining <= 1) resetDebugState();
         }}
         state={state}
@@ -1359,15 +1376,21 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
           const receipt = syncReview.receipt;
           if (!quiet && receipt && !receipt.preview && selected?.length) {
             const chosen = receipt.activities.filter((a) => selected.includes(a.id));
+            const pending = { account: receipt.account };
+            savedReview.current = { receipt: { ...receipt, activities: chosen }, state };
+            setPreparingRoute(pending);
             const history = [...state.activities, ...chosen];
-            const nextXp: Partial<Record<SportId, number>> = { ...earnedXpBySportRef.current };
+            const nextXp: Partial<Record<SportId, number>> = {};
             for (const sport of new Set(chosen.map((a) => a.sport))) {
               const subset = chosen.filter((a) => a.sport === sport);
               nextXp[sport] = trainingXpInPeriod({ activities: subset }, new Date(0), new Date(Date.now() + 1), [sport], history);
             }
             earnedXpBySportRef.current = nextXp;
+            const save = syncReview.finish(selected, quiet);
+            void Promise.resolve(save).finally(() => setPreparingRoute(current => current === pending ? null : current));
+            return save;
           }
-          const result=syncReview.finish(selected, quiet);
+          const result = syncReview.finish(selected, quiet);
           if(debugActive && (quiet || syncReview.receipt?.preview || selected?.length === 0)) resetDebugState();
           return result;
         }}

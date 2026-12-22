@@ -130,3 +130,6 @@ export * from "./multiplier";
 export * from "./telemetry";
 export * from "./stadium-venue";
 export * from "./portraits";
+
+export * from "./camera-and-surge-config";
+export { easeMotionProgress, invertMotionProgress, computeActivePower, computeSettlePower, computeLeadTheTurnCamera, evaluateLiquidSurgeSegment, evaluateGroundCushion } from "./liquid-surge-math";

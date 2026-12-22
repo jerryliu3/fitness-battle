@@ -78,7 +78,9 @@ export function useCompetitionExperience(
     setQueue({ account: current.current.account, moments: [] });
     if (next) observe(next, true);
   }, [observe]);
-  const visibleMoment = queue.account === account ? queue.moments.find(moment => moment.plan.youAfter > moment.plan.youBefore || onCompete) ?? null : null;
+  const visible = queue.account === account ? queue.moments.filter(moment => moment.plan.youAfter > moment.plan.youBefore || onCompete) : [];
+  const visibleMoment = visible[0] ?? null;
+  const nextMoment = visible[1];
   const acknowledge = useCallback(() => {
     const c = current.current;
     if (visibleMoment?.id.startsWith("overtake:")) {
@@ -98,5 +100,5 @@ export function useCompetitionExperience(
     }
     setQueue(previous => previous.account === current.current.account ? { ...previous, moments: previous.moments.filter(moment => moment.id !== visibleMoment?.id) } : { account: current.current.account, moments: [] });
   }, [visibleMoment?.id, visibleMoment?.periodStart, visibleMoment?.sport, visibleMoment?.lanes, visibleMoment?.unit]);
-  return { moment: visibleMoment, remaining: queue.account === account ? queue.moments.length : 0, observe, prime, clear, acknowledge };
+  return { moment: visibleMoment, remaining: queue.account === account ? queue.moments.length : 0, nextSport: nextMoment?.sport, observe, prime, clear, acknowledge };
 }

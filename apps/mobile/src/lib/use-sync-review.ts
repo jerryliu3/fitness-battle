@@ -19,12 +19,11 @@ import {
   type Action,
   type Activity,
   type CompeteState,
-  type SportId,
   type SyncReviewReceipt,
 } from "@fitness-battle/shared";
 /** Account-scoped, memory-only recap. Closing applies it; startup compares durable ingest with the account cache. */
 export function useSyncReviewGate(
-  raw: (action: Action) => void,
+  raw: (action: Action, immediateSave?: boolean) => void | Promise<void>,
   state: CompeteState | null,
   account: string | null,
   blocked: MutableRefObject<boolean>,
@@ -61,14 +60,9 @@ export function useSyncReviewGate(
     const actions = selected ? selectedSyncActions(value.actions, selected) : value.actions;
     const before = current.current.state;
     if (before) current.current.onApply?.(actions.reduce(reduceCompete, before), quiet);
-    actions.forEach((a) => current.current.raw(a));
-    return value.receipt.preview
-      ? undefined
-      : (value.receipt.activities.find((a) =>
-          current.current.state?.ratings.some(
-            (r) => r.sport === a.sport && r.optedIn,
-          ),
-        )?.sport as SportId | undefined);
+    const last = actions.at(-1);
+    for (const action of actions.slice(0, -1)) current.current.raw(action);
+    if (last) return current.current.raw(last, Boolean(selected && !quiet));
   }, [blocked]);
   const present = useCallback((forAccount: string) => {
     const value = pending.current;
