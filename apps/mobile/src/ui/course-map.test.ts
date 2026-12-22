@@ -1,3 +1,4 @@
+vi.mock("./course-liquid-surge", () => ({ CourseLiquidAvatar: "CourseLiquidAvatar", CourseLiquidWake: "CourseLiquidWake" }));
 vi.mock("./map-attribution", () => ({ MapAttribution: "MapAttribution" }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) }));
 vi.mock("./app-icon", () => ({ AppIcon: "AppIcon" }));
