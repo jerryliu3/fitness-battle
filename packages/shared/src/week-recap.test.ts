@@ -30,22 +30,6 @@ describe("week recap pages", () => {
       .toEqual(["arrival", "running:results", "running:effort", "cycling:results", "cycling:effort"]);
     expect(input).toEqual([cycling, result]);
   });
-  it("summarizes the full calendar week across sports after the last result", () => {
-    const midweek = { ...result, periodStart: "2026-10-28T10:00:00Z" };
-    const cycling = { ...midweek, id: "cycling", sport: "cycling" as const };
-    const pages = weekRecapPages([cycling, midweek], null, true);
-    expect(pages.map(page => page.kind)).toEqual(["arrival", "results", "results", "effort"]);
-    const target = pages[3]!;
-    if (target.kind !== "effort") throw new Error("Missing week breakdown");
-    expect(Date.parse(target.periodStart)).toBe(Date.parse(result.periodStart));
-    const state = stateWith([
-      activity("2026-10-26T12:00:00Z", { distanceM: 20000, movingSec: 1200 }),
-      activity("2026-10-29T12:00:00Z", { sport: "strength", movingSec: 2400 }),
-      activity(result.periodEnd, { movingSec: 3600 }),
-    ]);
-    expect(weekRecapBreakdown(state, target).stats.map(stat => stat.value)).toEqual(["60 min", "2", "40 min"]);
-    expect(weekRecapTraining(state, target).values.at(-1)).toBe(60);
-  });
   it("handles one sport and empty input without phantom sport pages", () => {
     expect(weekRecapPages([result]).length).toBe(3);
     expect(weekRecapPages([])).toEqual([{ kind: "arrival" }]);

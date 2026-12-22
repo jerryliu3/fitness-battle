@@ -9,3 +9,13 @@ export function averageTiePosition(values: readonly number[], value: number): nu
   const tied = values.filter(other => other === value).length;
   return ahead + Math.max(0, tied - 1) / 2;
 }
+
+/** Sort fresh standings rows and assign tied places in a single pass. */
+export function rankCompetitionRows<Row extends { id: string; name: string; value: number }>(rows: Row[]) {
+  rows.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  let place = 0;
+  return rows.map((row, index) => {
+    if (index === 0 || row.value !== rows[index - 1]!.value) place = index + 1;
+    return { ...row, place };
+  });
+}

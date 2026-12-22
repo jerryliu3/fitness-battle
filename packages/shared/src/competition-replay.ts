@@ -1,3 +1,4 @@
+import { rankCompetitionRows } from "./competition-place";
 import { accountTimeZone, formatAppDateTime } from "./period";
 import { activityCompetitionVolume } from "./compete/effort";
 import { countsOnTrack } from "./compete/ledger";
@@ -154,19 +155,25 @@ export interface CompetitionReplayIndex {
   walkingEventEnds: readonly number[];
   finishTimeMs: number;
 }
-/** O(events + athletes) memory; no full leaderboard snapshot for every event. */
-export function indexCompetitionReplay(input: CompetitionReplay, units: UnitSystem): CompetitionReplayIndex {
+/** Validate and order the ledger once for playback or editorial summaries. */
+export function orderedCompetitionReplayEvents(input: CompetitionReplay) {
   const allowed = new Set(input.athletes.map(a => a.id));
   const seen = new Set<string>();
   const periodStart = Date.parse(input.periodStart), periodEnd = Date.parse(input.periodEnd), through = Date.parse(input.through);
-  const events = input.events.filter(e => {
+  if (!Number.isFinite(periodStart) || !Number.isFinite(periodEnd) || !Number.isFinite(through) || periodEnd <= periodStart) return [];
+  return input.events.filter(e => {
     const key = `${e.athleteId}:${e.id}`;
     const at = Date.parse(e.at);
     if (!allowed.has(e.athleteId) || seen.has(key) || !Number.isFinite(at) || at < periodStart || at >= periodEnd || at > through ||
         ![e.distanceM, e.movingSec, e.effort].every(v => Number.isFinite(v) && v >= 0)) return false;
     seen.add(key);
-    return e.distanceM > 0 || e.movingSec > 0 || e.effort > 0;
+    return true;
   }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.athleteId.localeCompare(b.athleteId) || a.id.localeCompare(b.id));
+}
+/** O(events + athletes) memory; no full leaderboard snapshot for every event. */
+export function indexCompetitionReplay(input: CompetitionReplay, units: UnitSystem): CompetitionReplayIndex {
+  const events = orderedCompetitionReplayEvents(input).filter(event => event.distanceM > 0 || event.movingSec > 0 || event.effort > 0);
+  const periodStart = Date.parse(input.periodStart), through = Date.parse(input.through);
   const series = new Map<string, AthleteSeries>(input.athletes.map(a => [a.id, { steps: [0], values: [0], efforts: [0], windows: [] }]));
   const walkingEventEnds: number[] = [];
   let finishTimeMs = periodStart;
@@ -235,14 +242,7 @@ export function competitionReplayFrame(index: CompetitionReplayIndex, cursor: nu
     const after = atStep(s, afterStep);
     return { ...athlete, value: before.value + (after.value - before.value) * fraction, effort: before.effort + (after.effort - before.effort) * fraction };
   });
-  // Match the 2D/portrait field: distance, hours, or steps depending on sport.
-  // Equal values share a place, including everyone at the starting line.
-  rows.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  let place = 1;
-  return { position, step, rows: rows.map((row, i) => {
-    if (i === 0 || row.value !== rows[i - 1]!.value) place = i + 1;
-    return { ...row, place };
-  }), event: index.replay.events[Math.ceil(position) - 1] ?? null };
+  return { position, step, rows: rankCompetitionRows(rows), event: index.replay.events[Math.ceil(position) - 1] ?? null };
 }
 
 export function competitionReplayCaption(index: CompetitionReplayIndex, cursor: number): string {

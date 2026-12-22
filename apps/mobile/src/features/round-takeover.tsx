@@ -2,17 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useGlobalSearchParams } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  nonRaceWeekBreakdownTarget, roundReveal, settledWeekBreakdownTarget,
-  type Action, type CompeteState, type CompetitionReplay, type PeriodResult,
+  isPeriodResultPending, latestClubRecap, nonRaceWeekBreakdownTarget, settledWeekBreakdownTarget,
+  type Action, type CompeteState, type CompetitionReplaySelection,
 } from "@fitness-battle/shared";
-import { requestApi } from "../lib/api";
+import { fetchCompetitionReplay } from "../lib/competition-replay-api";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
-import { mobileEnv } from "../lib/env";
 import { useBootLoading } from "../ui/boot-readiness";
 import { useImmersiveExperienceHold } from "../ui/immersive-experience";
 import { WeekRecap } from "./week-recap";
+import { latestSleepEdition, previousPostWindow } from "./overtaek-post-data";
 
 const DISMISSED_BREAKDOWN_KEY = "@overtaek/dismissed_week_breakdown";
 
@@ -49,69 +49,49 @@ export function RoundTakeover({
     return () => { active = false; };
   }, [breakdownKey]);
 
-  const canLoadReplay = Boolean(user) && !offlineMode && !debugActive;
-  const loadReplay = useCallback(async (result: PeriodResult): Promise<CompetitionReplay | null> => {
-    if (!canLoadReplay) return null;
-    const query = `sport=${result.sport}&track=${result.track}&start=${encodeURIComponent(result.periodStart)}&end=${encodeURIComponent(result.periodEnd)}`;
-    return requestApi<CompetitionReplay>(mobileEnv.apiUrl, accessToken, `/api/compete/replay?${query}`);
-  }, [canLoadReplay, accessToken]);
+  const canLoadReplay = Boolean(user && accessToken) && !offlineMode && !debugActive;
+  const loadReplay = useCallback((selection: CompetitionReplaySelection) =>
+    fetchCompetitionReplay(accessToken, selection, 60_000), [accessToken]);
 
-  const reveal = roundReveal(
-    replay
-      ? {
-          ...state,
-          periodResults: state.periodResults.map((row) => ({
-            ...row,
-            acknowledgedAt: null,
-          })),
-        }
-      : state,
-    !replay,
-  );
-  const autoBreakdown = !replay && dismissedBreakdown !== undefined ? nonRaceWeekBreakdownTarget(state, debugActive || offlineMode ? undefined : user?.createdAt ?? "") : null;
-  const manualBreakdown = breakdownRequested ? settledWeekBreakdownTarget(state) : null;
+  const latest = replay ? latestClubRecap(state) : undefined;
+  const quietEdition = previousPostWindow(state);
+  const latestWeek = latest?.periodEnd ?? quietEdition.periodEnd;
+  const results = state.periodResults.filter(row => Date.parse(row.periodEnd) === Date.parse(latestWeek));
+  const pendingIds = results.filter(isPeriodResultPending).map(row => row.id);
+  const receipt = replay ? latest?.periodEnd : pendingIds.length ? JSON.stringify(pendingIds.sort()) : null;
+  const showResults = !breakdownRequested && Boolean(receipt && receipt !== dismissedResult);
+  const sleepEdition = latestSleepEdition(state);
+  const manualBreakdown = breakdownRequested ? settledWeekBreakdownTarget(state) ?? quietEdition : null;
+  const autoBreakdown = !replay && dismissedBreakdown !== undefined
+    ? nonRaceWeekBreakdownTarget(state, debugActive || offlineMode ? undefined : user?.createdAt ?? "")
+      ?? (sleepEdition && results.length === 0 ? quietEdition : null)
+    : null;
   const breakdownTarget = manualBreakdown ?? (autoBreakdown && autoBreakdown.periodStart !== dismissedBreakdown ? autoBreakdown : null);
 
   useBootLoading(dismissedBreakdown === undefined, "weekly-recap-dismissal");
-  const recapVisible =
-    ready &&
-    ((!breakdownRequested && Boolean(reveal && reveal.key !== dismissedResult)) ||
-      Boolean(breakdownTarget));
+  const recapVisible = ready && (showResults || Boolean(breakdownTarget));
   useImmersiveExperienceHold(recapVisible);
-  if (!ready) return null;
-  if (!breakdownRequested && reveal && reveal.key !== dismissedResult) {
-    return (
-      <WeekRecap
-        key={`${user?.id ?? "guest"}:${reveal.key}`}
-        state={state}
-        results={reveal.results}
-        debug={debugActive}
-        dispatch={dispatch}
-        hiddenIds={hiddenIds}
-        loadReplay={canLoadReplay ? loadReplay : undefined}
-        onClose={() => {
-          setDismissedResult(reveal.key);
-          dispatch({ type: "acknowledge-reveal", revealIds: reveal.ids });
-          if (debugActive) resetDebugState?.();
-          if (replay) router.replace("/arena");
-        }}
-      />
-    );
-  }
-  if (!breakdownTarget) return null;
+  if (!recapVisible) return null;
+
   return (
     <WeekRecap
-      key={`${user?.id ?? "guest"}:breakdown:${breakdownTarget.periodStart}`}
+      key={`${user?.id ?? "guest"}:${showResults ? latestWeek : breakdownTarget!.periodEnd}`}
       state={state}
-      results={[]}
-      nonRaceWeek={breakdownTarget}
+      results={showResults ? results : []}
+      nonRaceWeek={showResults ? null : breakdownTarget}
       debug={debugActive}
-      dispatch={dispatch}
       hiddenIds={hiddenIds}
+      loadReplay={canLoadReplay ? loadReplay : undefined}
       onClose={() => {
-        setDismissedBreakdown(breakdownTarget.periodStart);
-        void AsyncStorage.setItem(breakdownKey, breakdownTarget.periodStart).catch(() => {});
-        if (breakdownRequested) router.replace("/arena");
+        if (showResults) {
+          setDismissedResult(receipt ?? null);
+          if (pendingIds.length) dispatch({ type: "acknowledge-reveal", revealIds: pendingIds });
+        } else if (breakdownTarget) {
+          setDismissedBreakdown(breakdownTarget.periodStart);
+          void AsyncStorage.setItem(breakdownKey, breakdownTarget.periodStart).catch(() => {});
+        }
+        if (debugActive) resetDebugState?.();
+        if (replay || breakdownRequested) router.replace("/arena");
       }}
     />
   );

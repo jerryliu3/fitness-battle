@@ -7,6 +7,8 @@ export interface RaceCourse {
   /** Prefix distances in metres; build once, then seek in O(log n). */
   metres: number[];
   length: number;
+  /** Optional survey samples ordered along the official course. */
+  elevation?: { distanceM: number; elevationM: number }[];
 }
 export const MAX_COURSE_POINTS = 20_000;
 export function raceCoordinate(value: unknown): value is LngLat {
@@ -32,11 +34,17 @@ function segmentAt(course: RaceCourse, metres: number) {
   while (low + 1 < high) { const middle = (low + high) >>> 1; if (course.metres[middle] <= metres) low = middle; else high = middle; }
   return low;
 }
-export function raceCoursePosition(course: RaceCourse, progress: number) {
+/** Weekly courses alternate direction after each completed traversal. */
+export function raceCourseProgress(course: RaceCourse, progress: number) {
   const metres = Math.max(0, Number.isFinite(progress) ? progress : 0);
   const cycle = metres % (2 * course.length);
   const returning = cycle >= course.length;
   const routeMetres = returning ? 2 * course.length - cycle : cycle;
+  return { metres, routeMetres, returning };
+}
+
+export function raceCoursePosition(course: RaceCourse, progress: number) {
+  const { metres, routeMetres, returning } = raceCourseProgress(course, progress);
   let segment = segmentAt(course, routeMetres);
   if (returning && segment > 0 && routeMetres === course.metres[segment]) segment--;
   const a = course.coordinates[segment], b = course.coordinates[segment + 1];

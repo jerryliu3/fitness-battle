@@ -68,11 +68,11 @@ afterEach(async () => {
 
 it("opens full-screen Compete UI starting replay from the beginning with timeline sheet, standings, feed, and exit", async () => {
   await act(async () => {
-    renderer = create(createElement(CompetitionReplayButton, { state, selection, label: "Replay this round", variant: "link" }));
+    renderer = create(createElement(CompetitionReplayButton, { state, selection, label: "Replay this round" }));
   });
   expect(renderer.root.findAllByType("Modal" as never)).toHaveLength(0);
 
-  await act(async () => renderer.root.findByType("Pressable" as never).props.onPress());
+  await act(async () => renderer.root.findByType("FocusButton" as never).props.onPress());
 
   const provider = renderer.root.findByType("CompetitionTimelineProvider" as never);
   expect(provider.props.selection).toEqual(selection);

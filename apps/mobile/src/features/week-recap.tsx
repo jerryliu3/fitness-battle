@@ -1,496 +1,236 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, Animated, BackHandler, Easing, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { useRouter } from "expo-router";
-import Svg, { Defs, LinearGradient, Path, Polygon, Rect, Stop } from "react-native-svg";
 import {
-  WEEK_RECAP_COLORS, formatTrainingXp, formatAccountPeriodDateRange, sportById,
-  weekRecapBreakdown, weekRecapCopy, weekRecapHeartRateRanges, weekRecapHighlights,
-  isGeographicCompete,
-  weekRecapPages, weekRecapPodium, weekRecapTraining,
-  type Action, type CompeteState, type CompetitionReplay, type PeriodResult, type SportId, type WeekRecapTarget,
+  formatAccountPeriodDateRange, localCompetitionReplay, sportById,
+  type CompeteState, type CompetitionReplay, type CompetitionReplaySelection, type PeriodResult,
 } from "@fitness-battle/shared";
-import { AppText } from "../ui/section";
-import { AppIcon } from "../ui/app-icon";
-import { FocusButton, FocusSheet } from "../ui/focus";
+import { useAppTheme } from "../theme";
 import { useReducedMotion } from "../ui/use-reduced-motion";
-import { useBootLoading, useBootOpened } from "../ui/boot-readiness";
-import { AnimatedEmber } from "../ui/mascot/animated-ember";
-import { StandardLineChart } from "../ui/standard-line-chart";
-import type { ChartDatum } from "../ui/chart-scrubber";
-import { UserAvatar } from "../ui/user-avatar";
-import { playCue, playPattern } from "../lib/haptics";
-import { AthletePreferencesFields } from "./athlete-preferences";
-import { CompetitionReplayButton } from "./competition-replay";
-import { NotificationOptInStrip } from "./notification-opt-in";
-import { ResultCard } from "./result-card";
-import { WeekRecapBackground } from "./week-recap-background";
-import { WeekRecapFit } from "./week-recap-fit";
-import { CoursePreview } from "./event-home";
+import { useBootOpened } from "../ui/boot-readiness";
+import { playCue } from "../lib/haptics";
+import { CompetitionReplayModal } from "./competition-replay";
+import { useCompetitionCourse } from "./use-competition-course";
+import { GoldFoil, GoldenIris, usePostForeground, type IrisPosition } from "./overtaek-post-art";
+import { PostCourse } from "./overtaek-post-course";
+import { chapterName, coverPaths, postEdition, postField, postSleep, postTraining, type SportChapter } from "./overtaek-post-data";
+import { PostReport, PostScoreline, SleepReport, type Inspection } from "./overtaek-post-field";
+import { PostButton, PostPalette, PostRule, PostText, postPalette, postStyles, usePostPalette } from "./overtaek-post-ui";
 
-const MUTED_LIGHT = "rgba(249, 247, 236, 0.72)";
-const GLASS_BG = "rgba(255, 255, 255, 0.08)";
-const GLASS_BORDER = "rgba(255, 255, 255, 0.15)";
-const SUCCESS_LIGHT = "#8ccdab";
-const HIGH_HR = "#f08575";
-const COOL_HR = "#7cc6e8";
-const STAT_COLOR = { muted: MUTED_LIGHT, gold: WEEK_RECAP_COLORS.progress, success: SUCCESS_LIGHT } as const;
-const HR_BAR_COLOR = { high: HIGH_HR, warm: WEEK_RECAP_COLORS.progress, good: SUCCESS_LIGHT, cool: COOL_HR } as const;
-const PODIUM_STEP = {
-  1: {
-    height: 92, avatar: 54, topPoints: "8,0 112,0 120,14 0,14", lipY: 14,
-    topA: "#fae082", topB: "#cb9128", lip: "#fff3ba",
-    faceA: "#d3a134", faceAOpacity: 0.62, faceB: "#7a5416", faceBOpacity: 0.24,
-    badgeBg: "#f5c642", badgeBorder: "#ffe896", ink: "#142b3b",
-  },
-  2: {
-    height: 68, avatar: 44, topPoints: "11,0 119,0 120,12 0,12", lipY: 12,
-    topA: "#95a7b2", topB: "#556670", lip: "#d4e2ea",
-    faceA: "#6e818c", faceAOpacity: 0.52, faceB: "#33444e", faceBOpacity: 0.2,
-    badgeBg: "#495b66", badgeBorder: "#9bb0bc", ink: WEEK_RECAP_COLORS.text,
-  },
-  3: {
-    height: 54, avatar: 44, topPoints: "1,0 109,0 120,12 0,12", lipY: 12,
-    topA: "#be804c", topB: "#73421c", lip: "#eac09a",
-    faceA: "#965828", faceAOpacity: 0.52, faceB: "#532e12", faceBOpacity: 0.18,
-    badgeBg: "#79451f", badgeBorder: "#cc8f5d", ink: WEEK_RECAP_COLORS.text,
-  },
-} as const;
+type ChapterPosition = { inspection: Inspection; map?: boolean; settled?: boolean };
+const initialPosition: ChapterPosition = { inspection: {} };
+const noHiddenIds: readonly string[] = [];
+type ChapterSelection = "cover" | "closing" | { eventId: string };
 
-export function WeekRecap({ state, results, nonRaceWeek, debug = false, dispatch, onClose, loadReplay, hiddenIds = [] }: {
-  state: CompeteState; results: PeriodResult[];
-  nonRaceWeek?: { sport: SportId; periodStart: string; periodEnd: string } | null;
+export function WeekRecap({ state, results, nonRaceWeek, debug = false, onClose, loadReplay, hiddenIds = noHiddenIds }: {
+  state: CompeteState;
+  results: PeriodResult[];
+  nonRaceWeek?: Pick<CompetitionReplaySelection, "periodStart" | "periodEnd"> | null;
   debug?: boolean;
-  dispatch?: (action: Action) => void;
-  onClose: () => void;
-  loadReplay?: (result: PeriodResult) => Promise<CompetitionReplay | null>; hiddenIds?: readonly string[];
+  onClose(): void;
+  loadReplay?: (result: CompetitionReplaySelection) => Promise<CompetitionReplay | null>;
+  hiddenIds?: readonly string[];
 }) {
-  const pages = weekRecapPages(results, nonRaceWeek, true);
-  const [index, setIndex] = useState(0);
-  const [preferencesOpen, setPreferencesOpen] = useState(false);
-  const [replays, setReplays] = useState<Record<string, CompetitionReplay | null>>({});
-  const { current, page, last, title, label } = weekRecapCopy(pages, index);
-  const celebrated = useRef(false);
+  const { mode } = useAppTheme();
+  const palette = useMemo(() => postPalette(mode === "dark"), [mode]);
+  const { width, height, fontScale } = useWindowDimensions();
   const reduced = useReducedMotion();
+  const foreground = usePostForeground();
   const bootOpened = useBootOpened();
   const inline = useRef(!bootOpened).current;
-  const router = useRouter();
-
-  const currentResult = page.kind === "results" ? page.result : undefined;
-  const waitingForReplay = Boolean(loadReplay && currentResult && !(currentResult.id in replays));
-  useBootLoading(inline && waitingForReplay, "weekly-replay");
+  const [chapter, setChapter] = useState<ChapterSelection>("cover");
+  const [iris, setIris] = useState<IrisPosition>({ open: false, day: null });
+  const [replayEvent, setReplayEvent] = useState<SportChapter | null>(null);
+  const [positions, setPositions] = useState<Record<string, ChapterPosition>>({});
+  const edition = useMemo(() => postEdition(state, results, nonRaceWeek), [state, results, nonRaceWeek]);
+  const { periodStart, periodEnd } = edition;
+  const training = useMemo(() => postTraining(state, { periodStart, periodEnd }), [state.activities, state.dailyHealth, state.timezone, periodStart, periodEnd]);
+  const paths = useMemo(() => coverPaths(training, edition.periodStart), [training, edition.periodStart]);
+  const current = chapter === "cover" ? 0 : chapter === "closing" ? edition.events.length + 1
+    : edition.events.findIndex(event => event.id === chapter.eventId) + 1;
+  const cover = current === 0;
+  const closing = current === edition.events.length + 1;
+  const event = edition.events[current - 1];
+  const date = formatAccountPeriodDateRange(state, edition.periodStart, edition.periodEnd);
+  const finished = useRef(false);
+  const interactive = foreground && !replayEvent;
+  const motion = !reduced && interactive;
+  const rail = Math.min(width, 540);
+  const inset = Math.min(22, Math.max(15, Math.round(rail * 0.055)));
+  const coverSpace = edition.events.length > 4 ? 0.36 : 0.42;
+  const artSize = Math.min(rail - 2 * inset, 352, Math.max(188, height * (closing ? 0.345 : coverSpace)));
+  const nextEvent = edition.events[current];
+  const nextLabel = closing ? "Done" : cover && nextEvent ? "Reveal my results →"
+    : nextEvent ? `${chapterName(nextEvent)} results →` : "Week in review →";
+  const finish = useCallback(() => {
+    if (finished.current) return;
+    finished.current = true;
+    void playCue("light");
+    onClose();
+  }, [onClose]);
+  const select = useCallback((index: number) => {
+    const row = edition.events[index - 1];
+    setChapter(index === 0 ? "cover" : row ? { eventId: row.id } : "closing");
+  }, [edition.events]);
+  const back = useCallback(() => {
+    if (replayEvent) setReplayEvent(null);
+    else if (current > 0) { void playCue("light"); select(current - 1); }
+    else finish();
+  }, [replayEvent, current, select, finish]);
   useEffect(() => {
-    if (!loadReplay || !currentResult || !waitingForReplay) return;
-    let cancelled = false;
-    void loadReplay(currentResult)
-      .then((data) => { if (!cancelled) setReplays((prev) => ({ ...prev, [currentResult.id]: data })); })
-      .catch(() => { if (!cancelled) setReplays((prev) => ({ ...prev, [currentResult.id]: null })); });
-    return () => { cancelled = true; };
-  }, [loadReplay, currentResult?.id, waitingForReplay]);
-
-  const advance = () => {
-    if (page.kind === "arrival" && !celebrated.current) {
-      celebrated.current = true;
-      if (results.some((row) => !state.periodResults.find((o) => o.id === row.id)?.acknowledgedAt && row.eloAfter > row.eloBefore)) {
-        playPattern("earned");
-      }
-    }
-    if (last) onClose();
-    else setIndex(current + 1);
-  };
-
-  const body = (
+    if (!inline) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => { back(); return true; });
+    return () => subscription.remove();
+  }, [inline, back]);
+  const move = (next: number) => { void playCue("selection"); select(next); };
+  const content = <PostPalette.Provider value={palette}>
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <View style={s.canvas}>
-        {bootOpened ? <StatusBar style="light" /> : null}
-        <WeekRecapBackground />
-          <SafeAreaView style={s.safe} edges={["top", "bottom"]}>
-            <View style={s.progress} accessible accessibilityRole="progressbar" accessibilityLabel="Week recap progress"
-              accessibilityValue={{ min: 0, max: pages.length, now: current + 1, text: `Step ${current + 1} of ${pages.length}` }}>
-              {pages.map((_, step) => <View key={step} style={[s.progressBar, step <= current && s.complete]} />)}
-            </View>
-
-            {page.kind !== "arrival" && (
-              <View style={s.eyebrowRow}>
-                <View style={s.rowGap8}>
-                  {current > 0 && (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => { void playCue("light"); setIndex(current - 1); }}
-                      style={({ pressed }) => [s.backBtn, pressed && s.pressed]}>
-                      <AppIcon name="back" size={16} color={WEEK_RECAP_COLORS.text} />
-                    </Pressable>
-                  )}
-                  {page.kind === "results" && (
-                    <>
-                      <AppIcon name={page.result.sport} size={18} color={WEEK_RECAP_COLORS.text} />
-                      <AppText role="label" style={s.light}>{sportById(page.result.sport).name}</AppText>
-                      <View style={s.trackBadge}><AppText role="caption" style={s.mutedLight}>{page.result.track === "verified" ? "GPS" : "Open"}</AppText></View>
-                    </>
-                  )}
-                </View>
-                <AppText role="caption" style={s.mutedLight}>
-                  {formatAccountPeriodDateRange(state, page.kind === "results" ? page.result.periodStart : page.periodStart, page.kind === "results" ? page.result.periodEnd : page.periodEnd)}
-                </AppText>
-              </View>
-            )}
-
-            <View style={s.heading}>
-              <AppText role="display" accessibilityRole="header" style={s.light}>{title}</AppText>
-            </View>
-
-            <WeekRecapFit key={current}>
-              {page.kind === "arrival" ? (
-                <View style={s.arrival}>
-                  <AnimatedEmber size={180} />
-                  <AppText style={s.light}>Your effort added up. Let’s see where it took you.</AppText>
-                </View>
-              ) : page.kind === "results" ? waitingForReplay ? (
-                <ActivityIndicator accessibilityLabel="Loading results" color={WEEK_RECAP_COLORS.progress} />
-              ) : (
-                <ResultsView state={state} result={page.result} replay={replays[page.result.id] ?? null} hiddenIds={hiddenIds} reduced={reduced} />
-              ) : <Training state={state} target={{ sport: page.sport, periodStart: page.periodStart, periodEnd: page.periodEnd, result: page.result }} showNextRound={results.length <= 1} reduced={reduced} debug={debug} />}
-            </WeekRecapFit>
-
-            <View style={s.footer}>
-              {page.kind === "arrival" ? (
-                <FocusButton label={label} onPress={advance} />
-              ) : page.kind === "results" ? (
-                <View style={s.footerRow}>
-                  <View style={s.footerCol}>
-                    <CompetitionReplayButton state={state} selection={page.result} label="Replay round" variant="recap" />
-                  </View>
-                  <View style={s.footerCol}>
-                    <FocusButton label={label} onPress={advance} />
-                  </View>
-                </View>
-              ) : (
-                <View style={s.footerRow}>
-                  <View style={s.footerCol}>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Update settings"
-                      onPress={() => { void playCue("light"); if (dispatch) setPreferencesOpen(true); else router.push("/athlete-settings?panel=preferences"); }}
-                      style={({ pressed }) => [s.secondaryBtn, pressed && s.pressed]}>
-                      <AppText role="label" style={s.light} numberOfLines={1}>Update settings</AppText>
-                    </Pressable>
-                  </View>
-                  <View style={s.footerCol}>
-                    <FocusButton label={label} onPress={advance} />
-                  </View>
-                </View>
-              )}
-            </View>
-
-            {dispatch && (
-              <FocusSheet modal={false} open={preferencesOpen} title="Preferences" onClose={() => setPreferencesOpen(false)}>
-                {preferencesOpen ? <View style={{ gap: 18 }}><AthletePreferencesFields state={state} dispatch={dispatch} /></View> : null}
-              </FocusSheet>
-            )}
-          </SafeAreaView>
-        </View>
-      </SafeAreaProvider>
-  );
-
-  if (inline) {
-    return <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 90 }}>{body}</View>;
-  }
-  return (
-    <Modal visible presentationStyle="fullScreen" animationType={reduced ? "none" : "fade"} onRequestClose={() => { if (current > 0) setIndex(current - 1); }}>
-      {body}
-    </Modal>
-  );
-}
-
-function ResultsView({ state, result, replay, hiddenIds, reduced }: {
-  state: CompeteState; result: PeriodResult; replay: CompetitionReplay | null; hiddenIds: readonly string[]; reduced: boolean;
-}) {
-  const highlights = useMemo(() => weekRecapHighlights(replay, state, result, hiddenIds), [replay, state, result, hiddenIds]);
-  const showEventOverview = result.track === "verified" && isGeographicCompete(result.sport);
-  return (
-    <View style={s.resultsWrap}>
-      <PodiumHero replay={replay} state={state} result={result} hiddenIds={hiddenIds} reduced={reduced} />
-      {showEventOverview ? (
-        <View style={[s.glassCard, { gap: 8, padding: 12, overflow: "hidden" }]}>
-          <AppText role="label" style={s.light}>Race week</AppText>
-          <CoursePreview state={state} sport={result.sport} queued={false} periodStart={result.periodStart} periodEnd={result.periodEnd} aspectRatio={1.45} />
-        </View>
-      ) : null}
-      <View style={s.highlightsList}>
-        {highlights.map((item) => (
-          <View key={item.title} style={[s.glassCard, s.highlightRow]}>
-            <View style={[s.highlightIcon, { backgroundColor: `${STAT_COLOR[item.tone]}22` }]}>
-              <AppIcon name={item.icon} size={18} color={STAT_COLOR[item.tone]} />
-            </View>
-            <View style={s.highlightText}>
-              <AppText role="label" style={s.light} numberOfLines={1}>{item.title}</AppText>
-              <AppText role="caption" style={s.mutedLight} numberOfLines={2}>{item.detail}</AppText>
-            </View>
+      <StatusBar style={palette.dark ? "light" : "dark"} />
+      <SafeAreaView style={{ flex: 1, backgroundColor: palette.paper }} edges={["top", "bottom", "left", "right"]}>
+        <View style={[s.rail, { maxWidth: 540, paddingHorizontal: inset }]}>
+          {(cover || closing) && <>
+            <View pointerEvents="none" style={[s.frame, { top: 5, bottom: 5, left: 5, right: 5, borderColor: palette.gold }]} />
+            <View pointerEvents="none" style={[s.frame, { top: 9, bottom: 9, left: 9, right: 9, borderColor: palette.rule }]} />
+          </>}
+          <View style={{ borderTopWidth: 1, borderColor: palette.gold, paddingVertical: 3 }}>
+            <PostText kind="masthead" accessibilityRole="header" measure={rail}>The Overtaek Post</PostText>
           </View>
-        ))}
-      </View>
-      {result.effortChange && <AppText>Training {result.effortChange.training} · History {result.effortChange.history} · Competition {result.effortChange.competition}</AppText>}
-      <ResultCard result={result} units={state.units} variant="recap" replay={replay} hiddenIds={hiddenIds} account={state} />
-    </View>
-  );
-}
+          <PostRule />
+          <View style={postStyles.row}>
+            <View style={{ minWidth: 48 }}>
+              {!cover && <PostButton label="Back" onPress={back}><PostText kind="glyph">←</PostText></PostButton>}
+            </View>
+            <View accessible accessibilityRole="progressbar" accessibilityLabel="Recap chapter"
+              accessibilityValue={{ min: 1, max: edition.events.length + 2, now: current + 1,
+                text: `${event ? chapterName(event) : closing ? "Week in review" : date}. Chapter ${current + 1} of ${edition.events.length + 2}`,
+              }}
+              style={{ flex: 1, paddingVertical: 4 }}>
+              <PostText kind="tag" style={[postStyles.center, { color: palette.ink }]}>
+                {event ? `${chapterName(event)} / ${event.sport === "sleep" ? "Recovery" : event.track === "verified" ? "GPS" : "Open"}` : date}
+              </PostText>
+              {event && <PostText kind="tag" style={[postStyles.center, { marginTop: 2 }]}>{current} / {edition.events.length}</PostText>}
+            </View>
+            <PostButton label="Exit recap" onPress={finish}><PostText kind="glyph">×</PostText></PostButton>
+          </View>
+          <PostRule />
 
-function PodiumHero({ replay, state, result, hiddenIds, reduced }: {
-  replay: CompetitionReplay | null; state: CompeteState; result: PeriodResult; hiddenIds: readonly string[]; reduced: boolean;
-}) {
-  const slots = useMemo(() => weekRecapPodium(replay, state, result, hiddenIds), [replay, state, result, hiddenIds]);
-  const anims = useRef<Record<1 | 2 | 3, Animated.Value>>({
-    1: new Animated.Value(reduced ? 1 : 0),
-    2: new Animated.Value(reduced ? 1 : 0),
-    3: new Animated.Value(reduced ? 1 : 0),
-  }).current;
-
-  useEffect(() => {
-    if (reduced) {
-      anims[1].setValue(1);
-      anims[2].setValue(1);
-      anims[3].setValue(1);
-      return;
-    }
-    anims[1].setValue(0);
-    anims[2].setValue(0);
-    anims[3].setValue(0);
-    const sequence = Animated.stagger(180, [
-      Animated.timing(anims[3], { toValue: 1, duration: 320, useNativeDriver: true }),
-      Animated.timing(anims[2], { toValue: 1, duration: 320, useNativeDriver: true }),
-      Animated.timing(anims[1], { toValue: 1, duration: 360, useNativeDriver: true }),
-    ]);
-    sequence.start();
-    return () => sequence.stop();
-  }, [result.id, reduced, anims]);
-
-  return (
-    <View style={s.podiumRow}>
-      {slots.map(({ step, entry }) => {
-        const meta = PODIUM_STEP[step];
-        const progress = anims[step];
-        const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [20, 0] });
-        return (
-          <Animated.View key={step} style={[s.podiumCol, step === 1 && s.podiumColFirst, { opacity: progress, transform: [{ translateY }] }]}>
-            <View style={s.podiumAthlete}>
-              <View style={s.avatarFrame}>
-                {entry ? (
-                  <UserAvatar src={entry.avatarUrl} name={entry.name} size={meta.avatar} />
-                ) : (
-                  <View style={[s.emptyAvatar, { width: meta.avatar, height: meta.avatar, borderRadius: meta.avatar / 2 }]}>
-                    <AppText role="caption" style={s.mutedLight}>—</AppText>
+          <ScrollView key={event?.id ?? (cover ? "cover" : "closing")} style={{ flex: 1 }} showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ flexGrow: 1, paddingVertical: height < 720 ? 8 : 13 }}>
+            <Chapter reduced={reduced || !foreground}>
+              {cover ? <>
+                <PostText kind="title">{paths.length ? "A week in motion" : "A quiet week"}</PostText>
+                <GoldFoil paths={paths} motion={motion} size={artSize} />
+                {edition.events.length > 0 && <>
+                  <PostRule />
+                  <View style={postStyles.row}>
+                    <PostText kind="tag">In this edition</PostText>
+                    <PostText kind="tag">{edition.events.length} {edition.events.length === 1 ? "event" : "events"}</PostText>
                   </View>
-                )}
-              </View>
-              <AppText role="label" numberOfLines={1} style={[s.light, s.center, entry?.you && { color: WEEK_RECAP_COLORS.progress }]}>
-                {entry?.name ?? "—"}
-              </AppText>
-              {entry && <AppText role="caption" style={[s.mutedLight, s.tabular]} numberOfLines={1}>{entry.metricLabel}</AppText>}
-            </View>
-            <View style={[s.pedestal, { height: meta.height, paddingTop: meta.lipY + 10 }]}>
-              <Svg width="100%" height="100%" viewBox="0 0 120 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill} accessible={false}>
-                <Defs>
-                  <LinearGradient id={`pod-top-${step}`} x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor={meta.topA} stopOpacity="0.95" />
-                    <Stop offset="1" stopColor={meta.topB} stopOpacity="0.88" />
-                  </LinearGradient>
-                  <LinearGradient id={`pod-face-${step}`} x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor={meta.faceA} stopOpacity={meta.faceAOpacity} />
-                    <Stop offset="0.55" stopColor={meta.faceB} stopOpacity={meta.faceBOpacity} />
-                    <Stop offset="1" stopColor={WEEK_RECAP_COLORS.background} stopOpacity="0" />
-                  </LinearGradient>
-                </Defs>
-                <Polygon points={meta.topPoints} fill={`url(#pod-top-${step})`} />
-                <Rect x={0} y={meta.lipY} width={120} height={100 - meta.lipY} fill={`url(#pod-face-${step})`} />
-                <Path d={`M0 ${meta.lipY} H120`} stroke={meta.lip} strokeWidth="1.6" strokeOpacity="0.6" fill="none" />
-                <Path d={`M1 ${meta.lipY} V100 M119 ${meta.lipY} V100`} stroke={meta.lip} strokeWidth="1" strokeOpacity="0.18" fill="none" />
-              </Svg>
-              <View style={[s.pedestalBadge, { backgroundColor: meta.badgeBg, borderColor: meta.badgeBorder }]}>
-                <AppText role="label" style={[s.tabular, { color: meta.ink }]}>{step}</AppText>
-              </View>
-            </View>
-          </Animated.View>
-        );
-      })}
-    </View>
-  );
-}
-
-function Training({ state, target, showNextRound, reduced, debug }: { state: CompeteState; target: WeekRecapTarget; showNextRound: boolean; reduced: boolean; debug: boolean }) {
-  const series = weekRecapTraining(state, target);
-  const { stats, nextRound } = weekRecapBreakdown(state, target);
-  const hr = weekRecapHeartRateRanges(state, target);
-  const [chartMode, setChartMode] = useState<"time" | "xp">("time");
-  const [scrubbed, setScrubbed] = useState<ChartDatum | undefined>(undefined);
-  const activeMode = chartMode === "xp" && series.hasTrainingXp ? "xp" : "time";
-  const draw = useRef(new Animated.Value(reduced ? 1 : 0)).current;
-
-  useEffect(() => {
-    if (reduced) {
-      draw.setValue(1);
-      return;
-    }
-    draw.setValue(0);
-    const anim = Animated.timing(draw, {
-      toValue: 1,
-      duration: 900,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    });
-    anim.start();
-    return () => anim.stop();
-  }, [reduced, activeMode, draw]);
-
-  return (
-    <View style={s.trainingWrap}>
-      <View style={s.statCardsRow}>
-        {stats.map((item) => (
-          <View key={item.label} style={[s.glassCard, s.statCard]}>
-            <AppIcon name={item.icon} size={16} color={STAT_COLOR[item.tone]} />
-            <AppText role="value" style={[s.light, s.tabular, s.center]} numberOfLines={1}>{item.value}</AppText>
-            <AppText role="caption" style={[s.mutedLight, s.center]} numberOfLines={1}>{item.label}</AppText>
-          </View>
-        ))}
-      </View>
-
-      <View style={[s.glassCard, s.chartCard]}>
-        <View style={s.chartHeader}>
-          <View style={s.chartTitleRow}>
-            <AppIcon name="scoring" size={16} color={SUCCESS_LIGHT} />
-            <AppText role="label" style={s.light} numberOfLines={1}>
-              {scrubbed ? `${scrubbed.label} · ${scrubbed.value}` : activeMode === "time" ? "Training time" : "Training XP"}
-            </AppText>
-          </View>
-          {series.available && series.hasTrainingXp && (
-            <View style={s.modeToggle} accessibilityRole="tablist">
-              {(["time", "xp"] as const).map((mode) => {
-                const selected = activeMode === mode;
-                return (
-                  <Pressable key={mode} accessibilityRole="tab" accessibilityState={{ selected }}
-                    onPress={() => { if (activeMode !== mode) { void playCue("selection"); setScrubbed(undefined); setChartMode(mode); } }}
-                    style={[s.modePill, selected && s.modePillActive]}>
-                    <AppText role={selected ? "label" : "caption"} style={{ color: selected ? "#142b3b" : MUTED_LIGHT }}>
-                      {mode === "time" ? "Time" : "Training XP"}
-                    </AppText>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-        </View>
-        {series.available ? (
-          <StandardLineChart height={138} showAxes showArea showTrend={false} revealProgress={draw} followRevealDot onSelectionChange={setScrubbed}
-            stroke={WEEK_RECAP_COLORS.progress} axisColor={GLASS_BORDER} labelColor={MUTED_LIGHT}
-            values={activeMode === "time" ? series.values : series.trainingXpValues} pointLabels={series.labels}
-            xLabels={[series.labels[0]!, series.labels[Math.floor((series.labels.length - 1) / 2)]!, series.labels.at(-1)!]}
-            formatAxisY={(v) => (activeMode === "time" ? `${Math.round(v)}` : `${Number(v.toFixed(1))}`)}
-            formatY={(v) => (activeMode === "time" ? `${Math.round(v)} min` : `${formatTrainingXp(v)} Training XP`)}
-            accessibilityLabel={activeMode === "time" ? "Cumulative training minutes in the settled week" : "Cumulative Training XP in the settled week"} />
-        ) : <AppText role="support" style={s.mutedLight}>Detailed activity history is unavailable for this archived week.</AppText>}
-      </View>
-
-      <View style={[s.glassCard, s.hrCard]}>
-        <View style={s.nextHeader}>
-          <View style={s.rowGap6}>
-            <AppIcon name="heart" size={16} color={WEEK_RECAP_COLORS.progress} />
-            <AppText role="label" style={s.light}>Heart-rate zones</AppText>
-          </View>
-        </View>
-        {hr.ranges.length > 0 ? (
-          <ScrollView style={s.hrScroll} contentContainerStyle={s.hrList} nestedScrollEnabled showsVerticalScrollIndicator>
-            {hr.ranges.map((row) => (
-              <View key={row.id} style={s.hrRow}>
-                <AppText role="caption" style={[s.light, s.hrLabel]} numberOfLines={1}>{row.label}</AppText>
-                <View style={s.hrTrack}>
-                  <View style={[s.hrFill, { width: `${Math.max(8, row.pct)}%`, backgroundColor: HR_BAR_COLOR[row.tone] }]} />
-                </View>
-                <AppText role="caption" style={[s.mutedLight, s.tabular, s.hrPct]} numberOfLines={1}>
-                  {row.pct}%
-                </AppText>
-              </View>
-            ))}
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 10 }}>
+                    {edition.events.map((row, i) => {
+                      const name = chapterName(row);
+                      return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`Open ${name} results`}
+                        onPress={() => move(i + 1)} style={{
+                          flexBasis: fontScale > 1.35 || (i === edition.events.length - 1 && i % 2 === 0) ? "100%" : "46%",
+                          flexGrow: 1, minHeight: 48, paddingVertical: 4, borderTopWidth: StyleSheet.hairlineWidth,
+                          borderColor: palette.rule, ...postStyles.row,
+                        }}>
+                        <PostText kind="row" style={{ flex: 1 }}>{name}</PostText>
+                        <PostText style={{ color: palette.accent }}>↗︎</PostText>
+                      </Pressable>;
+                    })}
+                  </View>
+                </>}
+              </> : event?.sport === "sleep" ? <SleepReport data={postSleep(state, event)} />
+                : event ? <EventPage state={state} event={event} loadReplay={loadReplay}
+                hiddenIds={hiddenIds} debug={debug}
+                position={positions[event.id] ?? initialPosition}
+                update={patch => setPositions(previous => ({
+                  ...previous, [event.id]: { ...(previous[event.id] ?? initialPosition), ...patch },
+                }))}
+                reduced={reduced} active={interactive} openReplay={() => {
+                  void playCue("light");
+                  setReplayEvent(event);
+                }}
+              /> : <GoldenIris training={training} size={artSize} active={interactive} reduced={reduced} position={iris} onChange={setIris} />}
+            </Chapter>
           </ScrollView>
-        ) : (
-          <AppText role="caption" style={s.mutedLight}>No heart-rate samples recorded this week.</AppText>
-        )}
-      </View>
 
-      {showNextRound && (
-        <View style={[s.glassCard, s.nextCard]}>
-          <View style={s.nextHeader}>
-            <View style={s.rowGap6}>
-              <AppIcon name="calendar" size={16} color={WEEK_RECAP_COLORS.text} />
-              <AppText role="label" style={s.light}>Next round</AppText>
-            </View>
-            <View style={[s.nextPill, nextRound.active ? s.nextPillActive : s.nextPillInactive]}>
-              <AppText role="caption" style={{ color: nextRound.active ? SUCCESS_LIGHT : MUTED_LIGHT }}>{nextRound.pill}</AppText>
-            </View>
-          </View>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-            <AppText role="row" style={[s.light, { flex: 1 }]}>{nextRound.detail}</AppText>
-            {nextRound.active ? (
-              <NotificationOptInStrip surface="week_recap" variant="recap" compact debug={debug} />
-            ) : null}
+          <View style={{ gap: 8, paddingBottom: 8 }}>
+            <PostRule double />
+            <PostButton label={nextLabel} primary onPress={closing ? finish : () => move(current + 1)} />
           </View>
         </View>
-      )}
-    </View>
-  );
+        {replayEvent && <CompetitionReplayModal open state={state} selection={replayEvent} onClose={() => setReplayEvent(null)} />}
+      </SafeAreaView>
+    </SafeAreaProvider>
+  </PostPalette.Provider>;
+  if (inline) return <View style={[StyleSheet.absoluteFill, { zIndex: 90 }]}>{content}</View>;
+  return <Modal visible presentationStyle="fullScreen" animationType={reduced ? "none" : "fade"} onRequestClose={back}>{content}</Modal>;
+}
+
+function Chapter({ children, reduced }: { children: ReactNode; reduced: boolean }) {
+  const opacity = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduced) { opacity.setValue(1); return; }
+    const transition = Animated.timing(opacity, { toValue: 1, duration: 460, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    transition.start();
+    return () => transition.stop();
+  }, [opacity, reduced]);
+  return <Animated.View style={{ gap: 9, opacity, flexGrow: 1,
+    transform: [{ translateY: opacity.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
+}
+
+function EventPage({ state, event, loadReplay, hiddenIds, debug, position, update, reduced, active, openReplay }: {
+  state: CompeteState; event: SportChapter; loadReplay?: (selection: CompetitionReplaySelection) => Promise<CompetitionReplay | null>;
+  hiddenIds: readonly string[]; debug: boolean; position: ChapterPosition; update(patch: Partial<ChapterPosition>): void;
+  reduced: boolean; active: boolean; openReplay(): void;
+}) {
+  const c = usePostPalette();
+  const geographic = sportById(event.sport).gps && event.track === "verified";
+  const { course } = useCompetitionCourse(event.sport, event.periodStart, event.periodEnd, debug, geographic);
+  const { sport, track, periodStart, periodEnd } = event;
+  const selection = useMemo(() => ({ sport, track, periodStart, periodEnd }), [sport, track, periodStart, periodEnd]);
+  const [loaded, setLoaded] = useState<{ selection: CompetitionReplaySelection; loader: typeof loadReplay; replay: CompetitionReplay | null }>();
+  const current = loaded?.selection === selection && loaded.loader === loadReplay ? loaded : undefined;
+  const waiting = Boolean(loadReplay && !current);
+  useEffect(() => {
+    if (!loadReplay) return;
+    let active = true;
+    void Promise.resolve().then(() => loadReplay(selection)).catch(() => null).then(replay => {
+      if (active) setLoaded({ selection, loader: loadReplay, replay });
+    });
+    return () => { active = false; };
+  }, [loadReplay, selection]);
+  const ledger = useMemo(() => current?.replay ?? (waiting ? null : localCompetitionReplay(state, selection, debug)),
+    [current, state, selection, debug, waiting]);
+  const field = useMemo(() => postField(state, event, ledger, hiddenIds, debug), [state, event, ledger, hiddenIds, debug]);
+  const story = position.inspection.story && field.stories.includes(position.inspection.story) ? position.inspection.story : field.defaultStory;
+  const showReplay = field.replayAvailable ? openReplay : undefined;
+  const metric = state.units === "metric";
+  return <View style={{ gap: 9, flex: 1 }}>
+    {course && <PostCourse course={course} cycling={event.sport === "cycling"} distance={event.result?.distanceM ?? 0}
+      animated={active && !reduced} reduced={reduced} map={Boolean(position.map)} settled={Boolean(position.settled)}
+      lengthLabel={`${(course.length / (metric ? 1000 : 1609.344)).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${metric ? "km" : "mi"}`}
+      onSettled={() => update({ settled: true })} onToggle={() => { void playCue("selection"); update({ map: !position.map, settled: true }); }}
+      onReplay={showReplay} />}
+    <PostScoreline field={field} story={story} pending={!event.result} />
+    {waiting ? <View style={{ flex: 1, minHeight: 84, alignItems: "center", justifyContent: "center" }}>
+      <ActivityIndicator accessibilityLabel="Loading results" color={c.accent} />
+    </View> : <>
+      <View style={{ flex: 1, justifyContent: "center", paddingTop: 5 }}>
+        <PostReport field={field} story={story} inspection={position.inspection}
+          setInspection={inspection => update({ inspection })} tall={!course} reduced={reduced || !active} />
+      </View>
+      {!course && showReplay && <PostButton label="Replay standings" onPress={showReplay}>
+        <PostText kind="tag">Replay standings ↗︎</PostText>
+      </PostButton>}
+    </>}
+  </View>;
 }
 
 const s = StyleSheet.create({
-  canvas: { flex: 1, backgroundColor: WEEK_RECAP_COLORS.background },
-  safe: { flex: 1, paddingHorizontal: 20, paddingVertical: 14, gap: 10 },
-  light: { color: WEEK_RECAP_COLORS.text },
-  mutedLight: { color: MUTED_LIGHT },
-  center: { textAlign: "center" },
-  tabular: { fontVariant: ["tabular-nums"] },
-  pressed: { opacity: 0.7 },
-  rowGap8: { flexDirection: "row", alignItems: "center", gap: 8 },
-  rowGap6: { flexDirection: "row", alignItems: "center", gap: 6 },
-  progress: { flexDirection: "row", gap: 6, marginBottom: 2 },
-  progressBar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: WEEK_RECAP_COLORS.text, opacity: 0.24 },
-  complete: { backgroundColor: WEEK_RECAP_COLORS.progress, opacity: 1 },
-  eyebrowRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  backBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: GLASS_BG, borderWidth: 1, borderColor: GLASS_BORDER, alignItems: "center", justifyContent: "center" },
-  trackBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: GLASS_BG, borderWidth: 1, borderColor: GLASS_BORDER },
-  heading: { gap: 4 },
-  arrival: { alignItems: "center", gap: 24, paddingTop: 16 },
-  resultsWrap: { gap: 12 },
-  podiumRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 0, paddingTop: 2 },
-  podiumCol: { flex: 1, alignItems: "center", gap: 8 },
-  podiumColFirst: { zIndex: 2 },
-  podiumAthlete: { alignItems: "center", gap: 2, width: "100%", paddingHorizontal: 4 },
-  avatarFrame: { alignItems: "center", justifyContent: "center" },
-  emptyAvatar: { backgroundColor: "rgba(255, 255, 255, 0.08)", alignItems: "center", justifyContent: "center" },
-  pedestal: { width: "100%", overflow: "hidden", alignItems: "center", justifyContent: "flex-start" },
-  pedestalBadge: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.2, alignItems: "center", justifyContent: "center" },
-  highlightsList: { gap: 8 },
-  highlightRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
-  highlightIcon: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
-  highlightText: { flex: 1, gap: 1 },
-  trainingWrap: { gap: 10 },
-  glassCard: { backgroundColor: GLASS_BG, borderRadius: 18, borderWidth: 1, borderColor: GLASS_BORDER },
-  statCardsRow: { flexDirection: "row", gap: 8, flexShrink: 0 },
-  statCard: { flex: 1, paddingVertical: 10, paddingHorizontal: 8, alignItems: "center", gap: 3 },
-  chartCard: { padding: 12, gap: 6, flexShrink: 0 },
-  chartHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  chartTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, flex: 1 },
-  modeToggle: { flexDirection: "row", borderRadius: 999, borderWidth: 1, borderColor: GLASS_BORDER, backgroundColor: "rgba(255,255,255,0.06)", padding: 2, gap: 2 },
-  modePill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  modePillActive: { backgroundColor: WEEK_RECAP_COLORS.progress },
-  hrCard: { padding: 12, gap: 8, flexShrink: 0 },
-  hrScroll: { maxHeight: 112 },
-  hrList: { gap: 6 },
-  hrRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  hrLabel: { width: 88 },
-  hrPct: { width: 40, textAlign: "right" },
-  hrTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: "rgba(255, 255, 255, 0.12)", overflow: "hidden" },
-  hrFill: { height: 8, borderRadius: 4 },
-  nextCard: { padding: 12, gap: 4, flexShrink: 0 },
-  nextHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 2 },
-  nextPill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
-  nextPillActive: { backgroundColor: "rgba(140, 205, 171, 0.18)" },
-  nextPillInactive: { backgroundColor: "rgba(255, 255, 255, 0.12)" },
-  footer: { gap: 4 },
-  footerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  footerCol: { flex: 1 },
-  secondaryBtn: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255, 255, 255, 0.09)", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.22)" },
+  rail: { alignSelf: "center", width: "100%", flex: 1, paddingTop: 12 },
+  frame: { position: "absolute", borderWidth: StyleSheet.hairlineWidth },
 });

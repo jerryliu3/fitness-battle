@@ -2,11 +2,9 @@ import { StatusBar } from "expo-status-bar";
 import { useMemo, useState, type ReactNode } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { WEEK_RECAP_COLORS, type CompeteState, type CompetitionReplaySelection } from "@fitness-battle/shared";
-import { useAppTheme, useThemeColors } from "../theme";
+import { type CompeteState, type CompetitionReplaySelection } from "@fitness-battle/shared";
+import { useAppTheme } from "../theme";
 import { useAuth } from "../lib/auth";
-import { playCue } from "../lib/haptics";
-import { AppIcon } from "../ui/app-icon";
 import { CompeteSheet } from "../ui/compete-sheet";
 import { CompetitionSheetHeight } from "../ui/competition-sheet-height";
 import { FocusButton, useFocusStyles } from "../ui/focus";
@@ -23,56 +21,18 @@ export function CompetitionReplayButton({
   state,
   selection,
   label = "Replay competition",
-  variant = "button",
   secondary = true,
 }: {
   state: CompeteState;
   selection: CompetitionReplaySelection;
   label?: string;
-  variant?: "button" | "inline" | "link" | "recap";
   secondary?: boolean;
 }) {
-  const appearanceColors = useThemeColors();
   const [open, setOpen] = useState(false);
-  const openReplay = () => {
-    void playCue("light");
-    setOpen(true);
-  };
-  const compactVariant = variant !== "button";
-  const textLabel = label || (variant === "link" || variant === "recap" ? "Replay round" : "View replay");
-
-  return (
-    <>
-      {compactVariant ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={textLabel}
-          onPress={openReplay}
-          style={({ pressed }) => [
-            variant === "link"
-              ? { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, paddingHorizontal: 14 }
-              : variant === "recap"
-                ? { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 48, borderRadius: 999, paddingHorizontal: 16, backgroundColor: "rgba(255, 255, 255, 0.09)", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.22)" }
-                : { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 34, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(20, 20, 19, 0.78)", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.2)" },
-            pressed && { opacity: 0.75 },
-          ]}
-        >
-          {variant !== "recap" && (
-            <AppIcon name="replay" size={variant === "link" ? 16 : 14} color={variant === "link" ? WEEK_RECAP_COLORS.text : appearanceColors.white} />
-          )}
-          <AppText
-            role={variant === "link" || variant === "recap" ? "label" : "caption"}
-            style={{ color: variant === "link" || variant === "recap" ? WEEK_RECAP_COLORS.text : appearanceColors.white, opacity: variant === "link" ? 0.9 : 1 }}
-          >
-            {textLabel}
-          </AppText>
-        </Pressable>
-      ) : (
-        <FocusButton secondary={secondary} label={label} onPress={openReplay} />
-      )}
-      <CompetitionReplayModal open={open} state={state} selection={selection} onClose={() => setOpen(false)} />
-    </>
-  );
+  return <>
+    <FocusButton secondary={secondary} label={label} onPress={() => setOpen(true)} />
+    <CompetitionReplayModal open={open} state={state} selection={selection} onClose={() => setOpen(false)} />
+  </>;
 }
 
 export function CompetitionReplayModal({

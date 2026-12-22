@@ -74,26 +74,15 @@ export function nonRaceWeekBreakdownTarget(state: CompeteState, accountCreatedAt
   return hasRace ? null : target;
 }
 
-/** roundReveal already chooses the display track; order results by sport. */
+/** Web recap pairs each sport result with its training breakdown. */
 export function weekRecapPages(
   results: readonly PeriodResult[],
   nonRaceWeek?: { sport: SportId; periodStart: string; periodEnd: string } | null,
-  combined = false,
 ): WeekRecapPage[] {
   if (!results.length && nonRaceWeek) {
     return [{ kind: "effort", sport: nonRaceWeek.sport, periodStart: nonRaceWeek.periodStart, periodEnd: nonRaceWeek.periodEnd }];
   }
   const ordered = [...results].sort((a, b) => SPORT_IDS.indexOf(a.sport) - SPORT_IDS.indexOf(b.sport));
-  const first = ordered[0];
-  if (combined && first) {
-    // Competition waves may start midweek. Training covers the full calendar week.
-    const { startsAt, endsAt } = weeklyPeriodBounds(new Date(Date.parse(first.periodEnd) - 1), APP_TIMEZONE);
-    return [
-      { kind: "arrival" },
-      ...ordered.map(result => ({ kind: "results" as const, result })),
-      { kind: "effort", sport: first.sport, periodStart: startsAt.toISOString(), periodEnd: endsAt.toISOString() },
-    ];
-  }
   return [{ kind: "arrival" }, ...ordered.flatMap(result => [
     { kind: "results" as const, result },
     { kind: "effort" as const, sport: result.sport, periodStart: result.periodStart, periodEnd: result.periodEnd, result },
@@ -466,3 +455,33 @@ export function weekRecapPodium(
     } : null,
   }));
 }
+
+/** Editorial typography for the weekly publication, shared independently of the shell. */
+export const POST_TYPOGRAPHY = {
+  masthead: { fontSize: 35, fontWeight: "700", textAlign: "center" },
+  title: { fontSize: 34, fontStyle: "italic", textAlign: "center" },
+  heading: { fontSize: 22, fontStyle: "italic" },
+  hero: { fontSize: 55, fontWeight: "700", textAlign: "center", fontVariant: ["tabular-nums"] },
+  value: { fontSize: 25, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  row: { fontSize: 19 },
+  label: { fontSize: 17, fontWeight: "700" },
+  body: { fontSize: 15 },
+  strong: { fontSize: 15, fontWeight: "700" },
+  detail: { fontSize: 12 },
+  aside: { fontSize: 12, fontStyle: "italic" },
+  tag: { fontSize: 10, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
+  axis: { fontSize: 9 },
+  glyph: { fontSize: 22 },
+} as const;
+export const POST_SERIF = {
+  ios: { fontFamily: "Georgia" },
+  android: { fontFamily: "serif" },
+  default: { fontFamily: "Georgia, serif" },
+};
+export const POST_SANS = {
+  ios: { fontFamily: "System" },
+  android: { fontFamily: "sans-serif" },
+  default: { fontFamily: "system-ui" },
+};
+export const postMastheadSizing = (rail: number) => ({ fontSize: Math.min(38, rail * 0.091) });
+export const postReadoutSizing = (size: number) => ({ fontSize: Math.min(59, size * 0.20) });
