@@ -72,10 +72,12 @@ function FoilMarkers({ paths, motion }: { paths: Paths; motion: boolean }) {
     setTime(clock.current);
   });
   return <>{paths.map(({ points, distances }, i) => {
-    const phase = (time / 9000) % 1;
+    const length = distances.at(-1)!;
+    if (length <= 0) return null;
+    const distance = (time * 0.05) % (2 * length);
+    const phase = Math.min(distance, 2 * length - distance) / length;
     const { position: [x, y] } = linePosition(points, distances, phase);
-    const opacity = ease(Math.min(1, (1 - phase) * 14));
-    return <Circle key={i} cx={x} cy={y} r={4.5} fill={c.foil[i % c.foil.length]} stroke={c.paper} strokeWidth={2} opacity={opacity} />;
+    return <Circle key={i} cx={x} cy={y} r={4.5} fill={c.foil[i % c.foil.length]} stroke={c.paper} strokeWidth={2} />;
   })}</>;
 }
 
