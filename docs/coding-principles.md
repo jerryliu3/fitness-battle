@@ -233,3 +233,23 @@ before importing; denying access leaves the import retryable with a shorter rang
 The Android manifest permission requires a new native build.
 Garmin's push connection does not offer pull-based history import. Apply the
 `one_time_tracker_history` migration before deploying these clients/API routes.
+
+### Overtaek leaderboards
+
+The signed-in Compete leaderboard ranks Overtaek accounts by sport, globally
+or within the viewer's current official sport level. Distance uses eligible
+counted sessions. Effort Score uses the latest recorded official score at
+the close of the window. All time includes committed starting ratings when
+no score event exists. Week and month use the previous completed Eastern
+calendar period with half-open bounds. Rank movement compares adjacent
+windows in the same cohort, using current level membership for both windows
+when comparing by level. Athletes without a previous rank have no movement
+value.
+
+Percentile is the proportion of eligible athletes with an equal or lower
+result, including the viewer. Ties share a place. The authenticated
+`overtaek_leaderboard` RPC enforces blocks and demo-account isolation and
+returns only ranked aggregates. Global returns the top three and the viewer's
+neighbors. Level returns the whole cohort for its scrollable standings.
+Crewmates use their ranks in the selected cohort and require shared active
+crew membership.
