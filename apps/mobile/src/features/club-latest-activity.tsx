@@ -6,7 +6,7 @@ import { SectionHeader, AppText, TextAction } from "../ui/section";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { accountTimeZone, activityRoute, clubDuration, formatAccountDateTime, formatVolume, homeRecentActivities, sportById, type Activity, type CompeteState } from "@fitness-battle/shared";
+import { MEDAL_GOLD, accountTimeZone, activityRoute, clubDuration, formatAccountDateTime, formatVolume, homeRecentActivities, sportById, type Activity, type CompeteState } from "@fitness-battle/shared";
 import { createThemedStyles, useThemedStyles } from "../theme";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useAuth } from "../lib/auth";
@@ -92,8 +92,7 @@ export function LatestActivity({ state, onOpen, limit }: { state: CompeteState; 
           <RouteStaticPreview
             coordinates={detailRoute}
             height={200}
-            strokeColor="176c75"
-            showMarkers
+            strokeColor={MEDAL_GOLD.srgbHex}
             showPlayBadge={false}
           />
         ) : null}

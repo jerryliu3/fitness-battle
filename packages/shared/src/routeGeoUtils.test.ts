@@ -163,7 +163,7 @@ describe("routeGeoUtils", () => {
   });
 
   describe("buildMapboxStaticImageUrl", () => {
-    it("constructs valid Mapbox Static Images API URL with overlays, retina, and auto framing", () => {
+    it("constructs valid Mapbox Static Images API URL with path overlay only by default", () => {
       const url = buildMapboxStaticImageUrl({
         coordinates: MARIN_HEADLANDS_ROUTE_COORDINATES,
         width: 600,
@@ -174,17 +174,25 @@ describe("routeGeoUtils", () => {
         strokeOpacity: 0.9,
         padding: 40,
         retina: true,
-        showStartEndPins: true,
         mapboxToken: "pk.test-token-12345",
       });
 
       expect(url).toContain("https://api.mapbox.com/styles/v1/mapbox/outdoors-v12/static/");
       expect(url).toContain("path-4+f7c948-0.9(");
-      expect(url).toContain("pin-s-a+142b3b(");
-      expect(url).toContain("pin-s-b+FFB800(");
+      expect(url).not.toContain("pin-s-a+");
       expect(url).toContain("/auto/600x400@2x");
       expect(url).toContain("access_token=pk.test-token-12345");
       expect(url).toContain("padding=40");
+    });
+
+    it("can opt into Mapbox A/B start and finish pins", () => {
+      const url = buildMapboxStaticImageUrl({
+        coordinates: MARIN_HEADLANDS_ROUTE_COORDINATES,
+        mapboxToken: "pk.test-token-12345",
+        showStartEndPins: true,
+      });
+      expect(url).toContain("pin-s-a+142b3b(");
+      expect(url).toContain("pin-s-b+FFB800(");
     });
   });
 });

@@ -242,8 +242,6 @@ function CoarseCourseCover({ sport }: { sport: "running" | "cycling" | "walking"
       </g>
       <path d={route.path} fill="none" className="compete-coarse-casing" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
       <path d={route.path} fill="none" className="compete-coarse-core" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={route.start[0]} cy={route.start[1]} r="4.5" className="compete-coarse-start" strokeWidth="1.5" />
-      <circle cx={route.finish[0]} cy={route.finish[1]} r="4.5" className="compete-coarse-finish" strokeWidth="1.5" />
     </svg>
   );
 }
