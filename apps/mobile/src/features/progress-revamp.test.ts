@@ -346,7 +346,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(renderer.root.findByType(PerformanceSpace)).toBeTruthy();
     expect(() => renderer.root.findByType(JourneySpace)).toThrow();
     expect(json).toContain("Training story");
-    expect(json).toContain("Your journey");
+    expect(json).toContain("Explore recent activities");
     expect(json).toContain("Health Lab");
   });
 
@@ -357,7 +357,7 @@ describe("Revamped Progress Screen & Spaces", () => {
 
     expect(renderer.root.findByType(PerformanceSpace)).toBeTruthy();
     const journeyEntry = renderer.root.findAllByType("Pressable" as never).find((node) =>
-      node.findAll((child) => child.children?.includes("Your journey")).length > 0,
+      node.findAll((child) => child.children?.includes("Explore recent activities")).length > 0,
     );
     expect(journeyEntry).toBeTruthy();
     await act(async () => {

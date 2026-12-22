@@ -7,17 +7,21 @@ import { AppText, StatusBadge } from "../ui/section";
 import { OpenLineChart } from "../ui/open-line-chart";
 import { ChartSvg } from "../ui/chart-text";
 import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
-import { RouteStaticPreview } from "../ui/route-static-preview";
+import { mobileEnv } from "../lib/env";
 import { useScoreTrackLens } from "../lib/score-track-lens";
 import { EffortHistoryRangeToggle, TrainingVolumeRangeToggle } from "./chart-range-toggle";
 import { useFocusStyles } from "../ui/focus";
 import { useAuth } from "../lib/auth";
 import { useId, useMemo, useState } from "react";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Defs, Line, LinearGradient, Path, Polygon, Circle, Stop } from "react-native-svg";
 import {
   accountTimeZone,
-  activityAtlasRoutes,
+  activityAtlasHeat,
+  ATLAS_HEAT_COLORS,
+  atlasHeatRanks,
+  buildMapboxStaticHeatmapUrl,
+  defaultJourneyPeriod,
   formatHealthNumber,
   recordedHealthSeries,
   athleteProfileSummary,
@@ -254,11 +258,31 @@ export function PerformanceSpace({
 
   const radarCx = 140;
   const radarCy = 104;
-  const journeyCoords = useMemo(() => {
-    const lines = activityAtlasRoutes(state.activities, now)[0]?.lines;
-    const line = lines?.reduce((longest, segment) => segment.length > longest.length ? segment : longest, lines[0]);
-    return line && line.length >= 2 ? line : null;
-  }, [state.activities, now]);
+  const [heatmapError, setHeatmapError] = useState(false);
+  const journeyHeatmapUrl = useMemo(() => {
+    const token = mobileEnv.mapboxAccessToken;
+    if (!token) return "";
+    const { routes: scoped } = defaultJourneyPeriod(state.activities, now, displayTz);
+    if (!scoped.length) return "";
+    const { overview } = activityAtlasHeat(scoped);
+    const ranks = atlasHeatRanks(overview);
+    const styledRoutes = overview.flatMap((entry) => {
+      const intensity = ranks.get(entry.visits) ?? 0;
+      const color = intensity >= 0.75 ? ATLAS_HEAT_COLORS.high
+        : intensity >= 0.35 ? ATLAS_HEAT_COLORS.medium
+        : ATLAS_HEAT_COLORS.low;
+      return entry.lines.map((coordinates) => ({ coordinates, color }));
+    });
+    return buildMapboxStaticHeatmapUrl({
+      routes: styledRoutes,
+      width: 600,
+      height: 680,
+      mapStyle: mode === "dark" ? "mapbox/dark-v11" : "mapbox/outdoors-v12",
+      padding: 56,
+      retina: true,
+      mapboxToken: token,
+    });
+  }, [state.activities, now, displayTz, mode]);
   const journeyCardHeight = Math.round(Math.min(460, Math.max(320, windowHeight * 0.48)));
   const latestHrv = useMemo(() => signedOut ? null :
     recordedHealthSeries(state, "hrv", 7, now, user?.createdAt).findLast(row => row.value != null)?.value,
@@ -277,25 +301,19 @@ export function PerformanceSpace({
             { height: journeyCardHeight, backgroundColor: c.soft },
             pressed && { opacity: 0.9 },
           ]}>
-          {journeyCoords && (
-            <RouteStaticPreview
-              coordinates={journeyCoords}
-              width={600}
-              height={680}
-              mapStyle={mode === "dark" ? "mapbox/dark-v11" : "mapbox/outdoors-v12"}
-              strokeColor={c.tennis}
-              strokeWidth={4}
-              padding={56}
-              showMarkers
-              showPlayBadge={false}
-              style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, aspectRatio: undefined }}
+          {journeyHeatmapUrl && !heatmapError ? (
+            <Image
+              source={{ uri: journeyHeatmapUrl }}
+              resizeMode="cover"
+              style={StyleSheet.absoluteFill}
+              onError={() => setHeatmapError(true)}
             />
-          )}
+          ) : null}
           <View style={[s.journeyOverlay, hud.chrome]}>
             <MapHudBackdrop radius={18} />
             <View style={{ flex: 1, gap: 2 }}>
-              <AppText role="heading" style={{ color: hud.ink }}>Your journey</AppText>
-              <AppText role="caption" style={{ color: hud.muted }}>Explore activities and race destinations</AppText>
+              <AppText role="heading" style={{ color: hud.ink }}>Explore recent activities</AppText>
+              <AppText role="caption" style={{ color: hud.muted }}>See where you&apos;ve been and competed</AppText>
             </View>
             <AppText accessibilityElementsHidden role="heading" style={{ color: hud.ink }}>›</AppText>
           </View>
