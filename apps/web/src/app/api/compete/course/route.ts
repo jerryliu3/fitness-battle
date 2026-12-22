@@ -52,6 +52,7 @@ export async function GET(request: Request) {
       name: venue.course.name,
       location: venue.location,
       coordinates: venue.course.coordinates,
+      elevation: venue.course.elevation,
       periodStart: start,
       periodEnd: end,
       geographic: isGeographicWeeklyEvent(sport),

@@ -38,7 +38,7 @@ export function WeekRecap({ state, results, nonRaceWeek, debug = false, onClose,
   const reduced = useReducedMotion();
   const foreground = usePostForeground();
   const bootOpened = useBootOpened();
-  const inline = useRef(!bootOpened).current;
+  const inline = useRef(debug || !bootOpened).current;
   const [chapter, setChapter] = useState<ChapterSelection>("cover");
   const [iris, setIris] = useState<IrisPosition>({ open: false, day: null });
   const [replayEvent, setReplayEvent] = useState<SportChapter | null>(null);
@@ -88,10 +88,10 @@ export function WeekRecap({ state, results, nonRaceWeek, debug = false, onClose,
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <StatusBar style={palette.dark ? "light" : "dark"} />
       <SafeAreaView style={{ flex: 1, backgroundColor: palette.paper }} edges={["top", "bottom", "left", "right"]}>
-        <View style={[s.rail, { maxWidth: 540, paddingHorizontal: inset }]}>
+        <View style={[s.rail, { maxWidth: 540, paddingHorizontal: inset, ...(cover || closing ? { paddingTop: 18, paddingBottom: 10 } : {}) }]}>
           {(cover || closing) && <>
-            <View pointerEvents="none" style={[s.frame, { top: 5, bottom: 5, left: 5, right: 5, borderColor: palette.gold }]} />
-            <View pointerEvents="none" style={[s.frame, { top: 9, bottom: 9, left: 9, right: 9, borderColor: palette.rule }]} />
+            <View pointerEvents="none" style={[s.frame, { top: 10, bottom: 10, left: 5, right: 5, borderColor: palette.gold }]} />
+            <View pointerEvents="none" style={[s.frame, { top: 14, bottom: 14, left: 9, right: 9, borderColor: palette.rule }]} />
           </>}
           <View style={{ borderTopWidth: 1, borderColor: palette.gold, paddingVertical: 3 }}>
             <PostText kind="masthead" accessibilityRole="header" measure={rail}>The Overtaek Post</PostText>

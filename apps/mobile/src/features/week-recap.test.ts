@@ -112,6 +112,10 @@ describe("The Overtaek Post", () => {
     expect(text()).not.toContain("Total minutes");
     press("Reveal training minutes");
     expect(text()).toContain("30 Total minutes");
+    press(/Close iris$/);
+    expect(text()).toContain("Tap to reveal");
+    expect(text()).not.toContain("Total minutes");
+    press("Reveal training minutes");
     press("Monday, 0 minutes");
     expect(text()).toContain("0 Monday · min");
     const allMarks = view!.root.findAllByType("Path" as never).flatMap(el => el.props.d.match(/M/g) ?? []);
