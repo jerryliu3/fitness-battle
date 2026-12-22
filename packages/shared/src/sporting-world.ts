@@ -114,10 +114,30 @@ export function normalizeLongitude(lng: number): number {
   return wrapped === -180 ? 180 : wrapped;
 }
 
-/** Advance globe longitude smoothly for continuous ambient rotation (eastward by default). */
-export function advanceGlobeSpinLongitude(lng: number, elapsedMs: number, degPerSec = 10.5): number {
-  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return normalizeLongitude(lng);
-  return normalizeLongitude(lng + (degPerSec * elapsedMs) / 1000);
+/** Shift a normalized longitude onto the same 360° branch as an unwrapped spin longitude. */
+export function unwrapLongitudeNear(unwrappedLng: number, normalizedLng: number): number {
+  const base = normalizeLongitude(unwrappedLng);
+  let delta = normalizedLng - base;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  return unwrappedLng + delta;
+}
+
+/**
+ * Advance globe longitude for ambient rotation (eastward by default).
+ * Use `wrap: false` for Mapbox camera centers so linear segments do not snap at ±180°.
+ */
+export function advanceGlobeSpinLongitude(
+  lng: number,
+  elapsedMs: number,
+  degPerSec = 10.5,
+  options?: { wrap?: boolean },
+): number {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) {
+    return options?.wrap === false ? lng : normalizeLongitude(lng);
+  }
+  const next = lng + (degPerSec * elapsedMs) / 1000;
+  return options?.wrap === false ? next : normalizeLongitude(next);
 }
 
 /** Spin smoothly near visible event hubs and ease faster across sparse ocean spans. */
@@ -161,7 +181,7 @@ export function sportingWorldAngularDistanceRad(
   const lat1 = a[1] * DEG_TO_RAD;
   const lat2 = b[1] * DEG_TO_RAD;
   const dLat = lat2 - lat1;
-  const dLng = (b[0] - a[0]) * DEG_TO_RAD;
+  const dLng = normalizeLongitude(b[0] - a[0]) * DEG_TO_RAD;
   const sinDLat = Math.sin(dLat / 2);
   const sinDLng = Math.sin(dLng / 2);
   const h = sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLng * sinDLng;

@@ -140,6 +140,7 @@ export function SportingWorld({
           paddingBottom={paddingBottom}
           interactive={interactive}
           autoSpin={autoSpin}
+          showAllPinLabels={autoSpin}
           spinLatitude={spinLatitude}
           scrollY={scrollY}
           pullOffset={pullOffset}

@@ -12,7 +12,9 @@ import {
   resolveSportingWorldTarget,
   selectHorizonSpinPin,
   selectNearestVisiblePin,
+  sportingWorldAngularDistanceRad,
   SPORTING_WORLD_ZOOM,
+  unwrapLongitudeNear,
   sportingWorldAngularDistanceRad,
   sportingWorldCtaLabel,
   sportingWorldEarthZoom,
@@ -187,6 +189,12 @@ describe("sporting-world shared model", () => {
 
     expect(advanceGlobeSpinLongitude(-178, 1000, -6)).toBe(176);
     expect(advanceGlobeSpinLongitude(10, 0, -6)).toBe(10);
+    expect(advanceGlobeSpinLongitude(179, 1000, 10.5, { wrap: false })).toBeCloseTo(189.5, 5);
+    expect(unwrapLongitudeNear(190, -170)).toBeCloseTo(190, 5);
+
+    const nearDatelineA: [number, number] = [-170, 0];
+    const nearDatelineB: [number, number] = [170, 0];
+    expect(sportingWorldAngularDistanceRad(nearDatelineA, nearDatelineB)).toBeLessThan(0.5);
     const spinNow = new Date("2026-10-21T14:00:00.000Z");
     const spinModel = buildSportingWorldModel(freshState(spinNow), spinNow);
     expect(adaptiveGlobeSpinDegPerSec(spinModel.pins, spinModel.pins[0]!.coordinate)).toBe(10.5);
