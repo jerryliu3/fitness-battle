@@ -37,3 +37,25 @@ describe("scenario lab UI", () => {
   expect(renderer.root.findAllByType("strong")).toHaveLength(0);
  });
 });
+
+describe("contextual scenario safety", () => {
+ it("does not expose editable target in contextual mode", async () => {
+  await act(async () => renderer.update(createElement(AdminScenarioControls, { owner, target, onTargetChange: vi.fn(), contextual: true })));
+  expect(renderer.root.findAllByType("input").some(input => input.props.value === target)).toBe(false);
+ });
+ it("rejects direct invocation without reason and confirmation", async () => {
+  const button = (label: string) => renderer.root.findAllByType("button").find(row => row.children.join("") === label)!;
+  await act(async () => button("Load scenario preview").props.onClick());
+  await act(async () => button("Apply scenario to account").props.onClick());
+  expect(fetcher).toHaveBeenCalledTimes(1);
+ });
+ it("invalidates preview after a rejected mutation", async () => {
+  fetcher.mockReset().mockResolvedValueOnce(Response.json(preview)).mockResolvedValueOnce(Response.json({ error: "account_changed_reload_preview" }, { status: 409 }));
+  const button = (label: string) => renderer.root.findAllByType("button").find(row => row.children.join("") === label)!;
+  await act(async () => button("Load scenario preview").props.onClick());
+  const inputs = renderer.root.findAllByType("input");
+  await act(async () => { inputs[inputs.length-2]!.props.onChange({ target: { value: "Review athlete state" } }); inputs[inputs.length-1]!.props.onChange({ target: { value: "SCENARIO " + target } }); });
+  await act(async () => button("Apply scenario to account").props.onClick());
+  expect(button("Apply scenario to account")).toBeUndefined();
+ });
+});
