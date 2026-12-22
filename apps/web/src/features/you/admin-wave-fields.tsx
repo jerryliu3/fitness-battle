@@ -52,7 +52,8 @@ function FieldDetail({ field, query, onChanged, onBusy }: { field: AdminWaveFiel
     }, "read");
   }
   function commit() {
-    if (!action || !preview || !isEligible() || !target || busy || reason.trim().length < 8 || confirmation !== "WAVE " + field.fieldId) return;
+    if (!action || !preview || !target || busy) return;
+    if (!isEligible() || reason.trim().length < 8 || confirmation !== "WAVE " + field.fieldId) { setAction(null); setPreview(null); setConfirmation(""); return; }
     const chosen = action;
     setAction(null);
     setPreview(null);
@@ -79,7 +80,7 @@ function FieldDetail({ field, query, onChanged, onBusy }: { field: AdminWaveFiel
     {receipt && <AdminButton disabled={busy} onClick={onChanged}>Refresh wave</AdminButton>}
     {preview ? <div className="waves-assignment">
       <AppParagraph>Field ends {formatWaveWhen(preview.week_end)} ET. Operations affect all {preview.member_ids.length} field members, not just the displayed athlete. Close schedules renewing athletes for the next weekly wave; restart starts their replacement field now.</AppParagraph>
-      <label className="fb-copy">Reason<input className="fb-input" maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} /></label>
+      <label className="fb-copy">Reason<input className="fb-input" maxLength={1000} value={reason} onChange={event => { setReason(event.target.value); setConfirmation(""); }} disabled={busy} /></label>
       <label className="fb-copy">Type WAVE {field.fieldId}<input className="fb-input" value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} /></label>
       <AdminButton disabled={!eligible || busy || reason.trim().length < 8 || confirmation !== "WAVE " + field.fieldId} onClick={() => setAction("close-field")}>Close field</AdminButton>
       <AdminButton disabled={!eligible || busy || reason.trim().length < 8 || confirmation !== "WAVE " + field.fieldId} onClick={() => setAction("restart-field")}>Restart field</AdminButton>
