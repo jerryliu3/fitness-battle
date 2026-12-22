@@ -1,5 +1,5 @@
 import { OnboardingProgress } from "../src/ui/onboarding-progress";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Animated, Easing, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -151,7 +151,7 @@ export default function Onboarding() {
   const [alertsDialogOpen, setAlertsDialogOpen] = useState(false);
   const [ticketSport, setTicketSport] = useState<SportId>("running");
   const [step3Width, setStep3Width] = useState(0);
-  const ticketCarouselRef = useRef<ScrollView | null>(null);
+  const ticketCarouselRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
   const finished = useRef(false);
   const alertsHandled = useRef(false);
