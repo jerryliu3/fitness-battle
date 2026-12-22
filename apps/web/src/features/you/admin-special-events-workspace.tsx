@@ -221,10 +221,11 @@ export function AdminSpecialEventsWorkspace() {
               </tr>
             ))}
           </tbody>
-        </AdminTable>
-      </section>
+        </AdminTable></div> : null; })}
+        {!editions.length && <AppParagraph role="status">{loaded ? "No editions scheduled." : busy ? "Loading editions…" : "Editions unavailable."}</AppParagraph>}
+      </section>}
 
-      <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
+      {tab === "templates" && <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
         <SectionHeader
           title="Repeating templates"
           action={
