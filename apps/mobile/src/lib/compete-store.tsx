@@ -44,7 +44,6 @@ import {
   type DebugEventResult,
   type FieldNotice,
   type SportId,
-  type SyncReviewReceipt,
 } from "@fitness-battle/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { usePathname, useRouter } from "expo-router";
@@ -1329,13 +1328,9 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     [owner, writeBaselineItem],
   );
 
-  const [preparingRoute, setPreparingRoute] = useState<{ account: string | null } | null>(null);
-  const savedReview = useRef<{ receipt: SyncReviewReceipt; state: CompeteState } | null>(null);
   const earnedXpBySportRef = useRef<Partial<Record<SportId, number>>>({});
   useEffect(() => {
-    savedReview.current = null;
     earnedXpBySportRef.current = {};
-    setPreparingRoute(null);
   }, [owner]);
   const resetDebugState = useCallback(() => {
     const prior = preDebugStateRef.current;
@@ -1343,8 +1338,6 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     debugActiveRef.current = false;
     setDebugActive(false);
     earnedXpBySportRef.current = {};
-    savedReview.current = null;
-    setPreparingRoute(null);
     syncReview.reset();
     experience.clear(prior ?? undefined);
     if (!prior) return;
@@ -1352,15 +1345,12 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     setState(prior);
   }, []);
 
-  const preparing = preparingRoute !== null && preparingRoute.account === accountRef.current;
-  const renderSyncOverlay = () => (syncReview.receipt || preparing || (bootOpened && experience.moment)) && state ? (
+  const renderSyncOverlay = () => (syncReview.receipt || (bootOpened && experience.moment)) && state ? (
     <Suspense fallback={<SyncReviewLoadingFallback />}>
       <SyncReview
         key={accountRef.current ?? "guest"}
         debug={debugActive}
         receipt={syncReview.receipt}
-        preparing={preparing}
-        savedReview={savedReview.current?.receipt.account === accountRef.current ? savedReview.current : null}
         moment={experience.moment}
         earnedXp={experience.moment ? earnedXpBySportRef.current[experience.moment.sport] : undefined}
         remaining={experience.remaining}
@@ -1368,7 +1358,6 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         onAcknowledge={() => {
           if (experience.moment) delete earnedXpBySportRef.current[experience.moment.sport];
           experience.acknowledge();
-          if (experience.remaining <= 1) savedReview.current = null;
           if (debugActive && experience.remaining <= 1) resetDebugState();
         }}
         state={state}
@@ -1376,9 +1365,6 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
           const receipt = syncReview.receipt;
           if (!quiet && receipt && !receipt.preview && selected?.length) {
             const chosen = receipt.activities.filter((a) => selected.includes(a.id));
-            const pending = { account: receipt.account };
-            savedReview.current = { receipt: { ...receipt, activities: chosen }, state };
-            setPreparingRoute(pending);
             const history = [...state.activities, ...chosen];
             const nextXp: Partial<Record<SportId, number>> = {};
             for (const sport of new Set(chosen.map((a) => a.sport))) {
@@ -1386,9 +1372,6 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
               nextXp[sport] = trainingXpInPeriod({ activities: subset }, new Date(0), new Date(Date.now() + 1), [sport], history);
             }
             earnedXpBySportRef.current = nextXp;
-            const save = syncReview.finish(selected, quiet);
-            void Promise.resolve(save).finally(() => setPreparingRoute(current => current === pending ? null : current));
-            return save;
           }
           const result = syncReview.finish(selected, quiet);
           if(debugActive && (quiet || syncReview.receipt?.preview || selected?.length === 0)) resetDebugState();

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, AppState, Easing, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 import {
   DEMO_RACE_COURSE,
   HAPTIC_PRESETS,
@@ -16,21 +15,25 @@ import {
   floatingCoreChargeTotal,
   floatingCoreDistancePill,
   floatingCoreRemainingCharge,
+  floatingCoreOrbSize,
   floatingCoreScene,
   formatArenaValue,
   invertMotionProgress,
   ordinalPlace,
   raceEffortMetres,
-  raceCourseProgress,
   weeklyBoard,
   type CompetitionMoment as Moment,
   type RaceCourse,
 } from "@fitness-battle/shared";
-import { ScopedThemeProvider } from "../appearance";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useCompeteStore } from "../lib/compete-store";
 import { playCue } from "../lib/haptics";
 import { AppIcon } from "../ui/app-icon";
+import { CompeteSheet } from "../ui/compete-sheet";
+import { FieldFollowChip } from "../ui/field-follow-chip";
+import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
+import { MaterialClose } from "../ui/material-back";
+import { EnergyCoreOrb } from "../ui/sync-energy-core";
 import { textStyle } from "../ui/section";
 import { useCourseFollow } from "../ui/use-course-follow";
 import { useReducedMotion } from "../ui/use-reduced-motion";
@@ -39,9 +42,6 @@ import { GeographicCourse } from "./geographic-course";
 import { StandingsList } from "./standings-list";
 import { useCompetitionCourse } from "./use-competition-course";
 
-const INK = "#172D3D";
-const GOLD = "#FFBC13";
-const WHITE = "#FFFFFF";
 const REPLAY = { zoomBoost: 0, focus: 0, passEffects: [] };
 const ignoreMapChrome = () => {};
 const REST = { progress: 0, power: 0, flowPhase: 0, overtakePulse: 0 };
@@ -54,7 +54,6 @@ export function FloatingCoreMoment({
   moment,
   remaining,
   onConfirm,
-  onBack,
   nextSport,
   earnedXp,
   debug = false,
@@ -65,7 +64,6 @@ export function FloatingCoreMoment({
   moment: Moment;
   remaining: number;
   onConfirm: () => void;
-  onBack?: () => void;
   nextSport?: string;
   earnedXp?: number;
   debug?: boolean;
@@ -76,7 +74,8 @@ export function FloatingCoreMoment({
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const [width, setWidth] = useState(window.width);
-  const orbSize = width * 0.24;
+  const orbSize = Math.round(Math.max(148, Math.min(196, floatingCoreOrbSize(width) * 1.95)));
+  const hud = useMapHud();
   const reduced = useReducedMotion();
   const { state } = useCompeteStore();
   const { blocks } = useAthleteBlocks();
@@ -90,21 +89,15 @@ export function FloatingCoreMoment({
     !course,
   );
   const activeCourse = course ?? assigned.course ?? (debug ? DEMO_RACE_COURSE : null);
-  const finishMetres = raceEffortMetres(moment.plan.youAfter, moment.unit);
-  const finishRouteMetres = activeCourse && finishMetres !== null
-    ? raceCourseProgress(activeCourse, finishMetres).routeMetres
-    : null;
-  const { following, setFollowing, focusRequest, focus } = useCourseFollow();
+  const { following, setFollowing, focusRequest, focus, toggleFollow } = useCourseFollow();
   const [fitRequest, setFitRequest] = useState(0);
-  const [night, setNight] = useState(false);
   const [profileAthlete, setProfileAthlete] = useState<AthleteProfileSelection | null>(null);
   const [frame, setFrame] = useState(REST);
   const frameState = useRef(REST);
   const [playing, setPlaying] = useState(false);
-  const playback = useRef<"hold" | "play" | null>(null);
+  const holding = useRef(false);
   const animation = useRef<number | null>(null);
   const confirmed = useRef(false);
-  const rise = useRef(new Animated.Value(0)).current;
 
   const scene = useMemo(() => floatingCoreScene(moment, frame.progress), [moment, frame.progress]);
   const totalCharge = floatingCoreChargeTotal({ sport: moment.sport, deltaValue: scene.delta, unit: moment.unit, earnedXp });
@@ -120,7 +113,7 @@ export function FloatingCoreMoment({
   const cancel = useCallback(() => {
     if (animation.current !== null) cancelAnimationFrame(animation.current);
     animation.current = null;
-    playback.current = null;
+    holding.current = false;
   }, []);
   const pause = useCallback((immediate = false) => {
     cancel();
@@ -158,14 +151,14 @@ export function FloatingCoreMoment({
     );
   };
 
-  const start = (mode: "hold" | "play") => {
-    if (!active || playback.current || frameState.current.progress >= 1) return;
+  const start = () => {
+    if (!active || holding.current || frameState.current.progress >= 1) return;
     if (reduced) {
       complete();
       return;
     }
     cancel();
-    playback.current = mode;
+    holding.current = true;
     setPlaying(true);
     void playCue(HAPTIC_CUES[HAPTIC_PRESETS.holdStart]);
     const from = frameState.current;
@@ -213,13 +206,12 @@ export function FloatingCoreMoment({
   useEffect(() => {
     if (!active || reduced) pause(true);
   }, [active, reduced, pause]);
-  useEffect(() => {
-    if (!done || reduced) return;
-    rise.setValue(0);
-    const slide = Animated.timing(rise, { toValue: 1, duration: 350, easing: Easing.out(Easing.cubic), useNativeDriver: true });
-    slide.start();
-    return () => slide.stop();
-  }, [done, reduced, rise]);
+  const confirm = () => {
+    if (confirmed.current) return;
+    confirmed.current = true;
+    pause(true);
+    onConfirm();
+  };
 
   const continueLabel = nextSport ? `Next: ${nextSport} →` : remaining > 1 ? "Continue" : "Done";
 
@@ -230,7 +222,6 @@ export function FloatingCoreMoment({
         trackBootLoading={!localMapFallback}
         allowNonGpsUnit
         course={activeCourse}
-        finishRouteMetres={finishRouteMetres}
         error={assigned.error}
         onRetry={assigned.retry}
         hiddenIds={hiddenIds}
@@ -247,137 +238,88 @@ export function FloatingCoreMoment({
         cameraPitch={LEAD_THE_TURN_CAMERA.restPitchDeg}
         liquidSurge={{ ...frame, power: reduced ? 0 : frame.power, arrived: done }}
         fitRequest={fitRequest}
-        lightPresetOverride={night ? "night" : "day"}
       />
       <View pointerEvents="box-none" style={[styles.header, { top: insets.top + 8 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={onBack ? "Back to activities" : "Close route"} style={styles.tool}
-          onPress={() => { pause(true); (onBack ?? onConfirm)(); }}>
-          <Text style={[textStyle("heading"), styles.ink]}>{onBack ? "‹" : "×"}</Text>
-        </Pressable>
-        <View style={styles.score}>
-          <Text style={[textStyle("label"), styles.ink]}>{pill.text}</Text>
-          {pill.overtakeLabel ? <Text style={[textStyle("caption"), styles.overtake]}>{pill.overtakeLabel}</Text> : null}
+        <MaterialClose onPress={confirm} label="Close route progress" />
+        <View style={[styles.score, hud.chrome]}>
+          <MapHudBackdrop radius={24} />
+          <Text style={[textStyle("label"), { color: hud.ink }]}>{pill.text}</Text>
+          {pill.overtakeLabel ? <Text style={[textStyle("caption"), { color: hud.ink }]}>{pill.overtakeLabel}</Text> : null}
         </View>
         <View style={styles.toolSpacer} />
       </View>
-      <View pointerEvents="box-none" style={[styles.tools, { top: insets.top + width * 0.32 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Fit route" style={styles.tool}
+      <View pointerEvents="box-none" style={[styles.tools, { top: insets.top + 112 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Fit route" style={[styles.tool, hud.chrome]}
           onPress={() => { setFollowing(false); setFitRequest(n => n + 1); }}>
-          <AppIcon name="expand" size={20} color={INK} />
+          <MapHudBackdrop radius={22} />
+          <AppIcon name="expand" size={20} color={hud.ink} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={night ? "Light map" : "Dark map"} style={styles.tool}
-          onPress={() => setNight(!night)}>
-          <AppIcon name="layers" size={20} color={INK} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Follow avatar" accessibilityState={{ selected: following }}
-          style={[styles.tool, following && styles.dark]} onPress={focus}>
-          <AppIcon name="navigationArrow" size={20} color={following ? WHITE : INK} />
-        </Pressable>
+        <FieldFollowChip following={following} athleteName="me" onPress={() => toggleFollow()} />
       </View>
 
       {!done ? (
-        <View pointerEvents="box-none" style={[styles.dock, { bottom: Math.max(insets.bottom, width * 0.07), gap: width * 0.045 }]}>
+        <View pointerEvents="box-none" style={[styles.dock, { bottom: Math.max(insets.bottom + 8, 16) }]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Hold to move, ${remainingCharge} charge remaining`}
             accessibilityHint="Press and hold to advance. Release to pause."
-            onPressIn={() => start("hold")}
+            onPressIn={start}
             onPressOut={() => {
-              if (playback.current !== "hold") return;
+              if (!holding.current) return;
               pause();
               const paused = floatingCoreDistancePill(moment, floatingCoreScene(moment, frameState.current.progress));
               AccessibilityInfo.announceForAccessibility?.(`Paused. ${paused.text}.`);
             }}
-            style={({ pressed }) => [styles.orb, { width: orbSize, height: orbSize },
-              pressed && !reduced && { transform: [{ scale: 0.94 }], shadowColor: GOLD, shadowOpacity: 0.52 }]}>
-            <ChargeOrb size={orbSize} fraction={1 - frame.progress} remaining={remainingCharge} />
+            style={({ pressed }) => pressed && !reduced ? { transform: [{ scale: 0.94 }] } : undefined}
+          >
+            <EnergyCoreOrb fraction={1 - frame.progress} label={String(remainingCharge)} caption="Charge"
+              size={orbSize} active={playing} animated={false} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause" : "Play automatically"}
-            style={[styles.quick, styles.dark]}
-            onPress={() => { if (playback.current) pause(); else start("play"); }}>
-            <Text style={[textStyle("label"), { color: WHITE }]}>
-              {playing ? (playback.current === "hold" ? "Release to pause" : "Ⅱ Pause") : frame.progress > 0 ? "Hold to resume · ▶" : "Hold to move · ▶"}
-            </Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Skip animation" style={[styles.skip, styles.action, hud.chrome]} onPress={complete}>
+            <MapHudBackdrop radius={24} />
+            <Text style={[textStyle("label"), { color: hud.ink }]}>Skip</Text>
           </Pressable>
         </View>
       ) : (
-        <ScopedThemeProvider mode="light">
-          <Animated.View style={[styles.receipt, {
-            paddingBottom: insets.bottom + 12,
-            transform: [{ translateY: reduced ? 0 : rise.interpolate({ inputRange: [0, 1], outputRange: [window.height, 0] }) }],
-          }]}>
-            <Text style={[textStyle("heading"), styles.ink]}>{pill.text} · +{Math.round(totalCharge)} Energy</Text>
-            <View style={styles.receiptActions}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Replay" style={styles.quick} onPress={() => { pause(true); rise.setValue(0); update(REST); focus(); }}>
-                <Text style={[textStyle("label"), styles.ink]}>Replay</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={continueLabel} style={[styles.quick, styles.continue]} onPress={() => {
-                if (confirmed.current) return;
-                confirmed.current = true;
-                onConfirm();
-              }}>
-                <Text style={[textStyle("label"), styles.ink]}>{continueLabel}</Text>
-              </Pressable>
-            </View>
-            <Text style={[textStyle("label"), styles.ink]}>Standings · {ordinalPlace(scene.rank)}</Text>
-            <ScrollView style={{ maxHeight: window.height * 0.22 }}>
-              <StandingsList selectedId={moment.plan.youId} ranked={scene.ranked} hiddenIds={hiddenIds}
-                unit={moment.unit} scores={scores} onOpenProfile={(lane, rank) => setProfileAthlete({
-                  id: lane.id, name: lane.name, avatarUrl: lane.avatarUrl, you: lane.you,
-                  score: scores.find(row => row.id === lane.id)?.elo,
-                  contextLabel: "This round", contextValue: formatArenaValue(lane.value, moment.unit),
-                  contextDetail: `Place ${rank} · ${moment.sport}`,
-                })} />
-            </ScrollView>
-          </Animated.View>
-        </ScopedThemeProvider>
+        <CompeteSheet active fixedDock keepMaterialOnExpand defaultIndex={1} expandRequest={0} overview={
+          <View style={styles.actionRow}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Replay" style={[styles.action, styles.equalAction, hud.chrome]}
+              onPress={() => { pause(true); update(REST); focus(); }}>
+              <MapHudBackdrop radius={24} />
+              <AppIcon name="replay" size={18} color={hud.ink} />
+              <Text style={[textStyle("label"), { color: hud.ink }]}>Replay</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={continueLabel} style={[styles.action, styles.equalAction, hud.chrome]} onPress={confirm}>
+              <MapHudBackdrop radius={24} />
+              <Text style={[textStyle("label"), { color: hud.ink }]}>{continueLabel}</Text>
+            </Pressable>
+          </View>
+        }>
+          <Text style={[textStyle("label"), { color: hud.ink }]}>Standings · {ordinalPlace(scene.rank)}</Text>
+          <StandingsList selectedId={moment.plan.youId} ranked={scene.ranked} hiddenIds={hiddenIds}
+            unit={moment.unit} scores={scores} onOpenProfile={(lane, rank) => setProfileAthlete({
+              id: lane.id, name: lane.name, avatarUrl: lane.avatarUrl, you: lane.you,
+              score: scores.find(row => row.id === lane.id)?.elo,
+              contextLabel: "This round", contextValue: formatArenaValue(lane.value, moment.unit),
+              contextDetail: `Place ${rank} · ${moment.sport}`,
+            })} />
+        </CompeteSheet>
       )}
       <AthleteProfileSheet athlete={profileAthlete} onClose={() => setProfileAthlete(null)} />
     </View>
   );
 }
 
-function ChargeOrb({ size, fraction, remaining }: { size: number; fraction: number; remaining: number }) {
-  const circumference = 2 * Math.PI * 46;
-  return (
-    <View pointerEvents="none" style={styles.orbFace}>
-      <Svg width={size} height={size} viewBox="0 0 100 100" style={StyleSheet.absoluteFill}>
-        <Defs>
-          <RadialGradient id="charge" cx="50%" cy="12%" rx="72%" ry="85%">
-            <Stop offset="0" stopColor="#FFDD65" />
-            <Stop offset="1" stopColor="#FFF8DF" />
-          </RadialGradient>
-        </Defs>
-        <Circle cx={50} cy={50} r={50} fill={WHITE} />
-        <Circle cx={50} cy={50} r={46} stroke="#F0EFE9" strokeWidth={5} fill="none" />
-        <Circle cx={50} cy={50} r={46} stroke={GOLD} strokeWidth={5} fill="none"
-          strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={circumference * (1 - fraction)}
-          rotation={-90} origin="50,50" />
-        <Circle cx={50} cy={50} r={40} fill="url(#charge)" />
-      </Svg>
-      <Text style={[textStyle("heading"), styles.ink, styles.chargeValue]}>{remaining}</Text>
-      <Text style={[textStyle("caption"), styles.ink]}>Charge</Text>
-    </View>
-  );
-}
-
-const floating = { backgroundColor: WHITE, shadowColor: INK, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.13, shadowRadius: 8, elevation: 4 };
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  ink: { color: INK },
-  dark: { backgroundColor: INK },
   header: { position: "absolute", left: 14, right: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 3 },
-  chargeValue: { fontVariant: ["tabular-nums"] },
-  score: { ...floating, flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1.5, borderColor: GOLD, borderRadius: 40, paddingHorizontal: 13, minHeight: 40 },
-  overtake: { backgroundColor: "#FFF2C7", color: "#7A4700", borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3 },
+  score: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 24, paddingHorizontal: 14, minHeight: 44 },
   tools: { position: "absolute", right: 14, gap: 10 },
-  tool: { ...floating, width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  tool: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   toolSpacer: { width: 44 },
-  dock: { position: "absolute", left: 0, right: 0, alignItems: "center" },
-  orb: { ...floating, borderRadius: 999, shadowOpacity: 0.33, shadowRadius: 10 },
-  orbFace: { flex: 1, alignItems: "center", justifyContent: "center" },
-  quick: { ...floating, minHeight: 44, borderRadius: 99, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
-  receipt: { ...floating, position: "absolute", left: 0, right: 0, bottom: 0, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, gap: 8 },
-  receiptActions: { flexDirection: "row", gap: 8 },
-  continue: { flex: 1, backgroundColor: GOLD },
+  dock: { position: "absolute", left: 0, right: 0, alignItems: "center", justifyContent: "center" },
+  skip: { position: "absolute", right: 16 },
+  action: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  actionRow: { flexDirection: "row", gap: 8 },
+  equalAction: { flex: 1 },
 });

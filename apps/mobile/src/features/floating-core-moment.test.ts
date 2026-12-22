@@ -31,9 +31,13 @@ vi.mock("../lib/compete-store", () => ({
 }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
-vi.mock("../appearance", () => ({ ScopedThemeProvider: ({ children }: { children: ReactNode }) => children }));
-vi.mock("react-native-svg", () => ({
-  default: "Svg", Circle: "Circle", Defs: "Defs", RadialGradient: "RadialGradient", Stop: "Stop",
+vi.mock("../ui/map-hud", () => ({ MapHudBackdrop: "MapHudBackdrop", useMapHud: () => ({ chrome: {}, ink: "#172D3D" }) }));
+vi.mock("../ui/material-back", () => ({ MaterialClose: "MaterialClose" }));
+vi.mock("../ui/field-follow-chip", () => ({ FieldFollowChip: "FieldFollowChip" }));
+vi.mock("../ui/sync-energy-core", () => ({ EnergyCoreOrb: "EnergyCoreOrb" }));
+vi.mock("../ui/compete-sheet", () => ({
+  CompeteSheet: ({ children, overview, ...props }: { children: ReactNode; overview: ReactNode }) =>
+    createElement("CompeteSheet", props, children, overview),
 }));
 vi.mock("./standings-list", () => ({ StandingsList: "StandingsList" }));
 vi.mock("./athlete-profile-sheet", () => ({ AthleteProfileSheet: "AthleteProfileSheet" }));
@@ -190,12 +194,13 @@ describe("FloatingCoreMoment", () => {
     expect(map()).toMatchObject({ progress: pausedAt, power: 0 });
     expect(env.announce).toHaveBeenCalledWith(expect.stringContaining("Paused"));
 
-    await act(async () => findButton(renderer, "Play automatically")!.props.onPress());
+    await act(async () => findButton(renderer, "Hold to move")!.props.onPressIn());
     await stepFrame(0);
     expect(map().progress).toBeCloseTo(pausedAt);
     await stepFrame(computeDrainDurationSec(500) * 1000);
     expect(map().arrived).toBe(true);
-    expect(textsOf(renderer)).toContain("+10.0 mi added · +500 Energy");
+    expect(textsOf(renderer)).toContain("+10.0 mi added");
+    expect(renderer.root.findByType("CompeteSheet" as never).props.fixedDock).toBe(true);
     expect(textsOf(renderer)).toContain("1 overtake");
     expect(renderer.root.findByType("StandingsList" as never).props.ranked).toHaveLength(2);
     expect(onConfirm).not.toHaveBeenCalled();
@@ -206,23 +211,15 @@ describe("FloatingCoreMoment", () => {
     await act(async () => renderer.unmount());
   });
 
-  it("pauses on back, then jumps to a clean receipt when reduced motion is enabled", async () => {
-    const onBack = vi.fn();
+  it("skips to expandable standings and advances to the next sport", async () => {
     const onConfirm = vi.fn();
-    const props = { moment: makeMoment({ youAfter: 4 }), remaining: 2, nextSport: "Cycling", course, onBack, onConfirm };
+    const props = { moment: makeMoment({ youAfter: 4 }), remaining: 2, nextSport: "Cycling", course, onConfirm };
     let renderer!: ReactTestRenderer;
     await act(async () => { renderer = create(createElement(FloatingCoreMoment, props)); });
 
-    await act(async () => findButton(renderer, "Hold to move")!.props.onPressIn());
-    await stepFrame(0);
-    await stepFrame(325);
-    await act(async () => findButton(renderer, "Back to activities")!.props.onPress());
-    expect(onBack).toHaveBeenCalledTimes(1);
-    expect(onConfirm).not.toHaveBeenCalled();
-
-    env.reduced = true;
-    await act(async () => renderer.update(createElement(FloatingCoreMoment, props)));
-    await act(async () => findButton(renderer, "Play automatically")!.props.onPress());
+    expect(renderer.root.findByType("EnergyCoreOrb" as never).props.fraction).toBe(1);
+    expect(findButton(renderer, "Play automatically")).toBeUndefined();
+    await act(async () => findButton(renderer, "Skip animation")!.props.onPress());
     expect(renderer.root.findByType("GeographicCourse" as never).props.liquidSurge).toMatchObject({ arrived: true, power: 0 });
     expect(textsOf(renderer).some(text => text.includes("overtake"))).toBe(false);
     await act(async () => findButton(renderer, "Next: Cycling")!.props.onPress());

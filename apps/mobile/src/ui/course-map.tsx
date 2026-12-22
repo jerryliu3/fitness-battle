@@ -13,7 +13,6 @@ import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer
 import {
   COURSE_CHASE_PITCH,
   LEAD_THE_TURN_CAMERA,
-  LIQUID_SURGE_CONFIG,
   computeLeadTheTurnCamera,
   getBearingBetweenPoints,
   COURSE_MARKER_GROUND_CLEARANCE,
@@ -55,7 +54,7 @@ import { useReducedMotion } from "./use-reduced-motion";
 import { useCourseReplayMotion } from "./use-course-replay-motion";
 import { useSceneActive } from "./use-scene-active";
 
-import { CourseLiquidAvatar, CourseLiquidWake, type CourseLiquidSurgeFrame } from "./course-liquid-surge";
+import { CourseLiquidAvatar, CourseLiquidRoute, type CourseLiquidSurgeFrame } from "./course-liquid-surge";
 
 function PassEffectPulse({
   loss,
@@ -191,8 +190,8 @@ const { colors: appearanceColors } = useAppTheme();
   } : undefined;
   const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay);
   const scene = useMemo(
-    () => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, Boolean(replay), finishRouteMetres),
-    [course, displayLanes, unit, selectedId, sharedLane, Boolean(replay), finishRouteMetres],
+    () => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres),
+    [course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres],
   );
   const baselineShape = useMemo(
     () => ({
@@ -217,8 +216,8 @@ const { colors: appearanceColors } = useAppTheme();
   const replayFinishMetres = scene.finishRouteMetres ?? course.length;
   const replayHasRemaining = replayActive && replayProgressMetres < replayFinishMetres - 0.5;
   const replayRemainingRoute = useMemo(() => {
-    if (!replayHasRemaining && !isFuelingCourse) return null;
-    const coordinates = isFuelingCourse ? course.coordinates : raceCourseSubline(course, 0, replayFinishMetres, replayLateralMetres);
+    if (!replayHasRemaining || isFuelingCourse) return null;
+    const coordinates = raceCourseSubline(course, 0, replayFinishMetres, replayLateralMetres);
     if (coordinates.length < 2) return null;
     return {
       type: "Feature" as const,
@@ -763,7 +762,7 @@ const { colors: appearanceColors } = useAppTheme();
     : []);
   // Fabric reorders native marker views when child order changes. Keep
   // their identity and order independent of the live standings.
-  const replayCallouts = syncReplayMarkers
+  const replayCallouts = syncReplayMarkers || isFuelingCourse
     ? [...scene.callouts].sort((a, b) => a.id.localeCompare(b.id))
     : scene.callouts;
   // Replay gestures can start over a portrait on either native platform.
@@ -786,7 +785,7 @@ const { colors: appearanceColors } = useAppTheme();
     const selected = lane.id === selectedId;
     if (selected && liquidSurge) {
       return (
-        <MarkerView key={lane.id} coordinate={lane.coordinate} anchor={{ x: 0.5, y: 0.5 }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
+        <MarkerView key={lane.id} coordinate={scene.selected?.coordinate ?? lane.coordinate} anchor={{ x: 0.5, y: 0.5 }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
           <CourseLiquidAvatar surge={liquidSurge} width={mapWidth} pitchDeg={followAthlete ? fuelPitch : pose.current.pitch}
             name={lane.name} avatarUrl={lane.avatarUrl} reduced={Boolean(reduced)} />
         </MarkerView>
@@ -917,29 +916,12 @@ const { colors: appearanceColors } = useAppTheme();
           onFollowChange?.(false);
         }
       }} />
-      {replayActive && replayRemainingRoute ? (
+      {!isFuelingCourse && replayActive && replayRemainingRoute ? (
         <ShapeSource id="replay-remaining" shape={replayRemainingRoute}>
-          {[
-            <LineLayer
-              key="replay-remaining-line"
-              id="replay-remaining-line"
-              slot="top"
-              belowLayerID="completed-line"
-              style={{
-                lineColor: isFuelingCourse ? "#183E4E" : "#637985",
-                lineOpacity: isFuelingCourse ? 1 : 0.42,
-                lineWidth: isFuelingCourse ? 10 : routeLineWidth,
-                lineEmissiveStrength: 1,
-                lineCap: "round",
-                lineJoin: "round",
-              }}
-            />,
-            ...(isFuelingCourse ? [
-              <LineLayer key="fuel-course-dashes" id="fuel-course-dashes" slot="top" belowLayerID="completed-line" style={{
-                lineColor: "#FFFFFF", lineWidth: 2.6, lineDasharray: [2, 8], lineEmissiveStrength: 1,
-              }} />,
-            ] : []),
-          ]}
+          <LineLayer id="replay-remaining-line" slot="top" belowLayerID="completed-line" style={{
+            lineColor: "#637985", lineOpacity: 0.42, lineWidth: routeLineWidth,
+            lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round",
+          }} />
         </ShapeSource>
       ) : null}
       {!replayActive && baselineShape.features.length ? (
@@ -959,22 +941,24 @@ const { colors: appearanceColors } = useAppTheme();
           />
         </ShapeSource>
       ) : null}
-      <ShapeSource id="completed" shape={visibleTrails}>
+      {!isFuelingCourse ? <ShapeSource id="completed" shape={visibleTrails}>
         <LineLayer
           id="completed-line"
           slot="top"
           style={{
-            lineColor: isFuelingCourse ? "#F6B21A" : replayActive ? MEDAL_GOLD.srgb : ["get", "color"],
+            lineColor: replayActive ? MEDAL_GOLD.srgb : ["get", "color"],
             lineOpacity: 1,
             lineEmissiveStrength: 1,
             lineSortKey: ["get", "priority"],
-            lineWidth: isFuelingCourse ? LIQUID_SURGE_CONFIG.baseRibbonWidthPx : routeLineWidth,
+            lineWidth: routeLineWidth,
             lineCap: "round",
             lineJoin: "round",
           }}
         />
-      </ShapeSource>
-      {liquidSurge ? <CourseLiquidWake course={course} metres={replayProgressMetres} surge={liquidSurge} /> : null}
+      </ShapeSource> : null}
+      {liquidSurge && scene.selected ? (
+        <CourseLiquidRoute course={course} position={scene.selected} surge={liquidSurge} scrimColor={appearanceColors.muted} />
+      ) : null}
       {!onSnapshot && finishCheckerShape ? (
         <ShapeSource id="course-finish-checker" shape={finishCheckerShape}>
           <FillLayer

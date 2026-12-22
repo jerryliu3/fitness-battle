@@ -10,8 +10,7 @@ vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("../ui/activity-icon", () => ({ ActivityIcon: "ActivityIcon" }));
 vi.mock("../ui/activity-route", () => ({ ActivityReplay: "ActivityReplay", ActivitySummaryMetrics: "ActivitySummaryMetrics" }));
 vi.mock("../ui/route-static-preview", () => ({ RouteStaticPreview: "RouteStaticPreview" }));
-vi.mock("./floating-core-moment", () => ({ FloatingCoreMoment: "FloatingCoreMoment" }));
-vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
+vi.mock("./competition-moment", () => ({ CompetitionMoment: "CompetitionMoment" }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => true }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaProvider: "SafeAreaProvider", SafeAreaView: "SafeAreaView", useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }) }));
 vi.mock("../ui/focus", () => ((()=>{const mock={
@@ -91,7 +90,6 @@ it("a native full-screen swipe confirms the selected activities once without nav
       account: "a",
       day: "2026-10-22",
       preview: false,
-      confirmBeforeSave: true,
       activities: [
         {
           id: "a",
@@ -246,27 +244,32 @@ it("omits Select all/Deselect all chrome, supports per-card toggling, and omits 
   expect(allTexts.join(" ")).not.toContain("Select all");
   expect(allTexts.join(" ")).not.toContain("Deselect all");
 
-  const checkboxes = renderer!.root.findAllByType("Pressable" as never)
-    .filter(node => node.props.accessibilityRole === "checkbox");
+  const checkboxes = renderer!.root.findAllByProps({ accessibilityRole: "checkbox" });
   expect(checkboxes).toHaveLength(2);
-  expect(checkboxes.every(node => node.props.accessibilityState.checked)).toBe(true);
-  const seeRoute = renderer!.root.findAllByType("Pressable" as never)
-    .find(node => node.props.accessibilityRole === "button")!;
+  expect(renderer!.root.findByType("SyncEnergyCore" as never).props.benchmarkSeconds).toBe(3600);
 
+  // Uncheck both cards individually
   await act(async () => {
     checkboxes[0]!.props.onPress();
     checkboxes[1]!.props.onPress();
   });
-  expect(seeRoute.props.disabled).toBe(true);
+  expect(renderer!.root.findByType("SyncEnergyCore" as never).props.activities).toEqual([]);
 
-  await act(async () => checkboxes[0]!.props.onPress());
-  expect(seeRoute.props.disabled).toBe(false);
+  // Check the first card back on
   await act(async () => {
-    seeRoute.props.onPress();
-    seeRoute.props.onPress();
+    checkboxes[0]!.props.onPress();
   });
-  expect(done).toHaveBeenCalledTimes(1);
-  expect(done).toHaveBeenCalledWith(["act-1"]);
+  expect(renderer!.root.findByType("SyncEnergyCore" as never).props.activities.map((a: Activity) => a.id)).toEqual(["act-1"]);
+
+  // Close confirms cancel alert
+  const close = renderer!.root.findByType("MaterialClose" as never);
+  expect(close.props.label).toBe("Dismiss review");
+  await act(async () => close.props.onPress());
+  const { Alert } = await import("react-native");
+  expect(Alert.alert).toHaveBeenCalledTimes(1);
+  const alertButtons = (Alert.alert as ReturnType<typeof vi.fn>).mock.calls[0][2] as Array<{ onPress?: () => void }>;
+  await act(async () => alertButtons[1].onPress?.());
+  expect(done).toHaveBeenCalledWith([], true);
 
   await act(async () => renderer!.unmount());
 });

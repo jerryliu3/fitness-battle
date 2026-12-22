@@ -58,6 +58,7 @@ export function CompetitionMoment({
   moment,
   remaining,
   onConfirm,
+  nextSport,
   debug = false,
   embedded = false,
   practice = false,
@@ -77,6 +78,7 @@ export function CompetitionMoment({
   moment: Moment;
   remaining: number;
   onConfirm: () => void;
+  nextSport?: string;
   debug?: boolean;
   embedded?: boolean;
   practice?: boolean;
@@ -99,6 +101,7 @@ export function CompetitionMoment({
         moment={moment}
         remaining={remaining}
         onConfirm={onConfirm}
+        nextSport={nextSport}
         earnedXp={earnedXp}
         debug={debug}
         course={course}
