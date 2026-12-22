@@ -44,7 +44,15 @@ it("returns the persisted winner if another reader assigns a route concurrently"
   mock.catalog.mockResolvedValue({ data: [{ id: "a" }, { id: "b" }, { id: "c" }], error: null });
   const routeId = weeklyEventRouteId(periodStart, "running", ["a", "b", "c"])!;
   mock.route.mockResolvedValue({
-    data: { id: routeId, name: "Candidate course", location: "Chicago, IL", coordinates: [[1, 1], [1.02, 1]] },
+    data: {
+      id: routeId,
+      name: "Candidate course",
+      location: "Chicago, IL",
+      coordinates: [[1, 1], [1.02, 1]],
+      matched_geometry: null,
+      active_geometry_source: "raw",
+      match_status: "pending",
+    },
     error: null,
   });
   const result = await registeredCompetitionVenue("running", waveStart, waveEnd);

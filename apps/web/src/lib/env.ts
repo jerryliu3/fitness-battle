@@ -74,4 +74,5 @@ export const serverEnv = {
     process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim() ||
     "",
   unsplashAccessKey: process.env.UNSPLASH_ACCESS_KEY?.trim() || "",
+  geoapifyApiKey: process.env.GEOAPIFY_API_KEY?.trim() || "",
 };

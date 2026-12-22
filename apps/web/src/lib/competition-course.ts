@@ -1,8 +1,10 @@
 import "server-only";
 import {
   competitionEasternWeekStartIso,
+  effectiveRaceRouteCoordinates,
   raceCourseFromAssignment,
   weeklyEventRouteId,
+  type LngLat,
   type RaceCourse,
   type WeeklyCompeteEventKey,
 } from "@fitness-battle/shared";
@@ -62,17 +64,33 @@ export async function registeredCompetitionVenue(
       catalog.data.map((row) => row.id),
     );
     if (!routeId) throw new Error("competition_route_unavailable");
-    const selected = await db.from("race_routes").select("id,name,location,coordinates")
+    const selected = await db.from("race_routes").select(
+      "id,name,location,coordinates,matched_geometry,active_geometry_source,match_status",
+    )
       .eq("id", routeId).eq("is_active", true).single();
     if (selected.error) throw selected.error;
-    const route = selected.data;
+    const route = selected.data as {
+      id: string;
+      name: string;
+      location: string | null;
+      coordinates: LngLat[];
+      matched_geometry: LngLat[] | null;
+      active_geometry_source: "raw" | "matched" | null;
+      match_status: string | null;
+    };
+    const displayCoordinates = effectiveRaceRouteCoordinates({
+      coordinates: route.coordinates,
+      matched_geometry: route.matched_geometry,
+      active_geometry_source: route.active_geometry_source,
+      match_status: route.match_status as "pending" | "matched" | "flagged" | "failed" | null,
+    });
     const saved = await db.from("weekly_event_venues").upsert({
       period_start: periodStart,
       event_key: eventKey,
       route_id: route.id,
       route_name: route.name,
       route_location: route.location ?? "",
-      coordinates: route.coordinates,
+      coordinates: displayCoordinates,
     }, { onConflict: "period_start,event_key", ignoreDuplicates: true });
     if (saved.error) throw saved.error;
     snapshot = await readSnapshot();

@@ -13,7 +13,9 @@ export async function GET(request: Request) {
   try {
     if (id) {
       const { data, error } = await db.from("race_routes")
-        .select("id,name,location,coordinates,is_active,updated_at")
+        .select(
+          "id,name,location,coordinates,is_active,updated_at,matched_geometry,matched_distance_m,match_provider,match_mode,match_status,match_metrics,active_geometry_source,matched_at",
+        )
         .eq("id", id).maybeSingle();
       if (error) throw error;
       if (!data) return NextResponse.json({ error: "Route not found. Reload the catalog." }, { status: 404 });
