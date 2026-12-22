@@ -68,6 +68,7 @@ export * from "./activity-route";
 export * from "./activity-atlas";
 export * from "./sampleRoute";
 export * from "./competition-course";
+export * from "./map-matching";
 export * from "./competition-moments";
 export * from "./floating-core";
 export * from "./competition-replay";

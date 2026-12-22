@@ -1,10 +1,25 @@
-import { createRaceCourse, MAX_COURSE_POINTS, type LngLat } from "@fitness-battle/shared";
+import {
+  createRaceCourse,
+  MAX_COURSE_POINTS,
+  type LngLat,
+  type MapMatchMetrics,
+  type RaceRouteGeometrySource,
+  type RaceRouteMatchStatus,
+} from "@fitness-battle/shared";
 
 export const MAX_ADMIN_ROUTE_BYTES = 4 * 1024 * 1024;
 export const ROUTE_ID = /^[a-z0-9-]{3,80}$/;
 export interface AdminRaceRoute {
   id: string; name: string; location: string; coordinates: LngLat[];
   is_active: boolean; updated_at: string;
+  matched_geometry?: LngLat[] | null;
+  matched_distance_m?: number | null;
+  match_provider?: string | null;
+  match_mode?: string | null;
+  match_status?: RaceRouteMatchStatus | null;
+  match_metrics?: MapMatchMetrics | null;
+  active_geometry_source?: RaceRouteGeometrySource | null;
+  matched_at?: string | null;
 }
 export type AdminRaceRouteSummary = Omit<AdminRaceRoute, "coordinates">;
 

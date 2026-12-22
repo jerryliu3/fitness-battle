@@ -1,0 +1,83 @@
+# Race route map matching (Geoapify)
+
+Non-destructive snapping for **`public.race_routes`** catalog geometry. Raw `coordinates` stay immutable except through explicit admin saves; matched output and QA metrics live in parallel columns.
+
+## Prerequisites
+
+1. **Migration** — apply `supabase/migrations/20261222143000_race_route_map_matching.sql` to your Supabase project (`supabase db push` or deploy migrations).
+2. **Geoapify** — create an API key at [geoapify.com](https://www.geoapify.com/).
+3. **Env (local)** — in `apps/web/.env.local`:
+   - `GEOAPIFY_API_KEY=…`
+   - `SUPABASE_SERVICE_ROLE_KEY=…` (admin route writes)
+   - `NEXT_PUBLIC_SUPABASE_URL=…`
+4. **Env (Vercel)** — same `GEOAPIFY_API_KEY` on Production / Preview / Development (server-only secret). Redeploy after adding.
+
+## Admin UI
+
+1. `pnpm dev` from repo root → sign in as catalog owner → **Athlete / Admin** → **Routes**.
+2. Edit a saved route → pick **Match mode** → **Snap to roads (Geoapify)**.
+3. Compare **Raw catalog geometry** vs **Matched geometry** cards. Status:
+   - `matched` — `active_geometry_source = matched`; future wave assignments snapshot display geometry.
+   - `flagged` — matched geometry stored for review; production keeps **raw**.
+   - `failed` — raw unchanged.
+
+Editing raw coordinates resets match fields to `pending`.
+
+## HTTP API (same logic as UI)
+
+`POST /api/admin/routes/match` (admin session cookie)
+
+**Single route:**
+
+```json
+{ "routeId": "central-park-loop", "mode": "walk" }
+```
+
+**Several routes:**
+
+```json
+{ "routeIds": ["central-park-loop", "marin-headlands-loop"], "mode": "hike" }
+```
+
+**All active catalog routes:**
+
+```json
+{ "allActive": true, "mode": "walk" }
+```
+
+Modes: `walk` | `hike` | `bicycle` | `road_bike` | `drive`.
+
+## CLI (batch / automation / agents)
+
+From repo root:
+
+```bash
+cd apps/web
+pnpm exec tsx scripts/match-race-routes.ts --id central-park-loop --mode walk
+pnpm exec tsx scripts/match-race-routes.ts --id route-a,route-b --mode bicycle
+pnpm exec tsx scripts/match-race-routes.ts --active --mode walk
+```
+
+Stdout is TSV: `routeId<TAB>status`. Exit code `1` if any route failed.
+
+To re-run matching after changing raw GPS, save the route in admin (or update coordinates), then match again — provider is swappable via `MapMatcher` in `packages/shared/src/map-matching`.
+
+## Schema reference
+
+| Column | Purpose |
+|--------|---------|
+| `coordinates` | Immutable raw catalog GPS (admin source of truth) |
+| `matched_geometry` | Snapped line (`[[lng,lat],…]`), same validation as raw |
+| `match_status` | `pending` \| `matched` \| `flagged` \| `failed` |
+| `match_metrics` | QA JSON (points, unmatched ratio, distance delta, flags) |
+| `active_geometry_source` | `matched` only when `match_status = matched` |
+
+Display geometry for new weekly assignments: `effectiveRaceRouteCoordinates()` / SQL `private.race_route_display_coordinates()`. Frozen weekly snapshots keep geometry from assign time.
+
+## Asking an agent to match routes
+
+Provide route id(s) from `race_routes.id` and mode. The agent can:
+
+- Run the CLI above against your env, or
+- Call the admin match API if you are signed in locally, or
+- Extend `matchRaceRouteCatalogEntries` with another provider implementing `MapMatcher`.

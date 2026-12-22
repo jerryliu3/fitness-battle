@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createRaceCourse, ONBOARDING_OVERTAKE_SURFACE_ID, type LngLat } from "@fitness-battle/shared";
+import {
+  createRaceCourse,
+  ONBOARDING_OVERTAKE_SURFACE_ID,
+  type LngLat,
+  type MapMatchMode,
+  type RaceRouteMatchStatus,
+} from "@fitness-battle/shared";
 import type { AdminRaceRoute } from "@/lib/admin-route-input";
 import { MAX_ADMIN_ROUTE_BYTES, parseAdminRouteGpx } from "@/lib/admin-route-input";
 import { AppParagraph, AppText, SectionHeader } from "@/ui/section";
@@ -27,6 +33,14 @@ export function AdminRoutesWorkspace() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [coordinates, setCoordinates] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
+  const [matchMode, setMatchMode] = useState<MapMatchMode>("walk");
+  const [matchMeta, setMatchMeta] = useState<{
+    status: RaceRouteMatchStatus;
+    metrics?: AdminRaceRoute["match_metrics"];
+    matched_geometry?: LngLat[] | null;
+    active_geometry_source?: AdminRaceRoute["active_geometry_source"];
+    matched_at?: string | null;
+  } | null>(null);
 
   const coordPreview = useMemo(() => {
     if (!coordinates.trim()) return { error: "Import a GPX file or paste coordinates to preview." };
@@ -55,6 +69,7 @@ export function AdminRoutesWorkspace() {
   function beginNewRoute() {
     setDraft(emptyRouteDraft());
     setCoordinates("");
+    setMatchMeta(null);
     setEditorOpen(true);
     setNote("");
   }
@@ -67,6 +82,16 @@ export function AdminRoutesWorkspace() {
       const { coordinates: points, ...metadata } = route as AdminRaceRoute;
       setDraft(metadata);
       setCoordinates(JSON.stringify(points));
+      setMatchMeta({
+        status: metadata.match_status ?? "pending",
+        metrics: metadata.match_metrics ?? undefined,
+        matched_geometry: metadata.matched_geometry ?? null,
+        active_geometry_source: metadata.active_geometry_source ?? "raw",
+        matched_at: metadata.matched_at ?? null,
+      });
+      if (metadata.match_mode && ["walk", "hike", "bicycle", "road_bike", "drive"].includes(metadata.match_mode)) {
+        setMatchMode(metadata.match_mode as MapMatchMode);
+      }
       setEditorOpen(true);
     });
   }
@@ -87,11 +112,41 @@ export function AdminRoutesWorkspace() {
     void perform(async (signal, current) => {
       const route = await saveRouteDraft(read, draft, coordinates, signal);
       if (!current()) return;
-      const { coordinates: points, ...metadata } = route;
+      const { coordinates: points, ...metadata } = route as AdminRaceRoute;
       setDraft(metadata);
       setCoordinates(JSON.stringify(points));
+      setMatchMeta({
+        status: metadata.match_status ?? "pending",
+        metrics: metadata.match_metrics ?? undefined,
+        matched_geometry: metadata.matched_geometry ?? null,
+        active_geometry_source: metadata.active_geometry_source ?? "raw",
+        matched_at: metadata.matched_at ?? null,
+      });
       setNote(metadata.updated_at ? "Route saved." : "Route added to the catalog.");
       loadCatalog();
+    });
+  }
+
+  function runMapMatch() {
+    if (!draft?.id || busy) return;
+    void perform(async (signal, current) => {
+      const { route, match } = await read("/api/admin/routes/match", signal, { routeId: draft.id, mode: matchMode });
+      if (!current()) return;
+      const saved = route as AdminRaceRoute;
+      setMatchMeta({
+        status: saved.match_status ?? match.status,
+        metrics: saved.match_metrics ?? match.metrics,
+        matched_geometry: saved.matched_geometry ?? match.matchedCoordinates,
+        active_geometry_source: saved.active_geometry_source ?? match.activeGeometrySource,
+        matched_at: saved.matched_at ?? new Date().toISOString(),
+      });
+      setNote(
+        saved.match_status === "matched"
+          ? "Map match succeeded. Future wave assignments use matched geometry."
+          : saved.match_status === "flagged"
+            ? "Map match finished with QA flags. Production keeps the raw path."
+            : "Map match failed. Raw geometry unchanged.",
+      );
     });
   }
 
@@ -178,16 +233,65 @@ export function AdminRoutesWorkspace() {
             <div style={{ display: "grid", gap: 8, alignContent: "start" }}>
               {coordPreview.course ? (
                 <>
-                  <RouteMapPreview coordinates={coordPreview.course.coordinates} name={draft.name || "route"} height={280} />
+                  <AppText role="label">Raw catalog geometry</AppText>
+                  <RouteMapPreview coordinates={coordPreview.course.coordinates} name={draft.name || "route"} height={220} />
                   <AppParagraph typographyRole="body">
                     {(coordPreview.course.length / 1000).toFixed(2)} km · {coordPreview.course.coordinates.length.toLocaleString()} points
                   </AppParagraph>
+                  {draft.updated_at ? (
+                    <div style={{ display: "grid", gap: 8 }}>
+                      <label className="fb-copy">
+                        Match mode
+                        <select
+                          className="fb-input"
+                          style={{ display: "block", width: "100%" }}
+                          value={matchMode}
+                          disabled={busy}
+                          onChange={event => setMatchMode(event.target.value as MapMatchMode)}
+                        >
+                          <option value="walk">walk</option>
+                          <option value="hike">hike</option>
+                          <option value="bicycle">bicycle</option>
+                          <option value="road_bike">road_bike</option>
+                          <option value="drive">drive</option>
+                        </select>
+                      </label>
+                      <div className="focus-actions">
+                        <button type="button" className="fb-btn-line" disabled={busy} onClick={runMapMatch}>
+                          Snap to roads (Geoapify)
+                        </button>
+                      </div>
+                      {matchMeta ? (
+                        <AppParagraph typographyRole="body">
+                          Match {matchMeta.status}
+                          {matchMeta.matched_at ? ` · ${new Date(matchMeta.matched_at).toLocaleString()}` : ""}
+                        </AppParagraph>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <AppParagraph typographyRole="body">Save the route before running map matching.</AppParagraph>
+                  )}
                 </>
               ) : (
                 <AppParagraph typographyRole="body">{coordPreview.error}</AppParagraph>
               )}
             </div>
           </div>
+        </section>
+      ) : null}
+
+      {editorOpen && draft?.updated_at && matchMeta?.matched_geometry && matchMeta.matched_geometry.length >= 2 ? (
+        <section className="fb-card" style={{ padding: 16, display: "grid", gap: 8 }}>
+          <SectionHeader title="Matched geometry (Geoapify)" />
+          <RouteMapPreview coordinates={matchMeta.matched_geometry} name={`${draft.name} · matched`} height={220} />
+          <AppParagraph typographyRole="body">
+            Status {matchMeta.status}
+            {matchMeta.active_geometry_source ? ` · active ${matchMeta.active_geometry_source}` : null}
+            {matchMeta.metrics ? ` · ${matchMeta.metrics.output_points} pts · unmatched ${(matchMeta.metrics.unmatched_ratio * 100).toFixed(1)}%` : null}
+          </AppParagraph>
+          {matchMeta.metrics?.flag_reasons?.length ? (
+            <AppParagraph typographyRole="body">Flags: {matchMeta.metrics.flag_reasons.join(", ")}</AppParagraph>
+          ) : null}
         </section>
       ) : null}
 
