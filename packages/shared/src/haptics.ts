@@ -4,6 +4,7 @@ export type HapticCue =
   | "soft"
   | "light"
   | "medium"
+  | "heavy"
   | "success"
   | "warning"
   | "error"
