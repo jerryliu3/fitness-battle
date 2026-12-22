@@ -7,6 +7,7 @@ import {
   evaluateGroundCushion,
   evaluateLiquidSurgeSegment,
   raceCourseRacerPosition,
+  type LngLat,
   type RaceCourse,
 } from "@fitness-battle/shared";
 import { FloatingCoreArrivalPulse } from "./floating-core-arrival-pulse";
@@ -19,56 +20,77 @@ export type CourseLiquidSurgeFrame = {
   arrived: boolean;
 };
 
-export function CourseLiquidWake({ course, metres, surge }: {
-  course: RaceCourse;
-  metres: number;
-  surge: CourseLiquidSurgeFrame;
-}) {
-  const { wakeLengthMeters, taperSegments, zeroIdleEpsilon } = LIQUID_SURGE_CONFIG;
-  if (surge.arrived || surge.power <= zeroIdleEpsilon || metres <= 0) return null;
+type RoutePosition = ReturnType<typeof raceCourseRacerPosition>;
 
-  // The course doubles back at its endpoints. Split any bucket that straddles one.
-  const tail = Math.max(0, metres - wakeLengthMeters);
-  const features = Array.from({ length: taperSegments }, (_, index) => {
-    const from = tail + (metres - tail) * index / taperSegments;
-    const to = tail + (metres - tail) * (index + 1) / taperSegments;
-    const u = (to - (metres - wakeLengthMeters)) / wakeLengthMeters;
-    const style = evaluateLiquidSurgeSegment({ ...surge, u });
-    if (!style) return [];
-    const bodyColor = interpolateColor(u, [0, 1], ["#FFB216", "#FFD84C"]);
-    const parts = [];
-    for (let start = from; start < to;) {
-      const end = Math.min(to, (Math.floor(start / course.length) + 1) * course.length);
-      if (end <= start) break;
-      const a = raceCourseRacerPosition(course, start);
-      const b = raceCourseRacerPosition(course, end);
-      const [low, high] = a.routeMetres <= b.routeMetres ? [a, b] : [b, a];
-      if (low.routeMetres < high.routeMetres) {
-        const corners = course.coordinates.slice(low.segment + 1, high.segment + 1);
-        const coordinates = [low.coordinate, ...corners, high.coordinate];
-        parts.push({
-          type: "Feature" as const,
-          properties: { ...style, bodyColor },
-          geometry: { type: "LineString" as const, coordinates },
-        });
-      }
-      start = end;
+export function CourseLiquidRoute({ course, position, surge, scrimColor }: {
+  course: RaceCourse;
+  position: RoutePosition;
+  surge: CourseLiquidSurgeFrame;
+  scrimColor: string;
+}) {
+  const { lateralMetres, returning, routeMetres } = position;
+  const start = returning ? course.length : 0;
+  const end = returning ? 0 : course.length;
+  const direction = returning ? -1 : 1;
+  const travelled = Math.abs(routeMetres - start);
+  const { wakeLengthMeters, taperSegments, zeroIdleEpsilon } = LIQUID_SURGE_CONFIG;
+  const sample = (metres: number) => metres === routeMetres
+    ? position
+    : raceCourseRacerPosition(course, metres, lateralMetres);
+  const slice = (from: RoutePosition, to: RoutePosition): LngLat[] => {
+    const [low, high] = from.routeMetres < to.routeMetres ? [from, to] : [to, from];
+    const first = low.segment + 1;
+    const last = course.metres[high.segment] === high.routeMetres ? high.segment : high.segment + 1;
+    const corners = lateralMetres
+      ? course.metres.slice(first, last).map(metres => sample(metres).coordinate)
+      : course.coordinates.slice(first, last);
+    return [from.coordinate, ...(from === low ? corners : corners.reverse()), to.coordinate];
+  };
+  const feature = (coordinates: LngLat[], properties: Record<string, string | number>) => ({
+    type: "Feature" as const,
+    properties,
+    geometry: { type: "LineString" as const, coordinates },
+  });
+  const features = [];
+  if (routeMetres !== end) features.push(feature(slice(position, sample(end)), { role: "ahead" }));
+  if (travelled > 0) features.push(feature(slice(sample(start), position), { role: "painted" }));
+
+  if (!surge.arrived && surge.power > zeroIdleEpsilon && travelled > 0) {
+    const length = Math.min(wakeLengthMeters, travelled);
+    for (let index = 0; index < taperSegments; index++) {
+      const from = routeMetres - direction * length * (1 - index / taperSegments);
+      const to = routeMetres - direction * length * (1 - (index + 1) / taperSegments);
+      const u = 1 - Math.abs(routeMetres - to) / wakeLengthMeters;
+      const style = evaluateLiquidSurgeSegment({ ...surge, u });
+      if (!style || from === to) continue;
+      features.push(feature(slice(sample(from), sample(to)), {
+        ...style,
+        role: "wake",
+        bodyColor: interpolateColor(u, [0, 1], ["#FFB216", "#FFD84C"]),
+      }));
     }
-    return parts;
-  }).flat();
+  }
 
   return (
-    <ShapeSource id="liquid-surge" shape={{ type: "FeatureCollection", features }}>
-      <LineLayer id="liquid-bloom" slot="top" style={{
-        lineColor: "#FFB812", lineBlur: 4, lineCap: "round", lineJoin: "round", lineEmissiveStrength: 1,
+    <ShapeSource id="fuel-route" shape={{ type: "FeatureCollection", features }}>
+      <LineLayer id="fuel-ahead" slot="top" filter={["==", ["get", "role"], "ahead"]} style={{
+        lineColor: scrimColor, lineOpacity: 0.42, lineWidth: LIQUID_SURGE_CONFIG.baseRibbonWidthPx,
+        lineCap: "round", lineJoin: "round", lineEmissiveStrength: 1,
+      }} />
+      <LineLayer id="fuel-painted" slot="top" filter={["==", ["get", "role"], "painted"]} style={{
+        lineColor: "#F6B21A", lineWidth: LIQUID_SURGE_CONFIG.baseRibbonWidthPx,
+        lineCap: "round", lineJoin: "round", lineEmissiveStrength: 1,
+      }} />
+      <LineLayer id="liquid-bloom" slot="top" filter={["==", ["get", "role"], "wake"]} style={{
+        lineColor: "#FFB812", lineBlur: 4, lineCap: "butt", lineJoin: "round", lineEmissiveStrength: 1,
         lineWidth: ["get", "bloomWidthPx"], lineOpacity: ["get", "bloomAlpha"],
       }} />
-      <LineLayer id="liquid-body" slot="top" style={{
-        lineColor: ["get", "bodyColor"], lineCap: "round", lineJoin: "round", lineEmissiveStrength: 1,
+      <LineLayer id="liquid-body" slot="top" filter={["==", ["get", "role"], "wake"]} style={{
+        lineColor: ["get", "bodyColor"], lineCap: "butt", lineJoin: "round", lineEmissiveStrength: 1,
         lineWidth: ["get", "bodyWidthPx"], lineOpacity: ["get", "bodyAlpha"],
       }} />
-      <LineLayer id="liquid-core" slot="top" style={{
-        lineColor: "#FFF8CC", lineCap: "round", lineJoin: "round", lineEmissiveStrength: 1,
+      <LineLayer id="liquid-core" slot="top" filter={["==", ["get", "role"], "wake"]} style={{
+        lineColor: "#FFF8CC", lineCap: "butt", lineJoin: "round", lineEmissiveStrength: 1,
         lineWidth: ["get", "coreWidthPx"], lineOpacity: ["get", "coreAlpha"],
       }} />
     </ShapeSource>
@@ -89,7 +111,7 @@ export function CourseLiquidAvatar({ surge, pitchDeg, width, name, avatarUrl, re
   const border = width * 0.01;
   const box = Math.max(80, size * 1.6);
   const center = box / 2;
-  const portraitY = center - size * 0.38;
+  const portraitY = center - size / 2;
 
   return (
     <View collapsable={false} pointerEvents="none" style={{ width: box, height: box }}>

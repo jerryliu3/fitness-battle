@@ -523,10 +523,9 @@ The rendered-screen follow-up makes Home, Compete and Progress screen titles exp
 
 The root account provider owns event presentation across Home / Compete / Progress / Crew. Browsing a field never consumes a rank-change event. A saved baseline is scoped by account, sport, competition track, period and display units; first loads seed quietly. Later own-volume passes and peer-driven passes open a full-screen scene regardless of the current tab. Each crossing slows the camera, names the actual competitor, increments the overtake total and builds the combo. Rival movement uses a neutral chase treatment. Final place and volume match the settled current field; confirmation returns to the parent application. Reduced motion shows the same result immediately. These are accumulated-effort replays, not live GPS races.
 
-One modal stays mounted through review and movement. The native review selects new workouts by default and starts the account save when the athlete taps **See route →**. Once the save attempt finishes, eligible sports reveal their courses in sequence. The map’s back control pauses progress and opens the saved selection. Historical workouts can be reviewed without inventing passes in a past period.
+One modal stays mounted through review and movement. Sync review uses the workout carousel, activity detail explorer, Energy Core, and swipe to save. Confirmation starts the account save before route playback. Eligible sports reveal their routes in sequence.
 
-Native route fueling uses slate ink `#172D3D`, gold `#FFBC13`, a 7 px painted ribbon `#F6B21A`, and a white receipt with whole Energy. The hold control drains a circular charge ring. The camera, route wake, and avatar share a power envelope. At rest, the wake and ground cushion disappear. Reduced motion completes the route immediately when the athlete activates playback.
-
+Route fueling uses the same liquid-filled Energy Core as sync review. Holding the orb advances the route, and Skip opens standings immediately. The translucent route ahead, solid gold trail, and wake meet at the avatar’s course position. The wake and ground cushion disappear at rest. Standings open in an expandable material sheet with Replay and Done or the next sport.
 
 ### Launch animation — October 24
 

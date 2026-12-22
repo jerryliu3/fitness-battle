@@ -19,7 +19,7 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { activityTrainingXp, clubDuration, distanceUnitLabel, formatDistanceM, MEDAL_GOLD, accountTimeZone, competeNow, syncChargeBenchmark, formatAccountDateTime, sportById, activityRoute, SHELL_TYPOGRAPHY, SYNC_REVIEW_SAVE_DELAY_MS, type CompeteState, type CompetitionMoment as Moment, type SyncReviewReceipt } from "@fitness-battle/shared";
+import { MEDAL_GOLD, accountTimeZone, competeNow, syncChargeBenchmark, formatAccountDateTime, sportById, activityRoute, SHELL_TYPOGRAPHY, SYNC_REVIEW_SAVE_DELAY_MS, type CompeteState, type CompetitionMoment as Moment, type SyncReviewReceipt } from "@fitness-battle/shared";
 import { AppIcon } from "../ui/app-icon";
 import { ActivityIcon } from "../ui/activity-icon";
 import { MaterialClose } from "../ui/material-back";
@@ -28,7 +28,7 @@ import { RouteStaticPreview } from "../ui/route-static-preview";
 
 import { SyncEnergyCore } from "../ui/sync-energy-core";
 import { ScreenFade } from "../ui/screen-fade";
-import { FloatingCoreMoment } from "./floating-core-moment";
+import { CompetitionMoment } from "./competition-moment";
 import { useBootOpened } from "../ui/boot-readiness";
 import { useImmersiveExperienceHold } from "../ui/immersive-experience";
 import { useReducedMotion } from "../ui/use-reduced-motion";
@@ -44,61 +44,19 @@ function confirmCancelSync(onCancel: () => void) {
   );
 }
 
-export function SyncReview({ receipt, state, moment, debug = false, remaining = 0, nextSport, earnedXp, preparing = false, savedReview, onComplete, onAcknowledge = () => {} }: {
-  receipt: SyncReviewReceipt | null; state: CompeteState; debug?: boolean; moment?: Moment | null;
-  remaining?: number; nextSport?: string; earnedXp?: number; preparing?: boolean;
-  savedReview?: { receipt: SyncReviewReceipt; state: CompeteState } | null;
+export function SyncReview({ receipt, state, moment, debug = false, remaining = 0, nextSport, earnedXp, onComplete, onAcknowledge = () => {} }: {
+  receipt: SyncReviewReceipt | null; state: CompeteState; debug?: boolean; moment?: Moment | null; remaining?: number; nextSport?: string; earnedXp?: number;
   onComplete: (selected?: readonly string[], quiet?: boolean) => unknown; onAcknowledge?: () => void;
 }) {
   const reduced = useReducedMotion();
   const bootOpened = useBootOpened();
   const inline = useRef(!bootOpened).current;
-  const [reviewing, setReviewing] = useState(false);
-  useImmersiveExperienceHold(Boolean(receipt || moment || preparing));
-
-  const closeReview = () => {
-    if (receipt?.confirmBeforeSave) confirmCancelSync(() => onComplete([], true));
-    else onComplete(undefined, true);
-  };
+  useImmersiveExperienceHold(Boolean(receipt || moment));
   const close = () => {
-    if (preparing) return;
-    if (receipt) closeReview();
-    else if (reviewing) setReviewing(false);
-    else if (savedReview) setReviewing(true);
-    else onAcknowledge();
+    if (receipt) confirmCancelSync(() => onComplete([], true));
   };
   const body = (
-    <SafeAreaProvider>
-      <ScreenFade identity={receipt ? `receipt:${receipt.account}:${receipt.day}` : preparing ? "preparing-route" : `moment:${moment?.id}`}>
-        {receipt?.confirmBeforeSave ? (
-          <Review key={`${receipt.account}:${receipt.day}`} receipt={receipt} state={state} onComplete={onComplete} />
-        ) : receipt ? (
-          <RouteReview key={`${receipt.account}:${receipt.day}`} receipt={receipt} state={state} onClose={closeReview}
-            onRoute={ids => {
-              setReviewing(false);
-              onComplete(ids);
-            }} />
-        ) : preparing ? (
-          <View style={routeStyles.preparing} accessibilityRole="progressbar" accessibilityLabel="Saving activities">
-            <ActivityIndicator color="#172D3D" />
-            <Text style={[textStyle("label"), routeStyles.ink]}>Saving activities…</Text>
-          </View>
-        ) : moment ? (
-          <View style={{ flex: 1 }}>
-            <View style={{ flex: 1 }} accessibilityElementsHidden={reviewing} importantForAccessibility={reviewing ? "no-hide-descendants" : "auto"}>
-              <FloatingCoreMoment key={moment.id} earnedXp={earnedXp} moment={moment} debug={debug}
-                remaining={remaining} nextSport={nextSport} active={bootOpened && !reviewing}
-                onBack={savedReview ? () => setReviewing(true) : undefined} onConfirm={onAcknowledge} />
-            </View>
-            {savedReview && reviewing ? (
-              <View style={StyleSheet.absoluteFill}>
-                <RouteReview {...savedReview} committed onClose={() => setReviewing(false)} onRoute={() => setReviewing(false)} />
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-      </ScreenFade>
-    </SafeAreaProvider>
+    <SafeAreaProvider><ScreenFade identity={receipt ? `receipt:${receipt.account}:${receipt.day}` : `moment:${moment?.id}`}>{!receipt && moment ? <CompetitionMoment key={moment.id} floatingCore earnedXp={earnedXp} moment={moment} debug={debug} remaining={remaining} nextSport={nextSport} active={bootOpened} onConfirm={onAcknowledge}/> : receipt ? <Review key={`${receipt.account}:${receipt.day}`} receipt={receipt} state={state} onComplete={onComplete}/> : null}</ScreenFade></SafeAreaProvider>
   );
   if (inline) {
     return <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 95 }}>{body}</View>;
@@ -107,92 +65,6 @@ export function SyncReview({ receipt, state, moment, debug = false, remaining = 
     {body}
   </Modal>;
 }
-
-function RouteReview({ receipt, state, onClose, onRoute, committed = false }: {
-  receipt: SyncReviewReceipt; state: CompeteState; onClose: () => void;
-  onRoute: (ids: string[]) => void; committed?: boolean;
-}) {
-  const [excluded, setExcluded] = useState<string[]>([]);
-  const submitted = useRef(false);
-  const dimensions = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const width = Math.max(1, dimensions.width - insets.left - insets.right - 32);
-  const history = useMemo(() => [...state.activities, ...receipt.activities], [state.activities, receipt.activities]);
-  const rows = useMemo(() => receipt.activities.map(activity => ({
-    activity,
-    energy: activityTrainingXp(activity, history),
-  })), [receipt.activities, history]);
-  const selected = rows.filter(row => !excluded.includes(row.activity.id));
-  const total = Math.round(selected.reduce((sum, row) => sum + row.energy, 0));
-  const preview = useMemo(() => receipt.activities.map(activity => activityRoute(activity)).find(Boolean), [receipt.activities]);
-
-  return (
-    <SafeAreaView style={routeStyles.screen}>
-      <View style={routeStyles.title}>
-        <Text accessibilityRole="header" style={[textStyle("heading"), routeStyles.ink]}>Activities synced</Text>
-        <MaterialClose label={committed ? "Return to route" : "Close activities"} onPress={onClose} />
-      </View>
-      <ScrollView contentContainerStyle={routeStyles.content}>
-        {preview ? <RouteStaticPreview coordinates={preview} width={width} height={Math.min(190, width * 0.44)}
-          strokeColor="#F6B21A" showPlayBadge={false} /> : null}
-        <View style={routeStyles.list}>
-          {rows.map(({ activity, energy }) => {
-            const checked = !excluded.includes(activity.id);
-            const name = sportById(activity.sport).name;
-            const details = [
-              activity.distanceM > 0 ? `${formatDistanceM(activity.distanceM, state.units)} ${distanceUnitLabel(state.units)}` : null,
-              clubDuration(activity.movingSec),
-            ].filter(Boolean).join(" · ");
-            return (
-              <Pressable key={activity.id} accessibilityRole={committed ? undefined : "checkbox"}
-                accessibilityLabel={`${name}, ${details}, +${Math.round(energy)} Energy`}
-                accessibilityState={committed ? undefined : { checked }} disabled={committed}
-                style={routeStyles.row} onPress={() => {
-                  setExcluded(ids => ids.includes(activity.id) ? ids.filter(id => id !== activity.id) : [...ids, activity.id]);
-                  void playCue("selection");
-                }}>
-                {!committed ? <Text style={[textStyle("label"), routeStyles.check, checked && routeStyles.checked]}>{checked ? "✓" : ""}</Text> : null}
-                <View style={{ flex: 1 }}>
-                  <Text style={[textStyle("label"), routeStyles.ink]}>{name}</Text>
-                  <Text style={[textStyle("caption"), routeStyles.muted]}>{details}</Text>
-                </View>
-                <Text style={[textStyle("label"), routeStyles.ink]}>+{Math.round(energy)} ⚡</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <View style={routeStyles.reward}>
-          <Text style={[textStyle("heading"), routeStyles.ink]}>+{total} Energy</Text>
-          <Text style={[textStyle("caption"), routeStyles.muted]}>{selected.length} {selected.length === 1 ? "activity" : "activities"}</Text>
-        </View>
-      </ScrollView>
-      <Pressable accessibilityRole="button" disabled={!selected.length} style={[routeStyles.cta, !selected.length && { opacity: 0.45 }]}
-        onPress={() => {
-          if (submitted.current) return;
-          submitted.current = true;
-          onRoute(selected.map(row => row.activity.id));
-        }}>
-        <Text style={[textStyle("label"), routeStyles.ink]}>{committed ? "Return to route →" : "See route →"}</Text>
-      </Pressable>
-    </SafeAreaView>
-  );
-}
-
-const routeStyles = StyleSheet.create({
-  preparing: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#FAFBF8" },
-  screen: { flex: 1, backgroundColor: "#FAFBF8", paddingHorizontal: 16, paddingBottom: 12 },
-  title: { minHeight: 56, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  ink: { color: "#172D3D" },
-  muted: { color: "#586977" },
-  content: { gap: 14, paddingBottom: 16 },
-  list: { gap: 8 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderColor: "#DAE1DD", borderRadius: 14, padding: 12, backgroundColor: "#FFFFFF" },
-  check: { width: 24, height: 24, borderRadius: 6, overflow: "hidden", borderWidth: 1, borderColor: "#586977", color: "#172D3D", textAlign: "center" },
-  checked: { backgroundColor: "#FFBC13", borderColor: "#FFBC13" },
-  reward: { borderRadius: 16, backgroundColor: "#FFF0BD", padding: 16, gap: 4 },
-  cta: { minHeight: 50, borderRadius: 24, backgroundColor: "#FFBC13", alignItems: "center", justifyContent: "center" },
-});
-
 function Review({ receipt, state, onComplete }: { receipt: SyncReviewReceipt; state: CompeteState; onComplete: (selected?: readonly string[], quiet?: boolean) => unknown }) {
 const c=useThemeColors();
 
