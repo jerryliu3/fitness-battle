@@ -178,6 +178,7 @@ export function AdminSpecialEventsWorkspace() {
   function discardOr(run: () => void) { if (dirty) ask("Discard unsaved changes?", "Your unsaved event edits will be lost.", run); else run(); }
   function go(next: number) {
     if (advanced) { setConfigError("Apply or discard JSON before continuing."); return; }
+    if (next >= 2) { try { validateSpecialEventConfig(draft.config); } catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid rules."); return; } }
     if (next === 3) { try { validateSpecialEventEditionInput(scheduledDraft()); } catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid edition."); return; } }
     setConfigError(""); setStep(next);
   }
@@ -185,7 +186,7 @@ export function AdminSpecialEventsWorkspace() {
     <div style={{ display: "grid", gap: 20 }}>
       <AdminRequestFeedback receipt={receipt} notice={notice} busy={busy} />
       <div role="group" aria-label="Event workspace" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        {(["editions", "templates", "editor"] as const).map(item => <AdminButton key={item} disabled={busy} aria-pressed={tab === item} onClick={() => item === "editor" ? setTab(item) : discardOr(() => { resetDraft(); setTab(item); })}>{item === "editions" ? "Editions" : item === "templates" ? "Recurring templates" : "Create / edit"}</AdminButton>)}
+        {(["editions", "templates", "editor"] as const).map(item => <AdminButton key={item} disabled={busy} aria-pressed={tab === item} onClick={() => item === tab ? undefined : item === "editor" ? setTab(item) : discardOr(() => { resetDraft(); setTab(item); })}>{item === "editions" ? "Editions" : item === "templates" ? "Recurring templates" : "Create / edit"}</AdminButton>)}
         <AdminButton disabled={busy} onClick={load}>Refresh catalog</AdminButton>
       </div>
       {tab === "editor" && <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
@@ -199,7 +200,7 @@ export function AdminSpecialEventsWorkspace() {
         </AppParagraph>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {SPECIAL_EVENT_PRESETS.map((p) => (
-            <button key={p.id} type="button" className="fb-btn-line" disabled={busy} onClick={() => discardOr(() => { resetDraft(newDraft(p.id, draft.sport)); setNote(`Loaded "${p.label}" preset.`); })}>
+            <button key={p.id} type="button" className="fb-btn-line" disabled={busy} onClick={() => discardOr(() => { const next = newDraft(p.id, draft.sport); resetDraft(next); setBaseline(""); setWeeks(p.weeks); setNote(`Loaded "${p.label}" preset.`); })}>
               {p.label}
             </button>
           ))}
