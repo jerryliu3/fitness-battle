@@ -19,7 +19,7 @@ vi.mock("@/features/you/admin-scenario-controls", () => ({ AdminScenarioControls
 vi.mock("@/features/you/admin-field-controls", () => ({ AdminFieldControls: () => null }));
 vi.mock("@/features/split/components/week-reveal", () => ({ WeekReveal: () => null }));
 
-import AdminLab from "./page";
+import AdminLab from "./legacy/page";
 import { WeekReveal } from "@/features/split/components/week-reveal";
 
 let renderer: ReactTestRenderer;
