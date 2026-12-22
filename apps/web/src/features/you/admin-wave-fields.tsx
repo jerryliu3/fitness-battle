@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import type { AdminWaveFieldParticipants } from "@/lib/admin-wave-participants";
 import { AdminButton, AdminConfirmDialog, AdminEmptyState, AdminRequestFeedback, AdminTable } from "@/features/admin/components/admin-primitives";
 import { AppHeading, AppParagraph, AppText } from "@/ui/section";
@@ -13,6 +13,7 @@ export function AdminWaveFields({ fields, onChanged, onBusy }: { fields: AdminWa
   const [locked, setLocked] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
+  const reportBusy = useCallback((value: boolean) => { setLocked(value); onBusy(value); }, [onBusy]);
   const visible = fields.filter(field => [field.fieldName, field.sport, ...field.members.flatMap(member => [member.displayName, member.email ?? "", member.id])].some(value => value.toLowerCase().includes(query.trim().toLowerCase())));
   const field = visible.find(row => row.fieldId === selected) ?? visible[0];
   return <>
@@ -24,7 +25,7 @@ export function AdminWaveFields({ fields, onChanged, onBusy }: { fields: AdminWa
         <AppHeading level={3} role="heading">{sport}</AppHeading>
         {visible.filter(row => row.sport === sport).map(row => <AdminButton key={row.fieldId} disabled={locked} aria-pressed={field?.fieldId === row.fieldId} onClick={() => setSelected(row.fieldId)}>{row.fieldName} · {row.members.length} athletes</AdminButton>)}
       </div>)}
-      {field && <FieldDetail key={field.fieldId} field={field} query={query} onChanged={onChanged} onBusy={value => { setLocked(value); onBusy(value); }} />}
+      {field && <FieldDetail key={field.fieldId} field={field} query={query} onChanged={onChanged} onBusy={reportBusy} />}
     </>}
   </>;
 }
@@ -35,20 +36,23 @@ function FieldDetail({ field, query, onChanged, onBusy }: { field: AdminWaveFiel
   const [reason, setReason] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [action, setAction] = useState<Action | null>(null);
-  useEffect(() => { onBusy(busy || action !== null); }, [busy, action]);
+  useEffect(() => { onBusy(busy || action !== null); return () => onBusy(false); }, [busy, action, onBusy]);
   const target = field.members[0]?.id;
-  const eligible = preview && Date.parse(preview.wave_start) < Date.now() && Date.parse(preview.week_end) > Date.now();
+  const isEligible = () => preview !== null && Date.parse(preview.wave_start) < Date.now() && Date.parse(preview.week_end) > Date.now();
+  const eligible = isEligible();
   function load() {
     setPreview(null); setReason(""); setConfirmation("");
     if (!target) return;
     void perform(async (signal, current) => {
       const data = await read("/api/admin/fields?target=" + encodeURIComponent(target), signal);
       const row = (data.fields as Preview[]).find(item => item.id === field.fieldId);
-      if (current()) setPreview(row && row.member_ids.includes(target) ? row : null);
+      if (!current()) return;
+      if (!row || !row.member_ids.includes(target)) throw new Error("This field is not currently eligible for operations.");
+      setPreview(row);
     }, "read");
   }
   function commit() {
-    if (!action || !preview || !eligible || !target || busy || reason.trim().length < 8 || confirmation !== "WAVE " + field.fieldId) return;
+    if (!action || !preview || !isEligible() || !target || busy || reason.trim().length < 8 || confirmation !== "WAVE " + field.fieldId) return;
     const chosen = action;
     setAction(null);
     setPreview(null);
