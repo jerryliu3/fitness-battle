@@ -42,7 +42,7 @@ export function AdminAthletesWorkspace() {
       </form>
       <AdminRequestFeedback busy={api.busy} receipt={api.receipt} notice={api.notice} />
       {rows && (rows.length ? <AdminTable ariaLabel="Athletes"><thead><tr><th scope="col">Athlete</th><th scope="col">Account</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td><AdminButton disabled={mutationBusy} aria-pressed={selected?.id === row.id} onClick={() => setSelected(row)}><UserAvatar name={row.displayName || "Athlete"} size={32} /> {row.displayName || "Unnamed athlete"}</AdminButton></td><td><code>{row.id.slice(0, 8)}…</code></td></tr>)}</tbody></AdminTable> : <AdminEmptyState title="No matching athletes" description="Try another name or an exact account ID." />)}
-      <div className="focus-actions"><AdminButton disabled={mutationBusy || api.busy || page === 0} onClick={() => search(submitted, page - 1)}>Previous</AdminButton><span>Page {page + 1}</span><AdminButton disabled={api.busy || !more} onClick={() => search(submitted, page + 1)}>Next</AdminButton></div>
+      <div className="focus-actions"><AdminButton disabled={mutationBusy || api.busy || page === 0} onClick={() => search(submitted, page - 1)}>Previous</AdminButton><span>Page {page + 1}</span><AdminButton disabled={mutationBusy || api.busy || !more} onClick={() => search(submitted, page + 1)}>Next</AdminButton></div>
     </section>
     {selected ? <AthleteDetail key={selected.id} identity={selected} owner={user?.id ?? ""} mutationBusy={mutationBusy} onBusy={setMutationBusy} /> : <AdminEmptyState title="Select an athlete" description="Enrollment, active fields and recent results appear here." />}
   </div>;
