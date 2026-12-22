@@ -255,7 +255,7 @@ const SHELL_COLORS=useThemeColors();
         <HeroUINativeProvider>
           <MobilePostHogProvider>
             <AuthProvider>
-              <LaunchGate splashReady={fontsLoaded} fallback={fontFallback} destinationReady={destinationReady}>
+              <LaunchGate splashReady={fontsLoaded || (!fontError && !fontLoadTimedOut)} fallback={fontFallback} destinationReady={destinationReady}>
                 <StatusBar style={mode === "dark" ? "light" : "dark"} />
                 <MobileScreenTracker />
                 <AthleteBlocksProvider>
