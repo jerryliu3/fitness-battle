@@ -86,7 +86,7 @@ export default function Onboarding() {
   const f = useFocusStyles();
   const c = useThemeColors();
   const reduced = useReducedMotion();
-  const { state, canWrite, canWriteLocal, dispatch, refresh, debugActive } = useCompeteStore();
+  const { state, canWrite, canWriteLocal, dispatch, refresh } = useCompeteStore();
   const { user, accessToken, offlineMode } = useAuth();
   const writable = canWrite || canWriteLocal || offlineMode;
   const router = useRouter();
@@ -554,6 +554,25 @@ export default function Onboarding() {
   }, [step, ready, calibrationMode, calibrationProvider, preview]);
 
   const eventsToJoin = useMemo(() => resolveOnboardingEventsToJoin(sport, selectedSports), [sport, selectedSports]);
+
+  const renderTicket = (item: SportId) => (
+    <EventRegistration
+      state={state!}
+      event={item}
+      registered={registered}
+      ticketOnly
+      showCourseMap
+      hideTicketAction
+      busy={saving}
+      error={saveError ?? undefined}
+      onBack={() => {
+        setRegistered(false);
+        setStep(2);
+      }}
+      onClaim={handleTicketContinue}
+      onView={handleTicketContinue}
+    />
+  );
 
   useEffect(() => {
     if (step !== 3 || registered || !state || !ready || loadedKey !== key || (!preview && !user)) return;
@@ -1290,42 +1309,12 @@ export default function Onboarding() {
                 >
                   {eventsToJoin.map((item) => (
                     <View key={item} style={{ width: step3Width }}>
-                      <EventRegistration
-                        state={state}
-                        event={item}
-                        registered={registered}
-                        ticketOnly
-                        showCourseMap
-                        hideTicketAction
-                        busy={saving}
-                        error={saveError ?? undefined}
-                        onBack={() => {
-                          setRegistered(false);
-                          setStep(2);
-                        }}
-                        onClaim={handleTicketContinue}
-                        onView={handleTicketContinue}
-                      />
+                      {renderTicket(item)}
                     </View>
                   ))}
                 </ScrollView>
               ) : (
-                <EventRegistration
-                  state={state}
-                  event={activeTicketSport}
-                  registered={registered}
-                  ticketOnly
-                  showCourseMap
-                  hideTicketAction
-                  busy={saving}
-                  error={saveError ?? undefined}
-                  onBack={() => {
-                    setRegistered(false);
-                    setStep(2);
-                  }}
-                  onClaim={handleTicketContinue}
-                  onView={handleTicketContinue}
-                />
+                renderTicket(activeTicketSport)
               )}
             </View>
           )}

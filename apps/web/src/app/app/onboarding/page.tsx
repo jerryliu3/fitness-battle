@@ -673,6 +673,22 @@ function Setup({ preview }: { preview: boolean }) {
               : "Preparing your athlete profile and matching your division..."
           : "Your entry is ready for this week's wave. You can join more events anytime.";
 
+  const renderTicket = (item: SportId) => (
+    <EventRegistration
+      state={state}
+      event={item}
+      registered={registered}
+      ticketOnly
+      showCourseMap
+      hideTicketAction
+      busy={saving || (!preview && !canWrite)}
+      error={saveError ?? ""}
+      onBack={() => { setRegistered(false); setStep(2); }}
+      onClaim={handleTicketContinue}
+      onView={handleTicketContinue}
+    />
+  );
+
   return (
     <section ref={top} className="onboarding fb-stack">
       <div className="onboarding-progress" role="img" aria-label={`Setup step ${step + 1} of ${titles.length}`}>
@@ -936,36 +952,12 @@ function Setup({ preview }: { preview: boolean }) {
                   id={`onboarding-ticket-${item}`}
                   style={{ flex: "0 0 100%", scrollSnapAlign: "start" }}
                 >
-                  <EventRegistration
-                    state={state}
-                    event={item}
-                    registered={registered}
-                    ticketOnly
-                    showCourseMap
-                    hideTicketAction
-                    busy={saving || (!preview && !canWrite)}
-                    error={saveError ?? ""}
-                    onBack={() => { setRegistered(false); setStep(2); }}
-                    onClaim={handleTicketContinue}
-                    onView={handleTicketContinue}
-                  />
+                  {renderTicket(item)}
                 </div>
               ))}
             </div>
           ) : (
-            <EventRegistration
-              state={state}
-              event={activeTicketSport}
-              registered={registered}
-              ticketOnly
-              showCourseMap
-              hideTicketAction
-              busy={saving || (!preview && !canWrite)}
-              error={saveError ?? ""}
-              onBack={() => { setRegistered(false); setStep(2); }}
-              onClaim={handleTicketContinue}
-              onView={handleTicketContinue}
-            />
+            renderTicket(activeTicketSport)
           )}
 
           <div className="onboarding-actions">
