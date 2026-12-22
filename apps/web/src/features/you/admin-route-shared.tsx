@@ -1,7 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ONBOARDING_OVERTAKE_SURFACE_ID, type LngLat } from "@fitness-battle/shared";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  MEDAL_GOLD,
+  ONBOARDING_OVERTAKE_SURFACE_ID,
+  buildMapboxStaticHeatmapUrl,
+  type LngLat,
+} from "@fitness-battle/shared";
+import { webEnv } from "@/lib/env";
+import { AppText } from "@/ui/section";
 import { MAX_ADMIN_ROUTE_BYTES, parseAdminRouteGpx, validateAdminRoute, type AdminRaceRoute, type AdminRaceRouteSummary } from "@/lib/admin-route-input";
 import type { AdminRouteAssignment, AdminRouteSurface } from "@/lib/admin-route-overview";
 import type { AdminWaveFieldParticipants } from "@/lib/admin-wave-participants";
@@ -93,6 +100,60 @@ export function RouteMapPreview({ coordinates, name, height = 220 }: { coordinat
       alt={`Map preview for ${name}`}
       className="!rounded-xl"
     />
+  );
+}
+
+/** Raw vs snapped paths on one Mapbox static map (ink = catalog GPS, gold = matched). */
+export function RouteMapComparePreview({
+  raw,
+  matched,
+  name,
+  height = 260,
+}: {
+  raw: LngLat[];
+  matched: LngLat[];
+  name: string;
+  height?: number;
+}) {
+  const imageUrl = useMemo(() => {
+    const token = webEnv.mapboxAccessToken;
+    if (!token || raw.length < 2 || matched.length < 2) return null;
+    return buildMapboxStaticHeatmapUrl({
+      mapboxToken: token,
+      width: 640,
+      height,
+      mapStyle: "mapbox/outdoors-v12",
+      padding: 48,
+      routes: [
+        { coordinates: raw, color: "637482", width: 5, opacity: 0.9 },
+        { coordinates: matched, color: MEDAL_GOLD.srgbHex, width: 4, opacity: 0.95 },
+      ],
+    });
+  }, [raw, matched, height]);
+
+  if (raw.length < 2 || matched.length < 2) {
+    return <p className="fb-copy">Need raw and matched geometry to compare.</p>;
+  }
+
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      {imageUrl ? (
+        <img
+          src={imageUrl}
+          alt={`Raw and matched overlay for ${name}`}
+          loading="lazy"
+          decoding="async"
+          className="!rounded-xl"
+          style={{ width: "100%", height: "auto", border: "1px solid var(--line)" }}
+        />
+      ) : (
+        <RouteMapPreview coordinates={raw} name={`${name} raw`} height={height} />
+      )}
+      <p className="fb-copy" style={{ margin: 0, display: "flex", gap: 12, flexWrap: "wrap" }}>
+        <AppText as="span" role="caption"><span style={{ color: "#637482" }}>■</span> Raw catalog GPS</AppText>
+        <AppText as="span" role="caption"><span style={{ color: MEDAL_GOLD.srgb }}>■</span> Geoapify matched</AppText>
+      </p>
+    </div>
   );
 }
 

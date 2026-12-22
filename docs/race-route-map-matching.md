@@ -26,9 +26,10 @@ Audit staging (optional): `node packages/rankings/scripts/audit-route-library.mj
 
 1. `pnpm dev` from repo root → sign in as catalog owner → **Athlete / Admin** → **Routes**.
 2. Edit a saved route → pick **Match mode** → **Snap to roads (Geoapify)**.
-3. Compare **Raw catalog geometry** vs **Matched geometry** cards. Status:
+3. **Compare raw vs matched** — one Mapbox overlay (gray = raw, gold = snapped) after matching.
+4. Status:
    - `matched` — `active_geometry_source = matched`; future wave assignments snapshot display geometry.
-   - `flagged` — matched geometry stored for review; production keeps **raw**.
+   - `flagged` — matched geometry stored for review; production keeps **raw** until **Use matched geometry in compete** (or `POST /api/admin/routes/activate-match`).
    - `failed` — raw unchanged.
 
 Editing raw coordinates resets match fields to `pending`.

@@ -14,6 +14,7 @@ import { AppParagraph, AppText, SectionHeader } from "@/ui/section";
 import {
   AdminStatusNote,
   AdminTable,
+  RouteMapComparePreview,
   RouteMapPreview,
   adminCell,
   emptyRouteDraft,
@@ -150,6 +151,23 @@ export function AdminRoutesWorkspace() {
       );
       loadCatalog();
       if (draft?.id && editorOpen) beginEditRoute(draft.id);
+    });
+  }
+
+  function activateMatchedGeometry() {
+    if (!draft?.id || busy) return;
+    void perform(async (signal, current) => {
+      const { route } = await read("/api/admin/routes/activate-match", signal, { routeId: draft.id });
+      if (!current()) return;
+      const saved = route as AdminRaceRoute;
+      setMatchMeta({
+        status: saved.match_status ?? "matched",
+        metrics: saved.match_metrics ?? matchMeta?.metrics,
+        matched_geometry: saved.matched_geometry ?? matchMeta?.matched_geometry ?? null,
+        active_geometry_source: saved.active_geometry_source ?? "matched",
+        matched_at: saved.matched_at ?? matchMeta?.matched_at ?? null,
+      });
+      setNote("Matched geometry is active for compete and future snapshots. Refresh in-progress weeks on the Waves page if needed.");
     });
   }
 
@@ -327,17 +345,29 @@ export function AdminRoutesWorkspace() {
         </section>
       ) : null}
 
-      {editorOpen && draft?.updated_at && matchMeta?.matched_geometry && matchMeta.matched_geometry.length >= 2 ? (
-        <section className="fb-card" style={{ padding: 16, display: "grid", gap: 8 }}>
-          <SectionHeader title="Matched geometry (Geoapify)" />
-          <RouteMapPreview coordinates={matchMeta.matched_geometry} name={`${draft.name} · matched`} height={220} />
+      {editorOpen && draft?.updated_at && matchMeta?.matched_geometry && matchMeta.matched_geometry.length >= 2 && coordPreview.course ? (
+        <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
+          <SectionHeader title="Compare raw vs matched" />
+          <RouteMapComparePreview
+            raw={coordPreview.course.coordinates}
+            matched={matchMeta.matched_geometry}
+            name={draft.name || draft.id}
+            height={280}
+          />
           <AppParagraph typographyRole="body">
             Status {matchMeta.status}
-            {matchMeta.active_geometry_source ? ` · active ${matchMeta.active_geometry_source}` : null}
+            {matchMeta.active_geometry_source ? ` · compete uses ${matchMeta.active_geometry_source}` : null}
             {matchMeta.metrics ? ` · ${matchMeta.metrics.output_points} pts · unmatched ${(matchMeta.metrics.unmatched_ratio * 100).toFixed(1)}%` : null}
           </AppParagraph>
           {matchMeta.metrics?.flag_reasons?.length ? (
-            <AppParagraph typographyRole="body">Flags: {matchMeta.metrics.flag_reasons.join(", ")}</AppParagraph>
+            <AppParagraph typographyRole="body">QA flags: {matchMeta.metrics.flag_reasons.join(", ")}</AppParagraph>
+          ) : null}
+          {matchMeta.status === "flagged" ? (
+            <div className="focus-actions">
+              <button type="button" className="fb-btn" disabled={busy} onClick={activateMatchedGeometry}>
+                Use matched geometry in compete
+              </button>
+            </div>
           ) : null}
         </section>
       ) : null}
