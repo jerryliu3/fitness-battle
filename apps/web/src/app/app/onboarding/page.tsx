@@ -99,7 +99,6 @@ function Setup({ preview }: { preview: boolean }) {
   const [guestImported, setGuestImported] = useState(false);
 
   // Card Studio sheets
-  const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const [portraitPickerOpen, setPortraitPickerOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
 
@@ -462,7 +461,6 @@ function Setup({ preview }: { preview: boolean }) {
       if (!isGuestPhoto(photo)) throw new Error("Choose a smaller photo.");
       setPhotoDataUrl(photo);
       if (portrait) setAvatarPortraitChoice(portrait);
-      setPhotoSheetOpen(false);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Could not read that photo.");
     } finally {
@@ -656,8 +654,8 @@ function Setup({ preview }: { preview: boolean }) {
       ? titles[0]
       : step === 2
         ? (calibDone ? (scanStats.verified ? "Career verified." : "Calibration complete.") : "Calibrating...")
-        : step === 3 && eventsToJoin.length > 1
-          ? "Your confirmed entries"
+        : step === 3
+          ? "Get ready!"
           : titles[step];
 
   const headerSub =
@@ -692,15 +690,34 @@ function Setup({ preview }: { preview: boolean }) {
 
       {step === 0 && (
         <>
-          <div style={{ display: "flex", justifyContent: "center" }}>
-            <button
-              type="button"
-              aria-label="Edit profile photo"
-              onClick={() => setPhotoSheetOpen(true)}
-              style={{ border: 0, background: "transparent", padding: 0, width: "min(220px, 100%)", cursor: "pointer" }}
-            >
+          <div style={{ display: "grid", justifyItems: "center", gap: 10 }}>
+            <div style={{ width: "min(220px, 100%)" }}>
               <AthleteCrest model={studioCardModel} />
-            </button>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+              <label className="onboarding-photo fb-btn-line" style={{ cursor: "pointer" }}>
+                {photoBusy ? "Reading photo…" : "Upload profile photo"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={photoBusy}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    await choosePhoto(file);
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="fb-btn-line"
+                disabled={photoBusy}
+                onClick={() => setPortraitPickerOpen(true)}
+              >
+                Customize avatar
+              </button>
+            </div>
           </div>
 
           <div className="onboarding-profile-fields">
@@ -827,7 +844,7 @@ function Setup({ preview }: { preview: boolean }) {
                     </strong>
                     {label}
                   </span>
-                  <strong style={{ color: i === 2 && done ? "var(--app-action-primary)" : "var(--muted)" }}>
+                  <strong style={{ color: "var(--muted)" }}>
                     {done ? value : "…"}
                   </strong>
                 </div>
@@ -881,28 +898,72 @@ function Setup({ preview }: { preview: boolean }) {
                     aria-selected={activeItem}
                     className="onboarding-ticket-pill"
                     data-active={activeItem}
-                    onClick={() => setTicketSport(item)}
+                    onClick={() => {
+                      setTicketSport(item);
+                      document.getElementById(`onboarding-ticket-${item}`)?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+                    }}
                   >
-                    {`${itemCircuit.shortLabel} · ${itemCircuit.sportName}`}
+                    {`${itemCircuit.sportName} · ${itemCircuit.shortLabel}`}
                   </button>
                 );
               })}
             </div>
           )}
 
-          <EventRegistration
-            state={state}
-            event={activeTicketSport}
-            registered={registered}
-            ticketOnly
-            showCourseMap
-            hideTicketAction
-            busy={saving || (!preview && !canWrite)}
-            error={saveError ?? ""}
-            onBack={() => { setRegistered(false); setStep(2); }}
-            onClaim={handleTicketContinue}
-            onView={handleTicketContinue}
-          />
+          {eventsToJoin.length > 1 ? (
+            <div
+              style={{
+                display: "flex",
+                gap: 12,
+                overflowX: "auto",
+                scrollSnapType: "x mandatory",
+                scrollbarWidth: "none",
+              }}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                if (el.clientWidth <= 0) return;
+                const idx = Math.round(el.scrollLeft / el.clientWidth);
+                const nextSport = eventsToJoin[Math.max(0, Math.min(eventsToJoin.length - 1, idx))];
+                if (nextSport && nextSport !== ticketSport) setTicketSport(nextSport);
+              }}
+            >
+              {eventsToJoin.map((item) => (
+                <div
+                  key={item}
+                  id={`onboarding-ticket-${item}`}
+                  style={{ flex: "0 0 100%", scrollSnapAlign: "start" }}
+                >
+                  <EventRegistration
+                    state={state}
+                    event={item}
+                    registered={registered}
+                    ticketOnly
+                    showCourseMap
+                    hideTicketAction
+                    busy={saving || (!preview && !canWrite)}
+                    error={saveError ?? ""}
+                    onBack={() => { setRegistered(false); setStep(2); }}
+                    onClaim={handleTicketContinue}
+                    onView={handleTicketContinue}
+                  />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EventRegistration
+              state={state}
+              event={activeTicketSport}
+              registered={registered}
+              ticketOnly
+              showCourseMap
+              hideTicketAction
+              busy={saving || (!preview && !canWrite)}
+              error={saveError ?? ""}
+              onBack={() => { setRegistered(false); setStep(2); }}
+              onClaim={handleTicketContinue}
+              onView={handleTicketContinue}
+            />
+          )}
 
           <div className="onboarding-actions">
             <BackButton disabled={saving || alertsBusy} onClick={() => { setRegistered(false); setStep(2); }} />
@@ -920,8 +981,8 @@ function Setup({ preview }: { preview: boolean }) {
 
       <Sheet
         open={alertsDialogOpen}
-        title="Get event notifications?"
-        body="Stay updated on event starts, results, and activity updates."
+        title="Turn on event notifications?"
+        body="Get notified when the race starts, and stay updated on results and activity updates."
         onClose={() => {
           void respondToAlertsDialog(false);
         }}
@@ -941,7 +1002,7 @@ function Setup({ preview }: { preview: boolean }) {
             disabled={alertsBusy}
             onClick={() => void respondToAlertsDialog(true)}
           >
-            Turn on
+            Continue
           </button>
         </div>
       </Sheet>
@@ -965,36 +1026,6 @@ function Setup({ preview }: { preview: boolean }) {
             }}
           >
             Continue anyway
-          </button>
-        </div>
-      </Sheet>
-
-      <Sheet open={photoSheetOpen} title="Update profile photo" body="" onClose={() => setPhotoSheetOpen(false)}>
-        <div className="fb-stack" style={{ marginTop: 12 }}>
-          <label className="onboarding-photo fb-btn">
-            {photoBusy ? "Reading photo…" : "Upload photo"}
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              disabled={photoBusy}
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                await choosePhoto(file);
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            className="fb-btn-line"
-            disabled={photoBusy}
-            onClick={() => {
-              setPhotoSheetOpen(false);
-              setPortraitPickerOpen(true);
-            }}
-          >
-            Customize athlete look
           </button>
         </div>
       </Sheet>

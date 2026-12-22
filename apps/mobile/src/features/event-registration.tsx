@@ -288,19 +288,16 @@ export function EventRegistration({
           <EventArt event={event} feature credential />
           <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
             <CompeteSportBadge name={event} size={22} />
-            <AppText role="field" style={{ color: "rgba(255, 255, 255, 0.8)" }}>
-              {back ? "CONFIRMED ENTRY" : eventTag.toUpperCase()}
-            </AppText>
+            {!back && (
+              <AppText role="field" style={{ color: "rgba(255, 255, 255, 0.8)" }}>
+                {eventTag.toUpperCase()}
+              </AppText>
+            )}
           </View>
           <View style={{ gap: 4 }}>
             <AppText role={ticketOnly ? "heading" : "display"} accessibilityRole="header" style={{ color: c.white }}>
               {back ? "You’re on the start list." : "Your spot is ready."}
             </AppText>
-            {back ? (
-              <AppText role="body" style={{ color: "rgba(255, 255, 255, 0.82)" }}>
-                {detail.headline}
-              </AppText>
-            ) : null}
           </View>
         </View>
 
@@ -312,9 +309,9 @@ export function EventRegistration({
                   <CoursePreview state={state} sport={event} queued={false} discovery={ticketOnly} aspectRatio={2.4} blockingReady={false} />
                 </View>
               ) : null}
-              <View style={{ gap: 6 }}>
-                <AppText role="caption" secondary>YOUR WAVE STARTS IN</AppText>
-                {step === 1 || ticketOnly ? <WaveCountdown start={detail.start} now={now} prominent={!ticketOnly} /> : <AppText role="display">00:00:00</AppText>}
+              <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+                <AppText role={ticketOnly ? "body" : "display"} secondary>Your wave starts in</AppText>
+                {step === 1 || ticketOnly ? <WaveCountdown start={detail.start} now={now} prominent={!ticketOnly} hideRemaining /> : <AppText role={ticketOnly ? "body" : "display"}>00:00:00</AppText>}
               </View>
               <View style={{ transform: [{ rotate: "-5deg" }], alignSelf: "flex-start" }}>
                 <Animated.View
@@ -361,10 +358,12 @@ export function EventRegistration({
           <View style={{ position: "relative", borderTopWidth: 1, borderStyle: "dashed", borderColor: c.line, paddingTop: 16, gap: 10 }}>
             <View pointerEvents="none" style={{ position: "absolute", top: -7, left: ticketOnly ? -22 : -30, width: 14, height: 14, borderRadius: 7, backgroundColor: c.paper, borderWidth: 1, borderColor: c.line }} />
             <View pointerEvents="none" style={{ position: "absolute", top: -7, right: ticketOnly ? -22 : -30, width: 14, height: 14, borderRadius: 7, backgroundColor: c.paper, borderWidth: 1, borderColor: c.line }} />
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <AppText role="field" secondary>YOUR ENTRY</AppText>
-              <AppText role="field" secondary>{back ? "CONFIRMED" : "READY TO CLAIM"}</AppText>
-            </View>
+            {!back && (
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <AppText role="field" secondary>YOUR ENTRY</AppText>
+                <AppText role="field" secondary>READY TO CLAIM</AppText>
+              </View>
+            )}
             <View accessible={false} style={{ flexDirection: "row", gap: 2 }}>
               {barcode.map((width, i) => <View key={i} style={{ flex: width, height: ticketOnly ? 20 : 32, backgroundColor: c.ink, borderRadius: 1 }} />)}
             </View>

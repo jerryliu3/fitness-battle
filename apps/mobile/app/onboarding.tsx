@@ -120,7 +120,6 @@ export default function Onboarding() {
   const [guestImported, setGuestImported] = useState(false);
 
   // Card Studio sheets
-  const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const [portraitPickerOpen, setPortraitPickerOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
 
@@ -151,6 +150,8 @@ export default function Onboarding() {
   const [alertsBusy, setAlertsBusy] = useState(false);
   const [alertsDialogOpen, setAlertsDialogOpen] = useState(false);
   const [ticketSport, setTicketSport] = useState<SportId>("running");
+  const [step3Width, setStep3Width] = useState(0);
+  const ticketCarouselRef = useRef<ScrollView | null>(null);
 
   const finished = useRef(false);
   const alertsHandled = useRef(false);
@@ -659,7 +660,6 @@ export default function Onboarding() {
       const photo = `data:image/jpeg;base64,${result.assets[0]?.base64 ?? ""}`;
       if (!isGuestPhoto(photo)) throw new Error("Choose a smaller photo.");
       setPhotoDataUrl(photo);
-      setPhotoSheetOpen(false);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Could not read that photo.");
     } finally {
@@ -760,16 +760,15 @@ export default function Onboarding() {
     if (alertsBusy) return;
     setAlertsBusy(true);
     try {
-      if (preview || !user) return;
-      if (enable && !debugActive && user.dataOrigin !== "synthetic") {
+      if (enable) {
         const granted = await requestNativeNotificationPermission().catch(() => false);
-        if (granted && owner.current === user.id) {
+        if (granted && !preview && user && owner.current === user.id) {
           await scheduleTicketReminders(user.id);
           if (user.mode === "supabase" && !offlineMode && owner.current === user.id) {
             void enableNativePush({ userId: user.id, localOnly: false, accessToken }, "rival_moves").catch(() => {});
           }
         }
-      } else if (!enable) {
+      } else if (!preview && user) {
         void dismissNotificationOptIn().catch(() => {});
       }
     } finally {
@@ -873,8 +872,8 @@ export default function Onboarding() {
       };
     }
     return {
-      title: eventsToJoin.length > 1 ? "Your confirmed entries" : titles[3],
-      sub: "Your entry is ready for this week's wave. You can join more events anytime.",
+      title: "Get ready!",
+      sub: "You can join more events anytime.",
     };
   };
 
@@ -890,7 +889,7 @@ export default function Onboarding() {
     sportLabels: resolveOnboardingEventsToJoin(sport, selectedSports).map((s) => sportById(s).name),
   });
 
-  const scanTranslateY = scanBarAnim.interpolate({ inputRange: [0, 1], outputRange: [-82, 82] });
+  const scanTranslateY = scanBarAnim.interpolate({ inputRange: [0, 1], outputRange: [-118, 118] });
   const cardFlipRotate = flipAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "18deg"] });
   const cardFlipScale = flipAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] });
   const step0CrestH = step0SlotSize ? Math.max(176, Math.min(340, Math.floor(step0SlotSize.height - 38))) : 226;
@@ -935,7 +934,7 @@ export default function Onboarding() {
               {step === 2 && !calibDone && !reduced && (
                 <View
                   pointerEvents="none"
-                  style={{ position: "absolute", top: 18, bottom: 22, left: 10, right: 10, overflow: "hidden", borderRadius: 18 }}
+                  style={{ position: "absolute", top: -6, bottom: 16, left: 10, right: 10, overflow: "hidden", borderRadius: 18 }}
                 >
                   <Animated.View
                     style={{
@@ -958,14 +957,26 @@ export default function Onboarding() {
               )}
             </Animated.View>
             {step === 0 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Update profile photo"
-                onPress={() => setPhotoSheetOpen(true)}
-                style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: SHELL_RADIUS.pill, borderWidth: 1, borderColor: c.line, backgroundColor: c.card }}
-              >
-                <AppText role="nav" secondary>Update profile photo</AppText>
-              </Pressable>
+              <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Upload profile photo"
+                  disabled={photoBusy}
+                  onPress={() => void choosePhotoFromLibrary()}
+                  style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: SHELL_RADIUS.pill, borderWidth: 1, borderColor: c.line, backgroundColor: c.card }}
+                >
+                  <AppText role="nav" secondary>{photoBusy ? "Reading photo…" : "Upload profile photo"}</AppText>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Customize avatar"
+                  disabled={photoBusy}
+                  onPress={() => setPortraitPickerOpen(true)}
+                  style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: SHELL_RADIUS.pill, borderWidth: 1, borderColor: c.line, backgroundColor: c.card }}
+                >
+                  <AppText role="nav" secondary>Customize avatar</AppText>
+                </Pressable>
+              </View>
             )}
           </View>
 
@@ -1159,7 +1170,7 @@ export default function Onboarding() {
                         </AppText>
                         {label}
                       </AppText>
-                      <AppText role="label" style={{ color: i === 2 && done ? c.actionPrimary : c.muted }}>
+                      <AppText role="label" style={{ color: c.muted }}>
                         {done ? value : "…"}
                       </AppText>
                     </View>
@@ -1220,19 +1231,30 @@ export default function Onboarding() {
           )}
 
           {step === 3 && (
-            <View style={{ flex: 1, gap: 10 }}>
+            <View
+              style={{ flex: 1, gap: 10 }}
+              onLayout={(e) => {
+                const w = Math.floor(e.nativeEvent.layout.width);
+                if (w > 0 && w !== step3Width) setStep3Width(w);
+              }}
+            >
               {eventsToJoin.length > 1 && (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
-                  {eventsToJoin.map((item) => {
+                  {eventsToJoin.map((item, idx) => {
                     const activeItem = activeTicketSport === item;
                     const itemCircuit = onboardingWorldCircuitForSport(item);
                     return (
                       <Pressable
                         key={item}
                         accessibilityRole="button"
-                        accessibilityLabel={`${itemCircuit.shortLabel}, ${itemCircuit.sportName}`}
+                        accessibilityLabel={`${itemCircuit.sportName}, ${itemCircuit.shortLabel}`}
                         accessibilityState={{ selected: activeItem }}
-                        onPress={() => setTicketSport(item)}
+                        onPress={() => {
+                          setTicketSport(item);
+                          if (step3Width > 0) {
+                            ticketCarouselRef.current?.scrollTo({ x: idx * step3Width, animated: !reduced });
+                          }
+                        }}
                         style={{
                           flexDirection: "row",
                           alignItems: "center",
@@ -1246,29 +1268,65 @@ export default function Onboarding() {
                         }}
                       >
                         <AppIcon name={item} size={15} color={c.ink} />
-                        <AppText role="label">{`${itemCircuit.shortLabel} · ${itemCircuit.sportName}`}</AppText>
+                        <AppText role="label">{`${itemCircuit.sportName} · ${itemCircuit.shortLabel}`}</AppText>
                       </Pressable>
                     );
                   })}
                 </ScrollView>
               )}
 
-              <EventRegistration
-                state={state}
-                event={activeTicketSport}
-                registered={registered}
-                ticketOnly
-                showCourseMap
-                hideTicketAction
-                busy={saving}
-                error={saveError ?? undefined}
-                onBack={() => {
-                  setRegistered(false);
-                  setStep(2);
-                }}
-                onClaim={handleTicketContinue}
-                onView={handleTicketContinue}
-              />
+              {eventsToJoin.length > 1 && step3Width > 0 ? (
+                <ScrollView
+                  ref={ticketCarouselRef}
+                  horizontal
+                  pagingEnabled
+                  showsHorizontalScrollIndicator={false}
+                  style={{ flex: 1 }}
+                  onMomentumScrollEnd={(e) => {
+                    const nextIdx = Math.round(e.nativeEvent.contentOffset.x / step3Width);
+                    const nextSport = eventsToJoin[Math.max(0, Math.min(eventsToJoin.length - 1, nextIdx))];
+                    if (nextSport) setTicketSport(nextSport);
+                  }}
+                >
+                  {eventsToJoin.map((item) => (
+                    <View key={item} style={{ width: step3Width }}>
+                      <EventRegistration
+                        state={state}
+                        event={item}
+                        registered={registered}
+                        ticketOnly
+                        showCourseMap
+                        hideTicketAction
+                        busy={saving}
+                        error={saveError ?? undefined}
+                        onBack={() => {
+                          setRegistered(false);
+                          setStep(2);
+                        }}
+                        onClaim={handleTicketContinue}
+                        onView={handleTicketContinue}
+                      />
+                    </View>
+                  ))}
+                </ScrollView>
+              ) : (
+                <EventRegistration
+                  state={state}
+                  event={activeTicketSport}
+                  registered={registered}
+                  ticketOnly
+                  showCourseMap
+                  hideTicketAction
+                  busy={saving}
+                  error={saveError ?? undefined}
+                  onBack={() => {
+                    setRegistered(false);
+                    setStep(2);
+                  }}
+                  onClaim={handleTicketContinue}
+                  onView={handleTicketContinue}
+                />
+              )}
             </View>
           )}
         </View>
@@ -1336,14 +1394,14 @@ export default function Onboarding() {
         <FocusSheet
           modal={false}
           open={alertsDialogOpen}
-          title="Get event notifications?"
+          title="Turn on event notifications?"
           onClose={() => {
             void respondToAlertsDialog(false);
           }}
         >
           <View style={{ gap: 14 }}>
             <AppText role="body" secondary>
-              Stay updated on event starts, results, and activity updates.
+              Get notified when the race starts, and stay updated on results and activity updates.
             </AppText>
             <View style={{ flexDirection: "row", gap: 10 }}>
               <View style={{ flex: 1 }}>
@@ -1356,7 +1414,7 @@ export default function Onboarding() {
               </View>
               <View style={{ flex: 1 }}>
                 <FocusButton
-                  label="Turn on"
+                  label="Continue"
                   busy={alertsBusy}
                   onPress={() => void respondToAlertsDialog(true)}
                 />
@@ -1382,25 +1440,6 @@ export default function Onboarding() {
               onPress={() => {
                 setSkipWarningOpen(false);
                 skipWearables();
-              }}
-            />
-          </View>
-        </FocusSheet>
-
-        <FocusSheet modal={false} open={photoSheetOpen} title="Update profile photo" onClose={() => setPhotoSheetOpen(false)}>
-          <View style={{ gap: 10 }}>
-            <FocusButton
-              label={photoBusy ? "Reading photo…" : "Upload photo"}
-              busy={photoBusy}
-              onPress={() => void choosePhotoFromLibrary()}
-            />
-            <FocusButton
-              secondary
-              label="Customize athlete look"
-              disabled={photoBusy}
-              onPress={() => {
-                setPhotoSheetOpen(false);
-                setPortraitPickerOpen(true);
               }}
             />
           </View>

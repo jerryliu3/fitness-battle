@@ -207,9 +207,8 @@ export function EventRegistration({
               <div className="registration-face registration-back" inert={!claimed} aria-hidden={!claimed}>
                 <TicketHeader
                   event={event}
-                  tag="CONFIRMED ENTRY"
+                  tag=""
                   title="You’re on the start list."
-                  subtitle={detail.headline}
                 />
                 <div className="registration-ticket-body">
                   {showCourseMap && event !== "sleep" && (
@@ -217,8 +216,8 @@ export function EventRegistration({
                       <CoursePreview sport={event} queued={false} state={state} discovery={ticketOnly} />
                     </div>
                   )}
-                  <div className="registration-ticket-countdown">
-                    <AppText role="caption" secondary>YOUR WAVE STARTS IN</AppText>
+                  <div className="registration-ticket-countdown" style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+                    <AppText role={ticketOnly ? "display" : "body"} secondary>Your wave starts in</AppText>
                     {claimed && <WaveCountdown start={detail.start} now={now} />}
                   </div>
                   <div className="registration-entry-stamp" aria-label={`${detail.name}, ${detail.dateRange}, ${detail.stampYear}`}>
@@ -228,7 +227,7 @@ export function EventRegistration({
                       <AppText role="caption">{detail.dateRange} · {detail.stampYear}</AppText>
                     </div>
                   </div>
-                  <TicketStub status="CONFIRMED" barcode={barcode} />
+                  <TicketStub status="" barcode={barcode} />
                   {!hideTicketAction && (
                     <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
                     {onBack && <BackButton disabled={busy || claimPending} onClick={onBack} />}
