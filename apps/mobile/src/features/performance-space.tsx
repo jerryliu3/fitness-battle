@@ -1,4 +1,4 @@
-import { cardElevationStyle, createThemedStyles, useThemedStyles, useThemeColors } from "../theme";
+import { cardElevationStyle, createThemedStyles, useAppTheme, useThemedStyles, useThemeColors } from "../theme";
 import { ChoicePicker } from "../ui/choice-picker";
 import { BenchmarkChart } from "../ui/benchmark-chart";
 import { RecordChart } from "./record-chart";
@@ -6,13 +6,15 @@ import { ActivityDetailSheet } from "./activity-detail-sheet";
 import { AppText, StatusBadge } from "../ui/section";
 import { OpenLineChart } from "../ui/open-line-chart";
 import { ChartSvg } from "../ui/chart-text";
+import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
+import { RouteStaticPreview } from "../ui/route-static-preview";
 import { useScoreTrackLens } from "../lib/score-track-lens";
 import { EffortHistoryRangeToggle, TrainingVolumeRangeToggle } from "./chart-range-toggle";
 import { useFocusStyles } from "../ui/focus";
 import { useAuth } from "../lib/auth";
 import { useId, useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import { Defs, Line, LinearGradient, Path, Polygon, Polyline, Circle, Stop } from "react-native-svg";
+import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { Defs, Line, LinearGradient, Path, Polygon, Circle, Stop } from "react-native-svg";
 import {
   accountTimeZone,
   activityAtlasRoutes,
@@ -76,6 +78,9 @@ export function PerformanceSpace({
   signedOut?: boolean;
 }) {
   const c = useThemeColors();
+  const { mode } = useAppTheme();
+  const hud = useMapHud();
+  const { height: windowHeight } = useWindowDimensions();
   const s = useThemedStyles(sThemes);
   const f = useFocusStyles();
   const { user } = useAuth();
@@ -249,25 +254,12 @@ export function PerformanceSpace({
 
   const radarCx = 140;
   const radarCy = 104;
-  const journeyLine = useMemo(() => {
+  const journeyCoords = useMemo(() => {
     const lines = activityAtlasRoutes(state.activities, now)[0]?.lines;
     const line = lines?.reduce((longest, segment) => segment.length > longest.length ? segment : longest, lines[0]);
-    if (!line || line.length < 2) return null;
-
-    let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
-    for (const [lng, lat] of line) {
-      west = Math.min(west, lng);
-      east = Math.max(east, lng);
-      south = Math.min(south, lat);
-      north = Math.max(north, lat);
-    }
-    const aspect = Math.cos((north + south) * Math.PI / 360);
-    const scale = Math.min(280 / ((east - west) * aspect), 56 / (north - south));
-    if (!Number.isFinite(scale)) return null;
-    return line.map(([lng, lat]) =>
-      `${160 + (lng - (west + east) / 2) * aspect * scale},${36 + ((north + south) / 2 - lat) * scale}`
-    ).join(" ");
+    return line && line.length >= 2 ? line : null;
   }, [state.activities, now]);
+  const journeyCardHeight = Math.round(Math.min(460, Math.max(320, windowHeight * 0.48)));
   const latestHrv = useMemo(() => signedOut ? null :
     recordedHealthSeries(state, "hrv", 7, now, user?.createdAt).findLast(row => row.value != null)?.value,
   [state, now, user?.createdAt, signedOut]);
@@ -280,20 +272,32 @@ export function PerformanceSpace({
     <View style={s.container}>
       {onOpenJourney && (
         <Pressable accessibilityRole="button" onPress={onOpenJourney}
-          style={({ pressed }) => [s.chartCard, { backgroundColor: c.soft }, pressed && { opacity: 0.85 }]}>
-          {journeyLine && (
-            <ChartSvg width="100%" height={72} viewBox="0 0 320 72">
-              {[80, 160, 240].map(x => <Line key={x} x1={x} x2={x} y1={0} y2={72} stroke={c.line} />)}
-              {[24, 48].map(y => <Line key={y} x1={0} x2={320} y1={y} y2={y} stroke={c.line} />)}
-              <Polyline points={journeyLine} fill="none" stroke={c.tennis} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
-            </ChartSvg>
+          style={({ pressed }) => [
+            s.journeyHero,
+            { height: journeyCardHeight, backgroundColor: c.soft },
+            pressed && { opacity: 0.9 },
+          ]}>
+          {journeyCoords && (
+            <RouteStaticPreview
+              coordinates={journeyCoords}
+              width={600}
+              height={680}
+              mapStyle={mode === "dark" ? "mapbox/dark-v11" : "mapbox/outdoors-v12"}
+              strokeColor={c.tennis}
+              strokeWidth={4}
+              padding={56}
+              showMarkers
+              showPlayBadge={false}
+              style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, aspectRatio: undefined }}
+            />
           )}
-          <View style={s.sectionHeaderRow}>
-            <View style={{ flex: 1 }}>
-              <AppText role="heading">Your journey</AppText>
-              {!journeyLine && <AppText role="caption" secondary>Explore activities and race destinations</AppText>}
+          <View style={[s.journeyOverlay, hud.chrome]}>
+            <MapHudBackdrop radius={18} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText role="heading" style={{ color: hud.ink }}>Your journey</AppText>
+              <AppText role="caption" style={{ color: hud.muted }}>Explore activities and race destinations</AppText>
             </View>
-            <AppText accessibilityElementsHidden role="heading">›</AppText>
+            <AppText accessibilityElementsHidden role="heading" style={{ color: hud.ink }}>›</AppText>
           </View>
         </Pressable>
       )}
@@ -737,6 +741,25 @@ const sThemes = createThemedStyles((themeColors) => {
   return {
     container: {
       gap: 20,
+    },
+    journeyHero: {
+      borderRadius: 24,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: c.line,
+      justifyContent: "flex-end",
+      ...cardElevationStyle(c),
+    },
+    journeyOverlay: {
+      margin: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderRadius: 18,
+      borderWidth: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      overflow: "hidden",
     },
     chartCard: {
       padding: 16,
