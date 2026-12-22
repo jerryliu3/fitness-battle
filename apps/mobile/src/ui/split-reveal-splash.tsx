@@ -154,15 +154,17 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
             <AnimatedRect x={-240} y={-100} width={0} height={200} transform="rotate(-45)" animatedProps={cutClip} />
           </ClipPath>
         </Defs>
-        <AnimatedCircle
-          r={RING_RADIUS}
-          fill="none"
-          stroke={mark}
-          strokeWidth={24.2}
-          strokeDasharray={[RING_LENGTH, RING_LENGTH]}
-          clipPath="url(#launch-uncut)"
-          animatedProps={ringProps}
-        />
+        <G clipPath="url(#launch-uncut)">
+          <AnimatedCircle
+            r={RING_RADIUS}
+            fill="none"
+            stroke={mark}
+            strokeWidth={24.2}
+            strokeDasharray={[RING_LENGTH, RING_LENGTH]}
+            rotation={-90}
+            animatedProps={ringProps}
+          />
+        </G>
         <G clipPath="url(#launch-cut)">
           <Path d={SPLIT_REVEAL_CUT_RING} fill={mark} transform="translate(-95 -95)" />
         </G>
