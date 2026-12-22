@@ -46,18 +46,15 @@ jobs:
 
       - name: Upsert event race route catalog
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           if [ ! -f packages/shared/fixtures/event-race-route-catalog.json ]; then
             echo "No event route catalog fixture; skipping ingest."
             exit 0
           fi
-          if [ -z "$SUPABASE_DB_PASSWORD" ] || [ -z "$SUPABASE_PROJECT_REF" ]; then
-            echo "Missing database credentials; skipping catalog ingest."
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Missing Supabase URL or service role key; skipping catalog ingest."
             exit 0
           fi
-          ENC_PASS=$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')
-          export EVENT_ROUTE_DB_URL="postgresql://postgres.${SUPABASE_PROJECT_REF}:${ENC_PASS}@db.${SUPABASE_PROJECT_REF}.supabase.co:5432/postgres"
-          node packages/rankings/scripts/push-event-route-catalog.mjs --db-url "$EVENT_ROUTE_DB_URL"
+          node packages/rankings/scripts/push-event-route-catalog.mjs --rest

@@ -9,6 +9,7 @@
  *        [--catalog packages/shared/fixtures/event-race-route-catalog.json]
  *        [--dry-run]
  *        [--db-url postgresql://...]  (defaults to local Supabase when up, else RANKINGS_DATABASE_URL)
+ *        [--rest]  (Supabase REST upsert; uses NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY)
  */
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -94,6 +95,7 @@ const catalogPath =
     ? path.resolve(process.argv[catalogArg + 1])
     : path.join(repoRoot, "packages/shared/fixtures/event-race-route-catalog.json");
 const dryRun = process.argv.includes("--dry-run");
+const restOnly = process.argv.includes("--rest");
 const dbUrlArg = process.argv.indexOf("--db-url");
 
 function localSupabaseDatabaseUrl() {
@@ -182,7 +184,9 @@ loadRankingsRepoEnv();
 loadWebEnvLocal();
 let pushed = false;
 const psqlBin = resolvePsqlBin();
-const psqlUsable = psqlBin !== "psql" || spawnSync("which", ["psql"], { encoding: "utf8" }).status === 0;
+const psqlUsable =
+  !restOnly &&
+  (psqlBin !== "psql" || spawnSync("which", ["psql"], { encoding: "utf8" }).status === 0);
 if (psqlUsable) {
   const dbUrl =
     dbUrlArg >= 0
