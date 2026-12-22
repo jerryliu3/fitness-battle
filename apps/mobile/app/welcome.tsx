@@ -72,7 +72,7 @@ function PortraitThumb({ portrait, size, gradientId }: { portrait: Portrait; siz
 }
 
 export default function Welcome() {
-  const { user, loading, offlineMode, signIn: authSignIn, signUp, signInWithGoogle, signInWithApple } = useAuth();
+  const { user, loading, offlineMode, signOut, signIn: authSignIn, signUp, signInWithGoogle, signInWithApple } = useAuth();
   const { state } = useCompeteStore();
   const router = useRouter();
   const { preview: previewParam, invite } = useLocalSearchParams<{ preview?: string; invite?: string }>();
@@ -345,6 +345,7 @@ export default function Welcome() {
   }
 
   async function signInExisting() {
+    if (user && !preview) await signOut();
     if (!preview) await AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
     router.push({ pathname: "/athlete", params: { from: "onboarding", invite } });
   }
@@ -756,7 +757,7 @@ export default function Welcome() {
             stage={globeStage}
             selectedSport={selectedSport}
             selectedSports={selectedSports}
-            showSignIn={!user || preview}
+            showSignIn
             onStageChange={setGlobeStage}
             onSelectSport={selectSport}
             onToggleSport={toggleSport}
