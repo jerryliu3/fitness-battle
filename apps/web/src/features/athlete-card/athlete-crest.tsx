@@ -78,17 +78,6 @@ export const AthleteCrest = memo(function AthleteCrest({ model, active = true, a
     "--edge": material.edge,
   } as CSSProperties) : undefined;
   return <section className={styles.crest} aria-label="Athlete card" data-still={still} data-rank={material ? rank : undefined} style={materialVars}>
-    {!still ? (
-      <button
-        type="button"
-        className={styles.poseReset}
-        aria-label="Reset card position"
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={rotation.reset}
-      >
-        ↺
-      </button>
-    ) : null}
     <div ref={rotation.stage} className={styles.stage} style={cardOptics(REST_POSE) as CSSProperties} {...rotation.stageHandlers}>
       <div className={styles.shadow} aria-hidden="true" />
       <div className={styles.object} style={{ "--clip": CLIP, aspectRatio: `${WIDTH} / ${HEIGHT}` } as CSSProperties} tabIndex={0} role="group" aria-label={`${model.name} athlete card`} {...rotation.cardHandlers}>
