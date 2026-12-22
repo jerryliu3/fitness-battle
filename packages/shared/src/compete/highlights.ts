@@ -103,12 +103,14 @@ export function historyImportResultCopy(input: {
   boostLabel?: string | null;
   headStart?: number;
   highlightCount?: number;
+  importedCount?: number;
+  truncated?: boolean;
 }): { title: string; body: string } {
   const isHighlights = input.mode === "highlights";
   if (input.pending) {
     return isHighlights
       ? { title: "Saving your records…", body: "Updating your personal records archive." }
-      : { title: "Calibrating your Effort Boost…", body: "Saving your selected workouts." };
+      : { title: "Importing your workout history…", body: "Saving your workouts and calibrating your Effort Boost." };
   }
   if (isHighlights) {
     const count = input.highlightCount ?? 0;
@@ -117,6 +119,9 @@ export function historyImportResultCopy(input: {
       body: `${count} historical ${count === 1 ? "record is" : "records are"} now in your PB charts.`,
     };
   }
+  const truncatedNote = input.truncated
+    ? " Imported your most recent 3,000 workouts — contact support if you'd like to import older history."
+    : "";
   if (input.boostLabel) {
     const headStart = input.headStart ?? 0;
     const creditLine =
@@ -125,10 +130,16 @@ export function historyImportResultCopy(input: {
         : "";
     return {
       title: "You earned an Effort Boost",
-      body: `Your training history earned you a 30-day head start across all sports.${creditLine} Eligible training advances your Effort progression faster.`,
+      body: `Your training history earned you a 30-day head start across all sports.${creditLine} Eligible training advances your Effort progression faster.${truncatedNote}`,
     };
   }
-  return { title: "History imported", body: "Your selected workouts and records are ready to view." };
+  const count = input.importedCount ?? 0;
+  return {
+    title: "History imported",
+    body: count > 0
+      ? `Imported ${count.toLocaleString("en-US")} ${count === 1 ? "workout" : "workouts"} and personal records.${truncatedNote}`
+      : `Your selected workouts and records are ready to view.${truncatedNote}`,
+  };
 }
 
 export function formatHighlightMetric(item: Pick<ActivitySample, "categorySlug" | "metricValue" | "movingSec">, units: UnitSystem = "us"): string {
@@ -139,6 +150,23 @@ export function formatHighlightMetric(item: Pick<ActivitySample, "categorySlug" 
 export function highlightReviewBody(summary: HistoryHighlightSummary): string {
   const n = summary.totalHighlights;
   return `Found ${n} highlight ${n === 1 ? "workout" : "workouts"} (${summary.pbCount} time PBs, ${summary.distanceCount} distance, ${summary.durationCount} duration).`;
+}
+
+/**
+ * Dedupe scanned samples and keep at most `maxWorkouts` newest-first.
+ * Used for full-history imports so recent workouts are always prioritized.
+ */
+export function capHistoryWorkouts(
+  samples: readonly ActivitySample[],
+  maxWorkouts = 3000,
+): { kept: ActivitySample[]; truncated: boolean } {
+  const unique = dedupeSamplesByIdentity(samples).sort(
+    (a, b) => b.startedAt.localeCompare(a.startedAt) || b.id.localeCompare(a.id),
+  );
+  if (unique.length <= maxWorkouts) {
+    return { kept: unique, truncated: false };
+  }
+  return { kept: unique.slice(0, maxWorkouts), truncated: true };
 }
 
 function dedupeSamplesByIdentity(samples: readonly ActivitySample[]): ActivitySample[] {

@@ -1,5 +1,6 @@
 import type { SleepNight } from "../compete/health";
 import {
+  capHistoryWorkouts,
   extractHistoryHighlights,
   historyScanChunks,
   splitScanCandidates,
@@ -8,13 +9,18 @@ import {
 } from "../compete/highlights";
 import type { Activity } from "../compete/sports";
 import type { ActivitySample, CategorySlug, FitnessProviderId, ReadinessSample } from "../types";
-import type { FitnessHistoryTicket } from "./sync-window";
+import {
+  HISTORY_IMPORT_BATCH_SIZE,
+  MAX_HISTORY_IMPORT_WORKOUTS,
+  type FitnessHistoryTicket,
+} from "./sync-window";
 import type { DailyHealthSample } from "./types";
 
 export interface CloudHistoryScanDeps {
   provider: FitnessProviderId;
   ticket: FitnessHistoryTicket;
   existingActivities?: readonly Pick<Activity, "id" | "bestEfforts">[];
+  maxWorkouts?: number;
   postScanChunk: (body: {
     action: "scan";
     provider: FitnessProviderId;
@@ -43,6 +49,8 @@ export interface CloudHistoryScanDeps {
 
 export interface HistoryScanOutcome {
   extracted: ExtractedHistoryHighlights;
+  kept: ActivitySample[];
+  truncated: boolean;
   readiness: ReadinessSample[];
   dailyHealth: DailyHealthSample[];
   sleepNights: SleepNight[];
@@ -50,24 +58,39 @@ export interface HistoryScanOutcome {
   rateLimited: boolean;
 }
 
+/** Upload an array of activities in bounded batches. */
+export async function commitHistoryInBatches<T>(
+  items: readonly T[],
+  sendBatch: (batch: T[]) => Promise<void>,
+  batchSize = HISTORY_IMPORT_BATCH_SIZE,
+): Promise<void> {
+  const size = Math.max(1, batchSize);
+  for (let i = 0; i < items.length; i += size) {
+    await sendBatch(items.slice(i, i + size));
+  }
+}
+
 export async function runCloudHistoryScan(deps: CloudHistoryScanDeps): Promise<HistoryScanOutcome> {
   const { provider, ticket } = deps;
+  const maxWorkouts = deps.maxWorkouts ?? MAX_HISTORY_IMPORT_WORKOUTS;
   const highlightSince = ticket.highlightSince ?? ticket.since;
   const baselineSince = ticket.mode === "highlights" ? ticket.until : (ticket.baselineSince ?? ticket.since);
-  const chunks = historyScanChunks(highlightSince, ticket.until, 12);
+  const chunkMonths = provider === "whoop" || provider === "oura" ? 6 : 12;
+  const chunks = historyScanChunks(highlightSince, ticket.until, chunkMonths);
   const allSamples: ActivitySample[] = [];
   const readiness: ReadinessSample[] = [];
   const dailyHealth: DailyHealthSample[] = [];
   const sleepNights: SleepNight[] = [];
   const baselineMs = Date.parse(baselineSince);
   let lastHighlightsCount = 0;
+  let hitCap = false;
 
   const emit = (patch: Partial<HistoryImportProgress>) => {
     deps.onProgress?.({
       phase: "scanning",
       windowsDone: chunks.length,
       windowsTotal: chunks.length,
-      activitiesScanned: allSamples.length,
+      activitiesScanned: Math.min(allSamples.length, maxWorkouts),
       splitsAnalyzed: 0,
       splitsTotal: 0,
       highlightsFound: lastHighlightsCount,
@@ -96,16 +119,26 @@ export async function runCloudHistoryScan(deps: CloudHistoryScanDeps): Promise<H
       existingActivities: deps.existingActivities,
     }).summary.totalHighlights;
     emit({ windowsDone: idx + 1, currentYear: chunk.year });
+    if (ticket.mode !== "highlights" && allSamples.length >= maxWorkouts) {
+      hitCap = true;
+      break;
+    }
   }
+
+  const capped = ticket.mode === "highlights"
+    ? { kept: allSamples, truncated: false }
+    : capHistoryWorkouts(allSamples, maxWorkouts);
+  const workingSamples = capped.kept;
+  const truncated = hitCap || capped.truncated;
 
   let rateLimited = false;
   if (provider === "strava" && deps.postSplitBatch && !deps.isCancelled?.()) {
-    const candidates = splitScanCandidates(allSamples, {
+    const candidates = splitScanCandidates(workingSamples, {
       cutoffIso: ticket.mode === "highlights" ? null : baselineSince,
       maxCandidates: 48,
     });
     if (candidates.length > 0) {
-      const sampleByExt = new Map(allSamples.map((s) => [s.externalId, s]));
+      const sampleByExt = new Map(workingSamples.map((s) => [s.externalId, s]));
       const batchSize = 6;
       let analyzed = 0;
       for (let i = 0; i < candidates.length; i += batchSize) {
@@ -129,7 +162,7 @@ export async function runCloudHistoryScan(deps: CloudHistoryScanDeps): Promise<H
           }
         }
         analyzed += batch.length;
-        lastHighlightsCount = extractHistoryHighlights(allSamples, baselineSince, {
+        lastHighlightsCount = extractHistoryHighlights(workingSamples, baselineSince, {
           existingActivities: deps.existingActivities,
         }).summary.totalHighlights;
         if (splitRes.rateLimited) {
@@ -141,7 +174,7 @@ export async function runCloudHistoryScan(deps: CloudHistoryScanDeps): Promise<H
     }
   }
 
-  const extracted = extractHistoryHighlights(allSamples, baselineSince, {
+  const extracted = extractHistoryHighlights(workingSamples, baselineSince, {
     existingActivities: deps.existingActivities,
   });
   lastHighlightsCount = extracted.summary.totalHighlights;
@@ -149,10 +182,12 @@ export async function runCloudHistoryScan(deps: CloudHistoryScanDeps): Promise<H
 
   return {
     extracted,
+    kept: workingSamples,
+    truncated,
     readiness,
     dailyHealth,
     sleepNights,
-    scannedCount: allSamples.length,
+    scannedCount: workingSamples.length,
     rateLimited,
   };
 }

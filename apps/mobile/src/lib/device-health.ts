@@ -1,6 +1,8 @@
 import { appleHealthExtra, androidHealthExtra, type DeviceHealthExtra } from "./device-health-metrics";
 import {
+  MAX_HISTORY_IMPORT_WORKOUTS,
   activityFromSample,
+  capHistoryWorkouts,
   extractHistoryHighlights,
   historyScanChunks,
   journalSampleFromUnmapped,
@@ -34,6 +36,9 @@ export interface DeviceSyncResult {
   /** HealthKit / Health Connect permission was granted on this attempt. */
   authorized?: boolean;
   extracted?: ExtractedHistoryHighlights;
+  kept?: ActivitySample[];
+  truncated?: boolean;
+  healthExtra?: DeviceHealthExtra;
   scannedCount?: number;
 }
 
@@ -331,6 +336,7 @@ async function runExtendedDeviceSync(options: {
   const chunks = historyScanChunks(effectiveSince, endDate, 12);
   const scannedSamples: ActivitySample[] = [];
   let highlightsFound = 0;
+  let hitCap = false;
 
   const countHighlights = (items: ActivitySample[]) =>
     extractHistoryHighlights(items, baselineSince, { existingActivities: deps.existingActivities }).summary.totalHighlights;
@@ -341,7 +347,7 @@ async function runExtendedDeviceSync(options: {
       phase: "scanning",
       windowsDone: idx,
       windowsTotal: chunks.length,
-      activitiesScanned: scannedSamples.length,
+      activitiesScanned: Math.min(scannedSamples.length, MAX_HISTORY_IMPORT_WORKOUTS),
       splitsAnalyzed: 0,
       splitsTotal: 0,
       highlightsFound,
@@ -353,15 +359,23 @@ async function runExtendedDeviceSync(options: {
       phase: "scanning",
       windowsDone: idx + 1,
       windowsTotal: chunks.length,
-      activitiesScanned: scannedSamples.length,
+      activitiesScanned: Math.min(scannedSamples.length, MAX_HISTORY_IMPORT_WORKOUTS),
       splitsAnalyzed: 0,
       splitsTotal: 0,
       highlightsFound,
       currentYear: chunk.year,
     });
+    if (deps.historyMode !== "highlights" && scannedSamples.length >= MAX_HISTORY_IMPORT_WORKOUTS) {
+      hitCap = true;
+      break;
+    }
   }
 
-  const activities = dedupeActivitySamples(scannedSamples);
+  const capped = deps.historyMode === "highlights"
+    ? { kept: dedupeActivitySamples(scannedSamples), truncated: false }
+    : capHistoryWorkouts(scannedSamples, MAX_HISTORY_IMPORT_WORKOUTS);
+  const activities = capped.kept;
+  const truncated = hitCap || capped.truncated;
   if (options.enrichRoutes) {
     await options.enrichRoutes(activities, () => countHighlights(activities));
   }
@@ -392,19 +406,36 @@ async function runExtendedDeviceSync(options: {
   }
 
   const healthExtra = await options.readHealthExtra(baselineSince, endDate);
-  if (extracted.kept.length === 0) {
+  if (activities.length === 0) {
     return {
       ok: true,
       authorized: true,
       message: "No workouts found for that range.",
       count: 0,
       activities: [],
+      kept: [],
+      truncated: false,
       extracted,
+      healthExtra,
+      scannedCount: 0,
+    };
+  }
+  if (deps.reviewHistory && deps.historyLease) {
+    return {
+      ok: true,
+      authorized: true,
+      message: `Found ${activities.length} workouts.`,
+      count: activities.length,
+      activities,
+      kept: activities,
+      truncated,
+      extracted,
+      healthExtra,
       scannedCount: activities.length,
     };
   }
   const res = await postIngest(provider, extracted.kept, deps, healthExtra);
-  return { ...res, extracted, scannedCount: activities.length };
+  return { ...res, extracted, kept: activities, truncated, healthExtra, scannedCount: activities.length };
 }
 
 export async function syncAppleHealth(
@@ -504,7 +535,7 @@ export async function syncAppleHealth(
               const baselineTargets = activities.filter((a) => a.startedAt >= baselineSince && !a.journalOnly);
               const splitCandidates = splitScanCandidates(activities, {
                 cutoffIso: deps.historyMode === "highlights" ? null : baselineSince,
-                maxCandidates: 150,
+                maxCandidates: 48,
               });
               const targets = [...new Map([...baselineTargets, ...splitCandidates].map((a) => [a.id, a])).values()];
               for (let i = 0; i < targets.length; i++) {

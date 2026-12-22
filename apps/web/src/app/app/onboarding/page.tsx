@@ -10,7 +10,7 @@ import {
   PROVIDERS,
   SPORTS,
   athleteCardModel,
-  commitOnboardingCalibrationSamples,
+  commitHistoryInBatches,
   detectDeviceTimeZone,
   filterHighlightSamplesForRecordReview,
   guestIntroForAccount,
@@ -24,6 +24,7 @@ import {
   onboardingPortrait,
   onboardingRhythmDesign,
   onboardingRhythmScore,
+  onboardingSyncedPersonalRecords,
   onboardingWorldCircuitForSport,
   rankForElo,
   resolveOnboardingEventsToJoin,
@@ -381,70 +382,44 @@ function Setup({ preview }: { preview: boolean }) {
         });
         if (!alive) return;
 
-        if (outcome.extracted.kept.length > 0) {
-          await historyJson("/api/fitness/history/scan", {
-            method: "POST",
+        foundCount = outcome.kept.length;
+        scannedCount = Math.max(scannedCount, foundCount);
+        personalRecords = onboardingSyncedPersonalRecords(outcome.kept, state.activities, units);
+        setPendingHighlightCommit(null);
+        if (outcome.kept.length > 0 && alive) {
+          setCalibStep(2);
+          await commitHistoryInBatches(outcome.kept, async (batch) => {
+            await historyJson("/api/fitness/history", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "batch", provider: activeProvider, lease: ticket!.lease, activities: batch }),
+            });
+          });
+          const lastActivityAt = outcome.kept.map((a) => a.startedAt).sort().at(-1) ?? null;
+          await historyJson("/api/fitness/history", {
+            method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              action: "stage",
+              action: "complete",
               provider: activeProvider,
-              historyLease: ticket.lease,
-              activities: outcome.extracted.kept,
+              lease: ticket.lease,
               readiness: outcome.readiness,
               dailyHealth: outcome.dailyHealth,
               sleepNights: outcome.sleepNights,
+              lastActivityAt,
             }),
           });
+          ticket = undefined;
+          verified = true;
+          await refresh({ skipSyncReview: true });
+        } else if (alive) {
+          await historyJson("/api/fitness/history", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ lease: ticket.lease }),
+          }).catch(() => {});
+          ticket = undefined;
         }
-
-        const committed = await commitOnboardingCalibrationSamples({
-          provider: activeProvider,
-          lease: ticket.lease,
-          baselineSamples: outcome.extracted.baseline,
-          highlightSamples: outcome.extracted.highlights,
-          existingActivities: state.activities,
-          units,
-          scannedCount,
-          isAlive: () => alive,
-          onSyncStep: () => setCalibStep(2),
-          deferHighlightCommit: outcome.extracted.highlights.length > 0,
-          commitBaseline: async (selected) => {
-            await historyJson("/api/fitness/sync", {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ historyLease: ticket!.lease, selected }),
-            });
-          },
-          commitHighlights: async (provider, lease, activities) => {
-            await historyJson("/api/fitness/history", {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ provider, lease, activities }),
-            });
-          },
-          releaseLease: async (lease) => {
-            await historyJson("/api/fitness/history", {
-              method: "DELETE",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ lease }),
-            });
-          },
-          onVerifiedRefresh: () => refresh({ skipSyncReview: true }),
-        });
-        foundCount = committed.foundCount;
-        scannedCount = committed.scannedCount;
-        verified = committed.verified;
-        personalRecords = committed.personalRecords;
-        if (committed.deferredHighlights.length > 0 && ticket) {
-          setPendingHighlightCommit({
-            provider: activeProvider,
-            lease: ticket.lease,
-            highlightSamples: committed.deferredHighlights,
-          });
-        } else {
-          setPendingHighlightCommit(null);
-        }
-        if (!committed.leaseOpen) ticket = undefined;
       } catch (err) {
         if (alive && state) {
           const message = err instanceof Error ? err.message : "";
