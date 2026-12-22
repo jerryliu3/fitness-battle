@@ -72,7 +72,16 @@ To re-run matching after changing raw GPS, save the route in admin (or update co
 | `match_metrics` | QA JSON (points, unmatched ratio, distance delta, flags) |
 | `active_geometry_source` | `matched` only when `match_status = matched` |
 
-Display geometry for new weekly assignments: `effectiveRaceRouteCoordinates()` / SQL `private.race_route_display_coordinates()`. Frozen weekly snapshots keep geometry from assign time.
+Display geometry for new weekly assignments: `effectiveRaceRouteCoordinates()` / SQL `private.race_route_display_coordinates()`. `competition_route` and `registeredCompetitionVenue` use display geometry when **creating** a new `weekly_event_venues` row.
+
+### Refresh in-progress competitions (testing)
+
+After snapping catalog routes, frozen rows for the **current Eastern week and any not-yet-ended week** can be updated without touching past weeks:
+
+- **Waves admin:** **Apply catalog map to in-progress weeks** (all) or **Apply catalog map to this wave** (one wave).
+- **API:** `POST /api/admin/routes/refresh-snapshots` with optional `{ "waveStart": "<iso>" }`.
+
+Requires migration `20261222160000_competition_route_display_geometry.sql` (`admin_refresh_frozen_route_snapshots`).
 
 ## Asking an agent to match routes
 
