@@ -178,6 +178,10 @@ vi.mock("../ui/activity-route", () => ({
   ActivityRoute: "ActivityRoute",
 }));
 
+vi.mock("../ui/route-static-preview", () => ({
+  RouteStaticPreview: "RouteStaticPreview",
+}));
+
 vi.mock("../ui/award-shelf", () => ({
   AwardShelf: "AwardShelf",
 }));

@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useCompeteStore } from "../lib/compete-store";
 import { AmbientGoldWash } from "../ui/ambient-gold-wash";
 import { useFocusStyles } from "../ui/focus";
+import { AppText } from "../ui/section";
 import { PerformanceSpace } from "./performance-space";
 
 export function ProgressScreen() {
@@ -17,6 +18,7 @@ export function ProgressScreen() {
     <SafeAreaView style={f.safe} edges={["top"]}>
       <AmbientGoldWash />
       <ScrollView contentContainerStyle={f.content} showsVerticalScrollIndicator={false}>
+        <AppText role="display" accessibilityRole="header">Progress</AppText>
         <PerformanceSpace
           state={state}
           signedOut={accountKey === "device"}

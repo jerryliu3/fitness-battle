@@ -40,9 +40,10 @@ function AtlasSheetBackground({ style }: BottomSheetBackgroundProps) {
   );
 }
 
-export function JourneySpace({ state, initialHorizon = "week" }: {
+export function JourneySpace({ state, initialHorizon = "week", onBack }: {
   state: CompeteState;
   initialHorizon?: TrainingRange;
+  onBack?: () => void;
 }) {
   const c = useThemeColors();
   const hud = useMapHud();
@@ -110,7 +111,7 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
     : null;
   const snapPoints = useMemo(() => [PEEK_HEIGHT, Math.max(PEEK_HEIGHT + 1, Math.floor((height - bottom) * 0.70))], [height, bottom]);
   const sheetHeight = snapPoints[Math.max(0, sheetIndex)] ?? PEEK_HEIGHT;
-  const topPadding = 108;
+  const topPadding = insets.top + 108;
   const historyPadding = sheetIndex < 0 ? bottom + 60 : sheetHeight;
   const detailPadding = bottom + 92;
   const earthZoom = sportingWorldEarthZoom(Math.min(width, Math.max(220, height - bottom - PEEK_HEIGHT)));
@@ -260,30 +261,39 @@ export function JourneySpace({ state, initialHorizon = "week" }: {
           {failed && <FocusTextButton label="Reload activity map" onPress={() => setFailed(false)} />}
         </View>
       )}
-      <View pointerEvents="box-none" style={styles.top}>
-        <View style={[styles.capsule, styles.controls, hud.chrome]}>
-          <MapHudBackdrop radius={14} />
-          <Pressable accessibilityRole="button" accessibilityLabel={`Previous ${horizon}`} accessibilityState={{ disabled: !navigation.prevAllowed }}
-            disabled={!navigation.prevAllowed} onPress={() => { onMapPress(); move(-1); }} style={[styles.icon, !navigation.prevAllowed && styles.disabled]}>
-            <AppIcon name="back" size={18} color={hud.ink} />
-          </Pressable>
-          <AppText role="heading" numberOfLines={1} adjustsFontSizeToFit style={[styles.dateLabel, { color: hud.ink }]}>{title}</AppText>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Next ${horizon}`} accessibilityState={{ disabled: !navigation.nextAllowed }}
-            disabled={!navigation.nextAllowed} onPress={() => { onMapPress(); move(1); }} style={[styles.icon, !navigation.nextAllowed && styles.disabled]}>
-            <AppIcon name="forward" size={18} color={hud.ink} />
-          </Pressable>
-        </View>
-        <View pointerEvents="box-none" style={styles.mapActions}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Date range, ${horizon}`} accessibilityState={{ expanded: capsuleOpen }}
-            onPress={() => { onMapPress(); setMenuOpen(false); setCapsuleOpen(open => !open); }} style={[styles.icon, styles.glassButton, hud.chrome]}>
-            <MapHudBackdrop radius={22} />
-            <AppIcon name="calendar" size={19} color={hud.ink} />
-          </Pressable>
+      <View pointerEvents="box-none" style={[styles.top, { top: insets.top + 8 }]}>
+        <View pointerEvents="box-none" style={styles.topRow}>
+          {onBack && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack}
+              style={[styles.icon, styles.glassButton, hud.chrome]}>
+              <MapHudBackdrop radius={22} />
+              <AppIcon name="back" size={18} color={hud.ink} />
+            </Pressable>
+          )}
+          <View style={[styles.capsule, styles.controls, hud.chrome]}>
+            <MapHudBackdrop radius={14} />
+            <Pressable accessibilityRole="button" accessibilityLabel={`Previous ${horizon}`} accessibilityState={{ disabled: !navigation.prevAllowed }}
+              disabled={!navigation.prevAllowed} onPress={() => { onMapPress(); move(-1); }} style={[styles.icon, !navigation.prevAllowed && styles.disabled]}>
+              <AppIcon name="back" size={18} color={hud.ink} />
+            </Pressable>
+            <AppText role="heading" numberOfLines={1} adjustsFontSizeToFit style={[styles.dateLabel, { color: hud.ink }]}>{title}</AppText>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Next ${horizon}`} accessibilityState={{ disabled: !navigation.nextAllowed }}
+              disabled={!navigation.nextAllowed} onPress={() => { onMapPress(); move(1); }} style={[styles.icon, !navigation.nextAllowed && styles.disabled]}>
+              <AppIcon name="forward" size={18} color={hud.ink} />
+            </Pressable>
+          </View>
           <Pressable accessibilityRole="button" accessibilityLabel={`Map options, showing ${layerName.toLowerCase()}`}
             accessibilityState={{ expanded: menuOpen }} onPress={() => { onMapPress(); setCapsuleOpen(false); setMenuOpen(open => !open); }}
             style={[styles.mapOption, hud.chrome]}>
             <MapHudBackdrop radius={12} />
             <AppText role="label" style={{ color: hud.ink }}>{layerName} ▾</AppText>
+          </Pressable>
+        </View>
+        <View pointerEvents="box-none" style={styles.secondaryActions}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Date range, ${horizon}`} accessibilityState={{ expanded: capsuleOpen }}
+            onPress={() => { onMapPress(); setMenuOpen(false); setCapsuleOpen(open => !open); }} style={[styles.icon, styles.glassButton, hud.chrome]}>
+            <MapHudBackdrop radius={22} />
+            <AppIcon name="calendar" size={19} color={hud.ink} />
           </Pressable>
         </View>
         {capsuleOpen && (
@@ -364,11 +374,12 @@ const styles = StyleSheet.create({
   stage: { flex: 1, overflow: "hidden" },
   unavailable: { flex: 1, justifyContent: "center", alignItems: "center" },
   top: { position: "absolute", top: 8, left: 12, right: 12, gap: 6, zIndex: 3 },
-  capsule: { alignSelf: "center", width: "100%", maxWidth: 238, borderRadius: 14, borderWidth: 1, paddingHorizontal: 4 },
+  topRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  capsule: { flex: 1, minWidth: 0, borderRadius: 14, borderWidth: 1, paddingHorizontal: 2 },
   controls: { flexDirection: "row", alignItems: "center" },
   dateLabel: { flex: 1, minWidth: 0, textAlign: "center" },
   dateOptions: { minWidth: 145 },
-  mapActions: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 6 },
+  secondaryActions: { alignItems: "flex-end", gap: 6 },
   dateOption: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 20 },
   glassButton: { borderRadius: 22 },
   icon: { minWidth: 44, minHeight: 44, justifyContent: "center", alignItems: "center" },
