@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useFocusStyles, FocusButton } from "../ui/focus";
 import { AppText } from "../ui/section";
@@ -58,7 +58,10 @@ export function AuthEntryForm({
 }: AuthEntryFormProps) {
   const c = useThemeColors();
   const f = useFocusStyles();
-  const inputStyle = scale !== 1 ? { ...f.input, minHeight: 0, height: 46 * scale, paddingVertical: 8 * scale } : f.input;
+  const inputStyle = useMemo(
+    () => (scale !== 1 ? { ...f.input, minHeight: 0, height: 46 * scale, paddingVertical: 8 * scale } : f.input),
+    [f.input, scale],
+  );
 
   if (socialEnabled && !emailExpanded) {
     return (

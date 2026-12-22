@@ -15,12 +15,13 @@ export function VitalsLabCanvasScene() {
   const gotModel = useRef(false);
 
   function send(data: object) {
-    const native = (
-      window as unknown as {
-        ReactNativeWebView?: { postMessage: (s: string) => void };
-      }
-    ).ReactNativeWebView;
-    if (native) native.postMessage(JSON.stringify(data));
+    const native = (window as Window & { ReactNativeWebView?: { postMessage: (s: string) => void } }).ReactNativeWebView;
+    if (!native) return;
+    try {
+      native.postMessage(JSON.stringify(data));
+    } catch {
+      // iOS WKWebView shim expects window.webkit.messageHandlers.
+    }
   }
 
   useEffect(() => {

@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { hydrateCrewSceneRoutePaint } from "@fitness-battle/pursuit/crew/route-paint";
 import { CrewScene, type CrewSceneModel } from "@fitness-battle/pursuit/crew-scene";
+import { postToNativeWebView } from "@/lib/embed-host-bridge";
 
 function send(data: object) {
-  const bridge = (window as Window & { ReactNativeWebView?: { postMessage(value: string): void } }).ReactNativeWebView;
-  bridge?.postMessage(JSON.stringify(data));
+  postToNativeWebView(JSON.stringify(data));
 }
 
 type CrewSceneWindow = Window & {
