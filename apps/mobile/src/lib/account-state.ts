@@ -10,6 +10,8 @@ export function accountStorageKeys(id: string | null) {
     dirty: `fb-compete-dirty-v2:${scope}`,
     seen: `fb-counted-seen-v2:${scope}`,
     lastSyncedAt: `fb-compete-last-synced-v2:${scope}`,
+    /** Wall time for the daily-rhythm hand before the next catch-up sweep. */
+    dialAnchorAt: `fb-compete-dial-anchor-v2:${scope}`,
   };
 }
 const isPlaceholderName = (value: string) => {

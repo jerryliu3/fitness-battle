@@ -40,9 +40,10 @@ import {
 } from "./studio-state";
 import { useStudioRoomGestures } from "./use-studio-room-gestures";
 
-export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGesture, onOpen }: {
+export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGesture, onOpen, onStudioReady }: {
   state: CompeteState; scrollOffset: SharedValue<number>; viewportHeight: number;
   deckGesture: ReturnType<typeof Gesture.Native>; onOpen: (activity: Activity) => void;
+  onStudioReady?: (ready: boolean) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const width = Math.min(windowWidth, 520);
@@ -60,6 +61,10 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const [headerInView, setHeaderInView] = useState(true);
   const [frame, setFrame] = useState<StudioFrame>();
   const [floor, setFloor] = useState<FloorColor>([174,140,103]);
+  const onFrame = useCallback((next: StudioFrame) => {
+    setFrame(next);
+    onStudioReady?.(next.mode !== "loading");
+  }, [onStudioReady]);
   const onFloor = useCallback((next: FloorColor) => {
     setFloor(current => current.every((channel, i) => channel === next[i]) ? current : next);
   }, []);
@@ -391,7 +396,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
 
     <Animated.View pointerEvents="none" style={[styles.pinnedStage, { width }, stageStyle]}>
       <StudioTint cover={cover} floor={floor} base={c.paper} dark={mode === "dark"} height={heroHeight} />
-      <StudioHero width={width} renderHeight={renderHeight} heroHeight={heroHeight} onFrame={setFrame} onFloor={onFloor}
+      <StudioHero width={width} renderHeight={renderHeight} heroHeight={heroHeight} onFrame={onFrame} onFloor={onFloor}
         visual={{
           primary,
           secondary,
