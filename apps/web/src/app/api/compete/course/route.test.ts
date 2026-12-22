@@ -66,11 +66,13 @@ it("serves the registered event course without a field or roster read", async ()
   mock.venue.mockResolvedValue({
     routeId: "route-a",
     location: "Boston, MA",
-    course: { name: "Park", coordinates: [[0, 0], [.02, 0]] },
+    course: { name: "Park", coordinates: [[0, 0], [.02, 0]], elevation: [{ distanceM: 0, elevationM: 42 }, { distanceM: 2224, elevationM: 51 }] },
   });
   const response = await GET(new Request(url));
   expect(response.status).toBe(200);
-  expect((await response.json()).name).toBe("Park");
+  expect(await response.json()).toMatchObject({
+    name: "Park", elevation: [{ distanceM: 0, elevationM: 42 }, { distanceM: 2224, elevationM: 51 }],
+  });
   expect(mock.venue).toHaveBeenCalledWith("running", start, end);
   expect(mock.rpc).not.toHaveBeenCalled();
 });

@@ -215,7 +215,6 @@ export function GoldenIris({ training, size, active, reduced, position, onChange
   const amount = short ? seconds / 60 : duration;
   const [count, setCount] = useState(0);
   const countTime = useRef(0);
-  const held = useRef(false);
   useEffect(() => {
     countTime.current = 0;
     setCount(reduced ? amount : 0);
@@ -253,19 +252,13 @@ export function GoldenIris({ training, size, active, reduced, position, onChange
         </Svg>
       </Animated.View>
       {numbered ? <Pressable accessibilityRole="button" accessibilityLabel={open
-        ? `${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })} minutes, ${selected?.label ?? "total"}. ${selected ? "Show full week" : "Close iris"}` : "Reveal training minutes"}
-        onLongPress={() => { if (!open) { held.current = true; void playCue("selection"); reveal(true); } }}
-        onPressOut={() => {
-          if (!held.current) return;
-          held.current = false;
-          if (!reduced && amount > 0 && countTime.current < countDuration) reveal(false);
-        }}
-        onPress={() => { if (selected) focus(null); else { void playCue("selection"); reveal(!open); } }}
+        ? `${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })} minutes, ${selected?.label ?? "total"}. Close iris` : "Reveal training minutes"}
+        onPress={() => { void playCue("selection"); reveal(!open); }}
         style={{ alignSelf: "center", width: "70%", minHeight: 48, alignItems: "center", justifyContent: "center" }}>
         {open ? <View style={{ width: "100%", opacity: Math.max(0, Math.min(1, (expansion - 0.25) / 0.55)) }}>
           <PostText kind="hero" measure={size} numberOfLines={1} adjustsFontSizeToFit style={postStyles.center}>{displayed.toLocaleString(undefined, { useGrouping: false, maximumFractionDigits: short ? 2 : 0 })}</PostText>
           <PostText kind="tag" style={postStyles.center}>{selected ? `${selected.label} · min` : "Total minutes"}</PostText>
-        </View> : <PostText kind="strong" style={postStyles.center}>Hold to{"\n"}reveal</PostText>}
+        </View> : <PostText kind="strong" style={postStyles.center}>Tap to reveal</PostText>}
       </Pressable> : <PostText kind="heading" style={{ alignSelf: "center", textAlign: "center" }}>
         {training.sessionCount ? "Less than one minute" : "No training\nrecorded"}
       </PostText>}
