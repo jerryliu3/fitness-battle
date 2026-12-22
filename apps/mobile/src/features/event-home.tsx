@@ -523,6 +523,46 @@ function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds
   );
 }
 
+/** Warm Mapbox course snapshots during post-auth onboarding before the wave ticket step. */
+export function OnboardingTicketMapPrefetch({
+  state,
+  sports,
+  accountKey,
+  debugActive,
+  blockedIds,
+}: {
+  state: CompeteState;
+  sports: readonly SportId[];
+  accountKey: string;
+  debugActive: boolean;
+  blockedIds: readonly string[];
+}) {
+  if (!nativeCourseMapAvailable || !mobileEnv.mapboxAccessToken) return null;
+  const previewWidth = registeredEventCardWidth(320);
+  const previewHeight = Math.round(previewWidth / EVENT_CARD_ASPECT);
+
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ position: "absolute", top: 0, left: 0, width: previewWidth, height: previewHeight, opacity: 0 }}
+    >
+      {sports.filter(isGeographicCompete).map((sport) => (
+        <View key={`onboarding:${accountKey}:${sport}`} style={{ position: "absolute", inset: 0 }}>
+          <CoursePreviewWarmup
+            state={state}
+            sport={sport}
+            accountKey={accountKey}
+            debugActive={debugActive}
+            blockedIds={blockedIds}
+          />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** Offscreen warmup so Compete Mapbox previews are pre-fetched before entering the tab. */
 export function CoursePreviewPrefetch() {
   const { state, accountKey, debugActive } = useCompeteStore();
