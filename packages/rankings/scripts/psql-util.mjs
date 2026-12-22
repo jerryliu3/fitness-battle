@@ -101,9 +101,23 @@ export function requireDatabaseUrl() {
   );
 }
 
+export function resolvePsqlBin() {
+  const candidates = [
+    process.env.PSQL_PATH,
+    "/opt/homebrew/opt/libpq/bin/psql",
+    "/usr/local/opt/libpq/bin/psql",
+    "psql",
+  ].filter(Boolean);
+  for (const bin of candidates) {
+    if (bin === "psql") return bin;
+    if (existsSync(bin)) return bin;
+  }
+  return "psql";
+}
+
 export async function psqlFile(databaseUrl, filePath) {
   return new Promise((resolve, reject) => {
-    const child = spawn("psql", ["-X", "-d", databaseUrl, "-v", "ON_ERROR_STOP=1", "-f", filePath], {
+    const child = spawn(resolvePsqlBin(), ["-X", "-d", databaseUrl, "-v", "ON_ERROR_STOP=1", "-f", filePath], {
       stdio: "inherit",
     });
     child.on("error", reject);
@@ -112,7 +126,7 @@ export async function psqlFile(databaseUrl, filePath) {
 }
 
 export function psqlQuery(databaseUrl, sql) {
-  const child = spawnSync("psql", ["-X", "-d", databaseUrl, "-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql], {
+  const child = spawnSync(resolvePsqlBin(), ["-X", "-d", databaseUrl, "-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql], {
     encoding: "utf8",
   });
   if (child.status !== 0) {

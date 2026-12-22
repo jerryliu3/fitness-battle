@@ -10,6 +10,9 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/**"
+      - "packages/shared/fixtures/event-race-route-catalog.json"
+      - "packages/rankings/scripts/push-event-route-catalog.mjs"
+      - "packages/rankings/scripts/psql-util.mjs"
       - ".github/workflows/supabase-migrate.yml"
   workflow_dispatch:
 
@@ -36,3 +39,22 @@ jobs:
           fi
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
           supabase db push --remote --include-all --yes
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Upsert event race route catalog
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ ! -f packages/shared/fixtures/event-race-route-catalog.json ]; then
+            echo "No event route catalog fixture; skipping ingest."
+            exit 0
+          fi
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Missing Supabase URL or service role key; skipping catalog ingest."
+            exit 0
+          fi
+          node packages/rankings/scripts/push-event-route-catalog.mjs --rest

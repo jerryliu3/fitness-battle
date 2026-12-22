@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  competeSportForWeeklyEvent,
   competitionEasternWeekStartIso,
   shuffledRaceRouteIds,
   weeklyEventRouteId,
@@ -29,6 +30,14 @@ describe("weekly event venue assignment", () => {
       weeklyEventRouteId(period, event, IDS.slice(0, 5)),
     );
     expect(new Set(picks).size).toBe(5);
+  });
+
+  it("maps geographic events to running or cycling catalog pools", () => {
+    expect(competeSportForWeeklyEvent("running")).toBe("running");
+    expect(competeSportForWeeklyEvent("walking")).toBe("running");
+    expect(competeSportForWeeklyEvent("strength")).toBe("running");
+    expect(competeSportForWeeklyEvent("cycling")).toBe("cycling");
+    expect(competeSportForWeeklyEvent("sleep")).toBeNull();
   });
 
   it("maps events to the first five slots of the weekly shuffle", () => {
