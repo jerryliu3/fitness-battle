@@ -12,8 +12,6 @@ let inFlight: Promise<OnboardingCatalogResponse | null> | null = null;
 
 async function fetchOnboardingCatalogFromApi(): Promise<OnboardingCatalogResponse | null> {
   const apiUrl = mobileEnv.apiUrl;
-  const fallback = bundledOnboardingCatalog();
-  if (cachedCatalog && cachedCatalog.weekId === fallback.weekId) return cachedCatalog;
   if (!apiUrl) return null;
   if (inFlight) return inFlight;
 

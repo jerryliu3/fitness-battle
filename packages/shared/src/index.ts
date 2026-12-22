@@ -93,6 +93,7 @@ export * from "./onboarding-course";
 export * from "./marathon-race-routes";
 export * from "./race-route-rotation";
 export * from "./weekly-event-venues";
+export * from "./weekly-race-route-catalog";
 export * from "./weekly-race-finish";
 export * from "./onboarding-journey";
 export * from "./chart-presentation";

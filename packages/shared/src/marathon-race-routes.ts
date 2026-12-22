@@ -2,7 +2,7 @@ import { createRaceCourse, type RaceCourse } from "./race-course";
 import fixture from "../fixtures/marathon-race-routes.json";
 import { weeklyRaceRouteIndex } from "./race-route-rotation";
 import type { WeeklyCompeteEventKey } from "./weekly-event-venues";
-import { weeklyRaceRoutePinForEvent } from "./weekly-race-route-catalog";
+import { weeklyRaceRoutePinForEvent, type WeeklyRaceRoutePin } from "./weekly-race-route-catalog";
 
 export type MarathonRaceRouteRecord = {
   id: string;
@@ -24,8 +24,9 @@ export function marathonRaceRouteAt(epochMs: number = Date.now()): MarathonRaceR
 export function marathonRaceRouteForEvent(
   periodStartIso: string,
   eventKey: WeeklyCompeteEventKey,
+  routePins?: readonly WeeklyRaceRoutePin[],
 ): MarathonRaceRouteRecord {
-  const pin = weeklyRaceRoutePinForEvent(periodStartIso, eventKey);
+  const pin = weeklyRaceRoutePinForEvent(periodStartIso, eventKey, routePins);
   const full = sortedCatalog.find((entry) => entry.id === pin.id);
   if (full) return full;
   return {
