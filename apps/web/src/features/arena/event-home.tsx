@@ -180,7 +180,7 @@ export function EventHome({
         aria-label="Registered events carousel"
         onScroll={event => handleScroll(event.currentTarget)}
       >
-        {active.map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} cityLabel={cityByEvent?.[rating.sport]} highlighted={selectedEventKey === rating.sport} active={enabled} onEnter={() => onEnter(rating.sport)} />)}
+        {active.map(rating => <RegisteredEventCard key={rating.sport} state={state} sport={rating.sport} highlighted={selectedEventKey === rating.sport} active={enabled} onEnter={() => onEnter(rating.sport)} />)}
         {sleep && <button type="button" className="compete-recovery-card" data-selected={selectedEventKey === "sleep"} onClick={onRecovery}><EventArt event="sleep" /><CompeteIcon name="sleep" /><AppHeading>Recovery</AppHeading><AppText secondary>{cityByEvent?.sleep ? `${cityByEvent.sleep} · Sleep competition` : "Sleep competition"}</AppText><AppText role="label">View event →</AppText></button>}
       </div>
       <WebCarouselDots count={count} page={page} pillSlot={pillSlot} labelPrefix="Event" />
@@ -189,7 +189,7 @@ export function EventHome({
   </>;
 }
 
-function RegisteredEventCard({ state, sport, cityLabel, highlighted = false, active, onEnter }: { state: CompeteState; sport: SportId; cityLabel?: string; highlighted?: boolean; active: boolean; onEnter(): void }) {
+function RegisteredEventCard({ state, sport, highlighted = false, active, onEnter }: { state: CompeteState; sport: SportId; highlighted?: boolean; active: boolean; onEnter(): void }) {
   const now = competeNow(state);
   const sportName = SPORTS.find(s => s.id === sport)?.name ?? sport;
 
@@ -197,8 +197,7 @@ function RegisteredEventCard({ state, sport, cityLabel, highlighted = false, act
   const queued = Boolean(queue?.queued || queue?.awaitingField);
   const { rows, loading, error } = useEventActivity(state, sport, active && !queued);
   const update = formatActivityAge(rows[0]?.at, now);
-  const statusText = queued ? "Upcoming wave" : update !== "—" ? `Last update: ${update}` : !loading && !error ? "No updates yet" : null;
-  const updateText = [cityLabel, statusText].filter(Boolean).join(" · ") || null;
+  const updateText = queued ? "Upcoming wave" : update !== "—" ? update : !loading && !error ? "No updates yet" : null;
   return (
     <article className="compete-race-card compete-race-cover" data-selected={highlighted}>
       <CoursePreview sport={sport} queued={queued} state={state} immersiveCover />

@@ -100,7 +100,6 @@ export function EventHome({
         key={rating.sport}
         state={state}
         sport={rating.sport}
-        cityLabel={cityByEvent?.[rating.sport]}
         highlighted={selectedEventKey === rating.sport}
         active={active}
         cardWidth={cardWidth}
@@ -193,7 +192,6 @@ function EventCarousel({
 function RegisteredEventCard({
   state,
   sport,
-  cityLabel,
   highlighted = false,
   active,
   cardWidth,
@@ -201,7 +199,6 @@ function RegisteredEventCard({
 }: {
   state: CompeteState;
   sport: SportId;
-  cityLabel?: string;
   highlighted?: boolean;
   active: boolean;
   cardWidth: number;
@@ -217,7 +214,7 @@ function RegisteredEventCard({
 
   const { rows, loading, error } = useEventActivity(state, sport, active && !queued);
   const update = formatActivityAge(rows[0]?.at, competeNow(state));
-  const liveUpdateText = queued ? "Upcoming wave" : update !== "—" ? `Last update: ${update}` : !loading && !error ? "No updates yet" : null;
+  const liveUpdateText = queued ? "Upcoming wave" : update !== "—" ? update : !loading && !error ? "No updates yet" : null;
   const cachedUpdate = useRef<string | null>(null);
   if (liveUpdateText) cachedUpdate.current = liveUpdateText;
   const updateText = liveUpdateText ?? cachedUpdate.current;
@@ -255,13 +252,9 @@ function RegisteredEventCard({
           subtitle={
             updateText
               ? queue?.queued
-                ? cityLabel
-                  ? <>{cityLabel} · <WaveCountdown start={queue.start} now={now} inline /></>
-                  : <WaveCountdown start={queue.start} now={now} inline />
-                : cityLabel
-                  ? `${cityLabel} · ${updateText}`
-                  : updateText
-              : cityLabel
+                ? <WaveCountdown start={queue.start} now={now} inline />
+                : updateText
+              : null
           }
         />
       </Pressable>
