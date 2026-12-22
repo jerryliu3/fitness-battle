@@ -15,6 +15,7 @@ import {
   commitOnboardingCalibrationSamples,
   competeNow,
   detectDeviceTimeZone,
+  filterHighlightSamplesForRecordReview,
   guestIntroForAccount,
   isGuestPhoto,
   onboardingAthleteCard,
@@ -45,6 +46,8 @@ import { IconButton } from "../src/ui/icon-button";
 import { AppText } from "../src/ui/section";
 import { FocusButton, FocusSegments, FocusSheet, useFocusStyles } from "../src/ui/focus";
 import { EventRegistration } from "../src/features/event-registration";
+import { OnboardingTicketMapPrefetch } from "../src/features/event-home";
+import { useAthleteBlocks } from "../src/lib/athlete-blocks";
 import { AthleteCrest } from "../src/features/athlete-crest";
 import { PortraitPicker } from "../src/features/portrait-picker";
 import { IntegrationIcon } from "../src/ui/integration-icon";
@@ -86,7 +89,8 @@ export default function Onboarding() {
   const f = useFocusStyles();
   const c = useThemeColors();
   const reduced = useReducedMotion();
-  const { state, canWrite, canWriteLocal, dispatch, refresh } = useCompeteStore();
+  const { state, canWrite, canWriteLocal, dispatch, refresh, accountKey, debugActive } = useCompeteStore();
+  const { blocks } = useAthleteBlocks();
   const { user, accessToken, offlineMode } = useAuth();
   const writable = canWrite || canWriteLocal || offlineMode;
   const router = useRouter();
@@ -152,6 +156,13 @@ export default function Onboarding() {
   const [ticketSport, setTicketSport] = useState<SportId>("running");
   const [step3Width, setStep3Width] = useState(0);
   const ticketCarouselRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const [pendingHighlightCommit, setPendingHighlightCommit] = useState<{
+    provider: ProviderId;
+    lease: string;
+    highlightSamples: ActivitySample[];
+  } | null>(null);
+  const [selectedRecordIds, setSelectedRecordIds] = useState<Set<string>>(() => new Set());
+  const [recordsBusy, setRecordsBusy] = useState(false);
 
   const finished = useRef(false);
   const alertsHandled = useRef(false);
@@ -185,7 +196,7 @@ export default function Onboarding() {
 
       const savedStep = returnProvider
         ? 2
-        : Math.max(0, Math.min(3, Math.trunc(Number(saved?.step) || 0)));
+        : Math.max(0, Math.min(4, Math.trunc(Number(saved?.step) || 0)));
 
       if (returnProvider) {
         setCalibrationMode("sync");
@@ -506,6 +517,7 @@ export default function Onboarding() {
             scannedCount,
             isAlive: () => alive,
             onSyncStep: () => setCalibStep(2),
+            deferHighlightCommit: highlightSamples.length > 0,
             commitBaseline: async (selected) => {
               await requestApi(mobileEnv.apiUrl, accessToken, "/api/fitness/sync", {
                 method: "PATCH",
@@ -530,6 +542,15 @@ export default function Onboarding() {
           scannedCount = outcome.scannedCount;
           verified = outcome.verified;
           personalRecords = outcome.personalRecords;
+          if (outcome.deferredHighlights.length > 0 && ticket) {
+            setPendingHighlightCommit({
+              provider: activeProvider,
+              lease: ticket.lease,
+              highlightSamples: outcome.deferredHighlights,
+            });
+          } else {
+            setPendingHighlightCommit(null);
+          }
           if (!outcome.leaseOpen) ticket = undefined;
         }
       } catch (err) {
@@ -555,6 +576,52 @@ export default function Onboarding() {
 
   const eventsToJoin = useMemo(() => resolveOnboardingEventsToJoin(sport, selectedSports), [sport, selectedSports]);
 
+  const commitPendingHighlights = async (selected: Set<string>) => {
+    const pending = pendingHighlightCommit;
+    if (!pending || !accessToken || offlineMode) return;
+    const activities = filterHighlightSamplesForRecordReview(
+      pending.highlightSamples,
+      scanStats.personalRecords,
+      selected,
+    );
+    if (activities.length > 0) {
+      await requestApi(mobileEnv.apiUrl, accessToken, "/api/fitness/history", {
+        method: "PATCH",
+        body: { provider: pending.provider, lease: pending.lease, activities },
+      });
+    }
+    await requestApi(mobileEnv.apiUrl, accessToken, "/api/fitness/history", {
+      method: "DELETE",
+      body: { lease: pending.lease },
+    }).catch(() => {});
+    setPendingHighlightCommit(null);
+    await refresh({ skipSyncReview: true });
+  };
+
+  const goToTicketStep = () => {
+    setTicketSport(eventsToJoin[0] ?? sport);
+    setStep(4);
+  };
+
+  const advanceAfterCalibration = () => {
+    if (scanStats.personalRecords.length > 0) {
+      setSelectedRecordIds(new Set(scanStats.personalRecords.map((record) => record.id)));
+      setStep(3);
+      return;
+    }
+    void commitPendingHighlights(new Set())
+      .then(goToTicketStep)
+      .catch((err) => setCalibError(err instanceof Error ? err.message : "Could not save personal records."));
+  };
+
+  const finishRecordReview = () => {
+    setRecordsBusy(true);
+    void commitPendingHighlights(selectedRecordIds)
+      .then(goToTicketStep)
+      .catch((err) => setCalibError(err instanceof Error ? err.message : "Could not save personal records."))
+      .finally(() => setRecordsBusy(false));
+  };
+
   const renderTicket = (item: SportId) => (
     <EventRegistration
       state={state!}
@@ -567,7 +634,7 @@ export default function Onboarding() {
       error={saveError ?? undefined}
       onBack={() => {
         setRegistered(false);
-        setStep(2);
+        setStep(scanStats.personalRecords.length > 0 ? 3 : 2);
       }}
       onClaim={handleTicketContinue}
       onView={handleTicketContinue}
@@ -575,7 +642,7 @@ export default function Onboarding() {
   );
 
   useEffect(() => {
-    if (step !== 3 || registered || !state || !ready || loadedKey !== key || (!preview && !user)) return;
+    if (step !== 4 || registered || !state || !ready || loadedKey !== key || (!preview && !user)) return;
     if (!preview && user) {
       dispatch({ type: "rename", name: name.trim() || "Athlete" });
       dispatch({ type: "set-country", countryCode });
@@ -890,6 +957,12 @@ export default function Onboarding() {
             : "Preparing your athlete profile and matching your division...",
       };
     }
+    if (step === 3) {
+      return {
+        title: titles[3],
+        sub: "Uncheck anything you do not want added to your athlete profile.",
+      };
+    }
     return {
       title: "Get ready!",
       sub: "You can join more events anytime.",
@@ -921,6 +994,15 @@ export default function Onboarding() {
   const content = (
     <SafeAreaProvider>
       <SafeAreaView style={f.safe} edges={["top", "bottom"]}>
+        {state && ready && step < 4 ? (
+          <OnboardingTicketMapPrefetch
+            state={state}
+            sports={eventsToJoin}
+            accountKey={accountKey}
+            debugActive={Boolean(debugActive)}
+            blockedIds={blocks.map((block) => block.id)}
+          />
+        ) : null}
         <OnboardingProgress index={step} count={titles.length} />
 
         <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, gap: 14 }}>
@@ -931,10 +1013,10 @@ export default function Onboarding() {
 
           {/* Persistent single AthleteCrest across Steps 0–2 so Step 2 never remounts */}
           <View
-            pointerEvents={step === 1 || step === 3 ? "none" : "auto"}
+            pointerEvents={step === 1 || step === 4 ? "none" : "auto"}
             onLayout={step === 0 ? (e) => setStep0SlotSize(e.nativeEvent.layout) : undefined}
             style={
-              step === 1 || step === 3
+              step === 1 || step === 4
                 ? { position: "absolute", opacity: 0, width: 190, height: 258, pointerEvents: "none" }
                 : step === 0
                   ? { flex: 1, width: "100%", alignItems: "center", justifyContent: "center", gap: 6 }
@@ -1197,44 +1279,6 @@ export default function Onboarding() {
                 })}
               </View>
 
-              {calibDone && scanStats.personalRecords.length > 0 && (
-                <View
-                  accessibilityLabel="Synced personal records"
-                  style={{
-                    width: "100%",
-                    backgroundColor: c.card,
-                    borderWidth: 1,
-                    borderColor: c.line,
-                    borderRadius: 18,
-                    padding: 14,
-                    gap: 10,
-                  }}
-                >
-                  <AppText role="nav" secondary>PERSONAL RECORDS SYNCED</AppText>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                    {scanStats.personalRecords.map((pr) => (
-                      <View
-                        key={pr.id}
-                        style={{
-                          minWidth: "46%",
-                          flexGrow: 1,
-                          backgroundColor: c.paper,
-                          borderWidth: 1,
-                          borderColor: c.line,
-                          borderRadius: 12,
-                          paddingHorizontal: 12,
-                          paddingVertical: 9,
-                          gap: 2,
-                        }}
-                      >
-                        <AppText role="caption" secondary numberOfLines={1}>{pr.label}</AppText>
-                        <AppText role="label">{pr.value}</AppText>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              )}
-
               {calibError ? (
                 <AppText role="caption" accessibilityRole="alert" style={{ color: c.statusError }}>
                   {calibError}
@@ -1250,6 +1294,61 @@ export default function Onboarding() {
           )}
 
           {step === 3 && (
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+              {scanStats.personalRecords.map((record) => {
+                const selected = selectedRecordIds.has(record.id);
+                return (
+                  <Pressable
+                    key={record.id}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: selected }}
+                    accessibilityLabel={`${record.label}, ${record.value}, ${record.dateLabel}`}
+                    onPress={() => {
+                      setSelectedRecordIds((current) => {
+                        const next = new Set(current);
+                        if (next.has(record.id)) next.delete(record.id);
+                        else next.add(record.id);
+                        return next;
+                      });
+                    }}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 12,
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: selected ? c.actionHighlight : c.line,
+                      backgroundColor: selected ? c.actionSoft : c.card,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: 6,
+                        borderWidth: selected ? 0 : 1.5,
+                        borderColor: c.line,
+                        backgroundColor: selected ? c.actionPrimary : "transparent",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      {selected ? <AppText role="label" style={{ color: c.textOnAction }}>✓</AppText> : null}
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <AppText role="label">{record.label}</AppText>
+                      <AppText role="caption" secondary>{record.dateLabel}</AppText>
+                    </View>
+                    <AppText role="label">{record.value}</AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+
+          {step === 4 && (
             <View
               style={{ flex: 1, gap: 10 }}
               onLayout={(e) => {
@@ -1351,10 +1450,7 @@ export default function Onboarding() {
                 <FocusButton
                   label={calibDone ? "Continue" : "Calibrating…"}
                   disabled={!calibDone}
-                  onPress={() => {
-                    setTicketSport(eventsToJoin[0] ?? sport);
-                    setStep(3);
-                  }}
+                  onPress={advanceAfterCalibration}
                 />
               </View>
             </View>
@@ -1362,13 +1458,22 @@ export default function Onboarding() {
 
           {step === 3 && (
             <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <IconButton icon="back" label="Back" disabled={recordsBusy} onPress={() => setStep(2)} />
+              <View style={{ flex: 1 }}>
+                <FocusButton label={recordsBusy ? "Saving…" : "Continue"} busy={recordsBusy} onPress={finishRecordReview} />
+              </View>
+            </View>
+          )}
+
+          {step === 4 && (
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
               <IconButton
                 icon="back"
                 label="Back"
                 disabled={saving || alertsBusy}
                 onPress={() => {
                   setRegistered(false);
-                  setStep(2);
+                  setStep(scanStats.personalRecords.length > 0 ? 3 : 2);
                 }}
               />
               <View style={{ flex: 1 }}>

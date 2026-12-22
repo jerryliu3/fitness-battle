@@ -18,7 +18,7 @@ import { athleteLocationLine, COUNTRY_OPTIONS } from "./countries";
 import { parsePortrait, type Portrait } from "./portraits";
 import { type RankSymbolId } from "./rank-symbols";
 import { buildSportingWorldModel, sportingWorldEventCity, type SportingWorldModel } from "./sporting-world";
-import { APP_TIMEZONE, weeklyPeriodBounds } from "./period";
+import { APP_TIMEZONE, formatAppDateTime, weeklyPeriodBounds } from "./period";
 
 export const ONBOARDING_PORTRAITS = {
   alex: "https://randomuser.me/api/portraits/men/32.jpg",
@@ -39,7 +39,7 @@ export const GUEST_OAUTH_SIGNUP_PENDING = "__oauth_signup_pending__";
 export const ONBOARDING_STEPS = ["sport", "rhythm", "look", "overtake", "account"] as const;
 export type OnboardingStep = typeof ONBOARDING_STEPS[number];
 
-export const ONBOARDING_SETUP_STEPS = ["studio", "wearables", "calibration", "ticket"] as const;
+export const ONBOARDING_SETUP_STEPS = ["studio", "wearables", "calibration", "records", "ticket"] as const;
 export type OnboardingSetupStep = typeof ONBOARDING_SETUP_STEPS[number];
 
 export const ONBOARDING_HORIZON_COPY = {
@@ -108,6 +108,7 @@ export const ONBOARDING_SETUP_TITLES = [
   "Finish customizing",
   "Connect your tracker",
   "Calibrating...",
+  "Review personal records",
   "Your first event",
 ] as const;
 
@@ -513,8 +514,23 @@ export function fitOnboardingCanvas(width: number, height: number, contentHeight
 export interface SyncedPersonalRecordItem {
   id: string;
   sport: SportId;
+  activityId: string;
   label: string;
   value: string;
+  dateLabel: string;
+}
+
+/** Drop highlight activities that only back deselected personal records. */
+export function filterHighlightSamplesForRecordReview(
+  highlightSamples: readonly ActivitySample[],
+  records: readonly SyncedPersonalRecordItem[],
+  selectedRecordIds: ReadonlySet<string>,
+): ActivitySample[] {
+  const deselectedActivityIds = new Set(
+    records.filter((record) => !selectedRecordIds.has(record.id)).map((record) => record.activityId),
+  );
+  if (deselectedActivityIds.size === 0) return [...highlightSamples];
+  return highlightSamples.filter((sample) => !deselectedActivityIds.has(sample.id));
 }
 
 /** Format top real personal records discovered during tracker sync (never fabricates records). */
@@ -523,7 +539,7 @@ export function onboardingSyncedPersonalRecords(
   existingActivities: readonly Activity[],
   units: UnitSystem,
   now: Date = new Date(),
-  maxItems = 4,
+  maxItems = 24,
 ): SyncedPersonalRecordItem[] {
   const byId = new Map<string, Activity>();
   for (const act of existingActivities) byId.set(act.id, act);
@@ -555,8 +571,10 @@ export function onboardingSyncedPersonalRecords(
         {
           id: `${attempt.sport}:${attempt.distanceId}`,
           sport: attempt.sport,
+          activityId: attempt.activityId,
           label: recordChipLabel(attempt.sport, spec.label),
           value: formatRecordValue(recordAttemptValue(attempt), attempt.distanceId, units),
+          dateLabel: formatAppDateTime(new Date(attempt.startedAt), { timeZone: APP_TIMEZONE }),
         },
       ];
     });
@@ -625,6 +643,7 @@ export async function commitOnboardingCalibrationSamples({
   commitHighlights,
   releaseLease,
   onVerifiedRefresh,
+  deferHighlightCommit = false,
 }: {
   provider: string;
   lease: string;
@@ -639,12 +658,14 @@ export async function commitOnboardingCalibrationSamples({
   commitHighlights: (provider: string, lease: string, highlights: readonly ActivitySample[]) => Promise<void>;
   releaseLease: (lease: string) => Promise<void>;
   onVerifiedRefresh: () => Promise<unknown>;
+  deferHighlightCommit?: boolean;
 }): Promise<{
   foundCount: number;
   scannedCount: number;
   verified: boolean;
   personalRecords: SyncedPersonalRecordItem[];
   leaseOpen: boolean;
+  deferredHighlights: ActivitySample[];
 }> {
   const baselineActivities = baselineSamples.flatMap((sample) => {
     const activity = activityFromSample(sample, "recorded");
@@ -659,25 +680,73 @@ export async function commitOnboardingCalibrationSamples({
   );
 
   if (!isAlive()) {
-    return { foundCount, scannedCount: totalScanned, verified: false, personalRecords, leaseOpen: true };
+    return {
+      foundCount,
+      scannedCount: totalScanned,
+      verified: false,
+      personalRecords,
+      leaseOpen: true,
+      deferredHighlights: [...highlightSamples],
+    };
   }
 
   if (baselineActivities.length > 0) {
     onSyncStep();
     await commitBaseline(baselineActivities.map((a) => a.id));
     await onVerifiedRefresh();
-    return { foundCount, scannedCount: totalScanned, verified: true, personalRecords, leaseOpen: false };
+    if (highlightSamples.length > 0 && deferHighlightCommit) {
+      return {
+        foundCount,
+        scannedCount: totalScanned,
+        verified: true,
+        personalRecords,
+        leaseOpen: true,
+        deferredHighlights: [...highlightSamples],
+      };
+    }
+    return {
+      foundCount,
+      scannedCount: totalScanned,
+      verified: true,
+      personalRecords,
+      leaseOpen: false,
+      deferredHighlights: [],
+    };
   }
 
   if (highlightSamples.length > 0) {
+    if (deferHighlightCommit) {
+      return {
+        foundCount,
+        scannedCount: totalScanned,
+        verified: false,
+        personalRecords,
+        leaseOpen: true,
+        deferredHighlights: [...highlightSamples],
+      };
+    }
     onSyncStep();
     await commitHighlights(provider, lease, highlightSamples);
     await onVerifiedRefresh();
-    return { foundCount, scannedCount: totalScanned, verified: true, personalRecords, leaseOpen: false };
+    return {
+      foundCount,
+      scannedCount: totalScanned,
+      verified: true,
+      personalRecords,
+      leaseOpen: false,
+      deferredHighlights: [],
+    };
   }
 
   await releaseLease(lease).catch(() => {});
-  return { foundCount, scannedCount: totalScanned, verified: false, personalRecords, leaseOpen: false };
+  return {
+    foundCount,
+    scannedCount: totalScanned,
+    verified: false,
+    personalRecords,
+    leaseOpen: false,
+    deferredHighlights: [],
+  };
 }
 
 export function onboardingCrewGoal(draft: GuestIntroDraft, progress: number) {

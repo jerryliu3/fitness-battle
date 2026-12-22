@@ -104,6 +104,8 @@ vi.mock("../lib/device-health", () => ({
 vi.mock("../lib/tracker-connect", () => ({ isCloudOAuthProvider: () => true, startCloudTrackerConnect: vi.fn() }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn(), playPattern: vi.fn() }));
 vi.mock("../features/event-registration", () => ({ EventRegistration: "EventRegistration" }));
+vi.mock("../features/event-home", () => ({ OnboardingTicketMapPrefetch: "OnboardingTicketMapPrefetch" }));
+vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: [] }) }));
 
 import Onboarding from "../../app/onboarding";
 
