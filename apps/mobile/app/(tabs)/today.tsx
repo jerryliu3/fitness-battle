@@ -68,7 +68,7 @@ export default function Home() {
           </View>
         ) : null}
         {!homePainted ? (
-          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: colors.paper }]} pointerEvents="none">
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.paper }]} pointerEvents="none">
             <HomeShellSkeleton />
           </View>
         ) : null}
