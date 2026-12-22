@@ -26,7 +26,12 @@ export function SportingWorld({
   cameraDurationMs = 360,
   animationMode = "easeTo",
   lightPins = false,
+  dark: darkOverride,
+  paddingTop = 0,
+  paddingBottom = 0,
   interactive = true,
+  autoSpin = false,
+  spinLatitude = 26,
   onMapGestureBegin,
   onSelectPin,
 }: {
@@ -39,11 +44,17 @@ export function SportingWorld({
   cameraDurationMs?: number;
   animationMode?: "easeTo" | "flyTo";
   lightPins?: boolean;
+  dark?: boolean;
+  paddingTop?: number;
+  paddingBottom?: number;
   interactive?: boolean;
+  autoSpin?: boolean;
+  spinLatitude?: number;
   onMapGestureBegin?: () => void;
   onSelectPin: (pin: SportingWorldPin, source: "tap" | "auto") => void;
 }) {
-  const dark = useAppearanceMode() === "dark";
+  const appearanceDark = useAppearanceMode() === "dark";
+  const dark = darkOverride ?? appearanceDark;
   const [baseZoom, setBaseZoom] = useState<number>(SPORTING_WORLD_ZOOM.earth);
   const zoom = zoomOverride ?? Number((baseZoom + Math.log2(Math.max(0.5, zoomScale))).toFixed(2));
   const activePin = model.pins.find((p) => p.id === selectedPinId) ?? model.pins[0];
@@ -74,7 +85,11 @@ export function SportingWorld({
             cameraDurationMs={cameraDurationMs}
             animationMode={animationMode}
             lightPins={lightPins}
+            paddingTop={paddingTop}
+            paddingBottom={paddingBottom}
             interactive={interactive}
+            autoSpin={autoSpin}
+            spinLatitude={spinLatitude}
             dark={dark}
             onMapGestureBegin={onMapGestureBegin}
             onSelectPin={(id) => handlePinEvent(id, "tap")}

@@ -11,7 +11,7 @@ import Mapbox, {
   StyleImport,
   SymbolLayer,
 } from "@rnmapbox/maps";
-import { selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
+import { adaptiveGlobeSpinDegPerSec, advanceGlobeSpinLongitude, selectHorizonSpinPin, selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { useAppTheme, useThemeColors } from "../theme";
 import { useLocalLightPreset } from "../ui/use-local-light-preset";
@@ -31,7 +31,10 @@ export default function SportingWorldGlobeNative({
   cameraDurationMs = 360,
   animationMode = "easeTo",
   lightPins = false,
+  lightPreset: lightPresetOverride,
   interactive = true,
+  autoSpin = false,
+  spinLatitude = 26,
   scrollY,
   pullOffset,
   paddingTop = 0,
@@ -51,7 +54,10 @@ export default function SportingWorldGlobeNative({
   cameraDurationMs?: number;
   animationMode?: "easeTo" | "flyTo";
   lightPins?: boolean;
+  lightPreset?: "day" | "night";
   interactive?: boolean;
+  autoSpin?: boolean;
+  spinLatitude?: number;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
   paddingTop?: number;
@@ -65,7 +71,8 @@ export default function SportingWorldGlobeNative({
   const c = useThemeColors();
   const { mode } = useAppTheme();
   const unregisteredFill = mode === "dark" ? c.white : "#142b3b";
-  const lightPreset = useLocalLightPreset();
+  const localLightPreset = useLocalLightPreset();
+  const lightPreset = lightPresetOverride ?? localLightPreset;
   const reduced = useReducedMotion();
   const cameraRef = useRef<ComponentRef<typeof Camera>>(null);
   const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
@@ -75,6 +82,8 @@ export default function SportingWorldGlobeNative({
   // Track active pin & camera zoom synchronously to avoid 120Hz React prop races and infinite camera loops.
   const currentPinIdRef = useRef<string>(selected?.id ?? "");
   const currentZoomRef = useRef<number>(zoom);
+  const zoomPropRef = useRef<number>(zoom);
+  zoomPropRef.current = zoom;
   const programmaticCameraUntilRef = useRef<number>(0);
   const scrollBaseZoomRef = useRef<number | null>(null);
   const prevGestureActiveRef = useRef(false);
@@ -84,6 +93,15 @@ export default function SportingWorldGlobeNative({
   cameraDurationRef.current = cameraDurationMs;
   const animationModeRef = useRef(animationMode);
   animationModeRef.current = animationMode;
+  const pinsRef = useRef(pins);
+  pinsRef.current = pins;
+  const onAutoSelectPinRef = useRef(onAutoSelectPin);
+  onAutoSelectPinRef.current = onAutoSelectPin;
+  const autoSpinRef = useRef(autoSpin);
+  autoSpinRef.current = autoSpin;
+  const spinLatitudeRef = useRef(spinLatitude);
+  spinLatitudeRef.current = spinLatitude;
+  const spinLngRef = useRef<number>(selected?.coordinate[0] ?? 0);
 
   useEffect(() => {
     if (selected?.id && Date.now() >= programmaticCameraUntilRef.current) {
@@ -94,13 +112,15 @@ export default function SportingWorldGlobeNative({
 
   useEffect(() => {
     if (focusRequest <= 0 || !selected) return;
+    const targetZoom = zoomPropRef.current;
     currentPinIdRef.current = selected.id;
-    currentZoomRef.current = zoom;
+    currentZoomRef.current = targetZoom;
+    spinLngRef.current = selected.coordinate[0];
     programmaticCameraUntilRef.current = Date.now() + cameraDurationRef.current + 180;
     scrollBaseZoomRef.current = null;
     cameraRef.current?.setCamera({
-      centerCoordinate: selected.coordinate,
-      zoomLevel: zoom,
+      centerCoordinate: autoSpinRef.current ? [selected.coordinate[0], spinLatitudeRef.current] : selected.coordinate,
+      zoomLevel: targetZoom,
       padding: paddingRef.current,
       pitch: 0,
       heading: 0,
@@ -109,7 +129,61 @@ export default function SportingWorldGlobeNative({
     });
     // Center only when focusRequest explicitly increments from selection/transition.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusRequest, zoom]);
+  }, [focusRequest]);
+
+  // Continuous native-interpolated spin for Screen 0: streams smooth linearTo segments to Mapbox UI thread.
+  useEffect(() => {
+    if (!autoSpin || reduced) return;
+    const STEP_MS = 120;
+    const SEGMENT_MS = 145;
+    let lastTs = Date.now();
+    let lastSwitchAt = lastTs;
+
+    const step = () => {
+      const now = Date.now();
+      if (now < programmaticCameraUntilRef.current) {
+        lastTs = now;
+        return;
+      }
+      const dt = Math.min(240, Math.max(0, now - lastTs));
+      lastTs = now;
+      const center: readonly [number, number] = [spinLngRef.current, spinLatitudeRef.current];
+      const speed = adaptiveGlobeSpinDegPerSec(pinsRef.current, center);
+      spinLngRef.current = advanceGlobeSpinLongitude(spinLngRef.current, dt, speed);
+      const targetLng = advanceGlobeSpinLongitude(spinLngRef.current, SEGMENT_MS, speed);
+      const targetZoom = zoomPropRef.current;
+      currentZoomRef.current = targetZoom;
+      cameraRef.current?.setCamera({
+        centerCoordinate: [targetLng, spinLatitudeRef.current],
+        zoomLevel: targetZoom,
+        padding: paddingRef.current,
+        pitch: 0,
+        heading: 0,
+        animationMode: "linearTo",
+        animationDuration: SEGMENT_MS,
+      });
+
+      if (onAutoSelectPinRef.current) {
+        const nearestId = selectHorizonSpinPin(
+          pinsRef.current,
+          [spinLngRef.current, spinLatitudeRef.current],
+          currentPinIdRef.current,
+          targetZoom,
+          now - lastSwitchAt,
+          speed,
+        );
+        if (nearestId !== currentPinIdRef.current) {
+          currentPinIdRef.current = nearestId;
+          lastSwitchAt = now;
+          onAutoSelectPinRef.current(nearestId);
+        }
+      }
+    };
+
+    step();
+    const timer = setInterval(step, STEP_MS);
+    return () => clearInterval(timer);
+  }, [autoSpin, reduced]);
 
   const applyScrollCamera = (y: number) => {
     const basePadding = paddingRef.current;
@@ -160,7 +234,9 @@ export default function SportingWorldGlobeNative({
 
   const initialCameraSettings = useMemo(
     () => ({
-      centerCoordinate: selected?.coordinate ?? [0, 20],
+      centerCoordinate: autoSpin
+        ? [selected?.coordinate[0] ?? 0, spinLatitude]
+        : (selected?.coordinate ?? [0, 20]),
       zoomLevel: zoom,
       padding: { paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 },
       pitch: 0,

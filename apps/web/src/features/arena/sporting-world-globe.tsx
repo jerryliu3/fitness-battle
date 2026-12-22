@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
+import { adaptiveGlobeSpinDegPerSec, advanceGlobeSpinLongitude, selectHorizonSpinPin, selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
 import { webEnv } from "@/lib/env";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
 
@@ -16,7 +16,11 @@ export default function SportingWorldGlobeWeb({
   cameraDurationMs = 360,
   animationMode = "easeTo",
   lightPins = false,
+  paddingTop = 0,
+  paddingBottom = 0,
   interactive = true,
+  autoSpin = false,
+  spinLatitude = 26,
   dark,
   onMapGestureBegin,
   onSelectPin,
@@ -31,7 +35,11 @@ export default function SportingWorldGlobeWeb({
   cameraDurationMs?: number;
   animationMode?: "easeTo" | "flyTo";
   lightPins?: boolean;
+  paddingTop?: number;
+  paddingBottom?: number;
   interactive?: boolean;
+  autoSpin?: boolean;
+  spinLatitude?: number;
   dark: boolean;
   onMapGestureBegin?: () => void;
   onSelectPin: (id: string) => void;
@@ -60,6 +68,15 @@ export default function SportingWorldGlobeWeb({
   const programmaticUntilRef = useRef(0);
   const lastReportedZoomRef = useRef(zoom);
   const userInteractedRef = useRef(false);
+  const zoomPropRef = useRef(zoom);
+  zoomPropRef.current = zoom;
+  const paddingRef = useRef({ top: paddingTop, bottom: paddingBottom, left: 0, right: 0 });
+  paddingRef.current = { top: paddingTop, bottom: paddingBottom, left: 0, right: 0 };
+  const autoSpinRef = useRef(autoSpin);
+  autoSpinRef.current = autoSpin;
+  const spinLatitudeRef = useRef(spinLatitude);
+  spinLatitudeRef.current = spinLatitude;
+  const spinLngRef = useRef(selected?.coordinate[0] ?? 0);
 
   useEffect(() => {
     const nextId = activeHighlight ?? selected?.id ?? "";
@@ -77,7 +94,7 @@ export default function SportingWorldGlobeWeb({
         accessToken: webEnv.mapboxAccessToken,
         style: "mapbox://styles/mapbox/standard",
         projection: "globe",
-        center: selected.coordinate,
+        center: autoSpin ? [selected.coordinate[0], spinLatitude] : selected.coordinate,
         zoom,
         pitch: 0,
         bearing: 0,
@@ -91,6 +108,7 @@ export default function SportingWorldGlobeWeb({
       return;
     }
     mapRef.current = map;
+    map.setPadding(paddingRef.current);
     addMapboxAttribution(map);
 
     map.on("load", () => {
@@ -192,13 +210,81 @@ export default function SportingWorldGlobeWeb({
     if (focusRequest === 0) return;
     const map = mapRef.current;
     if (!map || !selected) return;
+    const targetZoom = zoomPropRef.current;
     currentPinIdRef.current = selected.id;
+    spinLngRef.current = selected.coordinate[0];
     programmaticUntilRef.current = Date.now() + cameraDurationRef.current + 180;
-    lastReportedZoomRef.current = zoom;
-    const opts = { center: selected.coordinate, zoom, duration: cameraDurationRef.current };
+    lastReportedZoomRef.current = targetZoom;
+    const opts = {
+      center: autoSpinRef.current
+        ? ([selected.coordinate[0], spinLatitudeRef.current] as [number, number])
+        : selected.coordinate,
+      zoom: targetZoom,
+      padding: paddingRef.current,
+      duration: cameraDurationRef.current,
+    };
     if (animationModeRef.current === "flyTo") map.flyTo(opts);
     else map.easeTo(opts);
-  }, [focusRequest, zoom]);
+  }, [focusRequest]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !readyRef.current || interactive || Date.now() < programmaticUntilRef.current) return;
+    lastReportedZoomRef.current = zoom;
+    map.jumpTo({ zoom, padding: { top: paddingTop, bottom: paddingBottom, left: 0, right: 0 } });
+  }, [zoom, paddingTop, paddingBottom, interactive]);
+
+  useEffect(() => {
+    if (!autoSpin) return;
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const STEP_MS = 120;
+    const SEGMENT_MS = 145;
+    let lastTs = performance.now();
+    let lastSwitchAt = lastTs;
+
+    const step = () => {
+      const map = mapRef.current;
+      const now = performance.now();
+      if (!map || !readyRef.current || Date.now() < programmaticUntilRef.current) {
+        lastTs = now;
+        return;
+      }
+      const dt = Math.min(240, Math.max(0, now - lastTs));
+      lastTs = now;
+      const speed = adaptiveGlobeSpinDegPerSec(pinsRef.current, [spinLngRef.current, spinLatitudeRef.current]);
+      spinLngRef.current = advanceGlobeSpinLongitude(spinLngRef.current, dt, speed);
+      const targetLng = advanceGlobeSpinLongitude(spinLngRef.current, SEGMENT_MS, speed);
+      const targetZoom = zoomPropRef.current;
+      lastReportedZoomRef.current = targetZoom;
+      map.easeTo({
+        center: [targetLng, spinLatitudeRef.current],
+        zoom: targetZoom,
+        padding: paddingRef.current,
+        duration: SEGMENT_MS,
+        easing: (t) => t,
+      });
+
+      if (callbacksRef.current.onAutoSelectPin) {
+        const nearestId = selectHorizonSpinPin(
+          pinsRef.current,
+          [spinLngRef.current, spinLatitudeRef.current],
+          currentPinIdRef.current,
+          targetZoom,
+          now - lastSwitchAt,
+          speed,
+        );
+        if (nearestId !== currentPinIdRef.current) {
+          currentPinIdRef.current = nearestId;
+          lastSwitchAt = now;
+          callbacksRef.current.onAutoSelectPin(nearestId);
+        }
+      }
+    };
+
+    step();
+    const timer = window.setInterval(step, STEP_MS);
+    return () => window.clearInterval(timer);
+  }, [autoSpin]);
 
   useEffect(() => {
     const map = mapRef.current;

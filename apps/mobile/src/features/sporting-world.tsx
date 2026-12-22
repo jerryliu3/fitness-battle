@@ -34,9 +34,12 @@ export function SportingWorld({
   cameraDurationMs = 360,
   animationMode = "easeTo",
   lightPins = false,
+  lightPreset,
   paddingTop = 0,
   paddingBottom = 0,
   interactive = true,
+  autoSpin = false,
+  spinLatitude = 26,
   scrollY,
   pullOffset,
   onMapGestureBegin,
@@ -53,9 +56,12 @@ export function SportingWorld({
   cameraDurationMs?: number;
   animationMode?: "easeTo" | "flyTo";
   lightPins?: boolean;
+  lightPreset?: "day" | "night";
   paddingTop?: number;
   paddingBottom?: number;
   interactive?: boolean;
+  autoSpin?: boolean;
+  spinLatitude?: number;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
   onMapGestureBegin?: () => void;
@@ -129,9 +135,12 @@ export function SportingWorld({
           cameraDurationMs={cameraDurationMs}
           animationMode={animationMode}
           lightPins={lightPins}
+          lightPreset={lightPreset}
           paddingTop={paddingTop}
           paddingBottom={paddingBottom}
           interactive={interactive}
+          autoSpin={autoSpin}
+          spinLatitude={spinLatitude}
           scrollY={scrollY}
           pullOffset={pullOffset}
           logoPosition={logoPosition}

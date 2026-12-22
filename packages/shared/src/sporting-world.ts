@@ -116,7 +116,49 @@ const ALL_WORLD_CITIES: readonly WorldCityRecord[] = [
 /** Zoom level where the globe sphere fills `diameterPx` logical pixels (`D = (512 / π) * 2^z`). */
 export function sportingWorldEarthZoom(diameterPx: number): number {
   const safeDiameter = Math.max(220, diameterPx);
-  return Number(Math.max(0.4, Math.min(2.4, Math.log2((safeDiameter * Math.PI) / 512))).toFixed(2));
+  return Number(Math.max(0.4, Math.min(2.8, Math.log2((safeDiameter * Math.PI) / 512))).toFixed(2));
+}
+
+export function normalizeLongitude(lng: number): number {
+  const wrapped = ((lng + 180) % 360 + 360) % 360 - 180;
+  return wrapped === -180 ? 180 : wrapped;
+}
+
+/** Advance globe longitude smoothly for continuous ambient rotation (eastward by default). */
+export function advanceGlobeSpinLongitude(lng: number, elapsedMs: number, degPerSec = 10.5): number {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return normalizeLongitude(lng);
+  return normalizeLongitude(lng + (degPerSec * elapsedMs) / 1000);
+}
+
+/** Spin smoothly near visible event hubs and ease faster across sparse ocean spans. */
+export function adaptiveGlobeSpinDegPerSec(
+  pins: readonly SportingWorldPin[],
+  center: readonly [number, number],
+  baseDegPerSec = 10.5,
+  fastDegPerSec = 22,
+  nearThresholdRad = 0.55,
+): number {
+  if (!pins.length) return baseDegPerSec;
+  let minDist = Infinity;
+  for (const pin of pins) {
+    const d = sportingWorldAngularDistanceRad(center, pin.coordinate);
+    if (d < minDist) minDist = d;
+  }
+  const inner = nearThresholdRad * 0.65;
+  const outer = nearThresholdRad * 1.35;
+  const t = Math.max(0, Math.min(1, (minDist - inner) / Math.max(0.001, outer - inner)));
+  return baseDegPerSec + (fastDegPerSec - baseDegPerSec) * t;
+}
+
+/** Zoom and top padding so a curved globe horizon fills the upper viewport with balanced top whitespace. */
+export function horizonGlobeFraming(width: number, height: number, topClearancePx = 96): { zoom: number; paddingTop: number } {
+  const safeW = Math.max(280, width);
+  const safeH = Math.max(480, height);
+  const zoom = sportingWorldEarthZoom(Math.round(safeW * 1.38));
+  const diameterPx = (512 / Math.PI) * Math.pow(2, zoom);
+  const desiredCenterY = Math.max(0, topClearancePx) + diameterPx / 2;
+  const paddingTop = Math.max(0, Math.min(Math.round(safeH * 0.65), Math.round(2 * desiredCenterY - safeH)));
+  return { zoom, paddingTop };
 }
 
 const DEG_TO_RAD = Math.PI / 180;
@@ -136,6 +178,11 @@ export function sportingWorldAngularDistanceRad(
   return 2 * Math.atan2(Math.sqrt(Math.min(1, h)), Math.sqrt(Math.max(0, 1 - h)));
 }
 
+function maxVisiblePinRad(zoom: number): number {
+  // Stay well inside the visible globe face (~75° max) so limb pins never flicker.
+  return Math.min(1.3, 1.45 / Math.max(1, Math.pow(2, Math.max(0, zoom - 0.8) * 0.45)));
+}
+
 /**
  * Nearest visible destination to the viewport center, ignoring backside/off-screen pins.
  * Preserves current selection if nothing eligible is visible and applies hysteresis to prevent flicker.
@@ -150,8 +197,7 @@ export function selectNearestVisiblePin(
   if (!pins.length || !center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) {
     return currentSelectedId;
   }
-  // Stay well inside the visible globe face (~75° max) so limb pins never flicker.
-  const maxVisibleRad = Math.min(1.3, 1.45 / Math.max(1, Math.pow(2, Math.max(0, zoom - 0.8) * 0.45)));
+  const maxVisibleRad = maxVisiblePinRad(zoom);
   const visible = pins
     .map((pin) => ({
       id: pin.id,
@@ -167,6 +213,56 @@ export function selectNearestVisiblePin(
 
   if (!currentEntry || currentEntry.id === nearest.id) return nearest.id;
   return nearest.dist < currentEntry.dist * hysteresisRatio ? nearest.id : currentEntry.id;
+}
+
+/**
+ * Ambient Screen 0 city ticker selector: advances to an approaching visible city before
+ * it crosses the center line, cycling roughly every 3-5s without picking cities already behind center.
+ */
+export function selectHorizonSpinPin(
+  pins: readonly SportingWorldPin[],
+  center: readonly [number, number] | null | undefined,
+  currentSelectedId: string,
+  zoom: number = SPORTING_WORLD_ZOOM.earth,
+  msSinceLastSwitch = Infinity,
+  spinDegPerSec = 10.5,
+  minDwellMs = 2600,
+): string {
+  if (!pins.length || !center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) {
+    return currentSelectedId;
+  }
+  const dir = spinDegPerSec >= 0 ? 1 : -1;
+  const maxVisibleRad = maxVisiblePinRad(zoom);
+  const signedAhead = (lng: number) => normalizeLongitude(lng - center[0]) * dir;
+
+  const currentPin = pins.find((pin) => pin.id === currentSelectedId);
+  const currentVisible =
+    currentPin != null && sportingWorldAngularDistanceRad(center, currentPin.coordinate) <= maxVisibleRad;
+  if (currentVisible && currentPin) {
+    // Never switch away while the active city is still approaching/crossing center or within min dwell.
+    if (signedAhead(currentPin.coordinate[0]) > -3 || msSinceLastSwitch < minDwellMs) {
+      return currentSelectedId;
+    }
+  }
+
+  // Aim slightly ahead of center in the spin direction so the next city lights up before reaching center.
+  const leadCenter: readonly [number, number] = [normalizeLongitude(center[0] + dir * 16), center[1]];
+  const approaching = pins
+    .map((pin) => ({
+      id: pin.id,
+      aheadLng: signedAhead(pin.coordinate[0]),
+      visDist: sportingWorldAngularDistanceRad(center, pin.coordinate),
+      leadDist: sportingWorldAngularDistanceRad(leadCenter, pin.coordinate),
+    }))
+    .filter((entry) => entry.visDist <= maxVisibleRad && entry.aheadLng >= 3 && entry.aheadLng <= 58);
+
+  if (approaching.length > 0) {
+    approaching.sort((a, b) => a.leadDist - b.leadDist);
+    return approaching[0]!.id;
+  }
+
+  if (currentVisible) return currentSelectedId;
+  return selectNearestVisiblePin(pins, leadCenter, currentSelectedId, zoom, 0.88);
 }
 
 /** CTA label adapts gently to zoom depth and event registration state. */
