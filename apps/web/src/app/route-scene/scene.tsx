@@ -6,6 +6,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { MEDAL_GOLD, normalizeRouteReplay, type RouteReplaySample, type LngLat } from "@fitness-battle/shared";
+import { postEmbedHostMessage } from "@/lib/embed-host-bridge";
 import { webEnv } from "@/lib/env";
 import type { RouteTimelapseController, RouteTimelapseMapProps, RouteTimelapseState } from "@/components/routes";
 
@@ -55,13 +56,7 @@ export function RouteScene() {
   const controlRef = useRef<RouteTimelapseController | null>(null);
 
   const send = useCallback((data: object) => {
-    const native = (
-      window as unknown as {
-        ReactNativeWebView?: { postMessage: (s: string) => void };
-      }
-    ).ReactNativeWebView;
-    if (native) native.postMessage(JSON.stringify(data));
-    if (window.parent !== window) window.parent.postMessage(data, "*");
+    postEmbedHostMessage(data);
   }, []);
 
   const handleStateChange = useCallback((state: RouteTimelapseState) => {

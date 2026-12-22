@@ -8,6 +8,7 @@ import {
   type ArenaSceneMessage,
 } from "@fitness-battle/shared";
 import { defaultLook, StrengthStadium } from "@fitness-battle/pursuit";
+import { postToNativeWebView } from "@/lib/embed-host-bridge";
 
 const Scene = dynamic(
   () => import("@fitness-battle/pursuit").then((m) => m.LivePursuit),
@@ -35,12 +36,7 @@ export function ArenaScene() {
   const gotModel = useRef(false);
 
   function send(data: object) {
-    const native = (
-      window as unknown as {
-        ReactNativeWebView?: { postMessage: (s: string) => void };
-      }
-    ).ReactNativeWebView;
-    if (native) native.postMessage(JSON.stringify(data));
+    postToNativeWebView(JSON.stringify(data));
   }
 
   useEffect(() => {

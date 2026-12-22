@@ -1,15 +1,10 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { parseAthleteCardMessage } from "@fitness-battle/shared";
+import { signalEmbedHost } from "../../lib/embed-host-bridge";
 import { AthleteCrest } from "./athlete-crest";
 
 declare const assets: Record<string, string>;
-
-function send(type: string) {
-  const native = (window as Window & { ReactNativeWebView?: { postMessage(data: string): void } }).ReactNativeWebView;
-  if (native) native.postMessage(JSON.stringify({ type }));
-  else if (window.parent !== window) window.parent.postMessage({ type }, window.origin);
-}
 
 function Scene() {
   const [message, setMessage] = useState<ReturnType<typeof parseAthleteCardMessage>>(null);
@@ -20,11 +15,11 @@ function Scene() {
       if (next) setMessage(next);
     };
     window.addEventListener("message", receive);
-    send("athlete-card-ready");
+    signalEmbedHost("athlete-card-ready", window.origin);
     return () => window.removeEventListener("message", receive);
   }, []);
   useEffect(() => {
-    if (message) send("athlete-card-rendered");
+    if (message) signalEmbedHost("athlete-card-rendered", window.origin);
   }, [message]);
   return message && <main style={{ colorScheme: message.appearance }}>
     <AthleteCrest model={message.model} active={message.active} assets={assets} />

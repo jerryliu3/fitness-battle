@@ -5,9 +5,15 @@ import { Pressable, Text, View, type TextProps, type TextStyle, type ViewProps, 
 import { SHELL_RADIUS, SHELL_SECTION as geometry, SHELL_SPACING, SHELL_TYPOGRAPHY, type TypographyRole } from "@fitness-battle/shared";
 
 const families = { 500: "Urbanist_500Medium", 600: "Urbanist_600SemiBold", 700: "Urbanist_700Bold", 800: "Urbanist_800ExtraBold" } as const;
-export function textStyle(role: TypographyRole): TextStyle {
+function buildTextStyle(role: TypographyRole): TextStyle {
   const token = SHELL_TYPOGRAPHY[role];
   return { fontFamily: families[token.weight], fontSize: token.size, lineHeight: token.lineHeight, letterSpacing: token.tracking * token.size, textTransform: "none", fontStyle: "normal" };
+}
+const TEXT_STYLES = Object.fromEntries(
+  (Object.keys(SHELL_TYPOGRAPHY) as TypographyRole[]).map((role) => [role, buildTextStyle(role)]),
+) as Record<TypographyRole, TextStyle>;
+export function textStyle(role: TypographyRole): TextStyle {
+  return TEXT_STYLES[role];
 }
 export function chartTextProps(role: TypographyRole = "caption") {
   const token = SHELL_TYPOGRAPHY[role];
