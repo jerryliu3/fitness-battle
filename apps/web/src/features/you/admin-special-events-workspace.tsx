@@ -94,7 +94,7 @@ export function AdminSpecialEventsWorkspace() {
   }
 
   useEffect(() => { load(); }, []);
-  useEffect(() => { const hash = window.location.hash.slice(1); if (hash.startsWith("edition-")) document.getElementById(hash)?.scrollIntoView({ block: "center" }); }, [editions]);
+  useEffect(() => { if (typeof window === "undefined") return; const hash = window.location.hash.slice(1); if (hash.startsWith("edition-")) document.getElementById(hash)?.scrollIntoView({ block: "center" }); }, [editions]);
 
   function save(payload: unknown, message: string, clear = false) {
     void perform(async (signal, current) => {
