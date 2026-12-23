@@ -5,6 +5,7 @@ import {
   adaptiveGlobeSpinDegPerSec,
   advanceGlobeSpinLongitude,
   globeSpinCameraTargetLongitude,
+  tickGlobeAutoSpin,
   buildSportingWorldModel,
   horizonGlobeFraming,
   normalizeLongitude,
@@ -191,7 +192,23 @@ describe("sporting-world shared model", () => {
     expect(advanceGlobeSpinLongitude(10, 0, -6)).toBe(10);
     expect(globeSpinCameraTargetLongitude(179.5, 2.5, 10.5)).toBeCloseTo(182, 5);
     expect(globeSpinCameraTargetLongitude(10, 2.5, 10.5)).toBeCloseTo(12.5, 5);
+    expect(globeSpinCameraTargetLongitude(-179.2, 2.5, 10.5)).toBeCloseTo(-176.7, 5);
     expect(unwrapLongitudeNear(190, -170)).toBeCloseTo(190, 5);
+
+    const STEP_MS = 120;
+    const SEG_MS = 145;
+    let lng = 12;
+    let summedDt = 0;
+    const capSeg = (22 * SEG_MS) / 1000;
+    for (let i = 0; i < 8000; i++) {
+      const speed = 22;
+      const tick = tickGlobeAutoSpin(lng, STEP_MS, SEG_MS, speed);
+      summedDt += tick.dtDeg;
+      lng = tick.centerLng;
+      const span = Math.abs(normalizeLongitude(tick.cameraLng - tick.centerLng));
+      expect(span).toBeLessThanOrEqual(capSeg * 1.35 + 0.05);
+    }
+    expect(lng).toBeCloseTo(normalizeLongitude(12 + summedDt), 3);
 
     const nearDatelineA: [number, number] = [-170, 0];
     const nearDatelineB: [number, number] = [170, 0];

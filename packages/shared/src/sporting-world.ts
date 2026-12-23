@@ -150,14 +150,50 @@ export function globeSpinCameraTargetLongitude(
   segDeg: number,
   spinDegPerSec: number,
 ): number {
-  const nextNorm = normalizeLongitude(centerLngNormalized + segDeg);
-  if (spinDegPerSec >= 0 && nextNorm + 0.001 < centerLngNormalized) {
-    return centerLngNormalized + segDeg;
+  const magnitude = Math.abs(segDeg);
+  if (magnitude <= 0) return centerLngNormalized;
+
+  if (spinDegPerSec >= 0) {
+    const wrapped = normalizeLongitude(centerLngNormalized + magnitude);
+    // Eastward cross of ±180°: normalized longitude jumps backward on the number line.
+    if (wrapped + magnitude <= centerLngNormalized - 0.01) {
+      return centerLngNormalized + magnitude;
+    }
+    return wrapped;
   }
-  if (spinDegPerSec < 0 && nextNorm - 0.001 > centerLngNormalized) {
-    return centerLngNormalized - segDeg;
+
+  const wrapped = normalizeLongitude(centerLngNormalized - magnitude);
+  if (wrapped - magnitude >= centerLngNormalized + 0.01) {
+    return centerLngNormalized - magnitude;
   }
-  return nextNorm;
+  return wrapped;
+}
+
+/**
+ * Single auto-spin tick: normalized state only, with a short unwrapped camera target when crossing ±180°.
+ * Never accumulates multi-revolution longitude — the caller must not merge map camera feedback into state.
+ */
+export function tickGlobeAutoSpin(
+  centerLngNormalized: number,
+  dtMs: number,
+  segmentMs: number,
+  spinDegPerSec: number,
+): { centerLng: number; cameraLng: number; dtDeg: number; segDeg: number } {
+  const dtDeg = (spinDegPerSec * Math.max(0, dtMs)) / 1000;
+  const segDeg = (spinDegPerSec * segmentMs) / 1000;
+  const centerLng = normalizeLongitude(centerLngNormalized + dtDeg);
+  const cameraLng = globeSpinCameraTargetLongitude(centerLng, segDeg, spinDegPerSec);
+  const span = Math.abs(normalizeLongitude(cameraLng - centerLng));
+  const cap = Math.max(Math.abs(segDeg), 0.01) * 1.35;
+  if (span > cap) {
+    return {
+      centerLng,
+      cameraLng: normalizeLongitude(centerLng + Math.sign(spinDegPerSec || 1) * Math.abs(segDeg)),
+      dtDeg,
+      segDeg,
+    };
+  }
+  return { centerLng, cameraLng, dtDeg, segDeg };
 }
 
 /** Spin smoothly near visible event hubs and ease faster across sparse ocean spans. */
