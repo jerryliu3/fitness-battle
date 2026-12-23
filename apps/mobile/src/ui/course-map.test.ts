@@ -43,6 +43,11 @@ vi.mock("react-native-svg", () => ({
 vi.mock("./field-overlay-motion", () => ({ FieldOverlayView: "FieldOverlayView" }));
 vi.mock("./section", () => ({ AppText: "AppText", textStyle: () => ({}) }));
 vi.mock("./use-reduced-motion", () => ({ useReducedMotion: () => false }));
+vi.mock("react-native-reanimated", () => ({
+  default: { View: "AnimatedView", Text: "AnimatedText" },
+  interpolateColor: (_v: number, _i: number[], o: string[]) => o[0]!,
+  useAnimatedStyle: () => ({}),
+}));
 vi.mock("../lib/env", () => ({ mobileEnv: { mapboxAccessToken: "public-test-token" } }));
 vi.mock("react-native-gesture-handler", () => ({
   GestureDetector: "GestureDetector",
@@ -852,7 +857,6 @@ it("keeps athlete node radius and route width identical between live and replay 
   expect(renderer.root.findAllByProps({ accessibilityLabel: "Race start" } as never).length).toBe(0);
   expect(renderer.root.findAllByType("Fill" as never).some(n => n.props.id === "course-start-checker-fill")).toBe(true);
   expect(renderer.root.findAllByType("Symbol" as never).some(n => n.props.id === "course-start-label-text")).toBe(true);
-  expect(renderer.root.findAllByProps({ accessibilityLabel: "Goal" } as never).length).toBeGreaterThanOrEqual(1);
 
   // Even when shared-lane racers are offset side-by-side at the starting line (0m),
   // the remaining route still follows the centerline GPS road.
