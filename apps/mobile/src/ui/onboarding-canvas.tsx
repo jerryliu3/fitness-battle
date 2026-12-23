@@ -87,26 +87,21 @@ export function OnboardingCanvas({
     baseline.current = next; setViewport(next);
   }}>
     {native ? (
-      scrollable ? (
-        <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets keyboardDismissMode="none" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-          onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
-          contentContainerStyle={{
-            flexGrow: 1,
-            alignItems: "center",
-            justifyContent: "center",
-            // A tall fixed canvas centered in the viewport can scroll less than the
-            // keyboard covers (account email sits low). Extra trailing space restores
-            // enough offset for revealField without rescaling the composition.
-            minHeight: keyboardInset > 0 ? viewport.height + keyboardInset : undefined,
-            paddingBottom: keyboardInset > 0 ? keyboardInset : 0,
-          }}>
-          {content}
-        </ScrollView>
-      ) : (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          {content}
-        </View>
-      )
+      <ScrollView ref={scroll} scrollEnabled={scrollable} automaticallyAdjustKeyboardInsets keyboardDismissMode="none"
+        keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+        onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
+        contentContainerStyle={{
+          flexGrow: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          // A tall fixed canvas centered in the viewport can scroll less than the
+          // keyboard covers (account email sits low). Extra trailing space restores
+          // enough offset for revealField without rescaling the composition.
+          minHeight: keyboardInset > 0 ? viewport.height + keyboardInset : undefined,
+          paddingBottom: keyboardInset > 0 ? keyboardInset : 0,
+        }}>
+        {content}
+      </ScrollView>
     ) : content}
   </View>;
 }

@@ -105,6 +105,31 @@ it("fits native component dimensions to the viewport without a screen transform"
 });
 
 
+it("reveals focused fields above the keyboard even when user scrolling is locked", async () => {
+  Reflect.set(Platform, "OS", "ios");
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => callback());
+  keyboard.scrollToField.mockClear();
+  let renderer!: ReactTestRenderer;
+  try {
+    await act(async () => {
+      renderer = create(createElement(OnboardingCanvas, { height: 640, scrollable: false, children: null }));
+    });
+    const views = () => renderer.root.findAllByType("View" as never);
+    await act(async () => views()[0].props.onLayout({ nativeEvent: { layout: { width: 375, height: 650 } } }));
+    const scroll = renderer.root.findByType("ScrollView" as never);
+    expect(scroll.props.scrollEnabled).toBe(false);
+    keyboard.visible = true;
+    keyboard.bottom = 600;
+    await act(async () => keyboard.listeners.keyboardDidShow({ endCoordinates: { screenY: 350, height: 300 } }));
+    expect(scroll.props.contentContainerStyle.paddingBottom).toBe(300);
+    expect(keyboard.scrollToField).toHaveBeenCalledWith({ y: 262, animated: true });
+  } finally {
+    keyboard.visible = false;
+    if (renderer) await act(async () => renderer.unmount());
+    Reflect.set(Platform, "OS", "web");
+  }
+});
+
 it("keeps native scrolling available with the keyboard without snapping after each drag", async () => {
   Reflect.set(Platform, "OS", "ios");
   vi.stubGlobal("requestAnimationFrame", (callback: () => void) => callback());
