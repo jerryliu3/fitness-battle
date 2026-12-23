@@ -3,6 +3,7 @@ import { AppHeading, AppParagraph, SectionHeader } from "@/ui/section";
 import { AdminShell } from "@/features/you/admin-shell";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { competeNow, freshState, reduceCompete, rollClock, webProductPath, type CompeteState } from "@fitness-battle/shared";
 import { useCompete } from "@/components/compete-context";
@@ -59,8 +60,9 @@ export default function AdminLab() {
   }
 
   return <AdminShell title="Round lab">
-    <AppParagraph typographyRole="body" className="fb-copy">Local simulation is isolated from your account. Production settlement below writes real results. Route catalog and wave tools live on their own admin pages.</AppParagraph>
-    <section><SectionHeader title="Local sandbox"/>
+    <AppParagraph typographyRole="body" className="fb-copy">Legacy controls remain available during migration. Use the dedicated workspaces for new operations.</AppParagraph>
+    <div className="focus-actions"><Link href="/app/admin/sandbox">Open Sandbox</Link><Link href="/app/admin/athletes">Open Athletes</Link><Link href="/app/admin/waves">Open Waves</Link></div>
+    <details><summary>Legacy local simulation</summary><section><SectionHeader title="Local sandbox"/>
       <AppParagraph typographyRole="body">{competeNow(local).toLocaleString()} · {local.activities.length} sessions · {local.periodResults.length} results</AppParagraph>
       <div className="focus-actions">
         <button className="fb-btn-line" onClick={() => setSandbox(structuredClone(state ?? freshState()))}>Copy current account</button>
@@ -73,7 +75,7 @@ export default function AdminLab() {
       </div>
       {previewResults && <WeekReveal state={local} ready preview onDismiss={(revealIds) => { setSandbox(reduceCompete(local, { type: "acknowledge-reveal", revealIds })); setPreviewResults(false); }}/>}
       <details><summary>Sandbox rounds</summary><pre style={{ overflow: "auto" }}>{JSON.stringify({ enrollments: local.enrollments, results: local.periodResults }, null, 2)}</pre></details>
-    </section>
+    </section></details>
     {user.mode === "supabase" && <section>
       <SectionHeader title="Production settlement"/>
       <AppParagraph typographyRole="body">Load an athlete first. Closing an open round early records real results and advances their enrollment to the next round. Other athletes are not modified.</AppParagraph>
