@@ -341,16 +341,16 @@ export function DailyRhythm({
       ? solarPhaseColor(0, isDark)
       : colorForMinute(Math.max(0, chosenMinute - 0.1));
   const currentHr = model.hrAt(chosenMinute);
-  const timeFontSize = Math.max(23, Math.min(39, dialSize * 0.128));
-  const subFontSize = Math.max(9, Math.min(12, dialSize * 0.0415));
+
+  const syncCenter = atNow && Boolean(livingSync?.showSpinner);
 
   const centerSubtitle = activeEvent
     ? activeEvent.kind === "sleep"
       ? "Sleep"
       : activeEvent.label
     : atNow
-      ? livingSync?.showSpinner
-        ? "Syncing"
+      ? syncCenter
+        ? null
         : livingSync?.syncFailed
           ? "Offline"
           : "Now"
@@ -428,7 +428,12 @@ export function DailyRhythm({
             accessible
             accessibilityRole="adjustable"
             accessibilityLabel="Explore today's recorded time"
-            accessibilityValue={{ min: 0, max: model.nowMinute, now: chosenMinute, text: `${formatRhythmTime(chosenMinute)}, ${centerSubtitle}` }}
+            accessibilityValue={{
+              min: 0,
+              max: model.nowMinute,
+              now: chosenMinute,
+              text: syncCenter ? "Syncing" : `${formatRhythmTime(chosenMinute)}, ${centerSubtitle ?? "Now"}`,
+            }}
             accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
             onAccessibilityAction={e => {
               const step = e.nativeEvent.actionName === "increment" ? 5 : -5;
@@ -602,18 +607,28 @@ export function DailyRhythm({
         {/* Center 2 fixed rows (tap to return to Now) */}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={atNow ? `Current time ${formatRhythmTime(chosenMinute)}` : `${formatRhythmTime(chosenMinute)}, ${centerSubtitle}. Tap to return to now`}
+          accessibilityLabel={
+            syncCenter
+              ? "Syncing today's data"
+              : atNow
+                ? `Current time ${formatRhythmTime(chosenMinute)}`
+                : `${formatRhythmTime(chosenMinute)}, ${centerSubtitle}. Tap to return to now`
+          }
           onPress={() => setInspected(null)}
           style={styles.centerTap}
+          accessibilityLiveRegion={syncCenter ? "polite" : undefined}
         >
-          <Text style={[textStyle("hero"), styles.centerTime, { color: c.ink }]}>{formatRhythmTime(chosenMinute)}</Text>
-          <Text style={[textStyle("caption"), styles.centerSub, { color: c.muted }]} numberOfLines={1}>
-            {centerSubtitle}
+          <Text
+            style={[textStyle(syncCenter ? "metric" : "hero"), styles.centerTime, { color: c.ink }]}
+          >
+            {syncCenter ? "Syncing" : formatRhythmTime(chosenMinute)}
           </Text>
-          {livingSync?.showSpinner ? (
-            <View style={styles.syncRow} accessibilityLiveRegion="polite">
-              <ActivityIndicator size="small" color={c.muted} style={{ transform: [{ scale: 0.72 }] }} />
-            </View>
+          {syncCenter ? (
+            <ActivityIndicator size="small" color={c.muted} style={styles.centerSyncSpinner} />
+          ) : centerSubtitle ? (
+            <Text style={[textStyle("caption"), styles.centerSub, { color: c.muted }]} numberOfLines={1}>
+              {centerSubtitle}
+            </Text>
           ) : null}
         </Pressable>
       </View>
@@ -814,7 +829,7 @@ const styles = StyleSheet.create({
   },
   centerTime: { fontVariant: ["tabular-nums"] },
   centerSub: { maxWidth: 128, textAlign: "center" },
-  syncRow: { marginTop: 2, height: 14, alignItems: "center", justifyContent: "center" },
+  centerSyncSpinner: { marginTop: 6 },
   contextWrap: {
     width: "100%",
     gap: RHYTHM_LAYOUT.contextGap,
