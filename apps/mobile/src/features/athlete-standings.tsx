@@ -11,18 +11,17 @@ import { AthleteCrest } from "./athlete-crest";
 import { AppText, TextAction } from "../ui/section";
 import { StandingsHistogram } from "../ui/standings-distribution-chart";
 
-export type RankingScope = "global" | "level";
+export type RankingScope = "global" | "level" | "crew";
 export type RankingWindow = "week" | "month" | "all";
 export type RankingMetric = "effort" | "distance";
-export type RankingView = "overview" | "crew";
 const NEIGHBORS = 2;
 
 type Row = { id: string; name: string; place: number; value: number; country: string | null; delta: number | null };
 type Board = {
   level: string | null;
   total: number;
-  low: number;
-  high: number;
+  low: number | null;
+  high: number | null;
   bins: number[];
   me: { place: number; position: number; value: number; percentile: number; bin: number } | null;
   leaders: Row[];
@@ -38,14 +37,26 @@ function formatValue(value: number, metric: RankingMetric, units: UnitSystem) {
   return `${number.format(Number(formatDistanceM(value, units)))} ${units === "metric" ? "km" : "mi"}`;
 }
 
-function FieldDistribution({ board, format }: { board: Board; format: (value: number) => string }) {
+function FieldDistribution({ board }: { board: Board }) {
   const peak = Math.max(1, ...board.bins);
-  const spread = board.high - board.low;
-  const bins = (spread > 0 ? board.bins : board.bins.slice(0, 1)).map((count, index) => ({
-    bucket: index, count, height: count / peak * 94, containsUser: index === board.me?.bin,
-  }));
-  const marker = board.me ? (spread > 0 ? (board.me.value - board.low) / spread : 0.5) : null;
-  return <StandingsHistogram bins={bins} lowLabel={format(board.low)} highLabel={format(board.high)} curve={{ marker }} />;
+  const low = board.low ?? 0;
+  const spread = (board.high ?? low) - low;
+  // A tied field has one occupied band at the midpoint of the display scale.
+  const midpoint = Math.floor(board.bins.length / 2);
+  const bins = board.bins.map((rawCount, index) => {
+    const count = spread > 0 ? rawCount : index === midpoint ? board.total : 0;
+    return {
+      bucket: index, count, height: count / peak * 94,
+      containsUser: board.me != null && index === (spread > 0 ? board.me.bin : midpoint),
+    };
+  });
+  const marker = board.me ? (spread > 0 ? (board.me.value - low) / spread : 0.5) : null;
+  return (
+    <View style={{ gap: 4 }}>
+      <StandingsHistogram bins={bins} lowLabel="0" middleLabel="50" highLabel="100" curve={{ marker }} />
+      <AppText role="caption" secondary style={{ textAlign: "center" }}>Relative score</AppText>
+    </View>
+  );
 }
 
 function LevelRows({ position, rowHeight, children }: {
@@ -58,7 +69,7 @@ function LevelRows({ position, rowHeight, children }: {
   const initialized = useRef(false);
   return (
     <ScrollView ref={scroll} accessibilityLabel="Level standings" nestedScrollEnabled
-      style={{ maxHeight: rowHeight * (2 * NEIGHBORS + 1), borderColor: c.line, borderTopWidth: 1, borderBottomWidth: 1 }}
+      style={{ maxHeight: rowHeight * (2 * NEIGHBORS + 1) + 2, borderColor: c.line, borderTopWidth: 1, borderBottomWidth: 1 }}
       onContentSizeChange={() => {
         const list = scroll.current;
         if (initialized.current || !list) return;
@@ -70,40 +81,34 @@ function LevelRows({ position, rowHeight, children }: {
   );
 }
 
-function Field({ board, account, scope, window, metric, units, view, sportName, name, avatarUrl }: {
+function Field({ board, account, scope, window, metric, units }: {
   board: Board;
   account: string;
   scope: RankingScope;
   window: RankingWindow;
   metric: RankingMetric;
   units: UnitSystem;
-  view: RankingView;
-  sportName: string;
-  name: string;
-  avatarUrl?: string | null;
 }) {
   const c = useThemeColors();
   const s = useThemedStyles(styles);
   const { fontScale } = useWindowDimensions();
   const rowHeight = Math.max(48, Math.ceil(32 * fontScale + 12));
   const format = (value: number) => formatValue(value, metric, units);
-  const level = board.level == null ? null : RANK_BANDS[Number(board.level)];
   const previous = window === "week" ? "the previous week" : "the previous month";
-  const ownRow = board.levelRows.find(row => row.id === account);
   const position = board.me?.position;
   // The RPC returns nearby rows after the podium, sorted by their absolute position.
   const firstNearby = Math.max(4, (position ?? 1) - 3);
   const nearby = position == null ? [] : board.nearby.filter((_, index) => Math.abs(firstNearby + index - position) <= NEIGHBORS);
 
-  function labelFor(row: Row) {
+  function labelFor(row: Row, includeMovement = true) {
     const country = countryName(row.country) ?? row.country;
-    const change = row.delta == null ? "" : `, ${row.delta === 0 ? "same rank" : `${row.delta > 0 ? "up" : "down"} ${Math.abs(row.delta)} places`} versus ${previous}`;
+    const change = !includeMovement || row.delta == null ? "" : `, ${row.delta === 0 ? "same rank" : `${row.delta > 0 ? "up" : "down"} ${Math.abs(row.delta)} places`} versus ${previous}`;
     return `Rank ${row.place}, ${row.name}${country ? `, ${country}` : ""}, ${format(row.value)}${change}`;
   }
 
   function movement(row: Row) {
     if (window === "all") return null;
-    const change = row.delta == null ? "" : row.delta === 0 ? "–" : `${row.delta > 0 ? "↑" : "↓"}${Math.abs(row.delta)}`;
+    const change = !row.delta ? "" : `${row.delta > 0 ? "↑" : "↓"}${Math.abs(row.delta)}`;
     return <AppText role="caption" style={[s.tabular, {
       minWidth: 22, textAlign: "right",
       color: row.delta == null || row.delta === 0 ? c.muted : row.delta > 0 ? c.statusSuccess : c.statusError,
@@ -125,68 +130,50 @@ function Field({ board, account, scope, window, metric, units, view, sportName, 
     );
   }
 
+  const standings = scope === "crew" ? board.crewmates : scope === "level" ? board.levelRows : nearby;
+
   return <>
-    {level && (
-      <View style={s.crest} pointerEvents="none" accessible accessibilityLabel={`${sportName}, ${level.name} level`}>
-        <AthleteCrest transparent height={250} model={{
-          ...athleteCardModelForPeer({ name: ownRow?.name ?? name, countryCode: ownRow?.country, sport: sportName, avatarUrl }),
-          rank: level.name,
-          design: level.id,
-        }} />
+    <FieldDistribution board={board} />
+    {scope !== "crew" && (
+      <View style={s.podium}>
+        {[1, 0, 2].map(index => {
+          const row = board.leaders[index];
+          const color = [c.podiumGold, c.podiumSilver, c.podiumBronze][index];
+          return <View key={index} accessible
+            accessibilityLabel={row ? labelFor(row, false) : `Place ${index + 1}, empty`} style={s.podiumColumn}>
+            {row ? <>
+              <View style={[s.nameGroup, s.podiumName]}>
+                <AppText role="label" numberOfLines={1} style={{ flexShrink: 1 }}>{row.name}</AppText>
+                {row.country && <AppText role="caption">{countryFlagEmoji(row.country)}</AppText>}
+              </View>
+              <AppText role="caption" secondary style={s.center}>{format(row.value)}</AppText>
+            </> : null}
+            <View style={[s.podiumStep, { minHeight: [54, 42, 32][index], borderColor: row ? color : c.line,
+              backgroundColor: row?.id === account ? c.actionSoft : c.soft }]}>
+              <AppText role="metric" secondary={!row}>{row?.place ?? index + 1}</AppText>
+            </View>
+          </View>;
+        })}
       </View>
     )}
-    {board.total === 0 ? <AppText secondary>No ranked athletes in this window.</AppText> : <>
-      {board.me ? <View style={s.percentile}>
-        <AppText role="hero">{Number.isInteger(board.me.percentile) ? ordinalPlace(board.me.percentile) : number.format(board.me.percentile)}</AppText>
-        <AppText secondary>Percentile</AppText>
-      </View> : <AppText secondary>You have no ranked result in this window.</AppText>}
-      <FieldDistribution board={board} format={format} />
-      {view === "crew" ? (
-        board.crewmates.length ? <View>{board.crewmates.map(renderRow)}</View> :
-          <AppText secondary>No ranked crewmates in this field.</AppText>
-      ) : <>
-        <View style={{ gap: 8 }}>
-          <AppText role="label" accessibilityRole="header">Podium</AppText>
-          <View style={s.podium}>
-            {[1, 0, 2].map(index => {
-              const row = board.leaders[index];
-              if (!row) return <View key={index} style={s.podiumColumn} />;
-              const color = [c.podiumGold, c.podiumSilver, c.podiumBronze][index];
-              return <View key={row.id} accessible accessibilityLabel={labelFor(row)} style={s.podiumColumn}>
-                <View style={[s.nameGroup, s.podiumName]}>
-                  <AppText role="label" numberOfLines={1} style={{ flexShrink: 1 }}>{row.name}</AppText>
-                  {row.country && <AppText role="caption">{countryFlagEmoji(row.country)}</AppText>}
-                </View>
-                <AppText role="caption" secondary style={s.center}>{format(row.value)}</AppText>
-                <View style={[s.podiumStep, { minHeight: [54, 42, 32][index], borderColor: color,
-                  backgroundColor: row.id === account ? c.actionSoft : c.soft }]}>
-                  {movement(row)}
-                  <AppText role="metric">{row.place}</AppText>
-                </View>
-              </View>;
-            })}
-          </View>
-        </View>
-        {scope === "level" ? <View style={{ gap: 6 }}>
-          <AppText role="label" accessibilityRole="header">{board.me ? "Your position" : "Level standings"}</AppText>
-          <LevelRows position={position} rowHeight={rowHeight}>{board.levelRows.map(renderRow)}</LevelRows>
-        </View> : nearby.length > 0 && <View>
-          <AppText role="label" accessibilityRole="header">Your position</AppText>
-          {nearby.map(renderRow)}
-        </View>}
-      </>}
-    </>}
+    {standings.length > 0 ? (
+      <View style={{ gap: 6 }}>
+        <AppText role="label" accessibilityRole="header">Standings</AppText>
+        {scope === "level" ? (
+          <LevelRows position={position} rowHeight={rowHeight}>{standings.map(renderRow)}</LevelRows>
+        ) : standings.map(renderRow)}
+      </View>
+    ) : scope === "crew" && <AppText secondary>No ranked crewmates in this field.</AppText>}
   </>;
 }
 
-export function AthleteStandings({ sport, account, scope, window, metric, units, view, name, avatarUrl }: {
+export function AthleteStandings({ sport, account, scope, window, metric, units, name, avatarUrl }: {
   sport: SportId;
   account: string;
   scope: RankingScope;
   window: RankingWindow;
   metric: RankingMetric;
   units: UnitSystem;
-  view: RankingView;
   name: string;
   avatarUrl?: string | null;
 }) {
@@ -194,25 +181,46 @@ export function AthleteStandings({ sport, account, scope, window, metric, units,
   const [result, setResult] = useState<Result | null>();
   const [revision, setRevision] = useState(0);
   const sportName = sport === "walking" ? "Walking" : sportById(sport).name;
+  const board = result && !("unavailable" in result) ? result : null;
+  const level = board?.level == null ? null : RANK_BANDS[Number(board.level)];
+  const ownRow = level ? board?.levelRows.find(row => row.id === account) : undefined;
+  const dataScope = scope === "crew" ? "global" : scope;
   const unsupported = sport === "strength" && metric === "distance";
   useEffect(() => {
     if (unsupported) return;
     const controller = new AbortController();
     void supabase.rpc("overtaek_leaderboard", {
-      p_sport: sport, p_scope: scope, p_window: window, p_metric: metric,
+      p_sport: sport, p_scope: dataScope, p_window: window, p_metric: metric,
     }).abortSignal(controller.signal).then(({ data, error }) => {
       if (!controller.signal.aborted) setResult(error ? null : data as Result | null);
     }, () => {
       if (!controller.signal.aborted) setResult(null);
     });
     return () => controller.abort();
-  }, [sport, scope, window, metric, revision, unsupported]);
+  }, [sport, dataScope, window, metric, revision, unsupported]);
 
   return (
     <View style={s.card}>
-      <View style={s.sportHeader}>
-        <ActivityIcon activity={sport} size={32} />
-        <AppText role="heading" accessibilityRole="header">{sportName}</AppText>
+      <View style={s.header}>
+        <View style={s.headerText}>
+          <View style={s.sportHeader}>
+            <ActivityIcon activity={sport} size={32} />
+            <AppText role="heading" accessibilityRole="header">{sportName}</AppText>
+          </View>
+          {board?.me ? <View style={s.percentile}>
+            <AppText role="hero">{Number.isInteger(board.me.percentile) ? ordinalPlace(board.me.percentile) : number.format(board.me.percentile)}</AppText>
+            <AppText secondary>{scope === "crew" ? "Global percentile" : "Percentile"}</AppText>
+          </View> : board && <AppText secondary>{board.total ? "You have no ranked result in this window." : "No ranked athletes in this window."}</AppText>}
+        </View>
+        {level && (
+          <View style={s.crest} pointerEvents="none" accessible accessibilityLabel={`${sportName}, ${level.name} level`}>
+            <AthleteCrest transparent height={127} model={{
+              ...athleteCardModelForPeer({ name: ownRow?.name ?? name, countryCode: ownRow?.country, sport: sportName, avatarUrl }),
+              rank: level.name,
+              design: level.id,
+            }} />
+          </View>
+        )}
       </View>
       {unsupported ? <AppText secondary>Distance is unavailable for strength.</AppText> :
         result === undefined ? <ActivityIndicator accessibilityLabel="Loading standings" /> :
@@ -221,21 +229,23 @@ export function AthleteStandings({ sport, account, scope, window, metric, units,
           <TextAction label="Try again" accessibilityLabel={`Retry ${sportById(sport).name.toLowerCase()} standings`} onPress={() => { setResult(undefined); setRevision(value => value + 1); }} />
         </View> :
         "unavailable" in result ? <AppText secondary>Your level standings open once you have an official rank in this sport.</AppText> :
-        <Field board={result} {...{ account, scope, window, metric, units, view, sportName, name, avatarUrl }} />}
+        <Field board={result} {...{ account, scope, window, metric, units }} />}
     </View>
   );
 }
 
 const styles = createThemedStyles(c => ({
   card: { gap: 14, padding: 16, borderRadius: 20, borderWidth: 1, borderColor: c.line, backgroundColor: c.card },
+  header: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerText: { flex: 1, minWidth: 0, gap: 5 },
   sportHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
-  percentile: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+  percentile: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 8 },
   nameGroup: { flex: 1, flexDirection: "row", alignItems: "center", gap: 5 },
-  crest: { width: 185, maxWidth: "100%", alignSelf: "center" },
+  crest: { width: 94, flexShrink: 0 },
   podiumName: { flex: 0, justifyContent: "center" },
   podium: { flexDirection: "row", alignItems: "flex-end", gap: 6 },
   podiumColumn: { flex: 1, minWidth: 0, gap: 4 },
-  podiumStep: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, borderTopWidth: 3, borderRadius: 8 },
+  podiumStep: { alignItems: "center", justifyContent: "center", borderTopWidth: 3, borderRadius: 8 },
   center: { textAlign: "center" },
   row: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, borderBottomWidth: 1, borderColor: c.line },
   tabular: { fontVariant: ["tabular-nums"] },
