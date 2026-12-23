@@ -27,6 +27,8 @@ it("reads metadata separately from an editable route", async () => {
   expect(list.status).toBe(200); expect(list.headers.get("cache-control")).toBe("private, no-store");
   expect((await list.json()).overview.activeIds).toEqual(["park-loop"]);
   expect(catalog.select.mock.calls[0][0]).not.toContain("coordinates");
+  expect(catalog.select.mock.calls[0][0]).not.toContain("matched_geometry");
+  expect(catalog.select.mock.calls[0][0]).toContain("match_status");
   const detail = await GET(new Request("https://test/api/admin/routes?id=park-loop"));
   expect((await detail.json()).route.id).toBe("park-loop");
   expect(catalog.eq).toHaveBeenCalledWith("id", "park-loop");
@@ -47,4 +49,34 @@ it("reports edit conflicts and keeps database details private", async () => {
   mock.rpc.mockRejectedValue(new Error("private credentials"));
   const response = await POST(request());
   expect(response.status).toBe(503); expect(JSON.stringify(await response.json())).not.toContain("credentials");
+});
+
+it("returns a bounded preview of authoritative matched geometry without exposing the editable record", async () => {
+  const raw = Array.from({ length: 500 }, (_, i) => [0, i / 10000]);
+  const matched = Array.from({ length: 500 }, (_, i) => [1, i / 10000]);
+  const row = { coordinates: raw, matched_geometry: matched, active_geometry_source: "matched", match_status: "matched" };
+  const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }) };
+  mock.from.mockReturnValue(query);
+  const response = await GET(new Request("https://test/api/admin/routes?id=park-loop&preview=1"));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  const data = await response.json();
+  expect(Object.keys(data)).toEqual(["preview"]);
+  expect(data.preview.source).toBe("matched");
+  expect(data.preview.coordinates.length).toBeLessThanOrEqual(128);
+  expect(data.preview.coordinates[0]).toEqual(matched[0]);
+  expect(data.preview.coordinates.at(-1)).toEqual(matched.at(-1));
+  expect(data.preview.distanceM).toBeGreaterThan(0);
+  query.maybeSingle.mockResolvedValueOnce({ data: { ...row, match_status: "flagged" }, error: null });
+  const flagged = await GET(new Request("https://test/api/admin/routes?id=park-loop&preview=1"));
+  expect((await flagged.json()).preview).toMatchObject({ source: "raw", coordinates: expect.arrayContaining([raw[0]]) });
+});
+
+it("checks admin authorization and route ID before preview reads", async () => {
+  mock.actor = null;
+  expect((await GET(new Request("https://test/api/admin/routes?id=park-loop&preview=1"))).status).toBe(403);
+  mock.actor = "admin";
+  expect((await GET(new Request("https://test/api/admin/routes?preview=1"))).status).toBe(400);
+  expect((await GET(new Request("https://test/api/admin/routes?id=bad%20id&preview=1"))).status).toBe(400);
+  expect(mock.from).not.toHaveBeenCalled();
 });

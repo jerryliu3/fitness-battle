@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { downsampleRouteCoordinates, effectiveRaceRouteCoordinates, polylineLengthMetres, type RaceRouteGeometryRow } from "@fitness-battle/shared";
 import { authorizeAdmin, adminDatabase } from "@/lib/admin-auth";
 import { buildAdminRouteOverview } from "@/lib/admin-route-overview";
 import { loadAdminWaveParticipants } from "@/lib/admin-wave-participants";
@@ -6,11 +7,26 @@ import { MAX_ADMIN_ROUTE_BYTES, ROUTE_ID, validateAdminRoute, type AdminRaceRout
 
 export async function GET(request: Request) {
   if (!await authorizeAdmin(request)) return NextResponse.json({ error: "admin_required" }, { status: 403 });
-  const id = new URL(request.url).searchParams.get("id");
+  const params = new URL(request.url).searchParams;
+  const id = params.get("id");
+  const preview = params.get("preview") === "1";
+  if (preview && !id) return NextResponse.json({ error: "route_id_required" }, { status: 400 });
   if (id !== null && !ROUTE_ID.test(id)) return NextResponse.json({ error: "invalid_route_id" }, { status: 400 });
   const db = adminDatabase();
   if (!db) return NextResponse.json({ error: "admin_not_configured" }, { status: 503 });
   try {
+    if (id && preview) {
+      const { data, error } = await db.from("race_routes")
+        .select("coordinates,matched_geometry,match_status,active_geometry_source")
+        .eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!data) return NextResponse.json({ error: "Route not found. Reload the catalog." }, { status: 404 });
+      const row = data as RaceRouteGeometryRow;
+      const points = effectiveRaceRouteCoordinates(row);
+      if (!Array.isArray(points) || points.length < 2) return NextResponse.json({ error: "Route geometry unavailable." }, { status: 422 });
+      const source = points === row.matched_geometry ? "matched" : "raw";
+      return NextResponse.json({ preview: { coordinates: downsampleRouteCoordinates(points, 128), source, distanceM: polylineLengthMetres(points) } }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     if (id) {
       const { data, error } = await db.from("race_routes")
         .select(
@@ -22,7 +38,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ route: data }, { headers: { "Cache-Control": "private, no-store" } });
     }
     const { data: routes, error } = await db.from("race_routes")
-      .select("id,name,location,is_active,updated_at")
+      .select("id,name,location,is_active,updated_at,match_status,active_geometry_source,matched_at")
       .order("id");
     if (error) throw error;
     const { data: assignments, error: assignmentError } = await db

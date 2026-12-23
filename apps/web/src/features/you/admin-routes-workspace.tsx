@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createRaceCourse,
   ONBOARDING_OVERTAKE_SURFACE_ID,
@@ -10,7 +10,8 @@ import {
 } from "@fitness-battle/shared";
 import type { AdminRaceRoute } from "@/lib/admin-route-input";
 import { MAX_ADMIN_ROUTE_BYTES, parseAdminRouteGpx } from "@/lib/admin-route-input";
-import { AdminButton, AdminConfirmDialog, AdminDetailPanel, AdminEmptyState, AdminFilterBar, AdminFormSection, AdminRequestFeedback } from "@/features/admin/components/admin-primitives";
+import { AdminButton, AdminConfirmDialog, AdminDetailPanel, AdminFilterBar, AdminFormSection, AdminRequestFeedback } from "@/features/admin/components/admin-primitives";
+import { CourseLibrary } from "@/features/admin/components/course-library";
 import { AppParagraph, AppText, SectionHeader } from "@/ui/section";
 import {
   AdminTable,
@@ -34,6 +35,14 @@ export function AdminRoutesWorkspace() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [coordinates, setCoordinates] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [editorFocusKey, setEditorFocusKey] = useState(0);
+  useEffect(() => {
+    if (editorOpen && editorFocusKey) {
+      editorRef.current?.focus({ preventScroll: true });
+      editorRef.current?.scrollIntoView({ block: "start" });
+    }
+  }, [editorFocusKey, editorOpen]);
   const [bulkConfirmation, setBulkConfirmation] = useState<{ count: number; mode: MapMatchMode } | null>(null);
   const [matchMode, setMatchMode] = useState<MapMatchMode>("walk");
   const [matchMeta, setMatchMeta] = useState<{
@@ -73,6 +82,7 @@ export function AdminRoutesWorkspace() {
     setCoordinates("");
     setMatchMeta(null);
     setEditorOpen(true);
+    setEditorFocusKey(key => key + 1);
     setNote("");
   }
 
@@ -97,7 +107,10 @@ export function AdminRoutesWorkspace() {
 
   function beginEditRoute(id: string) {
     if (!id || busy) return;
-    void perform((signal, current) => fetchEditor(id, signal, current), "read");
+    void perform(async (signal, current) => {
+      await fetchEditor(id, signal, current);
+      if (current()) setEditorFocusKey(key => key + 1);
+    }, "read");
   }
 
   function assignOnboardingSurface() {
@@ -198,6 +211,7 @@ export function AdminRoutesWorkspace() {
             : "Map match failed. Raw geometry unchanged.",
         saved.match_status === "matched" ? "success" : "warning",
       );
+      loadCatalog();
     });
   }
 
@@ -207,15 +221,20 @@ export function AdminRoutesWorkspace() {
     <div style={{ display: "grid", gap: 20 }}>
       <AdminRequestFeedback receipt={receipt} notice={notice} busy={busy} />
       <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
-        <SectionHeader title="Catalog" action={
+        <SectionHeader title="Course library" action={
           <div className="focus-actions">
             <AdminButton disabled={busy} onClick={() => loadCatalog()}>Refresh</AdminButton>
             <AdminButton variant="primary" disabled={busy} onClick={beginNewRoute}>New route</AdminButton>
           </div>
         } />
-        <AppParagraph typographyRole="body">
-          Active rotation{overview?.activeIds.length ? `: ${overview.activeIds.join(" → ")}` : " is empty."} New competition waves pick from active routes unless overridden on the Waves page.
-        </AppParagraph>
+        {overview && <details className="course-rotation-details">
+          <summary>Rotation order · {overview.activeIds.length} active</summary>
+          <AppParagraph>{overview.activeIds.length ? overview.activeIds.join(" → ") : "No active courses."} New waves use rotation unless overridden on the Waves page.</AppParagraph>
+        </details>}
+        {overview ? <CourseLibrary courses={overview.catalog} selectedId={editorOpen ? draft?.id : undefined} busy={busy} onEdit={beginEditRoute} /> : (
+          <AppParagraph typographyRole="body">{busy ? "Loading catalog…" : "Catalog unavailable. Refresh to try again."}</AppParagraph>
+        )}
+        <SectionHeader title="Bulk map matching" />
         <AdminFilterBar label="Bulk route actions">
           <label className="fb-copy" style={{ margin: 0 }}>
             Bulk match mode
@@ -237,44 +256,10 @@ export function AdminRoutesWorkspace() {
             Snap all active routes
           </AdminButton>
         </AdminFilterBar>
-        {overview && !overview.catalog.length ? (
-          <AdminEmptyState title="No routes yet" description="Create a route to enable 3D course assignment." />
-        ) : overview ? (
-          <AdminTable ariaLabel="Route catalog">
-            <thead>
-              <tr>
-                <th style={adminCell}>Route</th>
-                <th style={adminCell}>Rotation</th>
-                <th style={adminCell}>Frozen</th>
-                <th style={adminCell}>Upcoming</th>
-                <th style={adminCell}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {overview.catalog.map(route => (
-                <tr key={route.id} style={draft?.id === route.id && editorOpen ? { background: "var(--app-accent-secondary-soft)" } : undefined}>
-                  <td style={adminCell}>
-                    <strong>{route.name}</strong>
-                    <br />
-                    <code className="fb-copy">{route.id}</code>
-                    {route.location ? <><br />{route.location}</> : null}
-                  </td>
-                  <td style={adminCell}>{route.inRotation ? "Active" : "Inactive"}</td>
-                  <td style={adminCell}>{route.frozenWeeks}</td>
-                  <td style={adminCell}>{route.upcomingWeeks}</td>
-                  <td style={adminCell}>
-                    <button type="button" className="fb-btn-line" disabled={busy} onClick={() => beginEditRoute(route.id)}>Edit</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </AdminTable>
-        ) : (
-          <AppParagraph typographyRole="body">{busy ? "Loading catalog…" : "Catalog unavailable. Refresh to try again."}</AppParagraph>
-        )}
       </section>
 
       {editorOpen && draft ? (
+        <div tabIndex={-1} ref={editorRef} className="course-editor-anchor" aria-label="Route editor">
         <AdminDetailPanel title={draft.updated_at ? `Edit · ${draft.name || draft.id}` : "New route"}>
           <p className="fb-copy" style={{ margin: 0 }}>
             {draft.updated_at ? "Changes apply to the catalog and future waves. Started waves keep their frozen geometry." : "Define an ID, name, and GPS path, then save to add it to the catalog."}
@@ -354,6 +339,7 @@ export function AdminRoutesWorkspace() {
             </div>
           </div>
         </AdminDetailPanel>
+        </div>
       ) : null}
 
       {editorOpen && draft?.updated_at && matchMeta?.matched_geometry && matchMeta.matched_geometry.length >= 2 && coordPreview.course ? (
