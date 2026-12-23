@@ -330,6 +330,24 @@ export default function SportingWorldGlobeNative({
     [pins, activeHighlightId],
   );
 
+  // Isolate pulse from city pin updates — sharing sporting-world-cities resets Mapbox
+  // paint on AnimatedCircleLayer (gold → black) each time the horizon ticker moves.
+  const pulseShape = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => {
+    const pin = pins.find((p) => p.id === activeHighlightId);
+    if (!pin) return { type: "FeatureCollection", features: [] };
+    return {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          id: "sporting-world-pulse-center",
+          geometry: { type: "Point", coordinates: pin.coordinate },
+          properties: {},
+        },
+      ],
+    };
+  }, [pins, activeHighlightId]);
+
   return (
     <Reanimated.View pointerEvents="box-none" style={[{ flex: 1, backgroundColor: "transparent" }, pullStyle]}>
       <MapView
@@ -458,19 +476,6 @@ export default function SportingWorldGlobeNative({
                 : 2,
             }}
           />
-          <AnimatedCircleLayer
-            id="sporting-world-pulse"
-            slot="top"
-            filter={["==", ["get", "selected"], 1]}
-            style={{
-              circleColor: MEDAL_GOLD.srgb,
-              circleEmissiveStrength: 1,
-              circleRadius: pulseRadius as unknown as number,
-              circleOpacity: pulseOpacity as unknown as number,
-              circleStrokeWidth: 0,
-              circlePitchAlignment: "map",
-            }}
-          />
           <SymbolLayer
             id="sporting-world-label"
             slot="top"
@@ -487,6 +492,21 @@ export default function SportingWorldGlobeNative({
               textAllowOverlap: showAllPinLabels,
               textIgnorePlacement: true,
               textOptional: !showAllPinLabels,
+            }}
+          />
+        </ShapeSource>
+        <ShapeSource id="sporting-world-pulse" shape={pulseShape}>
+          <AnimatedCircleLayer
+            id="sporting-world-pulse-ring"
+            slot="top"
+            style={{
+              circleColor: MEDAL_GOLD.srgb,
+              // Standard night (Compete) needs emissive gold; welcome day lightPins omit it.
+              circleEmissiveStrength: lightPins ? 0 : 1,
+              circleRadius: pulseRadius as unknown as number,
+              circleOpacity: pulseOpacity as unknown as number,
+              circleStrokeWidth: 0,
+              circlePitchAlignment: "map",
             }}
           />
         </ShapeSource>
