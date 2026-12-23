@@ -127,7 +127,7 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
     targetMinute,
     displayMinute,
     showGap: gapVisible || syncFailed || (inCatchup && gapEligible),
-    showSpinner: gapVisible,
+    showSpinner: syncing,
     catchupActive,
     syncFailed,
   };
