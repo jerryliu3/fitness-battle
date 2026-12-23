@@ -432,6 +432,19 @@ export default function SportingWorldGlobeNative({
             onSelectPin(hitId);
           }}
         >
+          <AnimatedCircleLayer
+            id="sporting-world-pulse"
+            slot="top"
+            filter={["==", ["get", "selected"], 1]}
+            style={{
+              circleColor: MEDAL_GOLD.srgb,
+              // Mapbox Standard night (Compete) needs emissive for gold; day welcome pins omit it.
+              circleEmissiveStrength: lightPins ? 0 : 1,
+              circleRadius: pulseRadius as unknown as number,
+              circleOpacity: pulseOpacity as unknown as number,
+              circlePitchAlignment: "map",
+            }}
+          />
           <CircleLayer
             id="sporting-world-dots"
             slot="top"
@@ -453,19 +466,6 @@ export default function SportingWorldGlobeNative({
               circleStrokeWidth: lightPins
                 ? ["case", ["==", ["get", "selected"], 1], 2.5, 2]
                 : 2,
-            }}
-          />
-          <AnimatedCircleLayer
-            id="sporting-world-pulse"
-            slot="top"
-            filter={["==", ["get", "selected"], 1]}
-            style={{
-              circleColor: MEDAL_GOLD.srgb,
-              circleStrokeColor: MEDAL_GOLD.srgb,
-              circleStrokeWidth: 0,
-              circleRadius: pulseRadius as unknown as number,
-              circleOpacity: pulseOpacity as unknown as number,
-              circlePitchAlignment: "map",
             }}
           />
           <SymbolLayer
