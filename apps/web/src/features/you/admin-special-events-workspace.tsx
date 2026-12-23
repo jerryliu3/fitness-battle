@@ -31,6 +31,7 @@ const toInput = (e: SpecialEventEdition, published = Boolean(e.published)): Save
 });
 
 import { adminEventPhase, EVENT_PHASES } from "./admin-event-lifecycle";
+import { easternInput, easternInstant, weeklyEventSchedule } from "./admin-event-schedule";
 import { AdminEventRules } from "./admin-event-rules";
 
 const TEXT_FIELDS = [
@@ -38,11 +39,12 @@ const TEXT_FIELDS = [
   ["subtitle", "Subtitle"],
   ["slug", "Slug"],
   ["seriesKey", "Series key"],
-  ["registrationOpensAt", "Registration opens (ISO)"],
-  ["registrationClosesAt", "Registration closes (ISO)"],
-  ["startsAt", "Starts at (ISO, Mon 06:00 ET)"],
-  ["endsAt", "Ends at (ISO, Mon 00:00 ET)"],
 ] as const;
+
+const SCHEDULE_FIELDS = [["registrationOpensAt", "Registration opens"], ["registrationClosesAt", "Registration closes"], ["startsAt", "Competition starts"], ["endsAt", "Competition ends"]] as const;
+type ScheduleKey = typeof SCHEDULE_FIELDS[number][0];
+const scheduleInputs = (draft: SaveSpecialEventEditionInput) => Object.fromEntries(SCHEDULE_FIELDS.map(([key]) => [key, easternInput(draft[key])])) as Record<ScheduleKey, string>;
+const STEPS = ["Format", "Rules", "Schedule", "Review"] as const;
 
 export function AdminSpecialEventsWorkspace() {
   const { busy, receipt, notice, setNote, setReceipt, perform, read } = useAdminRouteApi();
@@ -52,13 +54,30 @@ export function AdminSpecialEventsWorkspace() {
   const [editions, setEditions] = useState<SpecialEventEdition[]>([]);
   const [templates, setTemplates] = useState<SpecialEventTemplate[]>([]);
   const [draft, setDraft] = useState<SaveSpecialEventEditionInput>(() => newDraft());
+  const [step, setStep] = useState(0);
+  const [baseline, setBaseline] = useState(() => JSON.stringify(draft));
+  const [schedule, setSchedule] = useState(() => scheduleInputs(draft));
+  const [weeks, setWeeks] = useState(1);
+  const [monday, setMonday] = useState(() => easternInput(draft.startsAt).slice(0, 10));
   const [advanced, setAdvanced] = useState(false);
+  const dirty = JSON.stringify(draft) !== baseline || JSON.stringify(schedule) !== JSON.stringify(scheduleInputs(draft)) || advanced;
+  useEffect(() => {
+    if (!dirty) return;
+    const guard = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [dirty]);
   const [configText, setConfigText] = useState("");
   const [configError, setConfigError] = useState("");
   const [cadenceWeeks, setCadenceWeeks] = useState(1);
 
   function resetDraft(next = newDraft()) {
     setDraft(next);
+    setBaseline(JSON.stringify(next));
+    setSchedule(scheduleInputs(next));
+    setMonday(easternInput(next.startsAt).slice(0, 10));
+    setWeeks(next.config.cadence.unit === "weekly" ? next.config.cadence.roundCount : 1);
+    setStep(0);
     setConfigText(JSON.stringify(next.config, null, 2));
     setAdvanced(false);
     setConfigError("");
@@ -105,23 +124,29 @@ export function AdminSpecialEventsWorkspace() {
     setAdvanced(false);
   }
 
+  function scheduledDraft() {
+    const changes = Object.fromEntries(SCHEDULE_FIELDS.map(([key]) => [key, schedule[key] === easternInput(draft[key]) ? draft[key] : easternInstant(schedule[key])]));
+    return { ...draft, ...changes };
+  }
+
   function saveDraft(overridePublished?: boolean) {
     const config = parseConfigJson();
     if (!config) return;
     let payload: SaveSpecialEventEditionInput;
-    try { payload = validateSpecialEventEditionInput({ ...draft, config, published: overridePublished ?? draft.published }); }
+    try { payload = validateSpecialEventEditionInput({ ...scheduledDraft(), config, published: overridePublished ?? draft.published }); }
     catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid edition."); return; }
-    save(
-      payload,
-      draft.id ? "Special event edition updated." : "Special event edition created.",
-      true,
-    );
+    const commit = () => save(payload, draft.id ? "Special event edition updated." : "Special event edition created.", true);
+    if (payload.published) ask("Save published edition?", payload.title + " · " + formatWaveWhen(payload.startsAt) + " ET. This makes or updates the edition on Compete.", commit);
+    else if (editions.find(e => e.id === draft.id)?.published) ask("Unpublish edition?", payload.title + " will no longer be published on Compete.", commit);
+    else commit();
   }
 
   function saveAsTemplate() {
     const config = parseConfigJson();
     if (!config) return;
     const existing = templates.find((t) => t.seriesKey === draft.seriesKey);
+    let nextStartAt: string;
+    try { nextStartAt = scheduledDraft().startsAt; } catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid schedule."); return; }
     const payload = {
         kind: "template",
         id: existing?.id ?? null,
@@ -132,13 +157,11 @@ export function AdminSpecialEventsWorkspace() {
         config,
         cadenceWeeks,
         active: true,
-        nextStartAt: draft.startsAt,
+        nextStartAt,
       };
     try { validateSpecialEventTemplateInput(payload); }
     catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid template."); return; }
-    save(payload,
-      existing ? "Repeating template updated." : "Repeating template saved.",
-    );
+    ask("Save active repeating template?", draft.title + " · every " + cadenceWeeks + " week(s). Eligible editions can be published automatically.", () => save(payload, existing ? "Repeating template updated." : "Repeating template saved."));
   }
 
   function patchAdmin(body: Record<string, unknown>, message: (data: Record<string, unknown>) => string) {
@@ -152,24 +175,32 @@ export function AdminSpecialEventsWorkspace() {
 
   const now = new Date();
   function ask(title: string, description: string, run: () => void) { setConfirm({ title, description, run }); }
+  function discardOr(run: () => void) { if (dirty) ask("Discard unsaved changes?", "Your unsaved event edits will be lost.", run); else run(); }
+  function go(next: number) {
+    if (advanced) { setConfigError("Apply or discard JSON before continuing."); return; }
+    if (next >= 2) { try { validateSpecialEventConfig(draft.config); } catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid rules."); return; } }
+    if (next === 3) { try { validateSpecialEventEditionInput(scheduledDraft()); } catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid edition."); return; } }
+    setConfigError(""); setStep(next);
+  }
   return (
     <div style={{ display: "grid", gap: 20 }}>
       <AdminRequestFeedback receipt={receipt} notice={notice} busy={busy} />
       <div role="group" aria-label="Event workspace" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        {(["editions", "templates", "editor"] as const).map(item => <AdminButton key={item} disabled={busy} aria-pressed={tab === item} onClick={() => setTab(item)}>{item === "editions" ? "Editions" : item === "templates" ? "Recurring templates" : "Create / edit"}</AdminButton>)}
+        {(["editions", "templates", "editor"] as const).map(item => <AdminButton key={item} disabled={busy} aria-pressed={tab === item} onClick={() => item === tab ? undefined : item === "editor" ? setTab(item) : discardOr(() => { resetDraft(); setTab(item); })}>{item === "editions" ? "Editions" : item === "templates" ? "Recurring templates" : "Create / edit"}</AdminButton>)}
         <AdminButton disabled={busy} onClick={load}>Refresh catalog</AdminButton>
       </div>
       {tab === "editor" && <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
         <SectionHeader
           title={draft.id ? `Edit edition · ${draft.title}` : "Create special event edition"}
-          action={draft.id ? <button type="button" className="fb-btn-line" disabled={busy} onClick={() => resetDraft()}>New edition</button> : null}
+          action={draft.id ? <button type="button" className="fb-btn-line" disabled={busy} onClick={() => discardOr(() => resetDraft())}>New edition</button> : null}
         />
-        <AppParagraph typographyRole="body">
+        <div role="group" aria-label="Editor steps" className="focus-actions">{STEPS.map((label, index) => <AdminButton key={label} disabled={busy} aria-pressed={step === index} onClick={() => go(index)}>{index + 1}. {label}</AdminButton>)}</div>
+        {step === 0 && <><AppParagraph typographyRole="body">
           Full-week editions pre-register the week prior and lock Monday 6:00 AM ET. Pick a preset or configure the event rules.
         </AppParagraph>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {SPECIAL_EVENT_PRESETS.map((p) => (
-            <button key={p.id} type="button" className="fb-btn-line" disabled={busy} onClick={() => { resetDraft(newDraft(p.id, draft.sport)); setNote(`Loaded "${p.label}" preset.`); }}>
+            <button key={p.id} type="button" className="fb-btn-line" disabled={busy} onClick={() => discardOr(() => { const next = newDraft(p.id, draft.sport); resetDraft(next); setBaseline(""); setWeeks(p.weeks); setNote(`Loaded "${p.label}" preset.`); })}>
               {p.label}
             </button>
           ))}
@@ -182,10 +213,6 @@ export function AdminSpecialEventsWorkspace() {
               {SPORTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
-          <label className="fb-copy" style={{ display: "flex", alignItems: "center", gap: 8, paddingTop: 20 }}>
-            <input type="checkbox" checked={draft.published} disabled={busy} onChange={(e) => setDraft({ ...draft, published: e.target.checked })} />
-            Published on Compete tab
-          </label>
           {TEXT_FIELDS.map(([key, label]) => (
             <label key={key} className="fb-copy">
               {label}
@@ -194,23 +221,38 @@ export function AdminSpecialEventsWorkspace() {
           ))}
         </div>
 
-        {advanced ? <>
+        </>}
+        {step === 1 && <>{advanced ? <>
           <label className="fb-copy">Advanced JSON<textarea className="fb-input" rows={12} style={{ width: "100%" }} value={configText} disabled={busy} onChange={e => { setConfigText(e.target.value); setConfigError(""); }} /></label>
           <div className="focus-actions"><AdminButton disabled={busy} onClick={applyAdvanced}>Apply JSON</AdminButton><AdminButton disabled={busy} onClick={() => { setAdvanced(false); setConfigError(""); }}>Discard JSON edits</AdminButton></div>
         </> : <>
           <AdminEventRules config={draft.config} disabled={busy} onChange={updateRules} />
           <AdminButton disabled={busy} onClick={() => { setConfigText(JSON.stringify(draft.config, null, 2)); setAdvanced(true); }}>Advanced JSON</AdminButton>
         </>}
+        </>}
+        {step === 2 && <>
+          <AppParagraph>All dates and times are America/New_York (Eastern). Existing dates are preserved unless changed.</AppParagraph>
+          <label className="fb-copy">Monday start date<input className="fb-input" type="date" value={monday} disabled={busy} onChange={e => setMonday(e.target.value)} /></label>
+          <label className="fb-copy">Duration (weeks)<input className="fb-input" type="number" min={1} max={8} value={weeks} disabled={busy} onChange={e => setWeeks(Number(e.target.value))} /></label>
+          <AdminButton disabled={busy} onClick={() => { try { const next = weeklyEventSchedule(monday, weeks); setSchedule(scheduleInputs({ ...draft, ...next })); setConfigError(""); } catch (error) { setConfigError(error instanceof Error ? error.message : "Invalid schedule."); } }}>Apply weekly schedule</AdminButton>
+          {SCHEDULE_FIELDS.map(([key, label]) => <label key={key} className="fb-copy">{label}<input className="fb-input" type="datetime-local" value={schedule[key]} disabled={busy} onChange={e => setSchedule(previous => ({ ...previous, [key]: e.target.value }))} /></label>)}
+        </>}
+        {step === 3 && <>
+          <SectionHeader title="Registration preview" />
+          <div className="fb-card" style={{ padding: 16 }}><strong>{draft.title}</strong><AppParagraph>{draft.subtitle}</AppParagraph><AppParagraph>{specialEventFormatLabel(draft.config)} · {SPORTS.find(s => s.id === draft.sport)?.name ?? draft.sport}</AppParagraph>{SCHEDULE_FIELDS.map(([key,label]) => <AppParagraph key={key}>{label}: {schedule[key].replace("T", " ")} ET</AppParagraph>)}<AppParagraph>Read-only preview. Athlete eligibility and entry status depend on their account.</AppParagraph></div>
+          <label className="fb-copy"><input type="checkbox" checked={draft.published} disabled={busy} onChange={e => setDraft({ ...draft, published: e.target.checked })} /> Published on Compete</label>
+        </>}
         {configError && <p role="alert" className="fb-copy">{configError}</p>}
 
-        <div className="focus-actions" style={{ alignItems: "center", flexWrap: "wrap" }}>
+        {step < 3 && <AdminButton disabled={busy} onClick={() => go(step + 1)}>Continue</AdminButton>}
+        {step === 3 && <div className="focus-actions" style={{ alignItems: "center", flexWrap: "wrap" }}>
           <button type="button" className="fb-btn" disabled={busy || advanced} onClick={() => saveDraft()}>{draft.id ? "Save changes" : "Save edition"}</button>
           {!draft.published ? <button type="button" className="fb-btn-line" disabled={busy} onClick={() => saveDraft(true)}>Save & publish</button> : null}
           <select aria-label="Repeat cadence weeks" className="fb-input" style={{ width: "auto" }} value={cadenceWeeks} disabled={busy} onChange={(e) => setCadenceWeeks(Number(e.target.value))}>
-            {[1, 2, 3, 4].map((w) => <option key={w} value={w}>Every {w} wk{w > 1 ? "s" : ""}</option>)}
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((w) => <option key={w} value={w}>Every {w} wk{w > 1 ? "s" : ""}</option>)}
           </select>
           <button type="button" className="fb-btn-line" disabled={busy || advanced} onClick={saveAsTemplate}>Save as repeating template</button>
-        </div>
+        </div>}
       </section>}
 
       {tab === "editions" && <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
