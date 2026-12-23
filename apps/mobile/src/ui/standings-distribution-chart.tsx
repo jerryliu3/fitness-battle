@@ -160,7 +160,7 @@ export function StandingsDistributionChart({
 
 type HistogramBin = {
   bucket: number;
-  label: string;
+  label?: string;
   count: number;
   height: number;
   containsUser?: boolean;
@@ -170,11 +170,11 @@ export function StandingsHistogram({
   bins, selected, onSelect, lowLabel, highLabel, userLabel, curve,
 }: {
   bins: readonly HistogramBin[];
-  selected: number | null;
-  onSelect: (selected: number | null) => void;
+  selected?: number | null;
+  onSelect?: (selected: number | null) => void;
   lowLabel: string;
   highLabel: string;
-  userLabel: string;
+  userLabel?: string;
   curve?: { marker: number | null };
 }) {
   const c = useThemeColors();
@@ -206,18 +206,19 @@ export function StandingsHistogram({
         style={[s.barsRow, curve && { gap: 0 }]}>
         {bins.map(bin => {
           const active = selected === bin.bucket;
-          return (
+          const bar = <View style={[s.bar, {
+            width: curve ? "82%" : "100%", alignSelf: "center",
+            height: `${Math.max(bin.count > 0 ? 6 : 0, bin.height)}%`,
+            backgroundColor: active ? c.ink : bin.containsUser ? c.tennis : c.accentSecondary,
+            opacity: active || bin.containsUser ? 1 : 0.45,
+          }]} />;
+          return onSelect ? (
             <Pressable key={bin.bucket} accessibilityRole="button" accessibilityState={{ selected: active }}
-              accessibilityLabel={`${bin.label}, ${bin.count.toLocaleString()}${bin.containsUser ? `, ${userLabel}` : ""}`}
+              accessibilityLabel={`${bin.label ? `${bin.label}, ` : ""}${bin.count.toLocaleString()}${bin.containsUser && userLabel ? `, ${userLabel}` : ""}`}
               onPress={() => onSelect(active ? null : bin.bucket)} style={s.barCol}>
-              <View style={[s.bar, {
-                width: curve ? "82%" : "100%", alignSelf: "center",
-                height: `${Math.max(bin.count > 0 ? 6 : 0, bin.height)}%`,
-                backgroundColor: bin.containsUser && curve ? c.tennis : active ? c.ink : bin.containsUser ? c.tennis : c.accentSecondary,
-                opacity: active || bin.containsUser ? 1 : 0.45,
-              }]} />
+              {bar}
             </Pressable>
-          );
+          ) : <View key={bin.bucket} style={s.barCol}>{bar}</View>;
         })}
         {path && (
           <Svg pointerEvents="none" accessible={false} width={width} height={plotHeight}
