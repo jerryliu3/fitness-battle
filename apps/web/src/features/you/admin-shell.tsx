@@ -13,12 +13,12 @@ import { UserAvatar } from "@/ui/user-avatar";
 import "./admin-shell.css";
 
 const NAV = [
-  { href: "/app/admin", label: "Round lab (legacy)", icon: "time" },
-  { href: "/app/admin/sandbox", label: "Sandbox", icon: "time" },
+  { href: "/app/admin", label: "Overview", icon: "time" },
   { href: "/app/admin/routes", label: "Routes", icon: "distance" },
   { href: "/app/admin/waves", label: "Waves", icon: "layers" },
   { href: "/app/admin/special-events", label: "Special events", icon: "trophy" },
   { href: "/app/admin/athletes", label: "Athletes", icon: "layers" },
+  { href: "/app/admin/sandbox", label: "Sandbox", icon: "time" },
 ] as const;
 
 function AdminIcon({ name }: { name: keyof typeof APP_ICON_PATHS }) {
@@ -75,7 +75,7 @@ export function AdminWorkspaceLayout({ children }: { children: ReactNode }) {
   if (loading) return <div className="admin-auth-status"><AppParagraph role="status">Checking admin access…</AppParagraph></div>;
   if (!user || !isAdminEmail(user.email)) return null;
 
-  const isRoundLab = normalizeAdminPath(path) === "/app/admin";
+  const isRoundLab = normalizeAdminPath(path) === "/app/admin/legacy";
   return (
     <div className="admin-workspace">
       <a className="admin-skip-link" href="#admin-main">Skip to content</a>
