@@ -199,6 +199,13 @@ describe("FloatingCoreMoment", () => {
     await act(async () => findButton(renderer, "Hold to move")!.props.onPressIn());
     await stepFrame(0);
     expect(map().progress).toBeCloseTo(pausedAt);
+    await stepFrame(8_000);
+    const replay = () => renderer.root.findByType("GeographicCourse" as never).props.replay;
+    expect(replay().passEffects).toEqual([expect.objectContaining({ id: "jamie" })]);
+    const atPass = map().progress;
+    await stepFrame(32);
+    expect(map().progress - atPass).toBeLessThan(32 / 16_100);
+    expect(replay().zoomBoost).toBeGreaterThan(0);
     await stepFrame(16_100);
     expect(map().arrived).toBe(true);
     expect(textsOf(renderer)).toContain("+10.0 mi added");

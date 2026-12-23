@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ComponentProps } from "react";
 import { View } from "react-native";
 import { LineLayer, ShapeSource } from "@rnmapbox/maps";
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
@@ -10,7 +10,6 @@ import {
   raceCourseRacerPosition,
   type RaceCourse,
 } from "@fitness-battle/shared";
-import { FloatingCoreArrivalPulse } from "./floating-core-arrival-pulse";
 import { UserAvatar } from "./user-avatar";
 
 export type CourseLiquidSurgeFrame = {
@@ -56,10 +55,18 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
   const tip = trimDistances[segment] + t * (trimDistances[segment + 1] - trimDistances[segment]);
   const wake = evaluateLiquidSurgeSegment({ ...surge, u: 1, power: surge.arrived ? 0 : surge.power });
   const tail = Math.max(0, Math.min(1, tip + (returning ? 1 : -1) * LIQUID_SURGE_CONFIG.wakeLengthMeters / course.length));
-  const wakeTrim = returning ? [tip, tail] : [tail, tip];
+  const lo = Math.min(tip, tail);
+  const hi = Math.max(tip, tail);
   const paintedTrim = returning ? [0, tip] : [tip, 1];
-  const fade = Math.abs(tip - tail) * 0.8;
-  const wakeFade = returning ? [0, fade] : [fade, 0];
+  type Gradient = NonNullable<ComponentProps<typeof LineLayer>["style"]>["lineGradient"];
+  const wakeGradient = (color: string): Gradient => {
+    if (nativeClock || hi <= lo) return undefined;
+    return [
+      "case", ["all", [">=", ["line-progress"], lo], ["<=", ["line-progress"], hi]],
+      ["interpolate", ["linear"], ["line-progress"], lo, returning ? color : "transparent", hi, returning ? "transparent" : color],
+      "transparent",
+    ];
+  };
 
   return (
     <ShapeSource id="fuel-route" shape={shape} lineMetrics tolerance={0}>
@@ -68,31 +75,30 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
       }} />
       <LineLayer id="liquid-bloom" slot="top" style={{
         lineColor: "transparent", lineOpacity: wake?.bloomAlpha ?? 0, lineBlur: 4, lineJoin: "round",
-        lineWidth: wake?.bloomWidthPx ?? width, lineTrimOffset: nativeClock ? undefined : wakeTrim, lineTrimFadeRange: wakeFade, lineTrimColor: "#FFB812",
+        lineWidth: wake?.bloomWidthPx ?? width, lineGradient: wakeGradient("#FFB812"),
         lineEmissiveStrength: 1,
       }} />
       <LineLayer id="fuel-painted" slot="top" style={{
         lineColor: "#F6B21A", lineWidth: width, lineTrimOffset: nativeClock ? undefined : paintedTrim, lineJoin: "round", lineEmissiveStrength: 1,
       }} />
       <LineLayer id="liquid-body" slot="top" style={{
-        lineColor: "transparent", lineTrimColor: "#FFD84C", lineOpacity: wake?.bodyAlpha ?? 0, lineJoin: "round",
-        lineWidth: wake?.bodyWidthPx ?? width, lineTrimOffset: nativeClock ? undefined : wakeTrim, lineTrimFadeRange: wakeFade, lineEmissiveStrength: 1,
+        lineColor: "transparent", lineGradient: wakeGradient("#FFD84C"), lineOpacity: wake?.bodyAlpha ?? 0, lineJoin: "round",
+        lineWidth: wake?.bodyWidthPx ?? width, lineEmissiveStrength: 1,
       }} />
       <LineLayer id="liquid-core" slot="top" style={{
-        lineColor: "transparent", lineTrimColor: "#FFF8CC", lineOpacity: wake?.coreAlpha ?? 0, lineJoin: "round",
-        lineWidth: wake?.coreWidthPx ?? 0, lineTrimOffset: nativeClock ? undefined : wakeTrim, lineTrimFadeRange: wakeFade, lineEmissiveStrength: 1,
+        lineColor: "transparent", lineGradient: wakeGradient("#FFF8CC"), lineOpacity: wake?.coreAlpha ?? 0, lineJoin: "round",
+        lineWidth: wake?.coreWidthPx ?? 0, lineEmissiveStrength: 1,
       }} />
     </ShapeSource>
   );
 }
 
-export function CourseLiquidAvatar({ surge, pitchDeg, width, name, avatarUrl, reduced }: {
+export function CourseLiquidAvatar({ surge, pitchDeg, width, name, avatarUrl }: {
   surge: CourseLiquidSurgeFrame;
   pitchDeg: number;
   width: number;
   name: string;
   avatarUrl?: string | null;
-  reduced: boolean;
 }) {
   const power = surge.arrived || surge.power <= LIQUID_SURGE_CONFIG.zeroIdleEpsilon ? 0 : surge.power;
   const cushion = evaluateGroundCushion({ ...surge, power, pitchDeg });
@@ -132,7 +138,6 @@ export function CourseLiquidAvatar({ surge, pitchDeg, width, name, avatarUrl, re
       }}>
         <UserAvatar src={avatarUrl} name={name} size={size - 2 * border} />
       </View>
-      <FloatingCoreArrivalPulse x={center} y={portraitY} radius={size / 2} trigger={Number(surge.arrived)} reduced={reduced} />
     </View>
   );
 }

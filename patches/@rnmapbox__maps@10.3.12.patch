@@ -1,7 +1,7 @@
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
-@@ -1,6 +1,241 @@
+@@ -1,6 +1,242 @@
  @_spi(Restricted) @_spi(Experimental) import MapboxMaps
  import Turf
  import MapKit
@@ -149,7 +149,8 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    }
 +    let elapsed = min(0.064, max(0.001, time - (headingTime ?? time - 1.0 / 60)))
 +    headingTime = time
-+    return bearing + delta * (1 - exp(-elapsed / 0.18))
++    let smoothing = map?.gestureSettings.fuelTrack.isEmpty == false ? 0.32 : 0.18
++    return bearing + delta * (1 - exp(-elapsed / smoothing))
 +  }
 +
 +  init(map: RNMBXMapView) { self.map = map }
@@ -243,7 +244,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
  
  public typealias RNMBXMapViewFactoryFunc = (String, RNMBXMapView) -> (MapView?)
  
-@@ -445,6 +680,7 @@
+@@ -445,6 +681,7 @@
  
    @objc public override func layoutSubviews() {
      super.layoutSubviews()
@@ -251,7 +252,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let camera = reactCamera {
        if (isPendingInitialLayout) {
          isPendingInitialLayout = false;
-@@ -693,6 +929,13 @@
+@@ -693,6 +930,13 @@
    }
  
    struct GestureSettings {
@@ -265,7 +266,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +949,108 @@
+@@ -706,11 +950,116 @@
    }
  
    var gestureSettings = GestureSettings()
@@ -333,8 +334,16 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    let reach = gestureSettings.fuelWakeLength
 +    let wake = returning ? [tip, min(1, tip + reach)] : [max(0, tip - reach), tip]
 +    try? style.setLayerProperty(for: "fuel-painted", property: "line-trim-offset", value: returning ? [0, tip] : [tip, 1])
-+    for id in ["liquid-bloom", "liquid-body", "liquid-core"] where style.layerExists(withId: id) {
-+      try? style.setLayerProperty(for: id, property: "line-trim-offset", value: wake)
++    let low = wake[0], high = wake[1]
++    for (id, color) in [("liquid-bloom", "#FFB812"), ("liquid-body", "#FFD84C"), ("liquid-core", "#FFF8CC")]
++      where style.layerExists(withId: id) {
++      let gradient: Any = high > low ? [
++        "case", ["all", [">=", ["line-progress"], low], ["<=", ["line-progress"], high]],
++        ["interpolate", ["linear"], ["line-progress"], low, returning ? color : "transparent",
++         high, returning ? "transparent" : color],
++        "transparent",
++      ] as [Any] : "transparent"
++      try? style.setLayerProperty(for: id, property: "line-gradient", value: gradient)
 +    }
 +  }
 +
@@ -374,7 +383,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1094,76 @@
+@@ -754,13 +1103,76 @@
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
@@ -451,7 +460,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1420,7 @@
+@@ -1017,7 +1429,7 @@
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -460,7 +469,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1661,7 +2064,35 @@
+@@ -1661,7 +2073,35 @@
      }
    }
  
@@ -496,7 +505,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      #if DEBUG
      print("[RNMBXMapView] gesture didBegin type=\(gestureType) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1672,6 +2103,10 @@
+@@ -1672,6 +2112,10 @@
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool) {

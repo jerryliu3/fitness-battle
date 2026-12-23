@@ -64,6 +64,7 @@ function PassEffectPulse({
   mutedColor,
   primaryColor,
   highlightColor,
+  openRing = false,
 }: {
   loss: boolean;
   strength: number;
@@ -71,6 +72,7 @@ function PassEffectPulse({
   mutedColor: string;
   primaryColor: string;
   highlightColor: string;
+  openRing?: boolean;
 }) {
   const progress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -89,14 +91,14 @@ function PassEffectPulse({
   const accent = loss ? mutedColor : primaryColor;
   const scale = seq == null
     ? (32 + 64 * (1 - strength)) / 88
-    : progress.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0.42, 0.82, 1.08] });
+    : progress.interpolate({ inputRange: [0, 0.25, 1], outputRange: openRing ? [0.42, 0.82, 1.55] : [0.42, 0.82, 1.08] });
   const opacity = seq == null
     ? strength
     : progress.interpolate({ inputRange: [0, 0.14, 0.7, 1], outputRange: [0, 1, 0.82, 0] });
   return (
     <View pointerEvents="none" style={{ width: 108, height: 108, alignItems: "center", justifyContent: "center" }}>
-      <Animated.View style={{ width: 88, height: 88, borderRadius: 44, borderWidth: 4, borderColor: accent, backgroundColor: loss ? "rgba(98,106,116,0.28)" : highlightColor, opacity, transform: [{ scale }], alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ ...textStyle("heading"), color: accent, marginTop: -2 }}>{loss ? "-1" : "+1"}</Text>
+      <Animated.View style={{ width: 88, height: 88, borderRadius: 44, borderWidth: 4, borderColor: accent, backgroundColor: openRing ? "transparent" : loss ? "rgba(98,106,116,0.28)" : highlightColor, opacity, transform: [{ scale }], alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ ...textStyle("heading"), color: accent, marginTop: openRing ? -64 : -2 }}>{loss ? "-1" : "+1"}</Text>
       </Animated.View>
     </View>
   );
@@ -453,7 +455,21 @@ const { colors: appearanceColors } = useAppTheme();
     athlete: selectedId && scene.selected?.id !== selectedId ? undefined : scene.selected,
     request: focusRequest,
   };
-  const canAlignHeading = !isFuelingCourse && active && ready && positionLock && followAthlete && !flat;
+  const metres = scene.selected?.metres ?? 0;
+  const fuelPose = useMemo(() => {
+    if (!isFuelingCourse) return null;
+    const trackHeading = courseForwardHeading(course, metres);
+    const before = raceCourseRacerPosition(course, Math.max(0, metres - LEAD_THE_TURN_CAMERA.lookBehindMeters)).coordinate;
+    const after = raceCourseRacerPosition(course, metres + LEAD_THE_TURN_CAMERA.lookAheadMeters).coordinate;
+    const camera = computeLeadTheTurnCamera({
+      power: surgePower,
+      upcomingTurnAngleDeg: shortestHeadingDelta(trackHeading, getBearingBetweenPoints(before, after)),
+    });
+    return { ...camera, heading: trackHeading + camera.bearingOffsetDeg };
+  }, [course, isFuelingCourse, metres, surgePower]);
+  const fuelCamera = useRef(fuelPose);
+  fuelCamera.current = fuelPose;
+  const canAlignHeading = active && ready && positionLock && followAthlete && !flat;
   const alignmentRequest = useRef<{ course: RaceCourse; session: typeof cardSessionKey; id: string; request: number; playing: boolean } | null>(null);
   const autoHeading = useRef(false);
   const headingFrame = useRef<number | null>(null);
@@ -486,7 +502,7 @@ const { colors: appearanceColors } = useAppTheme();
       return;
     }
     if (!autoHeading.current) return;
-    const heading = courseForwardHeading(course, followedMetres);
+    const heading = fuelPose?.heading ?? courseForwardHeading(course, followedMetres);
     if (syncReplayFollow) {
       if (reset || heading !== headingTarget.current) {
         // The patched iOS camera treats a zero-duration bearing-only ease as
@@ -510,13 +526,13 @@ const { colors: appearanceColors } = useAppTheme();
       const elapsed = Math.min(64, Math.max(1, now - previousFrame));
       previousFrame = now;
       const settled = reduced || Math.abs(delta) < 0.25;
-      bearing = settled ? headingTarget.current : bearing + delta * (1 - Math.exp(-elapsed / 140));
+      bearing = settled ? headingTarget.current : bearing + delta * (1 - Math.exp(-elapsed / (isFuelingCourse ? 320 : 140)));
       pose.current = { ...pose.current, bearing };
       ref.current?.setCamera({ heading: bearing, animationMode: "none", animationDuration: 0 });
       if (!settled) headingFrame.current = requestAnimationFrame(turn);
     };
     headingFrame.current = requestAnimationFrame(turn);
-  }, [canAlignHeading, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, syncReplayFollow, cancelHeadingFrame]);
+  }, [canAlignHeading, fuelPose?.heading, isFuelingCourse, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, syncReplayFollow, cancelHeadingFrame]);
   const updateReplayFollow = useRef<(() => void) | null>(null);
   const wasNativeScrubbing = useRef(false);
   const glidedSelection = useRef("");
@@ -534,40 +550,31 @@ const { colors: appearanceColors } = useAppTheme();
     };
     return () => { projectAthleteRef.current = null; };
   }, [projectAthleteRef]);
-  const fuelBaseZoom = useRef(pose.current.zoom);
-  const metres = scene.selected?.metres ?? 0;
-  const fuelPose = useMemo(() => {
-    if (!isFuelingCourse) return null;
-    const trackHeading = courseForwardHeading(course, metres);
-    const before = raceCourseRacerPosition(course, Math.max(0, metres - LEAD_THE_TURN_CAMERA.lookBehindMeters)).coordinate;
-    const after = raceCourseRacerPosition(course, metres + LEAD_THE_TURN_CAMERA.lookAheadMeters).coordinate;
-    const camera = computeLeadTheTurnCamera({
-      power: surgePower,
-      upcomingTurnAngleDeg: shortestHeadingDelta(trackHeading, getBearingBetweenPoints(before, after)),
-    });
-    return { ...camera, heading: trackHeading + camera.bearingOffsetDeg };
-  }, [course, isFuelingCourse, metres, surgePower]);
-  const fuelCamera = useRef(fuelPose);
-  fuelCamera.current = fuelPose;
-  const fuelGestureOffsets = useRef({ pitch: 0, heading: 0, zoom: 0 });
+  const passZoom = useRef<{ base: number; interrupted: boolean } | null>(null);
+  const passZoomAmount = replay?.zoomBoost ?? 0;
+  const fuelPassZoom = useRef(passZoomAmount);
+  fuelPassZoom.current = passZoomAmount;
+  useLayoutEffect(() => {
+    if (!followAthlete) passZoom.current = null;
+  }, [followAthlete]);
   const mapHeight = useRef(dimensions.height);
   const [mapWidth, setMapWidth] = useState(dimensions.width);
   const effectivePaddingRef = useRef(effectivePadding);
   effectivePaddingRef.current = effectivePadding;
   const setFollowCenter = useCallback((
-    center: CourseCameraPose["center"], nativeFollow: boolean, from?: CourseCameraPose, blend = 1,
+    center: CourseCameraPose["center"], nativeFollow: boolean,
   ) => {
     const fuel = fuelCamera.current;
     if (fuel) {
-      const offsets = fuelGestureOffsets.current;
-      const zoom = Math.min(COURSE_MAX_ZOOM, Math.max(0, fuelBaseZoom.current + Math.log2(fuel.zoomMultiplier) + offsets.zoom));
-      const pitch = Math.max(0, Math.min(85, fuel.pitchDeg + offsets.pitch));
-      const heading = fuel.heading + offsets.heading;
+      const boost = fuelPassZoom.current;
+      const zoomBeat = passZoom.current ?? (boost > 0
+        ? (passZoom.current = { base: pose.current.zoom, interrupted: false })
+        : null);
+      const zoomLevel = zoomBeat && !zoomBeat.interrupted ? Math.min(COURSE_MAX_ZOOM, zoomBeat.base + boost) : undefined;
+      if (!boost) passZoom.current = null;
       ref.current?.setCamera({
         centerCoordinate: nativeFollow ? undefined : center,
-        zoomLevel: from ? from.zoom + (zoom - from.zoom) * blend : zoom,
-        pitch: from ? from.pitch + (pitch - from.pitch) * blend : pitch,
-        heading: from ? from.bearing + shortestHeadingDelta(from.bearing, heading) * blend : heading,
+        zoomLevel,
         padding: { ...CENTERED_PADDING, paddingTop: 2 * mapHeight.current * (fuel.anchorYRatio - 0.5) },
         animationMode: "none",
         animationDuration: 0,
@@ -593,8 +600,7 @@ const { colors: appearanceColors } = useAppTheme();
     // Native camera observations can lag, so interpolate our last commanded pose.
     let raf = 0, previous = Date.now();
     let commandedFuel = fuelCamera.current;
-    let commandedBlend = 1;
-    let commandedOffsets = fuelGestureOffsets.current;
+    let commandedZoom = fuelPassZoom.current;
     let commandedCenter: CourseCameraPose["center"] | undefined;
     let current = pose.current;
     let selection = replayFocus.current;
@@ -637,10 +643,8 @@ const { colors: appearanceColors } = useAppTheme();
           }
           selection = next;
           let center = athlete.coordinate;
-          let blend = 1;
           if (glide && now - glide.started < 750) {
             const t = courseTravelFraction((now - glide.started) / 750);
-            blend = t;
             if (glide.from) {
               routePosition = {
                 metres: glide.from.metres + (athlete.metres - glide.from.metres) * t,
@@ -656,12 +660,11 @@ const { colors: appearanceColors } = useAppTheme();
             glidedSelection.current = `${athlete.id}:${next.request}`;
             routePosition = athlete;
           }
-          if (center[0] !== commandedCenter?.[0] || center[1] !== commandedCenter?.[1] || commandedFuel !== fuelCamera.current || (isFuelingCourse && (blend !== commandedBlend || commandedOffsets !== fuelGestureOffsets.current))) {
-            commandedBlend = blend;
-            commandedOffsets = fuelGestureOffsets.current;
+          if (center[0] !== commandedCenter?.[0] || center[1] !== commandedCenter?.[1] || commandedFuel !== fuelCamera.current || (isFuelingCourse && commandedZoom !== fuelPassZoom.current)) {
+            commandedZoom = fuelPassZoom.current;
             commandedFuel = fuelCamera.current;
             commandedCenter = center;
-            setFollowCenter(center, syncReplayFollow && !glide, glide?.pose, blend);
+            setFollowCenter(center, syncReplayFollow && !glide);
           }
         } else {
           selection = next;
@@ -698,7 +701,7 @@ const { colors: appearanceColors } = useAppTheme();
   // selection glide (or the cinematic camera) needs a separate animation loop.
   useLayoutEffect(() => {
     updateReplayFollow.current?.();
-  }, [followLongitude, followLatitude, selectedId, focusRequest, active, ready, course, replayActive, reduced, mapFollowing, scrubbing, syncReplayFollow, surgePower]);
+  }, [followLongitude, followLatitude, selectedId, focusRequest, active, ready, course, replayActive, reduced, mapFollowing, scrubbing, syncReplayFollow, surgePower, passZoomAmount]);
 
   useEffect(() => {
     if (!active || !ready || !distanceTarget) return;
@@ -808,7 +811,7 @@ const { colors: appearanceColors } = useAppTheme();
           isSelected={syncReplayMarkers} priority={replayMarkerPriority.get(lane.id)}
           allowOverlap allowOverlapWithPuck allowZElevate={false}>
           <CourseLiquidAvatar surge={liquidSurge} width={mapWidth} pitchDeg={pose.current.pitch}
-            name={lane.name} avatarUrl={lane.avatarUrl} reduced={Boolean(reduced)} />
+            name={lane.name} avatarUrl={lane.avatarUrl} />
         </MarkerView>
       );
     }
@@ -841,7 +844,6 @@ const { colors: appearanceColors } = useAppTheme();
     mapHeight.current = nativeEvent.layout.height;
     if (isFuelingCourse && nativeEvent.layout.width > 0) {
       setMapWidth(nativeEvent.layout.width);
-      fuelBaseZoom.current = courseInitialZoom(fallbackCenter[1], mapHeight.current, chasePitch);
       updateReplayFollow.current?.();
     }
     if (queuedStart || initialized.current || restored.current || replay || mapUserGesture.current) return;
@@ -923,13 +925,8 @@ const { colors: appearanceColors } = useAppTheme();
         if (p.isUserInteraction && (Math.abs(p.zoom - pose.current.zoom) > 0.001 || changedOrientation)) {
           multipleTouches.current = true;
           cancelPanConfirmation();
-          const fuel = fuelCamera.current;
-          if (fuel && followAthlete && mapTouching.current && mapGestureTouches.current > 1) {
-            fuelGestureOffsets.current = {
-              pitch: p.pitch - fuel.pitchDeg,
-              heading: shortestHeadingDelta(fuel.heading, p.heading),
-              zoom: p.zoom - fuelBaseZoom.current - Math.log2(fuel.zoomMultiplier),
-            };
+          if (isFuelingCourse && passZoom.current && mapTouching.current && Math.abs(p.zoom - pose.current.zoom) > 0.001) {
+            passZoom.current.interrupted = true;
           }
           if (!syncReplayFollow && changedHeading && mapUserGesture.current) {
             autoHeading.current = false;
@@ -1043,6 +1040,7 @@ const { colors: appearanceColors } = useAppTheme();
               mutedColor={appearanceColors.muted}
               primaryColor={appearanceColors.actionPrimary}
               highlightColor={appearanceColors.actionHighlight}
+              openRing={isFuelingCourse}
             />
           </MarkerView>
         ) : null;
