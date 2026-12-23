@@ -17,6 +17,7 @@ const NAV = [
   { href: "/app/admin/routes", label: "Routes", icon: "distance" },
   { href: "/app/admin/waves", label: "Waves", icon: "layers" },
   { href: "/app/admin/special-events", label: "Special events", icon: "trophy" },
+  { href: "/app/admin/athletes", label: "Athletes", icon: "layers" },
 ] as const;
 
 function AdminIcon({ name }: { name: keyof typeof APP_ICON_PATHS }) {
