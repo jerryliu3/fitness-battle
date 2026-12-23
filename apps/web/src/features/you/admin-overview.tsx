@@ -38,11 +38,14 @@ export function AdminOverview() {
     if (!current) return;
     void detailApi.perform(async (signal, valid) => {
       const data = await detailApi.read("/api/admin/routes?waveDetail=" + encodeURIComponent(current.startsAt) + "&kind=" + current.kind, signal);
-      if (valid() && data.detail?.key === current.key) setDetail(data.detail);
+      if (!valid()) return;
+      if (data.detail?.key !== current.key) throw new Error("The returned record does not match the selected wave.");
+      setDetail(data.detail);
     }, "read");
   }, [current?.key, asOf]);
   const selected = detail?.key === current?.key ? detail : null;
   const course = selected?.eventVenues.find(v => v.eventKey === "running") ?? selected?.eventVenues[0] ?? selected?.legacy;
+  const isEventVenue = course != null && selected?.eventVenues.some(venue => venue === course);
   const waveLink = (row: AdminWaveIndexEntry) => "/app/admin/waves?wave=" + encodeURIComponent(row.key);
   return <div style={{ display: "grid", gap: 20 }}>
     <div className="focus-actions"><AppParagraph>Snapshot as of {formatWaveWhen(new Date(asOf).toISOString())} ET</AppParagraph><AdminButton disabled={waves.busy || events.busy || detailApi.busy} onClick={load}>Refresh overview</AdminButton></div>
@@ -54,7 +57,7 @@ export function AdminOverview() {
         <AppParagraph>{current.kind === "wave" ? current.fieldCount + " recorded fields in latest current wave" : "Event week; no wave record"}{index.limited ? " · bounded index" : ""}</AppParagraph>
         <AdminRequestFeedback busy={detailApi.busy} receipt={detailApi.receipt} notice={detailApi.notice} />
         {selected && current.kind === "wave" && <AppParagraph>{new Set(selected.participants.flatMap(field => field.members.map(member => member.id))).size} distinct seated athletes in this wave</AppParagraph>}
-        {selected && (course ? <><strong>{course.routeName}</strong><AppParagraph>{"eventKey" in course ? String(course.eventKey) + " weekly venue" : "Legacy wave assignment"} · stored snapshot</AppParagraph>{course.coordinates ? <RouteMapPreview coordinates={course.coordinates} name={course.routeName} /> : <AppParagraph>Stored geometry unavailable.</AppParagraph>}</> : <AppParagraph>No stored course assignment for this record.</AppParagraph>)}
+        {selected && (course ? <><strong>{course.routeName}</strong><AppParagraph>{isEventVenue && "eventKey" in course ? String(course.eventKey) + " weekly venue" : "Legacy wave assignment"} · stored snapshot</AppParagraph>{course.coordinates ? <RouteMapPreview coordinates={course.coordinates} name={course.routeName} /> : <AppParagraph>Stored geometry unavailable.</AppParagraph>}</> : <AppParagraph>No stored course assignment for this record.</AppParagraph>)}
         <Link href={waveLink(current)}>Open current record</Link>
       </> : <AppParagraph>No current record in the loaded index.</AppParagraph>)}
       {routes && <AppParagraph>{routes.filter(r => r.is_active).length} active courses in loaded catalog · <Link href="/app/admin/routes">Course library</Link></AppParagraph>}

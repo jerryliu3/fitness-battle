@@ -45,11 +45,11 @@ function MapPanel({ name, label, coordinates, distanceM }: { name: string; label
   </div>;
 }
 
-export function CourseEditor({ draft, coordinates, preview, match, mode, dirty, geometryDirty, busy, importedFile, feedback, onDraft, onCoordinates, onImport, onMode, onMatch, onSave, onClose }: {
+export function CourseEditor({ draft, coordinates, preview, match, mode, dirty, geometryDirty, busy, importedFile, feedback, onDraft, onCoordinates, onImport, onMode, onMatch, onActivate, onSave, onClose }: {
   draft: CourseDraft; coordinates: string; preview: ReturnType<typeof previewCourse>; match: CourseMatch | null;
   mode: MapMatchMode; dirty: boolean; geometryDirty: boolean; busy: boolean; importedFile: string | null; feedback: ReactNode;
   onDraft: (draft: CourseDraft) => void; onCoordinates: (value: string) => void; onImport: (file: File) => void;
-  onMode: (mode: MapMatchMode) => void; onMatch: () => void; onSave: () => void; onClose: () => void;
+  onMode: (mode: MapMatchMode) => void; onMatch: () => void; onActivate?: () => void; onSave: () => void; onClose: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
   const editing = draft.updated_at !== null;
@@ -102,6 +102,7 @@ export function CourseEditor({ draft, coordinates, preview, match, mode, dirty, 
                   </select>
                 </label>
                 <AdminButton disabled={busy || dirty} onClick={onMatch}>Snap to roads (Geoapify)</AdminButton>
+                {matched && match?.status === "flagged" && onActivate && <AdminButton disabled={busy || dirty} onClick={onActivate}>Use matched geometry in compete</AdminButton>}
               </div>
               {dirty && !geometryDirty && <AppParagraph className="fb-copy">Save or discard edits before matching.</AppParagraph>}
             </>}

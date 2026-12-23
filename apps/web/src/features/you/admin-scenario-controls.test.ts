@@ -8,7 +8,7 @@ const owner = "owner", target = "athlete";
 const preview = { name: "Test athlete", updatedAt: "v1", generatedCount: 0, enrollments: [], results: [], fields: [] };
 beforeEach(async () => {
  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
- fetcher = vi.fn().mockResolvedValueOnce(Response.json(preview)).mockResolvedValueOnce(Response.json({ affectedAthlete: target, actionId: "audit" }));
+ fetcher = vi.fn().mockResolvedValueOnce(Response.json(preview)).mockImplementationOnce(async (_url, init) => Response.json({ persisted: true, affectedAthlete: target, actionId: JSON.parse(init.body).actionId }));
  vi.stubGlobal("fetch", fetcher);
  await act(async () => { renderer = create(createElement(AdminScenarioControls, { owner, target, onTargetChange: vi.fn() })); });
 });
@@ -26,7 +26,7 @@ describe("scenario lab UI", () => {
   expect(button("Apply scenario to account").props.disabled).toBe(false);
   await act(async () => button("Apply scenario to account").props.onClick());
   expect(JSON.parse(fetcher.mock.calls[1]![1].body)).toMatchObject({ target, updatedAt: "v1", action: "add-activity", verified: false });
-  expect(renderer.root.findAllByType("p").find(node => node.props.role === "status")!.children.join("")).toContain("Audit ID: audit");
+  expect(renderer.root.findAllByType("p").find(node => node.props.role === "status")!.children.join("")).toContain("Audit ID: " + JSON.parse(fetcher.mock.calls[1]![1].body).actionId);
  });
  it("does not apply a delayed preview after switching targets", async () => {
   let resolve!: (value: Response) => void;

@@ -160,7 +160,7 @@ export function CourseLibrary({ courses, selectedId, busy, onEdit }: {
       </AdminTable>}
     {filtered.length > 0 && <div className="course-pagination">
       <AppParagraph role="status">{currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, filtered.length)} of {filtered.length} matching courses</AppParagraph>
-      {pages > 1 && <div><AdminButton disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</AdminButton> <AdminButton disabled={currentPage === pages - 1} onClick={() => setPage(currentPage + 1)}>Next</AdminButton></div>}
+      {pages > 1 && <div><AdminButton disabled={busy || currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</AdminButton> <AdminButton disabled={busy || currentPage === pages - 1} onClick={() => setPage(currentPage + 1)}>Next</AdminButton></div>}
     </div>}
   </div>;
 }

@@ -9,6 +9,7 @@ const mock = vi.hoisted(() => ({
   replace: vi.fn(),
   user: { id: "account-id", email: "alice@example.com", mode: "supabase" },
 }));
+vi.mock("next/link", () => ({ default: ({ children }: { children: ReactNode }) => children }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mock.replace }) }));
 vi.mock("@/components/auth-context", () => ({ useAuth: () => ({ user: mock.user, loading: false }) }));
 vi.mock("@/components/compete-context", () => ({ useCompete: mock.useCompete }));
@@ -19,7 +20,7 @@ vi.mock("@/features/you/admin-scenario-controls", () => ({ AdminScenarioControls
 vi.mock("@/features/you/admin-field-controls", () => ({ AdminFieldControls: () => null }));
 vi.mock("@/features/split/components/week-reveal", () => ({ WeekReveal: () => null }));
 
-import AdminLab from "./page";
+import AdminLab from "./legacy/page";
 import { WeekReveal } from "@/features/split/components/week-reveal";
 
 let renderer: ReactTestRenderer;

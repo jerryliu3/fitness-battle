@@ -156,3 +156,13 @@
 @media (max-width: 400px) {
   .admin-sidebar-footer { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Keep long identifiers and form controls within the workspace at narrow widths. */
+.admin-page-content :is(label, fieldset, section) { min-width: 0; overflow-wrap: anywhere; }
+.admin-page-content :is(input, select, textarea) { max-width: 100%; min-width: 0; }
+.admin-page-content .focus-actions { flex-wrap: wrap; }
+.admin-page-content pre { max-width: 100%; overflow: auto; }
+.admin-page-content :is(button, summary) { min-height: 44px; }
+@media (prefers-reduced-motion: reduce) {
+  .admin-workspace *, .admin-workspace *::before, .admin-workspace *::after { scroll-behavior: auto !important; transition-duration: 0s !important; animation-duration: 0.01ms !important; }
+}

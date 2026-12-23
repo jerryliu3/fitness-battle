@@ -39,6 +39,7 @@ export function AdminRoutesWorkspace() {
       editorRef.current?.scrollIntoView({ block: "start" });
     }
   }, [editorFocusKey, editorOpen]);
+  const [activation, setActivation] = useState<string | null>(null);
   const [bulkConfirmation, setBulkConfirmation] = useState<{ count: number; mode: MapMatchMode } | null>(null);
   const [matchMode, setMatchMode] = useState<MapMatchMode>("walk");
   const [matchMeta, setMatchMeta] = useState<CourseMatch | null>(null);
@@ -212,6 +213,20 @@ export function AdminRoutesWorkspace() {
     });
   }
 
+  function activateMatchedGeometry() {
+    const id = activation;
+    setActivation(null);
+    if (!id || draft?.id !== id || busy || dirty || matchMeta?.status !== "flagged") return;
+    void perform(async (signal, current) => {
+      const { route } = await read("/api/admin/routes/activate-match", signal, { routeId: id });
+      if (!current()) return;
+      if (route?.id !== id || route.active_geometry_source !== "matched") throw new Error("Activation not confirmed. Refresh before retrying.");
+      setMatchMeta({ status: route.match_status, metrics: route.match_metrics, matched_geometry: route.matched_geometry, active_geometry_source: route.active_geometry_source, matched_at: route.matched_at });
+      setReceipt("Matched geometry activated. Existing frozen snapshots are unchanged.");
+      loadCatalog(id);
+    });
+  }
+
   function runMapMatch() {
     if (!draft?.id || !draft.updated_at || busy || dirty) return;
     void perform(async (signal, current) => {
@@ -250,7 +265,7 @@ export function AdminRoutesWorkspace() {
             preview={coordPreview} match={matchMeta} mode={matchMode} dirty={dirty} geometryDirty={geometryDirty}
             busy={busy} importedFile={importedFile} feedback={feedback}
             onDraft={setDraft} onCoordinates={value => { setCoordinates(value); setImportedFile(null); }}
-            onImport={importGpx} onMode={setMatchMode} onMatch={runMapMatch} onSave={save} onClose={() => guardDraft(closeEditor)} />
+            onImport={importGpx} onMode={setMatchMode} onMatch={runMapMatch} onActivate={() => { if (!busy && !dirty && matchMeta?.status === "flagged") setActivation(draft.id); }} onSave={save} onClose={() => guardDraft(closeEditor)} />
         </div>
       ) : null}
 
@@ -321,6 +336,7 @@ export function AdminRoutesWorkspace() {
         </section>
       ) : null}
 
+      {activation && <AdminConfirmDialog open title="Activate flagged matched geometry?" description={`Route ${activation}: override the QA flags for future assignments. Existing frozen snapshots are unchanged.`} confirmLabel="Activate matched path" onCancel={() => setActivation(null)} onConfirm={activateMatchedGeometry} />}
       {discardAction && <AdminConfirmDialog open title="Discard unsaved changes?" description="Your changes to this course have not been saved." confirmLabel="Discard changes" onCancel={() => setDiscardAction(null)} onConfirm={() => { const action = discardAction; setDiscardAction(null); action?.(); }} />}
       {bulkConfirmation && <AdminConfirmDialog open title="Snap active routes?" description={`Snap ${bulkConfirmation.count} active route(s) to roads (${bulkConfirmation.mode}). Raw GPS is unchanged; this calls Geoapify for each route.`} confirmLabel="Snap routes" onCancel={() => setBulkConfirmation(null)} onConfirm={confirmBulkMapMatch} />}
     </div>

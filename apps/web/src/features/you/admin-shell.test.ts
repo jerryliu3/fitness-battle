@@ -43,7 +43,7 @@ it("renders only existing workspaces, active navigation, an account and a return
   await render();
   const nav = renderer.root.findByType("nav");
   const links = nav.findAllByType("a");
-  expect(links.map(link => link.props.href)).toEqual(["/app/admin", "/app/admin/routes", "/app/admin/waves", "/app/admin/special-events"]);
+  expect(links.map(link => link.props.href)).toEqual(["/app/admin", "/app/admin/routes", "/app/admin/waves", "/app/admin/special-events", "/app/admin/athletes", "/app/admin/sandbox"]);
   expect(links.filter(link => link.props["aria-current"] === "page").map(link => link.props.href)).toEqual(["/app/admin/routes"]);
   expect(renderer.root.findAllByType("a").some(link => link.props.href === "/app/today")).toBe(true);
   expect(renderer.root.findByType("main").props.id).toBe("admin-main");
@@ -62,7 +62,7 @@ it("marks nested destinations active, but not a different path sharing a prefix"
 });
 
 it("hydrates the round lab without consumer experience and waits for account loading", async () => {
-  mock.path = "/app/admin";
+  mock.path = "/app/admin/legacy";
   mock.loadStatus = "loading";
   await render();
   expect(renderer.root.findAllByProps({ "data-consumer-experience": false }).length).toBeGreaterThan(0);
@@ -100,3 +100,5 @@ it("keeps demo accounts out of the production workspace tools", async () => {
   expect(mountedTool()).toBe(false);
   expect(renderer.root.findAllByProps({ "data-consumer-experience": false })).toHaveLength(0);
 });
+
+it.each(["/app/admin", "/app/admin/sandbox", "/app/admin/athletes"])("does not hydrate consumer account at %s", async path => { mock.path = path; mock.loadStatus = "loading"; await render(); expect(mountedTool()).toBe(true); expect(renderer.root.findAllByProps({ "data-consumer-experience": false })).toHaveLength(0); });
