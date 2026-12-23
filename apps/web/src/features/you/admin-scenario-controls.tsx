@@ -1,7 +1,7 @@
 "use client";
 import { AppParagraph, Section } from "@/ui/section";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { SPORTS, type SportId } from "@fitness-battle/shared";
 import type { ScenarioAction } from "@/lib/admin-scenario";
 
@@ -33,14 +33,17 @@ export function AdminScenarioControls({ target, owner, onTargetChange, contextua
   const [verified, setVerified] = useState(false), [direction, setDirection] = useState("pass");
   const [reason, setReason] = useState(""), [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false), [note, setNote] = useState("");
+  const memberListId = useId();
   const scope = `${owner}:${target}`;
   const scopeRef = useRef(scope), sequence = useRef(0);
   if (scopeRef.current !== scope) { scopeRef.current = scope; sequence.current++; }
   useEffect(() => { setPreview(null); setConfirmation(""); setNote(""); setBusy(false); setOpponent(""); setReason(""); }, [scope]);
+  useEffect(() => () => { sequence.current++; }, []);
   async function load() {
+    if (busy || externalBusy) return;
     if (!target) { onTargetChange(owner); return; }
     const request = ++sequence.current;
-    setBusy(true); setPreview(null); setNote("");
+    setBusy(true); setPreview(null); setConfirmation(""); setNote("");
     try {
       const response = await fetch(`/api/admin/scenarios?target=${encodeURIComponent(target)}`, { cache: "no-store" });
       const body = await response.json();
@@ -67,7 +70,7 @@ export function AdminScenarioControls({ target, owner, onTargetChange, contextua
       if (body.persisted !== true || body.actionId !== actionId || body.affectedAthlete !== (action === "overtake" && direction === "be-passed" ? opponent : target)) throw new Error("Commit not confirmed. Reload before retrying.");
       if (sequence.current === request) { onCommitted?.(); setNote(`Saved. Affected athlete: ${body.affectedAthlete}. Return to their app and refresh Compete. Audit ID: ${body.actionId}. Reload the preview before another action.`); }
     } catch (error) { if (sequence.current === request) setNote(readable(error instanceof Error ? error.message : "Scenario failed. Reload preview.")); }
-    finally { if (sequence.current === request) { setBusy(false); setPreview(null); setConfirmation(""); } onMutationBusy?.(false); }
+    finally { if (sequence.current === request) { setBusy(false); setPreview(null); setConfirmation(""); } if (sequence.current === request) onMutationBusy?.(false); }
   }
   const activity = action === "add-activity", overtake = action === "overtake";
   return <Section className="fb-card" style={{ padding: 20, marginTop: 24 }} aria-label="Compete scenario lab" title={contextual ? "Athlete operations" : "Compete scenario lab"}>
@@ -90,14 +93,14 @@ export function AdminScenarioControls({ target, owner, onTargetChange, contextua
         <AppParagraph typographyRole="body">Use earlier dates to test day grouping. The activity must fall within the competition window to affect its standings.</AppParagraph>
       </>}
       {(overtake || action === "join-field") && <>
-        <label>Opponent UUID<input className="fb-input" list="scenario-field-members" disabled={externalBusy || busy} value={opponent} onChange={(event) => { setOpponent(event.target.value.trim()); setConfirmation(""); }}/></label>
-        <datalist id="scenario-field-members">{[...new Set(preview.fields.filter((field) => field.sport === sport).flatMap((field) => field.member_ids))].filter((id) => id !== target).map((id) => <option key={id} value={id}/>)}</datalist>
+        <label>Opponent UUID<input className="fb-input" list={memberListId} disabled={externalBusy || busy} value={opponent} onChange={(event) => { setOpponent(event.target.value.trim()); setConfirmation(""); }}/></label>
+        <datalist id={memberListId}>{[...new Set(preview.fields.filter((field) => field.sport === sport).flatMap((field) => field.member_ids))].filter((id) => id !== target).map((id) => <option key={id} value={id}/>)}</datalist>
       </>}
       {overtake && <label>Direction<select disabled={externalBusy || busy} value={direction} onChange={(event) => { setDirection(event.target.value); setConfirmation(""); }}><option value="pass">Selected athlete passes opponent</option><option value="be-passed">Opponent passes selected athlete</option></select></label>}
       {overtake && <AppParagraph>Activity will be added to {direction === "pass" ? target : opponent || "the opponent"} to pass {direction === "pass" ? opponent || "the opponent" : target}.</AppParagraph>}
       <label>Reason<input className="fb-input" maxLength={1000} disabled={externalBusy || busy} value={reason} onChange={(event) => { setReason(event.target.value); setConfirmation(""); }}/></label>
       <label>Type SCENARIO {target}<input className="fb-input" disabled={externalBusy || busy} value={confirmation} onChange={(event) => setConfirmation(event.target.value)}/></label>
-      <button className="fb-btn" disabled={externalBusy || busy || reason.trim().length < 8 || confirmation !== `SCENARIO ${target}`} onClick={() => void run()}>Apply scenario to account</button>
+      <button className="fb-btn" disabled={externalBusy || busy || reason.trim().length < 8 || reason.length > 1000 || confirmation !== `SCENARIO ${target}`} onClick={() => void run()}>Apply scenario to account</button>
     </>}
     {note && <AppParagraph typographyRole="body" role="status">{note}</AppParagraph>}
     <details><summary>How to test the actual Compete experience</summary>
