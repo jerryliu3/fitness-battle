@@ -351,12 +351,14 @@ export const COURSE_MAX_ZOOM = 22;
 
 export type CourseDimension = "2d" | "3d";
 export interface CourseCameraPose { center: LngLat; zoom: number; pitch: number; bearing: number }
+export type CoursePassEffectStyle = "sky-strike" | "gold-pulse";
+
 /** Presentation frame shared by native and browser overtake maps. */
 export interface CourseReplayFrame {
   zoomBoost?: number;
   nearestId?: string;
   focus: number;
-  passEffects: { id: string; strength: number; kind?: "gain" | "loss"; seq?: number }[];
+  passEffects: { id: string; strength: number; kind?: "gain" | "loss"; seq?: number; style?: CoursePassEffectStyle }[];
 }
 /** Frame both racers; tighten the camera as the photo-finish timeline slows. */
 export function courseReplayPose(course: RaceCourse, you: { metres: number; lateralMetres: number }, rival: { metres: number; lateralMetres: number } | undefined, focus: number, zoomBoost = 0, streetZoom = 21.5): CourseCameraPose {

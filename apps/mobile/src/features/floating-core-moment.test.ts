@@ -208,7 +208,7 @@ describe("FloatingCoreMoment", () => {
       await stepFrame(50);
     }
     expect(2 ** prePassZoom).toBeCloseTo(2 ** 0.6 * 1.3, 2);
-    expect(replay().passEffects).toEqual([expect.objectContaining({ id: "jamie" })]);
+    expect(replay().passEffects).toEqual([expect.objectContaining({ id: "jamie", style: "sky-strike" })]);
     await stepFrame(400);
     expect(replay().zoomBoost).toBe(0);
     await stepFrame(16_100);

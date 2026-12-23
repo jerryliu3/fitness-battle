@@ -23,6 +23,7 @@ import {
   type CompetitionMoment as Moment,
   type RaceCourse,
   type CourseReplayFrame,
+  type CoursePassEffectStyle,
 } from "@fitness-battle/shared";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useCompeteStore } from "../lib/compete-store";
@@ -70,6 +71,7 @@ export function FloatingCoreMoment({
   course = null,
   active = true,
   localMapFallback = false,
+  passEffectStyle = "sky-strike",
 }: {
   moment: Moment;
   remaining: number;
@@ -80,6 +82,7 @@ export function FloatingCoreMoment({
   course?: RaceCourse | null;
   active?: boolean;
   localMapFallback?: boolean;
+  passEffectStyle?: CoursePassEffectStyle;
 }) {
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
@@ -229,7 +232,7 @@ export function FloatingCoreMoment({
       const zoomBoost = focus > 0.001 ? PASS_ZOOM_LEVELS * focus : 0;
       const passEffects = [
         ...frameState.current.passEffects.filter(pass => flowPhase * 1000 - (pass.seq ?? 0) < 950),
-        ...crossed.map(id => ({ id, strength: 1, seq: flowPhase * 1000 })),
+        ...crossed.map(id => ({ id, strength: 1, seq: flowPhase * 1000, style: passEffectStyle })),
       ];
       update({ progress, power, overtakePulse, flowPhase, zoomBoost, passEffects });
       last = elapsed;

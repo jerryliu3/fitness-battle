@@ -4,7 +4,7 @@ import { MapAttribution } from "./map-attribution";
 import { useLocalLightPreset } from "./use-local-light-preset";
 import { useAppTheme } from "../theme";
 import { useAuth } from "../lib/auth";
-import Svg, { G } from "react-native-svg";
+import Svg, { Circle, Defs, G, Path, RadialGradient, Stop } from "react-native-svg";
 import { AthleteNode, athleteNodeDiameter } from "./athlete-node";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type MutableRefObject, type ReactNode } from "react";
 import { Animated, Easing, View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
@@ -99,6 +99,47 @@ function PassEffectPulse({
     <View pointerEvents="none" style={{ width: 108, height: 108, alignItems: "center", justifyContent: "center" }}>
       <Animated.View style={{ width: 88, height: 88, borderRadius: 44, borderWidth: 4, borderColor: accent, backgroundColor: openRing ? "transparent" : loss ? "rgba(98,106,116,0.28)" : highlightColor, opacity, transform: [{ scale }], alignItems: "center", justifyContent: "center" }}>
         {!openRing ? <Text style={{ ...textStyle("heading"), color: accent, marginTop: -2 }}>{loss ? "-1" : "+1"}</Text> : null}
+      </Animated.View>
+    </View>
+  );
+}
+
+const SKY_STRIKE_PADDING = 18;
+const SKY_STRIKE_PATH = "M24 -4 L15 68 L42 123 L32 180 L65 238 L54 300";
+const SKY_STRIKE_BRANCH = "M42 123 L65 146 L75 181";
+
+function PassEffectSkyStrike({ height }: { height: number }) {
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: 320,
+      easing: Easing.linear,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [progress]);
+  const reach = progress.interpolate({ inputRange: [0, 0.20, 1], outputRange: [0.01, 1, 1] });
+  const opacity = progress.interpolate({ inputRange: [0, 0.22, 1], outputRange: [1, 1, 0] });
+  const impact = progress.interpolate({ inputRange: [0, 0.20, 0.26, 1], outputRange: [0, 0, 0.8, 0] });
+  return (
+    <View collapsable={false} pointerEvents="none" style={{ width: 108, height: height + SKY_STRIKE_PADDING }}>
+      <Animated.View style={{ width: 108, height, opacity, transformOrigin: "top", transform: [{ scaleY: reach }] }}>
+        <Svg width={108} height={height} viewBox="0 0 108 300" preserveAspectRatio="none">
+          <G fill="none" strokeLinecap="round" strokeLinejoin="round">
+            <Path d={SKY_STRIKE_PATH} stroke="#FFB812" strokeWidth={12} opacity={0.2} />
+            <Path d={SKY_STRIKE_PATH} stroke="#FFBC13" strokeWidth={5} />
+            <Path d={SKY_STRIKE_BRANCH} stroke="#FFD84C" strokeWidth={2} />
+            <Path d={SKY_STRIKE_PATH} stroke="#FFF8D0" strokeWidth={1.8} />
+          </G>
+        </Svg>
+      </Animated.View>
+      <Animated.View style={{ position: "absolute", left: 36, bottom: 0, opacity: impact }}>
+        <Svg width={36} height={36}>
+          <Defs><RadialGradient id="strike-impact"><Stop offset={0} stopColor="#FFF9CA" /><Stop offset={1} stopColor="#FFBC13" stopOpacity={0} /></RadialGradient></Defs>
+          <Circle cx={18} cy={18} r={18} fill="url(#strike-impact)" />
+        </Svg>
       </Animated.View>
     </View>
   );
@@ -1030,20 +1071,24 @@ const { colors: appearanceColors } = useAppTheme();
       ) : null}
       {!reduced && replay ? replay.passEffects.filter(pass => !hiddenIds.includes(pass.id)).map(pass => {
         const lane = scene.callouts.find(lane => lane.id === pass.id);
+        if (!lane) return null;
         const loss = pass.kind === "loss";
-        return lane ? (
-          <MarkerView key={`pass-${pass.id}`} coordinate={lane.coordinate} anchor={{ x: .5, y: .5 }} allowOverlap allowOverlapWithPuck>
-            <PassEffectPulse
+        const strike = !loss && pass.style === "sky-strike";
+        const height = Math.max(108, dimensions.height);
+        return (
+          <MarkerView key={`pass-${pass.id}`} coordinate={lane.coordinate}
+            anchor={{ x: .5, y: strike ? height / (height + SKY_STRIKE_PADDING) : .5 }} allowOverlap allowOverlapWithPuck>
+            {strike ? <PassEffectSkyStrike key={pass.seq} height={height} /> : <PassEffectPulse
               loss={loss}
               strength={pass.strength}
               seq={pass.seq}
               mutedColor={appearanceColors.muted}
               primaryColor={appearanceColors.actionPrimary}
               highlightColor={appearanceColors.actionHighlight}
-              openRing={isFuelingCourse}
-            />
+              openRing={!loss && (pass.style === "gold-pulse" || isFuelingCourse)}
+            />}
           </MarkerView>
-        ) : null;
+        );
       }) : null}
       {startMarkers.map(({ lane, selected, width }) => {
         const offset = (startX + width / 2) * startSpacing;
