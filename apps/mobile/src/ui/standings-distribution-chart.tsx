@@ -167,12 +167,13 @@ type HistogramBin = {
 };
 
 export function StandingsHistogram({
-  bins, selected, onSelect, lowLabel, highLabel, userLabel, curve,
+  bins, selected, onSelect, lowLabel, middleLabel, highLabel, userLabel, curve,
 }: {
   bins: readonly HistogramBin[];
   selected?: number | null;
   onSelect?: (selected: number | null) => void;
   lowLabel: string;
+  middleLabel?: string;
   highLabel: string;
   userLabel?: string;
   curve?: { marker: number | null };
@@ -208,8 +209,8 @@ export function StandingsHistogram({
           const active = selected === bin.bucket;
           const bar = <View style={[s.bar, {
             width: curve ? "82%" : "100%", alignSelf: "center",
-            height: `${Math.max(bin.count > 0 ? 6 : 0, bin.height)}%`,
-            backgroundColor: active ? c.ink : bin.containsUser ? c.tennis : c.accentSecondary,
+            height: bin.count === 0 && curve ? 2 : `${Math.max(bin.count > 0 ? 6 : 0, bin.height)}%`,
+            backgroundColor: active ? c.ink : bin.containsUser ? c.tennis : bin.count === 0 && curve ? c.line : c.accentSecondary,
             opacity: active || bin.containsUser ? 1 : 0.45,
           }]} />;
           return onSelect ? (
@@ -234,8 +235,9 @@ export function StandingsHistogram({
         )}
       </View>
       <View style={s.axisRow}>
-        <AppText role="caption" secondary style={s.tabular}>{lowLabel}</AppText>
-        {highLabel !== lowLabel && <AppText role="caption" secondary style={s.tabular}>{highLabel}</AppText>}
+        <AppText role="caption" secondary style={[s.tabular, middleLabel != null && { flex: 1 }]}>{lowLabel}</AppText>
+        {middleLabel != null && <AppText role="caption" secondary style={[s.tabular, { flex: 1, textAlign: "center" }]}>{middleLabel}</AppText>}
+        {highLabel !== lowLabel && <AppText role="caption" secondary style={[s.tabular, middleLabel != null && { flex: 1, textAlign: "right" }]}>{highLabel}</AppText>}
       </View>
     </View>
   );
