@@ -11,7 +11,8 @@ import {
   recordSpecFor,
 } from "./compete/progress";
 import { activityFromSample } from "./fitness/samples";
-import { SPORTS, SPORT_IDS, type Activity, type ProviderId, type SportId, type UnitSystem } from "./compete/sports";
+import { SPORTS, SPORT_IDS, type Activity, type CompeteState, type ProviderId, type SportId, type UnitSystem } from "./compete/sports";
+import type { RaceCourse } from "./race-course";
 import type { ActivitySample } from "./types";
 import { athleteCardModelForPeer, type AthleteCardHighlightItem, type AthleteCardModel } from "./athlete-card";
 import { athleteLocationLine, COUNTRY_OPTIONS } from "./countries";
@@ -319,9 +320,11 @@ export function onboardingWorldCircuitForSport(
   sport: SportId,
   now: Date = new Date(),
   routePins: readonly WeeklyRaceRoutePin[] = WEEKLY_RACE_ROUTE_PINS,
+  accountState?: CompeteState,
+  loadedCourse?: RaceCourse | null,
 ) {
-  const dummy = freshState(now);
-  const city = sportingWorldEventCity(dummy, sport, now, undefined, routePins);
+  const state = accountState ?? freshState(now);
+  const city = sportingWorldEventCity(state, sport, now, loadedCourse ?? undefined, routePins);
   const bounds = weeklyPeriodBounds(now);
   const msLeft = Math.max(0, bounds.endsAt.getTime() - now.getTime());
   const daysLeft = Math.floor(msLeft / 86_400_000);
