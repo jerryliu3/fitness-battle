@@ -341,11 +341,8 @@ export function DailyRhythm({
       ? solarPhaseColor(0, isDark)
       : colorForMinute(Math.max(0, chosenMinute - 0.1));
   const currentHr = model.hrAt(chosenMinute);
-  const timeFontSize = Math.max(23, Math.min(39, dialSize * 0.128));
-  const subFontSize = Math.max(9, Math.min(12, dialSize * 0.0415));
 
   const syncCenter = atNow && Boolean(livingSync?.showSpinner);
-  const syncingFontSize = Math.max(22, Math.min(32, timeFontSize * 0.78));
 
   const centerSubtitle = activeEvent
     ? activeEvent.kind === "sleep"
@@ -431,7 +428,12 @@ export function DailyRhythm({
             accessible
             accessibilityRole="adjustable"
             accessibilityLabel="Explore today's recorded time"
-            accessibilityValue={{ min: 0, max: model.nowMinute, now: chosenMinute, text: `${formatRhythmTime(chosenMinute)}, ${centerSubtitle}` }}
+            accessibilityValue={{
+              min: 0,
+              max: model.nowMinute,
+              now: chosenMinute,
+              text: syncCenter ? "Syncing" : `${formatRhythmTime(chosenMinute)}, ${centerSubtitle ?? "Now"}`,
+            }}
             accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
             onAccessibilityAction={e => {
               const step = e.nativeEvent.actionName === "increment" ? 5 : -5;
@@ -617,11 +619,7 @@ export function DailyRhythm({
           accessibilityLiveRegion={syncCenter ? "polite" : undefined}
         >
           <Text
-            style={[
-              textStyle("hero"),
-              styles.centerTime,
-              { color: c.ink, fontSize: syncCenter ? syncingFontSize : undefined },
-            ]}
+            style={[textStyle(syncCenter ? "metric" : "hero"), styles.centerTime, { color: c.ink }]}
           >
             {syncCenter ? "Syncing" : formatRhythmTime(chosenMinute)}
           </Text>
