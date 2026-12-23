@@ -24,6 +24,7 @@ vi.mock("react-native", () => {
     setValue(v: number) {
       this.value = v;
     }
+    stopAnimation() {}
     interpolate() {
       return 0;
     }
@@ -36,7 +37,7 @@ vi.mock("react-native", () => {
       createAnimatedComponent: (c: unknown) => c,
       loop: () => ({ start() {}, stop() {} }),
       sequence: () => ({}),
-      timing: () => ({}),
+      timing: () => ({ start() {}, stop() {} }),
       event: (_mapping: unknown, config?: { listener?: (e: unknown) => void }) => (e: unknown) =>
         config?.listener?.(e),
     },
@@ -194,7 +195,10 @@ describe("SportingWorld (mobile)", () => {
 
     expect(renderer.root.findByType("MapView" as never).props.projection).toBe("globe");
     expect(renderer.root.findByType("Camera" as never).props.defaultSettings.zoomLevel).toBe(0.65);
-    expect(renderer.root.findByType("ShapeSource" as never).props.shape.features).toEqual([]);
+    const citySource = renderer.root
+      .findAllByType("ShapeSource" as never)
+      .find((node) => node.props.id === "sporting-world-cities");
+    expect(citySource?.props.shape.features).toEqual([]);
   });
 
   it("formats special pin labels with ★ and preserves pin highlight state on SportingWorldGlobeNative", async () => {
