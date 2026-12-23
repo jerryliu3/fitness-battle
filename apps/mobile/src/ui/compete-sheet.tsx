@@ -67,11 +67,11 @@ export function CompeteSheet({
   const stops = useSharedValue(initialStops);
   const target = useSharedValue<number>(defaultIndex);
   const offset = useSharedValue(initialStops[defaultIndex]);
-  const partialDrawerH = Math.round(maximum * 0.42);
+  const collapsedDrawerH = keepMaterialOnExpand ? 32 + (overview ? controlsHeight : 0) : 0;
+  const partialDrawerH = Math.max(collapsedDrawerH, Math.round(maximum * 0.42));
   const fullDrawerH = keepMaterialOnExpand
-    ? Math.max(partialDrawerH, maximum - 8 - controlsHeight)
+    ? Math.max(partialDrawerH, maximum - safeBottom)
     : Math.max(220, height - safeBottom - controlsHeight);
-  const collapsedDrawerH = keepMaterialOnExpand ? 32 : 0;
   const initialDockStops = [collapsedDrawerH, partialDrawerH, fullDrawerH];
   const dockStops = useSharedValue(initialDockStops);
   const drawerHeight = useSharedValue(initialDockStops[defaultIndex]);
@@ -225,6 +225,13 @@ export function CompeteSheet({
   const viewport = useAnimatedStyle(() => ({ height: Math.max(height > 260 ? 80 : 0, maximum - offset.value - (isFullPage ? 49 : headingHeight)) }));
   const dockDrawerStyle = useAnimatedStyle(() => ({ height: drawerHeight.value, overflow: "hidden" }));
   if (fixedDock) {
+    const dockControls = overview ? (
+      <GestureDetector gesture={overviewPan}>
+        <View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6 }}>
+          {overview}
+        </View>
+      </GestureDetector>
+    ) : null;
     const dockRadius = isFullPage ? 0 : 26;
     const drawerBg = isFullPage ? c.paper : "transparent";
     const collapsedBottom = Math.max(safeBottom, 8);
@@ -232,25 +239,29 @@ export function CompeteSheet({
       pointerEvents={active ? "box-none" : "none"}
       style={{
         position: "absolute",
-        left: isFullPage ? 0 : 10,
-        right: isFullPage ? 0 : 10,
-        bottom: isFullPage ? 0 : collapsedBottom,
+        left: isFullPage || keepMaterialOnExpand ? 0 : 10,
+        right: isFullPage || keepMaterialOnExpand ? 0 : 10,
+        bottom: isFullPage || keepMaterialOnExpand ? 0 : collapsedBottom,
         zIndex: 30,
         backgroundColor: isFullPage ? c.paper : "transparent",
-        paddingBottom: isFullPage ? safeBottom : 0,
-        borderRadius: dockRadius,
+        paddingBottom: isFullPage || keepMaterialOnExpand ? safeBottom : 0,
+        borderTopLeftRadius: dockRadius,
+        borderTopRightRadius: dockRadius,
+        borderBottomLeftRadius: keepMaterialOnExpand ? 0 : dockRadius,
+        borderBottomRightRadius: keepMaterialOnExpand ? 0 : dockRadius,
         borderWidth: isFullPage ? 0 : 1,
         borderColor: dockBorder,
         overflow: "hidden",
       }}
     >
       {!isFullPage ? (
-        <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
+        <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, keepMaterialOnExpand && { bottom: -dockRadius }]}>
           <MaterialPanel style={StyleSheet.absoluteFill} fallbackColor={dockBg} cornerRadius={dockRadius} />
         </View>
       ) : null}
       <Animated.View style={[{ backgroundColor: drawerBg }, dockDrawerStyle]}>
         {isFullPage ? renderFullHeader(insets.top) : renderGrip(32)}
+        {keepMaterialOnExpand ? dockControls : null}
         <GestureDetector gesture={bodyGesture}>
           <Animated.ScrollView
             showsVerticalScrollIndicator={false}
@@ -264,11 +275,7 @@ export function CompeteSheet({
           </Animated.ScrollView>
         </GestureDetector>
       </Animated.View>
-      <GestureDetector gesture={overviewPan}>
-        <View onLayout={event => setControlsHeight(Math.ceil(event.nativeEvent.layout.height))} style={{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6 }}>
-          {overview}
-        </View>
-      </GestureDetector>
+      {keepMaterialOnExpand ? null : dockControls}
     </View>;
   }
   return <>

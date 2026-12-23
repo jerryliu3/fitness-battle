@@ -54,7 +54,7 @@ import { useReducedMotion } from "./use-reduced-motion";
 import { useCourseReplayMotion } from "./use-course-replay-motion";
 import { useSceneActive } from "./use-scene-active";
 
-import { CourseLiquidAvatar, CourseLiquidRoute, type CourseLiquidSurgeFrame } from "./course-liquid-surge";
+import { CourseLiquidRoute, type CourseLiquidSurgeFrame } from "./course-liquid-surge";
 
 function PassEffectPulse({
   loss,
@@ -184,8 +184,8 @@ const { colors: appearanceColors } = useAppTheme();
   const syncReplayMarkers = Platform.OS === "ios" && positionLock && active && Boolean(replay) && !reduced && !directProjection;
   const syncReplayFollow = syncReplayMarkers && followAthlete;
   const gestureSettings = positionLock ? {
-    pinchPanEnabled: isFuelingCourse || !followAthlete,
-    centerGestures: followAthlete && !isFuelingCourse,
+    pinchPanEnabled: !followAthlete,
+    centerGestures: followAthlete,
     ...(Platform.OS === "ios" ? { syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing } : {}),
   } : undefined;
   const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay);
@@ -298,7 +298,6 @@ const { colors: appearanceColors } = useAppTheme();
   }, []);
   const confirmPan = useRef(() => {});
   confirmPan.current = () => {
-    if (isFuelingCourse) { releasePan.current(); return; }
     if (syncReplayFollow || multipleTouches.current || releasedByPan.current || panConfirmation.current !== null) return;
     // A staggered pinch often starts with a little translation of the first finger.
     panConfirmation.current = setTimeout(() => {
@@ -328,7 +327,6 @@ const { colors: appearanceColors } = useAppTheme();
     }
     mapGestureTouches.current = mapTouching.current ? Math.max(mapGestureTouches.current, count) : count;
     recordMapTouches(mapGestureTouches.current);
-    if (isFuelingCourse && count > 1) releasePan.current();
     mapTouching.current = true;
     mapUserGesture.current = true;
   };
@@ -350,6 +348,7 @@ const { colors: appearanceColors } = useAppTheme();
     mapTouching.current = false;
     mapGestureTouches.current = 0;
     oneFingerDrag.current = false;
+    if (isFuelingCourse && !releasedByPan.current) updateReplayFollow.current?.();
     if (mapUserGestureTimer.current) clearTimeout(mapUserGestureTimer.current);
     mapUserGestureTimer.current = setTimeout(() => {
       mapUserGesture.current = false;
@@ -537,7 +536,7 @@ const { colors: appearanceColors } = useAppTheme();
   }, [course, isFuelingCourse, metres, surgePower]);
   const fuelCamera = useRef(fuelPose);
   fuelCamera.current = fuelPose;
-  const fuelPitch = fuelPose?.pitchDeg ?? chasePitch;
+  const fuelGestureOffsets = useRef({ pitch: 0, heading: 0, zoom: 0 });
   const mapHeight = useRef(dimensions.height);
   const [mapWidth, setMapWidth] = useState(dimensions.width);
   const effectivePaddingRef = useRef(effectivePadding);
@@ -547,12 +546,15 @@ const { colors: appearanceColors } = useAppTheme();
   ) => {
     const fuel = fuelCamera.current;
     if (fuel) {
-      const zoom = Math.min(COURSE_MAX_ZOOM, fuelBaseZoom.current + Math.log2(fuel.zoomMultiplier));
+      const offsets = fuelGestureOffsets.current;
+      const zoom = Math.min(COURSE_MAX_ZOOM, Math.max(0, fuelBaseZoom.current + Math.log2(fuel.zoomMultiplier) + offsets.zoom));
+      const pitch = Math.max(0, Math.min(85, fuel.pitchDeg + offsets.pitch));
+      const heading = fuel.heading + offsets.heading;
       ref.current?.setCamera({
         centerCoordinate: center,
         zoomLevel: from ? from.zoom + (zoom - from.zoom) * blend : zoom,
-        pitch: from ? from.pitch + (fuel.pitchDeg - from.pitch) * blend : fuel.pitchDeg,
-        heading: from ? from.bearing + shortestHeadingDelta(from.bearing, fuel.heading) * blend : fuel.heading,
+        pitch: from ? from.pitch + (pitch - from.pitch) * blend : pitch,
+        heading: from ? from.bearing + shortestHeadingDelta(from.bearing, heading) * blend : heading,
         padding: { ...CENTERED_PADDING, paddingTop: 2 * mapHeight.current * (fuel.anchorYRatio - 0.5) },
         animationMode: "none",
         animationDuration: 0,
@@ -578,6 +580,7 @@ const { colors: appearanceColors } = useAppTheme();
     let raf = 0, previous = Date.now();
     let commandedFuel = fuelCamera.current;
     let commandedBlend = 1;
+    let commandedOffsets = fuelGestureOffsets.current;
     let commandedCenter: CourseCameraPose["center"] | undefined;
     let current = pose.current;
     let selection = replayFocus.current;
@@ -598,7 +601,8 @@ const { colors: appearanceColors } = useAppTheme();
       const candidatePan = mapGestureTouches.current === 1 && oneFingerDrag.current;
       // iOS gestures own perspective around the map center. XY can keep
       // following the replay while those gestures are in progress.
-      const gestureOwnsCenter = positionLock && Platform.OS === "ios" ? (!syncReplayFollow && candidatePan) : mapUserGesture.current || candidatePan;
+      const gestureOwnsCenter = isFuelingCourse ? mapTouching.current && (multipleTouches.current || candidatePan)
+        : positionLock && Platform.OS === "ios" ? (!syncReplayFollow && candidatePan) : mapUserGesture.current || candidatePan;
       if (overviewHold.current || gestureOwnsCenter || (positionLock && releasedByPan.current)) {
         commandedCenter = undefined;
         current = pose.current;
@@ -638,8 +642,9 @@ const { colors: appearanceColors } = useAppTheme();
             glidedSelection.current = `${athlete.id}:${next.request}`;
             routePosition = athlete;
           }
-          if (center[0] !== commandedCenter?.[0] || center[1] !== commandedCenter?.[1] || commandedFuel !== fuelCamera.current || (isFuelingCourse && blend !== commandedBlend)) {
+          if (center[0] !== commandedCenter?.[0] || center[1] !== commandedCenter?.[1] || commandedFuel !== fuelCamera.current || (isFuelingCourse && (blend !== commandedBlend || commandedOffsets !== fuelGestureOffsets.current))) {
             commandedBlend = blend;
+            commandedOffsets = fuelGestureOffsets.current;
             commandedFuel = fuelCamera.current;
             commandedCenter = center;
             setFollowCenter(center, syncReplayFollow && !glide, glide?.pose, blend);
@@ -783,14 +788,7 @@ const { colors: appearanceColors } = useAppTheme();
     const subdetail = courseAthleteSubdetail(lanes, lane, unit, now);
     const subdetailLive = courseAthleteSubdetailLive(lane, now);
     const selected = lane.id === selectedId;
-    if (selected && liquidSurge) {
-      return (
-        <MarkerView key={lane.id} coordinate={scene.selected?.coordinate ?? lane.coordinate} anchor={{ x: 0.5, y: 0.5 }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
-          <CourseLiquidAvatar surge={liquidSurge} width={mapWidth} pitchDeg={followAthlete ? fuelPitch : pose.current.pitch}
-            name={lane.name} avatarUrl={lane.avatarUrl} reduced={Boolean(reduced)} />
-        </MarkerView>
-      );
-    }
+    if (selected && liquidSurge) return null;
     const expanded = selected || (!positionLock && lane.id === replay?.nearestId && !isDismissed);
     const nodeRadius = coursePortraitRadius(cameraZoom, selected);
     const pad = Math.max(28, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, selected) / 2) + 4);
@@ -884,7 +882,6 @@ const { colors: appearanceColors } = useAppTheme();
       ) : null}
       <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, ...(cameraPadding ? { padding: cameraPadding } : {}) }} />
       <CameraGestureObserver onCameraChanged={({ nativeEvent }) => {
-        if (isFuelingCourse && nativeEvent.properties?.isUserInteraction && mapUserGesture.current) releasePan.current();
         if (syncReplayFollow && nativeEvent.gestures?.isReplayPan) releasePan.current();
         if (!cameraReady.current && !nativeEvent.properties?.isUserInteraction) return;
         const p = nativeEvent.properties;
@@ -897,6 +894,14 @@ const { colors: appearanceColors } = useAppTheme();
         if (p.isUserInteraction && (Math.abs(p.zoom - pose.current.zoom) > 0.001 || changedOrientation)) {
           multipleTouches.current = true;
           cancelPanConfirmation();
+          const fuel = fuelCamera.current;
+          if (fuel && followAthlete && mapTouching.current && mapGestureTouches.current > 1) {
+            fuelGestureOffsets.current = {
+              pitch: p.pitch - fuel.pitchDeg,
+              heading: shortestHeadingDelta(fuel.heading, p.heading),
+              zoom: p.zoom - fuelBaseZoom.current - Math.log2(fuel.zoomMultiplier),
+            };
+          }
           if (!syncReplayFollow && changedHeading && mapUserGesture.current) {
             autoHeading.current = false;
             cancelHeadingFrame();
@@ -957,7 +962,8 @@ const { colors: appearanceColors } = useAppTheme();
         />
       </ShapeSource> : null}
       {liquidSurge && scene.selected ? (
-        <CourseLiquidRoute course={course} position={scene.selected} surge={liquidSurge} scrimColor={appearanceColors.muted} />
+        <CourseLiquidRoute course={course} position={scene.selected} surge={liquidSurge} scrimColor={appearanceColors.muted}
+          width={mapWidth} reduced={Boolean(reduced)} />
       ) : null}
       {!onSnapshot && finishCheckerShape ? (
         <ShapeSource id="course-finish-checker" shape={finishCheckerShape}>

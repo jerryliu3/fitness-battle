@@ -1,5 +1,6 @@
+import { useRef, type ComponentRef } from "react";
 import { View } from "react-native";
-import { LineLayer, ShapeSource } from "@rnmapbox/maps";
+import { Image as MapImage, Images, LineLayer, MarkerView, ShapeSource, SymbolLayer } from "@rnmapbox/maps";
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 import { interpolateColor } from "react-native-reanimated";
 import {
@@ -22,18 +23,26 @@ export type CourseLiquidSurgeFrame = {
 
 type RoutePosition = ReturnType<typeof raceCourseRacerPosition>;
 
-export function CourseLiquidRoute({ course, position, surge, scrimColor }: {
+export function CourseLiquidRoute({ course, position, surge, scrimColor, width, reduced }: {
   course: RaceCourse;
-  position: RoutePosition;
+  position: RoutePosition & { name: string; avatarUrl?: string | null };
   surge: CourseLiquidSurgeFrame;
   scrimColor: string;
+  width: number;
+  reduced: boolean;
 }) {
+  const portraitImage = useRef<ComponentRef<typeof MapImage>>(null);
+  const size = Math.round(width * 0.14);
+  const border = Math.max(2, Math.round(width * 0.01));
+  const power = surge.arrived || surge.power <= LIQUID_SURGE_CONFIG.zeroIdleEpsilon ? 0 : surge.power;
+  // Pitch the cushion in the map renderer along with the course.
+  const cushion = evaluateGroundCushion({ ...surge, power, pitchDeg: 0 });
   const { lateralMetres, returning, routeMetres } = position;
   const start = returning ? course.length : 0;
   const end = returning ? 0 : course.length;
   const direction = returning ? -1 : 1;
   const travelled = Math.abs(routeMetres - start);
-  const { wakeLengthMeters, taperSegments, zeroIdleEpsilon } = LIQUID_SURGE_CONFIG;
+  const { wakeLengthMeters, taperSegments } = LIQUID_SURGE_CONFIG;
   const sample = (metres: number) => metres === routeMetres
     ? position
     : raceCourseRacerPosition(course, metres, lateralMetres);
@@ -51,11 +60,25 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor }: {
     properties,
     geometry: { type: "LineString" as const, coordinates },
   });
-  const features = [];
+  const features: Array<ReturnType<typeof feature> | {
+    type: "Feature";
+    properties: { role: string; scale: number; lift: number[]; cushionSize: number; cushionOpacity: number };
+    geometry: { type: "Point"; coordinates: LngLat };
+  }> = [{
+    type: "Feature",
+    properties: {
+      role: "avatar",
+      scale: 1 + (LIQUID_SURGE_CONFIG.avatarBoostScale - 1) * power,
+      lift: [0, width * LIQUID_SURGE_CONFIG.avatarBoostLiftCqw / 100 * power],
+      cushionSize: (cushion?.rx ?? 0) / 40,
+      cushionOpacity: cushion?.opacity ?? 0,
+    },
+    geometry: { type: "Point", coordinates: position.coordinate },
+  }];
   if (routeMetres !== end) features.push(feature(slice(position, sample(end)), { role: "ahead" }));
   if (travelled > 0) features.push(feature(slice(sample(start), position), { role: "painted" }));
 
-  if (!surge.arrived && surge.power > zeroIdleEpsilon && travelled > 0) {
+  if (power > 0 && travelled > 0) {
     const length = Math.min(wakeLengthMeters, travelled);
     for (let index = 0; index < taperSegments; index++) {
       const from = routeMetres - direction * length * (1 - index / taperSegments);
@@ -72,78 +95,69 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor }: {
   }
 
   return (
-    <ShapeSource id="fuel-route" shape={{ type: "FeatureCollection", features }}>
-      <LineLayer id="fuel-ahead" slot="top" filter={["==", ["get", "role"], "ahead"]} style={{
-        lineColor: scrimColor, lineOpacity: 0.42, lineWidth: LIQUID_SURGE_CONFIG.baseRibbonWidthPx,
-        lineCap: "round", lineJoin: "round", lineEmissiveStrength: 1,
-      }} />
-      <LineLayer id="fuel-painted" slot="top" filter={["==", ["get", "role"], "painted"]} style={{
-        lineColor: "#F6B21A", lineWidth: LIQUID_SURGE_CONFIG.baseRibbonWidthPx,
-        lineCap: "round", lineJoin: "round", lineEmissiveStrength: 1,
-      }} />
-      <LineLayer id="liquid-bloom" slot="top" filter={["==", ["get", "role"], "wake"]} style={{
-        lineColor: "#FFB812", lineBlur: 4, lineCap: "butt", lineJoin: "round", lineEmissiveStrength: 1,
-        lineWidth: ["get", "bloomWidthPx"], lineOpacity: ["get", "bloomAlpha"],
-      }} />
-      <LineLayer id="liquid-body" slot="top" filter={["==", ["get", "role"], "wake"]} style={{
-        lineColor: ["get", "bodyColor"], lineCap: "butt", lineJoin: "round", lineEmissiveStrength: 1,
-        lineWidth: ["get", "bodyWidthPx"], lineOpacity: ["get", "bodyAlpha"],
-      }} />
-      <LineLayer id="liquid-core" slot="top" filter={["==", ["get", "role"], "wake"]} style={{
-        lineColor: "#FFF8CC", lineCap: "butt", lineJoin: "round", lineEmissiveStrength: 1,
-        lineWidth: ["get", "coreWidthPx"], lineOpacity: ["get", "coreAlpha"],
-      }} />
-    </ShapeSource>
-  );
-}
-
-export function CourseLiquidAvatar({ surge, pitchDeg, width, name, avatarUrl, reduced }: {
-  surge: CourseLiquidSurgeFrame;
-  pitchDeg: number;
-  width: number;
-  name: string;
-  avatarUrl?: string | null;
-  reduced: boolean;
-}) {
-  const power = surge.arrived || surge.power <= LIQUID_SURGE_CONFIG.zeroIdleEpsilon ? 0 : surge.power;
-  const cushion = evaluateGroundCushion({ ...surge, power, pitchDeg });
-  const size = width * 0.14;
-  const border = width * 0.01;
-  const box = Math.max(80, size * 1.6);
-  const center = box / 2;
-  const portraitY = center - size / 2;
-
-  return (
-    <View collapsable={false} pointerEvents="none" style={{ width: box, height: box }}>
-      {cushion ? (
-        <Svg width={box} height={box} style={{ position: "absolute" }}>
-          <Defs>
-            <RadialGradient id="molten" cx="50%" cy="50%" rx="50%" ry="50%">
-              <Stop offset="0" stopColor="#FFFAD6" stopOpacity={0.86} />
-              <Stop offset="0.48" stopColor="#FFC21C" stopOpacity={0.56} />
-              <Stop offset="0.78" stopColor="#F69812" stopOpacity={0.2} />
-              <Stop offset="1" stopColor="#F69812" stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Ellipse cx={center} cy={center} rx={cushion.rx} ry={cushion.ry} opacity={cushion.opacity} fill="url(#molten)" />
-        </Svg>
+    <>
+      <Images>
+        <MapImage name="fuel-avatar" ref={portraitImage} key={position.avatarUrl ?? position.name}>
+          <View collapsable={false} style={{ width: size, height: size, borderRadius: size / 2, borderWidth: border, borderColor: "#FFBC13" }}>
+            <UserAvatar src={position.avatarUrl} name={position.name} size={size - 2 * border}
+              onLoadEnd={() => portraitImage.current?.refresh()} />
+          </View>
+        </MapImage>
+        <MapImage name="fuel-cushion">
+          <View collapsable={false} style={{ width: 80, height: 80 }}>
+            <Svg width={80} height={80}>
+              <Defs>
+                <RadialGradient id="molten" cx="50%" cy="50%" rx="50%" ry="50%">
+                  <Stop offset="0" stopColor="#FFFAD6" stopOpacity={0.86} />
+                  <Stop offset="0.48" stopColor="#FFC21C" stopOpacity={0.56} />
+                  <Stop offset="0.78" stopColor="#F69812" stopOpacity={0.2} />
+                  <Stop offset="1" stopColor="#F69812" stopOpacity={0} />
+                </RadialGradient>
+              </Defs>
+              <Ellipse cx={40} cy={40} rx={40} ry={40} fill="url(#molten)" />
+            </Svg>
+          </View>
+        </MapImage>
+      </Images>
+      {/* A single source commit keeps the portrait and wake on the same rendered sample. */}
+      <ShapeSource id="fuel-route" shape={{ type: "FeatureCollection", features }}>
+        <LineLayer id="fuel-ahead" slot="top" filter={["==", ["get", "role"], "ahead"]} style={{
+          lineColor: scrimColor, lineOpacity: 0.42, lineWidth: LIQUID_SURGE_CONFIG.baseRibbonWidthPx,
+          lineCap: "round", lineJoin: "round", lineEmissiveStrength: 1,
+        }} />
+        <LineLayer id="fuel-painted" slot="top" filter={["==", ["get", "role"], "painted"]} style={{
+          lineColor: "#F6B21A", lineWidth: LIQUID_SURGE_CONFIG.baseRibbonWidthPx,
+          lineCap: "round", lineJoin: "round", lineEmissiveStrength: 1,
+        }} />
+        <LineLayer id="liquid-bloom" slot="top" filter={["==", ["get", "role"], "wake"]} style={{
+          lineColor: "#FFB812", lineBlur: 4, lineCap: "butt", lineJoin: "round", lineEmissiveStrength: 1,
+          lineWidth: ["get", "bloomWidthPx"], lineOpacity: ["get", "bloomAlpha"],
+        }} />
+        <LineLayer id="liquid-body" slot="top" filter={["==", ["get", "role"], "wake"]} style={{
+          lineColor: ["get", "bodyColor"], lineCap: "butt", lineJoin: "round", lineEmissiveStrength: 1,
+          lineWidth: ["get", "bodyWidthPx"], lineOpacity: ["get", "bodyAlpha"],
+        }} />
+        <LineLayer id="liquid-core" slot="top" filter={["==", ["get", "role"], "wake"]} style={{
+          lineColor: "#FFF8CC", lineCap: "butt", lineJoin: "round", lineEmissiveStrength: 1,
+          lineWidth: ["get", "coreWidthPx"], lineOpacity: ["get", "coreAlpha"],
+        }} />
+        <SymbolLayer id="fuel-cushion" slot="top" filter={["==", ["get", "role"], "avatar"]} style={{
+          iconImage: "fuel-cushion", iconSize: ["get", "cushionSize"], iconOpacity: ["get", "cushionOpacity"],
+          iconPitchAlignment: "map", iconAllowOverlap: true, iconIgnorePlacement: true,
+        }} />
+        <SymbolLayer id="fuel-avatar" slot="top" filter={["==", ["get", "role"], "avatar"]} style={{
+          iconImage: "fuel-avatar", iconSize: ["get", "scale"], iconOffset: ["get", "lift"],
+          iconAnchor: "bottom", iconPitchAlignment: "viewport", iconRotationAlignment: "viewport",
+          iconAllowOverlap: true, iconIgnorePlacement: true,
+        }} />
+      </ShapeSource>
+      {surge.arrived && !reduced ? (
+        <MarkerView coordinate={position.coordinate} anchor={{ x: 0.5, y: 0.5 }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
+          <View collapsable={false} pointerEvents="none" style={{ width: size * 4, height: size * 4 }}>
+            <FloatingCoreArrivalPulse x={size * 2} y={size * 1.5} radius={size / 2} trigger={1} reduced={false} />
+          </View>
+        </MarkerView>
       ) : null}
-      <View style={{
-        position: "absolute", left: center - size / 2, top: portraitY - size / 2,
-        width: size, height: size, borderRadius: size / 2, borderWidth: border,
-        borderColor: interpolateColor(power, [0, 1], ["#FFBC13", "#FFF4BA"]),
-        shadowColor: power ? "#FFB812" : "#172D3D",
-        shadowOpacity: 0.28 + 0.4 * power,
-        shadowRadius: 5 + 8 * power,
-        shadowOffset: { width: 0, height: 3 },
-        transform: [
-          { translateY: width * LIQUID_SURGE_CONFIG.avatarBoostLiftCqw / 100 * power },
-          { scale: 1 + (LIQUID_SURGE_CONFIG.avatarBoostScale - 1) * power },
-        ],
-      }}>
-        <UserAvatar src={avatarUrl} name={name} size={size - 2 * border} />
-      </View>
-      <FloatingCoreArrivalPulse x={center} y={portraitY} radius={size / 2} trigger={Number(surge.arrived)} reduced={reduced} />
-    </View>
+    </>
   );
 }

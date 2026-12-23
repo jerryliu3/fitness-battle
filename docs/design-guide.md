@@ -525,7 +525,7 @@ The root account provider owns event presentation across Home / Compete / Progre
 
 One modal stays mounted through review and movement. Sync review uses the workout carousel, activity detail explorer, Energy Core, and swipe to save. Confirmation starts the account save before route playback. Eligible sports reveal their routes in sequence.
 
-Route fueling uses the same liquid-filled Energy Core as sync review. Holding the orb advances the route, and Skip opens standings immediately. The translucent route ahead, solid gold trail, and wake meet at the avatar’s course position. The wake and ground cushion disappear at rest. Standings open in an expandable material sheet with Replay and Done or the next sport.
+Route fueling uses the same liquid-filled Energy Core as sync review. Holding the orb advances the route over 15 seconds of playback, and Skip opens standings immediately. The avatar, translucent route ahead, solid gold trail, and wake update together in the map renderer. The wake and ground cushion disappear at rest. Panning releases follow. Tilting, rotating, and zooming preserve it. The material standings sheet stays docked through the bottom safe area. Replay and Done or the next sport move with the sheet’s top edge.
 
 ### Launch animation — October 24
 

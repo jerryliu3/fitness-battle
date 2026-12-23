@@ -4,7 +4,7 @@ import { IconButton } from "./icon-button";
 import { MapHudBackdrop, useMapHud } from "./map-hud";
 import { textStyle } from "./section";
 export function MaterialBack({ onPress, label = "Back to events" }: { onPress(): void; label?: string }) { return <IconButton glass icon="back" label={label} onPress={onPress} />; }
-export function MaterialClose({ onPress, disabled = false, label = "Close" }: { onPress(): void; disabled?: boolean; label?: string }) {
+export function MaterialClose({ onPress, disabled = false, label = "Close", tinted = false }: { onPress(): void; disabled?: boolean; label?: string; tinted?: boolean }) {
   const c = useThemeColors();
   const hud = useMapHud();
   return (
@@ -26,7 +26,7 @@ export function MaterialClose({ onPress, disabled = false, label = "Close" }: { 
         opacity: disabled ? 0.4 : pressed ? 0.65 : 1,
       })}
     >
-      <MapHudBackdrop radius={22} />
+      <MapHudBackdrop radius={22} tinted={tinted} />
       <Text style={{ ...textStyle("heading"), color: c.ink }}>✕</Text>
     </Pressable>
   );
