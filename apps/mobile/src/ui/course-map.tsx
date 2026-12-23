@@ -30,7 +30,10 @@ import {
   createCourseCamera,
   raceCourseRacerPosition,
   raceCourseFinishCheckerFill,
+  raceCourseFinishCoordinate,
   raceCourseFinishLabelFeature,
+  raceCourseBenchmarkLabelTextSize,
+  courseGoalPinLayout,
   MEDAL_GOLD,
   raceCourseSubline,
   raceCourseStartCoordinate,
@@ -54,7 +57,7 @@ import { AppText, textStyle } from "./section";
 import { useReducedMotion } from "./use-reduced-motion";
 import { useCourseReplayMotion } from "./use-course-replay-motion";
 import { useSceneActive } from "./use-scene-active";
-
+import { CourseGoalPin } from "./course-goal-pin";
 import { CourseLiquidAvatar, CourseLiquidRoute, courseLiquidTrimDistances, type CourseLiquidSurgeFrame } from "./course-liquid-surge";
 
 function PassEffectPulse({
@@ -279,18 +282,24 @@ const { colors: appearanceColors } = useAppTheme();
   const startScale = Math.max(0.12, Math.min(1, 2 ** (0.75 * zoomFromFullSize)));
   let startX = -startMarkers.reduce((total, marker) => total + marker.width, 0) / 2;
   const [ready, setReady] = useState(false), [error, setError] = useState(""), [flat, setFlat] = useState(restored.current ? restored.current.pitch === 0 : initialFlat);
-  const finishCheckerShape = useMemo(
-    () => scene.finishRouteMetres != null && scene.finishRouteMetres > 0
-      ? raceCourseFinishCheckerFill(course, scene.finishRouteMetres)
-      : null,
-    [course, scene.finishRouteMetres],
+  const showRaceBenchmarks = !onSnapshot && scene.finishRouteMetres != null && scene.finishRouteMetres > 0;
+  const startCheckerShape = useMemo(
+    () => (showRaceBenchmarks ? raceCourseFinishCheckerFill(course, 0) : null),
+    [course, showRaceBenchmarks],
   );
-  const finishLabelShape = useMemo(
-    () => scene.finishRouteMetres != null && scene.finishRouteMetres > 0
-      ? raceCourseFinishLabelFeature(course, scene.finishRouteMetres, flat)
-      : null,
-    [course, scene.finishRouteMetres, flat],
+  const startLabelShape = useMemo(
+    () => (showRaceBenchmarks ? raceCourseFinishLabelFeature(course, 0, flat, "Start") : null),
+    [course, showRaceBenchmarks, flat],
   );
+  const finishBenchmarkCoordinate = useMemo(
+    () => (showRaceBenchmarks ? raceCourseFinishCoordinate(course, scene.finishRouteMetres!) : null),
+    [course, showRaceBenchmarks, scene.finishRouteMetres],
+  );
+  const goalPinAnchor = useMemo(() => {
+    const { anchorX, anchorY } = courseGoalPinLayout(cameraZoom);
+    return { x: anchorX, y: anchorY };
+  }, [cameraZoom]);
+  const benchmarkLabelTextSize = useMemo(() => raceCourseBenchmarkLabelTextSize(), []);
   const flatRef = useRef(flat);
   flatRef.current = flat;
   const overviewHold = useRef(false);
@@ -994,10 +1003,10 @@ const { colors: appearanceColors } = useAppTheme();
         <CourseLiquidRoute course={course} position={scene.selected} surge={liquidSurge} scrimColor={appearanceColors.muted}
           trimDistances={trimDistances} nativeClock={nativeFuelClock && syncReplayMarkers} />
       ) : null}
-      {!onSnapshot && finishCheckerShape ? (
-        <ShapeSource id="course-finish-checker" shape={finishCheckerShape}>
+      {!onSnapshot && startCheckerShape ? (
+        <ShapeSource id="course-start-checker" shape={startCheckerShape}>
           <FillLayer
-            id="course-finish-checker-fill"
+            id="course-start-checker-fill"
             slot="top"
             style={{
               fillColor: ["get", "fill"],
@@ -1007,16 +1016,16 @@ const { colors: appearanceColors } = useAppTheme();
           />
         </ShapeSource>
       ) : null}
-      {!onSnapshot && finishLabelShape ? (
-        <ShapeSource id="course-finish-label" shape={finishLabelShape}>
+      {!onSnapshot && startLabelShape ? (
+        <ShapeSource id="course-start-label" shape={startLabelShape}>
           <SymbolLayer
-            id="course-finish-label-text"
+            id="course-start-label-text"
             slot="top"
             style={{
               textField: ["get", "label"],
               textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
-              textSize: ["interpolate", ["exponential", 2], ["zoom"], 14, 5, 16, 13, 19, 96],
-              textColor: MEDAL_GOLD.srgb,
+              textSize: benchmarkLabelTextSize,
+              textColor: appearanceColors.ink,
               textHaloColor: "#ffffff",
               textHaloWidth: 1.8,
               textEmissiveStrength: 1,
@@ -1030,6 +1039,18 @@ const { colors: appearanceColors } = useAppTheme();
             }}
           />
         </ShapeSource>
+      ) : null}
+      {showRaceBenchmarks && finishBenchmarkCoordinate ? (
+        <MarkerView
+          key="course-finish-benchmark"
+          coordinate={finishBenchmarkCoordinate}
+          anchor={goalPinAnchor}
+          allowOverlap
+          allowOverlapWithPuck
+          allowZElevate={false}
+        >
+          <CourseGoalPin zoom={cameraZoom} />
+        </MarkerView>
       ) : null}
       {!reduced && replay ? replay.passEffects.filter(pass => !hiddenIds.includes(pass.id)).map(pass => {
         const lane = scene.callouts.find(lane => lane.id === pass.id);

@@ -305,11 +305,12 @@ export function raceCourseFinishCheckerFill(
   return { type: "FeatureCollection", features };
 }
 
-/** Map-aligned Goal text feature anchored to the far edge of the finish crosswalk and oriented to the race heading. */
+/** Map-aligned benchmark label anchored past the crosswalk band, oriented to the race heading. */
 export function raceCourseFinishLabelFeature(
   course: RaceCourse,
   finishMetres: number,
   uprightNorth = false,
+  label = "Goal",
 ): {
   type: "FeatureCollection";
   features: {
@@ -329,7 +330,7 @@ export function raceCourseFinishLabelFeature(
     type: "FeatureCollection",
     features: [{
       type: "Feature",
-      properties: { label: "Goal", bearing },
+      properties: { label, bearing },
       geometry: { type: "Point", coordinates },
     }],
   };

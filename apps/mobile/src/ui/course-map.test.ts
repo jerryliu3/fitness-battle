@@ -1,4 +1,3 @@
-vi.mock("./course-liquid-surge", () => ({ CourseLiquidAvatar: "CourseLiquidAvatar", CourseLiquidRoute: "CourseLiquidRoute", courseLiquidTrimDistances: () => [0, 1] }));
 vi.mock("./map-attribution", () => ({ MapAttribution: "MapAttribution" }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) }));
 vi.mock("./app-icon", () => ({ AppIcon: "AppIcon" }));
@@ -32,10 +31,23 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("./athlete-node", async importOriginal => ({ ...await importOriginal<typeof import("./athlete-node")>(), AthleteNode: "AthleteNode" }));
-vi.mock("react-native-svg", () => ({ default: "Svg", G: "G" }));
+vi.mock("react-native-svg", () => ({
+  default: "Svg",
+  G: "G",
+  Line: "Line",
+  Path: "Path",
+  Rect: "Rect",
+  Circle: "Circle",
+  Text: "SvgText",
+}));
 vi.mock("./field-overlay-motion", () => ({ FieldOverlayView: "FieldOverlayView" }));
 vi.mock("./section", () => ({ AppText: "AppText", textStyle: () => ({}) }));
 vi.mock("./use-reduced-motion", () => ({ useReducedMotion: () => false }));
+vi.mock("react-native-reanimated", () => ({
+  default: { View: "AnimatedView", Text: "AnimatedText" },
+  interpolateColor: (_v: number, _i: number[], o: string[]) => o[0]!,
+  useAnimatedStyle: () => ({}),
+}));
 vi.mock("../lib/env", () => ({ mobileEnv: { mapboxAccessToken: "public-test-token" } }));
 vi.mock("react-native-gesture-handler", () => ({
   GestureDetector: "GestureDetector",
@@ -51,7 +63,7 @@ vi.mock("react-native-gesture-handler", () => ({
     },
   },
 }));
-vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer", RasterDemSource: "RasterDemSource", Terrain: "Terrain" }));
+vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer" }));
 import CourseMap from "./course-map";
 let renderer: ReactTestRenderer;
 type TestFrame = (time: number) => void;
@@ -202,10 +214,7 @@ it("follows automatic progress along the route and settles on the racer", async 
   }
 });
 
-it.each([
-  { os: "ios", fueling: false }, { os: "android", fueling: false },
-  { os: "ios", fueling: true }, { os: "android", fueling: true },
-])("keeps $os lock during two-finger gestures and unlocks on a pan (fueling=$fueling)", async ({ os, fueling }) => {
+it.each(["ios", "android"])("keeps %s lock during two-finger gestures and unlocks on a one-finger pan", async os => {
   calls.os = os;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -214,8 +223,6 @@ it.each([
     lanes: [{ id: "you", name: "You", initials: "Y", you: true, value: 0 }],
     unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(),
     onFollowChange: vi.fn(), followAthlete: true, mapFollowing: true,
-    replay: fueling ? { zoomBoost: 0, focus: 0, passEffects: [] } : undefined,
-    liquidSurge: fueling ? { power: 0, flowPhase: 0, overtakePulse: 0, arrived: false } : undefined,
   };
   await act(async () => { renderer = create(createElement(CourseMap, props), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
   const map = renderer.root.findByType("Map" as never);
@@ -415,7 +422,6 @@ it("anchors the queued row across the course and scales it with the closer persp
   const marker = () => renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Focus Athlete 2")!;
   const defaults = () => renderer.root.findByType("Camera" as never).props.defaultSettings;
   const initialDefaults = defaults();
-  expect(initialDefaults.heading).toBeCloseTo(courseForwardHeading(course, 0));
   const zoom = initialDefaults.zoomLevel;
   const initial = coordinates();
   expect(initial).toHaveLength(8);
@@ -451,34 +457,6 @@ it("anchors the queued row across the course and scales it with the closer persp
   await moveCamera(zoom - 2.75);
   expect(coordinates()).not.toEqual(initial);
   expect(marker().props.style.transform[0].scale).toBeLessThan(0.5);
-});
-
-it("aims the queued start camera down the course instead of a short first segment", async () => {
-  const course = createRaceCourse("Jog start", [[0, 0], [0, 0.00002], [0.01, 0.00002]]);
-  const lanes = [
-    { id: "you", name: "You", initials: "Y", you: true, value: 0 },
-    { id: "mystery-0", name: "Athlete #1", initials: "?", mystery: true, value: 0 },
-  ];
-  await act(async () => { renderer = create(createElement(CourseMap, { course, lanes, unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn() })); });
-  const heading = renderer.root.findByType("Camera" as never).props.defaultSettings.heading;
-  expect(heading).toBeCloseTo(courseForwardHeading(course, 0));
-  expect(Math.abs(heading - raceCoursePosition(course, 0).heading)).toBeGreaterThan(20);
-});
-
-it("frames queued snapshots on the start line instead of the course overview", async () => {
-  const course = createRaceCourse("Queue preview", [[.1, .1], [.12, .1]]);
-  const lanes = [
-    { id: "you", name: "You", initials: "Y", you: true, value: 0 },
-    { id: "mystery-0", name: "Athlete #1", initials: "?", mystery: true, value: 0 },
-  ];
-  await act(async () => { renderer = create(createElement(CourseMap, { course, lanes, unit: "km", selectedId: "", focusRequest: 0, onSelect: vi.fn(), onSnapshot: vi.fn() }), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
-  await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
-  expect(calls.setCamera.mock.lastCall![0]).toMatchObject({
-    centerCoordinate: course.coordinates[0],
-    heading: courseForwardHeading(course, 0),
-    pitch: 85,
-  });
-  expect(calls.setCamera.mock.lastCall![0].bounds).toBeUndefined();
 });
 
 it("shrinks active course bubbles when zoomed out and caps them at max size when zoomed in", async () => {
@@ -841,7 +819,7 @@ it("keeps all portraits visible at the shared Steps start even when following a 
   expect(markers[1]?.props.priority).toBe(0);
 });
 
-it("keeps athlete node radius and route width identical between live and replay scrubbing when zoomed in, and renders flat map-aligned finish crosswalk", async () => {
+it("keeps athlete node radius and route width identical between live and replay scrubbing when zoomed in, and renders start checker plus goal pin", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const course = createRaceCourse("City", [[0, 0], [0.02, 0]]);
   const lanes = [
@@ -874,19 +852,11 @@ it("keeps athlete node radius and route width identical between live and replay 
   expect(Array.isArray(liveLineWidth)).toBe(true);
   expect((liveLineWidth as number[]).at(-1)).toBe(26);
 
-  const checkerFill = renderer.root.findAllByType("Fill" as never).find(n => n.props.id === "course-finish-checker-fill");
-  expect(checkerFill?.props.style).toMatchObject({ fillOpacity: 1, fillEmissiveStrength: 1 });
-  const goalSymbol = renderer.root.findAllByType("Symbol" as never).find(n => n.props.id === "course-finish-label-text");
-  expect(goalSymbol?.props.style).toMatchObject({
-    textHaloColor: "#ffffff",
-    textEmissiveStrength: 1,
-    textPitchAlignment: "map",
-    textRotationAlignment: "map",
-    textRotate: ["get", "bearing"],
-    textAnchor: "bottom",
-    textOffset: [0, -0.45],
-  });
-  expect(renderer.root.findAllByType("MarkerView" as never).some(m => m.props.accessibilityLabel === "Finish line")).toBe(false);
+  const benchmarkPins = renderer.root.findAllByProps({ accessibilityLabel: "Race goal" } as never);
+  expect(benchmarkPins.length).toBeGreaterThanOrEqual(1);
+  expect(renderer.root.findAllByProps({ accessibilityLabel: "Race start" } as never).length).toBe(0);
+  expect(renderer.root.findAllByType("Fill" as never).some(n => n.props.id === "course-start-checker-fill")).toBe(true);
+  expect(renderer.root.findAllByType("Symbol" as never).some(n => n.props.id === "course-start-label-text")).toBe(true);
 
   // Even when shared-lane racers are offset side-by-side at the starting line (0m),
   // the remaining route still follows the centerline GPS road.

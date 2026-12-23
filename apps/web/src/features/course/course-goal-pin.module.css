@@ -1,0 +1,15 @@
+.pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.goalLabel {
+  margin-bottom: 3px;
+  font: var(--type-label);
+}
+
+.pinSvg {
+  display: block;
+}
