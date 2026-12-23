@@ -9,7 +9,7 @@ export function QueuedField({ state, event, now, onCancel, overlay = false }: { 
   const queue = competitionQueue(state, event, now);
   if (!queue) return null;
   if (overlay && !expanded) return <button type="button" className="wave-queue-chip fb-btn-line" onClick={() => setExpanded(true)}>Wave details · {queue.startsLabel}</button>;
-  return <section className={`focus-card wave-queue${overlay ? " is-overlay" : ""}`} aria-label={`Upcoming competition: you and ${queue.mysteryCount} mystery competitors`}>
+  return <section className={`wave-queue${overlay ? " is-overlay" : ""}`} aria-label={`Upcoming competition: you and ${queue.mysteryCount} mystery competitors`}>
     {overlay && <button type="button" className="wave-queue-close fb-btn-ghost" aria-label="Minimize wave details" onClick={() => setExpanded(false)}>−</button>}
     {!queue.queued ? <AppText role="label">Your wave has started</AppText> : null}
     <AppHeading level={2} role="heading">{queue.queued ? "You’re on the start list" : "Revealing your field"}</AppHeading>

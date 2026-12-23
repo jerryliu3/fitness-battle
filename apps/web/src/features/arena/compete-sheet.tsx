@@ -5,7 +5,7 @@ import "./compete-sheet.css";
 const FlipLayer = createContext<(flipping: boolean) => void>(() => {});
 export const useCompeteFlipLayer = () => useContext(FlipLayer);
 
-export function CompeteSheet({ children, active, expandRequest = 0, overview, scrollable = true }: { children: ReactNode; active: boolean; expandRequest?: number; overview?: ReactNode; scrollable?: boolean }) {
+export function CompeteSheet({ children, active, expandRequest = 0, overview, scrollable = true, glass = false }: { children: ReactNode; active: boolean; expandRequest?: number; overview?: ReactNode; scrollable?: boolean; glass?: boolean }) {
   const [flipping, setFlipping] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const scrollTop = useRef(0);
@@ -38,7 +38,7 @@ export function CompeteSheet({ children, active, expandRequest = 0, overview, sc
   const minimum = Math.min(maximum || Infinity, 44 + overviewHeight);
   const middle = Math.max(minimum, maximum * .42);
   const visible = dragHeight !== null ? `${dragHeight}px` : stop === 0 ? `${minimum}px` : stop === 1 ? `${middle}px` : "100%";
-  return <section onKeyDown={event => { if (event.key === "Escape") setStop(0); }} ref={sheet} className="compete-sheet" data-active={active} data-flipping={flipping} aria-label="Competition standings and events" data-stop={stop} inert={!active}
+  return <section onKeyDown={event => { if (event.key === "Escape") setStop(0); }} ref={sheet} className="compete-sheet" data-active={active} data-flipping={flipping} data-glass={glass || undefined} aria-label="Competition standings and events" data-stop={stop} inert={!active}
     style={{ visibility: active ? "visible" : "hidden", transform: `translateY(calc(100% - ${visible}))`, translate: active ? "0 0" : "100vw 0", transition: dragHeight !== null ? "none" : `transform 280ms cubic-bezier(.22,1,.36,1), translate 320ms cubic-bezier(.22,1,.36,1), visibility 0s ${active ? "0ms" : "320ms"}` }}>
 
     <div className="compete-sheet-grip" role="slider" tabIndex={0} aria-label="Competition sheet height" aria-valuemin={0} aria-valuemax={2} aria-valuenow={stop} aria-valuetext={["Minimized", "Partially expanded", "Fully expanded"][stop]}
