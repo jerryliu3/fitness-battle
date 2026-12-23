@@ -783,13 +783,291 @@ diff --git a/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.
      };
      timestamp: Double;
  };
+diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/annotation/RNMBXMarkerView.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/annotation/RNMBXMarkerView.kt
+--- a/android/src/main/java/com/rnmapbox/rnmbx/components/annotation/RNMBXMarkerView.kt
++++ b/android/src/main/java/com/rnmapbox/rnmbx/components/annotation/RNMBXMarkerView.kt
+@@ -7,10 +7,12 @@
+ import android.view.View
+ import android.view.ViewGroup
+ import android.widget.FrameLayout
++import com.mapbox.common.Cancelable
+ import com.mapbox.geojson.Point
+ import com.mapbox.maps.ViewAnnotationAnchor
+ import com.mapbox.maps.ViewAnnotationOptions
+ import com.mapbox.maps.viewannotation.viewAnnotationOptions
++import com.rnmapbox.rnmbx.components.mapview.ReplayCoordinateMotion
+ import com.facebook.react.uimanager.PointerEvents
+ import com.rnmapbox.rnmbx.components.AbstractMapFeature
+ import com.rnmapbox.rnmbx.components.RemovalReason
+@@ -40,6 +42,11 @@
+     private var mMaxZoom: Double? = null
+     private var mPointerEvents: PointerEvents = PointerEvents.AUTO
+     private var mStopGesturePropagation = false
++    private var projectedForReplay = false
++    private var replayMotion = ReplayCoordinateMotion()
++    private var replayPosition: Point? = null
++    private var replayCameraChanged: Cancelable? = null
++    private val markerKey = java.util.UUID.randomUUID().toString()
+ 
+     fun setCoordinate(point: Point?) {
+         mCoordinate = point
+@@ -72,8 +79,15 @@
+     }
+ 
+     fun setPriority(priority: Long?) {
++        val previous = mPriority
+         mPriority = priority
+         update()
++        if (projectedForReplay && previous != priority) {
++            mMapView?.let { map ->
++                map.replayMarkerOrderChanged = true
++                map.scheduleReplayMarkers()
++            }
++        }
+     }
+ 
+     fun setMinZoom(minZoom: Double?) {
+@@ -121,10 +135,12 @@
+ 
+     override fun addToMap(mapView: RNMBXMapView) {
+         super.addToMap(mapView)
+-        add()
++        mapView.replayMarkers.add(this)
++        addOrUpdate()
+     }
+ 
+     override fun removeFromMap(mapView: RNMBXMapView, reason: RemovalReason): Boolean {
++        mapView.replayMarkers.remove(this)
+         super.removeFromMap(mapView, reason)
+         remove(mapView)
+         return true
+@@ -134,14 +150,90 @@
+ 
+     // region Create, update, and remove methods
+ 
+-    private fun addOrUpdate() {
+-        if (didAddToMap) {
+-            update()
+-        } else {
+-            add()
++    fun addOrUpdate() {
++        if (prepareReplayProjection()) return
++        if (didAddToMap) updateAnnotation()
++        else add()
++    }
++
++    private fun update() {
++        addOrUpdate()
++    }
++
++    private fun prepareReplayProjection(): Boolean {
++        val map = mMapView ?: return false
++        val view = mView ?: return false
++        if (!map.replayGestureSettings.syncReplayMarkers) {
++            if (projectedForReplay) remove(map)
++            return false
+         }
++        if (!projectedForReplay) {
++            val container = map.replayAnnotationContainer() ?: return false
++            if (didAddToMap) remove(map)
++            projectedForReplay = true
++            view.visibility = View.INVISIBLE
++            container.addView(view)
++            map.replayMarkerOrderChanged = true
++            replayCameraChanged = map.mapView.mapboxMap.subscribeCameraChanged {
++                if (!map.renderingReplayFrame) positionReplayPortrait()
++            }
++        }
++        mCoordinate?.let { coordinate ->
++            if (replayMotion.enqueue(coordinate)) map.scheduleReplayMarkers()
++            else if (view.width > 0 && view.height > 0) positionReplayPortrait()
++        }
++        return true
+     }
+ 
++    fun hasPendingReplayTarget(): Boolean = replayMotion.hasPendingTarget
++
++    fun advanceReplayPortrait(at: Double, duration: Double, buffered: Boolean): Boolean {
++        if (!projectedForReplay) return false
++        replayPosition = replayMotion.advance(at, duration, buffered)
++        return replayMotion.isMoving(at)
++    }
++
++    fun positionReplayPortrait() {
++        if (!projectedForReplay) return
++        val map = mMapView ?: return
++        val view = mView ?: return
++        val sample = replayPosition ?: mCoordinate ?: run {
++            view.visibility = View.INVISIBLE
++            return
++        }
++        val mapView = map.mapView
++        val width = view.width
++        val height = view.height
++        if (width <= 0 || height <= 0) {
++            view.visibility = View.INVISIBLE
++            return
++        }
++        val position = mapView.mapboxMap.pixelForCoordinate(sample)
++        val visible = position.x.isFinite() && position.y.isFinite() &&
++            mapView.width + width >= position.x && position.y >= -height.toDouble() &&
++            mapView.height + height >= position.y && position.x >= -width.toDouble()
++        view.visibility = if (visible) View.VISIBLE else View.INVISIBLE
++        if (!visible) return
++        val offset = getOffset()
++        val layoutParams = (view.layoutParams as? FrameLayout.LayoutParams)
++            ?: FrameLayout.LayoutParams(width, height)
++        layoutParams.width = width
++        layoutParams.height = height
++        layoutParams.leftMargin = (position.x - width / 2.0 + offset.dx).toInt()
++        layoutParams.topMargin = (position.y - height / 2.0 - offset.dy).toInt()
++        view.layoutParams = layoutParams
++    }
++
++    fun replayAnnotationView(): View? = if (projectedForReplay) mView else null
++
++    fun replayPosition(): Point? = replayPosition
++
++    fun replayPriority(): Double? = mPriority?.toDouble()
++
++    fun isReplaySelected(): Boolean = mIsSelected
++
++    fun replayMarkerId(): String = markerKey
++
+     private fun add() {
+         if (didAddToMap) {
+             return
+@@ -175,7 +267,7 @@
+         content?.inAdd = false;
+     }
+ 
+-    fun update() {
++    private fun updateAnnotation() {
+         if (!didAddToMap) {
+             return
+         }
+@@ -195,16 +287,25 @@
+ 
+     private fun remove(mapView: RNMBXMapView) {
+         this.removeOnLayoutChangeListener(this)
++        replayCameraChanged?.cancel()
++        replayCameraChanged = null
++        replayMotion = ReplayCoordinateMotion()
++        replayPosition = null
+ 
+         mView?.let { view ->
+-            val parent = view.parent
+-            if (parent is ViewGroup) {
+-                parent.endViewTransition(view) // https://github.com/mapbox/mapbox-maps-android/issues/1723
++            if (projectedForReplay) {
++                (view.parent as? ViewGroup)?.removeView(view)
++            } else {
++                val parent = view.parent
++                if (parent is ViewGroup) {
++                    parent.endViewTransition(view)
++                }
++                val removed = mapView.viewAnnotationManager?.removeViewAnnotation(view)
++                if (removed == false) {
++                    Logger.w("RNMBXMarkerView", "Unable to remove view")
++                }
+             }
+-            val removed = mapView.viewAnnotationManager?.removeViewAnnotation(view)
+-            if (removed == false) {
+-                Logger.w("RNMBXMarkerView", "Unable to remove view")
+-            }
++            projectedForReplay = false
+             didAddToMap = false
+         }
+     }
+@@ -221,7 +322,7 @@
+      * be transparent to touches (taps on box-none children never reach the map anyway).
+      */
+     fun containsScreenPoint(screenX: Float, screenY: Float): Boolean {
+-        if (!didAddToMap ||
++        if ((!didAddToMap && !projectedForReplay) ||
+             mPointerEvents == PointerEvents.NONE ||
+             mPointerEvents == PointerEvents.BOX_NONE
+         ) {
+diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/camera/CameraStop.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/camera/CameraStop.kt
+--- a/android/src/main/java/com/rnmapbox/rnmbx/components/camera/CameraStop.kt
++++ b/android/src/main/java/com/rnmapbox/rnmbx/components/camera/CameraStop.kt
+@@ -82,6 +82,13 @@
+         mMode = mode
+     }
+ 
++    internal val center: LatLng? get() = mLatLng
++    internal val bearing: Double? get() = mBearing
++    internal val zoom: Double? get() = mZoom
++    internal val pitch: Double? get() = mTilt
++    internal val duration: Int get() = mDuration
++    @CameraMode.Mode internal val mode: Int get() = mMode
++
+     private fun convert(value: IntArray): EdgeInsets {
+         val left = value[0].toDouble()
+         val top = value[1].toDouble()
+diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/camera/RNMBXCamera.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/camera/RNMBXCamera.kt
+--- a/android/src/main/java/com/rnmapbox/rnmbx/components/camera/RNMBXCamera.kt
++++ b/android/src/main/java/com/rnmapbox/rnmbx/components/camera/RNMBXCamera.kt
+@@ -120,6 +120,7 @@
+         mCameraStop = stop
+         stop.setCallback(mCameraCallback)
+         withMapView { mapView ->
++            if (mapView.interceptReplayCamera(stop)) return@withMapView
+             stop.let { updateCamera(it, mapView) }
+         }
+     }
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
 --- a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
-@@ -228,6 +228,26 @@
+@@ -78,8 +78,19 @@
+ import com.rnmapbox.rnmbx.v11compat.feature.*
+ import com.rnmapbox.rnmbx.v11compat.mapboxmap.*
+ import com.rnmapbox.rnmbx.v11compat.ornamentsettings.*
++import com.facebook.react.bridge.ReadableArray
++import com.facebook.react.bridge.ReadableMap
++import com.mapbox.bindgen.Value
++import com.rnmapbox.rnmbx.components.camera.CameraStop
++import com.rnmapbox.rnmbx.components.camera.constants.CameraMode
+ import org.json.JSONException
+ import org.json.JSONObject
++import java.util.Collections
++import com.rnmapbox.rnmbx.events.RNMBXCameraGestureObserver
++import com.rnmapbox.rnmbx.utils.extensions.getAndLogIfNotBoolean
++import com.rnmapbox.rnmbx.utils.extensions.getAndLogIfNotDouble
++import kotlin.math.max
++import kotlin.math.min
+ 
+ 
+ fun <T> MutableList<T>.removeIf21(predicate: (T) -> Boolean): Boolean {
+@@ -228,6 +239,267 @@
      /** Whether `gestureSettings.pinchPanEnabled` is set, so it must not be overridden temporarily. */
      var pinchPanEnabledSetByApp = false
  
++    data class ReplayGestureSettings(
++        var syncReplayFollow: Boolean = false,
++        var syncReplayMarkers: Boolean = false,
++        var scrubbingReplay: Boolean = false,
++        var fuelTrack: List<ReplayTrackPoint> = emptyList(),
++        var fuelWakeLength: Double = 0.0,
++        var fuelReturning: Boolean = false,
++    )
++
++    var replayGestureSettings = ReplayGestureSettings()
++    internal val replayFollowCamera = ReplayFollowCamera(this)
++    internal val replayMarkers: MutableSet<RNMBXMarkerView> =
++        Collections.newSetFromMap(java.util.WeakHashMap())
++    var renderingReplayFrame = false
++    var replayMarkerOrderChanged = true
++    internal var presentsReplayCenter = false
++    var isReplayPan = false
++        private set
++    private var replayMarkerOverlay: FrameLayout? = null
++    private var fuelTrimProgress = 0.0
++    private val replayHandler = Handler(Looper.getMainLooper())
++    private var replayPanConfirmation: Runnable? = null
++    private var scaleGestureActive = false
++    private var panSuppressedForMultiTouch = false
++
 +    private var centersReplayGestures = false
 +
 +    internal fun setReplayGestureCentering(enabled: Boolean) {
@@ -809,18 +1087,614 @@ diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMa
 +        if (centersReplayGestures && this::mMapView.isInitialized) applyReplayGestureCenter(mMapView)
 +    }
 +
++    internal fun replayAnnotationContainer(): ViewGroup? {
++        replayMarkerOverlay?.let { return it }
++        if (!this::mMapView.isInitialized) return null
++        val overlay = FrameLayout(context).apply {
++            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
++            isClickable = false
++        }
++        addView(overlay)
++        replayMarkerOverlay = overlay
++        return overlay
++    }
++
++    internal fun scheduleReplayMarkers() {
++        replayFollowCamera.schedule()
++    }
++
++    internal fun aimReplayHeading(heading: Double, reset: Boolean) {
++        if (isReplayPan) return
++        replayFollowCamera.aim(heading, reset)
++    }
++
++    internal fun moveReplayCenter(center: Point) {
++        if (isReplayPan) return
++        presentsReplayCenter = true
++        replayFollowCamera.move(center)
++    }
++
++    internal fun stopReplayCenter() {
++        if (!presentsReplayCenter) return
++        presentsReplayCenter = false
++        replayFollowCamera.stop()
++    }
++
++    internal fun trimFuelTrail(coordinate: Point) {
++        if (!this::mMap.isInitialized) return
++        mMap.getStyle { style ->
++            if (!style.styleLayerExists("fuel-painted")) return@getStyle
++            val track = replayGestureSettings.fuelTrack
++            if (track.size < 2) return@getStyle
++            val pointY = fuelMercatorY(coordinate.latitude())
++            var bestError = Double.POSITIVE_INFINITY
++            var tip = fuelTrimProgress
++            for (index in 1 until track.size) {
++                val a = track[index - 1]
++                val b = track[index]
++                val dx = ((b.lng - a.lng + 540.0) % 360.0) - 180.0
++                val px = ((coordinate.longitude() - a.lng + 540.0) % 360.0) - 180.0
++                val dy = b.mercatorY - a.mercatorY
++                val py = pointY - a.mercatorY
++                val squaredLength = dx * dx + dy * dy
++                if (squaredLength <= 0) continue
++                val along = min(1.0, max(0.0, (px * dx + py * dy) / squaredLength))
++                val fraction = a.progress + (b.progress - a.progress) * along
++                val error = hypot(px - dx * along, py - dy * along)
++                if (error < bestError - 1e-8 ||
++                    (kotlin.math.abs(error - bestError) <= 1e-8 &&
++                        kotlin.math.abs(fraction - fuelTrimProgress) < kotlin.math.abs(tip - fuelTrimProgress))
++                ) {
++                    bestError = error
++                    tip = fraction
++                }
++            }
++            fuelTrimProgress = tip
++            val returning = replayGestureSettings.fuelReturning
++            val reach = replayGestureSettings.fuelWakeLength
++            val wake = if (returning) listOf(tip, min(1.0, tip + reach)) else listOf(max(0.0, tip - reach), tip)
++            style.setStyleLayerProperty(
++                "fuel-painted",
++                "line-trim-offset",
++                Value.valueOf(if (returning) listOf(0.0, tip) else listOf(tip, 1.0)),
++            )
++            for (layerId in listOf("liquid-bloom", "liquid-body", "liquid-core")) {
++                if (style.styleLayerExists(layerId)) {
++                    style.setStyleLayerProperty(layerId, "line-trim-offset", Value.valueOf(wake))
++                }
++            }
++        }
++    }
++
++    internal fun applyReplayGestureSettings(map: ReadableMap) {
++        val previous = replayGestureSettings
++        val next = ReplayGestureSettings(
++            syncReplayFollow = map.getAndLogIfNotBoolean("syncReplayFollow", LOG_TAG) == true,
++            syncReplayMarkers = map.getAndLogIfNotBoolean("syncReplayMarkers", LOG_TAG) == true,
++            scrubbingReplay = map.getAndLogIfNotBoolean("scrubbingReplay", LOG_TAG) == true,
++            fuelTrack = parseFuelTrack(map),
++            fuelWakeLength = map.getAndLogIfNotDouble("fuelWakeLength", LOG_TAG) ?: 0.0,
++            fuelReturning = map.getAndLogIfNotBoolean("fuelReturning", LOG_TAG) == true,
++        )
++        val markersChanged = previous.syncReplayMarkers != next.syncReplayMarkers
++        val stoppedFollowing = previous.syncReplayFollow && !next.syncReplayFollow
++        replayGestureSettings = next
++        if (stoppedFollowing) {
++            cancelReplayPanConfirmation()
++            isReplayPan = false
++            replayFollowCamera.overrideHeading()
++            stopReplayCenter()
++        }
++        if (markersChanged) {
++            replayMarkers.forEach { it.addOrUpdate() }
++            if (!next.syncReplayMarkers) {
++                replayMarkerOverlay?.let { overlay ->
++                    overlay.removeAllViews()
++                    removeView(overlay)
++                }
++                replayMarkerOverlay = null
++            }
++        }
++    }
++
++    private fun parseFuelTrack(map: ReadableMap): List<ReplayTrackPoint> {
++        val array = map.getArray("fuelTrack") ?: return emptyList()
++        val result = ArrayList<ReplayTrackPoint>(array.size())
++        for (index in 0 until array.size()) {
++            val point = array.getArray(index) ?: continue
++            if (point.size() != 3) continue
++            val lng = point.getDouble(0)
++            val lat = point.getDouble(1)
++            result.add(ReplayTrackPoint(lng, fuelMercatorY(lat), point.getDouble(2)))
++        }
++        return result
++    }
++
++    internal fun interceptReplayCamera(stop: CameraStop): Boolean {
++        val settings = replayGestureSettings
++        if (settings.syncReplayFollow) {
++            if (stop.duration == 0 &&
++                (stop.mode == CameraMode.LINEAR || stop.mode == CameraMode.EASE) &&
++                stop.bearing != null && stop.center == null && stop.zoom == null && stop.pitch == null
++            ) {
++                aimReplayHeading(stop.bearing, reset = stop.mode == CameraMode.EASE)
++                return true
++            }
++            if (stop.mode == CameraMode.LINEAR &&
++                stop.center != null && stop.zoom == null && stop.pitch == null && stop.bearing == null
++            ) {
++                moveReplayCenter(stop.center!!.point)
++                return true
++            }
++        }
++        if (stop.center != null) {
++            stopReplayCenter()
++        }
++        return false
++    }
++
++  internal fun handleReplayGestureBegin(type: MapGestureType) {
++        if (!replayGestureSettings.syncReplayFollow) return
++        if (type == MapGestureType.Rotate) {
++            replayFollowCamera.overrideHeading()
++        }
++        cancelReplayPanConfirmation()
++        if (type == MapGestureType.Scale) {
++            scaleGestureActive = true
++            suppressMultiTouchPan()
++        }
++        if (type == MapGestureType.Move && !scaleGestureActive) {
++            val confirmation = Runnable { confirmReplayPan() }
++            replayPanConfirmation = confirmation
++            replayHandler.postDelayed(confirmation, 50)
++        }
++    }
++
++    internal fun handleReplayGestureEnd(type: MapGestureType) {
++        if (type == MapGestureType.Move) {
++            confirmReplayPan()
++        }
++        if (type == MapGestureType.Scale) {
++            scaleGestureActive = false
++            restoreSingleFingerPan()
++        }
++    }
++
++    private fun suppressMultiTouchPan() {
++        cancelReplayPanConfirmation()
++        if (!this::mMapView.isInitialized) return
++        val gestures = mMapView.gestures
++        if (!panSuppressedForMultiTouch) {
++            panSuppressedForMultiTouch = true
++            gestures.updateSettings { scrollEnabled = false }
++            if (presentsReplayCenter) replayFollowCamera.schedule()
++        }
++    }
++
++    private fun restoreSingleFingerPan() {
++        if (!panSuppressedForMultiTouch || !this::mMapView.isInitialized) return
++        panSuppressedForMultiTouch = false
++        mMapView.gestures.updateSettings { scrollEnabled = true }
++    }
++
++    private fun cancelReplayPanConfirmation() {
++        replayPanConfirmation?.let { replayHandler.removeCallbacks(it) }
++        replayPanConfirmation = null
++    }
++
++    private fun confirmReplayPan() {
++        val confirmation = replayPanConfirmation ?: return
++        replayHandler.removeCallbacks(confirmation)
++        replayPanConfirmation = null
++        if (!replayGestureSettings.syncReplayFollow || scaleGestureActive || !this::mMapView.isInitialized) return
++        isReplayPan = true
++        replayFollowCamera.overrideHeading()
++        stopReplayCenter()
++        replayCameraGestureObservers.forEach { it.emitReplayPan() }
++    }
++
++    private val replayCameraGestureObservers = mutableListOf<RNMBXCameraGestureObserver>()
++
++    internal fun registerReplayCameraObserver(observer: RNMBXCameraGestureObserver) {
++        replayCameraGestureObservers.add(observer)
++    }
++
++    internal fun unregisterReplayCameraObserver(observer: RNMBXCameraGestureObserver) {
++        replayCameraGestureObservers.remove(observer)
++    }
++
 +
      private var styleLoaded = false
  
      private var mHandledMapChangedEvents: HashSet<String>? = null
+@@ -384,6 +656,7 @@
+ 
+     fun<T> mapGestureBegin(type:MapGestureType, gesture: T) {
+         isGestureActive = true
++        handleReplayGestureBegin(type)
+         mCameraChangeTracker.setReason(CameraChangeReason.USER_GESTURE)
+         handleMapChangedEvent(EventTypes.REGION_WILL_CHANGE)
+     }
+@@ -394,6 +667,7 @@
+     }
+     fun<T> mapGestureEnd(type: MapGestureType, gesture: T) {
+         isGestureActive = false
++        handleReplayGestureEnd(type)
+     }
+ 
+     fun init() {
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapViewManager.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapViewManager.kt
 --- a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapViewManager.kt
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapViewManager.kt
-@@ -176,6 +176,7 @@
+@@ -176,6 +176,8 @@
                     return@gesturesPlugin Unit
                 }
                 mapView.pinchPanEnabledSetByApp = map.hasKey("pinchPanEnabled") && !map.isNull("pinchPanEnabled")
 +               mapView.setReplayGestureCentering(map.getAndLogIfNotBoolean("centerGestures", LOG_TAG) == true)
++               mapView.applyReplayGestureSettings(map)
                 this.updateSettings {
                     map.getAndLogIfNotBoolean("doubleTapToZoomInEnabled", LOG_TAG)?.let {
                         this.doubleTapToZoomInEnabled = it
+diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
+--- a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
++++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
+@@ -0,0 +1,291 @@
++package com.rnmapbox.rnmbx.components.mapview
++
++import android.view.Choreographer
++import android.view.ViewGroup
++import com.mapbox.geojson.Point
++import com.mapbox.maps.CameraOptions
++import com.mapbox.maps.EdgeInsets
++import com.mapbox.maps.MapView
++import com.mapbox.maps.plugin.gestures.gestures
++import com.rnmapbox.rnmbx.components.annotation.RNMBXMarkerView
++import java.lang.ref.WeakReference
++import kotlin.math.abs
++import kotlin.math.exp
++import kotlin.math.hypot
++import kotlin.math.ln
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.sign
++import kotlin.math.tan
++
++internal data class ReplayTrackPoint(val lng: Double, val mercatorY: Double, val progress: Double)
++
++internal class ReplayCoordinateMotion {
++    private var from: Point? = null
++    private var target: Point? = null
++    private var pending: Point? = null
++    private var started = 0.0
++    private var duration = 0.064
++    private var buffered = false
++    private val samples = mutableListOf<Pair<Double, Point>>()
++    private val playbackDelay = 0.140
++
++    val hasPendingTarget: Boolean get() = pending != null
++
++    fun enqueue(coordinate: Point): Boolean {
++        val previous = pending ?: target
++        if (previous != null &&
++            previous.latitude() == coordinate.latitude() &&
++            previous.longitude() == coordinate.longitude()
++        ) {
++            return false
++        }
++        pending = coordinate
++        return true
++    }
++
++    fun position(at: Double): Point? {
++        if (buffered) {
++            val first = samples.firstOrNull() ?: return null
++            val presentation = at - playbackDelay
++            if (samples.size <= 1 || presentation <= first.first) return first.second
++            val upper = samples.indexOfFirst { it.first >= presentation }
++            if (upper < 0) return samples.last().second
++            val previous = samples[upper - 1]
++            val next = samples[upper]
++            val fraction = (presentation - previous.first) / (next.first - previous.first)
++            return replayCoordinate(previous.second, next.second, fraction)
++        }
++        val targetPoint = target ?: return null
++        val fromPoint = from ?: return targetPoint
++        val fraction = min(1.0, max(0.0, (at - started) / duration))
++        return replayCoordinate(fromPoint, targetPoint, fraction)
++    }
++
++    fun isMoving(at: Double): Boolean {
++        if (buffered) {
++            val last = samples.lastOrNull() ?: return false
++            return samples.size > 1 && at - playbackDelay < last.first
++        }
++        return from != null && at < started + duration
++    }
++
++    fun advance(
++        at: Double,
++        stepDuration: Double,
++        useBuffer: Boolean,
++        initial: Point? = null,
++    ): Point? {
++        if (useBuffer != buffered) {
++            val previous = position(at) ?: initial
++            pending = pending ?: target
++            target = previous
++            from = null
++            samples.clear()
++            if (useBuffer && previous != null) {
++                samples.add(at - playbackDelay to previous)
++            }
++            buffered = useBuffer
++        }
++        if (buffered) {
++            pending?.let { next ->
++                target = next
++                pending = null
++                if (samples.lastOrNull()?.first == at) {
++                    samples.removeAt(samples.size - 1)
++                }
++                samples.add(at to next)
++            }
++            while (samples.size > 1 && samples[1].first <= at - playbackDelay) {
++                samples.removeAt(0)
++            }
++            return position(at)
++        }
++        val position = position(at)
++        pending?.let { next ->
++            from = position ?: initial
++            target = next
++            pending = null
++            started = at
++            duration = stepDuration
++        }
++        return position ?: from ?: target
++    }
++
++    fun reset() {
++        from = null
++        target = null
++        pending = null
++        started = 0.0
++        buffered = false
++        samples.clear()
++    }
++}
++
++internal fun replayCoordinate(from: Point, to: Point, fraction: Double): Point {
++    if (fraction == 1.0) return to
++    var delta = ((to.longitude() - from.longitude()) % 360.0 + 540.0) % 360.0 - 180.0
++    val longitude = ((from.longitude() + delta * fraction + 540.0) % 360.0) - 180.0
++    val latitude = from.latitude() + (to.latitude() - from.latitude()) * fraction
++    return Point.fromLngLat(longitude, latitude)
++}
++
++internal fun fuelMercatorY(latitude: Double): Double =
++    ln(tan(Math.PI / 4.0 + latitude * Math.PI / 360.0)) * 180.0 / Math.PI
++
++internal class ReplayFollowCamera(map: RNMBXMapView) {
++    private val mapRef = WeakReference(map)
++    private var choreographerActive = false
++    private val center = ReplayCoordinateMotion()
++    private var lastSample: Double? = null
++    private var renderingCenter = false
++    private var headingTarget: Double? = null
++    private var headingTime: Double? = null
++    private var headingOverridden = false
++
++    private val frameCallback: Choreographer.FrameCallback = object : Choreographer.FrameCallback {
++        override fun doFrame(frameTimeNanos: Long) {
++            val at = frameTimeNanos / 1_000_000_000.0
++            tick(at)
++            if (choreographerActive) {
++                Choreographer.getInstance().postFrameCallback(this)
++            }
++        }
++    }
++
++    fun aim(heading: Double, reset: Boolean) {
++        if (reset) headingOverridden = false
++        if (headingOverridden || !heading.isFinite()) return
++        headingTarget = heading
++        schedule()
++    }
++
++    fun overrideHeading() {
++        headingOverridden = true
++        headingTarget = null
++        headingTime = null
++    }
++
++    fun move(to: Point) {
++        if (center.enqueue(to)) schedule()
++    }
++
++    fun schedule() {
++        if (!choreographerActive) {
++            choreographerActive = true
++            Choreographer.getInstance().postFrameCallback(frameCallback)
++        }
++    }
++
++    fun stop() {
++        center.reset()
++        renderingCenter = false
++    }
++
++    fun stopChoreographer() {
++        choreographerActive = false
++        lastSample = null
++    }
++
++    private fun advanceHeading(bearing: Double, at: Double): Double? {
++        val target = headingTarget ?: return null
++        var delta = ((target - bearing) % 360.0 + 540.0) % 360.0 - 180.0
++        if (abs(delta) < 0.25) {
++            headingTarget = null
++            headingTime = null
++            return if (abs(delta) > 1e-6) target else null
++        }
++        val elapsed = min(0.064, max(0.001, at - (headingTime ?: (at - 1.0 / 60.0))))
++        headingTime = at
++        return bearing + delta * (1.0 - exp(-elapsed / 0.18))
++    }
++
++    private fun tick(at: Double) {
++        val map = mapRef.get() ?: run {
++            stop()
++            stopChoreographer()
++            return
++        }
++        val view = map.mapView
++        if (!view.isAttachedToWindow) {
++            stop()
++            stopChoreographer()
++            return
++        }
++        val mapboxMap = view.mapboxMap
++        val markers = map.replayMarkers.toList()
++        val stepDuration = lastSample?.let { min(0.12, max(0.05, at - it)) } ?: 0.064
++        if (center.hasPendingTarget || markers.any { it.hasPendingReplayTarget() }) {
++            lastSample = at
++        }
++        val buffered = !map.replayGestureSettings.scrubbingReplay
++        var markersMoving = false
++        for (marker in markers) {
++            if (marker.advanceReplayPortrait(at, stepDuration, buffered)) markersMoving = true
++        }
++        var nextCenter: Point? = null
++        if (center.hasPendingTarget || renderingCenter) {
++            nextCenter = center.advance(
++                at,
++                stepDuration,
++                buffered,
++                mapboxMap.cameraState.center,
++            )
++            renderingCenter = center.isMoving(at)
++        }
++        if (map.presentsReplayCenter) {
++            val followed = markers.firstOrNull { it.isReplaySelected() && it.replayAnnotationView() != null }
++            nextCenter = followed?.replayPosition() ?: nextCenter ?: center.position(at)
++        }
++        val current = mapboxMap.cameraState
++        val centerChanged = nextCenter?.let {
++            abs(it.longitude() - current.center.longitude()) > 1e-10 ||
++                abs(it.latitude() - current.center.latitude()) > 1e-10
++        } ?: false
++        val bearing = advanceHeading(current.bearing, at)
++        if (centerChanged || bearing != null) {
++            map.renderingReplayFrame = true
++            val padding = if (
++                centerChanged &&
++                current.padding != EdgeInsets(0.0, 0.0, 0.0, 0.0) &&
++                map.replayGestureSettings.fuelTrack.isEmpty()
++            ) {
++                EdgeInsets(0.0, 0.0, 0.0, 0.0)
++            } else {
++                null
++            }
++            mapboxMap.setCamera(
++                CameraOptions.Builder()
++                    .apply {
++                        if (centerChanged) center(nextCenter)
++                        if (padding != null) padding(padding)
++                        if (bearing != null) bearing(bearing)
++                    }
++                    .build(),
++            )
++            map.renderingReplayFrame = false
++        }
++        val fuelTrack = map.replayGestureSettings.fuelTrack
++        if (fuelTrack.isNotEmpty()) {
++            markers.firstOrNull { it.isReplaySelected() }?.replayPosition()?.let { map.trimFuelTrail(it) }
++        }
++        for (marker in markers) {
++            marker.positionReplayPortrait()
++        }
++        if (map.replayMarkerOrderChanged) {
++            map.replayMarkerOrderChanged = false
++            val ordered = markers.mapNotNull { marker ->
++                val annotation = marker.replayAnnotationView() ?: return@mapNotNull null
++                val priority = marker.replayPriority() ?: return@mapNotNull null
++                Triple(annotation, priority, marker.replayMarkerId())
++            }.sortedWith(compareBy<Triple<android.view.View, Double, String>> { it.second }.thenBy { it.third })
++            val container = ordered.firstOrNull()?.first?.parent as? ViewGroup
++            ordered.forEach { (view, _, _) ->
++                container?.bringChildToFront(view)
++            }
++        }
++        if (!center.isMoving(at) && !markersMoving && headingTarget == null) {
++            stopChoreographer()
++        }
++    }
++}
+\ No newline at end of file
+diff --git a/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt b/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt
+--- a/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt
++++ b/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt
+@@ -27,7 +27,9 @@
+             view: View,
+             mapboxMap: MapboxMap,
+             isGestureActive: Boolean,
+-            isUserInteraction: Boolean
++            isUserInteraction: Boolean,
++            isReplayPan: Boolean = false,
++            fuelTrailClock: Boolean = false,
+         ): CameraChangedEvent {
+             val camera = mapboxMap.cameraState
+             val bounds = mapboxMap.coordinateBoundsForCamera(camera.toCameraOptions())
+@@ -46,6 +48,8 @@
+                 putMap("properties", properties)
+                 putMap("gestures", Arguments.createMap().apply {
+                     putBoolean("isGestureActive", isGestureActive)
++                    putBoolean("isReplayPan", isReplayPan)
++                    putBoolean("fuelTrailClock", fuelTrailClock)
+                 })
+                 putDouble("timestamp", System.currentTimeMillis().toDouble())
+             }
+diff --git a/android/src/main/java/com/rnmapbox/rnmbx/events/RNMBXCameraGestureObserver.kt b/android/src/main/java/com/rnmapbox/rnmbx/events/RNMBXCameraGestureObserver.kt
+--- a/android/src/main/java/com/rnmapbox/rnmbx/events/RNMBXCameraGestureObserver.kt
++++ b/android/src/main/java/com/rnmapbox/rnmbx/events/RNMBXCameraGestureObserver.kt
+@@ -248,6 +248,8 @@
+ 
+         if (!hasOnMapSteady && !hasOnCameraChanged) return
+ 
++        mapView.registerReplayCameraObserver(this)
++
+         mapView.getMapAsync { mapboxMap ->
+             this.mapboxMap = mapboxMap
+             mapboxMap.cameraAnimationsPlugin {
+@@ -270,6 +272,7 @@
+     }
+ 
+     override fun removeFromMap(mapView: RNMBXMapView, reason: RemovalReason): Boolean {
++        mapView.unregisterReplayCameraObserver(this)
+         cameraChangedCancelable?.cancel()
+         cameraChangedCancelable = null
+         mapboxMap?.let { mapboxMap ->
+@@ -292,13 +295,22 @@
+         return super.removeFromMap(mapView, reason)
+     }
+ 
++    fun emitReplayPan() {
++        val mapboxMap = mapboxMap ?: return
++        emitCameraChanged(mapboxMap)
++    }
++
+     private fun emitCameraChanged(mapboxMap: MapboxMap) {
++        val replayMap = mMapView
++        val syncReplay = replayMap?.replayGestureSettings?.syncReplayMarkers == true
+         mManager.handleEvent(
+             CameraChangedEvent.make(
+                 this,
+                 mapboxMap,
+                 isGestureActive = isGestureActive,
+-                isUserInteraction = isGestureActive || activeAnimations > 0
++                isUserInteraction = isGestureActive || activeAnimations > 0,
++                isReplayPan = replayMap?.isReplayPan == true,
++                fuelTrailClock = syncReplay,
+             )
+         )
+     }

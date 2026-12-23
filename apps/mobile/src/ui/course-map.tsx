@@ -229,7 +229,7 @@ const { colors: appearanceColors } = useAppTheme();
   // Fueling and external projections use the committed marker and route coordinates.
   const directProjection = Boolean(projectAthleteRef);
   const smoothReplay = active && replayActive && unit === "steps" && !isFuelingCourse && !scrubbing && !reduced && !directProjection;
-  const syncReplayMarkers = Platform.OS === "ios" && positionLock && active && Boolean(replay) && !reduced && !directProjection;
+  const syncReplayMarkers = positionLock && active && Boolean(replay) && !reduced && !directProjection;
   const syncReplayFollow = syncReplayMarkers && followAthlete;
   const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay);
   const scene = useMemo(
@@ -245,12 +245,10 @@ const { colors: appearanceColors } = useAppTheme();
   const gestureSettings = useMemo(() => positionLock ? {
     pinchPanEnabled: !followAthlete,
     centerGestures: followAthlete,
-    ...(Platform.OS === "ios" ? {
-      syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing,
-      fuelTrack: nativeFuelClock && syncReplayMarkers ? fuelTrack : undefined,
-      fuelWakeLength: LIQUID_SURGE_CONFIG.wakeLengthMeters / course.length,
-      fuelReturning,
-    } : {}),
+    syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing,
+    fuelTrack: nativeFuelClock && syncReplayMarkers ? fuelTrack : undefined,
+    fuelWakeLength: LIQUID_SURGE_CONFIG.wakeLengthMeters / course.length,
+    fuelReturning,
   } : undefined, [positionLock, followAthlete, syncReplayFollow, syncReplayMarkers, scrubbing, nativeFuelClock, fuelTrack, course.length, fuelReturning]);
   const baselineShape = useMemo(
     () => ({
@@ -672,7 +670,7 @@ const { colors: appearanceColors } = useAppTheme();
       // iOS gestures own perspective around the map center. XY can keep
       // following the replay while those gestures are in progress.
       const gestureOwnsCenter = isFuelingCourse ? mapTouching.current && (multipleTouches.current || candidatePan)
-        : positionLock && Platform.OS === "ios" ? (!syncReplayFollow && candidatePan) : mapUserGesture.current || candidatePan;
+        : positionLock ? (!syncReplayFollow && candidatePan) : mapUserGesture.current || candidatePan;
       if (overviewHold.current || gestureOwnsCenter || (positionLock && releasedByPan.current)) {
         commandedCenter = undefined;
         current = pose.current;
@@ -838,7 +836,7 @@ const { colors: appearanceColors } = useAppTheme();
     ? [...scene.callouts].sort((a, b) => a.id.localeCompare(b.id))
     : scene.callouts;
   // Replay gestures can start over a portrait on either native platform.
-  const trackMarkerTouches = syncReplayMarkers || (Platform.OS === "android" && replayActive && positionLock);
+  const trackMarkerTouches = syncReplayMarkers;
   const stopMarkerTouch = trackMarkerTouches ? undefined : (event: { stopPropagation: () => void }) => event.stopPropagation();
   const canPressMarker = () => !trackMarkerTouches || !mapUserGesture.current || (!multipleTouches.current && !releasedByPan.current);
   const selectMarker = (id: string, reveal = false) => {
