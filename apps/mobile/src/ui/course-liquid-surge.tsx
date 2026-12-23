@@ -36,13 +36,14 @@ export function courseLiquidTrimDistances(course: RaceCourse) {
   return offsets.map(offset => total ? offset / total : 0);
 }
 
-export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDistances, nativeClock }: {
+export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDistances, nativeClock, simpleWake }: {
   course: RaceCourse;
   position: RoutePosition;
   surge: CourseLiquidSurgeFrame;
   scrimColor: string;
   trimDistances: number[];
   nativeClock: boolean;
+  simpleWake: boolean;
 }) {
   const shape = useMemo(() => ({
     type: "Feature" as const,
@@ -73,20 +74,20 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
       <LineLayer id="fuel-ahead" slot="top" style={{
         lineColor: scrimColor, lineOpacity: 0.42, lineWidth: width, lineJoin: "round", lineEmissiveStrength: 1,
       }} />
-      <LineLayer id="liquid-bloom" slot="top" style={{
-        lineColor: "transparent", lineOpacity: wake?.bloomAlpha ?? 0, lineBlur: 4, lineJoin: "round",
-        lineWidth: wake?.bloomWidthPx ?? width, lineGradient: wakeGradient("#FFB812"),
-        lineEmissiveStrength: 1,
-      }} />
       <LineLayer id="fuel-painted" slot="top" style={{
         lineColor: "#F6B21A", lineWidth: width, lineTrimOffset: nativeClock ? undefined : paintedTrim, lineJoin: "round", lineEmissiveStrength: 1,
       }} />
+      <LineLayer id="liquid-bloom" slot="top" style={{
+        lineColor: "transparent", lineOpacity: simpleWake ? wake?.bodyAlpha ?? 0 : wake?.bloomAlpha ?? 0, lineBlur: simpleWake ? 2 : 4, lineJoin: "round",
+        lineWidth: wake?.bloomWidthPx ?? width, lineGradient: wakeGradient("#FFB812"),
+        lineEmissiveStrength: 1,
+      }} />
       <LineLayer id="liquid-body" slot="top" style={{
-        lineColor: "transparent", lineGradient: wakeGradient("#FFD84C"), lineOpacity: wake?.bodyAlpha ?? 0, lineJoin: "round",
+        lineColor: "transparent", lineGradient: wakeGradient("#FFD84C"), lineOpacity: simpleWake ? 0 : wake?.bodyAlpha ?? 0, lineJoin: "round",
         lineWidth: wake?.bodyWidthPx ?? width, lineEmissiveStrength: 1,
       }} />
       <LineLayer id="liquid-core" slot="top" style={{
-        lineColor: "transparent", lineGradient: wakeGradient("#FFF8CC"), lineOpacity: wake?.coreAlpha ?? 0, lineJoin: "round",
+        lineColor: "transparent", lineGradient: wakeGradient("#FFF8CC"), lineOpacity: simpleWake ? 0 : wake?.coreAlpha ?? 0, lineJoin: "round",
         lineWidth: wake?.coreWidthPx ?? 0, lineEmissiveStrength: 1,
       }} />
     </ShapeSource>
