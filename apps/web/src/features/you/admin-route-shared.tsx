@@ -110,7 +110,6 @@ export function RouteMapPreview({ coordinates, name, height = 220 }: { coordinat
       width={640}
       height={height}
       showPlayBadge={false}
-      strokeColor="142b3b"
       alt={`Map preview for ${name}`}
       className="!rounded-xl"
     />

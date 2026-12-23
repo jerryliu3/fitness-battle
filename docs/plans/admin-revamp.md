@@ -302,7 +302,7 @@ The final workspaces are Overview, Waves, Courses, Special events, Athletes and 
 | 02 | Dedicated shell | Implemented on stacked branch `admin/02-shell`; CI and visual review pending |
 | 03 | Shared primitives | Implemented on stacked branch `admin/03-primitives`; CI and visual review pending |
 | 04 | Course library | Implemented on stacked branch `admin/04-course-library`; CI and visual review pending |
-| 05 | Course editor and QA | Planned |
+| 05 | Course editor and QA | Implemented on stacked branch `admin/05-course-editor`; CI and visual review pending |
 | 06 | Waves and frozen geometry | Planned |
 | 07 | Fields and participants | Planned |
 | 08 | Event catalog and lifecycle | Planned |

@@ -1,0 +1,52 @@
+.course-editor-context, .course-editor-map-top, .course-editor-map-heading {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+}
+.course-editor-map-top, .course-editor-map-heading { justify-content: space-between; }
+.course-editor-map-top h3, .course-editor-qa h3 { margin: 0; }
+.course-editor-pill {
+  border: 1px solid var(--app-border-subtle); border-radius: 999px; padding: 5px 10px; background: var(--app-accent-secondary-soft);
+}
+.course-editor-form { display: grid; gap: 20px; min-width: 0; }
+.course-editor-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); gap: 24px; align-items: start; }
+.course-editor-fields, .course-editor-geometry, .course-editor-maps, .course-editor-qa { display: grid; min-width: 0; gap: 16px; }
+.course-editor-fields { padding: 18px; border-radius: 14px; border: 1px solid var(--app-border-subtle); background: var(--app-surface-canvas); }
+.course-editor-map { display: grid; gap: 8px; min-width: 0; }
+.course-editor-map-switch, .course-editor-match-actions { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.course-editor-map-switch button[aria-pressed="true"] { background: var(--app-accent-secondary-soft); border-color: var(--app-text-secondary); }
+.course-editor-map-empty {
+  min-height: 220px; display: grid; place-items: center; padding: 24px; text-align: center;
+  border: 1px dashed var(--app-border-subtle); border-radius: 14px; background: var(--app-accent-secondary-soft);
+}
+.course-editor-map-empty p, .course-editor-qa p { margin: 0; }
+.course-editor-qa { border-top: 1px solid var(--app-border-subtle); padding-top: 16px; }
+.course-editor-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(110px,1fr)); gap: 8px; margin: 0; }
+.course-editor-metrics > div { padding: 12px; border: 1px solid var(--app-border-subtle); border-radius: 10px; }
+.course-editor-metrics dt { color: var(--app-text-secondary); font: var(--type-caption); }
+.course-editor-metrics dd { margin: 4px 0 0; font: var(--type-value); }
+.course-editor-flags { border-inline-start: 3px solid var(--app-action-primary); padding: 8px 12px; background: var(--app-accent-secondary-soft); border-radius: 8px; }
+.course-editor-flags ul { margin: 8px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
+.course-editor-drop {
+  display: grid; gap: 10px; padding: 14px; border: 1px dashed var(--app-border-subtle); border-radius: 12px;
+  background: var(--app-surface-card); color: var(--app-text-primary); cursor: pointer;
+}
+.course-editor-drop.is-dragging { border-color: var(--app-action-primary); background: var(--app-accent-secondary-soft); }
+.course-editor-drop input { width: 100%; min-width: 0; }
+.course-editor-fields .fb-input { display: block; width: 100%; min-width: 0; }
+.course-editor-rotation { color: var(--app-text-primary); }
+.course-editor-advanced { border-top: 1px solid var(--app-border-subtle); padding-top: 12px; }
+.course-editor-advanced summary { cursor: pointer; font: var(--type-label); }
+.course-editor-advanced label { display: grid; gap: 8px; margin-top: 12px; }
+.course-editor-footer {
+  position: sticky; bottom: 0; z-index: 3; display: grid; gap: 8px;
+  padding: 12px; border: 1px solid var(--app-border-subtle); border-radius: 12px; background: var(--app-surface-card);
+  box-shadow: var(--app-card-shadow);
+}
+.course-editor-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.course-editor-actions > div { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (min-width: 1550px) { .course-editor-maps.is-comparing { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 1100px) { .course-editor-grid { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 600px) { .course-editor-fields { padding: 12px; } .course-editor-footer { bottom: 0; } .course-editor-actions > div { width: 100%; } .course-editor-actions > div > button { flex: 1; } }
+
+.course-editor-pill.is-active, .course-editor-pill.qa-matched { background: var(--app-status-success-soft); color: var(--app-status-success); }
+.course-editor-pill.qa-flagged { border-color: var(--app-action-primary); }
+.course-editor-pill.qa-failed { color: var(--app-status-error); }
