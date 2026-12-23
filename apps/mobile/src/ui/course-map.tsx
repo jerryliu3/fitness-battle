@@ -13,6 +13,7 @@ import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer
 import {
   COURSE_CHASE_PITCH,
   LEAD_THE_TURN_CAMERA,
+  LIQUID_SURGE_CONFIG,
   computeLeadTheTurnCamera,
   getBearingBetweenPoints,
   COURSE_MARKER_GROUND_CLEARANCE,
@@ -54,7 +55,7 @@ import { useReducedMotion } from "./use-reduced-motion";
 import { useCourseReplayMotion } from "./use-course-replay-motion";
 import { useSceneActive } from "./use-scene-active";
 
-import { CourseLiquidRoute, type CourseLiquidSurgeFrame } from "./course-liquid-surge";
+import { CourseLiquidAvatar, CourseLiquidRoute, courseLiquidTrimDistances, type CourseLiquidSurgeFrame } from "./course-liquid-surge";
 
 function PassEffectPulse({
   loss,
@@ -179,20 +180,31 @@ const { colors: appearanceColors } = useAppTheme();
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
   const replayActive = Boolean(replay);
   // Fueling and external projections use the committed marker and route coordinates.
-  const directProjection = Boolean(projectAthleteRef) || isFuelingCourse;
-  const smoothReplay = active && replayActive && unit === "steps" && !scrubbing && !reduced && !directProjection;
+  const directProjection = Boolean(projectAthleteRef);
+  const smoothReplay = active && replayActive && unit === "steps" && !isFuelingCourse && !scrubbing && !reduced && !directProjection;
   const syncReplayMarkers = Platform.OS === "ios" && positionLock && active && Boolean(replay) && !reduced && !directProjection;
   const syncReplayFollow = syncReplayMarkers && followAthlete;
-  const gestureSettings = positionLock ? {
-    pinchPanEnabled: !followAthlete,
-    centerGestures: followAthlete,
-    ...(Platform.OS === "ios" ? { syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing } : {}),
-  } : undefined;
   const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay);
   const scene = useMemo(
     () => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres),
     [course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres],
   );
+  const trimDistances = useMemo(() => isFuelingCourse ? courseLiquidTrimDistances(course) : [], [course, isFuelingCourse]);
+  const fuelTrack = useMemo(() => isFuelingCourse ? course.coordinates.map(([lng, lat], index) =>
+    [lng, lat, trimDistances[index]],
+  ) : undefined, [course, isFuelingCourse, trimDistances]);
+  const [nativeFuelClock, setNativeFuelClock] = useState(false);
+  const fuelReturning = scene.selected?.returning ?? false;
+  const gestureSettings = useMemo(() => positionLock ? {
+    pinchPanEnabled: !followAthlete,
+    centerGestures: followAthlete,
+    ...(Platform.OS === "ios" ? {
+      syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing,
+      fuelTrack: nativeFuelClock && syncReplayMarkers ? fuelTrack : undefined,
+      fuelWakeLength: LIQUID_SURGE_CONFIG.wakeLengthMeters / course.length,
+      fuelReturning,
+    } : {}),
+  } : undefined, [positionLock, followAthlete, syncReplayFollow, syncReplayMarkers, scrubbing, nativeFuelClock, fuelTrack, course.length, fuelReturning]);
   const baselineShape = useMemo(
     () => ({
       type: "FeatureCollection" as const,
@@ -298,7 +310,7 @@ const { colors: appearanceColors } = useAppTheme();
   }, []);
   const confirmPan = useRef(() => {});
   confirmPan.current = () => {
-    if (syncReplayFollow || multipleTouches.current || releasedByPan.current || panConfirmation.current !== null) return;
+    if ((syncReplayFollow && !isFuelingCourse) || multipleTouches.current || releasedByPan.current || panConfirmation.current !== null) return;
     // A staggered pinch often starts with a little translation of the first finger.
     panConfirmation.current = setTimeout(() => {
       panConfirmation.current = null;
@@ -551,7 +563,7 @@ const { colors: appearanceColors } = useAppTheme();
       const pitch = Math.max(0, Math.min(85, fuel.pitchDeg + offsets.pitch));
       const heading = fuel.heading + offsets.heading;
       ref.current?.setCamera({
-        centerCoordinate: center,
+        centerCoordinate: nativeFollow ? undefined : center,
         zoomLevel: from ? from.zoom + (zoom - from.zoom) * blend : zoom,
         pitch: from ? from.pitch + (pitch - from.pitch) * blend : pitch,
         heading: from ? from.bearing + shortestHeadingDelta(from.bearing, heading) * blend : heading,
@@ -559,6 +571,7 @@ const { colors: appearanceColors } = useAppTheme();
         animationMode: "none",
         animationDuration: 0,
       });
+      if (nativeFollow) ref.current?.setCamera({ centerCoordinate: center, animationMode: "linearTo", animationDuration: 64 });
       return;
     }
     ref.current?.setCamera({ centerCoordinate: center, padding: effectivePaddingRef.current,
@@ -788,7 +801,16 @@ const { colors: appearanceColors } = useAppTheme();
     const subdetail = courseAthleteSubdetail(lanes, lane, unit, now);
     const subdetailLive = courseAthleteSubdetailLive(lane, now);
     const selected = lane.id === selectedId;
-    if (selected && liquidSurge) return null;
+    if (selected && liquidSurge) {
+      return (
+        <MarkerView key={lane.id} coordinate={lane.coordinate} anchor={{ x: 0.5, y: 0.5 }}
+          isSelected={syncReplayMarkers} priority={replayMarkerPriority.get(lane.id)}
+          allowOverlap allowOverlapWithPuck allowZElevate={false}>
+          <CourseLiquidAvatar surge={liquidSurge} width={mapWidth} pitchDeg={pose.current.pitch}
+            name={lane.name} avatarUrl={lane.avatarUrl} reduced={Boolean(reduced)} />
+        </MarkerView>
+      );
+    }
     const expanded = selected || (!positionLock && lane.id === replay?.nearestId && !isDismissed);
     const nodeRadius = coursePortraitRadius(cameraZoom, selected);
     const pad = Math.max(28, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, selected) / 2) + 4);
@@ -882,6 +904,7 @@ const { colors: appearanceColors } = useAppTheme();
       ) : null}
       <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, ...(cameraPadding ? { padding: cameraPadding } : {}) }} />
       <CameraGestureObserver onCameraChanged={({ nativeEvent }) => {
+        if (isFuelingCourse && !nativeFuelClock && nativeEvent.gestures?.fuelTrailClock) setNativeFuelClock(true);
         if (syncReplayFollow && nativeEvent.gestures?.isReplayPan) releasePan.current();
         if (!cameraReady.current && !nativeEvent.properties?.isUserInteraction) return;
         const p = nativeEvent.properties;
@@ -963,7 +986,7 @@ const { colors: appearanceColors } = useAppTheme();
       </ShapeSource> : null}
       {liquidSurge && scene.selected ? (
         <CourseLiquidRoute course={course} position={scene.selected} surge={liquidSurge} scrimColor={appearanceColors.muted}
-          width={mapWidth} reduced={Boolean(reduced)} />
+          trimDistances={trimDistances} nativeClock={nativeFuelClock && syncReplayMarkers} />
       ) : null}
       {!onSnapshot && finishCheckerShape ? (
         <ShapeSource id="course-finish-checker" shape={finishCheckerShape}>

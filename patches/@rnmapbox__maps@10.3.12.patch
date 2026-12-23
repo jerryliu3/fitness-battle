@@ -1,7 +1,7 @@
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
-@@ -1,6 +1,237 @@
+@@ -1,6 +1,241 @@
  @_spi(Restricted) @_spi(Experimental) import MapboxMaps
  import Turf
  import MapKit
@@ -213,9 +213,13 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    if centerChanged || bearing != nil {
 +      map.renderingReplayFrame = true
 +      view.mapboxMap.setCamera(to: CameraOptions(center: centerChanged ? nextCenter : nil,
-+                                                padding: centerChanged && current.padding != .zero ? .zero : nil,
++                                                padding: centerChanged && current.padding != .zero && map.gestureSettings.fuelTrack.isEmpty ? .zero : nil,
 +                                                bearing: bearing))
 +      map.renderingReplayFrame = false
++    }
++    if !map.gestureSettings.fuelTrack.isEmpty,
++       let position = markers.first(where: { $0.isSelected })?.replayPosition {
++      map.trimFuelTrail(at: position)
 +    }
 +    for marker in markers { marker.positionReplayPortrait() }
 +    if map.replayMarkerOrderChanged {
@@ -239,7 +243,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
  
  public typealias RNMBXMapViewFactoryFunc = (String, RNMBXMapView) -> (MapView?)
  
-@@ -445,6 +676,7 @@
+@@ -445,6 +680,7 @@
  
    @objc public override func layoutSubviews() {
      super.layoutSubviews()
@@ -247,7 +251,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let camera = reactCamera {
        if (isPendingInitialLayout) {
          isPendingInitialLayout = false;
-@@ -693,6 +925,10 @@
+@@ -693,6 +929,13 @@
    }
  
    struct GestureSettings {
@@ -255,10 +259,13 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +    var syncReplayFollow = false
 +    var syncReplayMarkers = false
 +    var scrubbingReplay = false
++    var fuelTrack: [[Double]] = []
++    var fuelWakeLength: Double = 0
++    var fuelReturning = false
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +942,62 @@
+@@ -706,11 +949,108 @@
    }
  
    var gestureSettings = GestureSettings()
@@ -290,6 +297,47 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 +  private(set) var isReplayPan = false
 +  private var replayPanConfirmation: DispatchWorkItem?
 +
++  // Project the same presented portrait coordinate onto the static route.
++  // Paint-only trims avoid retiling GeoJSON for every animation frame.
++  private var fuelTrimProgress: Double = 0
++  private func fuelMercatorY(_ latitude: Double) -> Double {
++    log(tan(.pi / 4 + latitude * .pi / 360)) * 180 / .pi
++  }
++
++  func trimFuelTrail(at coordinate: CLLocationCoordinate2D) {
++    guard let style = mapView?.mapboxMap, style.layerExists(withId: "fuel-painted") else { return }
++    let track = gestureSettings.fuelTrack
++    guard track.count >= 2 else { return }
++    let pointY = fuelMercatorY(coordinate.latitude)
++    var bestError = Double.infinity
++    var tip = fuelTrimProgress
++    for index in 1..<track.count {
++      let a = track[index - 1], b = track[index]
++      let dx = ((b[0] - a[0] + 540).truncatingRemainder(dividingBy: 360)) - 180
++      let px = ((coordinate.longitude - a[0] + 540).truncatingRemainder(dividingBy: 360)) - 180
++      let dy = b[1] - a[1]
++      let py = pointY - a[1]
++      let squaredLength = dx * dx + dy * dy
++      guard squaredLength > 0 else { continue }
++      let along = min(1, max(0, (px * dx + py * dy) / squaredLength))
++      let fraction = a[2] + (b[2] - a[2]) * along
++      let error = hypot(px - dx * along, py - dy * along)
++      if error < bestError - 1e-8 ||
++        (abs(error - bestError) <= 1e-8 && abs(fraction - fuelTrimProgress) < abs(tip - fuelTrimProgress)) {
++        bestError = error
++        tip = fraction
++      }
++    }
++    fuelTrimProgress = tip
++    let returning = gestureSettings.fuelReturning
++    let reach = gestureSettings.fuelWakeLength
++    let wake = returning ? [tip, min(1, tip + reach)] : [max(0, tip - reach), tip]
++    try? style.setLayerProperty(for: "fuel-painted", property: "line-trim-offset", value: returning ? [0, tip] : [tip, 1])
++    for id in ["liquid-bloom", "liquid-body", "liquid-core"] where style.layerExists(withId: id) {
++      try? style.setLayerProperty(for: id, property: "line-trim-offset", value: wake)
++    }
++  }
++
 +  func scheduleReplayMarkers() { replayFollowCamera.schedule() }
 +  private(set) var presentsReplayCenter = false
 +
@@ -315,13 +363,18 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let value = value {
        var options = gestureSettings
 +      options.scrubbingReplay = (value["scrubbingReplay"] as? NSNumber)?.boolValue ?? false
++      options.fuelTrack = (value["fuelTrack"] as? [[Double]] ?? []).compactMap { point in
++        point.count == 3 ? [point[0], fuelMercatorY(point[1]), point[2]] : nil
++      }
++      options.fuelWakeLength = (value["fuelWakeLength"] as? NSNumber)?.doubleValue ?? 0
++      options.fuelReturning = (value["fuelReturning"] as? NSNumber)?.boolValue ?? false
 +      options.syncReplayMarkers = (value["syncReplayMarkers"] as? NSNumber)?.boolValue ?? false
 +      options.syncReplayFollow = (value["syncReplayFollow"] as? NSNumber)?.boolValue ?? false
 +      options.centerGestures = (value["centerGestures"] as? NSNumber)?.boolValue ?? false
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1041,76 @@
+@@ -754,13 +1094,76 @@
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
@@ -398,7 +451,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1367,7 @@
+@@ -1017,7 +1420,7 @@
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -407,7 +460,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1661,7 +2011,35 @@
+@@ -1661,7 +2064,35 @@
      }
    }
  
@@ -443,7 +496,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
      #if DEBUG
      print("[RNMBXMapView] gesture didBegin type=\(gestureType) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1672,6 +2050,10 @@
+@@ -1672,6 +2103,10 @@
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool) {
@@ -627,7 +680,7 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
    /// Because the necessary data to add an annotation arrives from different sources at unpredictable times, we let the arrival of each value trigger an attempt to add the annotation, which we only do if all of the data exists, and the annotation not been added already.
    private func add() {
      if didAddToMap {
-@@ -219,7 +292,7 @@
+@@ -219,7 +299,7 @@
      }
    }
  
@@ -636,7 +689,7 @@ diff --git a/ios/RNMBX/RNMBXMarkerView.swift b/ios/RNMBX/RNMBXMarkerView.swift
      if !didAddToMap {
        return
      }
-@@ -237,8 +310,16 @@
+@@ -237,8 +317,16 @@
    }
    
    private func remove() {
@@ -676,44 +729,48 @@ diff --git a/ios/RNMBX/RNMBXCameraGestureObserver.swift b/ios/RNMBX/RNMBXCameraG
      let cameraState = mapView.cameraState
      let bounds = mapView.mapboxMap.coordinateBounds(for: CameraOptions(cameraState: cameraState))
      onCameraChanged?([
-@@ -221,6 +221,7 @@
+@@ -221,6 +221,8 @@
        ],
        "gestures": [
          "isGestureActive": activeGestures > 0,
 +        "isReplayPan": isReplayPan,
++        "fuelTrailClock": true,
        ],
        "timestamp": nowMs(),
      ])
 diff --git a/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm b/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm
 --- a/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm
 +++ b/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm
-@@ -115,6 +115,7 @@
+@@ -115,6 +115,8 @@
        },
        .gestures = {
          .isGestureActive = [state[@"gestures"][@"isGestureActive"] boolValue],
 +        .isReplayPan = [state[@"gestures"][@"isReplayPan"] boolValue],
++        .fuelTrailClock = [state[@"gestures"][@"fuelTrailClock"] boolValue],
        },
        .timestamp = [state[@"timestamp"] doubleValue],
      };
 diff --git a/src/specs/RNMBXCameraGestureObserverNativeComponent.ts b/src/specs/RNMBXCameraGestureObserverNativeComponent.ts
 --- a/src/specs/RNMBXCameraGestureObserverNativeComponent.ts
 +++ b/src/specs/RNMBXCameraGestureObserverNativeComponent.ts
-@@ -29,6 +29,7 @@
+@@ -29,6 +29,8 @@
    };
    gestures: {
      isGestureActive: boolean;
 +    isReplayPan?: boolean;
++    fuelTrailClock?: boolean;
    };
    // Unix epoch in milliseconds
    timestamp: Double;
 diff --git a/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts b/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts
 --- a/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts
 +++ b/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts
-@@ -21,6 +21,7 @@
+@@ -21,6 +21,8 @@
      };
      gestures: {
          isGestureActive: boolean;
 +        isReplayPan?: boolean;
++        fuelTrailClock?: boolean;
      };
      timestamp: Double;
  };
