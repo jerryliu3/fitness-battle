@@ -125,17 +125,24 @@ function PassEffectSkyStrike({ height }: { height: number }) {
   }, [progress]);
   const reach = progress.interpolate({ inputRange: [0, 0.20, 1], outputRange: [0.01, 1, 1] });
   const opacity = progress.interpolate({ inputRange: [0, 0.22, 1], outputRange: [1, 1, 0] });
+  const flare = progress.interpolate({ inputRange: [0, 0.16, 0.23, 0.43, 1], outputRange: [0, 0.1, 1, 0.2, 0] });
   const impact = progress.interpolate({ inputRange: [0, 0.20, 0.26, 1], outputRange: [0, 0, 0.8, 0] });
   return (
     <View collapsable={false} pointerEvents="none" style={{ width: 108, height: height + SKY_STRIKE_PADDING }}>
       <Animated.View style={{ width: 108, height, opacity, transformOrigin: "top", transform: [{ scaleY: reach }] }}>
         <Svg width={108} height={height} viewBox="0 0 108 300" preserveAspectRatio="none">
           <G fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <Path d={SKY_STRIKE_PATH} stroke="#FFB812" strokeWidth={12} opacity={0.2} />
-            <Path d={SKY_STRIKE_PATH} stroke="#FFBC13" strokeWidth={5} />
+            <Path d={SKY_STRIKE_PATH} stroke="#FFB812" strokeWidth={17} opacity={0.25} />
+            <Path d={SKY_STRIKE_PATH} stroke="#FFBC13" strokeWidth={6} />
             <Path d={SKY_STRIKE_BRANCH} stroke="#FFD84C" strokeWidth={2} />
-            <Path d={SKY_STRIKE_PATH} stroke="#FFF8D0" strokeWidth={1.8} />
+            <Path d={SKY_STRIKE_PATH} stroke="#FFF8D0" strokeWidth={2.6} />
           </G>
+        </Svg>
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, opacity: flare }}>
+        <Svg width={108} height={height} viewBox="0 0 108 300" preserveAspectRatio="none">
+          <Path d={SKY_STRIKE_PATH} fill="none" stroke="#FFBC13" strokeWidth={15} strokeLinejoin="round" opacity={0.58} />
+          <Path d={SKY_STRIKE_PATH} fill="none" stroke="#FFF8D0" strokeWidth={5} strokeLinejoin="round" />
         </Svg>
       </Animated.View>
       <Animated.View style={{ position: "absolute", left: 36, bottom: 0, opacity: impact }}>
@@ -241,6 +248,7 @@ const { colors: appearanceColors } = useAppTheme();
     [lng, lat, trimDistances[index]],
   ) : undefined, [course, isFuelingCourse, trimDistances]);
   const [nativeFuelClock, setNativeFuelClock] = useState(false);
+  const [nativeFuelCameraClock, setNativeFuelCameraClock] = useState(false);
   const fuelReturning = scene.selected?.returning ?? false;
   const gestureSettings = useMemo(() => positionLock ? {
     pinchPanEnabled: !followAthlete,
@@ -517,6 +525,8 @@ const { colors: appearanceColors } = useAppTheme();
   }, [course, isFuelingCourse, metres, surgePower]);
   const fuelCamera = useRef(fuelPose);
   fuelCamera.current = fuelPose;
+  const fuelCameraClock = useRef(nativeFuelCameraClock);
+  fuelCameraClock.current = nativeFuelCameraClock;
   const canAlignHeading = active && ready && positionLock && followAthlete && !flat;
   const alignmentRequest = useRef<{ course: RaceCourse; session: typeof cardSessionKey; id: string; request: number; playing: boolean } | null>(null);
   const autoHeading = useRef(false);
@@ -620,6 +630,10 @@ const { colors: appearanceColors } = useAppTheme();
         : null);
       const zoomLevel = zoomBeat && !zoomBeat.interrupted ? Math.min(COURSE_MAX_ZOOM, zoomBeat.base + boost) : undefined;
       if (!boost) passZoom.current = null;
+      if (nativeFollow && fuelCameraClock.current) {
+        ref.current?.setCamera({ centerCoordinate: center, zoomLevel, animationMode: "linearTo", animationDuration: 64 });
+        return;
+      }
       ref.current?.setCamera({
         centerCoordinate: nativeFollow ? undefined : center,
         zoomLevel,
@@ -961,6 +975,7 @@ const { colors: appearanceColors } = useAppTheme();
       <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, ...(cameraPadding ? { padding: cameraPadding } : {}) }} />
       <CameraGestureObserver onCameraChanged={({ nativeEvent }) => {
         if (isFuelingCourse && !nativeFuelClock && nativeEvent.gestures?.fuelTrailClock) setNativeFuelClock(true);
+        if (isFuelingCourse && !nativeFuelCameraClock && nativeEvent.gestures?.fuelCameraClock) setNativeFuelCameraClock(true);
         if (syncReplayFollow && nativeEvent.gestures?.isReplayPan) releasePan.current();
         if (!cameraReady.current && !nativeEvent.properties?.isUserInteraction) return;
         const p = nativeEvent.properties;
@@ -983,7 +998,9 @@ const { colors: appearanceColors } = useAppTheme();
         }
         pose.current = { center: [p.center[0], p.center[1]], zoom: p.zoom, pitch: p.pitch, bearing: p.heading };
         onCameraTickRef.current?.();
-        setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
+        if (!isFuelingCourse || !passZoom.current || p.isUserInteraction) {
+          setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
+        }
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;
         if (!positionLock && !replay && controller.following && p.isUserInteraction && mapUserGesture.current) {
@@ -1037,7 +1054,8 @@ const { colors: appearanceColors } = useAppTheme();
       </ShapeSource> : null}
       {liquidSurge && scene.selected ? (
         <CourseLiquidRoute course={course} position={scene.selected} surge={liquidSurge} scrimColor={appearanceColors.muted}
-          trimDistances={trimDistances} nativeClock={nativeFuelClock && syncReplayMarkers} />
+          trimDistances={trimDistances} nativeClock={nativeFuelClock && syncReplayMarkers}
+          simpleWake={nativeFuelCameraClock && syncReplayMarkers} />
       ) : null}
       {!onSnapshot && startCheckerShape ? (
         <ShapeSource id="course-start-checker" shape={startCheckerShape}>

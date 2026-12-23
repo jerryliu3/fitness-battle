@@ -269,7 +269,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
  
  
  fun <T> MutableList<T>.removeIf21(predicate: (T) -> Boolean): Boolean {
-@@ -228,6 +240,281 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -228,6 +240,289 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
      /** Whether `gestureSettings.pinchPanEnabled` is set, so it must not be overridden temporarily. */
      var pinchPanEnabledSetByApp = false
  
@@ -347,10 +347,10 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
 +        replayFollowCamera.aim(heading, reset)
 +    }
 +
-+    internal fun moveReplayCenter(center: Point) {
++    internal fun moveReplayCenter(center: Point, zoom: Double? = null) {
 +        if (isReplayPan) return
 +        presentsReplayCenter = true
-+        replayFollowCamera.move(center)
++        replayFollowCamera.move(center, zoom)
 +    }
 +
 +    internal fun stopReplayCenter() {
@@ -397,10 +397,16 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
 +            "line-trim-offset",
 +            Value.valueOf(if (returning) listOf(0.0, tip) else listOf(tip, 1.0)),
 +        )
-+        for (layerId in listOf("liquid-bloom", "liquid-body", "liquid-core")) {
-+            if (style.styleLayerExists(layerId)) {
-+                style.setStyleLayerProperty(layerId, "line-trim-offset", Value.valueOf(wake))
-+            }
++        if (style.styleLayerExists("liquid-bloom")) {
++            val (low, high) = wake
++            val color = "#FFD84C"
++            val gradient = if (high > low) listOf(
++                "case", listOf("all", listOf(">=", listOf("line-progress"), low), listOf("<=", listOf("line-progress"), high)),
++                listOf("interpolate", listOf("linear"), listOf("line-progress"), low, if (returning) color else "transparent",
++                    high, if (returning) "transparent" else color),
++                "transparent",
++            ) else listOf("rgba", 0, 0, 0, 0)
++            style.setStyleLayerProperty("liquid-bloom", "line-gradient", Value.valueOf(gradient))
 +        }
 +    }
 +
@@ -459,9 +465,10 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
 +                return true
 +            }
 +            if (stop.mode == CameraMode.LINEAR &&
-+                stop.center != null && stop.zoom == null && stop.pitch == null && stop.bearing == null
++                stop.center != null && stop.pitch == null && stop.bearing == null &&
++                (stop.zoom == null || settings.fuelTrack.isNotEmpty())
 +            ) {
-+                moveReplayCenter(stop.center!!.point)
++                moveReplayCenter(stop.center!!.point, stop.zoom)
 +                return true
 +            }
 +        }
@@ -473,6 +480,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
 +
 +  internal fun handleReplayGestureBegin(type: MapGestureType) {
 +        if (!replayGestureSettings.syncReplayFollow) return
++        if (type == MapGestureType.Scale) replayFollowCamera.cancelZoom()
 +        if (type == MapGestureType.Rotate) {
 +            replayFollowCamera.overrideHeading()
 +        }
@@ -551,7 +559,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
      private var styleLoaded = false
  
      private var mHandledMapChangedEvents: HashSet<String>? = null
-@@ -384,6 +671,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -384,6 +679,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
  
      fun<T> mapGestureBegin(type:MapGestureType, gesture: T) {
          isGestureActive = true
@@ -559,7 +567,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
          mCameraChangeTracker.setReason(CameraChangeReason.USER_GESTURE)
          handleMapChangedEvent(EventTypes.REGION_WILL_CHANGE)
      }
-@@ -394,6 +682,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -394,6 +690,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
      }
      fun<T> mapGestureEnd(type: MapGestureType, gesture: T) {
          isGestureActive = false
@@ -567,7 +575,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
      }
  
      fun init() {
-@@ -1738,6 +2027,27 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -1738,6 +2035,27 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
          return opaque
      }
  
@@ -625,7 +633,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..d0ddd7dbbf577d4d57ca9986d534316f66cdd198
 --- /dev/null
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
-@@ -0,0 +1,291 @@
+@@ -0,0 +1,310 @@
 +package com.rnmapbox.rnmbx.components.mapview
 +
 +import android.view.Choreographer
@@ -770,6 +778,8 @@ index 0000000000000000000000000000000000000000..d0ddd7dbbf577d4d57ca9986d534316f
 +    private var headingTarget: Double? = null
 +    private var headingTime: Double? = null
 +    private var headingOverridden = false
++    private var zoomTarget: Double? = null
++    private var zoomFrameTime: Double? = null
 +
 +    private val frameCallback: Choreographer.FrameCallback = object : Choreographer.FrameCallback {
 +        override fun doFrame(frameTimeNanos: Long) {
@@ -794,8 +804,14 @@ index 0000000000000000000000000000000000000000..d0ddd7dbbf577d4d57ca9986d534316f
 +        headingTime = null
 +    }
 +
-+    fun move(to: Point) {
-+        if (center.enqueue(to)) schedule()
++    fun move(to: Point, zoom: Double?) {
++        if (zoom != null) zoomTarget = zoom
++        if (center.enqueue(to) || zoom != null) schedule()
++    }
++
++    fun cancelZoom() {
++        zoomTarget = null
++        zoomFrameTime = null
 +    }
 +
 +    fun schedule() {
@@ -808,6 +824,7 @@ index 0000000000000000000000000000000000000000..d0ddd7dbbf577d4d57ca9986d534316f
 +    fun stop() {
 +        center.reset()
 +        renderingCenter = false
++        cancelZoom()
 +    }
 +
 +    fun stopChoreographer() {
@@ -871,7 +888,16 @@ index 0000000000000000000000000000000000000000..d0ddd7dbbf577d4d57ca9986d534316f
 +                abs(it.latitude() - current.center.latitude()) > 1e-10
 +        } ?: false
 +        val bearing = advanceHeading(current.bearing, at)
-+        if (centerChanged || bearing != null) {
++        val zoom = zoomTarget?.let { target ->
++            val delta = target - current.zoom
++            val elapsed = min(0.064, max(0.001, at - (zoomFrameTime ?: (at - 1.0 / 60.0))))
++            zoomFrameTime = at
++            if (abs(delta) < 0.002) {
++                cancelZoom()
++                target
++            } else current.zoom + delta * (1.0 - exp(-elapsed / 0.075))
++        }
++        if (centerChanged || bearing != null || zoom != null) {
 +            map.renderingReplayFrame = true
 +            val padding = if (
 +                centerChanged &&
@@ -888,6 +914,7 @@ index 0000000000000000000000000000000000000000..d0ddd7dbbf577d4d57ca9986d534316f
 +                        if (centerChanged) center(nextCenter)
 +                        if (padding != null) padding(padding)
 +                        if (bearing != null) bearing(bearing)
++                        if (zoom != null) zoom(zoom)
 +                    }
 +                    .build(),
 +            )
@@ -912,7 +939,7 @@ index 0000000000000000000000000000000000000000..d0ddd7dbbf577d4d57ca9986d534316f
 +                container?.bringChildToFront(view)
 +            }
 +        }
-+        if (!center.isMoving(at) && !markersMoving && headingTarget == null) {
++        if (!center.isMoving(at) && !markersMoving && headingTarget == null && zoomTarget == null) {
 +            stopChoreographer()
 +        }
 +    }
@@ -933,12 +960,13 @@ index eccd85a222b6a32543daad2896bdbcf7af5ddef6..e17d721ceabca2075a31a97ce36eb5c4
          ): CameraChangedEvent {
              val camera = mapboxMap.cameraState
              val bounds = mapboxMap.coordinateBoundsForCamera(camera.toCameraOptions())
-@@ -46,6 +48,8 @@ class CameraChangedEvent(
+@@ -46,6 +48,9 @@ class CameraChangedEvent(
                  putMap("properties", properties)
                  putMap("gestures", Arguments.createMap().apply {
                      putBoolean("isGestureActive", isGestureActive)
 +                    putBoolean("isReplayPan", isReplayPan)
 +                    putBoolean("fuelTrailClock", fuelTrailClock)
++                    putBoolean("fuelCameraClock", fuelTrailClock)
                  })
                  putDouble("timestamp", System.currentTimeMillis().toDouble())
              }
@@ -990,7 +1018,7 @@ diff --git a/ios/RNMBX/RNMBXCamera.swift b/ios/RNMBX/RNMBXCamera.swift
 index 2f06609b5f493de27f7e997a7d5ac42fb447d880..63b3a00c21587efbd9b4894d4d4d544d68d6bd9b 100644
 --- a/ios/RNMBX/RNMBXCamera.swift
 +++ b/ios/RNMBX/RNMBXCamera.swift
-@@ -87,6 +87,22 @@ struct CameraUpdateItem {
+@@ -87,6 +87,23 @@ struct CameraUpdateItem {
          try center.validate()
        }
  
@@ -1002,8 +1030,9 @@ index 2f06609b5f493de27f7e997a7d5ac42fb447d880..63b3a00c21587efbd9b4894d4d4d544d
 +        return
 +      }
 +      if mode == .linear, map.gestureSettings.syncReplayFollow,
-+         let center = camera.center, camera.zoom == nil, camera.pitch == nil, camera.bearing == nil {
-+        map.moveReplayCenter(center)
++         let center = camera.center, camera.pitch == nil, camera.bearing == nil,
++         camera.zoom == nil || !map.gestureSettings.fuelTrack.isEmpty {
++        map.moveReplayCenter(center, zoom: camera.zoom)
 +        return
 +      }
 +      // A direct seek or focus glide takes over XY. Perspective-only updates
@@ -1035,12 +1064,13 @@ index af9a894147e84f33320e0ea79f8ea94b2a8399c6..452afe215f82955ef623bba62e8b5501
      let cameraState = mapView.cameraState
      let bounds = mapView.mapboxMap.coordinateBounds(for: CameraOptions(cameraState: cameraState))
      onCameraChanged?([
-@@ -221,6 +221,8 @@ public class RNMBXCameraGestureObserver: RNMBXMapComponentBase, GestureManagerDe
+@@ -221,6 +221,9 @@ public class RNMBXCameraGestureObserver: RNMBXMapComponentBase, GestureManagerDe
        ],
        "gestures": [
          "isGestureActive": activeGestures > 0,
 +        "isReplayPan": isReplayPan,
 +        "fuelTrailClock": true,
++        "fuelCameraClock": true,
        ],
        "timestamp": nowMs(),
      ])
@@ -1048,12 +1078,13 @@ diff --git a/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm b/ios/RNMBX/RN
 index 44723fc47cff9b88f4565b19ee0ae435e0135622..02da0c228a76c39c60d5010c76de0c3f4c6cf73a 100644
 --- a/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm
 +++ b/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm
-@@ -115,6 +115,8 @@ - (void)setHasOnCameraChanged:(BOOL)hasOnCameraChanged {
+@@ -115,6 +115,9 @@ - (void)setHasOnCameraChanged:(BOOL)hasOnCameraChanged {
        },
        .gestures = {
          .isGestureActive = [state[@"gestures"][@"isGestureActive"] boolValue],
 +        .isReplayPan = [state[@"gestures"][@"isReplayPan"] boolValue],
 +        .fuelTrailClock = [state[@"gestures"][@"fuelTrailClock"] boolValue],
++        .fuelCameraClock = [state[@"gestures"][@"fuelCameraClock"] boolValue],
        },
        .timestamp = [state[@"timestamp"] doubleValue],
      };
@@ -1061,7 +1092,7 @@ diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
 index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6dce8d583 100644
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
-@@ -1,6 +1,241 @@
+@@ -1,6 +1,251 @@
  @_spi(Restricted) @_spi(Experimental) import MapboxMaps
  import Turf
  import MapKit
@@ -1184,6 +1215,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
 +  private var headingTarget: CLLocationDirection?
 +  private var headingTime: CFTimeInterval?
 +  private var headingOverridden = false
++  private var zoomTarget: CGFloat?
 +
 +  func aim(heading: CLLocationDirection, reset: Bool) {
 +    if reset { headingOverridden = false }
@@ -1214,9 +1246,12 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
 +
 +  init(map: RNMBXMapView) { self.map = map }
 +
-+  func move(to coordinate: CLLocationCoordinate2D) {
-+    if center.enqueue(coordinate) { schedule() }
++  func move(to coordinate: CLLocationCoordinate2D, zoom: CGFloat?) {
++    if let zoom { zoomTarget = zoom }
++    if center.enqueue(coordinate) || zoom != nil { schedule() }
 +  }
++
++  func cancelZoom() { zoomTarget = nil }
 +
 +  func schedule() {
 +    if link == nil {
@@ -1229,6 +1264,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
 +  func stop() {
 +    center = ReplayCoordinateMotion()
 +    renderingCenter = false
++    cancelZoom()
 +  }
 +
 +  private func stopDisplayLink() {
@@ -1270,11 +1306,16 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
 +      abs($0.longitude - current.center.longitude) > 1e-10 || abs($0.latitude - current.center.latitude) > 1e-10
 +    } ?? false
 +    let bearing = advanceHeading(from: current.bearing, at: at)
-+    if centerChanged || bearing != nil {
++    let zoom = zoomTarget.map { target -> CGFloat in
++      let delta = target - CGFloat(current.zoom)
++      if abs(delta) < 0.002 { cancelZoom(); return target }
++      return CGFloat(current.zoom) + delta * CGFloat(1 - exp(-display.duration / 0.075))
++    }
++    if centerChanged || bearing != nil || zoom != nil {
 +      map.renderingReplayFrame = true
 +      view.mapboxMap.setCamera(to: CameraOptions(center: centerChanged ? nextCenter : nil,
 +                                                padding: centerChanged && current.padding != .zero && map.gestureSettings.fuelTrack.isEmpty ? .zero : nil,
-+                                                bearing: bearing))
++                                                zoom: zoom, bearing: bearing))
 +      map.renderingReplayFrame = false
 +    }
 +    if !map.gestureSettings.fuelTrack.isEmpty,
@@ -1290,7 +1331,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
 +      }.sorted { $0.1 == $1.1 ? $0.2 < $1.2 : $0.1 < $1.1 }
 +      for (annotation, _, _) in ordered { annotation.superview?.bringSubviewToFront(annotation) }
 +    }
-+    if !center.isMoving(at: at) && !markersMoving && headingTarget == nil { stopDisplayLink() }
++    if !center.isMoving(at: at) && !markersMoving && headingTarget == nil && zoomTarget == nil { stopDisplayLink() }
 +  }
 +}
 +
@@ -1303,7 +1344,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
  
  public typealias RNMBXMapViewFactoryFunc = (String, RNMBXMapView) -> (MapView?)
  
-@@ -445,6 +680,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -445,6 +690,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    @objc public override func layoutSubviews() {
      super.layoutSubviews()
@@ -1311,7 +1352,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
      if let camera = reactCamera {
        if (isPendingInitialLayout) {
          isPendingInitialLayout = false;
-@@ -693,6 +929,13 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -693,6 +939,13 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    struct GestureSettings {
@@ -1325,7 +1366,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +949,108 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -706,11 +959,108 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    var gestureSettings = GestureSettings()
@@ -1406,10 +1447,10 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
 +    replayFollowCamera.aim(heading: heading, reset: reset)
 +  }
 +
-+  func moveReplayCenter(_ center: CLLocationCoordinate2D) {
++  func moveReplayCenter(_ center: CLLocationCoordinate2D, zoom: CGFloat? = nil) {
 +    guard !isReplayPan else { return }
 +    presentsReplayCenter = true
-+    replayFollowCamera.move(to: center)
++    replayFollowCamera.move(to: center, zoom: zoom)
 +  }
 +
 +  func stopReplayCenter() {
@@ -1434,7 +1475,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1094,76 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -754,13 +1104,76 @@ open class RNMBXMapView: UIView, RCTInvalidating {
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
@@ -1511,7 +1552,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1420,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -1017,7 +1430,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -1520,7 +1561,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1661,7 +2064,35 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1661,7 +2074,36 @@ extension RNMBXMapView: GestureManagerDelegate {
      }
    }
  
@@ -1541,6 +1582,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
    public func gestureManager(_ gestureManager: GestureManager, didBegin gestureType: GestureType) {
 +    if gestureSettings.syncReplayFollow {
 +      if gestureType == .rotation { replayFollowCamera.overrideHeading() }
++      if gestureType == .pinch { replayFollowCamera.cancelZoom() }
 +      replayPanConfirmation?.cancel()
 +      let pan = gestureManager.panGestureRecognizer
 +      if gestureType == .pan && replayTouchSequence.maximumTouches <= 1 && pan.numberOfTouches == 1 && gestureManager.pinchGestureRecognizer.numberOfTouches < 2 {
@@ -1556,7 +1598,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6
      #if DEBUG
      print("[RNMBXMapView] gesture didBegin type=\(gestureType) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1672,6 +2103,10 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1672,6 +2114,10 @@ extension RNMBXMapView: GestureManagerDelegate {
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool) {
@@ -1747,12 +1789,13 @@ diff --git a/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.
 index d66560e54420566c3897482501b95103ca519b5b..933e40177bd1ac659bcf11f8aa7ac61abd7d9ce6 100644
 --- a/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts
 +++ b/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts
-@@ -21,6 +21,8 @@ export type OnCameraChangedEvent = {
+@@ -21,6 +21,9 @@ export type OnCameraChangedEvent = {
      };
      gestures: {
          isGestureActive: boolean;
 +        isReplayPan?: boolean;
 +        fuelTrailClock?: boolean;
++        fuelCameraClock?: boolean;
      };
      timestamp: Double;
  };
@@ -1760,12 +1803,13 @@ diff --git a/src/specs/RNMBXCameraGestureObserverNativeComponent.ts b/src/specs/
 index 34d4bf8bd54289a70c525121e4854778e2e3d3fe..39440ca48be167cebe49888b70a7f028608ce906 100644
 --- a/src/specs/RNMBXCameraGestureObserverNativeComponent.ts
 +++ b/src/specs/RNMBXCameraGestureObserverNativeComponent.ts
-@@ -29,6 +29,8 @@ export type OnCameraChangedEvent = {
+@@ -29,6 +29,9 @@ export type OnCameraChangedEvent = {
    };
    gestures: {
      isGestureActive: boolean;
 +    isReplayPan?: boolean;
 +    fuelTrailClock?: boolean;
++    fuelCameraClock?: boolean;
    };
    // Unix epoch in milliseconds
    timestamp: Double;
