@@ -98,7 +98,7 @@ function PassEffectPulse({
   return (
     <View pointerEvents="none" style={{ width: 108, height: 108, alignItems: "center", justifyContent: "center" }}>
       <Animated.View style={{ width: 88, height: 88, borderRadius: 44, borderWidth: 4, borderColor: accent, backgroundColor: openRing ? "transparent" : loss ? "rgba(98,106,116,0.28)" : highlightColor, opacity, transform: [{ scale }], alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ ...textStyle("heading"), color: accent, marginTop: openRing ? -64 : -2 }}>{loss ? "-1" : "+1"}</Text>
+        {!openRing ? <Text style={{ ...textStyle("heading"), color: accent, marginTop: -2 }}>{loss ? "-1" : "+1"}</Text> : null}
       </Animated.View>
     </View>
   );
@@ -263,7 +263,7 @@ const { colors: appearanceColors } = useAppTheme();
   const cameraReady = useRef(false);
   const pose = useRef<CourseCameraPose>(restored.current ?? {
     center: fallbackCenter,
-    zoom: (queuedStart ? Math.min(COURSE_MAX_ZOOM, startZoom + (initialFlat ? 0 : .75)) : courseInitialZoom(fallbackCenter[1], dimensions.height, initialPitch)) - (onSnapshot ? 0.8 : 0),
+    zoom: (queuedStart ? Math.min(COURSE_MAX_ZOOM, startZoom + (initialFlat ? 0 : .75)) : courseInitialZoom(fallbackCenter[1], dimensions.height, isFuelingCourse ? LEAD_THE_TURN_CAMERA.restPitchDeg : initialPitch)) - (onSnapshot ? 0.8 : 0),
     pitch: initialPitch,
     bearing: initialFlat ? 0 : initialHeading,
   });

@@ -4,8 +4,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   DEMO_RACE_COURSE,
   HAPTIC_PRESETS,
-  FLOATING_CORE_PACING,
-  LEAD_THE_TURN_CAMERA,
   LIQUID_SURGE_CONFIG,
   competitionTrack,
   competePeriodWindow,
@@ -44,8 +42,13 @@ import { GeographicCourse } from "./geographic-course";
 import { StandingsList } from "./standings-list";
 import { useCompetitionCourse } from "./use-competition-course";
 
-const PASS_ZOOM_MS = 800;
-const PASS_ZOOM_LEVELS = 0.22;
+const OVERTAKE_PITCH_DEGREES = 75;
+const PASS_ZOOM_LEVELS = 0.6 + Math.log2(1.3);
+const PASS_PEAK_LEAD_METRES = 24;
+const PASS_APPROACH_METRES = 210;
+const PASS_RECOVERY_METRES = 55;
+const PASS_SLOWDOWN_WEIGHT = 6;
+const PLAYBACK_STEP_MS = 1000 / 120;
 const ignoreMapChrome = () => {};
 const REST = {
   progress: 0, power: 0, flowPhase: 0, overtakePulse: 0, zoomBoost: 0,
@@ -173,19 +176,34 @@ export function FloatingCoreMoment({
     const from = frameState.current;
     let clock = invertMotionProgress(from.progress);
     const metres = raceEffortMetres(scene.delta, moment.unit) ?? 0;
+    const metresPerUnit = raceEffortMetres(1, moment.unit) ?? 0;
+    const passPeaks = moment.plan.overtakenIds.flatMap(id => {
+      const rival = moment.plan.rivals[id];
+      return rival && metresPerUnit > 0
+        ? [(rival.endValue - moment.plan.youBefore) * metresPerUnit - PASS_PEAK_LEAD_METRES]
+        : [];
+    });
+    const focusAt = (progress: number) => passPeaks.reduce((focus, peak) => {
+      const offset = progress * metres - peak;
+      const width = offset < 0 ? PASS_APPROACH_METRES : PASS_RECOVERY_METRES;
+      return Math.max(focus, Math.exp(-((offset / width) ** 2)));
+    }, 0);
     const duration = Math.max(1500, 1000 * metres / ROUTE_METRES_PER_SECOND);
     let started: number | null = null;
     let last = 0;
     let lastHaptic = 0;
-    let lastPass = -Infinity;
     let previous = floatingCoreScene(moment, from.progress);
     const tick = (now: number) => {
       started ??= now;
       const elapsed = now - started;
-      const sincePass = elapsed - lastPass;
-      const slowdown = Math.max(0, 1 - sincePass / FLOATING_CORE_PACING.overtakeSlowMoMs);
-      const rate = 1 - slowdown * slowdown * (1 - FLOATING_CORE_PACING.overtakeSlowMoScale);
-      clock = Math.min(1, clock + (elapsed - last) * rate / duration);
+      // Sample the distance-based beat between frames so a dropped frame cannot jump past it.
+      let remaining = elapsed - last;
+      while (remaining > 0 && clock < 1) {
+        const step = Math.min(remaining, PLAYBACK_STEP_MS);
+        const rate = 1 / (1 + PASS_SLOWDOWN_WEIGHT * focusAt(easeMotionProgress(clock)));
+        clock = Math.min(1, clock + step * rate / duration);
+        remaining -= step;
+      }
       const progress = easeMotionProgress(clock);
       if (clock >= 1 || progress >= 1) {
         complete();
@@ -196,7 +214,6 @@ export function FloatingCoreMoment({
       const crossed = moment.plan.overtakenIds.filter(id =>
         next.values[id] < next.youValue && previous.values[id] >= previous.youValue,
       );
-      if (crossed.length) lastPass = elapsed;
       const overtook = crossed.length > 0;
       const mile = Math.floor((raceEffortMetres(next.youValue, moment.unit) ?? 0) / MILE_METRES);
       const previousMile = Math.floor((raceEffortMetres(previous.youValue, moment.unit) ?? 0) / MILE_METRES);
@@ -208,8 +225,8 @@ export function FloatingCoreMoment({
       const overtakePulse = overtook ? 1 : Math.max(0, frameState.current.overtakePulse -
         (elapsed - last) / 1000 * LIQUID_SURGE_CONFIG.overtakePulseDecayPerSec);
       const flowPhase = from.flowPhase + elapsed / 1000;
-      const zoomPhase = Math.min(1, (elapsed - lastPass) / PASS_ZOOM_MS);
-      const zoomBoost = zoomPhase < 1 ? PASS_ZOOM_LEVELS * Math.sin(Math.PI * zoomPhase) ** 2 : 0;
+      const focus = focusAt(progress);
+      const zoomBoost = focus > 0.001 ? PASS_ZOOM_LEVELS * focus : 0;
       const passEffects = [
         ...frameState.current.passEffects.filter(pass => flowPhase * 1000 - (pass.seq ?? 0) < 950),
         ...crossed.map(id => ({ id, strength: 1, seq: flowPhase * 1000 })),
@@ -261,7 +278,7 @@ export function FloatingCoreMoment({
         selectedId={moment.plan.youId}
         focusRequest={focusRequest}
         onSelect={focus}
-        cameraPitch={LEAD_THE_TURN_CAMERA.restPitchDeg}
+        cameraPitch={OVERTAKE_PITCH_DEGREES}
         liquidSurge={{ ...frame, power: reduced ? 0 : frame.power, arrived: done }}
         fitRequest={fitRequest}
       />
