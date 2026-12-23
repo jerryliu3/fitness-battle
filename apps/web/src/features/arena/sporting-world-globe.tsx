@@ -5,10 +5,9 @@ import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import {
   adaptiveGlobeSpinDegPerSec,
-  normalizeLongitude,
   selectHorizonSpinPin,
   selectNearestVisiblePin,
-  unwrapLongitudeNear,
+  tickGlobeAutoSpin,
   type SportingWorldPin,
 } from "@fitness-battle/shared";
 import { webEnv } from "@/lib/env";
@@ -87,7 +86,6 @@ export default function SportingWorldGlobeWeb({
   const spinLatitudeRef = useRef(spinLatitude);
   spinLatitudeRef.current = spinLatitude;
   const spinLngRef = useRef(selected?.coordinate[0] ?? 0);
-  const spinCameraLngRef = useRef(selected?.coordinate[0] ?? 0);
 
   useEffect(() => {
     const nextId = activeHighlight ?? selected?.id ?? "";
@@ -162,11 +160,6 @@ export default function SportingWorldGlobeWeb({
     });
 
     map.on("move", () => {
-      if (autoSpinRef.current && !userInteractedRef.current && Date.now() >= programmaticUntilRef.current) {
-        const c = map.getCenter();
-        spinCameraLngRef.current = unwrapLongitudeNear(spinCameraLngRef.current, c.lng);
-        spinLngRef.current = normalizeLongitude(spinCameraLngRef.current);
-      }
       if (!userInteractedRef.current || Date.now() < programmaticUntilRef.current) {
         return;
       }
@@ -234,7 +227,6 @@ export default function SportingWorldGlobeWeb({
     const targetZoom = !autoSpinRef.current && userAdjustedZoomRef.current ? map.getZoom() : zoomPropRef.current;
     currentPinIdRef.current = selected.id;
     spinLngRef.current = selected.coordinate[0];
-    spinCameraLngRef.current = selected.coordinate[0];
     programmaticUntilRef.current = Date.now() + cameraDurationRef.current + 180;
     lastReportedZoomRef.current = targetZoom;
     const opts = {
@@ -257,7 +249,6 @@ export default function SportingWorldGlobeWeb({
   useEffect(() => {
     if (!autoSpin) return;
     if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    spinCameraLngRef.current = unwrapLongitudeNear(spinCameraLngRef.current, spinLngRef.current);
     const STEP_MS = 120;
     const SEGMENT_MS = 145;
     let lastTs = performance.now();
@@ -272,14 +263,11 @@ export default function SportingWorldGlobeWeb({
       }
       const dt = Math.min(240, Math.max(0, now - lastTs));
       lastTs = now;
-      spinLngRef.current = normalizeLongitude(spinCameraLngRef.current);
       const center: [number, number] = [spinLngRef.current, spinLatitudeRef.current];
       const speed = adaptiveGlobeSpinDegPerSec(pinsRef.current, center);
-      const dtDeg = (speed * dt) / 1000;
-      const segDeg = (speed * SEGMENT_MS) / 1000;
-      spinCameraLngRef.current += dtDeg;
-      spinLngRef.current = normalizeLongitude(spinCameraLngRef.current);
-      const targetLng = spinCameraLngRef.current + segDeg;
+      const tick = tickGlobeAutoSpin(spinLngRef.current, dt, SEGMENT_MS, speed);
+      spinLngRef.current = tick.centerLng;
+      const targetLng = tick.cameraLng;
       const targetZoom = zoomPropRef.current;
       lastReportedZoomRef.current = targetZoom;
       map.easeTo({

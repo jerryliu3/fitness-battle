@@ -13,11 +13,9 @@ import Mapbox, {
 } from "@rnmapbox/maps";
 import {
   adaptiveGlobeSpinDegPerSec,
-  MEDAL_GOLD,
-  normalizeLongitude,
   selectHorizonSpinPin,
   selectNearestVisiblePin,
-  unwrapLongitudeNear,
+  tickGlobeAutoSpin,
   type SportingWorldPin,
 } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
@@ -117,8 +115,6 @@ export default function SportingWorldGlobeNative({
   const spinLatitudeRef = useRef(spinLatitude);
   spinLatitudeRef.current = spinLatitude;
   const spinLngRef = useRef<number>(selected?.coordinate[0] ?? 0);
-  /** Unwrapped Mapbox camera longitude; stays within one revolution of the rendered center. */
-  const spinCameraLngRef = useRef<number>(selected?.coordinate[0] ?? 0);
 
   useEffect(() => {
     if (selected?.id && Date.now() >= programmaticCameraUntilRef.current) {
@@ -138,7 +134,6 @@ export default function SportingWorldGlobeNative({
     currentPinIdRef.current = selected.id;
     currentZoomRef.current = targetZoom;
     spinLngRef.current = selected.coordinate[0];
-    spinCameraLngRef.current = selected.coordinate[0];
     programmaticCameraUntilRef.current = Date.now() + cameraDurationRef.current + 180;
     scrollBaseZoomRef.current = null;
     cameraRef.current?.setCamera({
@@ -157,7 +152,6 @@ export default function SportingWorldGlobeNative({
   // Continuous native-interpolated spin for Screen 0: streams smooth linearTo segments to Mapbox UI thread.
   useEffect(() => {
     if (!autoSpin || reduced) return;
-    spinCameraLngRef.current = unwrapLongitudeNear(spinCameraLngRef.current, spinLngRef.current);
     const STEP_MS = 120;
     const SEGMENT_MS = 145;
     let lastTs = Date.now();
@@ -171,14 +165,11 @@ export default function SportingWorldGlobeNative({
       }
       const dt = Math.min(240, Math.max(0, now - lastTs));
       lastTs = now;
-      spinLngRef.current = normalizeLongitude(spinCameraLngRef.current);
       const center: readonly [number, number] = [spinLngRef.current, spinLatitudeRef.current];
       const speed = adaptiveGlobeSpinDegPerSec(pinsRef.current, center);
-      const dtDeg = (speed * dt) / 1000;
-      const segDeg = (speed * SEGMENT_MS) / 1000;
-      spinCameraLngRef.current += dtDeg;
-      spinLngRef.current = normalizeLongitude(spinCameraLngRef.current);
-      const targetLng = spinCameraLngRef.current + segDeg;
+      const tick = tickGlobeAutoSpin(spinLngRef.current, dt, SEGMENT_MS, speed);
+      spinLngRef.current = tick.centerLng;
+      const targetLng = tick.cameraLng;
       const targetZoom = zoomPropRef.current;
       currentZoomRef.current = targetZoom;
       cameraRef.current?.setCamera({
@@ -298,8 +289,8 @@ export default function SportingWorldGlobeNative({
   const pulseRadius = useMemo(
     () =>
       pulse.interpolate({
-        inputRange: [0, 0.65, 1],
-        outputRange: [5, 14, 21],
+        inputRange: [0, 0.55, 1],
+        outputRange: [7, 18, 26],
       }),
     [pulse],
   );
@@ -308,8 +299,8 @@ export default function SportingWorldGlobeNative({
       reduced
         ? 0.35
         : pulse.interpolate({
-            inputRange: [0, 0.12, 0.65, 1],
-            outputRange: [0, 0.5, 0.18, 0],
+            inputRange: [0, 0.08, 0.55, 1],
+            outputRange: [0.08, 0.92, 0.5, 0.06],
           }),
     [pulse, reduced],
   );
@@ -375,10 +366,6 @@ export default function SportingWorldGlobeNative({
             center.length >= 2 &&
             typeof center[0] === "number" &&
             typeof center[1] === "number";
-          if (autoSpinRef.current && !isUserGesture && hasCenter) {
-            spinCameraLngRef.current = unwrapLongitudeNear(spinCameraLngRef.current, center[0]);
-            spinLngRef.current = normalizeLongitude(spinCameraLngRef.current);
-          }
           const nearestId = hasCenter
             ? selectNearestVisiblePin(
                 pins,
@@ -442,18 +429,6 @@ export default function SportingWorldGlobeNative({
             onSelectPin(hitId);
           }}
         >
-          <AnimatedCircleLayer
-            id="sporting-world-pulse"
-            slot="top"
-            filter={["==", ["get", "selected"], 1]}
-            style={{
-              circleColor: MEDAL_GOLD.srgb,
-              circleEmissiveStrength: 1,
-              circleRadius: pulseRadius as unknown as number,
-              circleOpacity: pulseOpacity as unknown as number,
-              circlePitchAlignment: "map",
-            }}
-          />
           <CircleLayer
             id="sporting-world-dots"
             slot="top"
@@ -475,6 +450,21 @@ export default function SportingWorldGlobeNative({
               circleStrokeWidth: lightPins
                 ? ["case", ["==", ["get", "selected"], 1], 2.5, 2]
                 : 2,
+            }}
+          />
+          <AnimatedCircleLayer
+            id="sporting-world-pulse"
+            slot="top"
+            filter={["==", ["get", "selected"], 1]}
+            style={{
+              circleColor: c.podiumGold,
+              circleEmissiveStrength: 1,
+              circleRadius: pulseRadius as unknown as number,
+              circleOpacity: pulseOpacity as unknown as number,
+              circleStrokeColor: lightPins ? GLOBE_PIN_LABEL_HALO : c.white,
+              circleStrokeWidth: 2.25,
+              circleStrokeOpacity: 0.85,
+              circlePitchAlignment: "map",
             }}
           />
           <SymbolLayer
