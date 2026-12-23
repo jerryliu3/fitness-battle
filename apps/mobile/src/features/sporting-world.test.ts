@@ -36,7 +36,7 @@ vi.mock("react-native", () => {
       ScrollView: "AnimatedScrollView",
       createAnimatedComponent: (c: unknown) => c,
       loop: () => ({ start() {}, stop() {} }),
-      sequence: () => ({}),
+      sequence: (steps: unknown[]) => steps[0],
       timing: () => ({ start() {}, stop() {} }),
       event: (_mapping: unknown, config?: { listener?: (e: unknown) => void }) => (e: unknown) =>
         config?.listener?.(e),
@@ -195,10 +195,7 @@ describe("SportingWorld (mobile)", () => {
 
     expect(renderer.root.findByType("MapView" as never).props.projection).toBe("globe");
     expect(renderer.root.findByType("Camera" as never).props.defaultSettings.zoomLevel).toBe(0.65);
-    const citySource = renderer.root
-      .findAllByType("ShapeSource" as never)
-      .find((node) => node.props.id === "sporting-world-cities");
-    expect(citySource?.props.shape.features).toEqual([]);
+    expect(renderer.root.findByType("ShapeSource" as never).props.shape.features).toEqual([]);
   });
 
   it("formats special pin labels with ★ and preserves pin highlight state on SportingWorldGlobeNative", async () => {
@@ -254,9 +251,7 @@ describe("SportingWorld (mobile)", () => {
     const camera = renderer.root.findByType("Camera" as never);
     expect(camera.props.minZoomLevel).toBe(0);
 
-    const shapeSource = renderer.root
-      .findAllByType("ShapeSource" as never)
-      .find((node) => node.props.id === "sporting-world-cities")!;
+    const shapeSource = renderer.root.findByType("ShapeSource" as never);
     const shape = shapeSource.props.shape as GeoJSON.FeatureCollection<GeoJSON.Point>;
     expect(shape.features.every((f) => f.properties?.selected === 0)).toBe(true);
     expect(shape.features.find((f) => f.id === "kyoto:special:relay")?.properties?.shortLabel).toBe("★ Kyoto");
@@ -281,9 +276,7 @@ describe("SportingWorld (mobile)", () => {
       );
     });
 
-    const updatedShape = renderer.root
-      .findAllByType("ShapeSource" as never)
-      .find((node) => node.props.id === "sporting-world-cities")!.props.shape as GeoJSON.FeatureCollection<GeoJSON.Point>;
+    const updatedShape = renderer.root.findByType("ShapeSource" as never).props.shape as GeoJSON.FeatureCollection<GeoJSON.Point>;
     expect(updatedShape.features.find((f) => f.id === "san-francisco")?.properties?.registered).toBe(1);
 
     expect(updatedShape.features.find((f) => f.id === "kyoto:special:relay")?.properties?.registered).toBe(0);

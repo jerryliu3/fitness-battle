@@ -267,31 +267,26 @@ export default function SportingWorldGlobeNative({
     [],
   );
 
-  const PULSE_MS = 1800;
   const pulse = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (reduced) {
       pulse.setValue(0);
       return;
     }
-    let cancelled = false;
-    const run = () => {
-      if (cancelled) return;
-      pulse.setValue(0);
-      Animated.timing(pulse, {
-        toValue: 1,
-        duration: PULSE_MS,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: false,
-      }).start(({ finished }) => {
-        if (finished && !cancelled) run();
-      });
-    };
-    run();
-    return () => {
-      cancelled = true;
-      pulse.stopAnimation();
-    };
+    pulse.setValue(0);
+    const anim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 1800,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: false,
+        }),
+        Animated.timing(pulse, { toValue: 0, duration: 0, useNativeDriver: false }),
+      ]),
+    );
+    anim.start();
+    return () => anim.stop();
   }, [pulse, reduced]);
 
   // Expand outward while fading to fully transparent; restart from origin while invisible (no shrink).
@@ -334,22 +329,6 @@ export default function SportingWorldGlobeNative({
     }),
     [pins, activeHighlightId],
   );
-
-  const pulseShape = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => {
-    const pin = pins.find((p) => p.id === activeHighlightId);
-    if (!pin) return { type: "FeatureCollection", features: [] };
-    return {
-      type: "FeatureCollection",
-      features: [
-        {
-          type: "Feature",
-          id: "sporting-world-pulse-center",
-          geometry: { type: "Point", coordinates: pin.coordinate },
-          properties: {},
-        },
-      ],
-    };
-  }, [pins, activeHighlightId]);
 
   return (
     <Reanimated.View pointerEvents="box-none" style={[{ flex: 1, backgroundColor: "transparent" }, pullStyle]}>
@@ -479,6 +458,19 @@ export default function SportingWorldGlobeNative({
                 : 2,
             }}
           />
+          <AnimatedCircleLayer
+            id="sporting-world-pulse"
+            slot="top"
+            filter={["==", ["get", "selected"], 1]}
+            style={{
+              circleColor: MEDAL_GOLD.srgb,
+              circleEmissiveStrength: 1,
+              circleRadius: pulseRadius as unknown as number,
+              circleOpacity: pulseOpacity as unknown as number,
+              circleStrokeWidth: 0,
+              circlePitchAlignment: "map",
+            }}
+          />
           <SymbolLayer
             id="sporting-world-label"
             slot="top"
@@ -495,20 +487,6 @@ export default function SportingWorldGlobeNative({
               textAllowOverlap: showAllPinLabels,
               textIgnorePlacement: true,
               textOptional: !showAllPinLabels,
-            }}
-          />
-        </ShapeSource>
-        <ShapeSource id="sporting-world-pulse" shape={pulseShape}>
-          <AnimatedCircleLayer
-            id="sporting-world-pulse-ring"
-            slot="top"
-            style={{
-              circleColor: MEDAL_GOLD.srgb,
-              circleEmissiveStrength: 1,
-              circleRadius: pulseRadius as unknown as number,
-              circleOpacity: pulseOpacity as unknown as number,
-              circleStrokeWidth: 0,
-              circlePitchAlignment: "map",
             }}
           />
         </ShapeSource>
