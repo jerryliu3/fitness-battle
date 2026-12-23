@@ -11,6 +11,8 @@ export function AdminAthleteSettlement({ target, name, revision, disabled, onBus
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState<{ target: string; updatedAt: string; action: typeof action; reason: string; confirmation: string; actionId: string } | null>(null);
   const used = useRef<string | null>(null);
+  const previousRevision = useRef(revision);
+  if (previousRevision.current !== revision) { previousRevision.current = revision; if (revision === null) used.current = null; }
   const valid = !disabled && !api.busy && !!revision && used.current !== revision && reason.trim().length >= 8 && reason.length <= 1000 && confirmation === "SETTLE " + target;
   function cancel() { setPending(null); onBusy(false); }
   function run() {
@@ -31,7 +33,7 @@ export function AdminAthleteSettlement({ target, name, revision, disabled, onBus
     <SectionHeader title="Settlement" />
     <AppParagraph>Database account: {name} · {target}. Applies across eligible sports on this account, not the entire field.</AppParagraph>
     <label className="fb-copy">Operation<select className="fb-input" disabled={disabled || api.busy} value={action} onChange={e => { setAction(e.target.value as typeof action); setConfirmation(""); }}><option value="settle-due">Settle due rounds</option><option value="close-round">Close account round early</option></select></label>
-    <label className="fb-copy">Reason<input className="fb-input" disabled={disabled || api.busy} maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></label>
+    <label className="fb-copy">Reason<input className="fb-input" disabled={disabled || api.busy} maxLength={1000} value={reason} onChange={e => { setReason(e.target.value); setConfirmation(""); }} /></label>
     <label className="fb-copy">Type SETTLE {target}<input className="fb-input" disabled={disabled || api.busy} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>
     <AdminButton disabled={!valid} onClick={() => { if (!valid || !revision) return; setPending({ target, updatedAt: revision, action, reason, confirmation, actionId: crypto.randomUUID() }); onBusy(true); }}>Review settlement</AdminButton>
     <AdminRequestFeedback busy={api.busy} receipt={api.receipt} notice={api.notice} />
