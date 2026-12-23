@@ -10,9 +10,9 @@ import {
 } from "@fitness-battle/shared";
 import type { AdminRaceRoute } from "@/lib/admin-route-input";
 import { MAX_ADMIN_ROUTE_BYTES, parseAdminRouteGpx } from "@/lib/admin-route-input";
+import { AdminButton, AdminConfirmDialog, AdminDetailPanel, AdminEmptyState, AdminFilterBar, AdminFormSection, AdminRequestFeedback } from "@/features/admin/components/admin-primitives";
 import { AppParagraph, AppText, SectionHeader } from "@/ui/section";
 import {
-  AdminStatusNote,
   AdminTable,
   RouteMapComparePreview,
   RouteMapPreview,
@@ -27,13 +27,14 @@ import {
 type Draft = ReturnType<typeof emptyRouteDraft>;
 
 export function AdminRoutesWorkspace() {
-  const { busy, note, setNote, perform, read } = useAdminRouteApi();
+  const { busy, receipt, notice, setNote, setReceipt, perform, read } = useAdminRouteApi();
   const [routes, setRoutes] = useState<RouteOverview["catalog"]>([]);
   const [overview, setOverview] = useState<RouteOverview | null>(null);
   const [assignOnboardingRouteId, setAssignOnboardingRouteId] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [coordinates, setCoordinates] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
+  const [bulkConfirmation, setBulkConfirmation] = useState<{ count: number; mode: MapMatchMode } | null>(null);
   const [matchMode, setMatchMode] = useState<MapMatchMode>("walk");
   const [matchMeta, setMatchMeta] = useState<{
     status: RaceRouteMatchStatus;
@@ -55,14 +56,14 @@ export function AdminRoutesWorkspace() {
     }
   }, [coordinates, draft?.name]);
 
-  function loadCatalog() {
+  function loadCatalog(refreshEditorId?: string) {
     void perform(async (signal, current) => {
       const data = await read("/api/admin/routes", signal);
       if (!current()) return;
       setRoutes(data.overview?.catalog ?? data.routes ?? []);
       setOverview(data.overview ?? null);
-      if (!data.routes?.length) setNote("No routes yet. Create one to enable 3D course assignment.");
-    });
+      if (refreshEditorId) await fetchEditor(refreshEditorId, signal, current);
+    }, "read");
   }
 
   useEffect(() => { loadCatalog(); }, []);
@@ -75,26 +76,28 @@ export function AdminRoutesWorkspace() {
     setNote("");
   }
 
-  function beginEditRoute(id: string) {
-    if (!id) return;
-    void perform(async (signal, current) => {
-      const { route } = await read(`/api/admin/routes?id=${encodeURIComponent(id)}`, signal);
-      if (!current()) return;
-      const { coordinates: points, ...metadata } = route as AdminRaceRoute;
-      setDraft(metadata);
-      setCoordinates(JSON.stringify(points));
-      setMatchMeta({
-        status: metadata.match_status ?? "pending",
-        metrics: metadata.match_metrics ?? undefined,
-        matched_geometry: metadata.matched_geometry ?? null,
-        active_geometry_source: metadata.active_geometry_source ?? "raw",
-        matched_at: metadata.matched_at ?? null,
-      });
-      if (metadata.match_mode && ["walk", "hike", "bicycle", "road_bike", "drive"].includes(metadata.match_mode)) {
-        setMatchMode(metadata.match_mode as MapMatchMode);
-      }
-      setEditorOpen(true);
+  async function fetchEditor(id: string, signal: AbortSignal, current: () => boolean) {
+    const { route } = await read(`/api/admin/routes?id=${encodeURIComponent(id)}`, signal);
+    if (!current()) return;
+    const { coordinates: points, ...metadata } = route as AdminRaceRoute;
+    setDraft(metadata);
+    setCoordinates(JSON.stringify(points));
+    setMatchMeta({
+      status: metadata.match_status ?? "pending",
+      metrics: metadata.match_metrics ?? undefined,
+      matched_geometry: metadata.matched_geometry ?? null,
+      active_geometry_source: metadata.active_geometry_source ?? "raw",
+      matched_at: metadata.matched_at ?? null,
     });
+    if (metadata.match_mode && ["walk", "hike", "bicycle", "road_bike", "drive"].includes(metadata.match_mode)) {
+      setMatchMode(metadata.match_mode as MapMatchMode);
+    }
+    setEditorOpen(true);
+  }
+
+  function beginEditRoute(id: string) {
+    if (!id || busy) return;
+    void perform((signal, current) => fetchEditor(id, signal, current), "read");
   }
 
   function assignOnboardingSurface() {
@@ -103,7 +106,7 @@ export function AdminRoutesWorkspace() {
     void perform(async (signal, current) => {
       await read("/api/admin/routes/surface", signal, { surfaceId: ONBOARDING_OVERTAKE_SURFACE_ID, routeId: routeId.trim() });
       if (!current()) return;
-      setNote("Onboarding overtake surface updated.");
+      setReceipt("Onboarding overtake surface updated.");
       loadCatalog();
     });
   }
@@ -123,7 +126,7 @@ export function AdminRoutesWorkspace() {
         active_geometry_source: metadata.active_geometry_source ?? "raw",
         matched_at: metadata.matched_at ?? null,
       });
-      setNote(metadata.updated_at ? "Route saved." : "Route added to the catalog.");
+      setReceipt(draft.updated_at ? "Route saved." : "Route added to the catalog.");
       loadCatalog();
     });
   }
@@ -135,10 +138,13 @@ export function AdminRoutesWorkspace() {
       setNote("No active routes in the catalog.");
       return;
     }
-    const mode = matchMode;
-    if (!window.confirm(`Snap ${activeCount} active route${activeCount === 1 ? "" : "s"} to roads (${mode})? Raw GPS is unchanged; this calls Geoapify for each route.`)) {
-      return;
-    }
+    setBulkConfirmation({ count: activeCount, mode: matchMode });
+  }
+
+  function confirmBulkMapMatch() {
+    if (!bulkConfirmation || busy) return;
+    const { mode } = bulkConfirmation;
+    setBulkConfirmation(null);
     void perform(async (signal, current) => {
       const { reports } = await read("/api/admin/routes/match", signal, { allActive: true, mode });
       if (!current()) return;
@@ -146,11 +152,11 @@ export function AdminRoutesWorkspace() {
       const matched = rows.filter((row) => row.status === "matched").length;
       const flagged = rows.filter((row) => row.status === "flagged").length;
       const failed = rows.filter((row) => row.status === "failed").length;
-      setNote(
+      setReceipt(
         `Bulk match (${mode}): ${matched} matched, ${flagged} flagged, ${failed} failed of ${rows.length}.`,
+        failed || flagged ? "warning" : "success",
       );
-      loadCatalog();
-      if (draft?.id && editorOpen) beginEditRoute(draft.id);
+      loadCatalog(draft?.id && editorOpen ? draft.id : undefined);
     });
   }
 
@@ -184,12 +190,13 @@ export function AdminRoutesWorkspace() {
         active_geometry_source: saved.active_geometry_source ?? match.activeGeometrySource,
         matched_at: saved.matched_at ?? new Date().toISOString(),
       });
-      setNote(
+      setReceipt(
         saved.match_status === "matched"
           ? "Map match succeeded. Future wave assignments use matched geometry."
           : saved.match_status === "flagged"
             ? "Map match finished with QA flags. Production keeps the raw path."
             : "Map match failed. Raw geometry unchanged.",
+        saved.match_status === "matched" ? "success" : "warning",
       );
     });
   }
@@ -198,17 +205,18 @@ export function AdminRoutesWorkspace() {
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
+      <AdminRequestFeedback receipt={receipt} notice={notice} busy={busy} />
       <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
         <SectionHeader title="Catalog" action={
           <div className="focus-actions">
-            <button type="button" className="fb-btn-line" disabled={busy} onClick={loadCatalog}>Refresh</button>
-            <button type="button" className="fb-btn" disabled={busy} onClick={beginNewRoute}>New route</button>
+            <AdminButton disabled={busy} onClick={() => loadCatalog()}>Refresh</AdminButton>
+            <AdminButton variant="primary" disabled={busy} onClick={beginNewRoute}>New route</AdminButton>
           </div>
         } />
         <AppParagraph typographyRole="body">
           Active rotation{overview?.activeIds.length ? `: ${overview.activeIds.join(" → ")}` : " is empty."} New competition waves pick from active routes unless overridden on the Waves page.
         </AppParagraph>
-        <div className="focus-actions" style={{ alignItems: "end", flexWrap: "wrap", gap: 12 }}>
+        <AdminFilterBar label="Bulk route actions">
           <label className="fb-copy" style={{ margin: 0 }}>
             Bulk match mode
             <select
@@ -225,11 +233,13 @@ export function AdminRoutesWorkspace() {
               <option value="drive">drive</option>
             </select>
           </label>
-          <button type="button" className="fb-btn-line" disabled={busy || !routes.some(route => route.inRotation)} onClick={runBulkMapMatch}>
+          <AdminButton disabled={busy || !routes.some(route => route.inRotation)} onClick={runBulkMapMatch}>
             Snap all active routes
-          </button>
-        </div>
-        {overview ? (
+          </AdminButton>
+        </AdminFilterBar>
+        {overview && !overview.catalog.length ? (
+          <AdminEmptyState title="No routes yet" description="Create a route to enable 3D course assignment." />
+        ) : overview ? (
           <AdminTable ariaLabel="Route catalog">
             <thead>
               <tr>
@@ -237,12 +247,12 @@ export function AdminRoutesWorkspace() {
                 <th style={adminCell}>Rotation</th>
                 <th style={adminCell}>Frozen</th>
                 <th style={adminCell}>Upcoming</th>
-                <th style={adminCell}></th>
+                <th style={adminCell}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {overview.catalog.map(route => (
-                <tr key={route.id} style={draft?.id === route.id && editorOpen ? { background: "var(--wash)" } : undefined}>
+                <tr key={route.id} style={draft?.id === route.id && editorOpen ? { background: "var(--app-accent-secondary-soft)" } : undefined}>
                   <td style={adminCell}>
                     <strong>{route.name}</strong>
                     <br />
@@ -260,18 +270,18 @@ export function AdminRoutesWorkspace() {
             </tbody>
           </AdminTable>
         ) : (
-          <AppParagraph typographyRole="body">Loading catalog…</AppParagraph>
+          <AppParagraph typographyRole="body">{busy ? "Loading catalog…" : "Catalog unavailable. Refresh to try again."}</AppParagraph>
         )}
       </section>
 
       {editorOpen && draft ? (
-        <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12, border: "2px solid var(--line)" }} aria-labelledby="route-editor-heading">
-          <SectionHeader title={draft.updated_at ? `Edit · ${draft.name || draft.id}` : "New route"} />
-          <p id="route-editor-heading" className="fb-copy" style={{ margin: 0 }}>
+        <AdminDetailPanel title={draft.updated_at ? `Edit · ${draft.name || draft.id}` : "New route"}>
+          <p className="fb-copy" style={{ margin: 0 }}>
             {draft.updated_at ? "Changes apply to the catalog and future waves. Started waves keep their frozen geometry." : "Define an ID, name, and GPS path, then save to add it to the catalog."}
           </p>
           <div className="admin-split" style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}>
             <form onSubmit={event => { event.preventDefault(); save(); }} style={{ display: "grid", gap: 12, alignContent: "start" }}>
+              <AdminFormSection title="Route details">
               <label className="fb-copy">Route ID<input className="fb-input" style={{ display: "block", width: "100%" }} value={draft.id} required pattern="[a-z0-9-]{3,80}" maxLength={80} disabled={busy || draft.updated_at !== null} onChange={event => setDraft({ ...draft, id: event.target.value })} /></label>
               <label className="fb-copy">Name<input className="fb-input" style={{ display: "block", width: "100%" }} value={draft.name} required maxLength={120} disabled={busy} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
               <label className="fb-copy">Location<input className="fb-input" style={{ display: "block", width: "100%" }} value={draft.location} maxLength={160} disabled={busy} onChange={event => setDraft({ ...draft, location: event.target.value })} /></label>
@@ -290,6 +300,7 @@ export function AdminRoutesWorkspace() {
                 });
               }} /></label>
               <label className="fb-copy">Coordinates · longitude, latitude<textarea className="fb-input" style={{ display: "block", width: "100%", minHeight: 120 }} value={coordinates} maxLength={MAX_ADMIN_ROUTE_BYTES} disabled={busy} placeholder="[[-73.97,40.76],[-73.96,40.77]]" onChange={event => setCoordinates(event.target.value)} /></label>
+              </AdminFormSection>
               <div className="focus-actions">
                 <button type="submit" className="fb-btn" disabled={busy || !("course" in coordPreview && coordPreview.course) || !draft.name.trim() || !draft.id.trim()}>{busy ? "Working…" : draft.updated_at ? "Save changes" : "Add route"}</button>
                 <button type="button" className="fb-btn-line" disabled={busy} onClick={() => { setEditorOpen(false); setDraft(null); }}>Close</button>
@@ -342,7 +353,7 @@ export function AdminRoutesWorkspace() {
               )}
             </div>
           </div>
-        </section>
+        </AdminDetailPanel>
       ) : null}
 
       {editorOpen && draft?.updated_at && matchMeta?.matched_geometry && matchMeta.matched_geometry.length >= 2 && coordPreview.course ? (
@@ -400,7 +411,7 @@ export function AdminRoutesWorkspace() {
         </section>
       ) : null}
 
-      <AdminStatusNote note={note} />
+      {bulkConfirmation && <AdminConfirmDialog open title="Snap active routes?" description={`Snap ${bulkConfirmation.count} active route(s) to roads (${bulkConfirmation.mode}). Raw GPS is unchanged; this calls Geoapify for each route.`} confirmLabel="Snap routes" onCancel={() => setBulkConfirmation(null)} onConfirm={confirmBulkMapMatch} />}
     </div>
   );
 }
