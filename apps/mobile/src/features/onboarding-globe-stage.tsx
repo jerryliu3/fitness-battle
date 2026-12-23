@@ -265,7 +265,7 @@ export function OnboardingGlobeStage({
   function focusPin(sport: SportId) {
     dismissPhotoCredit();
     void playCue("selection");
-    const nextCircuit = onboardingWorldCircuitForSport(sport);
+    const nextCircuit = onboardingWorldCircuitForSport(sport, undefined, routePins);
     setHasDraggedGlobe(true);
     track("globe_pin_tapped", { city: nextCircuit.shortLabel, sport });
     setAnimationMode("flyTo");
@@ -279,7 +279,7 @@ export function OnboardingGlobeStage({
   function toggleCard(sport: SportId) {
     dismissPhotoCredit();
     void playCue("selection");
-    const nextCircuit = onboardingWorldCircuitForSport(sport);
+    const nextCircuit = onboardingWorldCircuitForSport(sport, undefined, routePins);
     const willSelect = !selectedSports.includes(sport);
     track("sport_card_selected", {
       city: nextCircuit.shortLabel,
@@ -564,7 +564,7 @@ export function OnboardingGlobeStage({
             {SPORTS.map((sport) => {
               const joined = selectedSports.includes(sport.id);
               const focused = selectedSport === sport.id;
-              const tileCircuit = onboardingWorldCircuitForSport(sport.id);
+              const tileCircuit = onboardingWorldCircuitForSport(sport.id, undefined, routePins);
               const tileEvent = catalogBySport.get(sport.id);
               const cityLabel = tileEvent?.city ?? tileCircuit.shortLabel;
               const photo = tileEvent?.photo ?? null;

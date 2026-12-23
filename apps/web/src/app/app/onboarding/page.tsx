@@ -56,6 +56,7 @@ import { EventRegistration } from "@/features/arena/event-registration";
 import { CoursePreview } from "@/features/arena/course-preview";
 import "@/features/arena/event-home.css";
 import { readGuestIntroDraft } from "@/lib/guest-intro";
+import { useOnboardingCatalog } from "@/lib/use-onboarding-catalog";
 import "@/features/club/onboarding.css";
 
 const WEB_PROVIDERS = PROVIDERS.filter((p) => p.id !== "apple_health" && p.id !== "google_health");
@@ -78,6 +79,7 @@ async function historyJson<T>(path: string, options?: RequestInit): Promise<T> {
 function Setup({ preview }: { preview: boolean }) {
   const { state, dispatch, loadStatus, refresh } = useCompete();
   const { user, offlineMode } = useAuth();
+  const { routePins } = useOnboardingCatalog();
   const router = useRouter();
   const params = useSearchParams();
   const previewSport = preview ? SPORTS.find((item) => item.id === params.get("sport"))?.id : undefined;
@@ -517,7 +519,7 @@ function Setup({ preview }: { preview: boolean }) {
 
   if (!state || loadedKey !== key) return <AppParagraph>Loading setup…</AppParagraph>;
 
-  const circuit = onboardingWorldCircuitForSport(sport);
+  const circuit = onboardingWorldCircuitForSport(sport, undefined, routePins, state);
   const displayName = name.trim() || "Athlete";
   const activeAvatarUrl = photoDataUrl ?? state.avatarUrl ?? onboardingPortrait({ sport, name: displayName, city: "", countryCode });
 
@@ -794,7 +796,7 @@ function Setup({ preview }: { preview: boolean }) {
 
   return (
     <section ref={top} className="onboarding fb-stack">
-      {state && step < 4 ? (
+      {state && step <= 4 ? (
         <div className="onboarding-map-prefetch" aria-hidden>
           {eventsToJoin.map((item) => (
             <CoursePreview key={item} sport={item} queued={false} state={state} discovery />
@@ -1039,7 +1041,7 @@ function Setup({ preview }: { preview: boolean }) {
             <div className="onboarding-ticket-pills" role="tablist" aria-label="Confirmed events">
               {eventsToJoin.map((item) => {
                 const activeItem = activeTicketSport === item;
-                const itemCircuit = onboardingWorldCircuitForSport(item);
+                const itemCircuit = onboardingWorldCircuitForSport(item, undefined, routePins, state);
                 return (
                   <button
                     key={item}

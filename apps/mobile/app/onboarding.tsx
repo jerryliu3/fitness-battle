@@ -70,6 +70,7 @@ import { useAuth } from "../src/lib/auth";
 import { useCompeteStore } from "../src/lib/compete-store";
 import { requestApi } from "../src/lib/api";
 import { mobileEnv } from "../src/lib/env";
+import { useOnboardingCatalog } from "../src/lib/onboarding-catalog";
 import { providersForDevice } from "../src/lib/platform-providers";
 import { createAppleHealthDeps, createHealthConnectDeps, requestDeviceHealthAuthorization, syncAppleHealth, syncHealthConnect } from "../src/lib/device-health";
 import { isCloudOAuthProvider, startCloudTrackerConnect } from "../src/lib/tracker-connect";
@@ -98,6 +99,7 @@ export default function Onboarding() {
   const { state, canWrite, canWriteLocal, dispatch, refresh, accountKey, debugActive } = useCompeteStore();
   const { blocks } = useAthleteBlocks();
   const { user, accessToken, offlineMode } = useAuth();
+  const { routePins } = useOnboardingCatalog();
   const writable = canWrite || canWriteLocal || offlineMode;
   const router = useRouter();
   const params = useLocalSearchParams<{ preview?: string; sport?: string; invite?: string; calibratedProvider?: string }>();
@@ -717,7 +719,7 @@ export default function Onboarding() {
     );
   }
 
-  const circuit = onboardingWorldCircuitForSport(sport);
+  const circuit = onboardingWorldCircuitForSport(sport, undefined, routePins, state);
   const displayName = name.trim() || "Athlete";
   const activeAvatarUrl = photoDataUrl ?? state.avatarUrl ?? onboardingPortrait({ sport, name: displayName, city: "", countryCode });
 
@@ -1032,13 +1034,14 @@ export default function Onboarding() {
   const content = (
     <SafeAreaProvider>
       <SafeAreaView style={f.safe} edges={["top", "bottom"]}>
-        {state && ready && step < 4 ? (
+        {state && ready && step <= 4 ? (
           <OnboardingTicketMapPrefetch
             state={state}
             sports={eventsToJoin}
             accountKey={accountKey}
             debugActive={Boolean(debugActive)}
             blockedIds={blocks.map((block) => block.id)}
+            accessToken={accessToken ?? undefined}
           />
         ) : null}
         <OnboardingProgress index={step} count={titles.length} />
@@ -1398,7 +1401,7 @@ export default function Onboarding() {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
                   {eventsToJoin.map((item, idx) => {
                     const activeItem = activeTicketSport === item;
-                    const itemCircuit = onboardingWorldCircuitForSport(item);
+                    const itemCircuit = onboardingWorldCircuitForSport(item, undefined, routePins, state);
                     return (
                       <Pressable
                         key={item}
