@@ -1,4 +1,5 @@
 import { SHELL_COLORS } from "./shell";
+import type { AvatarRecipe } from "./avatar-recipe";
 
 /** Presentation only. A fixed distance window; never normalizes or changes standings. */
 export interface ArenaViewWindow {
@@ -8,6 +9,7 @@ export interface ArenaViewWindow {
 export interface ArenaSceneLane {
   mystery?: boolean;
   avatarUrl?: string | null;
+  avatar?: AvatarRecipe | null;
   id: string;
   name: string;
   initials: string;

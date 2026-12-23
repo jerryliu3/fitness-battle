@@ -26,3 +26,11 @@ export {
 } from "./geometry";
 
 export { StrengthStadium } from "./strength/strength-stadium";
+export {
+  loadRacerAssets,
+  createRacerAvatar,
+  RacerStudio,
+  type RacerAssets,
+  type RacerAvatarHandle,
+  type RacerStudioProps,
+} from "./racer";

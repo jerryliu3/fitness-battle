@@ -11,6 +11,7 @@
     "./crew-scene": "./src/crew/scene.tsx",
     "./crew/route-paint": "./src/crew/route-paint.ts",
     "./avatar": "./src/avatar.ts",
+    "./racer": "./src/racer/index.ts",
     "./live-pursuit": "./src/live-pursuit.tsx",
     "./live-pursuit.css": "./src/live-pursuit.css",
     "./vitals-body": "./src/vitals-body/index.ts",
