@@ -239,7 +239,7 @@ export function OnboardingGlobeStage({
 
   function backToLanding() {
     void playCue("selection");
-    setAnimationMode("linearTo");
+    setAnimationMode("easeTo");
     setCameraDurationMs(360);
     onStageChange(0);
   }
