@@ -704,19 +704,18 @@ it("keeps the selected Steps portrait at the same geographic coordinate as the r
   await act(async () => pressRival());
   expect(onSelect).not.toHaveBeenCalled();
   await act(async () => renderer.update(draw(500, true, false)));
-  await act(async () => {
-    const frames = [...scheduledFrames.values()];
-    scheduledFrames.clear();
-    frames.forEach(frame => frame(16));
+  // Native sync replay commits the target to Mapbox immediately; interpolation runs on the display clock.
+  const target500 = raceCoursePosition(course, 500).coordinate;
+  expect(calls.setCamera.mock.lastCall![0]).toMatchObject({
+    centerCoordinate: target500,
+    animationMode: "linearTo",
+    animationDuration: 64,
   });
-  const intermediate = calls.setCamera.mock.lastCall![0].centerCoordinate;
-  expect(intermediate[0]).toBeGreaterThan(raceCoursePosition(course, 450).coordinate[0]);
-  expect(intermediate[0]).toBeLessThan(raceCoursePosition(course, 500).coordinate[0]);
-  expect(nativeMarkers().map(marker => marker.props.coordinate)).toContainEqual(intermediate);
-  expect(selected()[0]!.props.detail).toBe("2nd · 463 steps");
+  expect(nativeMarkers().map(marker => marker.props.coordinate)).toContainEqual(target500);
+  expect(selected()[0]!.props.detail).toMatch(/500 steps$/);
   expect(calls.setCamera.mock.lastCall![0]).not.toHaveProperty("zoomLevel");
   await finishCameraTravel();
-  expect(calls.setCamera.mock.lastCall![0].centerCoordinate).toEqual(raceCoursePosition(course, 500).coordinate);
+  expect(calls.setCamera.mock.lastCall![0].centerCoordinate).toEqual(target500);
   // Lift from the pinch and verify that an intentional tap still works.
   await act(async () => map.props.onTouchEnd({ nativeEvent: { touches: [] } }));
   await act(async () => {

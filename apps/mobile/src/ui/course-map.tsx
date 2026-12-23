@@ -231,7 +231,7 @@ const { colors: appearanceColors } = useAppTheme();
   const smoothReplay = active && replayActive && unit === "steps" && !isFuelingCourse && !scrubbing && !reduced && !directProjection;
   const syncReplayMarkers = positionLock && active && Boolean(replay) && !reduced && !directProjection;
   const syncReplayFollow = syncReplayMarkers && followAthlete;
-  const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay);
+  const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay && !syncReplayMarkers);
   const scene = useMemo(
     () => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres),
     [course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres],
