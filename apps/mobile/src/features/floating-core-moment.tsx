@@ -45,7 +45,7 @@ import { useCompetitionCourse } from "./use-competition-course";
 const REPLAY = { zoomBoost: 0, focus: 0, passEffects: [] };
 const ignoreMapChrome = () => {};
 const REST = { progress: 0, power: 0, flowPhase: 0, overtakePulse: 0 };
-const ROUTE_DURATION_MS = 15_000;
+const ROUTE_METRES_PER_SECOND = 1000;
 const MILE_METRES = 1609.344;
 const HAPTIC_CUES = {
   impact_medium: "medium", impact_light: "light", impact_heavy: "heavy", notification_success: "success",
@@ -165,6 +165,8 @@ export function FloatingCoreMoment({
     void playCue(HAPTIC_CUES[HAPTIC_PRESETS.holdStart]);
     const from = frameState.current;
     const fromClock = invertMotionProgress(from.progress);
+    const metres = raceEffortMetres(scene.delta, moment.unit) ?? 0;
+    const duration = Math.max(1500, 1000 * metres / ROUTE_METRES_PER_SECOND);
     let started: number | null = null;
     let last = 0;
     let lastHaptic = 0;
@@ -172,7 +174,7 @@ export function FloatingCoreMoment({
     const tick = (now: number) => {
       started ??= now;
       const elapsed = now - started;
-      const clock = Math.min(1, fromClock + elapsed / ROUTE_DURATION_MS);
+      const clock = Math.min(1, fromClock + elapsed / duration);
       const progress = easeMotionProgress(clock);
       if (clock >= 1 || progress >= 1) {
         complete();
@@ -271,7 +273,10 @@ export function FloatingCoreMoment({
               const paused = floatingCoreDistancePill(moment, floatingCoreScene(moment, frameState.current.progress));
               AccessibilityInfo.announceForAccessibility?.(`Paused. ${paused.text}.`);
             }}
-            style={({ pressed }) => pressed && !reduced ? { transform: [{ scale: 0.94 }] } : undefined}
+            style={({ pressed }) => [
+              { backgroundColor: c.card, borderRadius: orbSize / 2 },
+              pressed && !reduced && { transform: [{ scale: 0.94 }] },
+            ]}
           >
             <EnergyCoreOrb fraction={1 - frame.progress} label={String(remainingCharge)} caption="Charge"
               size={orbSize} active={playing} animated={false} />
@@ -318,7 +323,7 @@ const styles = StyleSheet.create({
   tools: { position: "absolute", right: 14, gap: 10 },
   tool: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   toolSpacer: { width: 44 },
-  dock: { position: "absolute", left: 0, right: 0, alignItems: "center", justifyContent: "center" },
+  dock: { position: "absolute", zIndex: 4, left: 0, right: 0, alignItems: "center", justifyContent: "center" },
   skip: { position: "absolute", right: 16 },
   action: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   overtakeChip: { borderRadius: 12, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 3 },

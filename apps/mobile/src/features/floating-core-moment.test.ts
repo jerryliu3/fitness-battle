@@ -199,7 +199,7 @@ describe("FloatingCoreMoment", () => {
     await act(async () => findButton(renderer, "Hold to move")!.props.onPressIn());
     await stepFrame(0);
     expect(map().progress).toBeCloseTo(pausedAt);
-    await stepFrame(15_000);
+    await stepFrame(16_100);
     expect(map().arrived).toBe(true);
     expect(textsOf(renderer)).toContain("+10.0 mi added");
     expect(renderer.root.findByType("CompeteSheet" as never).props.fixedDock).toBe(true);
