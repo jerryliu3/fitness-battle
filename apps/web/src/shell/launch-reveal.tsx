@@ -2,6 +2,7 @@
 
 import { createContext, useLayoutEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { isAdminPath } from "@/lib/auth/admin-access";
 import { useAuth } from "@/components/auth-context";
 import { BootLoadingContext, useBootRequests } from "./boot-readiness";
 import { SplitRevealSplash } from "./split-reveal-splash";
@@ -15,7 +16,7 @@ export function LaunchReveal({ children }: { children: ReactNode }) {
   const { loading } = useAuth();
   const { pending, report } = useBootRequests();
   const [finished, setFinished] = useState(false);
-  const product = /^\/app(?:\/|$)/.test(path) && !/^\/app\/(?:pace|standings)(?:\/|$)/.test(path);
+  const product = !isAdminPath(path) && /^\/app(?:\/|$)/.test(path) && !/^\/app\/(?:pace|standings)(?:\/|$)/.test(path);
   const covering = !finished && (product || path === "/login" || path === "/signup");
 
   useLayoutEffect(() => {

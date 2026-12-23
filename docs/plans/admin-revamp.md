@@ -2,7 +2,7 @@
 
 **Target repository:** `jerryliu3/fitness-battle`  
 **Product:** Overtaek / Fitness Battle  
-**Status:** Execution plan; PR 01 prepared for review (verification gates outstanding)  
+**Status:** Execution plan; PR 01 and PR 02 prepared for review (verification gates outstanding)  
 **Delivery model:** One numbered step = one independently reviewable PR, merged in order.
 
 ## 1. Objective and scope
@@ -299,7 +299,7 @@ The final workspaces are Overview, Waves, Courses, Special events, Athletes and 
 | PR | Scope | Status |
 |---|---|---|
 | 01 | Baseline and regression safety | In review — see [baseline and verification](admin-baseline.md) |
-| 02 | Dedicated shell | Planned |
+| 02 | Dedicated shell | Implemented on stacked branch `admin/02-shell`; CI and visual review pending |
 | 03 | Shared primitives | Planned |
 | 04 | Course library | Planned |
 | 05 | Course editor and QA | Planned |
