@@ -145,11 +145,9 @@ export function OnboardingGlobeStage({
     () => new Map<SportId, OnboardingCatalogEvent>(catalog.events.map((event) => [event.sport, event])),
     [catalog.events],
   );
-  const activeCreditEvent = useMemo(() => {
-    if (!creditSport) return null;
-    const ev = catalogBySport.get(creditSport);
-    return ev?.photo ? ev : null;
-  }, [catalogBySport, creditSport]);
+  useEffect(() => {
+    if (stage === 0) setCreditSport(null);
+  }, [stage]);
   const horizonFraming = useMemo(
     () => horizonGlobeFraming(stageSize.width, stageSize.height, screen0HeaderH + 46),
     [stageSize.width, stageSize.height, screen0HeaderH],
@@ -255,11 +253,17 @@ export function OnboardingGlobeStage({
   }
 
   function stepCarousel(delta: -1 | 1) {
+    dismissPhotoCredit();
     const next = (carouselStepRef.current + delta + SPORTS.length) % SPORTS.length;
     scrollToSportIndex(next, true);
   }
 
+  function dismissPhotoCredit() {
+    setCreditSport(null);
+  }
+
   function focusPin(sport: SportId) {
+    dismissPhotoCredit();
     void playCue("selection");
     const nextCircuit = onboardingWorldCircuitForSport(sport);
     setHasDraggedGlobe(true);
@@ -273,6 +277,7 @@ export function OnboardingGlobeStage({
   }
 
   function toggleCard(sport: SportId) {
+    dismissPhotoCredit();
     void playCue("selection");
     const nextCircuit = onboardingWorldCircuitForSport(sport);
     const willSelect = !selectedSports.includes(sport);
@@ -289,6 +294,7 @@ export function OnboardingGlobeStage({
   }
 
   function handleFirstDrag() {
+    setCreditSport(null);
     if (!dragLoggedRef.current) {
       dragLoggedRef.current = true;
       track("globe_manual_dragged", { screen: "onboarding_screen_1" });
@@ -545,6 +551,7 @@ export function OnboardingGlobeStage({
             showsHorizontalScrollIndicator={false}
             decelerationRate="normal"
             scrollEventThrottle={16}
+            onScrollBeginDrag={dismissPhotoCredit}
             onScroll={(e) => {
               const x = e.nativeEvent.contentOffset.x;
               if (cardSpan <= 0) return;
@@ -661,32 +668,89 @@ export function OnboardingGlobeStage({
                         {cityLabel}
                       </AppText>
                       {photo && (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Photo credit for ${cityLabel}`}
-                          hitSlop={8}
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            setCreditSport((cur) => (cur === sport.id ? null : sport.id));
-                          }}
-                          style={{
-                            width: 17,
-                            height: 17,
-                            borderRadius: 9,
-                            backgroundColor: creditSport === sport.id ? "rgba(255, 255, 255, 0.94)" : "rgba(255, 255, 255, 0.22)",
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                        >
-                          <AppText
-                            accessible={false}
-                            allowFontScaling={false}
-                            role="nav"
-                            style={{ color: creditSport === sport.id ? "#0F1115" : "#FFFFFF" }}
+                        <View style={{ position: "relative", flexShrink: 0 }}>
+                          {stage === 1 && creditSport === sport.id && (
+                            <View
+                              pointerEvents="box-none"
+                              style={{
+                                position: "absolute",
+                                bottom: 22,
+                                right: -6,
+                                zIndex: 40,
+                                maxWidth: Math.min(248, cardWidth - 24),
+                                flexDirection: "row",
+                                alignItems: "flex-start",
+                                gap: 6,
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
+                                borderRadius: SHELL_RADIUS.pill,
+                                backgroundColor: "rgba(255, 255, 255, 0.98)",
+                                borderWidth: 1,
+                                borderColor: "rgba(15, 17, 21, 0.1)",
+                                shadowColor: "#000000",
+                                shadowOffset: { width: 0, height: 2 },
+                                shadowOpacity: 0.1,
+                                shadowRadius: 8,
+                                elevation: 4,
+                              }}
+                            >
+                              <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
+                                <AppText role="nav" secondary>{`${cityLabel}: Photo by `}</AppText>
+                                <Pressable
+                                  accessibilityRole="link"
+                                  onPress={() => void Linking.openURL(photo.photographerUrl).catch(() => {})}
+                                >
+                                  <AppText role="nav" style={{ textDecorationLine: "underline" }}>
+                                    {photo.photographerName}
+                                  </AppText>
+                                </Pressable>
+                                <AppText role="nav" secondary>{" on "}</AppText>
+                                <Pressable
+                                  accessibilityRole="link"
+                                  onPress={() => void Linking.openURL(photo.sourceUrl).catch(() => {})}
+                                >
+                                  <AppText role="nav" style={{ textDecorationLine: "underline" }}>
+                                    Unsplash
+                                  </AppText>
+                                </Pressable>
+                              </View>
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel="Close photo credit"
+                                hitSlop={6}
+                                onPress={dismissPhotoCredit}
+                              >
+                                <AppText role="nav" secondary>✕</AppText>
+                              </Pressable>
+                            </View>
+                          )}
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Photo credit for ${cityLabel}`}
+                            hitSlop={8}
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              setCreditSport((cur) => (cur === sport.id ? null : sport.id));
+                            }}
+                            style={{
+                              width: 17,
+                              height: 17,
+                              borderRadius: 9,
+                              backgroundColor: creditSport === sport.id ? "rgba(255, 255, 255, 0.94)" : "rgba(255, 255, 255, 0.22)",
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
                           >
-                            i
-                          </AppText>
-                        </Pressable>
+                            <AppText
+                              accessible={false}
+                              allowFontScaling={false}
+                              role="nav"
+                              style={{ color: creditSport === sport.id ? "#0F1115" : "#FFFFFF" }}
+                            >
+                              i
+                            </AppText>
+                          </Pressable>
+                        </View>
                       )}
                     </View>
                   </View>
@@ -694,60 +758,6 @@ export function OnboardingGlobeStage({
               );
             })}
           </ScrollView>
-
-          {activeCreditEvent?.photo && (
-            <View
-              style={{
-                position: "absolute",
-                top: -36,
-                alignSelf: "center",
-                zIndex: 30,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: SHELL_RADIUS.pill,
-                backgroundColor: "rgba(255, 255, 255, 0.96)",
-                borderWidth: 1,
-                borderColor: "rgba(15, 17, 21, 0.1)",
-                shadowColor: "#000000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.08,
-                shadowRadius: 8,
-                elevation: 3,
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
-                <AppText role="nav" secondary>{`${activeCreditEvent.city}: Photo by `}</AppText>
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() => void Linking.openURL(activeCreditEvent.photo!.photographerUrl).catch(() => {})}
-                >
-                  <AppText role="nav" style={{ textDecorationLine: "underline" }}>
-                    {activeCreditEvent.photo.photographerName}
-                  </AppText>
-                </Pressable>
-                <AppText role="nav" secondary>{" on "}</AppText>
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() => void Linking.openURL(activeCreditEvent.photo!.sourceUrl).catch(() => {})}
-                >
-                  <AppText role="nav" style={{ textDecorationLine: "underline" }}>
-                    Unsplash
-                  </AppText>
-                </Pressable>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close photo credit"
-                hitSlop={6}
-                onPress={() => setCreditSport(null)}
-              >
-                <AppText role="nav" secondary>✕</AppText>
-              </Pressable>
-            </View>
-          )}
 
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 }}>
             <Pressable

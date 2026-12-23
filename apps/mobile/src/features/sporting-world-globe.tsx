@@ -14,6 +14,7 @@ import Mapbox, {
 import {
   adaptiveGlobeSpinDegPerSec,
   globeSpinCameraTargetLongitude,
+  MEDAL_GOLD,
   normalizeLongitude,
   selectHorizonSpinPin,
   selectNearestVisiblePin,
@@ -27,6 +28,9 @@ import { useReducedMotion } from "../ui/use-reduced-motion";
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
 const AnimatedCircleLayer = Animated.createAnimatedComponent(CircleLayer);
 const SCROLL_SHRINK_DISTANCE = 220;
+/** Mapbox Standard labels on the welcome globe: ink fill + white halo (matches pre-carousel city pills). */
+const GLOBE_PIN_LABEL_INK = "#142b3b";
+const GLOBE_PIN_LABEL_HALO = "#ffffff";
 
 export default function SportingWorldGlobeNative({
   pins,
@@ -456,7 +460,9 @@ export default function SportingWorldGlobeNative({
             slot="top"
             filter={["==", ["get", "selected"], 1]}
             style={{
-              circleColor: c.podiumGold,
+              circleColor: MEDAL_GOLD.srgb,
+              circleStrokeColor: MEDAL_GOLD.srgb,
+              circleStrokeWidth: 0,
               circleRadius: pulseRadius as unknown as number,
               circleOpacity: pulseOpacity as unknown as number,
               circlePitchAlignment: "map",
@@ -470,9 +476,9 @@ export default function SportingWorldGlobeNative({
               textField: ["get", "shortLabel"],
               textSize: showAllPinLabels ? 11 : 12.5,
               textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
-              textColor: showAllPinLabels ? c.ink : c.white,
-              textHaloColor: showAllPinLabels ? c.white : "#142b3b",
-              textHaloWidth: showAllPinLabels ? 2 : 2.5,
+              textColor: lightPins ? GLOBE_PIN_LABEL_INK : c.white,
+              textHaloColor: lightPins ? GLOBE_PIN_LABEL_HALO : "#142b3b",
+              textHaloWidth: 2.5,
               textAnchor: "bottom",
               textOffset: [0, -1.35],
               textAllowOverlap: showAllPinLabels,
