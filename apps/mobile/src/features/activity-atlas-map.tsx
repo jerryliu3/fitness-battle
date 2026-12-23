@@ -68,7 +68,7 @@ function AtlasReplayMarker({ lines, color, running, onFinish }: {
 }
 
 export default function ActivityAtlasMap({
-  routes, raceRoutes, selectedRaceRoute, onSelectRaceRoute, pins, layer, profile, target, selected, raceId, replay, onReplayFinish, onSelect, onSelectRace, onCameraIdle, paddingTop, paddingBottom, ornamentBottom, onMapPress, onClusterPress, onError,
+  routes, raceRoutes, selectedRaceRoute, onSelectRaceRoute, pins, layer, profile, initialCamera, target, selected, raceId, replay, onReplayFinish, onSelect, onSelectRace, onCameraIdle, paddingTop, paddingBottom, ornamentBottom, onMapPress, onClusterPress, onError,
 }: {
   routes: AtlasRoute[];
   raceRoutes: readonly SportingAtlasRoute[];
@@ -77,6 +77,7 @@ export default function ActivityAtlasMap({
   pins: readonly SportingWorldPin[];
   layer: "activities" | "races";
   profile: { label: string; coordinate: LngLat } | null;
+  initialCamera?: AtlasCameraTarget | null;
   target: AtlasCameraTarget | null;
   selected: string | null;
   onSelect: (id: string) => void;
@@ -101,7 +102,18 @@ export default function ActivityAtlasMap({
   }, [replay, sceneActive, reducedMotion, onReplayFinish]);
   const camera = useRef<ComponentRef<typeof Camera>>(null);
   const defaultCenter: LngLat = routes[0]?.lines[0][0] ?? profile?.coordinate ?? [0, 20];
-  const initial = useRef({ centerCoordinate: defaultCenter, zoomLevel: 1.1 });
+  const initialCameraSettings = useMemo(() => {
+    const center = initialCamera?.center ?? defaultCenter;
+    const zoom = initialCamera?.zoom ?? 1.1;
+    return {
+      centerCoordinate: center,
+      zoomLevel: zoom,
+      heading: initialCamera?.heading ?? 0,
+      padding: { paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 },
+    };
+  // Frozen on initial mount so React re-renders never snap the Mapbox camera back to globe view.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [loaded, setLoaded] = useState(false);
   const appliedTarget = useRef<AtlasCameraTarget | null>(null);
   // ShapeSource serializes its geometry on render. Keep the full history stable
@@ -175,14 +187,15 @@ export default function ActivityAtlasMap({
 
   useEffect(() => {
     if (!target || !loaded || appliedTarget.current === target || !camera.current) return;
+    const duration = reducedMotion ? 0 : (target.duration ?? 500);
     appliedTarget.current = target;
     camera.current.setCamera({
       centerCoordinate: target.center,
       zoomLevel: target.zoom,
       heading: target.heading,
       padding: { paddingTop, paddingBottom, paddingLeft: 0, paddingRight: 0 },
-      animationMode: reducedMotion ? "none" : "easeTo",
-      animationDuration: reducedMotion ? 0 : (target.duration ?? 500),
+      animationMode: duration === 0 ? "none" : reducedMotion ? "none" : "easeTo",
+      animationDuration: duration,
     });
   }, [target, loaded, paddingTop, paddingBottom, reducedMotion]);
 
@@ -209,7 +222,7 @@ export default function ActivityAtlasMap({
       <StyleImport id="basemap" existing config={{ lightPreset, theme: "default", showPointOfInterestLabels: false, showTransitLabels: false, show3dObjects: false }} />
       <Camera
         ref={camera}
-        defaultSettings={initial.current}
+        defaultSettings={initialCameraSettings}
         minZoomLevel={0}
         maxZoomLevel={19}
       />

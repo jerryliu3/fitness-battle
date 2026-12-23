@@ -8,6 +8,8 @@ const mock = vi.hoisted(() => ({
   status: vi.fn(),
   window: vi.fn(),
   persistHighlights: vi.fn(),
+  persistBatch: vi.fn(),
+  completeImport: vi.fn(),
 }));
 vi.mock("@/lib/auth/request-user", () => ({ resolveRequestUserId: mock.user }));
 vi.mock("@/lib/fitness-history", async (importOriginal) => {
@@ -21,8 +23,18 @@ vi.mock("@/lib/fitness-history", async (importOriginal) => {
     fitnessSyncWindow: mock.window,
   };
 });
-vi.mock("@/lib/fitness-store", () => ({ persistHighlightActivities: mock.persistHighlights }));
-import { GET, PATCH, POST, DELETE } from "./route";
+vi.mock("@/lib/fitness-store", () => ({
+  persistHighlightActivities: mock.persistHighlights,
+  persistHistoryBatch: mock.persistBatch,
+  completeHistoryImport: mock.completeImport,
+  persistReadiness: vi.fn(),
+  createProviderStore: vi.fn(() => undefined),
+  serviceDb: vi.fn(() => null),
+}));
+vi.mock("@/lib/daily-health-store", () => ({ persistDailyHealth: vi.fn() }));
+vi.mock("@/lib/garmin-record-store", () => ({ persistSleepNight: vi.fn() }));
+vi.mock("@/lib/daily-digest-push", () => ({ markRecoveryCheckedIn: vi.fn() }));
+import { GET, PATCH, POST, PUT, DELETE } from "./route";
 
 function request(body: unknown, method = "POST") {
   return new Request("http://localhost/api/fitness/history", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -93,4 +105,42 @@ it("reports the durable account-wide lock", async () => {
 it("releases an unsuccessful attempt without consuming the import", async () => {
   expect((await DELETE(request({ lease: "ticket" }, "DELETE"))).status).toBe(200);
   expect(mock.finish).toHaveBeenCalledWith("owner", "ticket", false);
+});
+it("persists chunked full-history batches and finalizes boost via PUT", async () => {
+  mock.window.mockResolvedValue({
+    since: "2026-09-22T00:00:00.000Z",
+    until: "2026-12-22T00:00:00.000Z",
+    mode: "initial",
+    baselineSince: "2026-09-22T00:00:00.000Z",
+    highlightSince: "2008-01-01T00:00:00.000Z",
+  });
+  mock.persistBatch.mockResolvedValue(true);
+  const batchRes = await PUT(request({
+    action: "batch",
+    provider: "apple_health",
+    lease: "lease-1",
+    activities: [
+      { externalId: "old-1", startedAt: "2021-05-01T12:00:00Z", categorySlug: "running", metricValue: 5000, movingSec: 1200 },
+    ],
+  }, "PUT"));
+  expect(batchRes.status).toBe(200);
+  expect(await batchRes.json()).toEqual({ persisted: true, count: 1 });
+  expect(mock.persistBatch).toHaveBeenCalledWith(
+    "owner",
+    "apple_health",
+    "lease-1",
+    [expect.objectContaining({ externalId: "old-1" })],
+    "2026-09-22T00:00:00.000Z",
+  );
+
+  const award = { multiplier: 3, coveredHistoryDays: 90 };
+  mock.completeImport.mockResolvedValue(award);
+  const completeRes = await PUT(request({
+    action: "complete",
+    provider: "apple_health",
+    lease: "lease-1",
+    dailyHealth: [],
+  }, "PUT"));
+  expect(completeRes.status).toBe(200);
+  expect(await completeRes.json()).toEqual({ persisted: true, boost: award });
 });

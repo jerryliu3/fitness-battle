@@ -37,6 +37,7 @@ vi.mock("react-native-svg", () => ({
   Line: "Line",
   Path: "Path",
   Rect: "Rect",
+  Circle: "Circle",
   Text: "SvgText",
 }));
 vi.mock("./field-overlay-motion", () => ({ FieldOverlayView: "FieldOverlayView" }));
@@ -813,7 +814,7 @@ it("keeps all portraits visible at the shared Steps start even when following a 
   expect(markers[1]?.props.priority).toBe(0);
 });
 
-it("keeps athlete node radius and route width identical between live and replay scrubbing when zoomed in, and renders start and goal benchmark pins", async () => {
+it("keeps athlete node radius and route width identical between live and replay scrubbing when zoomed in, and renders start checker plus goal pin", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const course = createRaceCourse("City", [[0, 0], [0.02, 0]]);
   const lanes = [
@@ -848,8 +849,10 @@ it("keeps athlete node radius and route width identical between live and replay 
 
   const benchmarkPins = renderer.root.findAllByProps({ accessibilityLabel: "Race goal" } as never);
   expect(benchmarkPins.length).toBeGreaterThanOrEqual(1);
-  expect(renderer.root.findAllByProps({ accessibilityLabel: "Race start" } as never).length).toBeGreaterThanOrEqual(1);
-  expect(renderer.root.findAllByType("Fill" as never).some(n => n.props.id === "course-finish-checker-fill")).toBe(false);
+  expect(renderer.root.findAllByProps({ accessibilityLabel: "Race start" } as never).length).toBe(0);
+  expect(renderer.root.findAllByType("Fill" as never).some(n => n.props.id === "course-start-checker-fill")).toBe(true);
+  expect(renderer.root.findAllByType("Symbol" as never).some(n => n.props.id === "course-start-label-text")).toBe(true);
+  expect(renderer.root.findAllByProps({ accessibilityLabel: "Goal" } as never).length).toBeGreaterThanOrEqual(1);
 
   // Even when shared-lane racers are offset side-by-side at the starting line (0m),
   // the remaining route still follows the centerline GPS road.

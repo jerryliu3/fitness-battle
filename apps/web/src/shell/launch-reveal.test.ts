@@ -72,3 +72,9 @@ it("waits for a directly opened app destination before releasing the launch", as
   await act(async () => renderer.update(tree(false)));
   expect(mock.ready).toBe(true);
 });
+
+it("does not block direct admin links with the consumer launch reveal", async () => {
+  mock.path = "/app/admin/routes";
+  await act(async () => { renderer = create(tree(true)); });
+  expect(covered()).toBe(false);
+});

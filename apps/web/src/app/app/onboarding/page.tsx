@@ -10,7 +10,7 @@ import {
   PROVIDERS,
   SPORTS,
   athleteCardModel,
-  commitOnboardingCalibrationSamples,
+  commitHistoryInBatches,
   detectDeviceTimeZone,
   filterHighlightSamplesForRecordReview,
   guestIntroForAccount,
@@ -24,6 +24,7 @@ import {
   onboardingPortrait,
   onboardingRhythmDesign,
   onboardingRhythmScore,
+  onboardingSyncedPersonalRecords,
   onboardingWorldCircuitForSport,
   rankForElo,
   resolveOnboardingEventsToJoin,
@@ -55,6 +56,7 @@ import { EventRegistration } from "@/features/arena/event-registration";
 import { CoursePreview } from "@/features/arena/course-preview";
 import "@/features/arena/event-home.css";
 import { readGuestIntroDraft } from "@/lib/guest-intro";
+import { useOnboardingCatalog } from "@/lib/use-onboarding-catalog";
 import "@/features/club/onboarding.css";
 
 const WEB_PROVIDERS = PROVIDERS.filter((p) => p.id !== "apple_health" && p.id !== "google_health");
@@ -77,6 +79,7 @@ async function historyJson<T>(path: string, options?: RequestInit): Promise<T> {
 function Setup({ preview }: { preview: boolean }) {
   const { state, dispatch, loadStatus, refresh } = useCompete();
   const { user, offlineMode } = useAuth();
+  const { routePins } = useOnboardingCatalog();
   const router = useRouter();
   const params = useSearchParams();
   const previewSport = preview ? SPORTS.find((item) => item.id === params.get("sport"))?.id : undefined;
@@ -381,70 +384,44 @@ function Setup({ preview }: { preview: boolean }) {
         });
         if (!alive) return;
 
-        if (outcome.extracted.kept.length > 0) {
-          await historyJson("/api/fitness/history/scan", {
-            method: "POST",
+        foundCount = outcome.kept.length;
+        scannedCount = Math.max(scannedCount, foundCount);
+        personalRecords = onboardingSyncedPersonalRecords(outcome.kept, state.activities, units);
+        setPendingHighlightCommit(null);
+        if (outcome.kept.length > 0 && alive) {
+          setCalibStep(2);
+          await commitHistoryInBatches(outcome.kept, async (batch) => {
+            await historyJson("/api/fitness/history", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "batch", provider: activeProvider, lease: ticket!.lease, activities: batch }),
+            });
+          });
+          const lastActivityAt = outcome.kept.map((a) => a.startedAt).sort().at(-1) ?? null;
+          await historyJson("/api/fitness/history", {
+            method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              action: "stage",
+              action: "complete",
               provider: activeProvider,
-              historyLease: ticket.lease,
-              activities: outcome.extracted.kept,
+              lease: ticket.lease,
               readiness: outcome.readiness,
               dailyHealth: outcome.dailyHealth,
               sleepNights: outcome.sleepNights,
+              lastActivityAt,
             }),
           });
+          ticket = undefined;
+          verified = true;
+          await refresh({ skipSyncReview: true });
+        } else if (alive) {
+          await historyJson("/api/fitness/history", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ lease: ticket.lease }),
+          }).catch(() => {});
+          ticket = undefined;
         }
-
-        const committed = await commitOnboardingCalibrationSamples({
-          provider: activeProvider,
-          lease: ticket.lease,
-          baselineSamples: outcome.extracted.baseline,
-          highlightSamples: outcome.extracted.highlights,
-          existingActivities: state.activities,
-          units,
-          scannedCount,
-          isAlive: () => alive,
-          onSyncStep: () => setCalibStep(2),
-          deferHighlightCommit: outcome.extracted.highlights.length > 0,
-          commitBaseline: async (selected) => {
-            await historyJson("/api/fitness/sync", {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ historyLease: ticket!.lease, selected }),
-            });
-          },
-          commitHighlights: async (provider, lease, activities) => {
-            await historyJson("/api/fitness/history", {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ provider, lease, activities }),
-            });
-          },
-          releaseLease: async (lease) => {
-            await historyJson("/api/fitness/history", {
-              method: "DELETE",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ lease }),
-            });
-          },
-          onVerifiedRefresh: () => refresh({ skipSyncReview: true }),
-        });
-        foundCount = committed.foundCount;
-        scannedCount = committed.scannedCount;
-        verified = committed.verified;
-        personalRecords = committed.personalRecords;
-        if (committed.deferredHighlights.length > 0 && ticket) {
-          setPendingHighlightCommit({
-            provider: activeProvider,
-            lease: ticket.lease,
-            highlightSamples: committed.deferredHighlights,
-          });
-        } else {
-          setPendingHighlightCommit(null);
-        }
-        if (!committed.leaseOpen) ticket = undefined;
       } catch (err) {
         if (alive && state) {
           const message = err instanceof Error ? err.message : "";
@@ -542,7 +519,7 @@ function Setup({ preview }: { preview: boolean }) {
 
   if (!state || loadedKey !== key) return <AppParagraph>Loading setup…</AppParagraph>;
 
-  const circuit = onboardingWorldCircuitForSport(sport);
+  const circuit = onboardingWorldCircuitForSport(sport, undefined, routePins, state);
   const displayName = name.trim() || "Athlete";
   const activeAvatarUrl = photoDataUrl ?? state.avatarUrl ?? onboardingPortrait({ sport, name: displayName, city: "", countryCode });
 
@@ -819,7 +796,7 @@ function Setup({ preview }: { preview: boolean }) {
 
   return (
     <section ref={top} className="onboarding fb-stack">
-      {state && step < 4 ? (
+      {state && step <= 4 ? (
         <div className="onboarding-map-prefetch" aria-hidden>
           {eventsToJoin.map((item) => (
             <CoursePreview key={item} sport={item} queued={false} state={state} discovery />
@@ -1064,7 +1041,7 @@ function Setup({ preview }: { preview: boolean }) {
             <div className="onboarding-ticket-pills" role="tablist" aria-label="Confirmed events">
               {eventsToJoin.map((item) => {
                 const activeItem = activeTicketSport === item;
-                const itemCircuit = onboardingWorldCircuitForSport(item);
+                const itemCircuit = onboardingWorldCircuitForSport(item, undefined, routePins, state);
                 return (
                   <button
                     key={item}

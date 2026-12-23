@@ -18,10 +18,12 @@ const mapChipStyle = {
 export function FieldFollowChip({
   following,
   athleteName,
+  tinted = false,
   onPress,
 }: {
   following: boolean;
   athleteName: string;
+  tinted?: boolean;
   onPress(): void;
 }) {
   const hud = useMapHud();
@@ -38,7 +40,7 @@ export function FieldFollowChip({
       }}
       style={({ pressed }) => [mapChipStyle, hud.chrome, pressed && { opacity: 0.75 }]}
     >
-      <MapHudBackdrop radius={22} />
+      <MapHudBackdrop radius={22} tinted={tinted} />
       <Svg width={22} height={22} viewBox="0 0 256 256" accessible={false}>
         <Path
           d={following ? APP_ICON_PATHS.navigationArrowFill : APP_ICON_PATHS.navigationArrow}

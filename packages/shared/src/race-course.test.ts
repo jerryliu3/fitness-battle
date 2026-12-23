@@ -74,6 +74,8 @@ describe("race courses", () => {
     const eastCourse = createRaceCourse("East", [[0, 0], [0.02, 0]]);
     const label = raceCourseFinishLabelFeature(eastCourse, eastCourse.length * 0.5);
     expect(label.features[0]?.properties.label).toBe("Goal");
+    const start = raceCourseFinishLabelFeature(eastCourse, 0, false, "Start");
+    expect(start.features[0]?.properties.label).toBe("Start");
     expect(label.features[0]?.properties.bearing).toBeCloseTo(90, 1);
 
     const southCourse = createRaceCourse("South", [[0, 0.02], [0, 0]]);

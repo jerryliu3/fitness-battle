@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Svg, { Circle, Line, Path } from "react-native-svg";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import {
   raceClock,
@@ -111,48 +112,14 @@ export function StandingsDistributionChart({
             ) : null}
           </View>
 
-          {/* Interactive Histogram */}
-          <View style={s.plotWrap}>
-            <View style={s.barsRow}>
-              {distribution.bins.map((bin) => {
-                const isSelected = selected === bin.bucket;
-                const fill = isSelected
-                  ? c.ink
-                  : bin.containsUser
-                    ? c.tennis
-                    : c.accentSecondary;
-                return (
-                  <Pressable
-                    key={bin.bucket}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    accessibilityLabel={`${bin.label}: ${bin.count.toLocaleString()} ${bin.containsUser ? "(your pace estimate)" : ""}`}
-                    onPress={() => setSelected(isSelected ? null : bin.bucket)}
-                    style={s.barCol}
-                  >
-                    <View
-                      style={[
-                        s.bar,
-                        {
-                          height: `${Math.max(bin.count > 0 ? 6 : 0, bin.height)}%`,
-                          backgroundColor: fill,
-                          opacity: isSelected || bin.containsUser ? 1 : 0.45,
-                        },
-                      ]}
-                    />
-                  </Pressable>
-                );
-              })}
-            </View>
-            <View style={s.axisRow}>
-              <AppText role="caption" secondary style={s.tabular}>
-                {raceClock(distribution.minimumMs)}
-              </AppText>
-              <AppText role="caption" secondary style={s.tabular}>
-                {raceClock(distribution.minimumMs + distribution.bins.length * distribution.binWidthMs)}
-              </AppText>
-            </View>
-          </View>
+          <StandingsHistogram
+            bins={distribution.bins}
+            selected={selected}
+            onSelect={setSelected}
+            lowLabel={raceClock(distribution.minimumMs)}
+            highLabel={raceClock(distribution.minimumMs + distribution.bins.length * distribution.binWidthMs)}
+            userLabel="your pace estimate"
+          />
 
           {/* Active bin readout or legend */}
           <View style={s.readoutRow}>
@@ -187,6 +154,91 @@ export function StandingsDistributionChart({
           ) : null}
         </>
       )}
+    </View>
+  );
+}
+
+type HistogramBin = {
+  bucket: number;
+  label?: string;
+  count: number;
+  height: number;
+  containsUser?: boolean;
+};
+
+export function StandingsHistogram({
+  bins, selected, onSelect, lowLabel, middleLabel, highLabel, userLabel, curve,
+}: {
+  bins: readonly HistogramBin[];
+  selected?: number | null;
+  onSelect?: (selected: number | null) => void;
+  lowLabel: string;
+  middleLabel?: string;
+  highLabel: string;
+  userLabel?: string;
+  curve?: { marker: number | null };
+}) {
+  const c = useThemeColors();
+  const s = useThemedStyles(sThemes);
+  const [plotWidth, setPlotWidth] = useState(0);
+  const width = plotWidth || 1;
+  const plotHeight = 144;
+  const marker = curve?.marker;
+  // Smooth counts across neighboring score bands without changing the bar counts.
+  const bandwidth = 1.25;
+  function curveY(fraction: number) {
+    const position = fraction * bins.length - 0.5;
+    const weighted = bins.reduce((sum, bin, index) => {
+      const distance = (position - index) / bandwidth;
+      return sum + bin.height * Math.exp(-0.5 * distance * distance);
+    }, 0);
+    return plotHeight * (1 - weighted / (100 * Math.sqrt(2 * Math.PI) * bandwidth));
+  }
+  const path = curve && plotWidth > 0
+    ? Array.from({ length: 101 }, (_, index) => {
+      const fraction = index / 100;
+      return `${index ? "L" : "M"}${fraction * width} ${curveY(fraction)}`;
+    }).join(" ")
+    : null;
+
+  return (
+    <View style={s.plotWrap}>
+      <View onLayout={curve ? event => setPlotWidth(event.nativeEvent.layout.width) : undefined}
+        style={[s.barsRow, curve && { gap: 0 }]}>
+        {bins.map(bin => {
+          const active = selected === bin.bucket;
+          const bar = <View style={[s.bar, {
+            width: curve ? "82%" : "100%", alignSelf: "center",
+            height: bin.count === 0 && curve ? 2 : `${Math.max(bin.count > 0 ? 6 : 0, bin.height)}%`,
+            backgroundColor: active ? c.ink : bin.containsUser ? c.tennis : bin.count === 0 && curve ? c.line : c.accentSecondary,
+            opacity: active || bin.containsUser ? 1 : 0.45,
+          }]} />;
+          return onSelect ? (
+            <Pressable key={bin.bucket} accessibilityRole="button" accessibilityState={{ selected: active }}
+              accessibilityLabel={`${bin.label ? `${bin.label}, ` : ""}${bin.count.toLocaleString()}${bin.containsUser && userLabel ? `, ${userLabel}` : ""}`}
+              onPress={() => onSelect(active ? null : bin.bucket)} style={s.barCol}>
+              {bar}
+            </Pressable>
+          ) : <View key={bin.bucket} style={s.barCol}>{bar}</View>;
+        })}
+        {path && (
+          <Svg pointerEvents="none" accessible={false} width={width} height={plotHeight}
+            style={{ position: "absolute", left: 0, bottom: 0, overflow: "visible" }}>
+            <Path d={path} fill="none" stroke={c.ink} strokeWidth={2} />
+            {marker != null && <>
+              <Line x1={marker * width} x2={marker * width} y1={curveY(marker)} y2={plotHeight}
+                stroke={c.ink} strokeWidth={1} strokeDasharray="3 3" />
+              <Circle cx={marker * width} cy={curveY(marker)} r={5}
+                fill={c.tennis} stroke={c.ink} strokeWidth={1} />
+            </>}
+          </Svg>
+        )}
+      </View>
+      <View style={s.axisRow}>
+        <AppText role="caption" secondary style={[s.tabular, middleLabel != null && { flex: 1 }]}>{lowLabel}</AppText>
+        {middleLabel != null && <AppText role="caption" secondary style={[s.tabular, { flex: 1, textAlign: "center" }]}>{middleLabel}</AppText>}
+        {highLabel !== lowLabel && <AppText role="caption" secondary style={[s.tabular, middleLabel != null && { flex: 1, textAlign: "right" }]}>{highLabel}</AppText>}
+      </View>
     </View>
   );
 }

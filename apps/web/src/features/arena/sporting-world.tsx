@@ -89,6 +89,7 @@ export function SportingWorld({
             paddingBottom={paddingBottom}
             interactive={interactive}
             autoSpin={autoSpin}
+            showAllPinLabels={autoSpin}
             spinLatitude={spinLatitude}
             dark={dark}
             onMapGestureBegin={onMapGestureBegin}

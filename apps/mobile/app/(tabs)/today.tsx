@@ -1,6 +1,7 @@
 import { markLaunch } from "../../src/lib/launch-timing";
 import { SHELL_SPACING, type Activity } from "@fitness-battle/shared";
-import { useEffect, useMemo, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
@@ -23,8 +24,15 @@ export default function Home() {
   const deckGesture = useMemo(() => Gesture.Native(), []);
   const [removed, setRemoved] = useState<Activity | null>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
+  const [homeFocused, setHomeFocused] = useState(false);
   const [inspectedActivity, setInspectedActivity] = useState<Activity | null>(null);
-  useBootLoading(!state || !viewportHeight, "home-layout");
+
+  useFocusEffect(useCallback(() => {
+    setHomeFocused(true);
+    return () => setHomeFocused(false);
+  }, []));
+
+  useBootLoading(homeFocused && (!state || viewportHeight === 0), "home-layout");
 
   useEffect(() => {
     setRemoved(null);
@@ -50,14 +58,16 @@ export default function Home() {
         if (height > 0) markLaunch("home-laid-out");
         setViewportHeight(height);
       }}>
-        <PersonalStudio
-          key={accountKey}
-          state={state}
-          viewportHeight={viewportHeight}
-          deckGesture={deckGesture}
-          scrollOffset={scrollOffset}
-          onOpen={setInspectedActivity}
-        />
+        {viewportHeight > 0 ? (
+          <PersonalStudio
+            key={accountKey}
+            state={state}
+            viewportHeight={viewportHeight}
+            deckGesture={deckGesture}
+            scrollOffset={scrollOffset}
+            onOpen={setInspectedActivity}
+          />
+        ) : null}
       </View>
       <Toast message={removed ? "Session removed." : ""} durationMs={null} onDismiss={() => setRemoved(null)}
         action={removed ? { label: "Undo", onPress: () => {

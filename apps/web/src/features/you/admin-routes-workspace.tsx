@@ -1,20 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  createRaceCourse,
   ONBOARDING_OVERTAKE_SURFACE_ID,
-  type LngLat,
   type MapMatchMode,
-  type RaceRouteMatchStatus,
 } from "@fitness-battle/shared";
 import type { AdminRaceRoute } from "@/lib/admin-route-input";
 import { MAX_ADMIN_ROUTE_BYTES, parseAdminRouteGpx } from "@/lib/admin-route-input";
+import { AdminButton, AdminConfirmDialog, AdminFilterBar, AdminRequestFeedback } from "@/features/admin/components/admin-primitives";
+import { CourseEditor, draftFingerprint, previewCourse, type CourseMatch } from "@/features/admin/components/course-editor";
+import { CourseLibrary } from "@/features/admin/components/course-library";
 import { AppParagraph, AppText, SectionHeader } from "@/ui/section";
 import {
-  AdminStatusNote,
   AdminTable,
-  RouteMapPreview,
   adminCell,
   emptyRouteDraft,
   onboardingSurfaceRouteId,
@@ -26,74 +24,134 @@ import {
 type Draft = ReturnType<typeof emptyRouteDraft>;
 
 export function AdminRoutesWorkspace() {
-  const { busy, note, setNote, perform, read } = useAdminRouteApi();
+  const { busy, receipt, notice, setNote, setReceipt, perform, read } = useAdminRouteApi();
   const [routes, setRoutes] = useState<RouteOverview["catalog"]>([]);
   const [overview, setOverview] = useState<RouteOverview | null>(null);
   const [assignOnboardingRouteId, setAssignOnboardingRouteId] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [coordinates, setCoordinates] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
-  const [matchMode, setMatchMode] = useState<MapMatchMode>("walk");
-  const [matchMeta, setMatchMeta] = useState<{
-    status: RaceRouteMatchStatus;
-    metrics?: AdminRaceRoute["match_metrics"];
-    matched_geometry?: LngLat[] | null;
-    active_geometry_source?: AdminRaceRoute["active_geometry_source"];
-    matched_at?: string | null;
-  } | null>(null);
-
-  const coordPreview = useMemo(() => {
-    if (!coordinates.trim()) return { error: "Import a GPX file or paste coordinates to preview." };
-    try {
-      const points = JSON.parse(coordinates) as LngLat[];
-      if (!Array.isArray(points)) throw new Error("Enter an array of longitude, latitude pairs.");
-      const course = createRaceCourse(draft?.name || "Preview", points);
-      return { course, points };
-    } catch (error) {
-      return { error: error instanceof Error ? error.message : "Enter valid coordinates." };
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [editorFocusKey, setEditorFocusKey] = useState(0);
+  useEffect(() => {
+    if (editorOpen && editorFocusKey) {
+      editorRef.current?.focus({ preventScroll: true });
+      editorRef.current?.scrollIntoView({ block: "start" });
     }
-  }, [coordinates, draft?.name]);
+  }, [editorFocusKey, editorOpen]);
+  const [activation, setActivation] = useState<string | null>(null);
+  const [bulkConfirmation, setBulkConfirmation] = useState<{ count: number; mode: MapMatchMode } | null>(null);
+  const [matchMode, setMatchMode] = useState<MapMatchMode>("walk");
+  const [matchMeta, setMatchMeta] = useState<CourseMatch | null>(null);
+  const [baseline, setBaseline] = useState<{ fingerprint: string; coordinates: string } | null>(null);
+  const [importedFile, setImportedFile] = useState<string | null>(null);
+  const [discardAction, setDiscardAction] = useState<(() => void) | null>(null);
+  const dirty = Boolean(draft && baseline && draftFingerprint(draft, coordinates) !== baseline.fingerprint);
+  const geometryDirty = Boolean(baseline && coordinates !== baseline.coordinates);
+  const coordPreview = useMemo(() => previewCourse(draft, coordinates), [coordinates, draft]);
 
-  function loadCatalog() {
+  // Avoid dropping a draft on an ordinary link navigation or page reload.
+  useEffect(() => {
+    if (!dirty || typeof window === "undefined" || typeof document === "undefined") return;
+    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const beforeLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+      const target = new URL(link.href);
+      if (target.origin !== window.location.origin || (target.pathname === window.location.pathname && target.search === window.location.search)) return;
+      if (!window.confirm("Discard unsaved course changes and leave this page?")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    document.addEventListener("click", beforeLink, true);
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload);
+      document.removeEventListener("click", beforeLink, true);
+    };
+  }, [dirty]);
+
+  function guardDraft(action: () => void) {
+    if (busy) return;
+    if (dirty) setDiscardAction(() => action);
+    else action();
+  }
+
+  function installDraft(next: Draft, text: string) {
+    setDraft(next);
+    setCoordinates(text);
+    setBaseline({ fingerprint: draftFingerprint(next, text), coordinates: text });
+    setImportedFile(null);
+  }
+
+  function closeEditor() {
+    setEditorOpen(false);
+    setDraft(null);
+    setBaseline(null);
+    setMatchMeta(null);
+    setImportedFile(null);
+    setNote("");
+  }
+
+  function importGpx(file: File) {
+    if (busy) return;
+    void perform(async (_signal, current) => {
+      if (file.size > MAX_ADMIN_ROUTE_BYTES) throw new Error("Use a GPX under 4 MB.");
+      const points = parseAdminRouteGpx(await file.text());
+      if (current()) {
+        setCoordinates(JSON.stringify(points));
+        setImportedFile(file.name || "GPX imported");
+        setNote("GPX loaded. Review the map and save.");
+      }
+    });
+  }
+
+  function loadCatalog(refreshEditorId?: string) {
     void perform(async (signal, current) => {
       const data = await read("/api/admin/routes", signal);
       if (!current()) return;
       setRoutes(data.overview?.catalog ?? data.routes ?? []);
       setOverview(data.overview ?? null);
-      if (!data.routes?.length) setNote("No routes yet. Create one to enable 3D course assignment.");
-    });
+      if (refreshEditorId) await fetchEditor(refreshEditorId, signal, current);
+    }, "read");
   }
 
   useEffect(() => { loadCatalog(); }, []);
 
   function beginNewRoute() {
-    setDraft(emptyRouteDraft());
-    setCoordinates("");
+    installDraft(emptyRouteDraft(), "");
     setMatchMeta(null);
     setEditorOpen(true);
+    setEditorFocusKey(key => key + 1);
     setNote("");
   }
 
-  function beginEditRoute(id: string) {
-    if (!id) return;
-    void perform(async (signal, current) => {
-      const { route } = await read(`/api/admin/routes?id=${encodeURIComponent(id)}`, signal);
-      if (!current()) return;
-      const { coordinates: points, ...metadata } = route as AdminRaceRoute;
-      setDraft(metadata);
-      setCoordinates(JSON.stringify(points));
-      setMatchMeta({
-        status: metadata.match_status ?? "pending",
-        metrics: metadata.match_metrics ?? undefined,
-        matched_geometry: metadata.matched_geometry ?? null,
-        active_geometry_source: metadata.active_geometry_source ?? "raw",
-        matched_at: metadata.matched_at ?? null,
-      });
-      if (metadata.match_mode && ["walk", "hike", "bicycle", "road_bike", "drive"].includes(metadata.match_mode)) {
-        setMatchMode(metadata.match_mode as MapMatchMode);
-      }
-      setEditorOpen(true);
+  async function fetchEditor(id: string, signal: AbortSignal, current: () => boolean) {
+    const { route } = await read(`/api/admin/routes?id=${encodeURIComponent(id)}`, signal);
+    if (!current()) return;
+    const { coordinates: points, ...metadata } = route as AdminRaceRoute;
+    installDraft(metadata, JSON.stringify(points));
+    setMatchMeta({
+      status: metadata.match_status ?? "pending",
+      metrics: metadata.match_metrics ?? undefined,
+      matched_geometry: metadata.matched_geometry ?? null,
+      active_geometry_source: metadata.active_geometry_source ?? "raw",
+      matched_at: metadata.matched_at ?? null,
     });
+    if (metadata.match_mode && ["walk", "hike", "bicycle", "road_bike", "drive"].includes(metadata.match_mode)) {
+      setMatchMode(metadata.match_mode as MapMatchMode);
+    }
+    setEditorOpen(true);
+  }
+
+  function beginEditRoute(id: string) {
+    if (!id || busy) return;
+    void perform(async (signal, current) => {
+      await fetchEditor(id, signal, current);
+      if (current()) setEditorFocusKey(key => key + 1);
+    }, "read");
   }
 
   function assignOnboardingSurface() {
@@ -102,19 +160,18 @@ export function AdminRoutesWorkspace() {
     void perform(async (signal, current) => {
       await read("/api/admin/routes/surface", signal, { surfaceId: ONBOARDING_OVERTAKE_SURFACE_ID, routeId: routeId.trim() });
       if (!current()) return;
-      setNote("Onboarding overtake surface updated.");
+      setReceipt("Onboarding overtake surface updated.");
       loadCatalog();
     });
   }
 
   function save() {
-    if (!draft || busy) return;
+    if (!draft || busy || !dirty) return;
     void perform(async (signal, current) => {
       const route = await saveRouteDraft(read, draft, coordinates, signal);
       if (!current()) return;
       const { coordinates: points, ...metadata } = route as AdminRaceRoute;
-      setDraft(metadata);
-      setCoordinates(JSON.stringify(points));
+      installDraft(metadata, JSON.stringify(points));
       setMatchMeta({
         status: metadata.match_status ?? "pending",
         metrics: metadata.match_metrics ?? undefined,
@@ -122,22 +179,25 @@ export function AdminRoutesWorkspace() {
         active_geometry_source: metadata.active_geometry_source ?? "raw",
         matched_at: metadata.matched_at ?? null,
       });
-      setNote(metadata.updated_at ? "Route saved." : "Route added to the catalog.");
+      setReceipt(draft.updated_at ? "Route saved." : "Route added to the catalog.");
       loadCatalog();
     });
   }
 
   function runBulkMapMatch() {
-    if (busy) return;
+    if (busy || dirty) return;
     const activeCount = routes.filter((route) => route.inRotation).length;
     if (!activeCount) {
       setNote("No active routes in the catalog.");
       return;
     }
-    const mode = matchMode;
-    if (!window.confirm(`Snap ${activeCount} active route${activeCount === 1 ? "" : "s"} to roads (${mode})? Raw GPS is unchanged; this calls Geoapify for each route.`)) {
-      return;
-    }
+    setBulkConfirmation({ count: activeCount, mode: matchMode });
+  }
+
+  function confirmBulkMapMatch() {
+    if (!bulkConfirmation || busy || dirty) return;
+    const { mode } = bulkConfirmation;
+    setBulkConfirmation(null);
     void perform(async (signal, current) => {
       const { reports } = await read("/api/admin/routes/match", signal, { allActive: true, mode });
       if (!current()) return;
@@ -145,52 +205,86 @@ export function AdminRoutesWorkspace() {
       const matched = rows.filter((row) => row.status === "matched").length;
       const flagged = rows.filter((row) => row.status === "flagged").length;
       const failed = rows.filter((row) => row.status === "failed").length;
-      setNote(
+      setReceipt(
         `Bulk match (${mode}): ${matched} matched, ${flagged} flagged, ${failed} failed of ${rows.length}.`,
+        failed || flagged ? "warning" : "success",
       );
-      loadCatalog();
-      if (draft?.id && editorOpen) beginEditRoute(draft.id);
+      loadCatalog(draft?.id && editorOpen ? draft.id : undefined);
+    });
+  }
+
+  function activateMatchedGeometry() {
+    const id = activation;
+    setActivation(null);
+    if (!id || draft?.id !== id || busy || dirty || matchMeta?.status !== "flagged") return;
+    void perform(async (signal, current) => {
+      const { route } = await read("/api/admin/routes/activate-match", signal, { routeId: id });
+      if (!current()) return;
+      if (route?.id !== id || route.active_geometry_source !== "matched") throw new Error("Activation not confirmed. Refresh before retrying.");
+      setMatchMeta({ status: route.match_status, metrics: route.match_metrics, matched_geometry: route.matched_geometry, active_geometry_source: route.active_geometry_source, matched_at: route.matched_at });
+      setReceipt("Matched geometry activated. Existing frozen snapshots are unchanged.");
+      loadCatalog(id);
     });
   }
 
   function runMapMatch() {
-    if (!draft?.id || busy) return;
+    if (!draft?.id || !draft.updated_at || busy || dirty) return;
     void perform(async (signal, current) => {
       const { route, match } = await read("/api/admin/routes/match", signal, { routeId: draft.id, mode: matchMode });
       if (!current()) return;
       const saved = route as AdminRaceRoute;
+      const status = saved.match_status ?? match.status;
       setMatchMeta({
-        status: saved.match_status ?? match.status,
+        status,
         metrics: saved.match_metrics ?? match.metrics,
         matched_geometry: saved.matched_geometry ?? match.matchedCoordinates,
         active_geometry_source: saved.active_geometry_source ?? match.activeGeometrySource,
-        matched_at: saved.matched_at ?? new Date().toISOString(),
+        matched_at: saved.matched_at ?? null,
       });
-      setNote(
-        saved.match_status === "matched"
+      setReceipt(
+        status === "matched"
           ? "Map match succeeded. Future wave assignments use matched geometry."
-          : saved.match_status === "flagged"
+           : status === "flagged"
             ? "Map match finished with QA flags. Production keeps the raw path."
             : "Map match failed. Raw geometry unchanged.",
+        status === "matched" ? "success" : "warning",
       );
+      loadCatalog(draft.id);
     });
   }
 
+  const feedback = <AdminRequestFeedback receipt={receipt} notice={notice} busy={busy} />;
   const onboardingValue = assignOnboardingRouteId || onboardingSurfaceRouteId(overview?.surfaces ?? []);
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
+      {!editorOpen && feedback}
+      {editorOpen && draft ? (
+        <div tabIndex={-1} ref={editorRef} className="course-editor-anchor" aria-label="Route editor">
+          <CourseEditor key={draft.updated_at ? draft.id : "new"} draft={draft} coordinates={coordinates}
+            preview={coordPreview} match={matchMeta} mode={matchMode} dirty={dirty} geometryDirty={geometryDirty}
+            busy={busy} importedFile={importedFile} feedback={feedback}
+            onDraft={setDraft} onCoordinates={value => { setCoordinates(value); setImportedFile(null); }}
+            onImport={importGpx} onMode={setMatchMode} onMatch={runMapMatch} onActivate={() => { if (!busy && !dirty && matchMeta?.status === "flagged") setActivation(draft.id); }} onSave={save} onClose={() => guardDraft(closeEditor)} />
+        </div>
+      ) : null}
+
       <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
-        <SectionHeader title="Catalog" action={
+        <SectionHeader title="Course library" action={
           <div className="focus-actions">
-            <button type="button" className="fb-btn-line" disabled={busy} onClick={loadCatalog}>Refresh</button>
-            <button type="button" className="fb-btn" disabled={busy} onClick={beginNewRoute}>New route</button>
+            <AdminButton disabled={busy} onClick={() => loadCatalog()}>Refresh</AdminButton>
+            <AdminButton variant="primary" disabled={busy} onClick={() => guardDraft(beginNewRoute)}>New route</AdminButton>
           </div>
         } />
-        <AppParagraph typographyRole="body">
-          Active rotation{overview?.activeIds.length ? `: ${overview.activeIds.join(" → ")}` : " is empty."} New competition waves pick from active routes unless overridden on the Waves page.
-        </AppParagraph>
-        <div className="focus-actions" style={{ alignItems: "end", flexWrap: "wrap", gap: 12 }}>
+        {overview && <details className="course-rotation-details">
+          <summary>Rotation order · {overview.activeIds.length} active</summary>
+          <AppParagraph>{overview.activeIds.length ? overview.activeIds.join(" → ") : "No active courses."} New waves use rotation unless overridden on the Waves page.</AppParagraph>
+        </details>}
+        {overview ? <CourseLibrary courses={overview.catalog} selectedId={editorOpen ? draft?.id : undefined} busy={busy} onEdit={id => guardDraft(() => beginEditRoute(id))} /> : (
+          <AppParagraph typographyRole="body">{busy ? "Loading catalog…" : "Catalog unavailable. Refresh to try again."}</AppParagraph>
+        )}
+        <SectionHeader title="Bulk map matching" />
+        <AdminFilterBar label="Bulk route actions">
           <label className="fb-copy" style={{ margin: 0 }}>
             Bulk match mode
             <select
@@ -207,140 +301,12 @@ export function AdminRoutesWorkspace() {
               <option value="drive">drive</option>
             </select>
           </label>
-          <button type="button" className="fb-btn-line" disabled={busy || !routes.some(route => route.inRotation)} onClick={runBulkMapMatch}>
+          <AdminButton disabled={busy || dirty || !routes.some(route => route.inRotation)} onClick={runBulkMapMatch}>
             Snap all active routes
-          </button>
-        </div>
-        {overview ? (
-          <AdminTable ariaLabel="Route catalog">
-            <thead>
-              <tr>
-                <th style={adminCell}>Route</th>
-                <th style={adminCell}>Rotation</th>
-                <th style={adminCell}>Frozen</th>
-                <th style={adminCell}>Upcoming</th>
-                <th style={adminCell}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {overview.catalog.map(route => (
-                <tr key={route.id} style={draft?.id === route.id && editorOpen ? { background: "var(--wash)" } : undefined}>
-                  <td style={adminCell}>
-                    <strong>{route.name}</strong>
-                    <br />
-                    <code className="fb-copy">{route.id}</code>
-                    {route.location ? <><br />{route.location}</> : null}
-                  </td>
-                  <td style={adminCell}>{route.inRotation ? "Active" : "Inactive"}</td>
-                  <td style={adminCell}>{route.frozenWeeks}</td>
-                  <td style={adminCell}>{route.upcomingWeeks}</td>
-                  <td style={adminCell}>
-                    <button type="button" className="fb-btn-line" disabled={busy} onClick={() => beginEditRoute(route.id)}>Edit</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </AdminTable>
-        ) : (
-          <AppParagraph typographyRole="body">Loading catalog…</AppParagraph>
-        )}
+          </AdminButton>
+        </AdminFilterBar>
+        {dirty && <AppParagraph className="fb-copy">Save or discard course edits before bulk matching.</AppParagraph>}
       </section>
-
-      {editorOpen && draft ? (
-        <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12, border: "2px solid var(--line)" }} aria-labelledby="route-editor-heading">
-          <SectionHeader title={draft.updated_at ? `Edit · ${draft.name || draft.id}` : "New route"} />
-          <p id="route-editor-heading" className="fb-copy" style={{ margin: 0 }}>
-            {draft.updated_at ? "Changes apply to the catalog and future waves. Started waves keep their frozen geometry." : "Define an ID, name, and GPS path, then save to add it to the catalog."}
-          </p>
-          <div className="admin-split" style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}>
-            <form onSubmit={event => { event.preventDefault(); save(); }} style={{ display: "grid", gap: 12, alignContent: "start" }}>
-              <label className="fb-copy">Route ID<input className="fb-input" style={{ display: "block", width: "100%" }} value={draft.id} required pattern="[a-z0-9-]{3,80}" maxLength={80} disabled={busy || draft.updated_at !== null} onChange={event => setDraft({ ...draft, id: event.target.value })} /></label>
-              <label className="fb-copy">Name<input className="fb-input" style={{ display: "block", width: "100%" }} value={draft.name} required maxLength={120} disabled={busy} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
-              <label className="fb-copy">Location<input className="fb-input" style={{ display: "block", width: "100%" }} value={draft.location} maxLength={160} disabled={busy} onChange={event => setDraft({ ...draft, location: event.target.value })} /></label>
-              <label className="fb-copy"><input type="checkbox" checked={draft.is_active} disabled={busy} onChange={event => setDraft({ ...draft, is_active: event.target.checked })} /> Active for new assignments</label>
-              <label className="fb-copy">Import GPX<input type="file" accept=".gpx,application/gpx+xml" disabled={busy} onChange={event => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (!file) return;
-                void perform(async (_signal, current) => {
-                  if (file.size > MAX_ADMIN_ROUTE_BYTES) throw new Error("Use a GPX under 4 MB.");
-                  const points = parseAdminRouteGpx(await file.text());
-                  if (current()) {
-                    setCoordinates(JSON.stringify(points));
-                    setNote("GPX loaded. Review the map and save.");
-                  }
-                });
-              }} /></label>
-              <label className="fb-copy">Coordinates · longitude, latitude<textarea className="fb-input" style={{ display: "block", width: "100%", minHeight: 120 }} value={coordinates} maxLength={MAX_ADMIN_ROUTE_BYTES} disabled={busy} placeholder="[[-73.97,40.76],[-73.96,40.77]]" onChange={event => setCoordinates(event.target.value)} /></label>
-              <div className="focus-actions">
-                <button type="submit" className="fb-btn" disabled={busy || !("course" in coordPreview && coordPreview.course) || !draft.name.trim() || !draft.id.trim()}>{busy ? "Working…" : draft.updated_at ? "Save changes" : "Add route"}</button>
-                <button type="button" className="fb-btn-line" disabled={busy} onClick={() => { setEditorOpen(false); setDraft(null); }}>Close</button>
-              </div>
-            </form>
-            <div style={{ display: "grid", gap: 8, alignContent: "start" }}>
-              {coordPreview.course ? (
-                <>
-                  <AppText role="label">Raw catalog geometry</AppText>
-                  <RouteMapPreview coordinates={coordPreview.course.coordinates} name={draft.name || "route"} height={220} />
-                  <AppParagraph typographyRole="body">
-                    {(coordPreview.course.length / 1000).toFixed(2)} km · {coordPreview.course.coordinates.length.toLocaleString()} points
-                  </AppParagraph>
-                  {draft.updated_at ? (
-                    <div style={{ display: "grid", gap: 8 }}>
-                      <label className="fb-copy">
-                        Match mode
-                        <select
-                          className="fb-input"
-                          style={{ display: "block", width: "100%" }}
-                          value={matchMode}
-                          disabled={busy}
-                          onChange={event => setMatchMode(event.target.value as MapMatchMode)}
-                        >
-                          <option value="walk">walk</option>
-                          <option value="hike">hike</option>
-                          <option value="bicycle">bicycle</option>
-                          <option value="road_bike">road_bike</option>
-                          <option value="drive">drive</option>
-                        </select>
-                      </label>
-                      <div className="focus-actions">
-                        <button type="button" className="fb-btn-line" disabled={busy} onClick={runMapMatch}>
-                          Snap to roads (Geoapify)
-                        </button>
-                      </div>
-                      {matchMeta ? (
-                        <AppParagraph typographyRole="body">
-                          Match {matchMeta.status}
-                          {matchMeta.matched_at ? ` · ${new Date(matchMeta.matched_at).toLocaleString()}` : ""}
-                        </AppParagraph>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <AppParagraph typographyRole="body">Save the route before running map matching.</AppParagraph>
-                  )}
-                </>
-              ) : (
-                <AppParagraph typographyRole="body">{coordPreview.error}</AppParagraph>
-              )}
-            </div>
-          </div>
-        </section>
-      ) : null}
-
-      {editorOpen && draft?.updated_at && matchMeta?.matched_geometry && matchMeta.matched_geometry.length >= 2 ? (
-        <section className="fb-card" style={{ padding: 16, display: "grid", gap: 8 }}>
-          <SectionHeader title="Matched geometry (Geoapify)" />
-          <RouteMapPreview coordinates={matchMeta.matched_geometry} name={`${draft.name} · matched`} height={220} />
-          <AppParagraph typographyRole="body">
-            Status {matchMeta.status}
-            {matchMeta.active_geometry_source ? ` · active ${matchMeta.active_geometry_source}` : null}
-            {matchMeta.metrics ? ` · ${matchMeta.metrics.output_points} pts · unmatched ${(matchMeta.metrics.unmatched_ratio * 100).toFixed(1)}%` : null}
-          </AppParagraph>
-          {matchMeta.metrics?.flag_reasons?.length ? (
-            <AppParagraph typographyRole="body">Flags: {matchMeta.metrics.flag_reasons.join(", ")}</AppParagraph>
-          ) : null}
-        </section>
-      ) : null}
 
       {overview ? (
         <section className="fb-card" style={{ padding: 16, display: "grid", gap: 12 }}>
@@ -370,7 +336,9 @@ export function AdminRoutesWorkspace() {
         </section>
       ) : null}
 
-      <AdminStatusNote note={note} />
+      {activation && <AdminConfirmDialog open title="Activate flagged matched geometry?" description={`Route ${activation}: override the QA flags for future assignments. Existing frozen snapshots are unchanged.`} confirmLabel="Activate matched path" onCancel={() => setActivation(null)} onConfirm={activateMatchedGeometry} />}
+      {discardAction && <AdminConfirmDialog open title="Discard unsaved changes?" description="Your changes to this course have not been saved." confirmLabel="Discard changes" onCancel={() => setDiscardAction(null)} onConfirm={() => { const action = discardAction; setDiscardAction(null); action?.(); }} />}
+      {bulkConfirmation && <AdminConfirmDialog open title="Snap active routes?" description={`Snap ${bulkConfirmation.count} active route(s) to roads (${bulkConfirmation.mode}). Raw GPS is unchanged; this calls Geoapify for each route.`} confirmLabel="Snap routes" onCancel={() => setBulkConfirmation(null)} onConfirm={confirmBulkMapMatch} />}
     </div>
   );
 }

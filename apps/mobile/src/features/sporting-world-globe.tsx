@@ -11,7 +11,14 @@ import Mapbox, {
   StyleImport,
   SymbolLayer,
 } from "@rnmapbox/maps";
-import { adaptiveGlobeSpinDegPerSec, advanceGlobeSpinLongitude, selectHorizonSpinPin, selectNearestVisiblePin, type SportingWorldPin } from "@fitness-battle/shared";
+import {
+  adaptiveGlobeSpinDegPerSec,
+  MEDAL_GOLD,
+  selectHorizonSpinPin,
+  selectNearestVisiblePin,
+  tickGlobeAutoSpin,
+  type SportingWorldPin,
+} from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
 import { useAppTheme, useThemeColors } from "../theme";
 import { useLocalLightPreset } from "../ui/use-local-light-preset";
@@ -20,6 +27,9 @@ import { useReducedMotion } from "../ui/use-reduced-motion";
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
 const AnimatedCircleLayer = Animated.createAnimatedComponent(CircleLayer);
 const SCROLL_SHRINK_DISTANCE = 220;
+/** Mapbox Standard labels on the welcome globe: ink fill + white halo (matches pre-carousel city pills). */
+const GLOBE_PIN_LABEL_INK = "#142b3b";
+const GLOBE_PIN_LABEL_HALO = "#ffffff";
 
 export default function SportingWorldGlobeNative({
   pins,
@@ -34,6 +44,7 @@ export default function SportingWorldGlobeNative({
   lightPreset: lightPresetOverride,
   interactive = true,
   autoSpin = false,
+  showAllPinLabels = false,
   spinLatitude = 26,
   scrollY,
   pullOffset,
@@ -57,6 +68,8 @@ export default function SportingWorldGlobeNative({
   lightPreset?: "day" | "night";
   interactive?: boolean;
   autoSpin?: boolean;
+  /** Screen 0 horizon: label every pin; active ticker city uses solid gold text. */
+  showAllPinLabels?: boolean;
   spinLatitude?: number;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
@@ -117,6 +130,7 @@ export default function SportingWorldGlobeNative({
 
   useEffect(() => {
     if (focusRequest <= 0 || !selected) return;
+    if (autoSpinRef.current) return;
     const targetZoom = !autoSpinRef.current && userAdjustedZoomRef.current ? currentZoomRef.current : zoomPropRef.current;
     currentPinIdRef.current = selected.id;
     currentZoomRef.current = targetZoom;
@@ -124,7 +138,7 @@ export default function SportingWorldGlobeNative({
     programmaticCameraUntilRef.current = Date.now() + cameraDurationRef.current + 180;
     scrollBaseZoomRef.current = null;
     cameraRef.current?.setCamera({
-      centerCoordinate: autoSpinRef.current ? [selected.coordinate[0], spinLatitudeRef.current] : selected.coordinate,
+      centerCoordinate: selected.coordinate,
       zoomLevel: targetZoom,
       padding: paddingRef.current,
       pitch: 0,
@@ -154,8 +168,9 @@ export default function SportingWorldGlobeNative({
       lastTs = now;
       const center: readonly [number, number] = [spinLngRef.current, spinLatitudeRef.current];
       const speed = adaptiveGlobeSpinDegPerSec(pinsRef.current, center);
-      spinLngRef.current = advanceGlobeSpinLongitude(spinLngRef.current, dt, speed);
-      const targetLng = advanceGlobeSpinLongitude(spinLngRef.current, SEGMENT_MS, speed);
+      const tick = tickGlobeAutoSpin(spinLngRef.current, dt, SEGMENT_MS, speed);
+      spinLngRef.current = tick.centerLng;
+      const targetLng = tick.cameraLng;
       const targetZoom = zoomPropRef.current;
       currentZoomRef.current = targetZoom;
       cameraRef.current?.setCamera({
@@ -255,38 +270,43 @@ export default function SportingWorldGlobeNative({
   const pulse = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (reduced) {
-      pulse.setValue(0.35);
+      pulse.setValue(0);
       return;
     }
     pulse.setValue(0);
-    const loop = Animated.loop(
-      Animated.timing(pulse, {
-        toValue: 1,
-        duration: 1800,
-        easing: Easing.inOut(Easing.ease),
-        useNativeDriver: false,
-      }),
+    const anim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 1800,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: false,
+        }),
+        Animated.timing(pulse, { toValue: 0, duration: 0, useNativeDriver: false }),
+      ]),
     );
-    loop.start();
-    return () => loop.stop();
+    anim.start();
+    return () => anim.stop();
   }, [pulse, reduced]);
 
-  // Endpoints are fully transparent so the loop restart does not flash.
+  // Expand outward while fading to fully transparent; restart from origin while invisible (no shrink).
   const pulseRadius = useMemo(
     () =>
       pulse.interpolate({
-        inputRange: [0, 0.65, 1],
-        outputRange: [5, 14, 21],
+        inputRange: [0, 1],
+        outputRange: [6.5, 28],
+        extrapolate: "clamp",
       }),
     [pulse],
   );
   const pulseOpacity = useMemo(
     () =>
       reduced
-        ? 0.35
+        ? 0
         : pulse.interpolate({
-            inputRange: [0, 0.12, 0.65, 1],
-            outputRange: [0, 0.5, 0.18, 0],
+            inputRange: [0, 0.06, 0.4, 1],
+            outputRange: [0, 0.82, 0.28, 0],
+            extrapolate: "clamp",
           }),
     [pulse, reduced],
   );
@@ -415,17 +435,6 @@ export default function SportingWorldGlobeNative({
             onSelectPin(hitId);
           }}
         >
-          <AnimatedCircleLayer
-            id="sporting-world-pulse"
-            slot="top"
-            filter={["==", ["get", "selected"], 1]}
-            style={{
-              circleColor: c.podiumGold,
-              circleEmissiveStrength: 1,
-              circleRadius: pulseRadius as unknown as number,
-              circleOpacity: pulseOpacity as unknown as number,
-            }}
-          />
           <CircleLayer
             id="sporting-world-dots"
             slot="top"
@@ -449,21 +458,35 @@ export default function SportingWorldGlobeNative({
                 : 2,
             }}
           />
-          <SymbolLayer
-            id="sporting-world-label"
+          <AnimatedCircleLayer
+            id="sporting-world-pulse"
             slot="top"
             filter={["==", ["get", "selected"], 1]}
             style={{
+              circleColor: MEDAL_GOLD.srgb,
+              circleEmissiveStrength: 1,
+              circleRadius: pulseRadius as unknown as number,
+              circleOpacity: pulseOpacity as unknown as number,
+              circleStrokeWidth: 0,
+              circlePitchAlignment: "map",
+            }}
+          />
+          <SymbolLayer
+            id="sporting-world-label"
+            slot="top"
+            filter={showAllPinLabels ? undefined : ["==", ["get", "selected"], 1]}
+            style={{
               textField: ["get", "shortLabel"],
-              textSize: 12.5,
+              textSize: showAllPinLabels ? 11 : 12.5,
               textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
-              textColor: c.white,
-              textHaloColor: "#142b3b",
+              textColor: lightPins ? GLOBE_PIN_LABEL_INK : c.white,
+              textHaloColor: lightPins ? GLOBE_PIN_LABEL_HALO : "#142b3b",
               textHaloWidth: 2.5,
               textAnchor: "bottom",
               textOffset: [0, -1.35],
-              textAllowOverlap: true,
+              textAllowOverlap: showAllPinLabels,
               textIgnorePlacement: true,
+              textOptional: !showAllPinLabels,
             }}
           />
         </ShapeSource>

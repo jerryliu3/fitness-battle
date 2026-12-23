@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { authorizeAdmin, adminDatabase } from "@/lib/admin-auth";
-import { competitionEasternWeekStartIso } from "@fitness-battle/shared";
+import { competitionEasternWeekStartIso, weeklyPeriodBounds } from "@fitness-battle/shared";
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
@@ -12,14 +12,23 @@ export async function POST(request: Request) {
 
   let body: { waveStart?: unknown } = {};
   try {
-    body = await request.json();
+    const raw = await request.text();
+    if (raw.trim()) {
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid_payload");
+      if (Object.keys(parsed).some(key => key !== "waveStart")) throw new Error("invalid_payload");
+      body = parsed as { waveStart?: unknown };
+    }
   } catch {
-    /* empty body = refresh all in-progress non-past weeks */
+    return NextResponse.json({ error: "Enter valid snapshot refresh JSON." }, { status: 400 });
   }
-
-  const waveStart = typeof body.waveStart === "string" && Number.isFinite(Date.parse(body.waveStart))
-    ? body.waveStart
-    : null;
+  if (body.waveStart !== undefined && (typeof body.waveStart !== "string" || !Number.isFinite(Date.parse(body.waveStart)))) {
+    return NextResponse.json({ error: "Enter a valid wave start timestamp." }, { status: 400 });
+  }
+  const waveStart = typeof body.waveStart === "string" ? body.waveStart : null;
+  if (waveStart && weeklyPeriodBounds(new Date(waveStart)).endsAt.getTime() <= Date.now()) {
+    return NextResponse.json({ error: "Past weekly snapshots cannot be refreshed." }, { status: 409 });
+  }
   const periodStart = waveStart ? competitionEasternWeekStartIso(waveStart) : null;
 
   const db = adminDatabase();

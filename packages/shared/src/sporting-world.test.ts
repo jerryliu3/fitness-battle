@@ -4,6 +4,8 @@ import { createRaceCourse } from "./race-course";
 import {
   adaptiveGlobeSpinDegPerSec,
   advanceGlobeSpinLongitude,
+  globeSpinCameraTargetLongitude,
+  tickGlobeAutoSpin,
   buildSportingWorldModel,
   horizonGlobeFraming,
   normalizeLongitude,
@@ -12,8 +14,9 @@ import {
   resolveSportingWorldTarget,
   selectHorizonSpinPin,
   selectNearestVisiblePin,
-  SPORTING_WORLD_ZOOM,
   sportingWorldAngularDistanceRad,
+  SPORTING_WORLD_ZOOM,
+  unwrapLongitudeNear,
   sportingWorldCtaLabel,
   sportingWorldEarthZoom,
 } from "./sporting-world";
@@ -187,6 +190,29 @@ describe("sporting-world shared model", () => {
 
     expect(advanceGlobeSpinLongitude(-178, 1000, -6)).toBe(176);
     expect(advanceGlobeSpinLongitude(10, 0, -6)).toBe(10);
+    expect(globeSpinCameraTargetLongitude(179.5, 2.5, 10.5)).toBeCloseTo(182, 5);
+    expect(globeSpinCameraTargetLongitude(10, 2.5, 10.5)).toBeCloseTo(12.5, 5);
+    expect(globeSpinCameraTargetLongitude(-179.2, 2.5, 10.5)).toBeCloseTo(-176.7, 5);
+    expect(unwrapLongitudeNear(190, -170)).toBeCloseTo(190, 5);
+
+    const STEP_MS = 120;
+    const SEG_MS = 145;
+    let lng = 12;
+    let summedDt = 0;
+    const capSeg = (22 * SEG_MS) / 1000;
+    for (let i = 0; i < 8000; i++) {
+      const speed = 22;
+      const tick = tickGlobeAutoSpin(lng, STEP_MS, SEG_MS, speed);
+      summedDt += tick.dtDeg;
+      lng = tick.centerLng;
+      const span = Math.abs(normalizeLongitude(tick.cameraLng - tick.centerLng));
+      expect(span).toBeLessThanOrEqual(capSeg * 1.35 + 0.05);
+    }
+    expect(lng).toBeCloseTo(normalizeLongitude(12 + summedDt), 3);
+
+    const nearDatelineA: [number, number] = [-170, 0];
+    const nearDatelineB: [number, number] = [170, 0];
+    expect(sportingWorldAngularDistanceRad(nearDatelineA, nearDatelineB)).toBeLessThan(0.5);
     const spinNow = new Date("2026-10-21T14:00:00.000Z");
     const spinModel = buildSportingWorldModel(freshState(spinNow), spinNow);
     expect(adaptiveGlobeSpinDegPerSec(spinModel.pins, spinModel.pins[0]!.coordinate)).toBe(10.5);
@@ -195,10 +221,10 @@ describe("sporting-world shared model", () => {
     const berlin = { ...spinModel.pins[0]!, id: "world:berlin", coordinate: [13.4, 52.5] as [number, number] };
     const cairo = { ...spinModel.pins[1]!, id: "world:cairo", coordinate: [31.2, 30.0] as [number, number] };
     const tokyo = { ...spinModel.pins[1]!, id: "world:tokyo", coordinate: [139.7, 35.7] as [number, number] };
-    // While Berlin is crossing center (-2 deg past) or within min dwell, keep Berlin; once past (-6 deg) and dwelt, select Cairo before Cairo crosses center.
+    // While Berlin is still near center or within min dwell, keep Berlin; once past center and dwelt, select Cairo.
     expect(selectHorizonSpinPin([berlin, cairo], [15.4, 26], berlin.id, 1.3, 3000, 10.5)).toBe(berlin.id);
     expect(selectHorizonSpinPin([berlin, cairo], [19.4, 26], berlin.id, 1.3, 1200, 10.5)).toBe(berlin.id);
-    expect(selectHorizonSpinPin([berlin, cairo], [19.4, 26], berlin.id, 1.3, 3000, 10.5)).toBe(cairo.id);
+    expect(selectHorizonSpinPin([berlin, cairo], [22.5, 26], berlin.id, 1.3, 3000, 10.5)).toBe(cairo.id);
     // Once active pin leaves the visible hemisphere, switch immediately to an approaching city.
     expect(selectHorizonSpinPin([berlin, tokyo], [120, 26], berlin.id, 1.3, 500, 10.5)).toBe(tokyo.id);
 

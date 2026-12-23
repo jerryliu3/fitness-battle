@@ -13,7 +13,7 @@ import { RaceUpdates } from "../../src/features/race-updates";
 import { EventHome } from "../../src/features/event-home";
 import { SportingWorld, sportingWorldStageHeight } from "../../src/features/sporting-world";
 import { useCompetitionCourse } from "../../src/features/use-competition-course";
-import { CompeteIcon, EventArt, CrewEvents, ExploreEvents, CompeteResults } from "../../src/features/compete-home-sections";
+import { CompeteIcon, EventArt, CrewEvents, ExploreEvents, CompeteResults, OvertaekRankingsEntry } from "../../src/features/compete-home-sections";
 import { CompeteHomeScroll } from "../../src/ui/compete-home-scroll";
 import { CompeteSheet } from "../../src/ui/compete-sheet";
 import { SectionStack, AppText } from "../../src/ui/section";
@@ -472,13 +472,18 @@ const f=useFocusStyles();
                   </View>
                 </Reanimated.View>
               </Reanimated.View>
-              <CompeteResults state={state} onHistory={() => router.push("/progress-history")} onRankings={() => router.push("/benchmarks")} />
+              <CompeteResults
+                state={state}
+                onHistory={() => router.push("/progress-history")}
+                onRankings={() => router.push("/benchmarks")}
+              />
+              {user?.mode === "supabase" && <OvertaekRankingsEntry onPress={() => router.push("/leaderboards")} />}
             </View>
           </CompeteHomeScroll>
         </>
       ) : (
         <CompeteSheet
-          fixedDock={persistent && !queued && !metricImmersive}
+          fixedDock={persistent && (queued || !metricImmersive)}
           scrollable={!queued}
           expandRequest={expandRequest}
           snapRequest={persistent && !queued && selectedSport !== "sleep" ? broadcast.snapRequest : null}

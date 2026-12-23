@@ -523,8 +523,9 @@ The rendered-screen follow-up makes Home, Compete and Progress screen titles exp
 
 The root account provider owns event presentation across Home / Compete / Progress / Crew. Browsing a field never consumes a rank-change event. A saved baseline is scoped by account, sport, competition track, period and display units; first loads seed quietly. Later own-volume passes and peer-driven passes open a full-screen scene regardless of the current tab. Each crossing slows the camera, names the actual competitor, increments the overtake total and builds the combo. Rival movement uses a neutral chase treatment. Final place and volume match the settled current field; confirmation returns to the parent application. Reduced motion shows the same result immediately. These are accumulated-effort replays, not live GPS races.
 
-One modal stays mounted through review and movement, avoiding native modal handoff races. Sync review reuses the activity route explorer from #316; absent geometry or an unavailable map never blocks confirmation. Multiple sports queue separate moments. Historical activities can be reviewed without inventing passes in a past period. The inline field displays current stats and no longer owns replay timing.
+One modal stays mounted through review and movement. Sync review uses the workout carousel, activity detail explorer, Energy Core, and swipe to save. Confirmation starts the account save before route playback. Eligible sports reveal their routes in sequence.
 
+Route fueling uses the same liquid-filled Energy Core as sync review. Holding the orb advances the route at a nominal 1 km per second, with easing at the ends, and Skip opens standings immediately. The gold trail and wake follow the avatar’s native playback position on iOS. The wake and ground cushion disappear at rest. Panning releases follow. Tilting, rotating, and zooming preserve it. The material standings sheet stays docked through the bottom safe area. Replay and Done or the next sport move with the sheet’s top edge.
 
 ### Launch animation — October 24
 

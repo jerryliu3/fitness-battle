@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ActivitySample } from "../types";
 import { runCloudHistoryScan } from "../fitness/history-runner";
-import { extractHistoryHighlights, historyScanChunks, splitScanCandidates } from "./highlights";
+import { capHistoryWorkouts, extractHistoryHighlights, historyScanChunks, splitScanCandidates } from "./highlights";
 
 function sample(
   id: string,
@@ -134,5 +134,40 @@ describe("history highlights extraction & split candidates", () => {
     expect(progressEvents).toContain("finalizing");
     expect(outcome.extracted.baseline.map((a) => a.externalId)).toEqual(["recent"]);
     expect(outcome.extracted.highlights[0]?.bestEfforts).toEqual({ "5k": 1320, "10k": 2800 });
+  });
+
+  it("caps full-history scan at maxWorkouts newest-first and stops scanning older chunks", async () => {
+    const postScanChunk = vi.fn(async ({ since }) => {
+      const year = new Date(since).getUTCFullYear();
+      const month = String(new Date(since).getUTCMonth() + 1).padStart(2, "0");
+      return {
+        activities: [
+          sample(`${year}-${month}-1`, `${year}-${month}-02T12:00:00Z`),
+          sample(`${year}-${month}-2`, `${year}-${month}-15T12:00:00Z`),
+        ],
+      };
+    });
+
+    const outcome = await runCloudHistoryScan({
+      provider: "whoop",
+      maxWorkouts: 3,
+      ticket: {
+        lease: "lease-cap",
+        since: "2026-09-01T00:00:00.000Z",
+        until: "2026-12-01T00:00:00.000Z",
+        mode: "initial",
+        baselineSince: "2026-09-01T00:00:00.000Z",
+        highlightSince: "2023-01-01T00:00:00.000Z",
+      },
+      postScanChunk,
+    });
+
+    expect(postScanChunk).toHaveBeenCalledTimes(2);
+    expect(outcome.truncated).toBe(true);
+    expect(outcome.kept.map((a) => a.externalId)).toEqual(["2026-06-2", "2026-06-1", "2025-12-2"]);
+    expect(capHistoryWorkouts([sample("a", "2025-01-01T00:00:00Z")], 5)).toEqual({
+      kept: [expect.objectContaining({ externalId: "a" })],
+      truncated: false,
+    });
   });
 });

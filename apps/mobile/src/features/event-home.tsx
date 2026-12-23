@@ -7,7 +7,7 @@ import { useAuth } from "../lib/auth";
 import { mobileEnv } from "../lib/env";
 import { nativeCourseMapAvailable } from "./deferred-course-map";
 import { useCoursePreviewReady } from "./course-preview-ready";
-import { useCompetitionCourse } from "./use-competition-course";
+import { prefetchCompetitionCourse, useCompetitionCourse } from "./use-competition-course";
 import { GeographicCourse } from "./geographic-course";
 import { useCompeteStore } from "../lib/compete-store";
 import { Animated, type GestureResponderEvent, Image, Linking, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
@@ -299,7 +299,7 @@ function coursePreviewParams(
         model?.unit ?? "",
       );
   const unit = model?.unit ?? "";
-  const cacheKey = `race-card-local-v14:${JSON.stringify(previewLanes)}:${queued}:${accountKey}:${sport}:${course?.name}:${course?.length}:${me?.values[2]}:${state.units}`;
+  const cacheKey = `race-card-local-v15:${JSON.stringify(previewLanes)}:${queued}:${accountKey}:${sport}:${course?.name}:${course?.length}:${me?.values[2]}:${state.units}`;
   return { previewLanes, unit, cacheKey };
 }
 
@@ -490,12 +490,14 @@ function SnapshotPreview({ cacheKey, course, courseError = "", lanes, highlightC
   </View>;
 }
 
-function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds }: {
+function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds, discovery = false }: {
   state: CompeteState;
   sport: SportId;
   accountKey: string;
   debugActive: boolean;
   blockedIds: readonly string[];
+  /** Match `CoursePreview` / ticket discovery snapshots so prefetch hits the on-screen cache key. */
+  discovery?: boolean;
 }) {
   const lightPreset = useLocalLightPreset();
   const now = competeNow(state);
@@ -504,17 +506,19 @@ function CoursePreviewWarmup({ state, sport, accountKey, debugActive, blockedIds
   const period = competitionCourseWindow(state, now, sport);
   const { course, error } = useRetriedCompetitionCourse(sport, period.startsAt.toISOString(), period.endsAt.toISOString(), debugActive, true);
   const { previewLanes, unit, cacheKey } = coursePreviewParams(state, sport, queued, blockedIds, accountKey, course);
-  const snapKey = `overview:${cacheKey}:${lightPreset}`;
+  const snapKey = discovery ? `overview:${cacheKey}:${lightPreset}:discovery:gold2` : `overview:${cacheKey}:${lightPreset}`;
   if (snapshotCache.get(snapKey)) {
     return null;
   }
   return (
     <SnapshotPreview
-      key={`${accountKey}:${sport}:${state.units}:${lightPreset}`}
+      key={`${accountKey}:${sport}:${state.units}:${lightPreset}:${discovery ? "discovery" : "lanes"}`}
       cacheKey={snapKey}
       course={course}
       courseError={error}
-      lanes={previewLanes}
+      lanes={discovery ? [] : previewLanes}
+      highlightCourse={discovery}
+      collapseOnFailure={discovery}
       unit={unit}
       immersiveCover
       aspectRatio={EVENT_CARD_ASPECT}
@@ -530,13 +534,39 @@ export function OnboardingTicketMapPrefetch({
   accountKey,
   debugActive,
   blockedIds,
+  accessToken,
 }: {
   state: CompeteState;
   sports: readonly SportId[];
   accountKey: string;
   debugActive: boolean;
   blockedIds: readonly string[];
+  accessToken?: string;
 }) {
+  const { offlineMode } = useAuth();
+  const now = competeNow(state);
+  const coursePrefetchKey = sports
+    .filter(isGeographicCompete)
+    .map((sport) => {
+      const period = competitionCourseWindow(state, now, sport);
+      return `${sport}:${period.startsAt.toISOString()}:${period.endsAt.toISOString()}`;
+    })
+    .join("|");
+
+  useEffect(() => {
+    if (!accessToken || offlineMode || debugActive || !coursePrefetchKey) return;
+    for (const sport of sports) {
+      if (!isGeographicCompete(sport)) continue;
+      const period = competitionCourseWindow(state, now, sport);
+      void prefetchCompetitionCourse(
+        sport,
+        period.startsAt.toISOString(),
+        period.endsAt.toISOString(),
+        accessToken,
+      );
+    }
+  }, [accessToken, offlineMode, debugActive, coursePrefetchKey, now, sports, state]);
+
   if (!nativeCourseMapAvailable || !mobileEnv.mapboxAccessToken) return null;
   const previewWidth = registeredEventCardWidth(320);
   const previewHeight = Math.round(previewWidth / EVENT_CARD_ASPECT);
@@ -556,6 +586,7 @@ export function OnboardingTicketMapPrefetch({
             accountKey={accountKey}
             debugActive={debugActive}
             blockedIds={blockedIds}
+            discovery
           />
         </View>
       ))}

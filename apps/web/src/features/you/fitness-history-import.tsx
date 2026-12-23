@@ -4,9 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   HISTORY_LOOKBACK_OPTIONS,
   activeMultiplier,
-  activityFromSample,
-  competeNow,
-  dayKey,
+  commitHistoryInBatches,
   formatAccountDateTime,
   formatHighlightMetric,
   highlightReviewBody,
@@ -24,14 +22,11 @@ import {
   type HistoryImportProgress,
   type HistoryLookback,
   type ProviderId,
-  type SyncReviewReceipt,
 } from "@fitness-battle/shared";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
 import { Sheet } from "@/ui/sheet";
 import { AppParagraph, AppText, SectionHeader } from "@/ui/section";
-
-import { SyncReview } from "../club/sync-review";
 
 const providers = [{ id: "strava", name: "Strava" }, { id: "whoop", name: "WHOOP" }, { id: "oura", name: "Oura" }] as const;
 
@@ -46,7 +41,7 @@ type HistoryImportProps = { offer: ProviderId | null; onDismiss: () => void; sho
 
 type ImportConfirmation =
   | { pending: true; mode: HistoryImportMode }
-  | { pending: false; mode: HistoryImportMode; boost?: HistoryEffortAward; highlightCount?: number };
+  | { pending: false; mode: HistoryImportMode; boost?: HistoryEffortAward; highlightCount?: number; importedCount?: number; truncated?: boolean };
 
 type HighlightReviewDraft = {
   lease: string;
@@ -108,6 +103,8 @@ function HistoryImportResult({ confirmation, onContinue }: {
     boostLabel: boost?.label,
     headStart,
     highlightCount: confirmation.pending ? 0 : confirmation.highlightCount,
+    importedCount: confirmation.pending ? 0 : confirmation.importedCount,
+    truncated: confirmation.pending ? false : confirmation.truncated,
   });
   return (
     <Sheet open fullScreen title={title} body={body} onClose={onContinue}>
@@ -161,12 +158,6 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
   const [progress, setProgress] = useState<HistoryImportProgress | null>(null);
   const [confirmation, setConfirmation] = useState<ImportConfirmation | null>(null);
   const [error, setError] = useState("");
-  const [review, setReview] = useState<{
-    lease: string;
-    provider: ProviderId;
-    receipt: SyncReviewReceipt;
-    highlightIds: string[];
-  } | null>(null);
   const [highlightReview, setHighlightReview] = useState<HighlightReviewDraft | null>(null);
   const flight = useRef(false);
   const stopSplits = useRef(false);
@@ -271,7 +262,6 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
 
   async function importHistory() {
     if (!user || !provider || !live || !state || flight.current) return;
-    const id = user.id;
     const mode: HistoryImportMode = completed ? "highlights" : "initial";
     flight.current = true;
     stopSplits.current = false;
@@ -301,47 +291,48 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
       });
       if (!mounted.current) return;
 
-      if (mode === "initial" && outcome.extracted.kept.length > 0) {
-        await historyRequest("/api/fitness/history/scan", {
-          method: "POST",
+      if (!outcome.kept.length) {
+        throw new Error(mode === "highlights" ? "No workouts found in that time range." : "No activities found for that time range.");
+      }
+
+      await commitHistoryInBatches(outcome.kept, async (batch) => {
+        await historyRequest("/api/fitness/history", {
+          method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "stage",
-            provider,
-            historyLease: ticket.lease,
-            activities: outcome.extracted.kept,
-            readiness: outcome.readiness,
-            dailyHealth: outcome.dailyHealth,
-            sleepNights: outcome.sleepNights,
-          }),
+          body: JSON.stringify({ action: "batch", provider, lease: ticket!.lease, activities: batch }),
         });
-      }
-      if (!mounted.current) return;
-
-      const baselineForReview = mode === "initial"
-        ? outcome.extracted.baseline.flatMap((sample) => {
-            const activity = activityFromSample(sample, "recorded");
-            return activity ? [activity] : [];
-          })
-        : [];
-
-      if (mode === "highlights" && !outcome.extracted.highlights.length) throw new Error("No new personal records found in that time range.");
-      if (mode === "initial" && !baselineForReview.length && !outcome.extracted.highlights.length) throw new Error("No activities found for that time range.");
-
-      if (mode === "highlights" || !baselineForReview.length) {
-        const draft: HighlightReviewDraft = { lease: ticket.lease, provider, mode, highlights: outcome.extracted.highlights, summary: outcome.extracted.summary };
-        afterClose.current = () => { if (mounted.current) setHighlightReview(draft); };
-      } else {
-        const draft = {
-          lease: ticket.lease,
+      });
+      const lastActivityAt = outcome.kept.map((a) => a.startedAt).sort().at(-1) ?? null;
+      const result = await historyRequest<{ boost?: HistoryEffortAward }>("/api/fitness/history", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "complete",
           provider,
-          highlightIds: outcome.extracted.highlights.map((h) => h.id),
-          receipt: { account: id, day: dayKey(competeNow(state)), activities: baselineForReview, preview: false, confirmBeforeSave: true },
-        };
-        afterClose.current = () => { if (mounted.current) setReview(draft); };
-      }
-      setProvider(null);
+          lease: ticket.lease,
+          ...(mode === "initial"
+            ? { readiness: outcome.readiness, dailyHealth: outcome.dailyHealth, sleepNights: outcome.sleepNights, lastActivityAt }
+            : {}),
+        }),
+      });
+      if (!mounted.current) return;
       ticket = undefined;
+      setProvider(null);
+      setStatus((prev) => ({
+        completed: true,
+        provider: mode === "initial" ? provider : (prev?.provider ?? provider),
+        days: mode === "initial" ? days : (prev?.days ?? null),
+        lastHighlightSyncAt: mode === "highlights" ? new Date().toISOString() : (prev?.lastHighlightSyncAt ?? null),
+      }));
+      void refresh({ skipSyncReview: true });
+      setConfirmation({
+        pending: false,
+        mode,
+        boost: result.boost,
+        highlightCount: outcome.extracted.highlights.length,
+        importedCount: outcome.kept.length,
+        truncated: outcome.truncated,
+      });
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : "History import failed. Please try again.");
     } finally {
@@ -361,32 +352,14 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
       />
     );
   }
-  if (review && state) {
-    return (
-      <SyncReview
-        receipt={review.receipt}
-        state={state}
-        onComplete={(selected, quiet) =>
-          void commitHistoryLease({
-            lease: review.lease,
-            provider: review.provider,
-            mode: "initial",
-            confirmed: !quiet && Boolean(selected?.length || review.highlightIds.length),
-            selected: [...new Set([...(selected ?? []), ...review.highlightIds])],
-            clear: () => setReview(null),
-          })
-        }
-      />
-    );
-  }
 
   return <>
     {showSettings && <section className="fb-card">
-      <SectionHeader title={completed ? "Sync record history" : "Import fitness history"} />
+      <SectionHeader title={completed ? "Sync workout history" : "Import fitness history"} />
       <AppParagraph>
         {completed
-          ? "Scan your tracker for personal bests, longest distances, and longest durations without changing your Effort Score."
-          : "Import up to 90 days of workouts plus your all-time PB, distance, and duration highlights."}
+          ? "Import up to 3,000 workouts (most recent first) plus personal records without changing your Effort Score."
+          : "Import up to 3,000 workouts from your tracker (most recent first) plus all your personal records."}
       </AppParagraph>
       <button
         type="button"
@@ -460,7 +433,7 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
             <AppParagraph>
               {completed
                 ? "Scans workout summaries and splits automatically without affecting Effort Score."
-                : "1–90 days counts toward your Effort Boost. Older records populate your PB charts only."}
+                : "Up to 3,000 workouts are imported into your training history. The last 1–90 days calibrate your Effort Boost."}
             </AppParagraph>
             {error ? <AppParagraph role="alert">{error}</AppParagraph> : null}
             <button type="button" className="fb-btn" disabled={busy} onClick={() => void importHistory()}>

@@ -93,6 +93,7 @@ export * from "./onboarding-course";
 export * from "./marathon-race-routes";
 export * from "./race-route-rotation";
 export * from "./weekly-event-venues";
+export * from "./weekly-race-route-catalog";
 export * from "./weekly-race-finish";
 export * from "./onboarding-journey";
 export * from "./chart-presentation";
@@ -129,3 +130,6 @@ export * from "./multiplier";
 export * from "./telemetry";
 export * from "./stadium-venue";
 export * from "./portraits";
+
+export * from "./camera-and-surge-config";
+export { easeMotionProgress, invertMotionProgress, computeActivePower, computeSettlePower, computeLeadTheTurnCamera, evaluateLiquidSurgeSegment, evaluateGroundCushion } from "./liquid-surge-math";

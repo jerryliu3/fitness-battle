@@ -99,18 +99,47 @@ it("offers 90 days + all-time lookback after connection and Later leaves import 
   expect(renderer.root.findByType(NumberPicker).props.value).toBe("90");
 });
 
-it("stages the selected Apple Health range plus highlights until review confirmation", async () => {
+it("commits Apple Health full history in batches and finalizes Effort Boost", async () => {
   const baseline = { id: "apple_health-a", provider: "apple_health", externalId: "a", categorySlug: "running", startedAt: "2026-11-17T18:00:00Z", metricValue: 5000, movingSec: 1500 };
-  const highlight = { id: "apple_health-old", provider: "apple_health", externalId: "old", categorySlug: "running", startedAt: "2022-05-01T12:00:00Z", metricValue: 5000, movingSec: 1200, historyHighlight: true };
+  const older = { id: "apple_health-old", provider: "apple_health", externalId: "old", categorySlug: "running", startedAt: "2022-05-01T12:00:00Z", metricValue: 5000, movingSec: 1200 };
   mock.device.mockResolvedValue({
     ok: true,
-    activities: [highlight, baseline],
+    activities: [baseline, older],
+    kept: [baseline, older],
+    truncated: false,
     extracted: {
       baseline: [baseline],
-      highlights: [highlight],
-      kept: [highlight, baseline],
+      highlights: [older],
+      kept: [older, baseline],
       summary: { pbCount: 1, distanceCount: 1, durationCount: 1, totalHighlights: 1 },
     },
+  });
+  mock.request.mockImplementation(async (_url, _token, path, options) => {
+    if (path === "/api/fitness/history" && options?.body?.days) {
+      return {
+        lease: "ticket",
+        since: "2026-10-18T18:00:00Z",
+        until: "2026-11-17T18:00:00Z",
+        mode: "initial",
+        lookback: options.body.lookback ?? "all",
+        baselineSince: "2026-10-18T18:00:00Z",
+        highlightSince: "2008-01-01T00:00:00.000Z",
+      };
+    }
+    if (path === "/api/fitness/history" && options?.method === "PUT" && options?.body?.action === "batch") {
+      return { persisted: true, count: options.body.activities.length };
+    }
+    if (path === "/api/fitness/history" && options?.method === "PUT" && options?.body?.action === "complete") {
+      return {
+        persisted: true,
+        boost: {
+          multiplier: 3,
+          startsAt: new Date(Date.now() - 1000).toISOString(),
+          boostEndsAt: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+      };
+    }
+    return { completed: false, provider: null, days: null };
   });
   await act(async () => { renderer = create(createElement(FitnessHistoryImport, { offer: "apple_health", onDismiss: mock.dismiss })); });
   await act(async () => renderer.root.findByType(NumberPicker).props.onChange("30"));
@@ -123,13 +152,15 @@ it("stages the selected Apple Health range plus highlights until review confirma
     historyMode: "initial",
     syncRange: expect.objectContaining({ since: "2026-10-18T18:00:00Z" }),
   }));
-  await act(async () => renderer.root.findAllByType(FocusSheet)[0]!.props.onClosed());
-  expect(renderer.root.findByType(SyncReview).props.receipt.activities).toHaveLength(1);
-  await act(async () => renderer.root.findByType(SyncReview).props.onComplete(["apple_health-a"]));
-  expect(mock.request).toHaveBeenCalledWith("https://example.test", "alice-token", "/api/fitness/sync", {
-    method: "PATCH",
-    body: { historyLease: "ticket", selected: ["apple_health-a", "apple_health-old"] },
+  expect(mock.request).toHaveBeenCalledWith("https://example.test", "alice-token", "/api/fitness/history", {
+    method: "PUT",
+    body: { action: "batch", provider: "apple_health", lease: "ticket", activities: [baseline, older] },
   });
+  expect(mock.request).toHaveBeenCalledWith("https://example.test", "alice-token", "/api/fitness/history", expect.objectContaining({
+    method: "PUT",
+    body: expect.objectContaining({ action: "complete", provider: "apple_health", lease: "ticket" }),
+  }));
+  expect(renderer.root.findByType(FocusSheet).props.title).toBe("You earned an Effort Boost");
 });
 
 it("keeps failed imports retryable", async () => {
@@ -153,15 +184,20 @@ it("exposes repeatable Sync record history in settings after initial import comp
         highlightSince: "2008-01-01T00:00:00.000Z",
       };
     }
-    if (path === "/api/fitness/history" && options?.method === "PATCH") {
-      return { persisted: true, count: 1 };
+    if (path === "/api/fitness/history" && options?.method === "PUT" && options?.body?.action === "batch") {
+      return { persisted: true, count: options.body.activities.length };
+    }
+    if (path === "/api/fitness/history" && options?.method === "PUT" && options?.body?.action === "complete") {
+      return { persisted: true };
     }
     return { completed: true, provider: "strava", days: 14 };
   });
-  const hl = { id: "apple_health-pb", provider: "apple_health", externalId: "pb", categorySlug: "running", startedAt: "2021-05-01T12:00:00Z", metricValue: 5000, movingSec: 1180, historyHighlight: true };
+  const hl = { id: "apple_health-pb", provider: "apple_health", externalId: "pb", categorySlug: "running", startedAt: "2021-05-01T12:00:00Z", metricValue: 5000, movingSec: 1180 };
   mock.device.mockResolvedValue({
     ok: true,
     activities: [hl],
+    kept: [hl],
+    truncated: false,
     extracted: {
       baseline: [],
       highlights: [hl],
@@ -176,14 +212,12 @@ it("exposes repeatable Sync record history in settings after initial import comp
 
   await act(async () => button("Sync record history").props.onPress());
   await act(async () => button("Scan for records").props.onPress());
-  await act(async () => renderer.root.findAllByType(FocusSheet)[0]!.props.onClosed());
-  await act(async () => button("Save 1 record").props.onPress());
 
   expect(mock.request).toHaveBeenCalledWith("https://example.test", "alice-token", "/api/fitness/history", {
-    method: "PATCH",
-    body: { provider: "apple_health", lease: "hl-ticket", activities: [hl] },
+    method: "PUT",
+    body: { action: "batch", provider: "apple_health", lease: "hl-ticket", activities: [hl] },
   });
-  expect(renderer.root.findByType(FocusSheet).props.title).toBe("Records synced");
+  expect(renderer.root.findByType(FocusSheet).props.title).toBe("History synced");
 });
 
 it("does not apply a late import to a different account", async () => {
@@ -212,7 +246,7 @@ it("ignores an old import even after switching away and back to the same account
   expect(button("Import fitness history").props.disabled).toBe(false);
 });
 
-it.each([false, true])("commits Strava history via chunked scan only on swipe (confirmed: %s)", async (confirmed) => {
+it("commits cloud history via chunked scan and batch PUT", async () => {
   mock.request.mockImplementation(async (_url, _token, path, options) => {
     if (options?.body?.days) {
       return {
@@ -224,7 +258,10 @@ it.each([false, true])("commits Strava history via chunked scan only on swipe (c
         highlightSince: "2026-10-18T18:00:00Z",
       };
     }
-    if (options?.method === "PATCH") {
+    if (path === "/api/fitness/history" && options?.method === "PUT" && options?.body?.action === "batch") {
+      return { persisted: true, count: options.body.activities.length };
+    }
+    if (path === "/api/fitness/history" && options?.method === "PUT" && options?.body?.action === "complete") {
       return {
         persisted: true,
         boost: {
@@ -242,32 +279,27 @@ it.each([false, true])("commits Strava history via chunked scan only on swipe (c
         ],
       };
     }
-    if (path === "/api/fitness/history/scan" && options?.body?.action === "stage") {
-      return { staged: true };
-    }
     return { completed: false };
   });
   await act(async () => { renderer = create(createElement(FitnessHistoryImport, { offer: "strava", onDismiss: mock.dismiss })); });
   await act(async () => button("Import 90 days").props.onPress());
-  await act(async () => renderer.root.findAllByType(FocusSheet)[0]!.props.onClosed());
-  const review = renderer.root.findByType(SyncReview);
-  expect(review.props.receipt.activities.map((a: { id: string }) => a.id)).toEqual(["strava-a", "strava-b"]);
-  expect(mock.refresh).not.toHaveBeenCalled();
-  expect(mock.request.mock.calls.some((c) => c[3]?.method === "PATCH")).toBe(false);
-
-  await act(async () => review.props.onComplete(confirmed ? ["strava-b"] : [], !confirmed));
-  if (confirmed) {
-    expect(mock.request).toHaveBeenCalledWith("https://example.test", "alice-token", "/api/fitness/sync", { method: "PATCH", body: { historyLease: "ticket", selected: ["strava-b"] } });
-    expect(mock.refresh).toHaveBeenCalledWith({ skipSyncReview: true });
-    expect(renderer.root.findByType(FocusSheet).props.title).toBe("You earned an Effort Boost");
-    expect(mock.dismiss).not.toHaveBeenCalled();
-    await act(async () => button("Continue").props.onPress());
-    expect(mock.dismiss).toHaveBeenCalled();
-  } else {
-    expect(mock.request).toHaveBeenCalledWith("https://example.test", "alice-token", "/api/fitness/history", { method: "DELETE", body: { lease: "ticket" } });
-    expect(mock.request.mock.calls.some((c) => c[3]?.method === "PATCH")).toBe(false);
-    expect(button("Import fitness history").props.disabled).toBe(false);
-  }
+  expect(mock.request).toHaveBeenCalledWith("https://example.test", "alice-token", "/api/fitness/history", {
+    method: "PUT",
+    body: {
+      action: "batch",
+      provider: "strava",
+      lease: "ticket",
+      activities: [
+        expect.objectContaining({ externalId: "b" }),
+        expect.objectContaining({ externalId: "a" }),
+      ],
+    },
+  });
+  expect(mock.refresh).toHaveBeenCalledWith({ skipSyncReview: true });
+  expect(renderer.root.findByType(FocusSheet).props.title).toBe("You earned an Effort Boost");
+  expect(mock.dismiss).not.toHaveBeenCalled();
+  await act(async () => button("Continue").props.onPress());
+  expect(mock.dismiss).toHaveBeenCalled();
   expect(mock.dispatch).not.toHaveBeenCalled();
 });
 
@@ -276,7 +308,7 @@ it("previews calibration and the reward without importing or saving workouts", a
   try {
     await act(async () => { renderer = create(createElement(HistoryImportPreview)); });
     await act(async () => button("Preview history import").props.onPress());
-    expect(renderer.root.findByType(FocusSheet).props.title).toBe("Calibrating your Effort Boost…");
+    expect(renderer.root.findByType(FocusSheet).props.title).toBe("Importing your workout history…");
     await act(async () => { await vi.advanceTimersByTimeAsync(650); });
     expect(renderer.root.findByType(FocusSheet).props.title).toBe("You earned an Effort Boost");
     expect(JSON.stringify(renderer.toJSON())).toContain("3×");

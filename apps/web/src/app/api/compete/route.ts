@@ -261,7 +261,7 @@ export async function PUT(request: Request): Promise<Response> {
 
   const incoming = migrateCompeteState(body.state);
   let live = incoming;
-  if (JSON.stringify(live).length > 500_000) {
+  if (JSON.stringify(live).length > 4_000_000) {
     return NextResponse.json({ error: "state_too_large" }, { status: 413 });
   }
 

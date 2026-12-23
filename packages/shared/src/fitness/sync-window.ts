@@ -1,6 +1,12 @@
 /** Default historical pull when a user first connects or calibrates. */
 export const BACKFILL_DAYS = 90;
 
+/** Maximum number of historical workouts imported per full-history sync (newest first). */
+export const MAX_HISTORY_IMPORT_WORKOUTS = 3000;
+
+/** Number of activities sent per chunked history-import batch request. */
+export const HISTORY_IMPORT_BATCH_SIZE = 300;
+
 /**
  * Operator hint for how often a linked tracker should sync.
  * The fetch window is not capped at this value: it always covers back to the

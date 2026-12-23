@@ -44,8 +44,8 @@ function confirmCancelSync(onCancel: () => void) {
   );
 }
 
-export function SyncReview({ receipt, state, moment, debug = false, remaining = 0, earnedXp, onComplete, onAcknowledge = () => {} }: {
-  receipt: SyncReviewReceipt | null; state: CompeteState; debug?: boolean; moment?: Moment | null; remaining?: number; earnedXp?: number;
+export function SyncReview({ receipt, state, moment, debug = false, remaining = 0, nextSport, earnedXp, onComplete, onAcknowledge = () => {} }: {
+  receipt: SyncReviewReceipt | null; state: CompeteState; debug?: boolean; moment?: Moment | null; remaining?: number; nextSport?: string; earnedXp?: number;
   onComplete: (selected?: readonly string[], quiet?: boolean) => unknown; onAcknowledge?: () => void;
 }) {
   const reduced = useReducedMotion();
@@ -56,7 +56,7 @@ export function SyncReview({ receipt, state, moment, debug = false, remaining = 
     if (receipt) confirmCancelSync(() => onComplete([], true));
   };
   const body = (
-    <SafeAreaProvider><ScreenFade identity={receipt ? `receipt:${receipt.account}:${receipt.day}` : `moment:${moment?.id}`}>{!receipt && moment ? <CompetitionMoment key={moment.id} floatingCore earnedXp={earnedXp} moment={moment} debug={debug} remaining={remaining} active={bootOpened} onConfirm={onAcknowledge}/> : receipt ? <Review key={`${receipt.account}:${receipt.day}`} receipt={receipt} state={state} onComplete={onComplete}/> : null}</ScreenFade></SafeAreaProvider>
+    <SafeAreaProvider><ScreenFade identity={receipt ? `receipt:${receipt.account}:${receipt.day}` : `moment:${moment?.id}`}>{!receipt && moment ? <CompetitionMoment key={moment.id} floatingCore earnedXp={earnedXp} moment={moment} debug={debug} remaining={remaining} nextSport={nextSport} active={bootOpened} onConfirm={onAcknowledge}/> : receipt ? <Review key={`${receipt.account}:${receipt.day}`} receipt={receipt} state={state} onComplete={onComplete}/> : null}</ScreenFade></SafeAreaProvider>
   );
   if (inline) {
     return <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 95 }}>{body}</View>;

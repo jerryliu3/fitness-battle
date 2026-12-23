@@ -316,6 +316,7 @@ async function buildActivityRows(
         verified: verified && !activity.journalOnly,
         journal_only: Boolean(activity.journalOnly),
         history_highlight: Boolean(activity.historyHighlight),
+        history_imported: false,
         provenance,
         disposition,
         ...(dispositionReason ? { disposition_reason: dispositionReason } : {}),
@@ -349,6 +350,52 @@ export async function persistHighlightActivities(
   });
   if (error) throw new Error(error.message);
   return Boolean(data);
+}
+
+/** Persist one chunked batch of full-history workouts during an active initial import lease. */
+export async function persistHistoryBatch(
+  userId: string,
+  provider: FitnessProviderId,
+  lease: string,
+  activities: ActivitySample[],
+  baselineSince?: string,
+): Promise<boolean> {
+  const db = serviceDb();
+  if (!db || !isUuid(userId)) return false;
+  const normalized = activities.map((a) => ({ ...a, historyHighlight: false }));
+  const { rows } = normalized.length
+    ? await buildActivityRows(db, userId, normalized, "recorded")
+    : { rows: [] };
+  const mappedRows = rows.map((row) => ({
+    ...row,
+    history_imported: Boolean(baselineSince && row.started_at < baselineSince),
+  }));
+  const { data, error } = await db.rpc("upsert_fitness_history_batch", {
+    p_user: userId,
+    p_provider: provider,
+    p_lease: lease,
+    p_rows: mappedRows,
+  });
+  if (error) throw new Error(error.message);
+  return Boolean(data);
+}
+
+/** Finalize a chunked full-history import and compute the 90-day Effort Boost. */
+export async function completeHistoryImport(
+  userId: string,
+  lease: string,
+  dailyHealth: { day: string; steps?: number | null }[] = [],
+): Promise<false | HistoryEffortAward> {
+  const db = serviceDb();
+  if (!db || !isUuid(userId)) return false;
+  const { data, error } = await db.rpc("complete_fitness_history_import", {
+    p_user: userId,
+    p_lease: lease,
+    p_daily_health: dailyHealth,
+  });
+  if (error) throw new Error(error.message);
+  if (data) await recomputeMemberships(db, userId).catch(console.error);
+  return data ?? false;
 }
 
 /** Write synced samples and refresh battle scores. Returns false when skipped. */

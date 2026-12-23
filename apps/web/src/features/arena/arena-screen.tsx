@@ -444,7 +444,7 @@ export function ArenaScreen({ tabActive = true, onExit }: { tabActive?: boolean;
         </div>
         <CompeteResults state={state} />
       </div>
-      <CompeteSheet scrollable={!queued} overview={!queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <CompetitionTimelineControls /> : undefined} active={immersive} expandRequest={expandRequest}>
+      <CompeteSheet glass={queued} scrollable={!queued} overview={!queue?.queued && !queue?.awaitingField ? metricImmersive && selectedSport ? <PointsTimeline state={state} event={selectedSport} fraction={pointsFraction} onChange={setPointsFraction} /> : <CompetitionTimelineControls /> : undefined} active={immersive} expandRequest={expandRequest}>
 
 
 

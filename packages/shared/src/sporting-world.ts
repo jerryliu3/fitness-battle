@@ -5,11 +5,12 @@ import { buildSleepView } from "./compete/health";
 import { competitionQueue } from "./compete/participation";
 import { competitionTrack, SPORTS, type CompeteState, type SportId } from "./compete/sports";
 import { COMPETE_CATEGORIES, type CompeteCategory, type CompeteEvent } from "./compete-home";
+import { marathonRaceRouteForEvent } from "./marathon-race-routes";
 import {
-  marathonRaceRouteForEvent,
-  MARATHON_RACE_ROUTE_CATALOG,
-  type MarathonRaceRouteRecord,
-} from "./marathon-race-routes";
+  findWeeklyRaceRoutePin,
+  WEEKLY_RACE_ROUTE_PINS,
+  type WeeklyRaceRoutePin,
+} from "./weekly-race-route-catalog";
 import {
   competitionEasternWeekStartIso,
   type WeeklyCompeteEventKey,
@@ -95,23 +96,12 @@ type WorldCityRecord = {
   coordinate: [number, number];
 };
 
-const INTERNATIONAL_HOST_CITIES: readonly WorldCityRecord[] = [
-  { id: "kyoto", name: "Kyoto", location: "Kyoto, Japan", coordinate: [135.7681, 35.0116] },
-  { id: "london", name: "London", location: "London, UK", coordinate: [-0.1276, 51.5072] },
-  { id: "zurich", name: "Zurich", location: "Zurich, Switzerland", coordinate: [8.5417, 47.3769] },
-  { id: "sydney", name: "Sydney", location: "Sydney, Australia", coordinate: [151.2093, -33.8688] },
-  { id: "paris", name: "Paris", location: "Paris, France", coordinate: [2.3522, 48.8566] },
-];
-
-const ALL_WORLD_CITIES: readonly WorldCityRecord[] = [
-  ...MARATHON_RACE_ROUTE_CATALOG.map((route) => ({
-    id: route.id,
-    name: route.name,
-    location: route.location,
-    coordinate: route.coordinates[0]!,
-  })),
-  ...INTERNATIONAL_HOST_CITIES,
-];
+const ALL_WORLD_CITIES: readonly WorldCityRecord[] = WEEKLY_RACE_ROUTE_PINS.map((pin) => ({
+  id: pin.id,
+  name: pin.name,
+  location: pin.location,
+  coordinate: pin.coordinate,
+}));
 
 /** Zoom level where the globe sphere fills `diameterPx` logical pixels (`D = (512 / π) * 2^z`). */
 export function sportingWorldEarthZoom(diameterPx: number): number {
@@ -124,10 +114,86 @@ export function normalizeLongitude(lng: number): number {
   return wrapped === -180 ? 180 : wrapped;
 }
 
-/** Advance globe longitude smoothly for continuous ambient rotation (eastward by default). */
-export function advanceGlobeSpinLongitude(lng: number, elapsedMs: number, degPerSec = 10.5): number {
-  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return normalizeLongitude(lng);
-  return normalizeLongitude(lng + (degPerSec * elapsedMs) / 1000);
+/** Shift a normalized longitude onto the same 360° branch as an unwrapped spin longitude. */
+export function unwrapLongitudeNear(unwrappedLng: number, normalizedLng: number): number {
+  const base = normalizeLongitude(unwrappedLng);
+  let delta = normalizedLng - base;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  return unwrappedLng + delta;
+}
+
+/**
+ * Advance globe longitude for ambient rotation (eastward by default).
+ * Use `wrap: false` for Mapbox camera centers so linear segments do not snap at ±180°.
+ */
+export function advanceGlobeSpinLongitude(
+  lng: number,
+  elapsedMs: number,
+  degPerSec = 10.5,
+  options?: { wrap?: boolean },
+): number {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) {
+    return options?.wrap === false ? lng : normalizeLongitude(lng);
+  }
+  const next = lng + (degPerSec * elapsedMs) / 1000;
+  return options?.wrap === false ? next : normalizeLongitude(next);
+}
+
+/**
+ * Mapbox camera target for the next spin segment. Longitude stays normalized for state, but when the
+ * eastward (or westward) segment crosses ±180° we command a short unwrapped target (≤ one segment past
+ * the antimeridian) so linear easing does not rewind. Never accumulates multi-turn longitude values.
+ */
+export function globeSpinCameraTargetLongitude(
+  centerLngNormalized: number,
+  segDeg: number,
+  spinDegPerSec: number,
+): number {
+  const magnitude = Math.abs(segDeg);
+  if (magnitude <= 0) return centerLngNormalized;
+
+  if (spinDegPerSec >= 0) {
+    const wrapped = normalizeLongitude(centerLngNormalized + magnitude);
+    // Eastward cross of ±180°: normalized longitude jumps backward on the number line.
+    if (wrapped + magnitude <= centerLngNormalized - 0.01) {
+      return centerLngNormalized + magnitude;
+    }
+    return wrapped;
+  }
+
+  const wrapped = normalizeLongitude(centerLngNormalized - magnitude);
+  if (wrapped - magnitude >= centerLngNormalized + 0.01) {
+    return centerLngNormalized - magnitude;
+  }
+  return wrapped;
+}
+
+/**
+ * Single auto-spin tick: normalized state only, with a short unwrapped camera target when crossing ±180°.
+ * Never accumulates multi-revolution longitude — the caller must not merge map camera feedback into state.
+ */
+export function tickGlobeAutoSpin(
+  centerLngNormalized: number,
+  dtMs: number,
+  segmentMs: number,
+  spinDegPerSec: number,
+): { centerLng: number; cameraLng: number; dtDeg: number; segDeg: number } {
+  const dtDeg = (spinDegPerSec * Math.max(0, dtMs)) / 1000;
+  const segDeg = (spinDegPerSec * segmentMs) / 1000;
+  const centerLng = normalizeLongitude(centerLngNormalized + dtDeg);
+  const cameraLng = globeSpinCameraTargetLongitude(centerLng, segDeg, spinDegPerSec);
+  const span = Math.abs(normalizeLongitude(cameraLng - centerLng));
+  const cap = Math.max(Math.abs(segDeg), 0.01) * 1.35;
+  if (span > cap) {
+    return {
+      centerLng,
+      cameraLng: normalizeLongitude(centerLng + Math.sign(spinDegPerSec || 1) * Math.abs(segDeg)),
+      dtDeg,
+      segDeg,
+    };
+  }
+  return { centerLng, cameraLng, dtDeg, segDeg };
 }
 
 /** Spin smoothly near visible event hubs and ease faster across sparse ocean spans. */
@@ -171,7 +237,7 @@ export function sportingWorldAngularDistanceRad(
   const lat1 = a[1] * DEG_TO_RAD;
   const lat2 = b[1] * DEG_TO_RAD;
   const dLat = lat2 - lat1;
-  const dLng = (b[0] - a[0]) * DEG_TO_RAD;
+  const dLng = normalizeLongitude(b[0] - a[0]) * DEG_TO_RAD;
   const sinDLat = Math.sin(dLat / 2);
   const sinDLng = Math.sin(dLng / 2);
   const h = sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLng * sinDLng;
@@ -217,7 +283,7 @@ export function selectNearestVisiblePin(
 
 /**
  * Ambient Screen 0 city ticker selector: advances to an approaching visible city before
- * it crosses the center line, cycling roughly every 3-5s without picking cities already behind center.
+ * it crosses the center line, cycling roughly every ~1.5s on average without picking cities already behind center.
  */
 export function selectHorizonSpinPin(
   pins: readonly SportingWorldPin[],
@@ -226,7 +292,7 @@ export function selectHorizonSpinPin(
   zoom: number = SPORTING_WORLD_ZOOM.earth,
   msSinceLastSwitch = Infinity,
   spinDegPerSec = 10.5,
-  minDwellMs = 2600,
+  minDwellMs = 1500,
 ): string {
   if (!pins.length || !center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) {
     return currentSelectedId;
@@ -240,13 +306,13 @@ export function selectHorizonSpinPin(
     currentPin != null && sportingWorldAngularDistanceRad(center, currentPin.coordinate) <= maxVisibleRad;
   if (currentVisible && currentPin) {
     // Never switch away while the active city is still approaching/crossing center or within min dwell.
-    if (signedAhead(currentPin.coordinate[0]) > -3 || msSinceLastSwitch < minDwellMs) {
+    if (signedAhead(currentPin.coordinate[0]) > -5 || msSinceLastSwitch < minDwellMs) {
       return currentSelectedId;
     }
   }
 
   // Aim slightly ahead of center in the spin direction so the next city lights up before reaching center.
-  const leadCenter: readonly [number, number] = [normalizeLongitude(center[0] + dir * 16), center[1]];
+  const leadCenter: readonly [number, number] = [normalizeLongitude(center[0] + dir * 18), center[1]];
   const approaching = pins
     .map((pin) => ({
       id: pin.id,
@@ -254,7 +320,7 @@ export function selectHorizonSpinPin(
       visDist: sportingWorldAngularDistanceRad(center, pin.coordinate),
       leadDist: sportingWorldAngularDistanceRad(leadCenter, pin.coordinate),
     }))
-    .filter((entry) => entry.visDist <= maxVisibleRad && entry.aheadLng >= 3 && entry.aheadLng <= 58);
+    .filter((entry) => entry.visDist <= maxVisibleRad && entry.aheadLng >= 2 && entry.aheadLng <= 72);
 
   if (approaching.length > 0) {
     approaching.sort((a, b) => a.leadDist - b.leadDist);
@@ -292,18 +358,9 @@ function shortCityLabel(location: string, fallbackName: string): string {
 function catalogLocationForCourse(
   courseName: string,
   coordinate?: readonly [number, number],
-): MarathonRaceRouteRecord | undefined {
-  const normalized = courseName.trim().toLowerCase();
-  const byName = MARATHON_RACE_ROUTE_CATALOG.find(
-    (entry) => entry.name.toLowerCase() === normalized,
-  );
-  if (byName) return byName;
-  if (!coordinate) return undefined;
-  return MARATHON_RACE_ROUTE_CATALOG.find(
-    (entry) =>
-      entry.coordinates[0] &&
-      sportingWorldAngularDistanceRad(coordinate, entry.coordinates[0]) < 0.008,
-  );
+  routePins?: readonly WeeklyRaceRoutePin[],
+): WeeklyRaceRoutePin | undefined {
+  return findWeeklyRaceRoutePin(courseName, coordinate, routePins);
 }
 
 const ALL_WORLD_EVENTS: readonly CompeteEvent[] = ["running", "cycling", "walking", "strength", "sleep"];
@@ -316,8 +373,12 @@ function isRaceCourseObject(value: unknown): value is RaceCourse {
   return Boolean(value && typeof value === "object" && "name" in value && "coordinates" in value);
 }
 
-function eventCityFallback(eventId: CompeteEvent, periodStartIso: string): WorldCityRecord {
-  const route = marathonRaceRouteForEvent(periodStartIso, eventId as WeeklyCompeteEventKey);
+function eventCityFallback(
+  eventId: CompeteEvent,
+  periodStartIso: string,
+  routePins?: readonly WeeklyRaceRoutePin[],
+): WorldCityRecord {
+  const route = marathonRaceRouteForEvent(periodStartIso, eventId as WeeklyCompeteEventKey, routePins);
   return { id: route.id, name: route.name, location: route.location, coordinate: route.coordinates[0]! };
 }
 
@@ -327,6 +388,7 @@ export function sportingWorldEventCity(
   eventId: CompeteEvent,
   now: Date,
   loadedCourse?: RaceCourse | null,
+  routePins?: readonly WeeklyRaceRoutePin[],
 ): { pinId: string; location: string; shortLabel: string; title: string; coordinate: [number, number] } {
   const weekAnchor = eventId === "sleep" ? weeklyPeriodBounds(now) : competitionCourseWindow(state, now, eventId);
   const periodStartIso = competitionEasternWeekStartIso(weekAnchor.startsAt);
@@ -334,7 +396,7 @@ export function sportingWorldEventCity(
     const loadedCoord: [number, number] | undefined = loadedCourse.coordinates[0]
       ? [loadedCourse.coordinates[0][0], loadedCourse.coordinates[0][1]]
       : undefined;
-    const matched = catalogLocationForCourse(loadedCourse.name, loadedCoord);
+    const matched = catalogLocationForCourse(loadedCourse.name, loadedCoord, routePins);
     const location = matched?.location ?? loadedCourse.name;
     const title = loadedCourse.name;
     const id = matched?.id ?? loadedCourse.name;
@@ -343,10 +405,10 @@ export function sportingWorldEventCity(
       location,
       shortLabel: shortCityLabel(location, title),
       title,
-      coordinate: loadedCoord ?? eventCityFallback(eventId, periodStartIso).coordinate,
+      coordinate: loadedCoord ?? eventCityFallback(eventId, periodStartIso, routePins).coordinate,
     };
   }
-  const fallback = eventCityFallback(eventId, periodStartIso);
+  const fallback = eventCityFallback(eventId, periodStartIso, routePins);
   return {
     pinId: `world:${eventId}:${fallback.id}`,
     location: fallback.location,
@@ -422,8 +484,9 @@ export function buildSportingWorldModel(
   state: CompeteState,
   now: Date,
   courseOrMap?: RaceCourse | Partial<Record<CompeteEvent, RaceCourse | null>> | null,
-  options?: { specialEvents?: readonly SpecialEventEdition[] },
+  options?: { specialEvents?: readonly SpecialEventEdition[]; routePins?: readonly WeeklyRaceRoutePin[] },
 ): SportingWorldModel {
+  const routePins = options?.routePins;
   const focusSport: SportId = resolveSportingWorldFocusSport(state);
   const orderedEvents: CompeteEvent[] = [
     focusSport,
@@ -448,7 +511,7 @@ export function buildSportingWorldModel(
         : null
       : courseOrMap?.[eventId] ?? null;
 
-    const city = sportingWorldEventCity(state, eventId, now, loadedCourse);
+    const city = sportingWorldEventCity(state, eventId, now, loadedCourse, routePins);
     const sportName = isSleep
       ? "Recovery"
       : SPORTS.find((s) => s.id === eventId)?.name ?? (isStrength ? "Strength" : "Event");

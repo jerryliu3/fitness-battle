@@ -1,4 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("./onboarding-route-pins", () => ({
+  fetchLiveWeeklyRaceRoutePins: vi.fn(async () => null),
+}));
+
 import { clearOnboardingCatalogCache, getOnboardingCatalog } from "./onboarding-catalog";
 
 const sampleSearchPayload = (id: string, name: string) => ({

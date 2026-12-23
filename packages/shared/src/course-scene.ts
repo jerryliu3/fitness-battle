@@ -342,6 +342,21 @@ export const COURSE_BENCHMARK_PIN_BASE_PX = 48;
 export const COURSE_BENCHMARK_PIN_MIN_ZOOM = COURSE_PORTRAIT_MIN_ZOOM;
 export const COURSE_BENCHMARK_PIN_FULL_ZOOM = COURSE_PORTRAIT_FULL_ZOOM;
 /** Screen-space multiplier for start/goal pins — grows when zoomed out so the route ends stay visible in overview. */
+/** Mapbox `text-size` for Start/Goal labels on the crosswalk bands. */
+export function raceCourseBenchmarkLabelTextSize(): [
+  "interpolate",
+  ["exponential", 2],
+  ["zoom"],
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+] {
+  return ["interpolate", ["exponential", 2], ["zoom"], 14, 5, 16, 13, 19, 96];
+}
+
 export function courseBenchmarkPinScale(zoom = COURSE_BENCHMARK_PIN_FULL_ZOOM) {
   if (!Number.isFinite(zoom)) return 1;
   const t = Math.max(
@@ -351,6 +366,39 @@ export function courseBenchmarkPinScale(zoom = COURSE_BENCHMARK_PIN_FULL_ZOOM) {
   const zoomedOutScale = 2.9;
   const zoomedInScale = 1;
   return zoomedOutScale + (zoomedInScale - zoomedOutScale) * t;
+}
+
+export const COURSE_GOAL_PIN_VIEW_W = 24;
+export const COURSE_GOAL_PIN_VIEW_H = 38;
+
+export type CourseGoalPinLayout = {
+  width: number;
+  height: number;
+  pinWidth: number;
+  pinHeight: number;
+  labelGap: number;
+  anchorX: number;
+  anchorY: number;
+};
+
+/** Viewport-pinned Mapbox-style goal marker — scales with {@link courseBenchmarkPinScale}. */
+export function courseGoalPinLayout(zoom = COURSE_BENCHMARK_PIN_FULL_ZOOM): CourseGoalPinLayout {
+  const scale = courseBenchmarkPinScale(zoom);
+  const pinWidth = Math.round(26 * scale);
+  const pinHeight = Math.round(COURSE_GOAL_PIN_VIEW_H * (pinWidth / COURSE_GOAL_PIN_VIEW_W));
+  const labelGap = Math.max(2, Math.round(3 * scale));
+  const labelHeight = Math.round(14 * scale);
+  const width = Math.max(pinWidth, Math.round(42 * scale));
+  const height = labelHeight + labelGap + pinHeight;
+  return {
+    width,
+    height,
+    pinWidth,
+    pinHeight,
+    labelGap,
+    anchorX: 0.5,
+    anchorY: 1,
+  };
 }
 
 /** Stable screen-space tiers keep tied racers' cards from stacking on one another. */

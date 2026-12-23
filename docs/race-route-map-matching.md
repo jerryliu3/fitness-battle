@@ -7,7 +7,7 @@ Non-destructive snapping for **`public.race_routes`** catalog geometry. Raw `coo
 Famous running and cycling courses ship as `event-{running|cycling}-*` rows in `public.race_routes` with `compete_sport` set so weekly venue shuffle keeps cycling courses off running events.
 
 1. Apply `supabase/migrations/20261222220000_race_route_compete_sport.sql` (included in main CI migrate).
-2. Regenerate the fixture when staging GPX changes: `node packages/rankings/scripts/build-event-route-catalog.mjs`.
+2. Regenerate the fixture when staging GPX changes: `node packages/rankings/scripts/build-event-route-catalog.mjs` (also refreshes `packages/shared/fixtures/weekly-race-route-pins.json` for welcome/home globe pins).
 3. **Production** — merging `packages/shared/fixtures/event-race-route-catalog.json` to `main` runs `.github/workflows/supabase-migrate.yml`, which upserts active routes (`match_status: pending`, raw geometry usable immediately). Manual: `node packages/rankings/scripts/push-event-route-catalog.mjs --db-url "$DATABASE_URL"`.
 
 Audit staging (optional): `node packages/rankings/scripts/audit-route-library.mjs` writes GPX under `packages/rankings/fixtures/route-library-staging/` (gitignored; not required at runtime).
@@ -26,9 +26,10 @@ Audit staging (optional): `node packages/rankings/scripts/audit-route-library.mj
 
 1. `pnpm dev` from repo root → sign in as catalog owner → **Athlete / Admin** → **Routes**.
 2. Edit a saved route → pick **Match mode** → **Snap to roads (Geoapify)**.
-3. Compare **Raw catalog geometry** vs **Matched geometry** cards. Status:
+3. **Compare raw vs matched** — one Mapbox overlay (gray = raw, gold = snapped) after matching.
+4. Status:
    - `matched` — `active_geometry_source = matched`; future wave assignments snapshot display geometry.
-   - `flagged` — matched geometry stored for review; production keeps **raw**.
+   - `flagged` — matched geometry stored for review; production keeps **raw** until **Use matched geometry in compete** (or `POST /api/admin/routes/activate-match`).
    - `failed` — raw unchanged.
 
 Editing raw coordinates resets match fields to `pending`.

@@ -24,6 +24,7 @@ vi.mock("react-native", () => {
     setValue(v: number) {
       this.value = v;
     }
+    stopAnimation() {}
     interpolate() {
       return 0;
     }
@@ -35,8 +36,8 @@ vi.mock("react-native", () => {
       ScrollView: "AnimatedScrollView",
       createAnimatedComponent: (c: unknown) => c,
       loop: () => ({ start() {}, stop() {} }),
-      sequence: () => ({}),
-      timing: () => ({}),
+      sequence: (steps: unknown[]) => steps[0],
+      timing: () => ({ start() {}, stop() {} }),
       event: (_mapping: unknown, config?: { listener?: (e: unknown) => void }) => (e: unknown) =>
         config?.listener?.(e),
     },
