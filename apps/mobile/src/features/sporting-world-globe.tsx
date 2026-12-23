@@ -13,6 +13,7 @@ import Mapbox, {
 } from "@rnmapbox/maps";
 import {
   adaptiveGlobeSpinDegPerSec,
+  MEDAL_GOLD,
   selectHorizonSpinPin,
   selectNearestVisiblePin,
   tickGlobeAutoSpin,
@@ -266,41 +267,51 @@ export default function SportingWorldGlobeNative({
     [],
   );
 
+  const PULSE_MS = 1800;
   const pulse = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (reduced) {
-      pulse.setValue(0.35);
+      pulse.setValue(0);
       return;
     }
-    pulse.setValue(0);
-    const loop = Animated.loop(
+    let cancelled = false;
+    const run = () => {
+      if (cancelled) return;
+      pulse.setValue(0);
       Animated.timing(pulse, {
         toValue: 1,
-        duration: 1800,
-        easing: Easing.inOut(Easing.ease),
+        duration: PULSE_MS,
+        easing: Easing.out(Easing.quad),
         useNativeDriver: false,
-      }),
-    );
-    loop.start();
-    return () => loop.stop();
+      }).start(({ finished }) => {
+        if (finished && !cancelled) run();
+      });
+    };
+    run();
+    return () => {
+      cancelled = true;
+      pulse.stopAnimation();
+    };
   }, [pulse, reduced]);
 
-  // Endpoints are fully transparent so the loop restart does not flash.
+  // Expand outward while fading to fully transparent; restart from origin while invisible (no shrink).
   const pulseRadius = useMemo(
     () =>
       pulse.interpolate({
-        inputRange: [0, 0.55, 1],
-        outputRange: [7, 18, 26],
+        inputRange: [0, 1],
+        outputRange: [6.5, 28],
+        extrapolate: "clamp",
       }),
     [pulse],
   );
   const pulseOpacity = useMemo(
     () =>
       reduced
-        ? 0.35
+        ? 0
         : pulse.interpolate({
-            inputRange: [0, 0.08, 0.55, 1],
-            outputRange: [0.08, 0.92, 0.5, 0.06],
+            inputRange: [0, 0.06, 0.4, 1],
+            outputRange: [0, 0.82, 0.28, 0],
+            extrapolate: "clamp",
           }),
     [pulse, reduced],
   );
@@ -323,6 +334,22 @@ export default function SportingWorldGlobeNative({
     }),
     [pins, activeHighlightId],
   );
+
+  const pulseShape = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => {
+    const pin = pins.find((p) => p.id === activeHighlightId);
+    if (!pin) return { type: "FeatureCollection", features: [] };
+    return {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          id: "sporting-world-pulse-center",
+          geometry: { type: "Point", coordinates: pin.coordinate },
+          properties: {},
+        },
+      ],
+    };
+  }, [pins, activeHighlightId]);
 
   return (
     <Reanimated.View pointerEvents="box-none" style={[{ flex: 1, backgroundColor: "transparent" }, pullStyle]}>
@@ -452,21 +479,6 @@ export default function SportingWorldGlobeNative({
                 : 2,
             }}
           />
-          <AnimatedCircleLayer
-            id="sporting-world-pulse"
-            slot="top"
-            filter={["==", ["get", "selected"], 1]}
-            style={{
-              circleColor: c.podiumGold,
-              circleEmissiveStrength: 1,
-              circleRadius: pulseRadius as unknown as number,
-              circleOpacity: pulseOpacity as unknown as number,
-              circleStrokeColor: lightPins ? GLOBE_PIN_LABEL_HALO : c.white,
-              circleStrokeWidth: 2.25,
-              circleStrokeOpacity: 0.85,
-              circlePitchAlignment: "map",
-            }}
-          />
           <SymbolLayer
             id="sporting-world-label"
             slot="top"
@@ -483,6 +495,20 @@ export default function SportingWorldGlobeNative({
               textAllowOverlap: showAllPinLabels,
               textIgnorePlacement: true,
               textOptional: !showAllPinLabels,
+            }}
+          />
+        </ShapeSource>
+        <ShapeSource id="sporting-world-pulse" shape={pulseShape}>
+          <AnimatedCircleLayer
+            id="sporting-world-pulse-ring"
+            slot="top"
+            style={{
+              circleColor: MEDAL_GOLD.srgb,
+              circleEmissiveStrength: 1,
+              circleRadius: pulseRadius as unknown as number,
+              circleOpacity: pulseOpacity as unknown as number,
+              circleStrokeWidth: 0,
+              circlePitchAlignment: "map",
             }}
           />
         </ShapeSource>
