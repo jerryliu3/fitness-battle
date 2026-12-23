@@ -8,6 +8,11 @@ const nextConfig: NextConfig = {
     "@fitness-battle/rankings",
     "@fitness-battle/pursuit",
   ],
+  // withSentryConfig adds a webpack hook, which disables the build worker by default — re-enable it.
+  experimental: {
+    webpackBuildWorker: true,
+    webpackMemoryOptimizations: true,
+  },
   outputFileTracingRoot: path.join(__dirname, "../.."),
   // Supplied GPS fixtures are private development data, never deployment assets.
   outputFileTracingExcludes: { "/*": ["../../.local/**/*"] },
@@ -37,5 +42,8 @@ export default withSentryConfig(nextConfig, {
   org: process.env.SENTRY_ORG ?? "overtaek",
   project: process.env.SENTRY_PROJECT ?? "overtaek-web",
   silent: !process.env.CI,
-  widenClientFileUpload: true,
+  widenClientFileUpload: false,
+  sourcemaps: {
+    deleteSourcemapsAfterUpload: true,
+  },
 });
