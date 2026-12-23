@@ -353,6 +353,7 @@ export const COURSE_MAX_ZOOM = 22;
 export type CourseDimension = "2d" | "3d";
 export interface CourseCameraPose { center: LngLat; zoom: number; pitch: number; bearing: number }
 export type CoursePassEffectStyle = "sky-strike" | "gold-pulse";
+export const DEFAULT_COURSE_PASS_EFFECT: CoursePassEffectStyle = "sky-strike";
 
 /** Presentation frame shared by native and browser overtake maps. */
 export interface CourseReplayFrame {

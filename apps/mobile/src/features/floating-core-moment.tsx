@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  DEFAULT_COURSE_PASS_EFFECT,
   DEMO_RACE_COURSE,
   HAPTIC_PRESETS,
   LIQUID_SURGE_CONFIG,
@@ -44,53 +45,46 @@ import { StandingsList } from "./standings-list";
 import { useCompetitionCourse } from "./use-competition-course";
 
 const OVERTAKE_PITCH_DEGREES = 75;
-const PASS_ZOOM_LEVELS = 0.6 + Math.log2(1.3);
+export const OVERTAKE_PLAYBACK = {
+  metresPerSecond: 1000,
+  slowdownWeight: 6,
+  zoomBoost: 0.6 + Math.log2(1.3),
+};
 const PASS_PEAK_LEAD_METRES = 24;
 const PASS_APPROACH_METRES = 210;
 const PASS_RECOVERY_METRES = 55;
-const PASS_SLOWDOWN_WEIGHT = 6;
 const PLAYBACK_STEP_MS = 1000 / 120;
+const EMPTY_HIDDEN_IDS: string[] = [];
+const EMPTY_SCORES: ReturnType<typeof weeklyBoard> = [];
 const ignoreMapChrome = () => {};
 const REST = {
   progress: 0, power: 0, flowPhase: 0, overtakePulse: 0, zoomBoost: 0,
   passEffects: [] as CourseReplayFrame["passEffects"],
 };
-const ROUTE_METRES_PER_SECOND = 1000;
 const MILE_METRES = 1609.344;
 const HAPTIC_CUES = {
   impact_medium: "medium", impact_light: "light", impact_heavy: "heavy", notification_success: "success",
 } as const;
 
-export function FloatingCoreMoment({
-  moment,
-  remaining,
-  onConfirm,
-  nextSport,
-  earnedXp,
-  debug = false,
-  course = null,
-  active = true,
-  localMapFallback = false,
-  passEffectStyle = "sky-strike",
-}: {
+type ReplayProps = {
   moment: Moment;
   remaining: number;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
+  onBack?: () => void;
   nextSport?: string;
   earnedXp?: number;
+  active?: boolean;
+  initialCompleted?: boolean;
+  onOvertakeCountChange?: (count: number) => void;
+  playback?: typeof OVERTAKE_PLAYBACK;
+  passEffectStyle?: CoursePassEffectStyle;
+};
+
+export function FloatingCoreMoment({ debug = false, course = null, ...props }: ReplayProps & {
   debug?: boolean;
   course?: RaceCourse | null;
-  active?: boolean;
-  localMapFallback?: boolean;
-  passEffectStyle?: CoursePassEffectStyle;
 }) {
-  const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
-  const [width, setWidth] = useState(window.width);
-  const orbSize = Math.round(Math.max(148, Math.min(196, floatingCoreOrbSize(width) * 1.95)));
-  const hud = useMapHud();
-  const c = useThemeColors();
-  const reduced = useReducedMotion();
+  const { moment } = props;
   const { state } = useCompeteStore();
   const { blocks } = useAthleteBlocks();
   const hiddenIds = useMemo(() => blocks.map(block => block.id), [blocks]);
@@ -102,12 +96,35 @@ export function FloatingCoreMoment({
     debug,
     !course,
   );
-  const activeCourse = course ?? assigned.course ?? (debug ? DEMO_RACE_COURSE : null);
+  const scores = useMemo(() => state ? weeklyBoard(state, moment.sport, competitionTrack(moment.sport)) : [], [state, moment.sport]);
+  return <OvertakeReplay {...props} course={course ?? assigned.course ?? (debug ? DEMO_RACE_COURSE : null)}
+    error={assigned.error} onRetry={assigned.retry} hiddenIds={hiddenIds} scores={scores} />;
+}
+
+export function OvertakeReplay({
+  moment, remaining, onConfirm, onBack, nextSport, earnedXp, course, error, onRetry,
+  hiddenIds = EMPTY_HIDDEN_IDS, scores = EMPTY_SCORES, active = true, trackBootLoading = true, initialCompleted = false,
+  onOvertakeCountChange, playback = OVERTAKE_PLAYBACK, passEffectStyle = DEFAULT_COURSE_PASS_EFFECT,
+}: ReplayProps & {
+  course: RaceCourse | null;
+  error?: string;
+  onRetry?: () => void;
+  hiddenIds?: string[];
+  scores?: ReturnType<typeof weeklyBoard>;
+  trackBootLoading?: boolean;
+}) {
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const [width, setWidth] = useState(window.width);
+  const orbSize = Math.round(Math.max(148, Math.min(196, floatingCoreOrbSize(width) * 1.95)));
+  const hud = useMapHud();
+  const c = useThemeColors();
+  const reduced = useReducedMotion();
   const { following, setFollowing, focusRequest, focus, toggleFollow } = useCourseFollow();
   const [fitRequest, setFitRequest] = useState(0);
   const [profileAthlete, setProfileAthlete] = useState<AthleteProfileSelection | null>(null);
-  const [frame, setFrame] = useState(REST);
-  const frameState = useRef(REST);
+  const [frame, setFrame] = useState(() => initialCompleted ? { ...REST, progress: 1 } : REST);
+  const frameState = useRef(frame);
   const [playing, setPlaying] = useState(false);
   const holding = useRef(false);
   const animation = useRef<number | null>(null);
@@ -118,7 +135,9 @@ export function FloatingCoreMoment({
   const remainingCharge = floatingCoreRemainingCharge(totalCharge, frame.progress);
   const pill = floatingCoreDistancePill(moment, scene);
   const done = scene.done;
-  const scores = useMemo(() => state ? weeklyBoard(state, moment.sport, competitionTrack(moment.sport)) : [], [state, moment.sport]);
+  useEffect(() => {
+    if (active && scene.overtakeCount > 0) onOvertakeCountChange?.(scene.overtakeCount);
+  }, [active, scene.overtakeCount, onOvertakeCountChange]);
 
   const update = (next: typeof REST) => {
     frameState.current = next;
@@ -191,7 +210,7 @@ export function FloatingCoreMoment({
       const width = offset < 0 ? PASS_APPROACH_METRES : PASS_RECOVERY_METRES;
       return Math.max(focus, Math.exp(-((offset / width) ** 2)));
     }, 0);
-    const duration = Math.max(1500, 1000 * metres / ROUTE_METRES_PER_SECOND);
+    const duration = Math.max(1500, 1000 * metres / playback.metresPerSecond);
     let started: number | null = null;
     let last = 0;
     let lastHaptic = 0;
@@ -203,7 +222,7 @@ export function FloatingCoreMoment({
       let remaining = elapsed - last;
       while (remaining > 0 && clock < 1) {
         const step = Math.min(remaining, PLAYBACK_STEP_MS);
-        const rate = 1 / (1 + PASS_SLOWDOWN_WEIGHT * focusAt(easeMotionProgress(clock)));
+        const rate = 1 / (1 + playback.slowdownWeight * focusAt(easeMotionProgress(clock)));
         clock = Math.min(1, clock + step * rate / duration);
         remaining -= step;
       }
@@ -229,7 +248,7 @@ export function FloatingCoreMoment({
         (elapsed - last) / 1000 * LIQUID_SURGE_CONFIG.overtakePulseDecayPerSec);
       const flowPhase = from.flowPhase + elapsed / 1000;
       const focus = focusAt(progress);
-      const zoomBoost = focus > 0.001 ? PASS_ZOOM_LEVELS * focus : 0;
+      const zoomBoost = focus > 0.001 ? playback.zoomBoost * focus : 0;
       const passEffects = [
         ...frameState.current.passEffects.filter(pass => flowPhase * 1000 - (pass.seq ?? 0) < 950),
         ...crossed.map(id => ({ id, strength: 1, seq: flowPhase * 1000, style: passEffectStyle })),
@@ -255,7 +274,8 @@ export function FloatingCoreMoment({
     if (confirmed.current) return;
     confirmed.current = true;
     pause(true);
-    onConfirm();
+    const completion = onConfirm();
+    if (completion) void completion.finally(() => { confirmed.current = false; });
   };
 
   const continueLabel = nextSport ? `Next: ${nextSport} →` : remaining > 1 ? "Continue" : "Done";
@@ -264,11 +284,11 @@ export function FloatingCoreMoment({
     <View style={styles.root} onLayout={({ nativeEvent }) => { if (nativeEvent.layout.width > 0) setWidth(nativeEvent.layout.width); }}>
       <GeographicCourse
         presentationActive={active}
-        trackBootLoading={!localMapFallback}
+        trackBootLoading={trackBootLoading}
         allowNonGpsUnit
-        course={activeCourse}
-        error={assigned.error}
-        onRetry={assigned.retry}
+        course={course}
+        error={error}
+        onRetry={onRetry}
         hiddenIds={hiddenIds}
         replay={{ zoomBoost: frame.zoomBoost, focus: 0, passEffects: frame.passEffects }}
         replayPlaying={playing}
@@ -286,7 +306,7 @@ export function FloatingCoreMoment({
         fitRequest={fitRequest}
       />
       <View pointerEvents="box-none" style={[styles.header, { top: insets.top + 8 }]}>
-        <MaterialClose onPress={confirm} label="Close route progress" tinted />
+        <MaterialClose onPress={onBack ?? confirm} label="Close route progress" tinted />
         <View style={[styles.score, hud.chrome]}>
           <MapHudBackdrop radius={24} tinted />
           <Text style={[textStyle("label"), { color: hud.ink }]}>{pill.text}</Text>
@@ -330,7 +350,7 @@ export function FloatingCoreMoment({
           </Pressable>
         </View>
       ) : (
-        <CompeteSheet active fixedDock keepMaterialOnExpand defaultIndex={1} expandRequest={0} overview={
+        <CompeteSheet active={active} fixedDock keepMaterialOnExpand defaultIndex={1} expandRequest={0} overview={
           <View style={styles.actionRow}>
             <Pressable accessibilityRole="button" accessibilityLabel="Replay"
               style={[styles.action, styles.equalAction, { backgroundColor: c.card, borderColor: c.line, borderWidth: 1 }]}

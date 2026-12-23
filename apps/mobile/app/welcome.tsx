@@ -24,7 +24,6 @@ import {
   onboardingPortrait,
   onboardingPreviewScore,
   onboardingRhythmDesign,
-  onboardingSampleWorkoutCopy,
   portraitGroups,
   portraitImage,
   portraitSvg,
@@ -382,9 +381,6 @@ export default function Welcome() {
     </View>
   );
 
-  const warmingBeforeSelection = step === "sport" && !user;
-  const replaySport = warmingBeforeSelection ? "running" : selectedSport;
-
   return (
     <View style={{ flex: 1, backgroundColor: colors.paper, overflow: "hidden" }}>
       {pendingPortraitExport && (
@@ -403,25 +399,19 @@ export default function Welcome() {
 
       {step === "account" && <SignInTrackBackdrop active />}
 
-      <View
-        pointerEvents={step === "overtake" ? "auto" : "none"}
-        accessibilityElementsHidden={step !== "overtake"}
-        importantForAccessibility={step === "overtake" ? "auto" : "no-hide-descendants"}
-        style={{ position: "absolute", inset: 0, opacity: step === "overtake" ? 1 : 0 }}
-      >
-        <OnboardingOvertake
-          key="onboarding-overtake-3d"
-          active={step === "overtake"}
-          interactiveHold
-          initialCompleted={overtookAlex}
-          sport={replaySport}
-          name={draft.name.trim() || "You"}
-          photo={draft.photo ?? existingPhoto ?? onboardingPortrait(draft)}
-          onOvertakeCountChange={handleOvertakeCountChange}
-          onBack={() => setStep("look")}
-          onComplete={() => void next()}
-        />
-      </View>
+      {step === "overtake" && (
+        <View style={{ position: "absolute", inset: 0 }}>
+          <OnboardingOvertake
+            initialCompleted={overtookAlex}
+            sport={selectedSport}
+            name={draft.name.trim() || "You"}
+            photo={draft.photo ?? existingPhoto ?? onboardingPortrait(draft)}
+            onOvertakeCountChange={handleOvertakeCountChange}
+            onBack={() => setStep("look")}
+            onComplete={next}
+          />
+        </View>
+      )}
 
       <SafeAreaView pointerEvents="box-none" style={{ flex: 1 }} edges={step === "sport" ? [] : ["top", "bottom"]}>
         {step !== "sport" && <OnboardingProgress index={index} count={steps.length} />}
@@ -469,27 +459,6 @@ export default function Welcome() {
                           : onboardingAccountSubtitle(accountRecap.count)}
                       </AppText>
                     </View>
-                  </View>
-                )}
-
-                {step === "overtake" && (
-                  <View
-                    pointerEvents="none"
-                    style={{
-                      position: "absolute",
-                      top: 10 * scale,
-                      left: 16 * scale,
-                      backgroundColor: colors.card,
-                      borderWidth: 1,
-                      borderColor: colors.line,
-                      borderRadius: 999,
-                      paddingHorizontal: 12 * scale,
-                      paddingVertical: 6 * scale,
-                    }}
-                  >
-                    <AppText role="nav" secondary>
-                      {`SAMPLE RACE · ${onboardingSampleWorkoutCopy(selectedSport).activity.toUpperCase()}`}
-                    </AppText>
                   </View>
                 )}
 
