@@ -13,11 +13,11 @@ import Mapbox, {
 } from "@rnmapbox/maps";
 import {
   adaptiveGlobeSpinDegPerSec,
-  globeSpinCameraTargetLongitude,
   MEDAL_GOLD,
   normalizeLongitude,
   selectHorizonSpinPin,
   selectNearestVisiblePin,
+  unwrapLongitudeNear,
   type SportingWorldPin,
 } from "@fitness-battle/shared";
 import { mobileEnv } from "../lib/env";
@@ -117,6 +117,8 @@ export default function SportingWorldGlobeNative({
   const spinLatitudeRef = useRef(spinLatitude);
   spinLatitudeRef.current = spinLatitude;
   const spinLngRef = useRef<number>(selected?.coordinate[0] ?? 0);
+  /** Unwrapped Mapbox camera longitude; stays within one revolution of the rendered center. */
+  const spinCameraLngRef = useRef<number>(selected?.coordinate[0] ?? 0);
 
   useEffect(() => {
     if (selected?.id && Date.now() >= programmaticCameraUntilRef.current) {
@@ -136,6 +138,7 @@ export default function SportingWorldGlobeNative({
     currentPinIdRef.current = selected.id;
     currentZoomRef.current = targetZoom;
     spinLngRef.current = selected.coordinate[0];
+    spinCameraLngRef.current = selected.coordinate[0];
     programmaticCameraUntilRef.current = Date.now() + cameraDurationRef.current + 180;
     scrollBaseZoomRef.current = null;
     cameraRef.current?.setCamera({
@@ -154,6 +157,7 @@ export default function SportingWorldGlobeNative({
   // Continuous native-interpolated spin for Screen 0: streams smooth linearTo segments to Mapbox UI thread.
   useEffect(() => {
     if (!autoSpin || reduced) return;
+    spinCameraLngRef.current = unwrapLongitudeNear(spinCameraLngRef.current, spinLngRef.current);
     const STEP_MS = 120;
     const SEGMENT_MS = 145;
     let lastTs = Date.now();
@@ -167,12 +171,14 @@ export default function SportingWorldGlobeNative({
       }
       const dt = Math.min(240, Math.max(0, now - lastTs));
       lastTs = now;
+      spinLngRef.current = normalizeLongitude(spinCameraLngRef.current);
       const center: readonly [number, number] = [spinLngRef.current, spinLatitudeRef.current];
       const speed = adaptiveGlobeSpinDegPerSec(pinsRef.current, center);
       const dtDeg = (speed * dt) / 1000;
       const segDeg = (speed * SEGMENT_MS) / 1000;
-      spinLngRef.current = normalizeLongitude(spinLngRef.current + dtDeg);
-      const targetLng = globeSpinCameraTargetLongitude(spinLngRef.current, segDeg, speed);
+      spinCameraLngRef.current += dtDeg;
+      spinLngRef.current = normalizeLongitude(spinCameraLngRef.current);
+      const targetLng = spinCameraLngRef.current + segDeg;
       const targetZoom = zoomPropRef.current;
       currentZoomRef.current = targetZoom;
       cameraRef.current?.setCamera({
@@ -369,6 +375,10 @@ export default function SportingWorldGlobeNative({
             center.length >= 2 &&
             typeof center[0] === "number" &&
             typeof center[1] === "number";
+          if (autoSpinRef.current && !isUserGesture && hasCenter) {
+            spinCameraLngRef.current = unwrapLongitudeNear(spinCameraLngRef.current, center[0]);
+            spinLngRef.current = normalizeLongitude(spinCameraLngRef.current);
+          }
           const nearestId = hasCenter
             ? selectNearestVisiblePin(
                 pins,
@@ -438,8 +448,7 @@ export default function SportingWorldGlobeNative({
             filter={["==", ["get", "selected"], 1]}
             style={{
               circleColor: MEDAL_GOLD.srgb,
-              // Mapbox Standard night (Compete) needs emissive for gold; day welcome pins omit it.
-              circleEmissiveStrength: lightPins ? 0 : 1,
+              circleEmissiveStrength: 1,
               circleRadius: pulseRadius as unknown as number,
               circleOpacity: pulseOpacity as unknown as number,
               circlePitchAlignment: "map",

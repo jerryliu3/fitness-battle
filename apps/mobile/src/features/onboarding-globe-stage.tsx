@@ -239,9 +239,8 @@ export function OnboardingGlobeStage({
 
   function backToLanding() {
     void playCue("selection");
-    setAnimationMode("flyTo");
-    setCameraDurationMs(900);
-    setFocusRequest((n) => n + 1);
+    setAnimationMode("linearTo");
+    setCameraDurationMs(360);
     onStageChange(0);
   }
 

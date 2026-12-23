@@ -247,7 +247,7 @@ export function selectNearestVisiblePin(
 
 /**
  * Ambient Screen 0 city ticker selector: advances to an approaching visible city before
- * it crosses the center line, cycling roughly every 2-3s without picking cities already behind center.
+ * it crosses the center line, cycling roughly every ~1.5s on average without picking cities already behind center.
  */
 export function selectHorizonSpinPin(
   pins: readonly SportingWorldPin[],
@@ -256,7 +256,7 @@ export function selectHorizonSpinPin(
   zoom: number = SPORTING_WORLD_ZOOM.earth,
   msSinceLastSwitch = Infinity,
   spinDegPerSec = 10.5,
-  minDwellMs = 2000,
+  minDwellMs = 1500,
 ): string {
   if (!pins.length || !center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) {
     return currentSelectedId;
@@ -270,13 +270,13 @@ export function selectHorizonSpinPin(
     currentPin != null && sportingWorldAngularDistanceRad(center, currentPin.coordinate) <= maxVisibleRad;
   if (currentVisible && currentPin) {
     // Never switch away while the active city is still approaching/crossing center or within min dwell.
-    if (signedAhead(currentPin.coordinate[0]) > -8 || msSinceLastSwitch < minDwellMs) {
+    if (signedAhead(currentPin.coordinate[0]) > -5 || msSinceLastSwitch < minDwellMs) {
       return currentSelectedId;
     }
   }
 
   // Aim slightly ahead of center in the spin direction so the next city lights up before reaching center.
-  const leadCenter: readonly [number, number] = [normalizeLongitude(center[0] + dir * 22), center[1]];
+  const leadCenter: readonly [number, number] = [normalizeLongitude(center[0] + dir * 18), center[1]];
   const approaching = pins
     .map((pin) => ({
       id: pin.id,
