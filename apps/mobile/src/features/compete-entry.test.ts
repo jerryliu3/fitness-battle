@@ -112,6 +112,7 @@ it("opens queued running on its course with cancellation in the standings sheet"
   mock.state = reduceCompete(mock.state!, { type: "opt-in", sport: "running" });
   await act(async () => { renderer = create(createElement(ArenaScreen, { persistent: true })); });
   expect(renderer.root.findAllByType("CompeteSheet" as never)).toHaveLength(1);
+  expect(renderer.root.findByType("CompeteSheet" as never).props.fixedDock).toBe(true);
   const cancel = renderer.root.findAllByType("FocusButton" as never).find(node => node.props.label === "Cancel registration");
   expect(cancel).toBeTruthy();
   await act(async () => cancel!.props.onPress());

@@ -96,6 +96,7 @@ it("enters a queued race before exposing its countdown and cancellation", async 
     await act(async () => enterRunning().props.onClick());
     const page = renderer.root.findByProps({ className: "compete-sheet" });
     expect(page.props["data-active"]).toBe(true);
+    expect(page.props["data-glass"]).toBe(true);
     const cancel = page.findAllByType("button").find(node => node.children.includes("Cancel registration"));
     expect(cancel).toBeDefined();
     expect(page.findAllByProps({ "aria-label": "Time until competition starts" })).not.toHaveLength(0);

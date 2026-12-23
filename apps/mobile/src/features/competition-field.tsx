@@ -721,22 +721,16 @@ const f=useFocusStyles();
                         <Text numberOfLines={1} style={{ ...textStyle("label"), color: hud.ink }}>
                           {selectedName || eventTitle}
                         </Text>
-                        {queued ? (
-                          <Text numberOfLines={1} style={{ ...textStyle("caption"), color: hud.muted }}>
-                            {`${eventTitle} · Upcoming`}
-                          </Text>
-                        ) : (
-                          <Text
-                            numberOfLines={1}
-                            style={{
-                              ...textStyle("caption"),
-                              color: hud.muted,
-                              fontVariant: ["tabular-nums"],
-                            }}
-                          >
-                            {headerSummary.valueText}
-                          </Text>
-                        )}
+                        <Text
+                          numberOfLines={1}
+                          style={{
+                            ...textStyle("caption"),
+                            color: hud.muted,
+                            fontVariant: queued ? undefined : ["tabular-nums"],
+                          }}
+                        >
+                          {queued ? headerSummary.subtitle : headerSummary.valueText}
+                        </Text>
                       </View>
                       {!queued ? (
                         <>

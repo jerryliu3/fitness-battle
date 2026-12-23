@@ -162,6 +162,7 @@ const { colors: appearanceColors } = useAppTheme();
   const initialized = useRef(false);
   const snapshotTaken = useRef(false);
   const snapshotPending = useRef(false);
+  const snapshotFramed = useRef(!onSnapshot);
   const mapRef = useRef<ComponentRef<typeof MapView>>(null);
   const reported = useRef(false);
   const { user } = useAuth();
@@ -256,7 +257,7 @@ const { colors: appearanceColors } = useAppTheme();
   const startHeight = Math.max(0, ...startMarkers.map(marker => marker.width)) + 2;
   const initialPitch = initialFlat ? 0 : chasePitch;
   const startZoom = Math.log2(MERCATOR_METRES_PER_POINT * Math.cos(course.coordinates[0][1] * Math.PI / 180) / startMetresPerPoint);
-  const initialHeading = isFuelingCourse ? 0 : raceCourseRacerPosition(course, queuedStart ? 0 : scene.selected?.metres ?? 0).heading;
+  const initialHeading = isFuelingCourse ? 0 : queuedStart ? courseForwardHeading(course, 0) : raceCourseRacerPosition(course, scene.selected?.metres ?? 0).heading;
   const cameraReady = useRef(false);
   const pose = useRef<CourseCameraPose>(restored.current ?? {
     center: fallbackCenter,
@@ -867,7 +868,12 @@ const { colors: appearanceColors } = useAppTheme();
         const p = pose.current;
         cameraReady.current = true;
         if (onSnapshot) {
-          controller.overview({ coordinates: course.coordinates });
+          if (queuedStart) {
+            ref.current?.setCamera({ centerCoordinate: p.center, zoomLevel: p.zoom, pitch: p.pitch, heading: p.bearing, animationDuration: 0 });
+          } else {
+            controller.overview({ coordinates: course.coordinates });
+          }
+          snapshotFramed.current = true;
         } else if (!replay && isValidPose(p)) {
           ref.current?.setCamera({ centerCoordinate: p.center, zoomLevel: p.zoom, pitch: p.pitch, heading: p.bearing, animationDuration: 0 });
         }
@@ -880,7 +886,7 @@ const { colors: appearanceColors } = useAppTheme();
         }
         if (!reported.current) { reported.current = true; onReady?.(); }
       }}
-      onMapIdle={() => { if (ready && onSnapshot && mapRef.current && !snapshotTaken.current && !snapshotPending.current) { snapshotPending.current = true; void mapRef.current.takeSnap(true).then(uri => { if (uri) { snapshotTaken.current = true; onSnapshot(uri); } }).catch(() => {}).finally(() => { snapshotPending.current = false; }); } if (ready && (initialized.current || replay || unit === "steps") && !reported.current) { reported.current = true; onReady?.(); } }}
+      onMapIdle={() => { if (ready && onSnapshot && snapshotFramed.current && mapRef.current && !snapshotTaken.current && !snapshotPending.current) { snapshotPending.current = true; void mapRef.current.takeSnap(true).then(uri => { if (uri) { snapshotTaken.current = true; onSnapshot(uri); } }).catch(() => {}).finally(() => { snapshotPending.current = false; }); } if (ready && (initialized.current || replay || unit === "steps") && !reported.current) { reported.current = true; onReady?.(); } }}
     >
       <StyleImport
         id="basemap"

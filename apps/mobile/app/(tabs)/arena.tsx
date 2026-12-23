@@ -483,7 +483,7 @@ const f=useFocusStyles();
         </>
       ) : (
         <CompeteSheet
-          fixedDock={persistent && !queued && !metricImmersive}
+          fixedDock={persistent && (queued || !metricImmersive)}
           scrollable={!queued}
           expandRequest={expandRequest}
           snapRequest={persistent && !queued && selectedSport !== "sleep" ? broadcast.snapRequest : null}
