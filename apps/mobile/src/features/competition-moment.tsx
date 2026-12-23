@@ -33,6 +33,7 @@ import {
   weeklyBoard,
   type ArenaLane,
   type RaceCourse,
+  type CoursePassEffectStyle,
   type CompetitionReplayTuning,
   type CompetitionMoment as Moment,
   type SportId,
@@ -72,6 +73,7 @@ export function CompetitionMoment({
   interactiveHold = false,
   initialCompleted = false,
   floatingCore = false,
+  passEffectStyle,
   earnedXp,
   replayTuning,
 }: {
@@ -92,6 +94,7 @@ export function CompetitionMoment({
   interactiveHold?: boolean;
   initialCompleted?: boolean;
   floatingCore?: boolean;
+  passEffectStyle?: CoursePassEffectStyle;
   earnedXp?: number;
   replayTuning?: CompetitionReplayTuning;
 }) {
@@ -102,6 +105,7 @@ export function CompetitionMoment({
         remaining={remaining}
         onConfirm={onConfirm}
         nextSport={nextSport}
+        passEffectStyle={passEffectStyle}
         earnedXp={earnedXp}
         debug={debug}
         course={course}
