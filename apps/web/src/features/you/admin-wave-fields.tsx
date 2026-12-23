@@ -31,7 +31,7 @@ export function AdminWaveFields({ fields, onChanged, onBusy }: { fields: AdminWa
 }
 
 function FieldDetail({ field, query, onChanged, onBusy }: { field: AdminWaveFieldParticipants; query: string; onChanged: () => void; onBusy: (busy: boolean) => void }) {
-  const { busy, receipt, notice, perform, read, setReceipt } = useAdminRouteApi();
+  const { busy, receipt, notice, perform, read, setNote, setReceipt } = useAdminRouteApi();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [reason, setReason] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -53,7 +53,12 @@ function FieldDetail({ field, query, onChanged, onBusy }: { field: AdminWaveFiel
   }
   function commit() {
     if (!action || !preview || !target || busy) return;
-    if (!isEligible() || reason.trim().length < 8 || confirmation !== "WAVE " + field.fieldId) { setAction(null); setPreview(null); setConfirmation(""); return; }
+    if (!isEligible()) {
+      setAction(null);
+      setNote("Field is no longer eligible. Check eligibility again before operating.", "error");
+      return;
+    }
+    if (reason.trim().length < 8 || confirmation !== "WAVE " + field.fieldId) { setAction(null); return; }
     const chosen = action;
     setAction(null);
     setPreview(null);

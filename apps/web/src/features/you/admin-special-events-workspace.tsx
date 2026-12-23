@@ -63,10 +63,25 @@ export function AdminSpecialEventsWorkspace() {
   const [cadenceWeeks, setCadenceWeeks] = useState(1);
   const dirty = JSON.stringify(draft) !== baseline || JSON.stringify(schedule) !== JSON.stringify(scheduleInputs(draft)) || advanced || cadenceWeeks !== 1;
   useEffect(() => {
-    if (!dirty || typeof window === "undefined") return;
-    const guard = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", guard);
-    return () => window.removeEventListener("beforeunload", guard);
+    if (!dirty || typeof window === "undefined" || typeof document === "undefined") return;
+    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const beforeLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+      const target = new URL(link.href);
+      if (target.origin !== window.location.origin || (target.pathname === window.location.pathname && target.search === window.location.search)) return;
+      if (!window.confirm("Discard unsaved event changes and leave this page?")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    document.addEventListener("click", beforeLink, true);
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload);
+      document.removeEventListener("click", beforeLink, true);
+    };
   }, [dirty]);
   const [configText, setConfigText] = useState("");
   const [configError, setConfigError] = useState("");

@@ -45,7 +45,9 @@ export function AdminWavesWorkspace() {
   async function fetchDetail(row: AdminWaveIndexEntry, signal: AbortSignal, current: () => boolean) {
     setDetail(null);
     const data = await read(`/api/admin/routes?waveDetail=${encodeURIComponent(row.startsAt)}&kind=${row.kind}`, signal);
-    if (current() && data.detail?.key === row.key) setDetail(data.detail as AdminWaveDetail);
+    if (!current()) return;
+    if (data.detail?.key === row.key) setDetail(data.detail as AdminWaveDetail);
+    else throw new Error("Wave detail did not match the selected record. Refresh the list and try again.");
   }
 
   function load(preferred = selectedKey) {

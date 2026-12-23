@@ -37,8 +37,11 @@ export function AdminScenarioControls({ target, owner, onTargetChange, contextua
   const scope = `${owner}:${target}`;
   const scopeRef = useRef(scope), sequence = useRef(0);
   if (scopeRef.current !== scope) { scopeRef.current = scope; sequence.current++; }
-  useEffect(() => { setPreview(null); setConfirmation(""); setNote(""); setBusy(false); setOpponent(""); setReason(""); }, [scope]);
-  useEffect(() => () => { sequence.current++; }, []);
+  useEffect(() => {
+    setPreview(null); setConfirmation(""); setNote(""); setBusy(false); setOpponent(""); setReason("");
+    onMutationBusy?.(false);
+  }, [scope, onMutationBusy]);
+  useEffect(() => () => { sequence.current++; onMutationBusy?.(false); }, [onMutationBusy]);
   async function load() {
     if (busy || externalBusy) return;
     if (!target) { onTargetChange(owner); return; }
