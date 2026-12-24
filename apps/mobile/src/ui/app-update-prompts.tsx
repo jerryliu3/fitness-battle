@@ -12,7 +12,7 @@ import {
   stageOtaUpdateForPrompt,
   type StoreUpdateOffer,
 } from "../lib/expo-ota";
-import { useOnboardingRequired } from "../lib/onboarding-navigation";
+import { useOnboardingRequired } from "../session/use-account-phase";
 import { useBootOpened } from "./boot-readiness";
 import { FocusButton, FocusSheet, useFocusStyles } from "./focus";
 import { useImmersiveExperienceBlocking } from "./immersive-experience";

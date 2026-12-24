@@ -17,7 +17,7 @@ import { AppearanceSync } from "../src/ui/appearance-sync";
 import { useThemeColors } from "../src/theme";
 import { AppThemeProvider, useAppTheme } from "../src/appearance";
 import { RoundTakeover } from "../src/features/round-takeover";
-import { useOnboardingRequired } from "../src/lib/onboarding-navigation";
+import { useOnboardingRequired } from "../src/session/use-account-phase";
 import { ToastProvider } from "../src/ui/toast";
 import { AppText, textStyle } from "../src/ui/section";
 import {

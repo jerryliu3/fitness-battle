@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isAthleteAuthFunnelPath,
   isOnboardingRequired,
   resolveAppRoute,
   resolvePostReadyPath,
@@ -45,6 +46,41 @@ describe("resolveAppRoute", () => {
         guestIntro: { introCompleted: false, matchesEmail: false },
       }),
     ).toBe("/welcome");
+  });
+
+  it("leaves signed-out users on athlete sign-in", () => {
+    expect(
+      resolveAppRoute({
+        phase: signedOut,
+        authIntent: null,
+        pathname: "/athlete",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+        presentation: "onboarding",
+        intent: "sign-in",
+      }),
+    ).toBeNull();
+  });
+
+  it("leaves ready users on athlete profile", () => {
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: null,
+        pathname: "/athlete",
+        guestIntro: { introCompleted: true, matchesEmail: true },
+      }),
+    ).toBeNull();
+  });
+
+  it("never sends ready users from athlete to home", () => {
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: null,
+        pathname: "/athlete",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+      }),
+    ).toBeNull();
   });
 
   it("sends signed-out users from index to welcome", () => {
@@ -113,6 +149,16 @@ describe("resolveAppRoute", () => {
         connectingTracker: true,
       }),
     ).toBeNull();
+  });
+});
+
+describe("isAthleteAuthFunnelPath", () => {
+  it("matches sign-up and welcome sign-in only", () => {
+    expect(isAthleteAuthFunnelPath("/athlete", "onboarding", "sign-up")).toBe(true);
+    expect(isAthleteAuthFunnelPath("/athlete", "onboarding", "sign-in")).toBe(true);
+    expect(isAthleteAuthFunnelPath("/athlete", undefined, "sign-up")).toBe(true);
+    expect(isAthleteAuthFunnelPath("/athlete")).toBe(false);
+    expect(isAthleteAuthFunnelPath("/today", "onboarding", "sign-in")).toBe(false);
   });
 });
 

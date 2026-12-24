@@ -79,7 +79,10 @@ describe("mobile navigation parity", () => {
         (node) => node.props.accessibilityLabel === "Open athlete settings",
       )!;
     await act(async () => profile.props.onPress());
-    expect(mock.navigate).toHaveBeenCalledWith("/athlete");
+    expect(mock.navigate).toHaveBeenCalledWith({
+      pathname: "/athlete",
+      params: { intent: undefined, presentation: undefined },
+    });
   });
   it.each([
     { panel: "preferences" },
@@ -127,7 +130,10 @@ describe("mobile navigation parity", () => {
   expect(buttons[0]!.props.accessibilityLabel).toBe("Open athlete settings");
   expect(buttons[1]!.props.accessibilityLabel).toBe("Debug event triggers");
   await act(async () => buttons[0]!.props.onPress());
-  expect(mock.navigate).toHaveBeenCalledWith("/athlete");
+  expect(mock.navigate).toHaveBeenCalledWith({
+    pathname: "/athlete",
+    params: { intent: undefined, presentation: undefined },
+  });
  });
 
 it("lights the weekly streak fire when counted activity exists earlier in the same week", async () => {

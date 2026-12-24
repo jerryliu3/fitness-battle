@@ -1,7 +1,7 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
 import { stashPendingCrewInvite } from "../src/lib/guest-entry";
-import { useOnboardingRequired } from "../src/lib/onboarding-navigation";
+import { useOnboardingRequired } from "../src/session/use-account-phase";
 
 export default function CrewInvite() {
   const { invite } = useLocalSearchParams<{ invite?: string | string[] }>();

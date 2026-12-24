@@ -62,7 +62,23 @@ export type ResolveAppRouteInput = {
   nextPath?: string | null;
   /** When true, skip redirects (Strava/Garmin connect during setup). */
   connectingTracker?: boolean;
+  /** Mobile athlete route params — funnel detection applies only on `/athlete`. */
+  presentation?: string | null;
+  intent?: string | null;
 };
+
+/**
+ * `/athlete` auth marketing/setup funnel — never bounce to Home or Welcome.
+ */
+export function isAthleteAuthFunnelPath(
+  pathname: string,
+  presentation?: string | null,
+  intent?: string | null,
+): boolean {
+  if (pathname !== "/athlete") return false;
+  if (intent === "sign-up") return true;
+  return presentation === "onboarding" && intent === "sign-in";
+}
 
 function setupTarget(guestIntro: GuestIntroRouting): "/welcome" | "/onboarding" {
   return guestIntro.introCompleted && guestIntro.matchesEmail ? "/onboarding" : "/welcome";
@@ -85,6 +101,7 @@ function withOptionalNext(target: string, nextPath?: string | null) {
 export function resolveAppRoute(input: ResolveAppRouteInput): string | null {
   const { phase, pathname } = input;
   if (input.connectingTracker) return null;
+  if (isAthleteAuthFunnelPath(pathname, input.presentation, input.intent)) return null;
 
   if (phase.kind === "auth-loading" || phase.kind === "hydrating" || phase.kind === "error") {
     return null;
@@ -93,6 +110,14 @@ export function resolveAppRoute(input: ResolveAppRouteInput): string | null {
   if (phase.kind === "signed-out") {
     if (pathname === "/welcome") return null;
     if (pathname === "/") return "/welcome";
+    if (
+      pathname === "/athlete" ||
+      pathname.startsWith("/athlete-") ||
+      pathname === "/settings" ||
+      isAuthCallback(pathname)
+    ) {
+      return null;
+    }
     return withOptionalNext("/welcome", input.nextPath);
   }
 
@@ -110,8 +135,7 @@ export function resolveAppRoute(input: ResolveAppRouteInput): string | null {
       pathname === "/welcome" ||
       pathname === "/onboarding" ||
       pathname === "/" ||
-      pathname === "/auth/callback" ||
-      pathname === "/athlete"
+      pathname === "/auth/callback"
     ) {
       return postReady;
     }
