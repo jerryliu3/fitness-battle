@@ -30,17 +30,24 @@ vi.mock("../lib/compete-store", () => ({
 }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
-vi.mock("../theme", () => {
+vi.mock("../theme", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../theme")>();
   const colors = {
-    ink: "#172D3D", card: "#FFFFFF", line: "#EEE", tennis: "#FFBC13", actionSoft: "#FFF5D1", textOnAction: "#172D3D",
-    overlay: "rgba(0,0,0,0.4)", muted: "#666", paper: "#FFF",
+    ink: "#172D3D",
+    card: "#FFFFFF",
+    line: "#EEE",
+    tennis: "#FFBC13",
+    actionSoft: "#FFF5D1",
+    textOnAction: "#172D3D",
+    overlay: "rgba(0,0,0,0.4)",
   };
   return {
+    ...actual,
     useThemeColors: () => colors,
-    useAppTheme: () => ({ mode: "light" as const, colors }),
-    createThemedStyles: <T,>(factory: (palette: typeof colors) => T) => factory(colors),
+    useAppTheme: () => ({ mode: "light" as const }),
   };
 });
+vi.mock("./replay-speed-control", () => ({ ReplaySpeedControl: () => null }));
 vi.mock("../ui/map-hud", () => ({ MapHudBackdrop: "MapHudBackdrop", useMapHud: () => ({ chrome: {}, ink: "#172D3D" }) }));
 vi.mock("../ui/material-back", () => ({ MaterialClose: "MaterialClose" }));
 vi.mock("../ui/field-follow-chip", () => ({ FieldFollowChip: "FieldFollowChip" }));
@@ -52,7 +59,6 @@ vi.mock("../ui/compete-sheet", () => ({
 vi.mock("./standings-list", () => ({ StandingsList: "StandingsList" }));
 vi.mock("./athlete-profile-sheet", () => ({ AthleteProfileSheet: "AthleteProfileSheet" }));
 vi.mock("./geographic-course", () => ({ GeographicCourse: "GeographicCourse" }));
-vi.mock("./replay-speed-control", () => ({ ReplaySpeedControl: "ReplaySpeedControl" }));
 vi.mock("../ui/section", () => ({
   AppText: ({ children, ...props }: { children: ReactNode }) => createElement("AppText", props, children),
   textStyle: () => ({}),
@@ -84,6 +90,7 @@ vi.mock("react-native", () => ({
 }));
 
 import { FloatingCoreMoment } from "./floating-core-moment";
+import { OVERTAKE_PLAYBACK } from "./overtake-playback";
 
 function makeMoment({
   youBefore = 2,
@@ -148,7 +155,11 @@ const findButton = (renderer: ReactTestRenderer, labelStartsWith: string) =>
     .findAllByType("Pressable" as never)
     .find((node) => String(node.props.accessibilityLabel ?? "").startsWith(labelStartsWith));
 
-let frames: Array<(now: number) => void> = [];
+const raf = vi.hoisted(() => ({
+  frames: [] as number[],
+  callbacks: new Map<number, (now: number) => void>(),
+  nextId: 0,
+}));
 let now = 0;
 
 beforeEach(() => {
@@ -157,15 +168,21 @@ beforeEach(() => {
   env.width = 390;
   env.height = 844;
   env.announce.mockClear();
-  frames = [];
+  raf.frames = [];
+  raf.callbacks.clear();
+  raf.nextId = 0;
   now = 0;
   vi.stubGlobal("performance", { now: () => now });
   vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => {
-    frames.push(cb);
-    return frames.length;
+    const id = ++raf.nextId;
+    raf.callbacks.set(id, cb);
+    raf.frames.push(id);
+    return id;
   });
-  vi.stubGlobal("cancelAnimationFrame", () => {
-    frames = [];
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+    raf.callbacks.delete(id);
+    const index = raf.frames.indexOf(id);
+    if (index >= 0) raf.frames.splice(index, 1);
   });
 });
 
@@ -176,9 +193,14 @@ afterEach(() => {
 
 async function stepFrame(deltaMs: number) {
   now += deltaMs;
-  const batch = frames.splice(0, frames.length);
+  const batch = raf.frames.splice(0, raf.frames.length);
   await act(async () => {
-    batch.forEach((cb) => cb(now));
+    for (const id of batch) {
+      const cb = raf.callbacks.get(id);
+      if (!cb) continue;
+      raf.callbacks.delete(id);
+      cb(now);
+    }
     await Promise.resolve();
   });
 }
@@ -188,7 +210,15 @@ describe("FloatingCoreMoment", () => {
     const onConfirm = vi.fn();
     let renderer!: ReactTestRenderer;
     await act(async () => {
-      renderer = create(createElement(FloatingCoreMoment, { moment: makeMoment(), remaining: 1, course, onConfirm }));
+      renderer = create(
+        createElement(FloatingCoreMoment, {
+          moment: makeMoment(),
+          remaining: 1,
+          course,
+          onConfirm,
+          playback: { metresPerSecond: 4000, slowdownWeight: 0, zoomBoost: OVERTAKE_PLAYBACK.zoomBoost },
+        }),
+      );
     });
     const map = () => renderer.root.findByType("GeographicCourse" as never).props.liquidSurge;
     expect(textsOf(renderer)).toContain("10.0 mi ready");
@@ -210,20 +240,25 @@ describe("FloatingCoreMoment", () => {
     expect(map().progress).toBeCloseTo(pausedAt);
     const replay = () => renderer.root.findByType("GeographicCourse" as never).props.replay;
     expect(renderer.root.findByType("GeographicCourse" as never).props.cameraPitch).toBe(75);
-    await stepFrame(15_000);
     let prePassZoom = 0;
-    for (let frame = 0; frame < 240; frame++) {
+    let sawPassEffects = false;
+    for (let frame = 0; frame < 400; frame++) {
+      const snap = replay();
+      prePassZoom = Math.max(prePassZoom, snap.zoomBoost);
+      if (snap.passEffects.length) {
+        sawPassEffects = true;
+        expect(snap.passEffects).toEqual([expect.objectContaining({ id: "jamie", style: "sky-strike" })]);
+        expect(prePassZoom).toBeGreaterThan(0);
+        expect(prePassZoom).toBeCloseTo(OVERTAKE_PLAYBACK.zoomBoost, 0);
+        break;
+      }
       await stepFrame(50);
-      prePassZoom = Math.max(prePassZoom, replay().zoomBoost);
-      if (replay().passEffects.length) break;
     }
-    expect(replay().passEffects).toEqual([expect.objectContaining({ id: "jamie", style: "sky-strike" })]);
-    if (prePassZoom > 0.001) {
-      expect(2 ** prePassZoom).toBeCloseTo(2 ** 0.6 * 1.3, 2);
+    expect(sawPassEffects).toBe(true);
+    while (!map().arrived && raf.frames.length) {
+      await stepFrame(50);
     }
-    await stepFrame(400);
     expect(replay().zoomBoost).toBe(0);
-    await stepFrame(16_100);
     expect(map().arrived).toBe(true);
     expect(textsOf(renderer)).toContain("+10.0 mi added");
     expect(renderer.root.findByType("CompeteSheet" as never).props.fixedDock).toBe(true);

@@ -9,8 +9,8 @@ vi.mock("./auth", () => ({ useAuth: () => ({ user: { id: "a", email: "taylor@exa
 vi.mock("./compete-store", () => ({ useCompeteStore: () => ({ state: { onboardingCompleted: false }, loadStatus: "ready", accountKey: "a" }) }));
 vi.mock("../ui/boot-readiness", () => ({ useBootOpened: () => true }));
 import { AuthIntentProvider } from "../session/auth-intent";
-import { OnboardingNavigation } from "./onboarding-navigation";
-const tree = () => createElement(AuthIntentProvider, null, createElement(OnboardingNavigation));
+import { SessionNavigation } from "../session/session-navigation";
+const tree = () => createElement(AuthIntentProvider, null, createElement(SessionNavigation));
 beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.clearAllMocks(); mock.path = "/onboarding"; mock.params = {}; mock.storage.clear(); });
 it("routes an ordinary new account through the introduction", async () => {
   let r!: ReactTestRenderer;

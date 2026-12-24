@@ -3,7 +3,6 @@ import {
   GUEST_SIGNUP_PENDING_KEY,
   hasCompletedOnboardingIntro,
   resolveAppRoute,
-  type AuthIntent,
 } from "@fitness-battle/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router, useGlobalSearchParams, usePathname } from "expo-router";
@@ -28,11 +27,12 @@ export function SessionNavigation() {
     panel?: string;
     preview?: string;
     next?: string;
+    presentation?: string;
+    intent?: string;
   }>();
   const { consumeAuthIntent } = useAuthIntent();
   const lastTarget = useRef<string | null>(null);
   const phaseMarked = useRef(false);
-  const intentSlot = useRef<"pending" | AuthIntent | null>("pending");
 
   const connecting =
     (path === "/athlete" || path === "/athlete-settings") &&
@@ -47,7 +47,6 @@ export function SessionNavigation() {
   }, [opened, phase.kind]);
 
   useEffect(() => {
-    if (!opened) return;
     if (params.preview === "1" && (path === "/welcome" || path === "/onboarding")) return;
     if (connecting) return;
     if (phase.kind === "auth-loading" || phase.kind === "hydrating" || phase.kind === "error") {
@@ -56,13 +55,7 @@ export function SessionNavigation() {
 
     let alive = true;
     void (async () => {
-      let authIntent: AuthIntent | null;
-      if (intentSlot.current === "pending") {
-        authIntent = consumeAuthIntent();
-        intentSlot.current = authIntent;
-      } else {
-        authIntent = intentSlot.current;
-      }
+      const authIntent = consumeAuthIntent();
 
       const [draft, pending] = await Promise.all([
         readGuestIntroDraft(),
@@ -74,6 +67,7 @@ export function SessionNavigation() {
       const introCompleted = hasCompletedOnboardingIntro(draft, pending, email);
       const matchesEmail = Boolean(guestIntroForAccount(draft, pending, email));
 
+      const onAthleteRoute = path === "/athlete" || path.startsWith("/athlete-");
       const target = resolveAppRoute({
         phase,
         authIntent,
@@ -81,9 +75,9 @@ export function SessionNavigation() {
         guestIntro: { introCompleted, matchesEmail },
         nextPath: params.next ?? (params.invite ? `/field?invite=${params.invite}` : null),
         connectingTracker: connecting,
+        presentation: onAthleteRoute ? params.presentation : undefined,
+        intent: onAthleteRoute ? params.intent : undefined,
       });
-
-      intentSlot.current = "pending";
 
       const targetPath = target?.split("?")[0] ?? null;
       if (lastTarget.current) {
@@ -109,13 +103,14 @@ export function SessionNavigation() {
       alive = false;
     };
   }, [
-    opened,
     phase,
     path,
     connecting,
     params.preview,
     params.invite,
     params.next,
+    params.presentation,
+    params.intent,
     user?.email,
     consumeAuthIntent,
   ]);

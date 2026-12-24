@@ -104,7 +104,6 @@ const styles=useThemedStyles(stylesThemes);
     provider?: string;
     panel?: AthletePanel;
     edit?: string;
-    from?: string;
     intent?: string;
     presentation?: string;
     invite?: string;
@@ -226,9 +225,7 @@ const styles=useThemedStyles(stylesThemes);
 
   const rowBusy = syncBusy || Boolean(busyProvider);
   const signedIn = Boolean(user);
-  const fromOnboarding =
-    !signedIn &&
-    (params.presentation === "onboarding" || params.from === "onboarding");
+  const fromOnboarding = !signedIn && params.presentation === "onboarding";
 
   const titles = { profile: "Edit profile", connections: "Data Sync", preferences: "Preferences", scoring: "How scoring works", account: "Account" };
   const exitAthletePanel = () => {
