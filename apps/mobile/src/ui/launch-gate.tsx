@@ -1,5 +1,11 @@
 import { buildAppLaunchCompletedProps } from "@fitness-battle/shared";
-import { finishLaunchTiming, markLaunch } from "../lib/launch-timing";
+import {
+  armLaunchTelemetryFlush,
+  disarmLaunchTelemetryFlush,
+  finishLaunchTiming,
+  markLaunch,
+  sealLaunchTiming,
+} from "../lib/launch-timing";
 import { useTrackMobileEvent } from "../lib/analytics";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
@@ -8,6 +14,8 @@ import { BootOpenedContext } from "./boot-readiness";
 import { SplitRevealSplash } from "./split-reveal-splash";
 
 export const MAX_SPLASH_MS = 2500;
+/** Wait for SessionNavigation async route resolve before sealing launch telemetry. */
+const LAUNCH_TELEMETRY_FLUSH_MS = 800;
 
 /** Launch shell: one `opened` flag per process; never blocks on compete or screen boot hooks. */
 export function LaunchGate({
@@ -58,16 +66,29 @@ export function LaunchGate({
 
   useEffect(() => {
     if (!opened || launchReported.current) return;
-    launchReported.current = true;
-    const timing = finishLaunchTiming();
-    if (!timing) return;
-    const marks = "marks" in timing ? timing.marks : timing;
-    track("app_launch_completed", {
-      ...buildAppLaunchCompletedProps(marks),
-      platform: Platform.OS === "ios" ? "ios" : "android",
-    });
+    let cancelled = false;
+    const report = () => {
+      if (cancelled || launchReported.current) return;
+      launchReported.current = true;
+      disarmLaunchTelemetryFlush();
+      const timing = finishLaunchTiming();
+      if (!timing) return;
+      track("app_launch_completed", {
+        ...buildAppLaunchCompletedProps(timing.marks, {
+          route_policy_target: timing.route_policy_target,
+        }),
+        platform: Platform.OS === "ios" ? "ios" : "android",
+      });
+      sealLaunchTiming();
+    };
+    armLaunchTelemetryFlush(report);
+    const timer = setTimeout(report, LAUNCH_TELEMETRY_FLUSH_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      disarmLaunchTelemetryFlush();
+    };
   }, [opened, track]);
-
 
   const showFontFallback = !splashReady;
   const showSplash = splashReady && !opened;

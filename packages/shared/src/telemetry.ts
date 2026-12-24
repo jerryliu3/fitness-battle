@@ -24,10 +24,13 @@ export interface TelemetryEventMap {
     fonts_ready_ms?: number;
     auth_ready_ms?: number;
     account_cache_hit?: boolean;
-    gate_first_ready_ms?: number;
     home_laid_out_ms?: number;
-    /** Latest boot `useBootLoading` pending mark, if any (ms from JS init). */
-    boot_request_max_pending_ms?: number;
+    /** Splash dismissed after hard ceiling (animation strike may be incomplete). */
+    shell_exit_reason?: "normal" | "timeout";
+    /** Account phase on first interactive frame after shell open. */
+    account_phase?: string;
+    /** First `resolveAppRoute` target after shell open, if any navigation ran. */
+    route_policy_target?: string;
     stage_count?: number;
     /** Comma-separated subset of known stage keys present in the trace. */
     recorded_stages?: string;

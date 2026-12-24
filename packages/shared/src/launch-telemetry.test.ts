@@ -2,34 +2,41 @@ import { describe, expect, it } from "vitest";
 import { buildAppLaunchCompletedProps } from "./launch-telemetry";
 
 describe("buildAppLaunchCompletedProps", () => {
-  it("derives cache hit and key milestone offsets", () => {
+  it("derives cache hit, shell exit, and milestone offsets", () => {
     expect(
-      buildAppLaunchCompletedProps({
-        "cover-opened": 2400,
-        "auth-ready": 180,
-        "account-cache-ready": 420,
-        "gate-first-ready": 2100,
-        "home-laid-out": 2300,
-        "request-1:home-layout:pending": 1900,
-      }),
+      buildAppLaunchCompletedProps(
+        {
+          "cover-opened": 2400,
+          "auth-ready": 180,
+          "account-cache-ready": 420,
+          "shell-exit-normal": 2380,
+          "home-laid-out": 2300,
+          "account-phase-ready": 2410,
+        },
+        { route_policy_target: "/today" },
+      ),
     ).toEqual({
       cover_opened_ms: 2400,
       auth_ready_ms: 180,
       account_cache_hit: true,
-      gate_first_ready_ms: 2100,
       home_laid_out_ms: 2300,
-      boot_request_max_pending_ms: 1900,
+      shell_exit_reason: "normal",
+      account_phase: "ready",
+      route_policy_target: "/today",
       stage_count: 6,
-      recorded_stages: "auth-ready,account-cache-ready,gate-first-ready,home-laid-out,cover-opened",
+      recorded_stages:
+        "auth-ready,account-cache-ready,shell-exit-normal,home-laid-out,cover-opened,account-phase",
     });
   });
 
-  it("marks cache miss when only miss stage is present", () => {
-    expect(
-      buildAppLaunchCompletedProps({
-        "cover-opened": 9000,
-        "account-cache-miss": 500,
-      }).account_cache_hit,
-    ).toBe(false);
+  it("marks cache miss and timeout exit when ceiling wins", () => {
+    const props = buildAppLaunchCompletedProps({
+      "cover-opened": 2500,
+      "account-cache-miss": 500,
+      "splash-ceiling": 2500,
+      "shell-exit-timeout": 2500,
+    });
+    expect(props.account_cache_hit).toBe(false);
+    expect(props.shell_exit_reason).toBe("timeout");
   });
 });
