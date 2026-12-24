@@ -149,6 +149,10 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     setCursorKey(key);
     if (!playing && (position === null || elapsedMinutes >= finishMinutes)) {
       playbackSample.current = null;
+      if (activePassEffects.current.size) {
+        activePassEffects.current.clear();
+        flushPassEffects();
+      }
       setElapsed(0);
     }
     setPlaying(value => !value);
@@ -228,9 +232,9 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     wasHistoricalPlayback.current = true;
     // Only the playback clock can trigger the strike. Scrubbing keeps its existing pulse.
     const playbackFrame = playbackSample.current;
-    const advanced = !enteredFromLive && !scrubbing && playbackFrame?.index === index &&
+    const advanced = !enteredFromLive && !scrubbing && playbackFrame !== null && playbackFrame.index === index &&
       playbackFrame.minutes === elapsedMinutes && timeMs > previousPlaybackTimeMs.current;
-    if (!playing && !scrubbing && !advanced) {
+    if (!scrubbing && !advanced) {
       previousPlaybackTimeMs.current = timeMs;
       return;
     }
@@ -248,7 +252,6 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
       setPassChip(chip);
       passChipTimer.current = setTimeout(() => { passChipTimer.current = null; setPassChip(null); }, 2200);
     }
-    if (!advanced && !scrubbing) return;
     const expiresAt = Date.now() + 1000;
     for (const effect of competitionReplayCrossingPassEffects(crossed, index)) {
       activePassEffects.current.set(effect.id, {
