@@ -858,7 +858,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     const selected = lane.id === selectedId;
     const surge = selected ? liquidSurge : undefined;
     const isSelected = syncReplayMarkers && lane.id === scene.selected?.id;
-    const priority = syncReplayMarkers ? replayMarkerPriority.get(lane.id) : (selected ? 1 : 0);
+    const priority = syncReplayMarkers ? replayMarkerPriority.get(lane.id) : (surge ? undefined : selected ? 1 : 0);
     let anchor = { x: 0.5, y: 0.5 };
     let content;
     if (surge) {
@@ -866,6 +866,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         name={lane.name} avatarUrl={lane.avatarUrl} />;
     } else {
       const detail = courseAthleteDetail(displayLanes, lane, unit);
+      const expanded = selected || (!positionLock && lane.id === replay?.nearestId);
       const nodeRadius = coursePortraitRadius(cameraZoom, selected);
       const pad = Math.max(28, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, selected) / 2) + 4);
       const displayScale = lane.mystery ? 0.8 : selected ? COURSE_MARKER_SELECTED_SCALE : 1;
@@ -877,7 +878,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       content = (
         <View collapsable={false} pointerEvents="box-none" style={{ width: boxWidth, height: boxHeight }}>
           <Svg width={boxWidth} height={boxHeight} pointerEvents="none"><G transform={`translate(${pad} ${topHeadroom})`}>
-            <AthleteNode spherical={!flat} anchorMode="shadow" hideCard nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} selected={selected} gold={selected} prefix={`${prefix}-${lane.id}`} />
+            <AthleteNode spherical={!flat} anchorMode="shadow" hideCard nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} expanded={expanded} selected={selected} gold={selected} prefix={`${prefix}-${lane.id}`} />
           </G></Svg>
           <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={stopMarkerTouch} onPress={() => selectMarker(lane.id)} style={{ position: "absolute", left: 0, top: Math.max(0, avatarCenterY - pad), width: pad * 2, height: pad * 2, borderRadius: pad }} />
         </View>
