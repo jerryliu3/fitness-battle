@@ -1,0 +1,71 @@
+# Keep onboarding-city-photos.json aligned with weekly-race-route-pins.json (hotlink metadata only).
+# Required repo secret: UNSPLASH_ACCESS_KEY (same as apps/web production).
+name: Onboarding city photos
+
+on:
+  pull_request:
+    paths:
+      - packages/shared/fixtures/weekly-race-route-pins.json
+      - packages/shared/scripts/fetch-onboarding-city-photos.ts
+      - packages/shared/src/onboarding-city-photo-queries.ts
+      - packages/shared/src/onboarding-unsplash.ts
+  push:
+    branches: [main]
+    paths:
+      - packages/shared/fixtures/weekly-race-route-pins.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Refresh bundled city photos
+        id: refresh
+        env:
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${UNSPLASH_ACCESS_KEY}" ]; then
+            echo "::warning::UNSPLASH_ACCESS_KEY is not set; skipping Unsplash refresh."
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skipped=false" >> "$GITHUB_OUTPUT"
+          pnpm onboarding:refresh-city-photos || true
+
+      - name: Verify fixture on pull request (no auto-push)
+        if: github.event_name == 'pull_request' && steps.refresh.outputs.skipped != 'true'
+        run: |
+          if git diff --quiet -- packages/shared/fixtures/onboarding-city-photos.json; then
+            exit 0
+          fi
+          echo "::error::onboarding-city-photos.json is out of date. Run: pnpm onboarding:refresh-city-photos (with UNSPLASH_ACCESS_KEY) and commit the fixture."
+          git diff --stat -- packages/shared/fixtures/onboarding-city-photos.json
+          exit 1
+
+      - name: Commit fixture updates on main
+        if: github.event_name != 'pull_request' && steps.refresh.outputs.skipped != 'true'
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: chore(onboarding): refresh bundled city photos
+          file_pattern: packages/shared/fixtures/onboarding-city-photos.json

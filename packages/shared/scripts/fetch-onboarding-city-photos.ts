@@ -3,7 +3,10 @@
  *
  * Usage (from repo root, requires UNSPLASH_ACCESS_KEY):
  *   set -a && source apps/web/.env.local && set +a
- *   node --experimental-strip-types packages/shared/scripts/fetch-onboarding-city-photos.ts
+ *   pnpm onboarding:refresh-city-photos
+ *
+ * CI (.github/workflows/onboarding-city-photos.yml) runs the same command when
+ * weekly-race-route-pins.json changes; add UNSPLASH_ACCESS_KEY to repo secrets.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
