@@ -30,9 +30,23 @@ vi.mock("../lib/compete-store", () => ({
 }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
-vi.mock("../theme", () => ({
-  useThemeColors: () => ({ ink: "#172D3D", card: "#FFFFFF", line: "#EEE", tennis: "#FFBC13", actionSoft: "#FFF5D1", textOnAction: "#172D3D" }),
-}));
+vi.mock("../theme", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../theme")>();
+  const colors = {
+    ink: "#172D3D",
+    card: "#FFFFFF",
+    line: "#EEE",
+    tennis: "#FFBC13",
+    actionSoft: "#FFF5D1",
+    textOnAction: "#172D3D",
+    overlay: "rgba(0,0,0,0.4)",
+  };
+  return {
+    ...actual,
+    useThemeColors: () => colors,
+    useAppTheme: () => ({ mode: "light" as const }),
+  };
+});
 vi.mock("../ui/map-hud", () => ({ MapHudBackdrop: "MapHudBackdrop", useMapHud: () => ({ chrome: {}, ink: "#172D3D" }) }));
 vi.mock("../ui/material-back", () => ({ MaterialClose: "MaterialClose" }));
 vi.mock("../ui/field-follow-chip", () => ({ FieldFollowChip: "FieldFollowChip" }));

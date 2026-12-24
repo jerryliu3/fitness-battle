@@ -116,6 +116,7 @@ let renderer: ReactTestRenderer;
 afterEach(async () => {
   if (renderer) await act(async () => renderer.unmount());
   mock.user = { id: "alice" };
+  mock.params = {};
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -296,7 +297,7 @@ describe("onboarding sign-in", () => {
   it.each([true, false])("returns to onboarding with a visible Back control (history=%s)", async (history) => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     mock.user = null;
-    mock.params = { auth: "signin", from: "onboarding" };
+    mock.params = { presentation: "onboarding", intent: "sign-in" };
     mock.canGoBackValue = history;
     await act(async () => { renderer = create(createElement(AthleteScreen)); });
     const header = renderer.root.findByType("ScreenHeader" as never);
