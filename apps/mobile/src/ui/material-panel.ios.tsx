@@ -6,6 +6,7 @@ import { AccessibilityInfo, View, type ViewProps } from "react-native";
 const anchoredChoice = requireOptionalNativeModule<{ ViewPrototypes?: Record<string, unknown> }>("AnchoredChoice");
 const NativePanel = anchoredChoice?.ViewPrototypes?.AnchoredChoice_MaterialPanel
   ? requireNativeView<ViewProps & { dark: boolean; cornerRadius?: number }>("AnchoredChoice", "MaterialPanel") : null;
+/** Tier A native blur (`UIGlassEffect` / `systemUltraThinMaterial`) when Reduce Transparency is off. */
 export function MaterialPanel({ style, fallbackColor, cornerRadius, ...props }: ViewProps & { fallbackColor?: string; cornerRadius?: number }) {
   const { mode, colors } = useAppTheme();
   const [reduceTransparency, setReduceTransparency] = useState(true);
