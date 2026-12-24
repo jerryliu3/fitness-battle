@@ -23,9 +23,12 @@ import { useAnchoredMenu, AnchoredMenu } from "../ui/anchored-menu";
 export function TrainingSportMenu({
   value,
   onChange,
+  overlay = "paper",
 }: {
   value: readonly SportId[];
   onChange: (sports: SportId[]) => void;
+  /** `map` when the menu opens over the training atlas map. */
+  overlay?: "paper" | "map";
 }) {
 const f=useFocusStyles();
 const s=useThemedStyles(sThemes);
@@ -57,6 +60,7 @@ const s=useThemedStyles(sThemes);
         open={open}
         onClose={close}
         menuLayout={menuLayout}
+        variant={overlay === "map" ? "glass" : "card"}
         accessibilityLabel="Close sports menu"
       >
         <ScrollView bounces={false} style={{ maxHeight: 280 }}>
