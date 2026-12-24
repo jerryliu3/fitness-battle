@@ -451,7 +451,7 @@ it("anchors the queued row across the course and scales it with the closer persp
 
   await moveCamera(22);
   const close = coordinates();
-  expect(spanMetres(close) * 2 ** (22 - zoom)).toBeCloseTo(spanMetres(initial), 4);
+  expectStartRowSpan(close);
   for (const [longitude] of close) expect(longitude).toBeCloseTo(.1, 7);
   expect(mysteryNode().props.nodeRadius).toBe(coursePortraitRadius(22, false));
 
