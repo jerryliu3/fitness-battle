@@ -5,6 +5,8 @@ import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 import { interpolateColor } from "react-native-reanimated";
 import {
   LIQUID_SURGE_CONFIG,
+  courseLiquidPaintedTrim,
+  courseLiquidWakeTrim,
   evaluateGroundCushion,
   evaluateLiquidSurgeSegment,
   raceCourseRacerPosition,
@@ -55,11 +57,11 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
   const t = (routeMetres - course.metres[segment]) / (course.metres[segment + 1] - course.metres[segment]);
   const tip = trimDistances[segment] + t * (trimDistances[segment + 1] - trimDistances[segment]);
   const wake = evaluateLiquidSurgeSegment({ ...surge, u: 1, power: surge.arrived ? 0 : surge.power });
-  const tail = Math.max(0, Math.min(1, tip + (returning ? 1 : -1) * LIQUID_SURGE_CONFIG.wakeLengthMeters / course.length));
-  const lo = Math.min(tip, tail);
-  const hi = Math.max(tip, tail);
-  // Grow completed surge behind the mover (forward sync and return journeys).
-  const paintedTrim = [0, tip];
+  const wakeReach = LIQUID_SURGE_CONFIG.wakeLengthMeters / course.length;
+  const [wakeLo, wakeHi] = courseLiquidWakeTrim(tip, returning, wakeReach);
+  const lo = wakeLo;
+  const hi = wakeHi;
+  const paintedTrim: [number, number] = [...courseLiquidPaintedTrim(tip)];
   type Gradient = NonNullable<ComponentProps<typeof LineLayer>["style"]>["lineGradient"];
   const wakeGradient = (color: string): Gradient => {
     if (nativeClock || hi <= lo) return undefined;
