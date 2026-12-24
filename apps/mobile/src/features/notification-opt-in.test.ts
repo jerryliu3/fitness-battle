@@ -23,7 +23,21 @@ vi.mock("react-native", () => ({
   Pressable: "Pressable",
   StyleSheet: { create: (value: unknown) => value },
 }));
-vi.mock("../theme", () => ({ useThemeColors: () => getAppColors("light") }));
+vi.mock("../theme", () => ({
+  useThemeColors: () => getAppColors("light"),
+  useAppTheme: () => ({ mode: "light" as const, colors: getAppColors("light") }),
+}));
+vi.mock("../ui/map-hud", () => ({
+  useMapHud: () => ({
+    light: true,
+    chrome: { backgroundColor: "transparent", borderColor: "#e3e9e7", borderWidth: 1 },
+    pillFill: "#ffffffbf",
+    ink: getAppColors("light").ink,
+    muted: getAppColors("light").mapHudMuted,
+    accent: getAppColors("light").ink,
+  }),
+  MapHudBackdrop: "MapHudBackdrop",
+}));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("../ui/section", () => ({
   AppText: ({ children, ...props }: { children: ReactNode }) =>
