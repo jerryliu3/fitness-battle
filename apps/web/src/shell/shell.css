@@ -228,12 +228,6 @@
   z-index: 1;
 }
 
-.sheet-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(42, 22, 52, 0.35);
-}
-
 .sheet-content {
   position: fixed;
   left: 50%;

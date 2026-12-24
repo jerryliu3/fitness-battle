@@ -19,6 +19,28 @@
   --danger: #b42318;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
   --fb-radius: 16px;
+  --sheet-overlay-scrim: #17221b66;
+  --sheet-overlay-blur: blur(5px);
+}
+
+.sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--sheet-overlay-scrim);
+}
+
+@media (prefers-reduced-transparency: no-preference) {
+  .sheet-overlay {
+    -webkit-backdrop-filter: var(--sheet-overlay-blur);
+    backdrop-filter: var(--sheet-overlay-blur);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --sheet-overlay-blur: none;
+  }
 }
 
 * {
