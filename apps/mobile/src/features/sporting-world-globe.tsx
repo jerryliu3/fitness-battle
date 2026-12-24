@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from "react";
 import { Animated, Easing } from "react-native";
 import Reanimated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -13,7 +13,6 @@ import Mapbox, {
 } from "@rnmapbox/maps";
 import {
   adaptiveGlobeSpinDegPerSec,
-  MEDAL_GOLD,
   selectHorizonSpinPin,
   selectNearestVisiblePin,
   tickGlobeAutoSpin,
@@ -53,6 +52,7 @@ export default function SportingWorldGlobeNative({
   logoPosition = { bottom: 6, left: 16 },
   onMapGestureBegin,
   onMapReady,
+  pulsePinId,
   onSelectPin,
   onAutoSelectPin,
   onZoomChange,
@@ -79,6 +79,8 @@ export default function SportingWorldGlobeNative({
   logoPosition?: ComponentProps<typeof MapView>["logoPosition"];
   onMapGestureBegin?: () => void;
   onMapReady?: () => void;
+  /** When set, horizon ticker does not move the gold pulse (welcome launch). */
+  pulsePinId?: string;
   onSelectPin: (id: string) => void;
   onAutoSelectPin?: (id: string) => void;
   onZoomChange?: (zoom: number, fromUserGesture: boolean) => void;
@@ -115,6 +117,15 @@ export default function SportingWorldGlobeNative({
   const onMapReadyRef = useRef(onMapReady);
   onMapReadyRef.current = onMapReady;
   const mapReadyFiredRef = useRef(false);
+  const mapStyleLoadedRef = useRef(false);
+  const cameraFramedRef = useRef(false);
+
+  const reportGlobeFramed = useCallback(() => {
+    if (mapReadyFiredRef.current || !onMapReadyRef.current) return;
+    if (!mapStyleLoadedRef.current || !cameraFramedRef.current) return;
+    mapReadyFiredRef.current = true;
+    onMapReadyRef.current();
+  }, []);
   const autoSpinRef = useRef(autoSpin);
   autoSpinRef.current = autoSpin;
   const userAdjustedZoomRef = useRef(false);
@@ -335,10 +346,9 @@ export default function SportingWorldGlobeNative({
     [pins, activeHighlightId],
   );
 
-  // Isolate pulse from city pin updates — sharing sporting-world-cities resets Mapbox
-  // paint on AnimatedCircleLayer (gold → black) each time the horizon ticker moves.
+  const pulseAnchorId = pulsePinId ?? selected?.id ?? activeHighlightId;
   const pulseShape = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => {
-    const pin = pins.find((p) => p.id === activeHighlightId);
+    const pin = pins.find((p) => p.id === pulseAnchorId);
     if (!pin) return { type: "FeatureCollection", features: [] };
     return {
       type: "FeatureCollection",
@@ -351,7 +361,7 @@ export default function SportingWorldGlobeNative({
         },
       ],
     };
-  }, [pins, activeHighlightId]);
+  }, [pins, pulseAnchorId]);
 
   return (
     <Reanimated.View pointerEvents="box-none" style={[{ flex: 1, backgroundColor: "transparent" }, pullStyle]}>
@@ -361,9 +371,13 @@ export default function SportingWorldGlobeNative({
         styleURL="mapbox://styles/mapbox/standard"
         projection="globe"
         onDidFinishLoadingMap={() => {
-          if (mapReadyFiredRef.current) return;
-          mapReadyFiredRef.current = true;
-          onMapReadyRef.current?.();
+          mapStyleLoadedRef.current = true;
+          programmaticCameraUntilRef.current =
+            Date.now() + cameraDurationRef.current + 180;
+          if (reduced) {
+            cameraFramedRef.current = true;
+            reportGlobeFramed();
+          }
         }}
         logoEnabled
         logoPosition={logoPosition}
@@ -383,6 +397,17 @@ export default function SportingWorldGlobeNative({
 
           const programmatic = Date.now() < programmaticCameraUntilRef.current;
           const nextZoom = properties?.zoom;
+          if (
+            mapStyleLoadedRef.current &&
+            !cameraFramedRef.current &&
+            !isUserGesture &&
+            !programmatic &&
+            typeof nextZoom === "number" &&
+            Math.abs(nextZoom - zoomPropRef.current) <= 0.25
+          ) {
+            cameraFramedRef.current = true;
+            reportGlobeFramed();
+          }
           if (!programmatic && typeof nextZoom === "number" && Number.isFinite(nextZoom)) {
             currentZoomRef.current = nextZoom;
             if (isUserGesture && Math.abs(nextZoom - zoomPropRef.current) > 0.25) {
@@ -510,9 +535,8 @@ export default function SportingWorldGlobeNative({
             id="sporting-world-pulse-ring"
             slot="top"
             style={{
-              circleColor: MEDAL_GOLD.srgb,
-              // Standard night (Compete) needs emissive gold; welcome day lightPins omit it.
-              circleEmissiveStrength: lightPins ? 0 : 1,
+              circleColor: c.podiumGold,
+              circleEmissiveStrength: 1,
               circleRadius: pulseRadius as unknown as number,
               circleOpacity: pulseOpacity as unknown as number,
               circleStrokeWidth: 0,

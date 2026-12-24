@@ -56,6 +56,20 @@ beforeEach(() => {
 });
 
 describe("SessionNavigation", () => {
+  it("does not redirect ready users on the welcome sign-in funnel", async () => {
+    mock.user = { id: "u1", email: "a@example.com" };
+    mock.phase = { kind: "ready", userId: "u1" };
+    mock.path = "/athlete";
+    mock.params = { intent: "sign-in", presentation: "onboarding" };
+    let r!: ReactTestRenderer;
+    await act(async () => {
+      r = create(tree());
+      await Promise.resolve();
+    });
+    expect(mock.replace).not.toHaveBeenCalled();
+    await act(async () => r.unmount());
+  });
+
   it("does not redirect signed-out sign-in away from athlete", async () => {
     mock.path = "/athlete";
     mock.params = { intent: "sign-in", presentation: "onboarding" };

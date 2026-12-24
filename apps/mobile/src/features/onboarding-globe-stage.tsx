@@ -336,6 +336,7 @@ export function OnboardingGlobeStage({
           lightPins
           lightPreset="day"
           onMapReady={stage === 0 ? reportWelcomeSettled : undefined}
+          pulsePinId={stage === 0 ? realWorldModel.defaultSelectedId : undefined}
           model={stage === 0 ? horizonWorldModel : realWorldModel}
           selectedPinId={stage === 0 ? (activeHorizonPin?.id ?? realWorldModel.defaultSelectedId) : realWorldModel.defaultSelectedId}
           focusRequest={focusRequest}

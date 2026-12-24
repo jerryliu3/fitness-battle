@@ -62,7 +62,20 @@ export type ResolveAppRouteInput = {
   nextPath?: string | null;
   /** When true, skip redirects (Strava/Garmin connect during setup). */
   connectingTracker?: boolean;
+  /** Mobile athlete route params — sign-in funnel must never be overridden by policy. */
+  presentation?: string | null;
+  intent?: string | null;
 };
+
+/** `/athlete` used for Welcome → sign-in / sign-up; never bounce to Home or Welcome. */
+export function isAthleteAuthFunnelPath(
+  pathname: string,
+  presentation?: string | null,
+  intent?: string | null,
+): boolean {
+  if (pathname !== "/athlete") return false;
+  return presentation === "onboarding" || intent === "sign-in" || intent === "sign-up";
+}
 
 function setupTarget(guestIntro: GuestIntroRouting): "/welcome" | "/onboarding" {
   return guestIntro.introCompleted && guestIntro.matchesEmail ? "/onboarding" : "/welcome";
@@ -85,6 +98,7 @@ function withOptionalNext(target: string, nextPath?: string | null) {
 export function resolveAppRoute(input: ResolveAppRouteInput): string | null {
   const { phase, pathname } = input;
   if (input.connectingTracker) return null;
+  if (isAthleteAuthFunnelPath(pathname, input.presentation, input.intent)) return null;
 
   if (phase.kind === "auth-loading" || phase.kind === "hydrating" || phase.kind === "error") {
     return null;
