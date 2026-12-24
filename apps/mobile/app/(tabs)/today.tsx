@@ -11,7 +11,6 @@ import { HomeShellSkeleton } from "../../src/features/studio/home-shell-skeleton
 import { PersonalStudio } from "../../src/features/studio/personal-studio";
 import { useCompeteStore } from "../../src/lib/compete-store";
 import { useThemeColors } from "../../src/theme";
-import { useBootLoading } from "../../src/ui/boot-readiness";
 import { useFocusStyles } from "../../src/ui/focus";
 import { AppText } from "../../src/ui/section";
 import { Toast } from "../../src/ui/toast";
@@ -32,8 +31,6 @@ export default function Home() {
     return () => setHomeFocused(false);
   }, []));
 
-  // First paint height can lag a frame; the launch cover already hides Home until open.
-  useBootLoading(homeFocused && !state, "home-layout");
 
   useEffect(() => {
     setRemoved(null);

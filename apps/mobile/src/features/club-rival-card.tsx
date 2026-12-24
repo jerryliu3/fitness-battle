@@ -1,6 +1,5 @@
 import { createThemedStyles, useThemedStyles } from "../theme";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
-import { useBootImage } from "../ui/boot-readiness";
 import { textStyle } from "../ui/section";
 import { AppIcon } from "../ui/app-icon";
 import { alpineTrail } from "../ui/club-art";
@@ -29,7 +28,6 @@ const s=useThemedStyles(sThemes);
 
   const router = useRouter();
   const { blocks } = useAthleteBlocks();
-  const imageSettled = useBootImage(alpineTrail, "crew-rival-image");
   const sport =
     state.ratings.find((r) => r.sport === state.primary && r.optedIn)?.sport ??
     state.ratings.find((r) => r.optedIn)?.sport;
@@ -55,7 +53,6 @@ const s=useThemedStyles(sThemes);
     >
       <ImageBackground
         source={alpineTrail}
-        onLoadEnd={imageSettled}
         style={s.background}
         imageStyle={{ borderRadius: 20 }}
       >

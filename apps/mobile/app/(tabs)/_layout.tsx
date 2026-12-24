@@ -13,8 +13,7 @@ import { Animated, Easing, Platform, View, useWindowDimensions } from "react-nat
 import { useOnboardingRequired } from "../../src/lib/onboarding-navigation";
 import { useAuth } from "../../src/lib/auth";
 import { useCompeteStore } from "../../src/lib/compete-store";
-import { useBootLoading, useBootOpened } from "../../src/ui/boot-readiness";
-import { Redirect } from "expo-router";
+import { useBootOpened } from "../../src/ui/boot-readiness";
 import { Tabs } from "expo-router";
 import { PhoneTabBar } from "../../src/ui/phone-tab-bar";
 export default function TabLayout() {
@@ -43,16 +42,14 @@ export default function TabLayout() {
     [event, immersiveActive, enterEvent, closeEvent],
   );
   const host = event && <Animated.View pointerEvents={experience.immersive ? "auto" : "none"} accessibilityElementsHidden={!experience.immersive} importantForAccessibility={experience.immersive ? "auto" : "no-hide-descendants"} style={{ position: "absolute", inset: 0, transform: [{ translateX: slide }], zIndex: 100 }}><ArenaScreen persistent /></Animated.View>;
-  const { pending, required } = useOnboardingRequired();
+  const { pending } = useOnboardingRequired();
   const { user } = useAuth();
   const { state, accountKey } = useCompeteStore();
   // Mount tabs immediately when cached state already completed onboarding so Home loads during splash.
   const cachedCompleted = Boolean(state && state.onboardingCompleted && (!user || accountKey === user.id));
   const bootOpened = useBootOpened();
   const waitingForOnboardingCheck = pending && !cachedCompleted;
-  useBootLoading(waitingForOnboardingCheck, "tab-onboarding-check");
   if (waitingForOnboardingCheck) return <View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} />;
-  if (required) return <Redirect href="/onboarding" />;
   // Mapbox course cards + crew venue scene warm in the background while Home is visible.
   const prefetch = bootOpened ? <><CoursePreviewPrefetch /><CrewVenuePrefetch /></> : null;
   if (Platform.OS === "ios") return <CompeteExperienceProvider value={experience}><View style={{ flex: 1 }}>{prefetch}<View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} accessibilityElementsHidden={experience.immersive} importantForAccessibility={experience.immersive ? "no-hide-descendants" : "auto"}>

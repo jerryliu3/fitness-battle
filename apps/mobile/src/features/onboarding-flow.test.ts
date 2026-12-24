@@ -65,7 +65,7 @@ vi.mock("../lib/compete-store", () => ({
 }));
 vi.mock("../lib/avatar-upload", () => ({ uploadNativeProfileAvatar: mock.upload }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => true }));
-vi.mock("../ui/boot-readiness", () => ({ useBootLoading: () => {}, useBootOpened: () => false }));
+vi.mock("../ui/boot-readiness", () => ({ useBootOpened: () => false }));
 vi.mock("../ui/icon-button", () => ({ IconButton: "IconButton" }));
 vi.mock("../ui/section", () => ({ AppText: "AppText" }));
 vi.mock("../ui/onboarding-progress", () => ({ OnboardingProgress: "OnboardingProgress" }));

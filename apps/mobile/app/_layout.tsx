@@ -17,7 +17,7 @@ import { AppearanceSync } from "../src/ui/appearance-sync";
 import { useThemeColors } from "../src/theme";
 import { AppThemeProvider, useAppTheme } from "../src/appearance";
 import { RoundTakeover } from "../src/features/round-takeover";
-import { OnboardingNavigation, useOnboardingRequired } from "../src/lib/onboarding-navigation";
+import { useOnboardingRequired } from "../src/lib/onboarding-navigation";
 import { ToastProvider } from "../src/ui/toast";
 import { AppText, textStyle } from "../src/ui/section";
 import {
@@ -69,9 +69,9 @@ import {
 } from "../src/lib/compete-store";
 import { shellTabFromPath } from "@fitness-battle/shared";
 
-import { BootGate } from "../src/ui/boot-gate";
 import { useBootOpened } from "../src/ui/boot-readiness";
 import { LaunchGate } from "../src/ui/launch-gate";
+import { OnboardingNavigation } from "../src/lib/onboarding-navigation";
 import { useReducedMotion } from "../src/ui/use-reduced-motion";
 import { NavigationWarmup } from "../src/lib/navigation-warmup";
 import { OfflineNotice } from "../src/ui/offline-notice";
@@ -119,6 +119,55 @@ function BackgroundHealthSync() {
     void registerBackgroundHealthSync();
   }, [user?.id, offlineMode, state?.onboardingCompleted]);
   return null;
+}
+
+function AppShell({
+  screensMounted,
+  reduced,
+  shellColors,
+}: {
+  screensMounted: boolean;
+  reduced: boolean;
+  shellColors: ReturnType<typeof useThemeColors>;
+}) {
+  const bootOpened = useBootOpened();
+  const { mode } = useAppTheme();
+  return (
+    <>
+      <StatusBar style={mode === "dark" ? "light" : "dark"} />
+      <MobileScreenTracker />
+      <AthleteBlocksProvider>
+        <ToastProvider>
+          <ImmersiveExperienceProvider>
+            <CompeteProvider navigationReady={bootOpened && screensMounted} externalOverlay>
+              {screensMounted ? (
+                <>
+                  <NotificationNavigation />
+                  <BlockPrivacyGate>
+                    <LiveFieldRefresh />
+                    <BackgroundHealthSync />
+                    <NavigationWarmup />
+                    <OnboardingNavigation />
+                    <OfflineNotice />
+                    <AppUpdatePrompts />
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: shellColors.paper },
+                        animation: reduced ? "none" : Platform.OS === "ios" ? "default" : "slide_from_right",
+                      }}
+                    />
+                    <WeeklyRecapNavigation />
+                    <CompeteSyncOverlay />
+                  </BlockPrivacyGate>
+                </>
+              ) : null}
+            </CompeteProvider>
+          </ImmersiveExperienceProvider>
+        </ToastProvider>
+      </AthleteBlocksProvider>
+    </>
+  );
 }
 
 // Closes an in-app auth session when the OAuth deep link returns (web + native).
@@ -179,8 +228,6 @@ function RootLayout() {
 
 function RootContent() {
   const { mode } = useAppTheme();
-  const path = usePathname();
-  const destinationReady = path !== "/" && !path.startsWith("/auth/");
 const SHELL_COLORS=useThemeColors();
 
   const reduced = useReducedMotion();
@@ -262,41 +309,14 @@ const SHELL_COLORS=useThemeColors();
         <HeroUINativeProvider>
           <MobilePostHogProvider>
             <AuthProvider>
-              <LaunchGate splashReady={fontsLoaded || (!fontError && !fontLoadTimedOut)} fallback={fontFallback} destinationReady={destinationReady}>
-                <StatusBar style={mode === "dark" ? "light" : "dark"} />
-                <MobileScreenTracker />
-                <AthleteBlocksProvider>
-                  <ToastProvider>
-                    <ImmersiveExperienceProvider>
-                      <CompeteProvider navigationReady={fontsLoaded && screensMounted} externalOverlay>
-                        {screensMounted ? (
-                          <BootGate>
-                            <NotificationNavigation />
-                            <BlockPrivacyGate>
-                              <LiveFieldRefresh />
-                              <BackgroundHealthSync />
-                              <NavigationWarmup />
-                              <OnboardingNavigation />
-                              <OfflineNotice />
-                              <AppUpdatePrompts />
-                              <Stack
-                                screenOptions={{
-                                  headerShown: false,
-                                  contentStyle: { backgroundColor: SHELL_COLORS.paper },
-                                  animation: reduced ? "none" : Platform.OS === "ios" ? "default" : "slide_from_right",
-                                }}
-                              />
-                              <WeeklyRecapNavigation />
-                              <CompeteSyncOverlay />
-                            </BlockPrivacyGate>
-                          </BootGate>
-                        ) : null}
-                      </CompeteProvider>
-                    </ImmersiveExperienceProvider>
-                  </ToastProvider>
-                </AthleteBlocksProvider>
-              </LaunchGate>
-            </AuthProvider>
+              <LaunchGate
+                  fontsReady={fontsLoaded || Boolean(fontError) || fontLoadTimedOut}
+                  splashReady={fontsLoaded || (!fontError && !fontLoadTimedOut)}
+                  fallback={fontFallback}
+                >
+                  <AppShell screensMounted={screensMounted} reduced={Boolean(reduced)} shellColors={SHELL_COLORS} />
+                </LaunchGate>
+</AuthProvider>
           </MobilePostHogProvider>
         </HeroUINativeProvider>
       </View>

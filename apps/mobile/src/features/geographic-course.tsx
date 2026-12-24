@@ -1,5 +1,4 @@
 import { Component, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import { useBootLoading } from "../ui/boot-readiness";
 import { useThemeColors } from "../theme";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { isGeographicCourseMapUnit, type CourseReplayFrame, type CourseDistanceTarget, type FieldMapChromeSlot, type RaceCourse, type ArenaSceneLane } from "@fitness-battle/shared";
@@ -53,7 +52,6 @@ export function GeographicCourse({ presentationActive = true, trackBootLoading =
     blockPlayback(id, true);
     return () => blockPlayback(id, false);
   }, [waitsForMap, blockPlayback]);
-  useBootLoading(trackBootLoading && nativeCourseMapAvailable && !onSnapshot && Boolean(mobileEnv.mapboxAccessToken) && !settled && !error && Boolean(course), "course-map");
   const prepared = () => { setSettledCourse(course); onReady?.(); };
 
   if (!allowNonGpsUnit && !isGeographicCourseMapUnit(unit)) return null;

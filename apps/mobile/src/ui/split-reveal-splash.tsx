@@ -41,13 +41,18 @@ const styles = StyleSheet.create({
   },
 });
 
-export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onComplete: () => void }) {
+export function SplitRevealSplash({
+  fadeOut,
+  onComplete,
+}: {
+  fadeOut: boolean;
+  onComplete: () => void;
+}) {
   const { mode, colors } = useAppTheme();
   const { width, height } = useWindowDimensions();
   const launchReducedMotion = useReducedMotion();
   const reduced = useReducedMotionPreference() ?? launchReducedMotion;
-  const [foreground, setForeground] = useState(() => AppState.currentState === "active" || AppState.currentState == null);
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useState(reduced);
   const elapsed = useSharedValue(reduced ? STRIKE_MS : 0);
   const exit = useSharedValue(0);
   const exiting = useRef(false);
@@ -57,18 +62,24 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
 
   useEffect(() => {
     markLaunch("splash-mounted");
-    const subscription = AppState.addEventListener("change", (state) => setForeground(state === "active"));
-    return () => subscription.remove();
   }, []);
 
-  const revealClock = useFrameCallback(useCallback(({ timeSincePreviousFrame }) => {
-    "worklet";
-    if (elapsed.value >= STRIKE_MS) return;
-    // Preserve the strike if a startup frame stalls while the destination mounts.
-    const delta = timeSincePreviousFrame ?? (elapsed.value === 0 ? 1000 / 60 : 0);
-    elapsed.value = Math.min(STRIKE_MS, elapsed.value + Math.min(delta, 1000 / 30));
-    if (elapsed.value >= STRIKE_MS) scheduleOnRN(setRevealed, true);
-  }, [elapsed]), false);
+  const finish = useCallback(() => {
+    if (completed.current) return;
+    completed.current = true;
+    complete.current();
+  }, []);
+
+  const revealClock = useFrameCallback(
+    useCallback(({ timeSincePreviousFrame }) => {
+      "worklet";
+      if (elapsed.value >= STRIKE_MS) return;
+      const delta = timeSincePreviousFrame ?? (elapsed.value === 0 ? 1000 / 60 : 0);
+      elapsed.value = Math.min(STRIKE_MS, elapsed.value + Math.min(delta, 1000 / 30));
+      if (elapsed.value >= STRIKE_MS) scheduleOnRN(setRevealed, true);
+    }, [elapsed]),
+    false,
+  );
 
   useEffect(() => {
     if (revealed) {
@@ -80,20 +91,24 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
       setRevealed(true);
       return;
     }
-    if (!foreground) return;
     revealClock.setActive(true);
-    return () => revealClock.setActive(false);
-  }, [elapsed, foreground, reduced, revealClock, revealed]);
+    const fallback = setInterval(() => {
+      elapsed.value = Math.min(STRIKE_MS, elapsed.value + 1000 / 30);
+      if (elapsed.value >= STRIKE_MS) {
+        setRevealed(true);
+        clearInterval(fallback);
+      }
+    }, 33);
+    return () => {
+      revealClock.setActive(false);
+      clearInterval(fallback);
+    };
+  }, [elapsed, reduced, revealClock, revealed]);
 
   useEffect(() => {
-    if (!foreground || !revealed || completed.current || (!ready && !exiting.current)) return;
+    if (!revealed || completed.current || (!fadeOut && !exiting.current)) return;
     exiting.current = true;
     markLaunch("fade-started");
-    function finish() {
-      if (completed.current) return;
-      completed.current = true;
-      complete.current();
-    }
     if (reduced) {
       finish();
       return;
@@ -105,24 +120,26 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
         if (finished) scheduleOnRN(finish);
       },
     );
-    return () => cancelAnimation(exit);
-  }, [exit, foreground, ready, reduced, revealed]);
+    const fadeFallback = setTimeout(finish, FADE_MS + 100);
+    return () => {
+      cancelAnimation(exit);
+      clearTimeout(fadeFallback);
+    };
+  }, [exit, fadeOut, finish, reduced, revealed]);
 
   const size = Math.min(265, width * 0.65, height * 0.65);
   const surface = mode === "dark" ? colors.paper : "#fff";
   const mark = mode === "dark" ? colors.ink : "#000";
 
   const scale = size / ARTBOARD_SIZE || 1;
-  // The arrow tip sits at (84, -87) relative to the logo center. Start just beyond the entry edge.
   const startOffset = -Math.min(width / (2 * scale) + 84, height / (2 * scale) + 87) - 8;
   const flightOffset = useDerivedValue(() => {
     const t = Math.max(0, Math.min(1, (elapsed.value - RING_DRAW_MS) / (STRIKE_MS - RING_DRAW_MS)));
     return startOffset * (1 - t) ** 2;
   });
-  const cutEdge = useDerivedValue(() => {
-    // Project the tip onto the strike axis. Keep the cut clip empty while the arrow is offstage.
-    return Math.max(-240, (179 - 8 + 2 * flightOffset.value) * Math.SQRT1_2 - 12);
-  });
+  const cutEdge = useDerivedValue(() =>
+    Math.max(-240, (179 - 8 + 2 * flightOffset.value) * Math.SQRT1_2 - 12),
+  );
   const ringProps = useAnimatedProps(() => ({
     strokeDashoffset: RING_LENGTH * (1 - Math.min(1, elapsed.value / RING_DRAW_MS)),
     strokeOpacity: elapsed.value > 0 ? 1 : 0,
@@ -136,11 +153,14 @@ export function SplitRevealSplash({ ready, onComplete }: { ready: boolean; onCom
       transform: [{ translateX: translation }, { translateY: -translation }],
     };
   });
-  const coverStyle = useAnimatedStyle(() => ({ opacity: 1 - exit.value * exit.value * (3 - 2 * exit.value) }));
+  const coverStyle = useAnimatedStyle(() => ({
+    opacity: 1 - exit.value * exit.value * (3 - 2 * exit.value),
+  }));
 
   return (
     <Animated.View
       style={[styles.cover, { backgroundColor: surface }, coverStyle]}
+      pointerEvents="auto"
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel="Loading Overtaek"
