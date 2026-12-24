@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   COURSE_PASS_LATERAL_MAX_M,
   COURSE_PASS_LATERAL_PEAK_M,
-  COURSE_PASS_METRE_HALF_WIDTH,
+  COURSE_PASS_METRE_APPROACH_M,
+  COURSE_PASS_METRE_RECOVERY_M,
+  passMetreBell,
   COURSE_PASS_TRAVEL_HALF_WIDTH,
   courseOverlapLaterals,
   coursePassEventsFromMoment,
@@ -50,21 +52,23 @@ describe("coursePassLaterals", () => {
     expect(Math.abs(stacked)).toBe(COURSE_PASS_LATERAL_MAX_M);
   });
 
-  it("reaches full offset within the along-route metre window", () => {
-    const crossingMetres = 1_000;
+  it("ramps pass lateral from 100 m before to 50 m after the crossing", () => {
+    const crossing = 1_000;
+    expect(passMetreBell(crossing - COURSE_PASS_METRE_APPROACH_M - 1, crossing)).toBe(0);
+    expect(passMetreBell(crossing + COURSE_PASS_METRE_RECOVERY_M + 1, crossing)).toBe(0);
+    expect(passMetreBell(crossing - 50, crossing)).toBeGreaterThan(0.2);
+    expect(passMetreBell(crossing, crossing)).toBeCloseTo(1, 5);
     const events = [
       {
         moverId: "you",
         otherId: "peer",
         kind: "gain" as const,
         crossingTravel: 0.5,
-        crossingMetres,
+        crossingMetres: crossing,
       },
     ];
-    const near = coursePassLaterals(["you"], events, { alongMetres: crossingMetres - 2 });
-    const at = coursePassLaterals(["you"], events, { alongMetres: crossingMetres });
-    const far = coursePassLaterals(["you"], events, { alongMetres: crossingMetres + COURSE_PASS_METRE_HALF_WIDTH + 1 });
-    expect(Math.abs(near.you!)).toBeGreaterThan(COURSE_PASS_LATERAL_PEAK_M * 0.8);
+    const at = coursePassLaterals(["you"], events, { alongMetres: crossing });
+    const far = coursePassLaterals(["you"], events, { alongMetres: crossing + COURSE_PASS_METRE_RECOVERY_M + 5 });
     expect(Math.abs(at.you!)).toBeCloseTo(COURSE_PASS_LATERAL_PEAK_M, 4);
     expect(far).toEqual({});
   });

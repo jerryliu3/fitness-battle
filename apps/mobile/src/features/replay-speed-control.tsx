@@ -1,4 +1,6 @@
 import { COMPETITION_REPLAY_SPEEDS } from "@fitness-battle/shared";
+
+type ReplaySpeedOptions = readonly number[];
 import { Pressable, Text, View } from "react-native";
 import { AnchoredMenu, AnchoredMenuItem, useAnchoredMenu } from "../ui/anchored-menu";
 import { textStyle } from "../ui/section";
@@ -13,18 +15,20 @@ export function ReplaySpeedControl({
   speed,
   onSelect,
   fixedWidth = false,
+  speeds = COMPETITION_REPLAY_SPEEDS,
 }: {
   speed: number;
   onSelect: (value: number) => void;
   floating?: boolean;
   fixedWidth?: boolean;
+  speeds?: ReplaySpeedOptions;
 }) {
   const { mode } = useAppTheme();
   const hud = useMapHud();
   const foreground = hud.ink;
   const menu = useAnchoredMenu({
     minWidth: 112,
-    estimatedHeight: COMPETITION_REPLAY_SPEEDS.length * 46 + 12,
+    estimatedHeight: speeds.length * 46 + 12,
     placement: "above",
   });
   const label = `${speed}×`;
@@ -57,7 +61,7 @@ export function ReplaySpeedControl({
           dark={mode === "dark"}
           label="Playback speed"
           value={String(speed)}
-          options={COMPETITION_REPLAY_SPEEDS.map((option) => ({
+          options={speeds.map((option) => ({
             value: String(option),
             label: `${option}×`,
           }))}
@@ -95,7 +99,7 @@ export function ReplaySpeedControl({
         dimBackdrop={false}
         style={{ width: menu.menuLayout?.width ?? 112 }}
       >
-        {COMPETITION_REPLAY_SPEEDS.map((option) => (
+        {speeds.map((option) => (
           <AnchoredMenuItem
             key={option}
             label={`${option}×`}

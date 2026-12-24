@@ -9,8 +9,10 @@ export interface CoursePassScrubberMarker {
 
 /** Peak side offset during a pass on shared-lane geographic maps (metres). */
 export const COURSE_PASS_LATERAL_PEAK_M = 5;
-/** Half-width of the pass envelope along route metres (lane change within ~5–10 m of crossing). */
-export const COURSE_PASS_METRE_HALF_WIDTH = 7;
+/** Metres before crossing where pass lateral begins (along-route, centred on mover). */
+export const COURSE_PASS_METRE_APPROACH_M = 100;
+/** Metres after crossing where pass lateral returns to centerline. */
+export const COURSE_PASS_METRE_RECOVERY_M = 50;
 /** Half-width of the pass envelope on moment replay travel [0, 1] when metres are unavailable. */
 export const COURSE_PASS_TRAVEL_HALF_WIDTH = 0.05;
 /** Half-width of the pass envelope on competition scrub replay (wall-clock ms). */
@@ -45,35 +47,33 @@ function passBell(normalizedDistance: number): number {
   return (1 + Math.cos(u * Math.PI)) / 2;
 }
 
+/** Asymmetric along-route envelope: ramp in over approach, ramp out over recovery. */
+export function passMetreBell(alongMetres: number, crossingMetres: number): number {
+  const delta = alongMetres - crossingMetres;
+  if (delta <= -COURSE_PASS_METRE_APPROACH_M || delta >= COURSE_PASS_METRE_RECOVERY_M) return 0;
+  if (delta <= 0) {
+    const u = (delta + COURSE_PASS_METRE_APPROACH_M) / COURSE_PASS_METRE_APPROACH_M;
+    return (1 - Math.cos(u * Math.PI)) / 2;
+  }
+  const u = delta / COURSE_PASS_METRE_RECOVERY_M;
+  return (1 + Math.cos(u * Math.PI)) / 2;
+}
+
 /** Stable outside lane for the mover (presentation only). */
 export function coursePassSideSign(moverId: string, otherId: string): number {
   return moverId.localeCompare(otherId) <= 0 ? 1 : -1;
 }
 
-function eventHalfWidth(event: CoursePassEvent, at: CoursePassLateralAt): number | null {
+function passEventBell(event: CoursePassEvent, at: CoursePassLateralAt): number | null {
   if (at.alongMetres !== undefined && event.crossingMetres !== undefined) {
-    return COURSE_PASS_METRE_HALF_WIDTH;
+    return passMetreBell(at.alongMetres, event.crossingMetres);
   }
   if (at.travel !== undefined && event.crossingTravel !== undefined) {
-    return COURSE_PASS_TRAVEL_HALF_WIDTH;
+    return passBell((at.travel - event.crossingTravel) / COURSE_PASS_TRAVEL_HALF_WIDTH);
   }
   if (at.timeMs !== undefined && event.crossingTimeMs !== undefined) {
-    return COURSE_PASS_TIME_HALF_WIDTH_MS;
+    return passBell((at.timeMs - event.crossingTimeMs) / COURSE_PASS_TIME_HALF_WIDTH_MS);
   }
-  return null;
-}
-
-function eventCrossing(event: CoursePassEvent, at: CoursePassLateralAt): number | null {
-  if (at.alongMetres !== undefined && event.crossingMetres !== undefined) return event.crossingMetres;
-  if (at.travel !== undefined && event.crossingTravel !== undefined) return event.crossingTravel;
-  if (at.timeMs !== undefined && event.crossingTimeMs !== undefined) return event.crossingTimeMs;
-  return null;
-}
-
-function eventCenter(at: CoursePassLateralAt): number | null {
-  if (at.alongMetres !== undefined) return at.alongMetres;
-  if (at.travel !== undefined) return at.travel;
-  if (at.timeMs !== undefined) return at.timeMs;
   return null;
 }
 
@@ -86,11 +86,8 @@ function moverContribution(
   let lateral = 0;
   for (const event of events) {
     if (event.moverId !== athleteId) continue;
-    const crossing = eventCrossing(event, at);
-    const halfWidth = eventHalfWidth(event, at);
-    const center = eventCenter(at);
-    if (crossing === null || halfWidth === null || halfWidth <= 0 || center === null) continue;
-    const bell = passBell((center - crossing) / halfWidth);
+    const bell = passEventBell(event, at);
+    if (bell === null || bell <= 0) continue;
     lateral +=
       coursePassSideSign(event.moverId, event.otherId) * peakM * bell;
   }

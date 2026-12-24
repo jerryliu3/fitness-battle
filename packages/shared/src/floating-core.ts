@@ -8,6 +8,9 @@ import { raceEffortMetres } from "./race-course";
 /** Elevated chase pitch giving room ahead of the athlete above the bottom core. */
 export const FLOATING_CORE_PITCH = 58;
 
+/** Hold-to-advance sync replay speeds (material speed chip on the map). */
+export const FLOATING_CORE_PLAYBACK_SPEEDS = [0.25, 0.5, 1, 2] as const;
+
 /** Two locked VFX tiers resolved per session from distance or earned Training XP. */
 export type EnergyTransferTier = "direct_shots" | "tesla_zap";
 

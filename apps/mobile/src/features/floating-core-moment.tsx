@@ -16,6 +16,9 @@ import {
   floatingCoreRemainingCharge,
   floatingCoreOrbSize,
   floatingCoreScene,
+  FLOATING_CORE_PLAYBACK_SPEEDS,
+  COURSE_PASS_METRE_APPROACH_M,
+  COURSE_PASS_METRE_RECOVERY_M,
   coursePassEventsFromMoment,
   coursePassLaterals,
   formatArenaValue,
@@ -43,14 +46,13 @@ import { useCourseFollow } from "../ui/use-course-follow";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { AthleteProfileSheet, type AthleteProfileSelection } from "./athlete-profile-sheet";
 import { OVERTAKE_PLAYBACK } from "./overtake-playback";
+import { ReplaySpeedControl } from "./replay-speed-control";
 import { GeographicCourse } from "./geographic-course";
 import { StandingsList } from "./standings-list";
 import { useCompetitionCourse } from "./use-competition-course";
 
 const OVERTAKE_PITCH_DEGREES = 75;
 const PASS_PEAK_LEAD_METRES = 24;
-const PASS_APPROACH_METRES = 210;
-const PASS_RECOVERY_METRES = 55;
 const PLAYBACK_STEP_MS = 1000 / 120;
 const EMPTY_HIDDEN_IDS: string[] = [];
 const EMPTY_SCORES: ReturnType<typeof weeklyBoard> = [];
@@ -124,6 +126,9 @@ export function OvertakeReplay({
   const [frame, setFrame] = useState(() => initialCompleted ? { ...REST, progress: 1 } : REST);
   const frameState = useRef(frame);
   const [playing, setPlaying] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const playbackSpeedRef = useRef(playbackSpeed);
+  playbackSpeedRef.current = playbackSpeed;
   const holding = useRef(false);
   const animation = useRef<number | null>(null);
   const confirmed = useRef(false);
@@ -229,7 +234,7 @@ export function OvertakeReplay({
     });
     const focusAt = (progress: number) => passPeaks.reduce((focus, peak) => {
       const offset = progress * metres - peak;
-      const width = offset < 0 ? PASS_APPROACH_METRES : PASS_RECOVERY_METRES;
+      const width = offset < 0 ? COURSE_PASS_METRE_APPROACH_M : COURSE_PASS_METRE_RECOVERY_M;
       return Math.max(focus, Math.exp(-((offset / width) ** 2)));
     }, 0);
     const duration = Math.max(1500, 1000 * metres / playback.metresPerSecond);
@@ -245,7 +250,7 @@ export function OvertakeReplay({
       while (remaining > 0 && clock < 1) {
         const step = Math.min(remaining, PLAYBACK_STEP_MS);
         const rate = 1 / (1 + playback.slowdownWeight * focusAt(easeMotionProgress(clock)));
-        clock = Math.min(1, clock + step * rate / duration);
+        clock = Math.min(1, clock + (step * rate * playbackSpeedRef.current) / duration);
         remaining -= step;
       }
       const progress = easeMotionProgress(clock);
@@ -343,6 +348,14 @@ export function OvertakeReplay({
         </View>
         <View style={styles.toolSpacer} />
       </View>
+      <View pointerEvents="box-none" style={[styles.toolsLeft, { top: insets.top + 112 }]}>
+        <ReplaySpeedControl
+          speed={playbackSpeed}
+          onSelect={setPlaybackSpeed}
+          speeds={FLOATING_CORE_PLAYBACK_SPEEDS}
+          fixedWidth
+        />
+      </View>
       <View pointerEvents="box-none" style={[styles.tools, { top: insets.top + 112 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Fit route" style={[styles.tool, hud.chrome]}
           onPress={() => { setFollowing(false); setFitRequest(n => n + 1); }}>
@@ -412,6 +425,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: { position: "absolute", left: 14, right: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 3 },
   score: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 24, paddingHorizontal: 14, minHeight: 44 },
+  toolsLeft: { position: "absolute", left: 14, zIndex: 3 },
   tools: { position: "absolute", right: 14, gap: 10 },
   tool: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   toolSpacer: { width: 44 },
