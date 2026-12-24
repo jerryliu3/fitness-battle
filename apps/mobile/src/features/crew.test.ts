@@ -105,11 +105,21 @@ vi.mock("../lib/fetch-with-timeout", () => ({
   },
 }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
-vi.mock("../ui/focus", () => ((()=>{const mock={
-  FocusButton: "FocusButton",
-  FocusSheet: "Sheet",
-  f: {},
-};return {...mock,useFocusStyles:()=>("f" in mock ? mock.f : {})};})()));
+vi.mock("../ui/focus", () => {
+  const { createElement } = require("react");
+  const { View, Pressable, Text } = require("react-native");
+  const mock = {
+    FocusButton: "FocusButton",
+    FocusSheet: "Sheet",
+    f: {},
+    FocusSegments: ({ options, onChange }: { options: { value: string; label: string }[]; onChange: (value: string) => void }) =>
+      createElement(View, null, options.map(option =>
+        createElement(Pressable, { key: option.value, onPress: () => onChange(option.value) },
+          createElement(Text, null, option.label)))),
+    useFocusStyles: () => mock.f,
+  };
+  return mock;
+});
 vi.mock("./crew-relay",()=>({CrewRelay:"CrewRelay"}));
 import { CrewHub } from "./crew";
 import { clearApiReads } from "../lib/api-read-cache";
