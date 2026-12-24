@@ -5,7 +5,7 @@ import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 import { interpolateColor } from "react-native-reanimated";
 import {
   LIQUID_SURGE_CONFIG,
-  courseLiquidScrimTrim,
+  courseLiquidPaintedTrim,
   courseLiquidWakeTrim,
   evaluateGroundCushion,
   evaluateLiquidSurgeSegment,
@@ -61,7 +61,7 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
   const [wakeLo, wakeHi] = courseLiquidWakeTrim(tip, returning, wakeReach);
   const lo = wakeLo;
   const hi = wakeHi;
-  const scrimTrim: [number, number] = [...courseLiquidScrimTrim(tip, returning)];
+  const paintedTrim: [number, number] = [...courseLiquidPaintedTrim(tip, returning)];
   const wakeTrim: [number, number] = [lo, hi];
   type Gradient = NonNullable<ComponentProps<typeof LineLayer>["style"]>["lineGradient"];
   const wakeGradient = (color: string): Gradient => {
@@ -72,65 +72,55 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
       "transparent",
     ];
   };
-  const jsTrim = (trim: [number, number]) => (nativeClock ? undefined : trim);
+  const jsWakeTrim = nativeClock ? undefined : wakeTrim;
   const bloomGradient = wakeGradient("#FFB812");
   const bodyGradient = wakeGradient("#FFD84C");
   const coreGradient = wakeGradient("#FFF8CC");
-  const bloomOpacity = simpleWake ? wake?.bodyAlpha ?? 0 : wake?.bloomAlpha ?? 0;
-  const bloomBlur = simpleWake ? 2 : 4;
-  const bloomWidth = wake?.bloomWidthPx ?? width;
-  const bodyOpacity = simpleWake ? 0 : wake?.bodyAlpha ?? 0;
-  const bodyWidth = wake?.bodyWidthPx ?? width;
-  const coreOpacity = simpleWake ? 0 : wake?.coreAlpha ?? 0;
-  const coreWidth = wake?.coreWidthPx ?? 0;
 
-  const aheadStyle = useMemo(() => ({
-    lineColor: "transparent",
-    lineTrimColor: scrimColor,
-    lineOpacity: 0.42,
-    lineWidth: width,
-    lineTrimOffset: jsTrim(scrimTrim),
-    lineJoin: "round" as const,
-    lineEmissiveStrength: 1,
-  }), [scrimColor, width, nativeClock, scrimTrim[0], scrimTrim[1]]);
   const bloomStyle = useMemo(() => ({
     lineColor: "transparent",
     lineTrimColor: "#FFB812",
-    lineTrimOffset: jsTrim(wakeTrim),
-    lineOpacity: bloomOpacity,
-    lineBlur: bloomBlur,
+    lineTrimOffset: jsWakeTrim,
+    lineOpacity: simpleWake ? wake?.bodyAlpha ?? 0 : wake?.bloomAlpha ?? 0,
+    lineBlur: simpleWake ? 2 : 4,
     lineJoin: "round" as const,
-    lineWidth: bloomWidth,
+    lineWidth: wake?.bloomWidthPx ?? width,
     lineGradient: bloomGradient,
     lineEmissiveStrength: 1,
-  }), [nativeClock, wakeTrim[0], wakeTrim[1], bloomOpacity, bloomBlur, bloomWidth, bloomGradient]);
+  }), [jsWakeTrim, bloomGradient, simpleWake, wake?.bodyAlpha, wake?.bloomAlpha, wake?.bloomWidthPx, width]);
   const bodyStyle = useMemo(() => ({
     lineColor: "transparent",
     lineTrimColor: "#FFD84C",
-    lineTrimOffset: jsTrim(wakeTrim),
-    lineOpacity: bodyOpacity,
-    lineJoin: "round" as const,
-    lineWidth: bodyWidth,
+    lineTrimOffset: jsWakeTrim,
     lineGradient: bodyGradient,
+    lineOpacity: simpleWake ? 0 : wake?.bodyAlpha ?? 0,
+    lineJoin: "round" as const,
+    lineWidth: wake?.bodyWidthPx ?? width,
     lineEmissiveStrength: 1,
-  }), [nativeClock, wakeTrim[0], wakeTrim[1], bodyOpacity, bodyWidth, bodyGradient]);
+  }), [jsWakeTrim, bodyGradient, simpleWake, wake?.bodyAlpha, wake?.bodyWidthPx, width]);
   const coreStyle = useMemo(() => ({
     lineColor: "transparent",
     lineTrimColor: "#FFF8CC",
-    lineTrimOffset: jsTrim(wakeTrim),
-    lineOpacity: coreOpacity,
-    lineJoin: "round" as const,
-    lineWidth: coreWidth,
+    lineTrimOffset: jsWakeTrim,
     lineGradient: coreGradient,
+    lineOpacity: simpleWake ? 0 : wake?.coreAlpha ?? 0,
+    lineJoin: "round" as const,
+    lineWidth: wake?.coreWidthPx ?? 0,
     lineEmissiveStrength: 1,
-  }), [nativeClock, wakeTrim[0], wakeTrim[1], coreOpacity, coreWidth, coreGradient]);
+  }), [jsWakeTrim, coreGradient, simpleWake, wake?.coreAlpha, wake?.coreWidthPx]);
 
   return (
     <ShapeSource id="fuel-route" shape={shape} lineMetrics tolerance={0}>
-      <LineLayer id="fuel-painted" slot="top" style={{
-        lineColor: "#F6B21A", lineWidth: width, lineJoin: "round", lineEmissiveStrength: 1,
+      <LineLayer id="fuel-ahead" slot="top" style={{
+        lineColor: scrimColor, lineOpacity: 0.42, lineWidth: width, lineJoin: "round", lineEmissiveStrength: 1,
       }} />
-      <LineLayer id="fuel-ahead" slot="top" style={aheadStyle} />
+      <LineLayer id="fuel-painted" slot="top" style={{
+        lineColor: "#F6B21A",
+        lineWidth: width,
+        lineTrimOffset: nativeClock ? undefined : paintedTrim,
+        lineJoin: "round",
+        lineEmissiveStrength: 1,
+      }} />
       <LineLayer id="liquid-bloom" slot="top" style={bloomStyle} />
       <LineLayer id="liquid-body" slot="top" style={bodyStyle} />
       <LineLayer id="liquid-core" slot="top" style={coreStyle} />

@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { courseLiquidScrimTrim, courseLiquidWakeTrim } from "./course-liquid-trim";
+import { courseLiquidPaintedTrim, courseLiquidWakeTrim } from "./course-liquid-trim";
 
-describe("courseLiquidScrimTrim", () => {
-  it("paints scrim on the path ahead during forward sync", () => {
-    expect(courseLiquidScrimTrim(0, false)).toEqual([0, 1]);
-    expect(courseLiquidScrimTrim(0.42, false)).toEqual([0.42, 1]);
-    expect(courseLiquidScrimTrim(1, false)).toEqual([1, 1]);
+describe("courseLiquidPaintedTrim", () => {
+  it("leaves gold from start to athlete on forward sync", () => {
+    expect(courseLiquidPaintedTrim(0, false)).toEqual([0, 1]);
+    expect(courseLiquidPaintedTrim(0.42, false)).toEqual([0.42, 1]);
+    expect(courseLiquidPaintedTrim(1, false)).toEqual([1, 1]);
   });
 
-  it("paints scrim toward the start during return journeys", () => {
-    expect(courseLiquidScrimTrim(0.42, true)).toEqual([0, 0.42]);
-    expect(courseLiquidScrimTrim(1, true)).toEqual([0, 1]);
+  it("leaves gold from start toward athlete on return journeys", () => {
+    expect(courseLiquidPaintedTrim(0.42, true)).toEqual([0, 0.42]);
+    expect(courseLiquidPaintedTrim(1, true)).toEqual([0, 1]);
   });
 });
 

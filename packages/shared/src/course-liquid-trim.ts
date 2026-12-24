@@ -1,19 +1,17 @@
 /**
- * Normalized line-trim for the muted scrim on the not-yet-run portion of the route.
- * Mapbox paints the span between the two offsets with `lineTrimColor` (we set that to the scrim);
- * the full gold `fuel-painted` line shows through everywhere else.
+ * Normalized line-trim for the gold surge ribbon.
+ * Mapbox paints the span between the two offsets with `lineTrimColor` (default transparent);
+ * `lineColor` shows on the remainder — completed route for forward sync is start → athlete.
  */
-export function courseLiquidScrimTrim(tip: number, returning: boolean): readonly [number, number] {
+export function courseLiquidPaintedTrim(tip: number, returning: boolean): readonly [number, number] {
   const t = Math.max(0, Math.min(1, tip));
   return returning ? [0, t] : [t, 1];
 }
 
-/** @deprecated Use {@link courseLiquidScrimTrim}; kept for call-site churn. */
-export const courseLiquidPaintedTrim = courseLiquidScrimTrim;
-
 /**
  * Normalized line-trim for bloom/body/core wake layers behind the athlete.
- * Applied via `lineTrimColor` on native clock, or `lineGradient` in JS when the bridge drives frames.
+ * On native replay clock, applied via `lineTrimColor` + native `trimFuelTrail`; otherwise `lineGradient` in JS.
+ * `wakeReachFraction` is wake length in metres ÷ course length (see `LIQUID_SURGE_CONFIG.wakeLengthMeters`).
  */
 export function courseLiquidWakeTrim(
   tip: number,

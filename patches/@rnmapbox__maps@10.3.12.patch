@@ -362,7 +362,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..5ba979abca47c5dcf369dd2221443b8a
 +    internal fun trimFuelTrail(coordinate: Point) {
 +        if (!this::mMap.isInitialized) return
 +        val style = savedStyle ?: return
-+        if (!style.styleLayerExists("fuel-ahead")) return
++        if (!style.styleLayerExists("fuel-painted")) return
 +        val track = replayGestureSettings.fuelTrack
 +        if (track.size < 2) return
 +        val pointY = fuelMercatorY(coordinate.latitude())
@@ -388,13 +388,13 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..5ba979abca47c5dcf369dd2221443b8a
 +        val returning = replayGestureSettings.fuelReturning
 +        val resolved = if (returning) min(fuelTrimProgress, tip) else max(fuelTrimProgress, tip)
 +        fuelTrimProgress = resolved
-+        val scrimTrim = if (returning) listOf(0.0, resolved) else listOf(resolved, 1.0)
++        val paintedTrim = if (returning) listOf(0.0, resolved) else listOf(resolved, 1.0)
 +        val reach = replayGestureSettings.fuelWakeLength
 +        val wake = if (returning) listOf(resolved, min(1.0, resolved + reach)) else listOf(max(0.0, resolved - reach), resolved)
 +        style.setStyleLayerProperty(
-+            "fuel-ahead",
++            "fuel-painted",
 +            "line-trim-offset",
-+            Value.valueOf(scrimTrim.map { Value.valueOf(it) }),
++            Value.valueOf(paintedTrim.map { Value.valueOf(it) }),
 +        )
 +        for (layerId in listOf("liquid-bloom", "liquid-body", "liquid-core")) {
 +            if (!style.styleLayerExists(layerId)) continue
@@ -1403,7 +1403,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..0e431df0824f87622acbd34780eb9e23
 +  }
 +
 +  func trimFuelTrail(at coordinate: CLLocationCoordinate2D) {
-+    guard let style = mapView?.mapboxMap, style.layerExists(withId: "fuel-ahead") else { return }
++    guard let style = mapView?.mapboxMap, style.layerExists(withId: "fuel-painted") else { return }
 +    let track = gestureSettings.fuelTrack
 +    guard track.count >= 2 else { return }
 +    let pointY = fuelMercatorY(coordinate.latitude)
@@ -1428,10 +1428,10 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..0e431df0824f87622acbd34780eb9e23
 +    let returning = gestureSettings.fuelReturning
 +    let resolved = returning ? min(fuelTrimProgress, tip) : max(fuelTrimProgress, tip)
 +    fuelTrimProgress = resolved
-+    let scrimTrim: [Double] = returning ? [0, resolved] : [resolved, 1]
++    let paintedTrim: [Double] = returning ? [0, resolved] : [resolved, 1]
 +    let reach = gestureSettings.fuelWakeLength
 +    let wake: [Double] = returning ? [resolved, min(1, resolved + reach)] : [max(0, resolved - reach), resolved]
-+    try? style.setLayerProperty(for: "fuel-ahead", property: "line-trim-offset", value: scrimTrim)
++    try? style.setLayerProperty(for: "fuel-painted", property: "line-trim-offset", value: paintedTrim)
 +    for id in ["liquid-bloom", "liquid-body", "liquid-core"] where style.layerExists(withId: id) {
 +      try? style.setLayerProperty(for: id, property: "line-trim-offset", value: wake)
 +    }
