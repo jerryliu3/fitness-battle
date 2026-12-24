@@ -1,6 +1,6 @@
 import { markLaunch } from "./launch-timing";
 import { Toast } from "../ui/toast";
-import { useBootLoading, useBootOpened } from "../ui/boot-readiness";
+import { useBootOpened } from "../ui/boot-readiness";
 import { playCue, playPattern } from "./haptics";
 import { clubAchievements, weeklyActivityStreak, competeNow, rankForElo, sportById, trainingXpInPeriod } from "@fitness-battle/shared";
 import { useCompetitionExperience } from "./use-competition-experience";
@@ -208,7 +208,6 @@ const CompeteContext = createContext<CompeteContextValue | null>(null);
 const CompeteOverlayContext = createContext<(() => ReactNode) | null>(null);
 
 function SyncReviewLoadingFallback() {
-  useBootLoading(true, "sync-review-module");
   return <Text accessibilityLiveRegion="polite">Opening today’s recap…</Text>;
 }
 
@@ -417,14 +416,17 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
       // Writes and competition reveals remain gated by loadReady until that succeeds.
       if (alive && accountRef.current === owner) {
         markLaunch(hasCache ? "account-cache-ready" : "account-cache-miss");
-        const cached = hydrateAccountIdentity(next, currentAuth.user, live);
-        loadedOwnerRef.current = owner;
-        stateRef.current = cached;
-        setState(cached);
-        setLastSyncedAt(syncedAt);
-        setDialAnchorAt(dialAnchor);
-        setLoadStatus("local");
-        if (live) setStandingsStale(hasCache);
+        // Live accounts without a cache must not publish freshState() as "local" before remote settles.
+        if (hasCache || !live) {
+          const cached = hydrateAccountIdentity(next, currentAuth.user, live);
+          loadedOwnerRef.current = owner;
+          stateRef.current = cached;
+          setState(cached);
+          setLastSyncedAt(syncedAt);
+          setDialAnchorAt(dialAnchor);
+          setLoadStatus("local");
+          if (live) setStandingsStale(true);
+        }
       }
       if (live) {
         try {
@@ -504,6 +506,10 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         markLoadReady(true);
       }
       if (!alive || accountRef.current !== owner) return;
+      if (live && !hasCache && !remoteLoaded) {
+        hydrationPending.current = false;
+        return;
+      }
       next = hydrateAccountIdentity(next, currentAuth.user, live);
       await preloadBaselineCache(owner ?? "guest", baselineCacheRef.current);
       if (!alive || accountRef.current !== owner) return;
@@ -533,9 +539,14 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         hydrationPending.current = false;
         loadedOwnerRef.current = owner;
         setLoadStatus("failed");
-        setState(
-          hydrateAccountIdentity(freshState(), authRef.current.user, false),
-        );
+        const currentAuth = authRef.current;
+        const live = Boolean(currentAuth.user) && !currentAuth.offlineMode;
+        if (!live) {
+          setState(hydrateAccountIdentity(freshState(), currentAuth.user, false));
+        } else {
+          setState(null);
+          stateRef.current = null;
+        }
         setStandingsStale(true);
       }
     });
@@ -651,7 +662,71 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
       token: currentAuth.offlineMode ? null : currentAuth.accessToken,
     });
     if (debugActiveRef.current) return true;
-    if (!stateRef.current) return false;
+    if (!stateRef.current) {
+      if (loadStatus !== "failed" || !account) return false;
+      if (refreshFlight.current) return refreshFlight.current;
+      const epoch = lifecycle.current;
+      const task = (async () => {
+        try {
+          loadedAttemptTokenRef.current = account.token;
+          const response = await fetchCompeteWithAuthRetry(
+            account,
+            () => account.userId === accountRef.current,
+          );
+          reportNetworkSuccess();
+          if (!response.ok) {
+            setStandingsStale(true);
+            return false;
+          }
+          const body = (await response.json()) as { state?: unknown; updatedAt?: string | null };
+          if (
+            !isCompeteState(body.state) ||
+            account.userId !== accountRef.current ||
+            epoch !== lifecycle.current
+          ) {
+            return false;
+          }
+          let next = hydrateAccountIdentity(
+            rollClock(migrateCompeteState(body.state)),
+            currentAuth.user,
+            true,
+          );
+          await preloadBaselineCache(account.userId, baselineCacheRef.current);
+          seedArenaBaselinesFromState(
+            next,
+            account.userId,
+            readBaselineItem,
+            writeBaselineItem,
+          );
+          if (body.updatedAt) {
+            revisionRef.current = body.updatedAt;
+            await AsyncStorage.setItem(
+              `${accountStorageKeys(account.userId).state}:revision`,
+              body.updatedAt,
+            );
+          }
+          hasCacheRef.current = true;
+          loadedOwnerRef.current = account.userId;
+          stateRef.current = next;
+          setState(next);
+          markLoadReady(true);
+          setLoadStatus("ready");
+          setStandingsStale(false);
+          setSaveError(null);
+          lastRefresh.current = Date.now();
+          await touchLastSyncedAt();
+          return true;
+        } catch (error) {
+          reportNetworkFailure(error);
+          setStandingsStale(true);
+          return false;
+        } finally {
+          if (account.userId === accountRef.current) refreshFlight.current = null;
+        }
+      })();
+      refreshFlight.current = task;
+      return task;
+    }
     if (!account) return true;
     if (account.userId !== accountRef.current) return false;
     if (refreshFlight.current) return refreshFlight.current;
@@ -781,7 +856,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     })();
     refreshFlight.current = task;
     return task;
-  }, [readBaselineItem, writeBaselineItem]);
+  }, [loadStatus, readBaselineItem, writeBaselineItem, touchLastSyncedAt]);
   refreshRef.current = refresh;
 
   const connectedPullProviders = (state?.links ?? []).filter(link => link.status === "connected" && ["strava", "whoop", "oura"].includes(link.provider)).map(link => link.provider).sort().join(",");
@@ -1073,7 +1148,19 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     (action: Action, immediateSave = false) => {
       if (conflictRef.current) setNoticeAttempt(value => value + 1);
       const prev = stateRef.current;
-      if (!prev) return;
+      if (!prev) {
+        if (
+          authRef.current.user &&
+          !authRef.current.offlineMode &&
+          !hydrationPending.current &&
+          !loadReady.current
+        ) {
+          setSaveError(
+            "Your account could not load. Refresh your account before making changes.",
+          );
+        }
+        return;
+      }
       const allowOfflineLocal =
         !hydrationPending.current &&
         hasCacheRef.current &&

@@ -100,7 +100,11 @@ function Probe() {
   return null;
 }
 function element() {
-  return createElement(CompeteProvider, null, createElement(Probe));
+  return createElement(
+    BootOpenedContext.Provider,
+    { value: true },
+    createElement(CompeteProvider, null, createElement(Probe)),
+  );
 }
 async function flush() {
   for (let i = 0; i < 30; i++) await Promise.resolve();
@@ -207,6 +211,21 @@ async function save() {
 }
 
 describe("mobile account lifecycle", () => {
+  it("does not publish fresh local state for a live user before remote settles", async () => {
+    login("Alice");
+    let resolve!: (response: Response) => void;
+    fetcher.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
+    await mount();
+    expect(api.state).toBeNull();
+    expect(api.loadStatus).toBe("loading");
+    await act(async () => {
+      resolve(Response.json({ state: accountState("Server Alice"), updatedAt: "rev" }));
+      await flush();
+    });
+    expect(api.state?.name).toBe("Server Alice");
+    expect(api.loadStatus).toBe("ready");
+  });
+
   it("renders only the current account's cache before the server resolves, with writes gated", async () => {
     login("Alice");
     mock.values.set(accountStorageKeys("Alice").state, JSON.stringify(accountState("Cached Alice")));
@@ -845,7 +864,8 @@ it("suppresses unsolicited load error toasts during sign-in hydration and transi
   let resolve!: (response: Response) => void;
   fetcher.mockImplementationOnce(() => new Promise<Response>((done) => { resolve = done; }));
   await mount();
-  expect(api.loadStatus).toBe("local");
+  expect(api.loadStatus).toBe("loading");
+  expect(api.state).toBeNull();
   expect(api.canWrite).toBe(false);
   expect(api.saveError).toBeNull();
   await act(async () => {
