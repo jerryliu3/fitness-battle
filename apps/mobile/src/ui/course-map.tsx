@@ -228,7 +228,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   const [sharedLane, setSharedLane] = useState(true);
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost && !hiddenIds.includes(lane.id)).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
-  const replayActive = Boolean(replay) && replay.historical !== false;
+  const replayActive = replay != null && replay.historical !== false;
   // Fueling and external projections use the committed marker and route coordinates.
   const directProjection = Boolean(projectAthleteRef);
   const smoothReplay = active && replayActive && unit === "steps" && !isFuelingCourse && !scrubbing && !reduced && !directProjection;

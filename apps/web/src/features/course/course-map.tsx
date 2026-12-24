@@ -197,7 +197,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     ? courseReplayPose(course, scene.selected, scene.callouts.find(lane => lane.id === replay.nearestId), reduced.current ? 0 : replay.focus, replay.zoomBoost,
       courseInitialZoom(scene.selected.coordinate[1], container.current?.clientHeight ?? 0, COURSE_CHASE_PITCH))
   : null;
-  const replayActive = Boolean(replay) && replay.historical !== false;
+  const replayActive = replay != null && replay.historical !== false;
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance?.getLayer("course-baseline-line")) return;
