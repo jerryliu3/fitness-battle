@@ -93,7 +93,7 @@ describe("store binary config", () => {
   });
 
   it("pins OTA to the Overtaek EAS project and the store app version", () => {
-    expect(app.version).toBe("0.6.0");
+    expect(app.version).toBe("0.7.0");
     expect(app.runtimeVersion).toEqual({ policy: "appVersion" });
     expect(app.updates.url).toBe("https://u.expo.dev/30807072-a0b4-44cd-bd15-ec186e40ceed");
     expect(app.updates.checkAutomatically).toBe("ON_LOAD");

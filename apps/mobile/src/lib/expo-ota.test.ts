@@ -100,7 +100,7 @@ describe("ota prompt throttle", () => {
 
 describe("chooseUpdatePrompt", () => {
   const store = {
-    latestVersion: "0.6.0",
+    latestVersion: "0.7.0",
     storeUrl: "https://example",
     storeName: "App Store" as const,
     releaseNotes: "",
