@@ -238,7 +238,7 @@ index 9d68d2f11a5df2311b5b32fca0285a08d4b58a1d..75edefd3af12841ab0db0ed136609f17
          }
      }
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
-index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10983f6b32 100644
+index 1b7d51764ace734d51227a4b14a8bc0188e582cf..5ba979abca47c5dcf369dd2221443b8a65579081 100644
 --- a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
 @@ -6,6 +6,7 @@ import android.graphics.Region
@@ -255,7 +255,6 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
  import com.rnmapbox.rnmbx.v11compat.ornamentsettings.*
 +import com.facebook.react.bridge.ReadableArray
 +import com.facebook.react.bridge.ReadableMap
-+import com.mapbox.bindgen.Value
 +import com.rnmapbox.rnmbx.components.camera.CameraStop
 +import com.rnmapbox.rnmbx.components.camera.constants.CameraMode
  import org.json.JSONException
@@ -264,12 +263,13 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
 +import com.rnmapbox.rnmbx.events.RNMBXCameraGestureObserver
 +import com.rnmapbox.rnmbx.utils.extensions.getAndLogIfNotBoolean
 +import com.rnmapbox.rnmbx.utils.extensions.getAndLogIfNotDouble
++import kotlin.math.hypot
 +import kotlin.math.max
 +import kotlin.math.min
  
  
  fun <T> MutableList<T>.removeIf21(predicate: (T) -> Boolean): Boolean {
-@@ -228,6 +240,289 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -228,6 +240,288 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
      /** Whether `gestureSettings.pinchPanEnabled` is set, so it must not be overridden temporarily. */
      var pinchPanEnabledSetByApp = false
  
@@ -392,21 +392,19 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
 +        val returning = replayGestureSettings.fuelReturning
 +        val reach = replayGestureSettings.fuelWakeLength
 +        val wake = if (returning) listOf(tip, min(1.0, tip + reach)) else listOf(max(0.0, tip - reach), tip)
++        val paintedTrim = if (returning) listOf(0.0, tip) else listOf(tip, 1.0)
 +        style.setStyleLayerProperty(
 +            "fuel-painted",
 +            "line-trim-offset",
-+            Value.valueOf(if (returning) listOf(0.0, tip) else listOf(tip, 1.0)),
++            Value.valueOf(paintedTrim.map { Value.valueOf(it) }),
 +        )
-+        if (style.styleLayerExists("liquid-bloom")) {
-+            val (low, high) = wake
-+            val color = "#FFD84C"
-+            val gradient = if (high > low) listOf(
-+                "case", listOf("all", listOf(">=", listOf("line-progress"), low), listOf("<=", listOf("line-progress"), high)),
-+                listOf("interpolate", listOf("linear"), listOf("line-progress"), low, if (returning) color else "transparent",
-+                    high, if (returning) "transparent" else color),
-+                "transparent",
-+            ) else listOf("rgba", 0, 0, 0, 0)
-+            style.setStyleLayerProperty("liquid-bloom", "line-gradient", Value.valueOf(gradient))
++        for (layerId in listOf("liquid-bloom", "liquid-body", "liquid-core")) {
++            if (!style.styleLayerExists(layerId)) continue
++            style.setStyleLayerProperty(
++                layerId,
++                "line-trim-offset",
++                Value.valueOf(wake.map { Value.valueOf(it) }),
++            )
 +        }
 +    }
 +
@@ -457,11 +455,12 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..500fa36fc53a51fe1c1f07fa2d1ffc10
 +    internal fun interceptReplayCamera(stop: CameraStop): Boolean {
 +        val settings = replayGestureSettings
 +        if (settings.syncReplayFollow) {
++            val bearing = stop.bearing
 +            if (stop.duration == 0 &&
 +                (stop.mode == CameraMode.LINEAR || stop.mode == CameraMode.EASE) &&
-+                stop.bearing != null && stop.center == null && stop.zoom == null && stop.pitch == null
++                bearing != null && stop.center == null && stop.zoom == null && stop.pitch == null
 +            ) {
-+                aimReplayHeading(stop.bearing, reset = stop.mode == CameraMode.EASE)
++                aimReplayHeading(bearing, reset = stop.mode == CameraMode.EASE)
 +                return true
 +            }
 +            if (stop.mode == CameraMode.LINEAR &&
@@ -630,7 +629,7 @@ index d62ffac494f652630ce89e4500d9a8454029048f..396d4f3db621fbd5ba3167e269efb978
      @ReactProp(name = "pitchEnabled")
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..d0ddd7dbbf577d4d57ca9986d534316f66cdd198
+index 0000000000000000000000000000000000000000..718daee16e79e0a15d52c12947a48e479daf6734
 --- /dev/null
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
 @@ -0,0 +1,310 @@
@@ -654,7 +653,7 @@ index 0000000000000000000000000000000000000000..d0ddd7dbbf577d4d57ca9986d534316f
 +import kotlin.math.sign
 +import kotlin.math.tan
 +
-+internal data class ReplayTrackPoint(val lng: Double, val mercatorY: Double, val progress: Double)
++data class ReplayTrackPoint(val lng: Double, val mercatorY: Double, val progress: Double)
 +
 +internal class ReplayCoordinateMotion {
 +    private var from: Point? = null
@@ -946,7 +945,7 @@ index 0000000000000000000000000000000000000000..d0ddd7dbbf577d4d57ca9986d534316f
 +}
 \ No newline at end of file
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt b/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt
-index eccd85a222b6a32543daad2896bdbcf7af5ddef6..e17d721ceabca2075a31a97ce36eb5c4dced2ec3 100644
+index eccd85a222b6a32543daad2896bdbcf7af5ddef6..b1539a382abe0b25ecc9585e712214cf2cef9fca 100644
 --- a/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt
 @@ -27,7 +27,9 @@ class CameraChangedEvent(
@@ -1015,7 +1014,7 @@ index eba051d83240db36d382f35cff5ac2c0c81e8aaa..befa210e4a0eb39cf3e25a019d25400b
          )
      }
 diff --git a/ios/RNMBX/RNMBXCamera.swift b/ios/RNMBX/RNMBXCamera.swift
-index 2f06609b5f493de27f7e997a7d5ac42fb447d880..63b3a00c21587efbd9b4894d4d4d544d68d6bd9b 100644
+index 2f06609b5f493de27f7e997a7d5ac42fb447d880..3359602599d8ed2ab2daf9adb7f664b761954ade 100644
 --- a/ios/RNMBX/RNMBXCamera.swift
 +++ b/ios/RNMBX/RNMBXCamera.swift
 @@ -87,6 +87,23 @@ struct CameraUpdateItem {
@@ -1043,7 +1042,7 @@ index 2f06609b5f493de27f7e997a7d5ac42fb447d880..63b3a00c21587efbd9b4894d4d4d544d
        // (e.g. an inactive navigator screen), so jump to the target instead of dropping it.
        if map.mapView.window == nil {
 diff --git a/ios/RNMBX/RNMBXCameraGestureObserver.swift b/ios/RNMBX/RNMBXCameraGestureObserver.swift
-index af9a894147e84f33320e0ea79f8ea94b2a8399c6..452afe215f82955ef623bba62e8b55014b3677b0 100644
+index af9a894147e84f33320e0ea79f8ea94b2a8399c6..bb644db588386d67dd27ce944512d5fe2ea468c0 100644
 --- a/ios/RNMBX/RNMBXCameraGestureObserver.swift
 +++ b/ios/RNMBX/RNMBXCameraGestureObserver.swift
 @@ -156,7 +156,7 @@ public class RNMBXCameraGestureObserver: RNMBXMapComponentBase, GestureManagerDe
@@ -1075,7 +1074,7 @@ index af9a894147e84f33320e0ea79f8ea94b2a8399c6..452afe215f82955ef623bba62e8b5501
        "timestamp": nowMs(),
      ])
 diff --git a/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm b/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm
-index 44723fc47cff9b88f4565b19ee0ae435e0135622..02da0c228a76c39c60d5010c76de0c3f4c6cf73a 100644
+index 44723fc47cff9b88f4565b19ee0ae435e0135622..6ab2b9b07597af198cbebcf83091eb9ed3d2c071 100644
 --- a/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm
 +++ b/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm
 @@ -115,6 +115,9 @@ - (void)setHasOnCameraChanged:(BOOL)hasOnCameraChanged {
@@ -1089,7 +1088,7 @@ index 44723fc47cff9b88f4565b19ee0ae435e0135622..02da0c228a76c39c60d5010c76de0c3f
        .timestamp = [state[@"timestamp"] doubleValue],
      };
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
-index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..1560b37e0967ed4b0c0c96abe0f20eb6dce8d583 100644
+index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..0e431df0824f87622acbd34780eb9e23a46a4102 100644
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
 @@ -1,6 +1,251 @@
@@ -1786,7 +1785,7 @@ index 18adc10669657c307f06d341564dd691b1146948..ef41c79e2603c0364d318bce9236dfca
      didAddToMap = false
    }
 diff --git a/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts b/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts
-index d66560e54420566c3897482501b95103ca519b5b..933e40177bd1ac659bcf11f8aa7ac61abd7d9ce6 100644
+index d66560e54420566c3897482501b95103ca519b5b..b6a192874ea43b9b28275e2e66da32604ccb7d76 100644
 --- a/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts
 +++ b/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts
 @@ -21,6 +21,9 @@ export type OnCameraChangedEvent = {
@@ -1800,7 +1799,7 @@ index d66560e54420566c3897482501b95103ca519b5b..933e40177bd1ac659bcf11f8aa7ac61a
      timestamp: Double;
  };
 diff --git a/src/specs/RNMBXCameraGestureObserverNativeComponent.ts b/src/specs/RNMBXCameraGestureObserverNativeComponent.ts
-index 34d4bf8bd54289a70c525121e4854778e2e3d3fe..39440ca48be167cebe49888b70a7f028608ce906 100644
+index 34d4bf8bd54289a70c525121e4854778e2e3d3fe..37a2a950d94f0b4cfc7bf456d84b5caa407e0bf1 100644
 --- a/src/specs/RNMBXCameraGestureObserverNativeComponent.ts
 +++ b/src/specs/RNMBXCameraGestureObserverNativeComponent.ts
 @@ -29,6 +29,9 @@ export type OnCameraChangedEvent = {
