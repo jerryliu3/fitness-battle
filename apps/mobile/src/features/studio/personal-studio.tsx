@@ -12,6 +12,7 @@ import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useAnimatedSty
 import { scheduleOnRN } from "react-native-worklets";
 import { StatusBar } from "expo-status-bar";
 import { useAuth } from "../../lib/auth";
+import { useCompeteStore } from "../../lib/compete-store";
 import { cardElevationStyle, useAppTheme } from "../../theme";
 import { AppHeader } from "../../ui/app-header";
 import { useSafeInsets } from "../../ui/safe-insets";
@@ -77,6 +78,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const specialEvents = useSpecialEvents(focused);
   const crew = useCrewActivities();
   const { user } = useAuth();
+  const { homeBackgroundSyncing } = useCompeteStore();
   const [inspectedMinute, setInspectedMinute] = useState<number | null>(null);
   const [titleAlpha, setTitleAlpha] = useState(1);
   const [visible, setVisible] = useState(true);
@@ -105,9 +107,10 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   useEffect(() => {
     if (!focused || !foreground) return;
     setNow(new Date());
-    const interval = setInterval(() => setNow(new Date()), 15_000);
+    const tickMs = homeBackgroundSyncing ? 1000 : 15_000;
+    const interval = setInterval(() => setNow(new Date()), tickMs);
     return () => clearInterval(interval);
-  }, [focused, foreground]);
+  }, [focused, foreground, homeBackgroundSyncing]);
   useEffect(() => () => { if (scrollEnd.current !== null) clearTimeout(scrollEnd.current); }, []);
   useEffect(() => {
     deck.current?.scrollTo({ x: index * width, animated: false });

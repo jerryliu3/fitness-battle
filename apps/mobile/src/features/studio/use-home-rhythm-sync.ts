@@ -7,7 +7,7 @@ import {
   shouldShowHomeRhythmSyncGap,
   type CompeteState,
 } from "@fitness-battle/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useAuth } from "../../lib/auth";
 import { useCompeteStore } from "../../lib/compete-store";
@@ -17,7 +17,8 @@ export interface LivingDialSync {
   anchorMinute: number;
   targetMinute: number;
   displayMinute: number;
-  showGap: boolean;
+  showAuroraSweep: boolean;
+  showSyncFailedGap: boolean;
   showSpinner: boolean;
   catchupActive: boolean;
   syncFailed: boolean;
@@ -93,10 +94,14 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
       catchupStarted.current = false;
       setCatchupActive(false);
       setCatchup(0);
-      return;
     }
+  }, [syncing, anchorMinute, nowMinute, commitDialAnchor]);
+
+  useLayoutEffect(() => {
+    if (anchorMinute == null || syncing) return;
+    if (!shouldShowHomeRhythmSyncGap(anchorMinute, nowMinute)) return;
     runCatchup();
-  }, [syncing, anchorMinute, nowMinute, runCatchup, commitDialAnchor]);
+  }, [syncing, anchorMinute, nowMinute, runCatchup]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", next => {
@@ -126,9 +131,10 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
     anchorMinute,
     targetMinute,
     displayMinute,
-    showGap: gapVisible || syncFailed || (inCatchup && gapEligible),
+    showAuroraSweep: gapVisible,
+    showSyncFailedGap: syncFailed,
     showSpinner: syncing,
-    catchupActive,
+    catchupActive: inCatchup,
     syncFailed,
   };
 }
