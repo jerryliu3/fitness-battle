@@ -133,6 +133,20 @@ describe("SessionNavigation", () => {
     await act(async () => r.unmount());
   });
 
+  it("ignores stale athlete funnel params while on home", async () => {
+    mock.user = { id: "u1", email: "a@example.com" };
+    mock.phase = { kind: "ready", userId: "u1" };
+    mock.path = "/today";
+    mock.params = { intent: "sign-in", presentation: "onboarding" };
+    let r!: ReactTestRenderer;
+    await act(async () => {
+      r = create(tree());
+      await Promise.resolve();
+    });
+    expect(mock.replace).not.toHaveBeenCalled();
+    await act(async () => r.unmount());
+  });
+
   it("runs route enforcement before the launch shell opens", async () => {
     mock.opened = false;
     mock.path = "/";

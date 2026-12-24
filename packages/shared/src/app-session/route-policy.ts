@@ -77,7 +77,23 @@ export function isAthleteAuthFunnelPath(
   intent?: string | null,
 ): boolean {
   if (pathname !== "/athlete") return false;
-  return presentation === "onboarding" || intent === "sign-in" || intent === "sign-up";
+  if (intent === "sign-up") return true;
+  return presentation === "onboarding" && intent === "sign-in";
+}
+
+/** Signed-in ready chrome — never redirect to Home when visiting profile/settings. */
+const READY_PRODUCT_PATHS = new Set([
+  "/athlete",
+  "/settings",
+  "/notifications",
+  "/athlete-settings",
+  "/athlete-profile",
+  "/athlete-progress",
+]);
+
+function isReadyProductPath(pathname: string) {
+  if (READY_PRODUCT_PATHS.has(pathname)) return true;
+  return pathname.startsWith("/athlete-settings") || pathname.startsWith("/athlete-profile");
 }
 
 function setupTarget(guestIntro: GuestIntroRouting): "/welcome" | "/onboarding" {
@@ -139,6 +155,7 @@ export function resolveAppRoute(input: ResolveAppRouteInput): string | null {
     ) {
       return postReady;
     }
+    if (isReadyProductPath(pathname)) return null;
     return null;
   }
 

@@ -68,6 +68,7 @@ export function SessionNavigation() {
       const introCompleted = hasCompletedOnboardingIntro(draft, pending, email);
       const matchesEmail = Boolean(guestIntroForAccount(draft, pending, email));
 
+      const onAthleteRoute = path === "/athlete" || path.startsWith("/athlete-");
       const target = resolveAppRoute({
         phase,
         authIntent,
@@ -75,8 +76,8 @@ export function SessionNavigation() {
         guestIntro: { introCompleted, matchesEmail },
         nextPath: params.next ?? (params.invite ? `/field?invite=${params.invite}` : null),
         connectingTracker: connecting,
-        presentation: params.presentation,
-        intent: params.intent,
+        presentation: onAthleteRoute ? params.presentation : undefined,
+        intent: onAthleteRoute ? params.intent : undefined,
       });
 
       const targetPath = target?.split("?")[0] ?? null;

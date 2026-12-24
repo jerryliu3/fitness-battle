@@ -70,6 +70,25 @@ describe("resolveAppRoute", () => {
     ).toBeNull();
   });
 
+  it("never sends ready users from athlete to home (regression)", () => {
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: null,
+        pathname: "/athlete",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+      }),
+    ).toBeNull();
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: "sign-in",
+        pathname: "/settings",
+        guestIntro: { introCompleted: true, matchesEmail: true },
+      }),
+    ).toBeNull();
+  });
+
   it("leaves ready users on settings", () => {
     expect(
       resolveAppRoute({
@@ -147,6 +166,11 @@ describe("resolveAppRoute", () => {
         connectingTracker: true,
       }),
     ).toBeNull();
+  });
+
+  it("does not treat stale onboarding presentation alone as funnel", () => {
+    expect(isAthleteAuthFunnelPath("/athlete", "onboarding", null)).toBe(false);
+    expect(isAthleteAuthFunnelPath("/athlete", "onboarding", undefined)).toBe(false);
   });
 
   it("never redirects the welcome sign-in athlete funnel", () => {
