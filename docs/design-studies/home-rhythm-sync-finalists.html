@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Daily Rhythm — Aurora finalists</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #1a2428;
+      --muted: #5c6d73;
+      --tennis: #c8f135;
+      --face: #f4f5f1;
+      --card: #ffffff;
+      --line: #e2e8e6;
+      --page: #eef1ef;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "DM Sans", system-ui, sans-serif; background: var(--page); color: var(--ink); }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; }
+    h1 { font-size: 1.125rem; font-weight: 700; margin: 0 0 8px; }
+    .lede { font-size: 0.875rem; color: var(--muted); line-height: 1.55; margin: 0 0 18px; }
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center;
+      background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin-bottom: 18px;
+    }
+    .controls label { font-size: 0.8rem; color: var(--muted); display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    button.play {
+      margin-left: auto; font: inherit; font-weight: 600; font-size: 0.85rem;
+      padding: 10px 18px; border: none; border-radius: 12px; background: var(--tennis); color: var(--ink); cursor: pointer;
+    }
+    button.play:disabled { opacity: 0.45; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+    .card { background: var(--card); border: 2px solid var(--line); border-radius: 20px; padding: 18px 16px; }
+    .card.pick { border-color: #c8f135; box-shadow: 0 0 0 1px rgba(200, 241, 53, 0.35); }
+    .card h2 { font-size: 1rem; margin: 0 0 8px; }
+    .card .subhead { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 6px; }
+    .card p { font-size: 0.8rem; color: var(--muted); line-height: 1.5; margin: 0 0 14px; }
+    .frame { position: relative; width: 100%; max-width: 290px; margin: 0 auto; aspect-ratio: 300/280; }
+    .frame svg { width: 100%; height: 100%; display: block; }
+    .center {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; pointer-events: none; gap: 4px;
+    }
+    .time-stack { position: relative; min-width: 4.6em; text-align: center; min-height: 1.4em; }
+    .time { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.03em; }
+    .time.sync { font-size: 0.92rem; font-weight: 600; }
+    .time.ghost { position: absolute; left: 0; right: 0; opacity: 0; }
+    .time.ghost.show { opacity: 1; }
+    .time.sync.hide { opacity: 0; }
+    .sub { font-size: 0.7rem; color: var(--muted); display: flex; gap: 5px; align-items: center; }
+    .spin svg { width: 14px; height: 14px; animation: rot 1.35s linear infinite; }
+    @keyframes rot { to { transform: rotate(360deg); } }
+    .note { margin-top: 20px; font-size: 0.75rem; color: var(--muted); line-height: 1.55; padding: 12px 14px; background: var(--face); border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Aurora finalists</h1>
+    <p class="lede">
+      Same saturated aurora stroke on the real arc (r&nbsp;100, stroke&nbsp;31). Same sync icon + catch-up.
+      <strong>B — Aurora sweep:</strong> growing ring clip + linear opacity (1.0 only at the end). No debug dots, no blur bloom at anchor.
+    </p>
+    <div class="controls">
+      <label><input type="checkbox" id="broken" /> Broken catch-up</label>
+      <label><input type="checkbox" id="rm" /> Reduced motion</label>
+      <button type="button" class="play" id="play">Play both</button>
+    </div>
+    <div class="grid" id="grid"></div>
+    <p class="note">
+      Dashed marker = wall-clock <em>now</em> (gap end). Solid knob = hydrated arc end. During sync the data arc stays at anchor until catch-up.
+    </p>
+  </div>
+
+  <script>
+    const VW = 300, VH = 280, CX = 150, CY = 140, R = 100, SW = 31;
+    const ANCHOR = 70;
+    const TARGET = 820;
+    const SYNC_MS = 5000;
+    const CATCHUP_MS = 950;
+    const AURORA_PULSE_MS = 3200;
+    const SWEEP_LAP_MS = 2600;
+    const SWEEP_HOLD_MS = 450;
+
+    const FINALISTS = [
+      {
+        id: "full-gap",
+        pick: true,
+        title: "A — Aurora flow (full gap)",
+        sub: "Finalist",
+        desc: "Entire unsynced span shimmers opacity near-zero → full. Gradient drifts slightly. Gap path updates as now moves.",
+      },
+      {
+        id: "sweep-tip",
+        pick: true,
+        title: "B — Aurora sweep",
+        sub: "Finalist",
+        desc: "Annulus clip grows along the real track (anchor → now). Linear: hidden at start, full saturation only when the clip reaches now; ~450ms off; repeats.",
+      },
+    ];
+
+    function rhythmPoint(angleDeg, radius = R) {
+      const a = (angleDeg * Math.PI) / 180;
+      return [CX + radius * Math.sin(a), CY - radius * Math.cos(a)];
+    }
+
+    function minuteToAngle(min) {
+      return (min / 1440) * 360;
+    }
+
+    const R_IN = R - SW / 2;
+    const R_OUT = R + SW / 2;
+
+    function gapArcPath(fromMin, toMin, radius = R) {
+      const spanMin = toMin - fromMin;
+      if (spanMin < 0.35) return { d: "", spanMin };
+      const aDeg = minuteToAngle(fromMin);
+      const bDeg = minuteToAngle(toMin) + 0.25;
+      const [x1, y1] = rhythmPoint(aDeg, radius);
+      const [x2, y2] = rhythmPoint(bDeg, radius);
+      const large = bDeg - aDeg > 180 ? 1 : 0;
+      const d = `M${x1.toFixed(2)} ${y1.toFixed(2)} A${radius} ${radius} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+      return { d, spanMin };
+    }
+
+    /** Annulus wedge along the track — reveals arc band with correct ring geometry (no dash blob). */
+    function annulusWedgePath(fromMin, toMin) {
+      const spanMin = toMin - fromMin;
+      if (spanMin < 0.2) return "";
+      const aDeg = minuteToAngle(fromMin);
+      const bDeg = minuteToAngle(toMin) + 0.25;
+      const large = bDeg - aDeg > 180 ? 1 : 0;
+      const [ox1, oy1] = rhythmPoint(aDeg, R_OUT);
+      const [ox2, oy2] = rhythmPoint(bDeg, R_OUT);
+      const [ix2, iy2] = rhythmPoint(bDeg, R_IN);
+      const [ix1, iy1] = rhythmPoint(aDeg, R_IN);
+      return [
+        `M ${ox1.toFixed(2)} ${oy1.toFixed(2)}`,
+        `A ${R_OUT} ${R_OUT} 0 ${large} 1 ${ox2.toFixed(2)} ${oy2.toFixed(2)}`,
+        `L ${ix2.toFixed(2)} ${iy2.toFixed(2)}`,
+        `A ${R_IN} ${R_IN} 0 ${large} 0 ${ix1.toFixed(2)} ${iy1.toFixed(2)}`,
+        "Z",
+      ].join(" ");
+    }
+
+    function dataArcPath(toMin) {
+      if (toMin <= 0.01) return "";
+      const [x1, y1] = rhythmPoint(0);
+      const bDeg = minuteToAngle(toMin) + 0.25;
+      const [x2, y2] = rhythmPoint(bDeg);
+      const large = bDeg > 180 ? 1 : 0;
+      return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${R} ${R} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+    }
+
+    function pointAtMinute(min) {
+      return rhythmPoint(minuteToAngle(min));
+    }
+
+    function fmt(m) {
+      const h = Math.floor(m / 60) % 24, mi = Math.floor(m % 60);
+      return `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`;
+    }
+
+    function easeOut(t) { return 1 - (1 - Math.max(0, Math.min(1, t))) ** 3; }
+    function easeInOutSine(t) {
+      const x = Math.max(0, Math.min(1, t));
+      return -(Math.cos(Math.PI * x) - 1) / 2;
+    }
+
+    function auroraShimmerOpacity(tMs) {
+      const phase = (tMs % AURORA_PULSE_MS) / AURORA_PULSE_MS;
+      const s = Math.sin(phase * Math.PI * 2);
+      const norm = (s + 1) / 2;
+      return norm * norm * 0.97 + 0.02;
+    }
+
+    /**
+     * One lap: u 0→1 along gap; opacity 0→1 with u. Hold at 0 before next lap.
+     */
+    function sweepLap(animT) {
+      const cycle = SWEEP_LAP_MS + SWEEP_HOLD_MS;
+      const phase = animT % cycle;
+      if (phase > SWEEP_LAP_MS) {
+        return { u: 0, opacity: 0, active: false };
+      }
+      const lapT = phase / SWEEP_LAP_MS;
+      const u = lapT;
+      const opacity = lapT <= 0 ? 0 : lapT;
+      return { u, opacity, active: lapT > 0 };
+    }
+
+    function buildDial(svg, id) {
+      svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="arc-${id}" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#e8a845"/>
+            <stop offset="45%" stop-color="#7ec8e8"/>
+            <stop offset="100%" stop-color="#5b4db8"/>
+          </linearGradient>
+          <linearGradient id="aur-a-${id}" gradientUnits="userSpaceOnUse" x1="40" y1="220" x2="260" y2="40">
+            <stop offset="0%" stop-color="#e8a845"/>
+            <stop offset="48%" stop-color="#56c4ef"/>
+            <stop offset="100%" stop-color="#5b4db8"/>
+          </linearGradient>
+          <linearGradient id="aur-b-${id}" gradientUnits="userSpaceOnUse" x1="260" y1="200" x2="50" y2="50">
+            <stop offset="0%" stop-color="#ffc400"/>
+            <stop offset="50%" stop-color="#7ec8e8"/>
+            <stop offset="100%" stop-color="#6b4de0"/>
+          </linearGradient>
+          <filter id="glow-${id}" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="2.5" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <clipPath id="sweep-clip-${id}"><path class="sweep-clip"/></clipPath>
+        </defs>
+        <circle cx="${CX}" cy="${CY}" r="${R + SW / 2 + 8}" fill="#f4f5f1" stroke="#97aaa7" stroke-width="1.1"/>
+        <circle cx="${CX}" cy="${CY}" r="${R}" fill="none" stroke="#d9e2de" stroke-width="${SW + 15}"/>
+        <g class="baseline" opacity="0.38"></g>
+        <path class="data-arc" fill="none" stroke="url(#arc-${id})" stroke-width="${SW}" stroke-linecap="round"/>
+        <g class="gap-fx" opacity="0">
+          <g class="aurora-painted" clip-path="url(#sweep-clip-${id})">
+            <path class="aur-a" fill="none" stroke="url(#aur-a-${id})" stroke-width="${SW}" stroke-linecap="butt"/>
+            <path class="aur-b" fill="none" stroke="url(#aur-b-${id})" stroke-width="${SW}" stroke-linecap="butt"/>
+          </g>
+        </g>
+        <circle class="knob" r="7" fill="#5b4db8"/>
+        <text x="${CX}" y="28" text-anchor="middle" fill="#51666a" font-size="11.5" font-weight="600">00</text>
+        <text x="258" y="${CY + 4}" text-anchor="middle" fill="#51666a" font-size="11.5" font-weight="600">06</text>
+        <text x="${CX}" y="262" text-anchor="middle" fill="#51666a" font-size="11.5" font-weight="600">12</text>
+        <text x="42" y="${CY + 4}" text-anchor="middle" fill="#51666a" font-size="11.5" font-weight="600">18</text>
+      `;
+      const bl = svg.querySelector(".baseline");
+      for (let m = 0; m < 1440; m += 60) {
+        const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        const a = minuteToAngle(m);
+        const b = minuteToAngle(m + 1);
+        const [x1, y1] = rhythmPoint(a);
+        const [x2, y2] = rhythmPoint(b);
+        p.setAttribute("d", `M${x1} ${y1} A${R} ${R} 0 0 1 ${x2} ${y2}`);
+        p.setAttribute("stroke", "#b8c9c4");
+        p.setAttribute("stroke-width", String(SW));
+        p.setAttribute("fill", "none");
+        bl.appendChild(p);
+      }
+    }
+
+    const insts = [];
+
+    function mount() {
+      const grid = document.getElementById("grid");
+      FINALISTS.forEach((f) => {
+        const el = document.createElement("article");
+        el.className = "card" + (f.pick ? " pick" : "");
+        el.innerHTML = `
+          <div class="subhead">${f.sub}</div>
+          <h2>${f.title}</h2>
+          <p>${f.desc}</p>
+          <div class="frame">
+            <svg></svg>
+            <div class="center">
+              <div class="time-stack">
+                <span class="time sync label-sync">Syncing</span>
+                <span class="time ghost label-live">${fmt(ANCHOR)}</span>
+              </div>
+              <div class="sub">
+                <span class="spin" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 4.5V9a.75.75 0 0 1-.75.75h-4.5a.75.75 0 0 1 0-1.5h2.69L17.07 6.88a7.46 7.46 0 0 0-5.26-2.2h-.04a7.46 7.46 0 0 0-5.27 2.32.75.75 0 0 1-1.05-1.07 9 9 0 0 1 12.66.07L19.5 7.19V4.5a.75.75 0 0 1 1.5 0Zm-3.52 12.68a7.5 7.5 0 0 1-10.54-.06L5.56 15.75H8.25a.75.75 0 0 0 0-1.5H3.75a.75.75 0 0 0-.75.75v4.5a.75.75 0 0 0 1.5 0V16.81l1.37 1.37A8.95 8.95 0 0 0 12.19 20.82h.05a8.94 8.94 0 0 0 6.29-2.56.75.75 0 0 0-1.05-1.07Z"/></svg></span>
+                <span class="now-lbl">Now</span>
+              </div>
+            </div>
+          </div>
+        `;
+        grid.appendChild(el);
+        const svg = el.querySelector("svg");
+        buildDial(svg, f.id);
+        insts.push({
+          mode: f.id,
+          dataArc: svg.querySelector(".data-arc"),
+          gapFx: svg.querySelector(".gap-fx"),
+          auroraPainted: svg.querySelector(".aurora-painted"),
+          sweepClip: svg.querySelector(".sweep-clip"),
+          aurA: svg.querySelector(".aur-a"),
+          aurB: svg.querySelector(".aur-b"),
+          knob: svg.querySelector(".knob"),
+          gradA: svg.querySelector(`#aur-a-${f.id}`),
+          lblSync: el.querySelector(".label-sync"),
+          lblLive: el.querySelector(".label-live"),
+          spin: el.querySelector(".spin"),
+          nowLbl: el.querySelector(".now-lbl"),
+          phase: "idle",
+          raf: 0,
+        });
+        render(insts.at(-1), ANCHOR, ANCHOR, TARGET, false, 0);
+      });
+    }
+
+    function render(inst, arcMin, gapFrom, gapTo, syncing, animT) {
+      inst.dataArc.setAttribute("d", dataArcPath(arcMin));
+      const [kx, ky] = pointAtMinute(arcMin);
+      inst.knob.setAttribute("cx", kx);
+      inst.knob.setAttribute("cy", ky);
+
+      const gapWide = gapTo - gapFrom > 5;
+      const rm = document.getElementById("rm").checked;
+      const showFx = syncing && gapWide && !rm;
+
+      let shimmer = rm ? 0.65 : auroraShimmerOpacity(animT);
+      const fullGap = gapArcPath(gapFrom, gapTo);
+
+      if (inst.mode === "sweep-tip") {
+        inst.auroraPainted.removeAttribute("filter");
+        inst.auroraPainted.setAttribute("clip-path", `url(#sweep-clip-${inst.mode})`);
+        if (showFx && fullGap.d) {
+          const lap = sweepLap(animT);
+          shimmer = lap.opacity;
+          const tipMin = gapFrom + (gapTo - gapFrom) * lap.u;
+          const clipD = annulusWedgePath(gapFrom, tipMin);
+          inst.sweepClip.setAttribute("d", clipD || "M0 0Z");
+          inst.aurA.setAttribute("d", fullGap.d);
+          inst.aurB.setAttribute("d", fullGap.d);
+          inst.aurA.setAttribute("opacity", "1");
+          inst.aurB.setAttribute("opacity", "0.88");
+          inst.auroraPainted.setAttribute("opacity", String(shimmer));
+        } else {
+          inst.sweepClip.setAttribute("d", "M0 0Z");
+          inst.aurA.setAttribute("d", "");
+          inst.aurB.setAttribute("d", "");
+          inst.auroraPainted.setAttribute("opacity", "0");
+        }
+      } else {
+        inst.auroraPainted.setAttribute("filter", `url(#glow-${inst.mode})`);
+        inst.auroraPainted.setAttribute("clip-path", `url(#sweep-clip-${inst.mode})`);
+        inst.sweepClip.setAttribute(
+          "d",
+          showFx && fullGap.d ? annulusWedgePath(gapFrom, gapTo) : "M0 0Z",
+        );
+        inst.aurA.setAttribute("d", showFx && fullGap.d ? fullGap.d : "");
+        inst.aurB.setAttribute("d", showFx && fullGap.d ? fullGap.d : "");
+        inst.aurA.setAttribute("opacity", String(shimmer));
+        inst.aurB.setAttribute("opacity", String(shimmer * 0.85));
+        inst.auroraPainted.setAttribute("opacity", "1");
+      }
+
+      inst.gapFx.setAttribute("opacity", syncing && gapWide ? "1" : "0");
+
+      if (syncing && gapWide && inst.mode === "full-gap" && !rm) {
+        const drift = Math.sin(animT * 0.0018) * 28;
+        inst.gradA.setAttribute("x1", String(40 + drift));
+        inst.gradA.setAttribute("y2", String(40 - drift));
+      }
+      if (syncing && gapWide && inst.mode === "sweep-tip" && showFx && !rm) {
+        const drift = Math.sin(animT * 0.0018) * 28;
+        inst.gradA.setAttribute("x1", String(40 + drift));
+        inst.gradA.setAttribute("y2", String(40 - drift));
+      }
+
+      const showSyncLabel = syncing;
+      inst.lblSync.classList.toggle("hide", !showSyncLabel);
+      inst.lblLive.classList.toggle("show", !showSyncLabel);
+      if (!showSyncLabel) inst.lblLive.textContent = fmt(arcMin);
+      inst.spin.hidden = !showSyncLabel;
+      inst.spin.style.animationPlayState = rm ? "paused" : "running";
+      inst.nowLbl.hidden = showSyncLabel;
+    }
+
+    function run(inst, broken) {
+      cancelAnimationFrame(inst.raf);
+      inst.phase = "syncing";
+      let t0 = performance.now();
+      let liveTo = TARGET;
+
+      function loop(now) {
+        if (inst.phase === "syncing") {
+          const elapsed = now - t0;
+          liveTo = TARGET + (elapsed / 8000) * 2;
+          render(inst, ANCHOR, ANCHOR, liveTo, true, now);
+          if (elapsed >= SYNC_MS) {
+            inst.phase = "catchup";
+            t0 = now;
+            if (broken) {
+              render(inst, liveTo, ANCHOR, liveTo, false, now);
+              inst.phase = "idle";
+              return;
+            }
+          }
+        } else if (inst.phase === "catchup") {
+          const u = easeOut((now - t0) / CATCHUP_MS);
+          const arc = ANCHOR + (liveTo - ANCHOR) * u;
+          render(inst, arc, ANCHOR, liveTo, false, now);
+          if (u >= 1) { inst.phase = "idle"; return; }
+        }
+        inst.raf = requestAnimationFrame(loop);
+      }
+      inst.raf = requestAnimationFrame(loop);
+    }
+
+    document.getElementById("play").addEventListener("click", () => {
+      const btn = document.getElementById("play");
+      btn.disabled = true;
+      insts.forEach((i) => run(i, document.getElementById("broken").checked));
+      setTimeout(() => { btn.disabled = false; }, SYNC_MS + CATCHUP_MS + 500);
+    });
+
+    mount();
+  </script>
+</body>
+</html>
