@@ -16,6 +16,7 @@ import {
   floatingCoreRemainingCharge,
   floatingCoreOrbSize,
   floatingCoreScene,
+  competitionMomentScene,
   formatArenaValue,
   invertMotionProgress,
   ordinalPlace,
@@ -128,6 +129,23 @@ export function OvertakeReplay({
   const wasActive = useRef(active);
 
   const scene = useMemo(() => floatingCoreScene(moment, frame.progress), [moment, frame.progress]);
+  const mapScene = useMemo(
+    () => competitionMomentScene(moment, frame.progress, {
+      slowdownWeight: playback.slowdownWeight,
+      zoomBoost: frame.zoomBoost,
+    }),
+    [moment, frame.progress, frame.zoomBoost, playback.slowdownWeight],
+  );
+  const mapReplay = useMemo(
+    () => ({
+      focus: mapScene.focus,
+      nearestId: mapScene.nearestId,
+      passLaterals: mapScene.passLaterals,
+      zoomBoost: mapScene.zoomBoost,
+      passEffects: frame.passEffects ?? mapScene.passEffects,
+    }),
+    [mapScene, frame.passEffects],
+  );
   const totalCharge = floatingCoreChargeTotal({ sport: moment.sport, deltaValue: scene.delta, unit: moment.unit, earnedXp });
   const remainingCharge = floatingCoreRemainingCharge(totalCharge, frame.progress);
   const pill = floatingCoreDistancePill(moment, scene);
@@ -289,19 +307,19 @@ export function OvertakeReplay({
     <View style={styles.root} onLayout={({ nativeEvent }) => { if (nativeEvent.layout.width > 0) setWidth(nativeEvent.layout.width); }}>
       <GeographicCourse
         presentationActive={active}
-        trackBootLoading={trackBootLoading}
+        trackBootLoading={trackBootLoading && Boolean(course)}
         allowNonGpsUnit
         course={course}
         error={error}
         onRetry={onRetry}
         hiddenIds={hiddenIds}
-        replay={{ zoomBoost: frame.zoomBoost, focus: 0, passEffects: frame.passEffects }}
+        replay={mapReplay}
         replayPlaying={playing}
         optionsTop={null}
         onMapChromeChange={ignoreMapChrome}
         mapFollowing={following}
         onFollowChange={setFollowing}
-        lanes={scene.lanes}
+        lanes={mapScene.lanes}
         unit={moment.unit}
         selectedId={moment.plan.youId}
         focusRequest={focusRequest}
@@ -369,8 +387,8 @@ export function OvertakeReplay({
             </Pressable>
           </View>
         }>
-          <Text style={[textStyle("label"), { color: hud.ink }]}>Standings · {ordinalPlace(scene.rank)}</Text>
-          <StandingsList selectedId={moment.plan.youId} ranked={scene.ranked} hiddenIds={hiddenIds}
+          <Text style={[textStyle("label"), { color: hud.ink }]}>Standings · {ordinalPlace(mapScene.rank)}</Text>
+          <StandingsList selectedId={moment.plan.youId} ranked={mapScene.ranked} hiddenIds={hiddenIds}
             unit={moment.unit} scores={scores} onOpenProfile={(lane, rank) => setProfileAthlete({
               id: lane.id, name: lane.name, avatarUrl: lane.avatarUrl, you: lane.you,
               score: scores.find(row => row.id === lane.id)?.elo,

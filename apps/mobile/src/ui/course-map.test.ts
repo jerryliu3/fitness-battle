@@ -13,7 +13,7 @@ vi.mock("../lib/haptics", () => ({ playCue: vi.fn(), playPattern: vi.fn(() => vi
 import { cloneElement, createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { courseForwardHeading, createRaceCourse, raceCoursePosition, raceEffortMetres } from "@fitness-battle/shared";
+import { courseForwardHeading, createRaceCourse, raceCoursePosition, raceCourseRacerPosition, raceCourseScene, raceEffortMetres } from "@fitness-battle/shared";
 const calls = vi.hoisted(() => ({ setCamera: vi.fn(), os: "ios" }));
 vi.mock("react-native", () => ({
   Animated: {
@@ -693,8 +693,11 @@ it("keeps the selected Steps portrait at the same geographic coordinate as the r
   const course = createRaceCourse("Steps replay", [[.1, .1], [.12, .1]]);
   const onSelect = vi.fn();
   const onFollowChange = vi.fn();
+  const lanesAt = (value: number) => [{ id: "you", name: "You", initials: "Y", value, you: true }, { id: "peer", name: "Peer", initials: "P", value: 500 }];
+  const youCoordinate = (value: number) =>
+    raceCourseScene(course, lanesAt(value), "steps", "you", true, true).selected!.coordinate;
   const draw = (value: number, locked: boolean, scrubbing = true, focusRequest = 0) => createElement(CourseMap, {
-    course, lanes: [{ id: "you", name: "You", initials: "Y", value, you: true }, { id: "peer", name: "Peer", initials: "P", value: 500 }],
+    course, lanes: lanesAt(value),
     unit: "steps", selectedId: "you", focusRequest, onSelect, onFollowChange,
     mapFollowing: locked, scrubbing, replay: { nearestId: "peer", focus: 1, passEffects: [] },
   });
@@ -707,14 +710,14 @@ it("keeps the selected Steps portrait at the same geographic coordinate as the r
   await act(async () => renderer.update(draw(450, true)));
   expect(renderer.root.findAllByType("Line" as never).every(line => !line.props.style.lineTrimOffset)).toBe(true);
   expect(calls.setCamera.mock.lastCall![0]).toMatchObject({
-    centerCoordinate: raceCoursePosition(course, 450).coordinate,
+    centerCoordinate: youCoordinate(450),
     animationMode: "linearTo", animationDuration: 64,
   });
   expect(renderer.root.findByType("Map" as never).props.gestureSettings).toMatchObject({
     syncReplayFollow: true, syncReplayMarkers: true,
   });
   expect(nativeMarkers()).toHaveLength(2);
-  expect(nativeMarkers().map(marker => marker.props.coordinate)).toContainEqual(raceCoursePosition(course, 450).coordinate);
+  expect(nativeMarkers().map(marker => marker.props.coordinate)).toContainEqual(youCoordinate(450));
   await act(async () => renderer.update(draw(450, true, false)));
   const map = renderer.root.findByType("Map" as never);
   await act(async () => {
@@ -732,7 +735,7 @@ it("keeps the selected Steps portrait at the same geographic coordinate as the r
   expect(onSelect).not.toHaveBeenCalled();
   await act(async () => renderer.update(draw(500, true, false)));
   // Native sync replay commits the target to Mapbox immediately; interpolation runs on the display clock.
-  const target500 = raceCoursePosition(course, 500).coordinate;
+  const target500 = youCoordinate(500);
   expect(calls.setCamera.mock.lastCall![0]).toMatchObject({
     centerCoordinate: target500,
     animationMode: "linearTo",
@@ -772,7 +775,7 @@ it("keeps the selected Steps portrait at the same geographic coordinate as the r
   calls.setCamera.mockClear();
   await act(async () => renderer.update(draw(500, true, false)));
   expect(calls.setCamera).toHaveBeenLastCalledWith(expect.objectContaining({
-    centerCoordinate: raceCoursePosition(course, 500).coordinate,
+    centerCoordinate: youCoordinate(500),
   }));
   await act(async () => renderer.update(draw(500, false)));
 
@@ -842,8 +845,7 @@ it("keeps athlete node radius and route width identical between live and replay 
   expect(renderer.root.findAllByType("Fill" as never).some(n => n.props.id === "course-start-checker-fill")).toBe(true);
   expect(renderer.root.findAllByType("Symbol" as never).some(n => n.props.id === "course-start-label-text")).toBe(true);
 
-  // Even when shared-lane racers are offset side-by-side at the starting line (0m),
-  // the remaining route still follows the centerline GPS road.
+  // Shared-lane start fan and pass offsets anchor the remaining route on the selected athlete.
   await act(async () => renderer.update(createElement(CourseMap, {
     course,
     lanes: [{ id: "you", name: "You", initials: "Y", you: true, value: 0 }, { id: "peer", name: "Peer", initials: "P", value: 0 }],
@@ -856,8 +858,11 @@ it("keeps athlete node radius and route width identical between live and replay 
   const remaining = renderer.root.findAllByType("ShapeSource" as never).find(n => n.props.id === "replay-remaining");
   const remainingCoords = remaining?.props.shape?.geometry?.coordinates ?? [];
   expect(remainingCoords.length).toBeGreaterThanOrEqual(2);
-  expect(remainingCoords[0]?.[0]).toBeCloseTo(0, 5);
-  expect(remainingCoords[0]?.[1]).toBeCloseTo(0, 5);
+  const startLanes = [{ id: "you", name: "You", initials: "Y", you: true, value: 0 }, { id: "peer", name: "Peer", initials: "P", value: 0 }];
+  const youLateral = raceCourseScene(course, startLanes, "km", "you", true, true).callouts.find((lane) => lane.you)!.lateralMetres;
+  const startOnRoad = raceCourseRacerPosition(course, 0, youLateral).coordinate;
+  expect(remainingCoords[0]?.[0]).toBeCloseTo(startOnRoad[0], 5);
+  expect(remainingCoords[0]?.[1]).toBeCloseTo(startOnRoad[1], 5);
 });
 
 it("logs non-critical map loading errors silently after ready and keeps the alert for style errors", async () => {

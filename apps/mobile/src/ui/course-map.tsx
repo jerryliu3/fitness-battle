@@ -228,7 +228,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   const [sharedLane, setSharedLane] = useState(true);
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost && !hiddenIds.includes(lane.id)).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
-  const replayActive = Boolean(replay);
+  const replayActive = replay != null && replay.historical !== false;
   // Fueling and external projections use the committed marker and route coordinates.
   const directProjection = Boolean(projectAthleteRef);
   const smoothReplay = active && replayActive && unit === "steps" && !isFuelingCourse && !scrubbing && !reduced && !directProjection;
@@ -236,8 +236,8 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   const syncReplayFollow = syncReplayMarkers && followAthlete;
   const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay && !syncReplayMarkers);
   const scene = useMemo(
-    () => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres),
-    [course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres],
+    () => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres, sharedLane ? replay?.passLaterals : undefined),
+    [course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres, replay?.passLaterals],
   );
   const trimDistances = useMemo(() => isFuelingCourse ? courseLiquidTrimDistances(course) : [], [course, isFuelingCourse]);
   const fuelTrack = useMemo(() => isFuelingCourse ? course.coordinates.map(([lng, lat], index) =>
@@ -274,7 +274,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   );
   const routePosition = scene.selected;
   const replayProgressMetres = routePosition?.metres ?? 0;
-  const replayLateralMetres = sharedLane ? 0 : (routePosition?.lateralMetres ?? 0);
+  const replayLateralMetres = routePosition?.lateralMetres ?? 0;
   const replayFinishMetres = scene.finishRouteMetres ?? course.length;
   const replayHasRemaining = replayActive && replayProgressMetres < replayFinishMetres - 0.5;
   const replayRemainingRoute = useMemo(() => {
@@ -499,7 +499,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     initialized.current = true;
   }, [active, ready, controller, course, selectedId, focusRequest, cardSessionKey, followAthlete, scene.selected?.metres, selectedOffset, replay, positionLock]);
   const replayTarget = useRef<CourseCameraPose | null>(null);
-  replayTarget.current = !positionLock && replay && scene.selected
+  replayTarget.current = !positionLock && replay && replay.historical !== false && scene.selected
     ? courseReplayPose(course, scene.selected, scene.callouts.find(lane => lane.id === replay.nearestId), reduced ? 0 : replay.focus, replay.zoomBoost,
         courseInitialZoom(scene.selected.coordinate[1], dimensions.height, chasePitch))
     : null;

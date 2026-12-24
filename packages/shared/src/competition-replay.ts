@@ -8,6 +8,7 @@ import { findSynthetic, syntheticVolumeInWindow } from "./matching/synthetic-ban
 import { normalizeCompeteFieldView } from "./compete-field-view";
 import { fieldDefaultSpan } from "./field-course";
 import type { CourseReplayFrame } from "./race-course";
+import { coursePassEventsFromScrubberMarkers, coursePassLaterals } from "./course-pass-lateral";
 import { competeVolumeFromTotals } from "./compete-field-view";
 import { competeArenaUnit, type ArenaDistanceUnit } from "./phone-views";
 import { maxStepsOnDay } from "./compete/journal";
@@ -350,10 +351,19 @@ export function competitionCourseReplayFrame(
     )[0];
   const gap = nearest ? Math.abs(nearest.value - focusValue) : 0;
   const span = Math.max(fieldDefaultSpan(index.unit) * 0.35, gap + 0.001);
+  const timeMs = competitionReplayTimeMs(index, cursor);
+  const markers = competitionReplayScrubberMarkers(index, athleteId);
+  const passEvents = coursePassEventsFromScrubberMarkers(markers, athleteId);
+  const passLaterals = coursePassLaterals(
+    frame.rows.map((row) => row.id),
+    passEvents,
+    { timeMs },
+  );
   return {
     nearestId: nearest?.id,
     focus: Math.max(0, Math.min(1, 1 - gap / span)),
     passEffects: [],
+    passLaterals,
   };
 }
 

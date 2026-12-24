@@ -77,6 +77,7 @@ export { normalizeRouteReplay, routeReplayAt, type RouteReplaySample } from "./r
 export * from "./race-course";
 export * from "./race-route-catalog";
 export * from "./course-scene";
+export * from "./course-pass-lateral";
 
 export { createFieldOverlayHold } from "./field-overlay-hold";
 export * from "./analytics-lab";

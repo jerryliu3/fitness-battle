@@ -361,6 +361,10 @@ export interface CourseReplayFrame {
   nearestId?: string;
   focus: number;
   passEffects: { id: string; strength: number; kind?: "gain" | "loss"; seq?: number; style?: CoursePassEffectStyle }[];
+  /** Shared-lane map offsets (metres); undefined when separate-lane mode is on. */
+  passLaterals?: Record<string, number>;
+  /** False on live 4D head: pass laterals only, not replay trail/camera/baseline mode. Omit or true when scrubbing/replaying. */
+  historical?: boolean;
 }
 /** Frame both racers; tighten the camera as the photo-finish timeline slows. */
 export function courseReplayPose(course: RaceCourse, you: { metres: number; lateralMetres: number }, rival: { metres: number; lateralMetres: number } | undefined, focus: number, zoomBoost = 0, streetZoom = 21.5): CourseCameraPose {
