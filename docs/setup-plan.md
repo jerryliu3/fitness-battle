@@ -256,7 +256,7 @@ cover. Web still waits for initial Home/Crew reads, fonts and eagerly loaded ima
 native waits for the application container layout. Header avatars, static route previews,
 and the Home Crew activity feed load independently of the native launch cover.
 
-Preview / TestFlight EAS builds set `EXPO_PUBLIC_TRACE_LAUNCH=true` in
+Preview and production EAS builds set `EXPO_PUBLIC_TRACE_LAUNCH=true` in
 `apps/mobile/eas.json`. For a local Release timing run, set the same variable when
 bundling. Once the cover opens, mobile writes `launch-timing-*.json` in its cache
 directory with millisecond offsets from JavaScript trace initialization (stage names
