@@ -36,6 +36,7 @@ export function ReplaySpeedControl({
     overflow: "hidden" as const,
     justifyContent: "center" as const,
     alignItems: "center" as const,
+    backgroundColor: "transparent" as const,
     ...hud.chrome,
   };
   const choose = (next: number) => {
