@@ -20,15 +20,26 @@ export function CourseGoalPin({ zoom }: { zoom: number }) {
       accessibilityRole="image"
       accessibilityLabel="Race goal"
       collapsable={false}
-      style={{ width: layout.width, height: layout.height, alignItems: "center" }}
+      style={{ width: layout.width, height: layout.height }}
     >
-      <AppText role="label" style={{ color: MEDAL_GOLD.srgb, marginBottom: layout.labelGap }}>
+      <AppText
+        role="label"
+        style={{
+          position: "absolute",
+          top: 0,
+          alignSelf: "center",
+          color: MEDAL_GOLD.srgb,
+          flexShrink: 0,
+        }}
+      >
         Goal
       </AppText>
-      <Svg width={layout.pinWidth} height={layout.pinHeight} viewBox={`0 0 ${COURSE_GOAL_PIN_VIEW_W} ${COURSE_GOAL_PIN_VIEW_H}`}>
-        <Path d={PIN_BODY} fill={MEDAL_GOLD.srgb} stroke={colors.ink} strokeWidth={1.35} />
-        <Circle cx={12} cy={10.2} r={3.4} fill="#ffffff" stroke={colors.ink} strokeWidth={0.9} />
-      </Svg>
+      <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, alignItems: "center" }}>
+        <Svg width={layout.pinWidth} height={layout.pinHeight} viewBox={`0 0 ${COURSE_GOAL_PIN_VIEW_W} ${COURSE_GOAL_PIN_VIEW_H}`}>
+          <Path d={PIN_BODY} fill={MEDAL_GOLD.srgb} stroke={colors.ink} strokeWidth={1.35} />
+          <Circle cx={12} cy={10.2} r={3.4} fill="#ffffff" stroke={colors.ink} strokeWidth={0.9} />
+        </Svg>
+      </View>
     </View>
   );
 }

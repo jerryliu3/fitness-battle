@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { distance } from "@turf/turf";
-import { COURSE_PORTRAIT_MAX_RADIUS, COURSE_PORTRAIT_MIN_RADIUS, courseAthleteDetail, courseAthleteSubdetail, courseBenchmarkPinScale, courseGoalPinLayout, courseInitialZoom, coursePortraitRadius, coursePreviewLanes, raceCourseLineWidthExpression, raceCourseScene } from "./course-scene";
+import { COURSE_GOAL_LABEL_MIN_WIDTH, COURSE_PORTRAIT_MAX_RADIUS, COURSE_PORTRAIT_MIN_RADIUS, courseAthleteDetail, courseAthleteSubdetail, courseBenchmarkPinScale, courseGoalPinLayout, courseInitialZoom, coursePortraitRadius, coursePreviewLanes, raceCourseLineWidthExpression, raceCourseScene } from "./course-scene";
 import { createRaceCourse, raceCoursePosition, raceCourseRacerPosition } from "./race-course";
 
 it("gives each real racer a covered trail ending at its dot, without exposing future geometry", () => {
@@ -215,6 +215,7 @@ it("sizes the goal map pin with zoom and anchors on the pin tip", () => {
   const overview = courseGoalPinLayout(11);
   expect(overview.pinWidth).toBeLessThan(layout.pinWidth);
   expect(overview.pinWidth).toBeGreaterThanOrEqual(14);
+  expect(overview.width).toBeGreaterThanOrEqual(COURSE_GOAL_LABEL_MIN_WIDTH);
 });
 
 it("scales course portrait radius down when zoomed out and enforces strict min and max caps", () => {

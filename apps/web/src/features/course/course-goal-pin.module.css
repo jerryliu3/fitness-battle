@@ -8,6 +8,7 @@
 .goalLabel {
   margin-bottom: 3px;
   font: var(--type-label);
+  white-space: nowrap;
 }
 
 .pinSvg {

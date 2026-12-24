@@ -407,6 +407,10 @@ export function courseBenchmarkPinScale(zoom = COURSE_BENCHMARK_PIN_FULL_ZOOM) {
 
 export const COURSE_GOAL_PIN_VIEW_W = 24;
 export const COURSE_GOAL_PIN_VIEW_H = 38;
+/** Matches `SHELL_TYPOGRAPHY.label` — pin UI does not scale label type with zoom. */
+export const COURSE_GOAL_LABEL_LINE_HEIGHT = 18;
+/** Minimum marker width so "Goal" stays on one line at label size (13px semi-bold). */
+export const COURSE_GOAL_LABEL_MIN_WIDTH = 36;
 
 export type CourseGoalPinLayout = {
   width: number;
@@ -425,8 +429,8 @@ export function courseGoalPinLayout(zoom = COURSE_BENCHMARK_PIN_FULL_ZOOM): Cour
   const scale = pinWidth / 26;
   const pinHeight = Math.round(COURSE_GOAL_PIN_VIEW_H * (pinWidth / COURSE_GOAL_PIN_VIEW_W));
   const labelGap = Math.max(2, Math.round(3 * scale));
-  const labelHeight = Math.round(13 * scale);
-  const width = Math.max(pinWidth, Math.round(38 * scale));
+  const labelHeight = COURSE_GOAL_LABEL_LINE_HEIGHT;
+  const width = Math.max(pinWidth, Math.round(38 * scale), COURSE_GOAL_LABEL_MIN_WIDTH);
   const height = labelHeight + labelGap + pinHeight;
   return {
     width,
