@@ -82,5 +82,20 @@ Ship **tier B via the existing `MaterialPanel` / `MapHudBackdrop` API** on Andro
 | **4** | Immersive back / toolbar consistency | Partial (supported immersive routes; atlas sport menu HUD) |
 | **5** | Floating bars (crew invite, notifications, broadcast HUD) | Partial (notification opt-in floating HUD) |
 | **6** | Sheet boundaries (overlay only; compete dock unchanged) | Partial (`FocusSheet` uses `c.overlay`; `GlassDismissButton` HUD chrome) |
-| **7** | Pursuit / WebView embeds | Pending |
-| **8** | QA matrix and rollout notes | Pending |
+| **7** | Pursuit / WebView embeds | No change needed — `/arena-scene` is canvas-only; map HUD stays in native `competition-field` / web `field-stage` shell |
+| **8** | QA matrix and rollout notes | Partial (matrix below; rollout via stacked PR merge order) |
+
+## QA matrix (manual / device)
+
+Use after each phase lands. **Pass** = readable labels on busy field/map, no double scrim under native iOS controls, sheet body stays opaque.
+
+| Surface | iOS (AnchoredChoice) | iOS fallback / Android | Web |
+| --- | --- | --- | --- |
+| Compete field HUD chips/rails | Tier A blur | Tier B tint + border | `focus-broadcast-*` / `--map-hud-*` |
+| `IconButton` `glass` on replay | Native material in backdrop | Translucent pill | `.club-icon-button` |
+| `PhoneTabBar` | Native tabs | `MapHudBackdrop` bar | `.phone-tabs` blur |
+| `FocusSheet` open | `c.overlay` dim; paper body | Same | `.sheet-overlay` scrim only |
+| `ChoicePicker` on leaderboards | `glass={false}` solid | Same | Solid combobox |
+| Reduce Transparency / `prefers-reduced-transparency` | Opaque HUD fallback | Same | `--map-hud-blur: none` |
+
+**Rollout:** Merge stack bottom-up (#1337 → … → latest). Restack children when a parent rebases. Tier A requires a current iOS binary; OTA cannot add `AnchoredChoice`.
