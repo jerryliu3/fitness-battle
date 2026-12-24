@@ -31,6 +31,7 @@ export function LayersMenu({
   icon?: AppIconName;
   children: (ctx: { close: () => void; runAfterDismiss: (action: () => void) => void }) => ReactNode;
 }) {
+  const c = useThemeColors();
   const hud = useMapHud();
   const glassMenu = buttonBackgroundColor === undefined;
   const { open, close, toggle, anchorRef, menuLayout } = useAnchoredMenu({ minWidth, estimatedHeight });
@@ -60,12 +61,17 @@ export function LayersMenu({
           paddingHorizontal: 0,
           justifyContent: "center",
           borderRadius: 999,
-          backgroundColor: buttonBackgroundColor ?? hud.pillFill ?? hud.chrome?.backgroundColor,
-          borderWidth: 1,
-          borderColor: buttonBorderColor ?? hud.chrome?.borderColor,
+          overflow: "hidden",
+          ...(glassMenu
+            ? { backgroundColor: "transparent" as const, ...hud.chrome }
+            : {
+              backgroundColor: buttonBackgroundColor ?? c.card,
+              borderWidth: 1,
+              borderColor: buttonBorderColor ?? c.line,
+            }),
         }, pressed && { opacity: 0.75 }]}
       >
-        {buttonBackgroundColor === undefined && <MapHudBackdrop radius={22} />}
+        {glassMenu && <MapHudBackdrop radius={22} />}
         <AppIcon name={icon} size={22} color={iconColor ?? hud.ink} />
       </Pressable>
       <AnchoredMenu
@@ -91,16 +97,13 @@ export function GraphOptions({
   eventView?: boolean;
   onToggleEventView?: () => void;
 } = {}) {
-  const { mode, colors: c, setPreference } = useAppTheme();
+  const { mode, setPreference } = useAppTheme();
   return (
     <LayersMenu
       label="Graph options"
       closeLabel="Close graph options"
       estimatedHeight={onToggleEventView ? 104 : 56}
       minWidth={172}
-      buttonBackgroundColor={c.card}
-      buttonBorderColor={c.line}
-      iconColor={c.ink}
     >
       {() => (
         <>

@@ -57,7 +57,7 @@ it("opens dropdown on press and selects an option", async () => {
 it.each(["light", "dark"] as const)("keeps native and fallback choice labels readable in %s", async mode => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const colors = getAppColors(mode);
-  const props = { label: "Gender", value: "male", options: [{ value: "male", label: "Male" }, { value: "female", label: "Female" }], onChange: vi.fn() };
+  const props = { label: "Gender", value: "male", options: [{ value: "male", label: "Male" }, { value: "female", label: "Female" }], onChange: vi.fn(), glass: false };
   const content = (native: boolean) => createElement(ScopedThemeProvider, { mode, children: createElement(ChoicePicker, { ...props, systemMenu: native }) });
   await act(async () => { renderer = create(content(true)); });
   expect(renderer.root.findByType("SystemChoice" as never).props.dark).toBe(mode === "dark");

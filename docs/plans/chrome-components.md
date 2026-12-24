@@ -44,9 +44,15 @@ Audited call sites: crew venue **Group / Individual** (paper card), chart range 
 - Field expanded **Events & standings** chip: no stacked rgba fill under HUD chrome.
 - Removed unused `GlassDismissButton` (`screen-header`).
 
+**HUD map menus (December 2026, #1358)**
+
+- Journey **layer** and **horizon** pickers use `AnchoredMenu` `variant="glass"` (modal anchored menus, not inline panels).
+- Compete **GraphOptions** and immersive **CourseOptions** / **LayersMenu** triggers use transparent HUD chrome + glass menu surface.
+- `ChoicePicker` `glass={true}` trigger matches the same transparent shell contract.
+
 **Still intentional / follow-up**
 
-- Journey horizon capsule uses `back` / `forward` for **date** prev/next (not screen back).
+- Journey date **prev/next** in the center capsule uses `back` / `forward` (calendar stepping, not screen back).
 - `ChoicePicker` defaults to `glass={true}`; add `glass={false}` when new pickers land on paper cards.
 - Web HUD vs paper backs remain route-specific (`.club-icon-button` vs settings chrome).
 - Glass migration stack (#1337–#1349) should merge before depending on `mapHud` token sweep on `main`.
