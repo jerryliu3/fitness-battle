@@ -43,3 +43,15 @@ it("allows the explicit replay-tuning preview without advancing onboarding", asy
   expect(mock.replace).not.toHaveBeenCalled();
   await act(async () => r.unmount());
 });
+
+it("re-redirects to welcome when an incomplete user leaves setup routes", async () => {
+  mock.path = "/today";
+  let r!: ReactTestRenderer;
+  await act(async () => { r = create(tree()); });
+  expect(mock.replace).toHaveBeenCalledWith("/welcome");
+  mock.replace.mockClear();
+  mock.path = "/arena";
+  await act(async () => { r.update(tree()); await Promise.resolve(); });
+  expect(mock.replace).toHaveBeenCalledWith("/welcome");
+  await act(async () => r.unmount());
+});

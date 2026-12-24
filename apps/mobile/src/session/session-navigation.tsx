@@ -56,10 +56,13 @@ export function SessionNavigation() {
 
     let alive = true;
     void (async () => {
+      let authIntent: AuthIntent | null;
       if (intentSlot.current === "pending") {
-        intentSlot.current = consumeAuthIntent();
+        authIntent = consumeAuthIntent();
+        intentSlot.current = authIntent;
+      } else {
+        authIntent = intentSlot.current;
       }
-      const authIntent = intentSlot.current === "pending" ? null : intentSlot.current;
 
       const [draft, pending] = await Promise.all([
         readGuestIntroDraft(),
@@ -80,10 +83,22 @@ export function SessionNavigation() {
         connectingTracker: connecting,
       });
 
-      if (intentSlot.current !== "pending") intentSlot.current = "pending";
+      intentSlot.current = "pending";
 
-      if (!target || target === lastTarget.current) return;
-      if (path === target || path === target.split("?")[0]) return;
+      const targetPath = target?.split("?")[0] ?? null;
+      if (lastTarget.current) {
+        const lastPath = lastTarget.current.split("?")[0];
+        if (path !== lastTarget.current && path !== lastPath) lastTarget.current = null;
+      }
+      if (!target) {
+        lastTarget.current = null;
+        return;
+      }
+      if (path === target || path === targetPath) {
+        lastTarget.current = null;
+        return;
+      }
+      if (target === lastTarget.current) return;
 
       lastTarget.current = target;
       markRoutePolicyTarget(target);

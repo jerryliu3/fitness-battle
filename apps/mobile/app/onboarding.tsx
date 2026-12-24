@@ -111,6 +111,9 @@ export default function Onboarding() {
   const writable = canWrite || canWriteLocal || offlineMode;
   const router = useRouter();
   const params = useLocalSearchParams<{ preview?: string; sport?: string; invite?: string; calibratedProvider?: string }>();
+  const completionRoute = params.invite
+    ? { pathname: "/field" as const, params: { invite: params.invite } }
+    : "/today";
   const preview = params.preview === "1";
   const previewSport = preview ? SPORTS.find((item) => item.id === params.sport)?.id : undefined;
   const key = `onboarding-draft:v8:${user?.id ?? "guest"}`;
