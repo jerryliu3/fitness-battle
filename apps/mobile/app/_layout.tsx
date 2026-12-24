@@ -67,6 +67,7 @@ import {
 import { shellTabFromPath } from "@fitness-battle/shared";
 
 import { BootGate } from "../src/ui/boot-gate";
+import { useBootOpened } from "../src/ui/boot-readiness";
 import { LaunchGate } from "../src/ui/launch-gate";
 import { useReducedMotion } from "../src/ui/use-reduced-motion";
 import { NavigationWarmup } from "../src/lib/navigation-warmup";
@@ -97,11 +98,13 @@ const SHELL_COLORS=useThemeColors();
 
 function LiveFieldRefresh() {
   const pathname = usePathname();
+  const bootOpened = useBootOpened();
   useEffect(() => {
     setOtaCrashRoute(pathname);
   }, [pathname]);
   const tab = shellTabFromPath(pathname);
-  useCompeteFieldRefresh(tab?.id === "today" || tab?.id === "arena" || tab?.id === "field");
+  const onFieldTab = tab?.id === "today" || tab?.id === "arena" || tab?.id === "field";
+  useCompeteFieldRefresh(bootOpened && onFieldTab);
   return null;
 }
 
