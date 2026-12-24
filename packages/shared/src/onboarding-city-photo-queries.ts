@@ -1,6 +1,6 @@
 function onboardingCityPhotoRegion(city: string, location?: string): { cleanCity: string; region: string; cityRegion: string } {
   const cleanCity = city.trim();
-  const region = location?.split(",").slice(1).join(" ").trim();
+  const region = (location?.split(",").slice(1).join(" ") ?? "").trim();
   const cityRegion = region && !region.toLowerCase().includes(cleanCity.toLowerCase())
     ? `${cleanCity} ${region}`.replace(/\s+/g, " ").trim()
     : cleanCity;

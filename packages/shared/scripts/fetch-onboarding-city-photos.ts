@@ -118,6 +118,16 @@ async function main(): Promise<void> {
   }
 
   const entries = [...entriesByKey.values()].sort((a, b) => a.location.localeCompare(b.location));
+  const previousEntries = [...loadExistingEntries().values()].sort((a, b) => a.location.localeCompare(b.location));
+  if (JSON.stringify(entries) === JSON.stringify(previousEntries)) {
+    console.log("Fixture entries unchanged; keeping existing file.");
+    if (missing.length > 0) {
+      console.warn("Missing photos for:", missing.join(", "));
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   const payload = {
     generatedAt: new Date().toISOString(),
     entries,

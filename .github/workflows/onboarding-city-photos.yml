@@ -6,9 +6,6 @@ on:
   pull_request:
     paths:
       - packages/shared/fixtures/weekly-race-route-pins.json
-      - packages/shared/scripts/fetch-onboarding-city-photos.ts
-      - packages/shared/src/onboarding-city-photo-queries.ts
-      - packages/shared/src/onboarding-unsplash.ts
   push:
     branches: [main]
     paths:
