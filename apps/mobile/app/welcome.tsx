@@ -399,19 +399,23 @@ export default function Welcome() {
 
       {step === "account" && <SignInTrackBackdrop active />}
 
-      {step === "overtake" && (
-        <View style={{ position: "absolute", inset: 0 }}>
-          <OnboardingOvertake
-            initialCompleted={overtookAlex}
-            sport={selectedSport}
-            name={draft.name.trim() || "You"}
-            photo={draft.photo ?? existingPhoto ?? onboardingPortrait(draft)}
-            onOvertakeCountChange={handleOvertakeCountChange}
-            onBack={() => setStep("look")}
-            onComplete={next}
-          />
-        </View>
-      )}
+      <View
+        pointerEvents={step === "overtake" ? "auto" : "none"}
+        accessibilityElementsHidden={step !== "overtake"}
+        importantForAccessibility={step === "overtake" ? "auto" : "no-hide-descendants"}
+        style={{ position: "absolute", inset: 0, opacity: step === "overtake" ? 1 : 0 }}
+      >
+        <OnboardingOvertake
+          active={step === "overtake"}
+          initialCompleted={overtookAlex}
+          sport={step === "sport" && !user ? "running" : selectedSport}
+          name={draft.name.trim() || "You"}
+          photo={draft.photo ?? existingPhoto ?? onboardingPortrait(draft)}
+          onOvertakeCountChange={handleOvertakeCountChange}
+          onBack={() => setStep("look")}
+          onComplete={next}
+        />
+      </View>
 
       <SafeAreaView pointerEvents="box-none" style={{ flex: 1 }} edges={step === "sport" ? [] : ["top", "bottom"]}>
         {step !== "sport" && <OnboardingProgress index={index} count={steps.length} />}
