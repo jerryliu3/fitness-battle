@@ -1,8 +1,6 @@
 import {
   APP_ICON_PATHS,
-  HOME_RHYTHM_AURORA_MIN_SWEEP_MINUTES,
   HOME_RHYTHM_AURORA_SPEED,
-  HOME_RHYTHM_SYNC_MIN_GAP_MINUTES,
   SHELL_SPACING,
   type Activity,
   type CompeteState,
@@ -39,7 +37,7 @@ import {
   unwrapAngleDelta,
   type RhythmEvent,
 } from "./daily-rhythm-model";
-import { useAuroraSweepFrame } from "./use-aurora-sweep-frame";
+import { RhythmAuroraSweep } from "./rhythm-aurora-sweep";
 import { useHomeRhythmSync } from "./use-home-rhythm-sync";
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -107,8 +105,6 @@ export function DailyRhythm({
     [state, now, crewActivities, editions, userId],
   );
   const livingSync = useHomeRhythmSync(state, now, model.nowMinute);
-  const auroraActive = Boolean(livingSync?.showAuroraSweep && !reduced);
-  const auroraFrame = useAuroraSweepFrame(auroraActive);
   const gapWave = useSharedValue(0);
   useEffect(() => {
     if (livingSync?.showSyncFailedGap) {
@@ -368,21 +364,6 @@ export function DailyRhythm({
     transform: [{ rotate: `${syncSpin.value}deg` }],
   }));
 
-  const auroraSweep = useMemo(() => {
-    if (!livingSync?.showAuroraSweep || reduced) return null;
-    const span = livingSync.targetMinute - livingSync.anchorMinute;
-    if (span < HOME_RHYTHM_SYNC_MIN_GAP_MINUTES) return null;
-    const travel = span * auroraFrame.u;
-    if (!auroraFrame.active || travel < HOME_RHYTHM_AURORA_MIN_SWEEP_MINUTES) return null;
-    const tipMinute = livingSync.anchorMinute + travel;
-    const aDeg = (livingSync.anchorMinute / 1440) * 360;
-    const bDeg = (tipMinute / 1440) * 360 + 0.25;
-    const [tcx, tcy] = rhythmDialPoint(bDeg);
-    const shimmer = 0.85 + 0.15 * Math.sin(auroraFrame.u * Math.PI);
-    const opacity = auroraFrame.opacity * shimmer;
-    return { d: arcPath(aDeg, bDeg), tipX: tcx, tipY: tcy, opacity };
-  }, [livingSync, auroraFrame, reduced]);
-
   const centerSubtitle = activeEvent
     ? activeEvent.kind === "sleep"
       ? "Sleep"
@@ -531,32 +512,12 @@ export function DailyRhythm({
                 />
               ))}
 
-              {auroraSweep ? (
-                <>
-                  <Path
-                    d={auroraSweep.d}
-                    fill="none"
-                    stroke="url(#rd-aurora-a)"
-                    strokeWidth={SW}
-                    strokeLinecap="butt"
-                    opacity={auroraSweep.opacity * 0.92}
-                  />
-                  <Path
-                    d={auroraSweep.d}
-                    fill="none"
-                    stroke="url(#rd-aurora-b)"
-                    strokeWidth={SW}
-                    strokeLinecap="butt"
-                    opacity={auroraSweep.opacity * 0.58}
-                  />
-                  <Circle
-                    cx={auroraSweep.tipX}
-                    cy={auroraSweep.tipY}
-                    r={SW / 2}
-                    fill="url(#rd-aurora-b)"
-                    opacity={auroraSweep.opacity}
-                  />
-                </>
+              {livingSync?.showAuroraSweep && !reduced ? (
+                <RhythmAuroraSweep
+                  active
+                  anchorMinute={livingSync.anchorMinute}
+                  targetMinute={livingSync.targetMinute}
+                />
               ) : null}
               {livingSync?.showSyncFailedGap ? (
                 <AnimatedPath
