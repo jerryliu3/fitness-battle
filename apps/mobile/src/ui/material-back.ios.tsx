@@ -26,9 +26,7 @@ export function MaterialClose({ onPress, disabled = false, label = "Close" }: { 
         width: 44,
         height: 44,
         borderRadius: 22,
-        borderWidth: 1,
-        borderColor: hud.chrome?.borderColor ?? "rgba(255, 255, 255, 0.18)",
-        backgroundColor: hud.chrome?.backgroundColor ?? "rgba(28, 46, 56, 0.72)",
+        ...hud.chrome,
         alignItems: "center",
         justifyContent: "center",
         shadowColor: c.shadow,
@@ -39,7 +37,7 @@ export function MaterialClose({ onPress, disabled = false, label = "Close" }: { 
       })}
     >
       <MapHudBackdrop radius={22} />
-      <Text style={{ ...textStyle("heading"), color: c.ink }}>✕</Text>
+      <Text style={{ ...textStyle("heading"), color: hud.ink }}>✕</Text>
     </Pressable>
   );
 }

@@ -79,7 +79,11 @@ Ship **tier B via the existing `MaterialPanel` / `MapHudBackdrop` API** on Andro
 | **1** | Token alignment, Android `MaterialPanel` strategy, Android tab bar `MapHudBackdrop` | Mostly complete (#1342 + HUD token sweep) |
 | **2** | Tab bar parity (Android `PhoneTabBar`, web tabs) | Partial (Android bar uses HUD stack; web already glass) |
 | **3** | Context-aware menus / `ChoicePicker` on paper | Partial (opaque paper pickers; training sport menu `overlay="map"` glass) |
+<<<<<<< HEAD
 | **4** | Immersive back / toolbar consistency | Partial (supported immersive routes; atlas sport menu HUD) |
+=======
+| **4** | Immersive back / toolbar consistency | Partial (`competition-moment`, `MaterialBack` glass, `MaterialClose` HUD chrome) |
+>>>>>>> a288c660 (refactor(glass): MaterialClose uses hud.chrome shell)
 | **5** | Floating bars (crew invite, notifications, broadcast HUD) | Partial (notification opt-in floating HUD) |
 | **6** | Sheet boundaries (overlay only; compete dock unchanged) | Partial (`FocusSheet` uses `c.overlay`; `GlassDismissButton` HUD chrome) |
 | **7** | Pursuit / WebView embeds | No change needed — `/arena-scene` is canvas-only; map HUD stays in native `competition-field` / web `field-stage` shell |
