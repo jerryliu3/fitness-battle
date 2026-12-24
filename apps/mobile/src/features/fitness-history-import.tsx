@@ -424,15 +424,13 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
   return <>
     {showSettings && (
       <View style={{ gap: 12 }}>
-        <SectionHeader title={completed ? "Sync workout history" : "Import fitness history"} />
+        <SectionHeader title="Activity history" />
         <AppText secondary>
-          {completed
-            ? "Import up to 3,000 workouts (most recent first) plus personal records without changing your Effort Score."
-            : "Import up to 3,000 workouts from your tracker (most recent first) plus all your personal records."}
+          Import all PRs + up to 3,000 activities. Contact support if you need more.
         </AppText>
         <FocusButton
           secondary
-          label={completed ? "Sync record history" : "Import fitness history"}
+          label={completed ? "Sync activity history" : "Import activity history"}
           disabled={busy || !status || !live || !providers.length}
           onPress={() => { setDays("90"); setLookback("all"); setError(""); setProvider(providers[0].id); }}
         />

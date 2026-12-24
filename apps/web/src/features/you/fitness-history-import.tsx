@@ -355,11 +355,9 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
 
   return <>
     {showSettings && <section className="fb-card">
-      <SectionHeader title={completed ? "Sync workout history" : "Import fitness history"} />
+      <SectionHeader title="Activity history" />
       <AppParagraph>
-        {completed
-          ? "Import up to 3,000 workouts (most recent first) plus personal records without changing your Effort Score."
-          : "Import up to 3,000 workouts from your tracker (most recent first) plus all your personal records."}
+        Import all PRs + up to 3,000 activities. Contact support if you need more.
       </AppParagraph>
       <button
         type="button"
@@ -367,7 +365,7 @@ function AccountHistoryImport({ offer, onDismiss, showSettings = true }: History
         disabled={busy || !status || !live || !connected.length}
         onClick={() => { setDays(90); setLookback("all"); setError(""); setProvider(connected[0].id); }}
       >
-        {completed ? "Sync record history" : "Import fitness history"}
+        {completed ? "Sync activity history" : "Import activity history"}
       </button>
       {!connected.length && (
         <AppParagraph>Connect Strava, WHOOP or Oura to import here, or use the mobile app for Apple Health and Health Connect.</AppParagraph>
