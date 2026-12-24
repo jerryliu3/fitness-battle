@@ -67,15 +67,19 @@ Product glass is **not** `expo-blur`. Mobile HUD uses the in-repo `AnchoredChoic
 
 **Do not** adopt `expo-blur` on iOS for controls already covered by tier A; Android parity is a separate Phase 1 decision (extend native module vs optional `BlurView`).
 
+### Phase 1 decision — Android blur (2025-12-23)
+
+Ship **tier B via the existing `MaterialPanel` / `MapHudBackdrop` API** on Android and improve visual parity with shared `mapHudSurface` tokens. **Defer** `expo-blur` and a new Android native blur view until product needs true backdrop sampling on mid-tier devices. Floating tab bar and HUD controls use the same path as iOS JS fallback so a future native upgrade is one implementation behind `MaterialPanel`.
+
 ## Phase checklist (implementation)
 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | **0** | Contract, primitive docs, capability matrix, sheet overlay CSS | Complete (four stacked PRs from #1337) |
-| **1** | Token alignment, Android `MaterialPanel` strategy | Pending |
-| **2** | Tab bar parity (Android `PhoneTabBar`, web tabs) | Pending |
-| **3** | Context-aware menus / `ChoicePicker` on paper | Pending |
-| **4** | Immersive back / toolbar consistency | Pending |
+| **1** | Token alignment, Android `MaterialPanel` strategy, Android tab bar `MapHudBackdrop` | In progress (#TBD) |
+| **2** | Tab bar parity (Android `PhoneTabBar`, web tabs) | Partial (Android bar uses HUD stack; web already glass) |
+| **3** | Context-aware menus / `ChoicePicker` on paper | Partial (opaque pickers on prefs/effort/leaderboards/history/manual activity) |
+| **4** | Immersive back / toolbar consistency | Partial (`competition-moment` glass back) |
 | **5** | Floating bars (crew invite, notifications, broadcast HUD) | Pending |
 | **6** | Sheet boundaries (overlay only; compete dock unchanged) | Pending |
 | **7** | Pursuit / WebView embeds | Pending |

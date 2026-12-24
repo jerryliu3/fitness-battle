@@ -99,6 +99,7 @@ export default function ProgressHistoryScreen() {
         ) : (
           <View style={{ gap: 16 }}>
             <ChoicePicker
+              glass={false}
               systemMenu
               label="Activity sport"
               value={selectedSport}

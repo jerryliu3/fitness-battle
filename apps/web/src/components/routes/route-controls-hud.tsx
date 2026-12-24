@@ -41,7 +41,7 @@ export function RouteControlsHud({
 
   return (
     <div
-      className={`route-controls pointer-events-auto flex flex-col gap-2 rounded-2xl border border-white/10 bg-[#142b3b]/90 p-2.5 shadow-2xl backdrop-blur-md text-white transition-all ${className}`}
+      className={`route-controls pointer-events-auto flex flex-col gap-2 rounded-2xl border p-2.5 shadow-2xl transition-all ${className}`}
     >
       {/* Single controls row: Play Button, Scrubber, Distance Readout, Export Video */}
       <div className="flex items-center gap-2">

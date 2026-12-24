@@ -23,20 +23,8 @@ export function CrewInviteFloatingBar({
       accessibilityRole="toolbar"
       accessibilityLabel="Crew invitation"
     >
-      <View style={styles.shell}>
+      <View style={[styles.shell, hud.chrome]}>
         <MapHudBackdrop radius={18} />
-        <View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              borderRadius: 18,
-              borderWidth: 1,
-              borderColor: hud.light ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.14)",
-              backgroundColor: hud.light ? hud.surface?.backgroundColor : "rgba(20, 20, 19, 0.88)",
-            },
-          ]}
-        />
         <View style={styles.row}>
           <AppText role="label" numberOfLines={1} style={styles.kicker}>
             Invite

@@ -50,7 +50,7 @@ export default function Leaderboards() {
             <View style={{ flex: 1, minWidth: 0 }}>
               <FocusSegments label="Time window" options={windows} value={window} onChange={setWindow} compact />
             </View>
-            <ChoicePicker label="Ranking metric" value={metric} options={metrics} onChange={setMetric} compact />
+            <ChoicePicker glass={false} label="Ranking metric" value={metric} options={metrics} onChange={setMetric} compact />
           </View>
           {orderedSports.map(sport => (
             <AthleteStandings key={`${account}:${sport}:${scope === "level" ? "level" : "global"}:${window}:${metric}`} {...{ sport, account, scope, window, metric, units }}

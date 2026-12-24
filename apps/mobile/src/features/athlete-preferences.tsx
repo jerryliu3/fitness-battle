@@ -45,6 +45,7 @@ export function AthletePreferencesFields({
       <View style={[f.row, { minHeight: 48, alignItems: "center", justifyContent: "space-between" }]}>
         <AppText role="label">Primary sport</AppText>
         <ChoicePicker
+          glass={false}
           systemMenu
           label="Primary sport"
           value={state.primary}
