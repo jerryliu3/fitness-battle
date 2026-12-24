@@ -701,18 +701,6 @@ const f=useFocusStyles();
                       }}
                     >
                       <MapHudBackdrop radius={24} />
-                      <View
-                        pointerEvents="none"
-                        accessible={false}
-                        style={{
-                          position: "absolute",
-                          top: 0,
-                          right: 0,
-                          bottom: 0,
-                          left: 0,
-                          backgroundColor: hud.light ? hud.surface?.backgroundColor : hud.pillFill,
-                        }}
-                      />
                       {selectedName ? (
                         <UserAvatar src={selectedAvatarUrl} name={selectedName} size={28} highlight={headerSummary.isSelectedYou ? "gold" : false} />
                       ) : null}

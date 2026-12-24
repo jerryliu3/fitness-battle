@@ -1,8 +1,7 @@
 import { MedalGoldFill } from "../ui/medal-gold-fill";
 import { IconButton } from "../ui/icon-button";
 import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { MaterialPanel } from "../ui/material-panel";
+import { Pressable, Text, View } from "react-native";
 import { textStyle } from "../ui/section";
 import { useThemeColors } from "../theme";
 import { ReplayTimeline } from "./replay-timeline";
@@ -32,12 +31,7 @@ export function FieldTimeline({ timeline: t, compact = false, floating = false }
       <Text style={{ ...textStyle("label"), color: primary ? c.textOnAction : foreground, fontVariant: ["tabular-nums"] }}>{label}</Text>
     </Pressable>
   );
-  const material = floating && hud.light ? <MapHudBackdrop radius={22} /> : floating ? (
-    <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
-        <MaterialPanel style={StyleSheet.absoluteFill} fallbackColor={c.surfaceInverse} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: hud.pillFill, borderRadius: 22, borderColor: hud.chrome?.borderColor, borderWidth: 1 }]} />
-      </View>
-  ) : null;
+  const material = floating ? <MapHudBackdrop radius={22} /> : null;
   if (compact) return <View onTouchStart={event => event.stopPropagation()} style={floating ? { borderRadius: 22, overflow: "hidden", padding: 8, ...hud.chrome } : undefined}>
     {material}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
