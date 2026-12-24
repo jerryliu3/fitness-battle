@@ -12,6 +12,10 @@ import {
 import { mobileEnv } from "./env";
 import { playCue } from "./haptics";
 import { providersForDevice } from "./platform-providers";
+import {
+  telemetryTrackerProvider,
+  trackProductEvent,
+} from "./product-telemetry";
 
 const syncFlights = new WeakMap<ReturnType<typeof useCompeteStore>["dispatch"], {
   account: string;
@@ -64,8 +68,21 @@ function useActivitySync() {
                   ? await syncAppleHealth(createAppleHealthDeps(auth))
                   : await syncHealthConnect(createHealthConnectDeps(auth));
               if (owner.current !== id) return;
-              if (!result.ok) continue;
+              if (!result.ok) {
+                const telemetryProvider = telemetryTrackerProvider(link.provider);
+                if (telemetryProvider) {
+                  trackProductEvent("tracker_sync_failed", {
+                    provider: telemetryProvider,
+                    reason: result.message ?? "device_sync",
+                  });
+                }
+                continue;
+              }
               if (result.activities?.length) {
+                trackProductEvent("workout_logged", {
+                  source: link.provider,
+                  sport: result.activities[0]?.categorySlug,
+                });
                 dispatch({
                   type: "apply-sync",
                   accountId: id,
@@ -115,9 +132,22 @@ function useActivitySync() {
                 linkStatus: body.usedMock ? "stub" : "connected",
               });
               if (!body.usedMock) synced = true;
+              const imported = body.activities?.length ?? 0;
+              if (imported > 0) {
+                trackProductEvent("workout_logged", {
+                  source: link.provider,
+                  sport: body.activities?.[0]?.categorySlug,
+                });
+              }
             }
-          } catch {
-            // Continue syncing the other connected trackers.
+          } catch (error) {
+            const telemetryProvider = telemetryTrackerProvider(link.provider);
+            if (telemetryProvider) {
+              trackProductEvent("tracker_sync_failed", {
+                provider: telemetryProvider,
+                reason: error instanceof Error ? error.message : "sync",
+              });
+            }
           }
         }
         if (!synced && owner.current === id) void playCue("error");

@@ -1,6 +1,8 @@
-import { markLaunch, writeLaunchTiming } from "../lib/launch-timing";
-import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { buildAppLaunchCompletedProps } from "@fitness-battle/shared";
+import { finishLaunchTiming, markLaunch } from "../lib/launch-timing";
+import { useTrackMobileEvent } from "../lib/analytics";
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { useAuth } from "../lib/auth";
 import { useThemeColors } from "../theme";
 import { BootOpenedContext } from "./boot-readiness";
@@ -25,6 +27,8 @@ export function LaunchGate({
   fallback?: ReactNode;
 }) {
   const { user, loading } = useAuth();
+  const track = useTrackMobileEvent();
+  const launchReported = useRef(false);
   const colors = useThemeColors();
   const accountKey = user?.id ?? "guest";
   const [preparedAccount, setPreparedAccount] = useState<string | null>(null);
@@ -57,8 +61,15 @@ export function LaunchGate({
     if (!loading) markLaunch("auth-ready");
   }, [loading]);
   useEffect(() => {
-    if (opened) writeLaunchTiming();
-  }, [opened]);
+    if (!opened || launchReported.current) return;
+    launchReported.current = true;
+    const marks = finishLaunchTiming();
+    if (!marks) return;
+    track("app_launch_completed", {
+      ...buildAppLaunchCompletedProps(marks),
+      platform: Platform.OS === "ios" ? "ios" : "android",
+    });
+  }, [opened, track]);
   const launch = useMemo(() => ({ opened, destinationReady, prepare }), [opened, destinationReady, prepare]);
   return <BootOpenedContext.Provider value={opened}>
     <LaunchReadyContext.Provider value={launch}>

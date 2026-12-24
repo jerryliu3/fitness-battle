@@ -102,6 +102,17 @@ vi.mock("../lib/device-health", () => ({
   syncHealthConnect: vi.fn(),
 }));
 vi.mock("../lib/tracker-connect", () => ({ isCloudOAuthProvider: () => true, startCloudTrackerConnect: vi.fn() }));
+vi.mock("../lib/analytics", () => ({
+  useTrackMobileEvent: () => vi.fn(),
+  isMobilePostHogEnabled: () => false,
+}));
+vi.mock("../lib/product-telemetry", () => ({
+  trackProductEvent: vi.fn(),
+  telemetryTrackerProvider: vi.fn(() => null),
+}));
+vi.mock("../lib/tracker-connect-telemetry", () => ({
+  connectCloudTrackerWithTelemetry: vi.fn(async () => ({ ok: true, cancelled: false })),
+}));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn(), playPattern: vi.fn() }));
 vi.mock("../features/event-registration", () => ({ EventRegistration: "EventRegistration" }));
 vi.mock("../features/event-home", () => ({ OnboardingTicketMapPrefetch: "OnboardingTicketMapPrefetch" }));

@@ -11,6 +11,7 @@ import {
 } from "@fitness-battle/shared";
 import { useAuth } from "./auth";
 import { mobileEnv } from "./env";
+import { registerMobileProductTelemetry } from "./product-telemetry";
 import { Sentry } from "./sentry";
 
 export function isMobilePostHogEnabled(): boolean {
@@ -33,20 +34,42 @@ export function MobilePostHogProvider({ children }: { children: ReactNode }) {
       options={{
         host: mobileEnv.posthogHost,
         captureAppLifecycleEvents: true,
-        enableSessionReplay: Platform.OS !== "web",
+        enableSessionReplay:
+          mobileEnv.posthogSessionReplay && Platform.OS !== "web",
         sessionReplayConfig: {
           maskAllTextInputs: true,
           maskAllImages: false,
         },
       }}
       autocapture={{
-        captureTouches: true,
+        captureTouches: false,
         captureScreens: false,
       }}
     >
+      <MobileTelemetryBridge />
       {children}
     </PostHogProvider>
   );
+}
+
+function MobileTelemetryBridge() {
+  const posthog = usePostHog();
+  useEffect(() => {
+    if (!isMobilePostHogEnabled() || !posthog) {
+      registerMobileProductTelemetry(null);
+      return;
+    }
+    registerMobileProductTelemetry((name, properties) => {
+      posthog.capture(
+        name,
+        sanitizeTelemetryProperties(properties) as Parameters<
+          typeof posthog.capture
+        >[1],
+      );
+    });
+    return () => registerMobileProductTelemetry(null);
+  }, [posthog]);
+  return null;
 }
 
 export function MobileScreenTracker() {
@@ -114,3 +137,5 @@ export function useTrackMobileEvent() {
     );
   };
 }
+
+export { trackProductEvent } from "./product-telemetry";
