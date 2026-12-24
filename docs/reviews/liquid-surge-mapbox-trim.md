@@ -36,6 +36,20 @@ Shared helpers: `packages/shared/src/course-liquid-trim.ts`. **Kotlin/Swift must
 
 OTA updates JS only; **a new dev client / store build** is required for patch changes.
 
+## Validation before a store build
+
+| Step | Proves | Needs device binary? |
+|------|--------|----------------------|
+| `pnpm --filter @fitness-battle/shared exec vitest run src/course-liquid-trim.test.ts` | Trim math | No |
+| `pnpm --filter @fitness-battle/mobile exec vitest run src/ui/course-liquid-wake-styles.test.ts` | JS stops fighting native when `nativeClock` | No |
+| Dual-clock canvas (wake jitter hypothesis) | Why two clocks flicker; not proof the patch works on Mapbox | No |
+| Floating Core sync on **current** TestFlight | Gold already correct; wake jitter reproduces on `main` | Yes (existing build) |
+| Floating Core sync after **#1397** merge + **EAS iOS** build | Wake follows marker via native `trimFuelTrail` on `liquid-*` | Yes (new build) |
+
+**Local Mac (optional):** `expo run:ios --device` from a worktree with `pnpm install` exercises the same patch as EAS without TestFlight submission; it still compiles native code once.
+
+Agent cannot assert the wake fix is correct on Mapbox GL until that last row passes on your phone.
+
 ## Related PRs
 
 - **#1395** — gold trim direction + wake gradients on JS path

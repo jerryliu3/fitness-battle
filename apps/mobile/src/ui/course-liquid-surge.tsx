@@ -13,6 +13,7 @@ import {
   type RaceCourse,
 } from "@fitness-battle/shared";
 import { UserAvatar } from "./user-avatar";
+import { courseLiquidPaintedTrimField, courseLiquidWakeLayerFields } from "./course-liquid-wake-styles";
 
 export type CourseLiquidSurgeFrame = {
   power: number;
@@ -72,42 +73,42 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
       "transparent",
     ];
   };
-  const jsWakeTrim = nativeClock ? undefined : wakeTrim;
-  const bloomGradient = wakeGradient("#FFB812");
-  const bodyGradient = wakeGradient("#FFD84C");
-  const coreGradient = wakeGradient("#FFF8CC");
+  const wakeFields = courseLiquidWakeLayerFields(nativeClock, wakeTrim);
+  const bloomGradient = wakeFields.useLineGradient ? wakeGradient("#FFB812") : undefined;
+  const bodyGradient = wakeFields.useLineGradient ? wakeGradient("#FFD84C") : undefined;
+  const coreGradient = wakeFields.useLineGradient ? wakeGradient("#FFF8CC") : undefined;
 
   const bloomStyle = useMemo(() => ({
     lineColor: "transparent",
     lineTrimColor: "#FFB812",
-    lineTrimOffset: jsWakeTrim,
+    lineTrimOffset: wakeFields.lineTrimOffset,
     lineOpacity: simpleWake ? wake?.bodyAlpha ?? 0 : wake?.bloomAlpha ?? 0,
     lineBlur: simpleWake ? 2 : 4,
     lineJoin: "round" as const,
     lineWidth: wake?.bloomWidthPx ?? width,
     lineGradient: bloomGradient,
     lineEmissiveStrength: 1,
-  }), [jsWakeTrim, bloomGradient, simpleWake, wake?.bodyAlpha, wake?.bloomAlpha, wake?.bloomWidthPx, width]);
+  }), [wakeFields.lineTrimOffset, bloomGradient, simpleWake, wake?.bodyAlpha, wake?.bloomAlpha, wake?.bloomWidthPx, width]);
   const bodyStyle = useMemo(() => ({
     lineColor: "transparent",
     lineTrimColor: "#FFD84C",
-    lineTrimOffset: jsWakeTrim,
+    lineTrimOffset: wakeFields.lineTrimOffset,
     lineGradient: bodyGradient,
     lineOpacity: simpleWake ? 0 : wake?.bodyAlpha ?? 0,
     lineJoin: "round" as const,
     lineWidth: wake?.bodyWidthPx ?? width,
     lineEmissiveStrength: 1,
-  }), [jsWakeTrim, bodyGradient, simpleWake, wake?.bodyAlpha, wake?.bodyWidthPx, width]);
+  }), [wakeFields.lineTrimOffset, bodyGradient, simpleWake, wake?.bodyAlpha, wake?.bodyWidthPx, width]);
   const coreStyle = useMemo(() => ({
     lineColor: "transparent",
     lineTrimColor: "#FFF8CC",
-    lineTrimOffset: jsWakeTrim,
+    lineTrimOffset: wakeFields.lineTrimOffset,
     lineGradient: coreGradient,
     lineOpacity: simpleWake ? 0 : wake?.coreAlpha ?? 0,
     lineJoin: "round" as const,
     lineWidth: wake?.coreWidthPx ?? 0,
     lineEmissiveStrength: 1,
-  }), [jsWakeTrim, coreGradient, simpleWake, wake?.coreAlpha, wake?.coreWidthPx]);
+  }), [wakeFields.lineTrimOffset, coreGradient, simpleWake, wake?.coreAlpha, wake?.coreWidthPx]);
 
   return (
     <ShapeSource id="fuel-route" shape={shape} lineMetrics tolerance={0}>
@@ -117,7 +118,7 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
       <LineLayer id="fuel-painted" slot="top" style={{
         lineColor: "#F6B21A",
         lineWidth: width,
-        lineTrimOffset: nativeClock ? undefined : paintedTrim,
+        lineTrimOffset: courseLiquidPaintedTrimField(nativeClock, paintedTrim),
         lineJoin: "round",
         lineEmissiveStrength: 1,
       }} />
