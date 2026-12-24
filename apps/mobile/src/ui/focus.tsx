@@ -623,7 +623,7 @@ const fThemes = createThemedStyles(themeColors=>{const c=themeColors;const mobil
   },
   disclosureBody: { paddingHorizontal: 0, paddingBottom: 23, gap: 15 },
   modal: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "#14211b80" },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: c.overlay },
   sheet: {
     borderTopLeftRadius: SHELL_RADIUS.sheet,
     borderTopRightRadius: SHELL_RADIUS.sheet,

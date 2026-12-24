@@ -29,7 +29,6 @@ export function GlassDismissButton({
   label: string;
   onPress: () => void;
 }) {
-  const c = useThemeColors();
   const hud = useMapHud();
   return (
     <Pressable
@@ -43,9 +42,6 @@ export function GlassDismissButton({
         width: 44,
         height: 44,
         borderRadius: 22,
-        borderWidth: 1,
-        borderColor: c.line,
-        backgroundColor: c.card,
         ...hud.chrome,
         alignItems: "center",
         justifyContent: "center",

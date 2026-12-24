@@ -1859,9 +1859,9 @@ const sThemes = createThemedStyles(c => ({
   pinnedCard: {
     width: 156,
     borderRadius: 12,
-    backgroundColor: "rgba(20, 20, 19, 0.76)",
+    backgroundColor: c.mapHudSurface,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.18)",
+    borderColor: c.mapHudBorder,
     paddingHorizontal: 10,
     paddingVertical: 7,
     gap: 2,

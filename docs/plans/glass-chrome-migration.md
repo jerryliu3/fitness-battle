@@ -81,6 +81,6 @@ Ship **tier B via the existing `MaterialPanel` / `MapHudBackdrop` API** on Andro
 | **3** | Context-aware menus / `ChoicePicker` on paper | Partial (opaque paper pickers; training sport menu `overlay="map"` glass) |
 | **4** | Immersive back / toolbar consistency | Partial (supported immersive routes; atlas sport menu HUD) |
 | **5** | Floating bars (crew invite, notifications, broadcast HUD) | Partial (notification opt-in floating HUD) |
-| **6** | Sheet boundaries (overlay only; compete dock unchanged) | Pending |
+| **6** | Sheet boundaries (overlay only; compete dock unchanged) | Partial (`FocusSheet` uses `c.overlay`; `GlassDismissButton` HUD chrome) |
 | **7** | Pursuit / WebView embeds | Pending |
 | **8** | QA matrix and rollout notes | Pending |
