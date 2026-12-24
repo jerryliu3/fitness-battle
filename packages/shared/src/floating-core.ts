@@ -11,6 +11,12 @@ export const FLOATING_CORE_PITCH = 58;
 /** Hold-to-advance sync replay speeds (material speed chip on the map). */
 export const FLOATING_CORE_PLAYBACK_SPEEDS = [0.25, 0.5, 1, 2] as const;
 
+/** Map labeled speed to the hold-to-advance clock (1× ≈ former 0.5×). */
+export function floatingCorePlaybackRate(displaySpeed: number): number {
+  if (!Number.isFinite(displaySpeed) || displaySpeed <= 0) return 0.5;
+  return displaySpeed * 0.5;
+}
+
 /** Two locked VFX tiers resolved per session from distance or earned Training XP. */
 export type EnergyTransferTier = "direct_shots" | "tesla_zap";
 

@@ -58,7 +58,8 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
   const tail = Math.max(0, Math.min(1, tip + (returning ? 1 : -1) * LIQUID_SURGE_CONFIG.wakeLengthMeters / course.length));
   const lo = Math.min(tip, tail);
   const hi = Math.max(tip, tail);
-  const paintedTrim = returning ? [0, tip] : [tip, 1];
+  // Grow completed surge behind the mover (forward sync and return journeys).
+  const paintedTrim = [0, tip];
   type Gradient = NonNullable<ComponentProps<typeof LineLayer>["style"]>["lineGradient"];
   const wakeGradient = (color: string): Gradient => {
     if (nativeClock || hi <= lo) return undefined;

@@ -12,6 +12,7 @@ import {
   floatingCoreOrbSize,
   floatingCoreReceiptText,
   floatingCoreRemainingCharge,
+  floatingCorePlaybackRate,
   floatingCoreScene,
   generateTeslaArcGeometry,
   getLightningBoltPolygon,
@@ -119,6 +120,12 @@ describe("pacing & ease-in acceleration", () => {
     expect(mid).toBeLessThan(0.9);
     expect(evaluateHoldRampMultiplier(FLOATING_CORE_PACING.easeInRampSec)).toBe(1);
     expect(evaluateHoldRampMultiplier(2)).toBe(1);
+  });
+
+  it("maps labeled sync speed so 1× matches the former 0.5× clock", () => {
+    expect(floatingCorePlaybackRate(1)).toBe(0.5);
+    expect(floatingCorePlaybackRate(2)).toBe(1);
+    expect(floatingCorePlaybackRate(0.5)).toBe(0.25);
   });
 });
 

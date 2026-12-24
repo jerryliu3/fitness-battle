@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Platform } from "react-native";
-import type { AthleteCardModel, OnboardingStep } from "@fitness-battle/shared";
+import { ONBOARDING_CANVAS, type AthleteCardModel, type OnboardingStep } from "@fitness-battle/shared";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { AthleteCrest } from "./athlete-crest";
 
@@ -8,7 +8,7 @@ const targets: Record<OnboardingStep, { x: number; y: number; width: number }> =
   sport: { x: 55, y: 56, width: 250 },
   rhythm: { x: 96, y: 66, width: 168 },
   look: { x: 102, y: 4, width: 156 },
-  overtake: { x: 244, y: 0, width: 100 },
+  overtake: { x: (ONBOARDING_CANVAS.width - 100) / 2, y: 0, width: 100 },
   account: { x: 90, y: 72, width: 180 },
 };
 
