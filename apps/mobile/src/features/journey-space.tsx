@@ -295,11 +295,7 @@ export function JourneySpace({ state, initialHorizon, onBack }: {
       <View pointerEvents="box-none" style={[styles.top, { top: insets.top + 8 }]}>
         <View pointerEvents="box-none" style={styles.topRow}>
           {onBack ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack}
-              style={[styles.icon, styles.glassButton, hud.chrome]}>
-              <MapHudBackdrop radius={22} />
-              <AppIcon name="back" size={18} color={hud.ink} />
-            </Pressable>
+            <IconButton glass icon="back" label="Back" onPress={onBack} />
           ) : <View style={styles.headerSpacer} />}
           <View style={[styles.capsule, styles.controls, hud.chrome]}>
             <MapHudBackdrop radius={14} />

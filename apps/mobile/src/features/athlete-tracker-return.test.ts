@@ -87,7 +87,7 @@ vi.mock("./athlete-crest", () => ({ AthleteCrest: "AthleteCrest" }));
 vi.mock("./data-sync-actions", () => ({ DataSyncActions: "DataSyncActions" }));
 vi.mock("./sync-review", () => ({ SyncReview: "SyncReview" }));
 vi.mock("../ui/toast", () => ({ Toast: (props: any) => props.message ? createElement("Toast", props, props.message) : null }));
-vi.mock("../ui/screen-header", () => ({ ScreenHeader: "ScreenHeader", GlassDismissButton: "GlassDismissButton" }));
+vi.mock("../ui/screen-header", () => ({ ScreenHeader: "ScreenHeader" }));
 vi.mock("../ui/activity-icon", () => ({ ActivityIcon: "ActivityIcon" }));
 vi.mock("../ui/rank-symbol", () => ({ RankSymbol: "RankSymbol" }));
 vi.mock("../ui/integration-icon", () => ({ IntegrationIcon: "IntegrationIcon" }));

@@ -1,14 +1,12 @@
-import { MapHudBackdrop, useMapHud } from "./map-hud";
 import { useFocusStyles } from "./focus";
 import { useThemeColors } from "../theme";
 import { useRef, type ReactNode } from "react";
 import { AppText, textStyle } from "./section";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, View } from "react-native";
 import { Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "./icon-button";
-import { playCue } from "../lib/haptics";
 
 
 
@@ -22,37 +20,6 @@ interface ScreenHeaderProps {
   trailing?: ReactNode;
 }
 
-export function GlassDismissButton({
-  label,
-  onPress,
-}: {
-  label: string;
-  onPress: () => void;
-}) {
-  const hud = useMapHud();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={() => {
-        void playCue("light");
-        onPress();
-      }}
-      style={({ pressed }) => ({
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        ...hud.chrome,
-        alignItems: "center",
-        justifyContent: "center",
-        opacity: pressed ? 0.65 : 1,
-      })}
-    >
-      <MapHudBackdrop radius={22} />
-      <AppText role="label">×</AppText>
-    </Pressable>
-  );
-}
 function IOSScreenHeader({ title, onBack, localBack = false, hidden = false }: ScreenHeaderProps) {
 const c=useThemeColors();
 

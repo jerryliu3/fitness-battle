@@ -30,9 +30,23 @@ Use `FocusSegments` (`compact` for toolbar-sized rows). Do not hand-roll `c.soft
 
 Audited call sites: crew venue **Group / Individual** (paper card), chart range toggles (already `FocusSegments`).
 
-## Audit backlog
+## Deep audit (December 2026)
 
-- `journey-space` map header: replace bespoke glass `Pressable` with `IconButton` `glass`.
-- `IconButton` `glass`: transparent shell + backdrop only (no double `pillFill`).
-- Paper `ChoicePicker`: explicit `glass={false}` on Progress / profile forms.
-- Web: keep `BackButton` on paper; `club-icon-button` on HUD only.
+**Fixed in chrome stack (#1355–#1357)**
+
+- Chevron `back` glyph in `@fitness-battle/shared` product icons.
+- Crew venue **Group / Individual** → `FocusSegments` `compact`.
+- `IconButton` `glass`: transparent shell, `hud.chrome` border only, `overflow: hidden`.
+- `MaterialClose` `glass` prop; sync review uses `glass={false}`.
+- Paper `ChoicePicker` on Progress (`performance-space`) and profile gender picker.
+- `journey-space` HUD back → `IconButton` `glass`.
+- `ReplaySpeedControl` trigger: transparent under `MapHudBackdrop`.
+- Field expanded **Events & standings** chip: no stacked rgba fill under HUD chrome.
+- Removed unused `GlassDismissButton` (`screen-header`).
+
+**Still intentional / follow-up**
+
+- Journey horizon capsule uses `back` / `forward` for **date** prev/next (not screen back).
+- `ChoicePicker` defaults to `glass={true}`; add `glass={false}` when new pickers land on paper cards.
+- Web HUD vs paper backs remain route-specific (`.club-icon-button` vs settings chrome).
+- Glass migration stack (#1337–#1349) should merge before depending on `mapHud` token sweep on `main`.
