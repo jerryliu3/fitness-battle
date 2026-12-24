@@ -67,7 +67,10 @@ export type ResolveAppRouteInput = {
   intent?: string | null;
 };
 
-/** `/athlete` used for Welcome → sign-in / sign-up; never bounce to Home or Welcome. */
+/**
+ * `/athlete` auth marketing/setup funnel — never bounce to Home or Welcome.
+ * Sign-up keeps a signed-in session (Welcome overtake / OAuth continue); sign-in clears first on Welcome.
+ */
 export function isAthleteAuthFunnelPath(
   pathname: string,
   presentation?: string | null,

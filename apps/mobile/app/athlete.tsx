@@ -134,19 +134,18 @@ const styles=useThemedStyles(stylesThemes);
   const appliedTracker = useRef<string | null>(null);
   const signingOutForFunnel = useRef(false);
   const [historyOffer, setHistoryOffer] = useState<ProviderId | null>(null);
-  const authFunnel =
-    params.presentation === "onboarding" ||
-    params.intent === "sign-in" ||
-    params.intent === "sign-up";
+  /** Welcome → “I already have an account” only; sign-up funnel keeps an existing session. */
+  const welcomeSignInFunnel =
+    params.presentation === "onboarding" && params.intent === "sign-in";
 
   useEffect(() => {
-    if (!authFunnel || trackerPreview || !user) return;
+    if (!welcomeSignInFunnel || trackerPreview || !user) return;
     if (signingOutForFunnel.current) return;
     signingOutForFunnel.current = true;
     void signOut().finally(() => {
       signingOutForFunnel.current = false;
     });
-  }, [authFunnel, trackerPreview, user?.id, signOut]);
+  }, [welcomeSignInFunnel, trackerPreview, user?.id, signOut]);
   function dismissHistory() {
     setHistoryOffer(null);
     if (user) void AsyncStorage.getItem(`onboarding-connect-return:${user.id}`).then(marker => {
@@ -241,8 +240,8 @@ const styles=useThemedStyles(stylesThemes);
   const rowBusy = syncBusy || Boolean(busyProvider);
   const signedIn = Boolean(user);
   const fromOnboarding =
-    authFunnel || (!signedIn && params.from === "onboarding");
-  const showSignInEntry = !trackerPreview && (!signedIn || authFunnel);
+    welcomeSignInFunnel || (!signedIn && params.from === "onboarding");
+  const showSignInEntry = !trackerPreview && (!signedIn || welcomeSignInFunnel);
 
   const titles = { profile: "Edit profile", connections: "Data Sync", preferences: "Preferences", scoring: "How scoring works", account: "Account" };
   const exitAthletePanel = () => {

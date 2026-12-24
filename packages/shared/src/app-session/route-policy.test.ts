@@ -172,6 +172,18 @@ describe("resolveAppRoute", () => {
       }),
     ).toBeNull();
   });
+
+  it("keeps a signed-in ready user on athlete during sign-up funnel", () => {
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: "sign-up",
+        pathname: "/athlete",
+        intent: "sign-up",
+        guestIntro: { introCompleted: true, matchesEmail: true },
+      }),
+    ).toBeNull();
+  });
 });
 
 describe("helpers", () => {
