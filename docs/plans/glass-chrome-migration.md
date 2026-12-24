@@ -76,7 +76,11 @@ Ship **tier B via the existing `MaterialPanel` / `MapHudBackdrop` API** on Andro
 | Phase | Scope | Status |
 | --- | --- | --- |
 | **0** | Contract, primitive docs, capability matrix, sheet overlay CSS | Complete (four stacked PRs from #1337) |
+<<<<<<< HEAD
 | **1** | Token alignment, Android `MaterialPanel` strategy, Android tab bar `MapHudBackdrop` | In progress (#1342) |
+=======
+| **1** | Token alignment, Android `MaterialPanel` strategy, Android tab bar `MapHudBackdrop` | In progress (#TBD) |
+>>>>>>> 1e1ade16 (feat(glass): Phase 1 HUD tokens, Android tab bar, paper pickers)
 | **2** | Tab bar parity (Android `PhoneTabBar`, web tabs) | Partial (Android bar uses HUD stack; web already glass) |
 | **3** | Context-aware menus / `ChoicePicker` on paper | Partial (opaque pickers on prefs/effort/leaderboards/history/manual activity) |
 | **4** | Immersive back / toolbar consistency | Partial (`competition-moment` glass back) |
