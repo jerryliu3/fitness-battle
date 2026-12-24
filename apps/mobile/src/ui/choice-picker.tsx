@@ -60,14 +60,7 @@ const hud = useMapHud();
 const f=useFocusStyles();
 const s=useThemedStyles(sThemes);
 const triggerStyle = glass
-  ? [
-      s.trigger,
-      s.triggerGlass,
-      {
-        borderColor: hud.chrome?.borderColor ?? c.line,
-        backgroundColor: hud.chrome?.backgroundColor ?? c.card,
-      },
-    ]
+  ? [s.trigger, s.triggerGlass, hud.chrome]
   : s.trigger;
 
   const { open, close, toggle, anchorRef, menuLayout } = useAnchoredMenu({
@@ -89,7 +82,7 @@ const triggerStyle = glass
             : { flex: 1, flexShrink: 1, justifyContent: "space-between" },
         ]}
       >
-        <Text numberOfLines={1} style={[textStyle("body"), { flexShrink: 1, color: c.ink }]}>{options[selected]?.label ?? placeholder}</Text>
+        <Text numberOfLines={1} style={[textStyle("body"), { flexShrink: 1, color: glass ? hud.ink : c.ink }]}>{options[selected]?.label ?? placeholder}</Text>
         <ChevronDown />
       </View>
       <SystemChoice dark={mode === "dark"} label={label} value={value} options={options} style={StyleSheet.absoluteFill}
@@ -111,7 +104,7 @@ const triggerStyle = glass
           style={({ pressed }) => [triggerStyle, open && s.triggerOpen, pressed && { opacity: 0.7 }, { overflow: "hidden" }]}
         >
           {glass ? <MapHudBackdrop radius={12} /> : null}
-          <Text numberOfLines={1} style={[textStyle("body"), { flexShrink: 1, color: c.ink }]}>
+          <Text numberOfLines={1} style={[textStyle("body"), { flexShrink: 1, color: glass ? hud.ink : c.ink }]}>
             {options[selected]?.label ?? placeholder}
           </Text>
           <ChevronDown />

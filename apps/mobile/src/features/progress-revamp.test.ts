@@ -448,7 +448,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     await selectRaceLayer();
     await vi.waitFor(() => expect(JSON.stringify(renderer.toJSON())).toContain("Central Park Outer Loop"));
     await pressJourneyControl("Map options, showing race destinations");
-    await pressJourneyControl("Group by country");
+    await pressJourneyControl("Group race destinations by country");
     expect(JSON.stringify(renderer.toJSON())).toContain("United States");
     expect(JSON.stringify(renderer.toJSON())).not.toContain("Central Park Outer Loop");
     const city = renderer.root.findByProps({ accessibilityLabel: "Explore New York races" });
@@ -461,18 +461,15 @@ describe("Revamped Progress Screen & Spaces", () => {
     expect(race!.props.accessibilityState.selected).toBe(true);
   });
 
-  it("keeps the date picker open when changing scope and filters the history", async () => {
+  it("filters the history when changing horizon scope", async () => {
     const activity = recordedActivity("old", 1800, "cycling", 8000);
     mock.state!.activities.push({ ...activity, startedAt: "2026-11-02T05:20:00Z" });
     await act(async () => { renderer = create(createElement(JourneySpace, { state: mock.state! })); });
     await pressJourneyControl("Date range, week");
-    const month = renderer.root.findByProps({ accessibilityLabel: "Month", accessibilityRole: "radio" });
-    const labelStyle = month.findByType("Text" as never).props.style;
     await pressJourneyControl("Month");
-    expect(month.findAllByType("Text" as never)[0].props.style).toEqual(labelStyle);
-    expect(renderer.root.findByProps({ accessibilityLabel: "Date range, month" }).props.accessibilityState.expanded).toBe(true);
+    expect(renderer.root.findByProps({ accessibilityLabel: "Date range, month" }).props.accessibilityState.expanded).toBe(false);
     expect(renderer.root.findByType("SectionList" as never).props.sections.flatMap((section: {data: Activity[]}) => section.data).map((a: Activity) => a.id)).toContain("old");
-    await pressJourneyControl("Week");
+    await act(async () => { renderer = create(createElement(JourneySpace, { state: mock.state!, initialHorizon: "week" })); });
     const sections = renderer.root.findByType("SectionList" as never).props.sections;
     expect(sections.flatMap((section: {data: Activity[]}) => section.data).map((a: Activity) => a.id)).not.toContain("old");
     expect(sections[0].title).toContain("Tuesday, Nov 10");
@@ -487,7 +484,7 @@ describe("Revamped Progress Screen & Spaces", () => {
     await pressJourneyControl("Date range, week");
     await pressJourneyControl("Year");
     expect(sheet.props.index).toBe(0);
-    expect(renderer.root.findByProps({ accessibilityLabel: "Date range, year" }).props.accessibilityState.expanded).toBe(true);
+    expect(renderer.root.findByProps({ accessibilityLabel: "Date range, year" }).props.accessibilityState.expanded).toBe(false);
   });
 
   it("puts all six activities in the sheet and keeps the selected card compact", async () => {

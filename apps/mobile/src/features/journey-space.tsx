@@ -18,6 +18,7 @@ import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
 import { MaterialPanel } from "../ui/material-panel";
 import { useStandingsSheetMaterial } from "../ui/standings-sheet-material";
 import { AppIcon } from "../ui/app-icon";
+import { AnchoredMenu, AnchoredMenuItem, useAnchoredMenu } from "../ui/anchored-menu";
 import { FocusButton, FocusTextButton } from "../ui/focus";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { AppText } from "../ui/section";
@@ -59,9 +60,9 @@ export function JourneySpace({ state, initialHorizon, onBack }: {
   const [horizon, setHorizon] = useState<TrainingRange>(initialHorizon ?? autoPeriod.horizon);
   const [anchor, setAnchor] = useState<Date | null>(initialHorizon ? null : autoPeriod.anchor);
   const viewed = anchor ?? now;
-  const [capsuleOpen, setCapsuleOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [layer, setLayer] = useState<"activities" | "races">("activities");
+  const layerMenu = useAnchoredMenu({ minWidth: 220, estimatedHeight: layer === "races" ? 148 : 96, placement: "below" });
+  const horizonMenu = useAnchoredMenu({ minWidth: 160, estimatedHeight: 132, placement: "below" });
   const [sheetIndex, setSheetIndex] = useState(0);
   const sheetRef = useRef<BottomSheet>(null);
   const reopenSheet = useRef(0);
@@ -311,46 +312,78 @@ export function JourneySpace({ state, initialHorizon, onBack }: {
           </View>
           <View style={styles.headerSpacer} />
         </View>
-        <View pointerEvents="box-none" style={styles.secondaryActions}>
+        <View pointerEvents="box-none" style={styles.secondaryActions} ref={layerMenu.anchorRef} collapsable={false}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Map options, showing ${layerName.toLowerCase()}`}
-            accessibilityState={{ expanded: menuOpen }} onPress={() => { onMapPress(); setCapsuleOpen(false); setMenuOpen(open => !open); }}
-            style={[styles.mapOption, hud.chrome]}>
+            accessibilityState={{ expanded: layerMenu.open }} onPress={() => { onMapPress(); horizonMenu.close(); layerMenu.toggle(); }}
+            style={[styles.mapOption, hud.chrome, styles.glassTrigger]}>
             <MapHudBackdrop radius={12} />
             <AppText role="label" style={{ color: hud.ink }}>{layerName} ▾</AppText>
           </Pressable>
         </View>
-        <View pointerEvents="box-none" style={styles.secondaryActions}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Date range, ${horizon}`} accessibilityState={{ expanded: capsuleOpen }}
-            onPress={() => { onMapPress(); setMenuOpen(false); setCapsuleOpen(open => !open); }} style={[styles.icon, styles.glassButton, hud.chrome]}>
+        <View pointerEvents="box-none" style={styles.secondaryActions} ref={horizonMenu.anchorRef} collapsable={false}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Date range, ${horizon}`} accessibilityState={{ expanded: horizonMenu.open }}
+            onPress={() => { onMapPress(); layerMenu.close(); horizonMenu.toggle(); }} style={[styles.icon, styles.glassButton, hud.chrome, styles.glassTrigger]}>
             <MapHudBackdrop radius={22} />
             <AppIcon name="calendar" size={19} color={hud.ink} />
           </Pressable>
         </View>
-        {capsuleOpen && (
-          <View accessibilityRole="radiogroup" accessibilityLabel="Time horizon" style={[styles.menu, styles.dateOptions, hud.chrome]}>
-            <MapHudBackdrop radius={12} />
-            {JOURNEY_HORIZON_CHOICES.map(({ value, label }) => (
-              <Pressable key={value} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: value === horizon }}
-                style={styles.dateOption} onPress={() => setHorizon(value)}>
-                <AppText role="label" style={{ color: hud.ink }}>{label}</AppText>
-                {value === horizon && <AppText role="label" style={{ color: hud.accent }}>✓</AppText>}
-              </Pressable>
-            ))}
-          </View>
-        )}
-        {menuOpen && <View style={[styles.menu, hud.chrome]}>
-          <MapHudBackdrop radius={12} />
+        <AnchoredMenu
+          open={layerMenu.open}
+          onClose={layerMenu.close}
+          menuLayout={layerMenu.menuLayout}
+          accessibilityLabel="Close map layer menu"
+          variant="glass"
+          dimBackdrop={false}
+        >
           {(["activities", "races"] as const).map(value => (
-            <Pressable key={value} accessibilityRole="radio" accessibilityLabel={value === "activities" ? "Show activities" : "Show race destinations"}
-              accessibilityState={{ checked: layer === value }} style={styles.menuRow}
-              onPress={() => { setLayer(value); setMenuOpen(false); }}>
-              <AppText role="label" style={{ color: hud.ink }}>{value === "activities" ? "Activities" : "Race destinations"}{layer === value ? " ✓" : ""}</AppText>
-            </Pressable>
+            <AnchoredMenuItem
+              key={value}
+              label={value === "activities" ? "Activities" : "Race destinations"}
+              accessibilityLabel={value === "activities" ? "Show activities" : "Show race destinations"}
+              selected={layer === value}
+              onPress={() => {
+                setLayer(value);
+                layerMenu.close();
+              }}
+            />
           ))}
-          {layer === "races" && <FocusTextButton label={group === "city" ? "Group by country" : "Group by city"} onPress={() => {
-            setGroup(group === "city" ? "country" : "city"); setRaceId(""); setSelectedRaceRoute(""); setMenuOpen(false);
-          }} />}
-        </View>}
+          {layer === "races" ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={group === "city" ? "Group race destinations by country" : "Group race destinations by city"}
+              onPress={() => {
+                setGroup(group === "city" ? "country" : "city");
+                setRaceId("");
+                setSelectedRaceRoute("");
+                layerMenu.close();
+              }}
+              style={({ pressed }) => [{ minHeight: 44, paddingHorizontal: 12, justifyContent: "center" }, pressed && { opacity: 0.7 }]}
+            >
+              <AppText role="label" style={{ color: hud.ink }}>{group === "city" ? "Group by country" : "Group by city"}</AppText>
+            </Pressable>
+          ) : null}
+        </AnchoredMenu>
+        <AnchoredMenu
+          open={horizonMenu.open}
+          onClose={horizonMenu.close}
+          menuLayout={horizonMenu.menuLayout}
+          accessibilityLabel="Close time horizon menu"
+          variant="glass"
+          dimBackdrop={false}
+        >
+          {JOURNEY_HORIZON_CHOICES.map(({ value, label }) => (
+            <AnchoredMenuItem
+              key={value}
+              label={label}
+              accessibilityLabel={label}
+              selected={value === horizon}
+              onPress={() => {
+                setHorizon(value);
+                horizonMenu.close();
+              }}
+            />
+          ))}
+        </AnchoredMenu>
       </View>
 
       <View pointerEvents={chosen || sheetIndex < 0 ? "none" : "box-none"}
@@ -409,16 +442,13 @@ const styles = StyleSheet.create({
   capsule: { flex: 1, maxWidth: 238, minWidth: 0, borderRadius: 14, borderWidth: 1, paddingHorizontal: 2 },
   controls: { flexDirection: "row", alignItems: "center" },
   dateLabel: { flex: 1, minWidth: 0, textAlign: "center" },
-  dateOptions: { minWidth: 145 },
   secondaryActions: { alignItems: "flex-end", gap: 6 },
-  dateOption: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 20 },
   glassButton: { borderRadius: 22 },
+  glassTrigger: { overflow: "hidden", backgroundColor: "transparent" },
   icon: { minWidth: 44, minHeight: 44, justifyContent: "center", alignItems: "center" },
   disabled: { opacity: 0.35 },
   grow: { flex: 1, minWidth: 0 },
-  mapOption: { alignSelf: "flex-end", borderRadius: 10, borderWidth: 1, minHeight: 44, paddingHorizontal: 10, justifyContent: "center" },
-  menu: { alignSelf: "flex-end", borderRadius: 12, borderWidth: 1, paddingHorizontal: 12 },
-  menuRow: { minHeight: 44, justifyContent: "center" },
+  mapOption: { alignSelf: "flex-end", borderRadius: 10, minHeight: 44, paddingHorizontal: 10, justifyContent: "center" },
   sheetHost: { zIndex: 2 },
   sheetBackground: { borderRadius: 26, borderWidth: 1, overflow: "hidden" },
   sheetHeader: { paddingLeft: 16, paddingRight: 8 },
