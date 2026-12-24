@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/react-native";
 import * as Updates from "expo-updates";
 import {
   resolveTelemetryEnvironment,
+  shouldDropSimulatorAppHangTelemetryEvent,
   shouldDropTelemetryErrorMessage,
 } from "@fitness-battle/shared";
 import { mobileEnv } from "./env";
@@ -22,6 +23,7 @@ Sentry.init({
   beforeSend(event) {
     const message = event.exception?.values?.[0]?.value ?? event.message;
     if (shouldDropTelemetryErrorMessage(message)) return null;
+    if (shouldDropSimulatorAppHangTelemetryEvent(event)) return null;
     return event;
   },
 });
