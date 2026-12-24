@@ -23,6 +23,12 @@ or GPS).
 | `MobileScreenTracker` | `screen_viewed` + `$screen` on route changes (`screen`, `tab`, `previous_screen`, `duration_ms` on prior screen) |
 | Auth | `identify(supabase user id)` when signed in; `reset()` when signed out |
 | `LaunchGate` | **`app_launch_completed` once per cold start** when the launch cover opens (milestone ms, cache hit flag, platform) |
+| `connectCloudTrackerWithTelemetry` | `tracker_connect_started` / `tracker_connect_completed` / `tracker_sync_failed` (OAuth connect failures only) |
+| `use-activity-sync`, Athlete device sync | `workout_logged` when new activities land; `tracker_sync_failed` on errors |
+| `HomeActivityActions` | `cta_clicked` (add activity), `workout_logged` (manual save) |
+| Onboarding flow | `onboarding_step_completed` per step transition + `battle_joined` on first sport opt-ins |
+| Arena `claimEntry` | `battle_joined`, `cta_clicked` (`arena.claim_entry`) |
+| Athlete preferences toggles | `battle_joined` when enabling a sport without an enrollment |
 | Onboarding globe | `onboarding_screen_*`, `globe_*`, `sport_card_selected` |
 
 **Free-tier defaults:** touch autocapture is **off**. Session replay is **off** unless
@@ -42,12 +48,11 @@ to the app cache (preview profile); PostHog is the cross-user aggregate.
 
 Web does not yet emit `app_launch_completed` (no native launch cover).
 
-### Defined but not wired
+### Still unwired on mobile
 
-These names exist in `TelemetryEventMap` but have **no production call sites** yet:
-
-`cta_clicked`, `onboarding_step_completed`, `battle_joined`, `tracker_connect_*`,
-`tracker_sync_failed`, `workout_logged`.
+`onboarding_step_completed` is wired for the main onboarding wizard; welcome/globe
+intro uses the dedicated `onboarding_screen_*` events. Crew-board demo flows and
+one-off web-only CTAs may still lack `battle_joined` / `cta_clicked`.
 
 ## Free tier guidance
 

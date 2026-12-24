@@ -38,6 +38,7 @@ import { requestApi } from "../../src/lib/api";
 import { mobileEnv } from "../../src/lib/env";
 import { usePullRefresh } from "../../src/lib/use-activity-sync";
 import { useCompeteStore } from "../../src/lib/compete-store";
+import { trackProductEvent } from "../../src/lib/product-telemetry";
 
 import { FocusSheet } from "../../src/ui/focus";
 import { AmbientGoldWash } from "../../src/ui/ambient-gold-wash";
@@ -329,8 +330,13 @@ const f=useFocusStyles();
     joinFlight.current = flight; setJoinError("");
     const joiningAccount = accountKey;
     try {
-      if (sport === "sleep") dispatch({ type: "opt-in-health", metric: "sleep", accountId: user.id });
-      else {
+      if (sport === "sleep") {
+        dispatch({ type: "opt-in-health", metric: "sleep", accountId: user.id });
+        trackProductEvent("battle_joined", {
+          battle_id: "sleep",
+          source: registrationCrew ? "arena_crew" : "arena",
+        });
+      } else {
         let crewBoard: CrewBoardPin | null = null;
         if (registrationCrew) {
           const result = await requestApi<{ pin: CrewBoardPin }>(mobileEnv.apiUrl, accessToken, "/api/crews/field", { body: { crewId: registrationCrew } });
@@ -341,6 +347,15 @@ const f=useFocusStyles();
         if (latestState.current?.ratings.some(r => r.sport === sport && r.optedIn)) throw Error("You already have an entry for this sport.");
         dispatch({ type: "set-primary", sport, accountId: user.id });
         dispatch({ type: "opt-in", sport, crewBoard, accountId: user.id });
+        trackProductEvent("battle_joined", {
+          battle_id: sport,
+          source: registrationCrew ? "arena_crew" : "arena",
+        });
+        trackProductEvent("cta_clicked", {
+          id: "arena.claim_entry",
+          screen: "/arena",
+          label: "Join event",
+        });
       }
       setSelection({ account: accountKey, sport });
     } catch (e) {

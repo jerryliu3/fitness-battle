@@ -18,6 +18,7 @@ import { Link } from "expo-router";
 import { useEffect, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useAuth } from "../lib/auth";
+import { trackProductEvent } from "../lib/product-telemetry";
 import { useCompeteStore } from "../lib/compete-store";
 import { FocusButton, FocusSheet } from "../ui/focus";
 
@@ -45,6 +46,11 @@ export function HomeActivityActions({
     !sport || !minutes.trim() || (sportById(sport).gps && !miles.trim());
 
   function openManualSheet() {
+    trackProductEvent("cta_clicked", {
+      id: compact ? "home.add_activity_icon" : "home.add_activity",
+      screen: "/today",
+      label: "Add activity",
+    });
     setSport("");
     setMiles("");
     setFormError("");
@@ -109,6 +115,7 @@ export function HomeActivityActions({
                     startedAt: when.startedAt,
                     activityId: `manual-${Date.now()}-${Math.random().toString(36).slice(2)}`,
                   });
+                  trackProductEvent("workout_logged", { sport, source: "manual" });
                   setOpen(false);
                   setMiles("");
                   setMinutes("");

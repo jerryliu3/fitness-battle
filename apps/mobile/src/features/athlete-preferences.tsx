@@ -9,6 +9,7 @@ import { TimezonePicker } from "../ui/timezone-picker";
 import { FocusSegments, useFocusStyles } from "../ui/focus";
 import { HapticPreference } from "../ui/haptic-preference";
 import { AppText, SectionHeader } from "../ui/section";
+import { trackProductEvent } from "../lib/product-telemetry";
 
 export function AthletePreferencesFields({
   state,
@@ -69,15 +70,21 @@ export function AthletePreferencesFields({
               style={{ alignSelf: "center", marginVertical: 0 }}
               accessibilityLabel={`Toggle ${sport.name} active status`}
               value={active}
-              onValueChange={(enabled) =>
+              onValueChange={(enabled) => {
+                if (enabled && !enrollment) {
+                  trackProductEvent("battle_joined", {
+                    battle_id: sport.id,
+                    source: "athlete_preferences",
+                  });
+                }
                 dispatch(
                   enabled
                     ? enrollment
                       ? { type: "resume-renewal", sport: sport.id }
                       : { type: "opt-in", sport: sport.id, crewBoard: null }
                     : { type: queued ? "opt-out" : "schedule-leave", sport: sport.id },
-                )
-              }
+                );
+              }}
             />
           </View>
         );

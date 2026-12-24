@@ -59,6 +59,7 @@ export interface TelemetryEventMap {
   tracker_connect_completed: {
     provider: TelemetryTrackerProvider;
     surface: string;
+    stub?: boolean;
   };
   tracker_sync_failed: {
     provider: TelemetryTrackerProvider;

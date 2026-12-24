@@ -47,10 +47,12 @@ import {
   syncHealthConnect,
 } from "../src/lib/device-health";
 import { providersForDevice } from "../src/lib/platform-providers";
+import { isCloudOAuthProvider } from "../src/lib/tracker-connect";
 import {
-  isCloudOAuthProvider,
-  startCloudTrackerConnect,
-} from "../src/lib/tracker-connect";
+  connectCloudTrackerWithTelemetry,
+  telemetryTrackerProvider,
+  trackProductEvent,
+} from "../src/lib/product-telemetry";
 import { SHELL_RADIUS } from "../src/theme";
 import { FocusButton, FocusSheet } from "../src/ui/focus";
 import { AthleteCrest } from "../src/features/athlete-crest";
@@ -354,6 +356,13 @@ const styles=useThemedStyles(stylesThemes);
     }
     setSyncBusy(true);
     setNote(null);
+    const telemetryProvider = telemetryTrackerProvider(providerId);
+    if (telemetryProvider) {
+      trackProductEvent("tracker_connect_started", {
+        provider: telemetryProvider,
+        surface: "athlete_device_sync",
+      });
+    }
     try {
       const localOnly = offlineMode;
       const ingestAuth = {
@@ -389,12 +398,37 @@ const styles=useThemedStyles(stylesThemes);
         });
       }
       if (!result.ok) {
+        if (telemetryProvider) {
+          trackProductEvent("tracker_sync_failed", {
+            provider: telemetryProvider,
+            reason: result.message ?? "device_sync",
+          });
+        }
         setNote("Sync failed");
       } else {
+        const imported = result.activities?.length ?? 0;
+        if (imported > 0) {
+          trackProductEvent("workout_logged", {
+            source: providerId,
+            sport: result.activities?.[0]?.sport,
+          });
+        }
+        if (telemetryProvider && (result.ok || result.authorized)) {
+          trackProductEvent("tracker_connect_completed", {
+            provider: telemetryProvider,
+            surface: "athlete_device_sync",
+          });
+        }
         setNote(null);
         setHistoryOffer(providerId);
       }
     } catch {
+      if (telemetryProvider) {
+        trackProductEvent("tracker_sync_failed", {
+          provider: telemetryProvider,
+          reason: "device_sync",
+        });
+      }
       setNote("Sync failed");
     } finally {
       setSyncBusy(false);
@@ -421,7 +455,10 @@ const styles=useThemedStyles(stylesThemes);
     setNote(null);
     try {
       if (inlineConnections) await AsyncStorage.setItem(`onboarding-connect-return:${user.id}`, "1");
-      const result = await startCloudTrackerConnect(providerId);
+      const result = await connectCloudTrackerWithTelemetry(
+        providerId,
+        inlineConnections ? "onboarding_connections" : "athlete_connections",
+      );
       if (inlineConnections && (result.tracker || result.stub) && result.tracker !== "connected") {
         await AsyncStorage.removeItem(`onboarding-connect-return:${user.id}`);
         router.replace("/onboarding");

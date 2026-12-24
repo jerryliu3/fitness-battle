@@ -73,7 +73,15 @@ import { mobileEnv } from "../src/lib/env";
 import { useOnboardingCatalog } from "../src/lib/onboarding-catalog";
 import { providersForDevice } from "../src/lib/platform-providers";
 import { createAppleHealthDeps, createHealthConnectDeps, requestDeviceHealthAuthorization, syncAppleHealth, syncHealthConnect } from "../src/lib/device-health";
-import { isCloudOAuthProvider, startCloudTrackerConnect } from "../src/lib/tracker-connect";
+import { isCloudOAuthProvider } from "../src/lib/tracker-connect";
+import {
+  connectCloudTrackerWithTelemetry,
+  telemetryTrackerProvider,
+  trackProductEvent,
+} from "../src/lib/product-telemetry";
+import { useTrackMobileEvent } from "../src/lib/analytics";
+
+const ONBOARDING_STEP_IDS = ["profile", "tracker", "calibrate", "ticket"] as const;
 import { playCue, playPattern } from "../src/lib/haptics";
 
 const CALIBRATION_SUPPORTED_PROVIDERS = new Set<ProviderId>(["apple_health", "google_health", "strava", "garmin", "whoop", "oura"]);
@@ -110,6 +118,8 @@ export default function Onboarding() {
   const [ready, setReady] = useState(false);
   const [loadedKey, setLoadedKey] = useState("");
 
+  const track = useTrackMobileEvent();
+  const previousOnboardingStep = useRef(0);
   const [step, setStep] = useState(0);
   const [registered, setRegistered] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -117,6 +127,17 @@ export default function Onboarding() {
   const owner = useRef(user?.id);
   owner.current = user?.id;
   useEffect(() => () => { owner.current = undefined; }, []);
+
+  useEffect(() => {
+    if (preview || !ready) return;
+    if (step > previousOnboardingStep.current) {
+      track("onboarding_step_completed", {
+        step: ONBOARDING_STEP_IDS[previousOnboardingStep.current] ?? String(previousOnboardingStep.current),
+        step_index: previousOnboardingStep.current,
+      });
+    }
+    previousOnboardingStep.current = step;
+  }, [step, preview, ready, track]);
 
   const localeDefaults = useMemo(() => detectLocaleDefaults(), []);
   const [name, setName] = useState("");
@@ -813,6 +834,17 @@ export default function Onboarding() {
           setWearableNote(auth.message ?? "Could not authorize tracker access.");
           return;
         }
+        const deviceProvider = telemetryTrackerProvider(provider);
+        if (deviceProvider) {
+          trackProductEvent("tracker_connect_started", {
+            provider: deviceProvider,
+            surface: "onboarding",
+          });
+          trackProductEvent("tracker_connect_completed", {
+            provider: deviceProvider,
+            surface: "onboarding",
+          });
+        }
         calibrationStartedForRun.current = null;
         setCalibrationMode("sync");
         setCalibrationProvider(provider);
@@ -840,7 +872,7 @@ export default function Onboarding() {
     setWearableBusy(true);
     try {
       await AsyncStorage.setItem(`onboarding-connect-return:${user.id}`, "1");
-      const result = await startCloudTrackerConnect(provider);
+      const result = await connectCloudTrackerWithTelemetry(provider, "onboarding");
       await AsyncStorage.removeItem(`onboarding-connect-return:${user.id}`).catch(() => {});
       if (owner.current !== user.id) return;
       if (result.tracker === "connected") {
@@ -961,9 +993,11 @@ export default function Onboarding() {
     for (const item of eventsToJoin) {
       if (!state.ratings.some((r) => r.sport === item && r.optedIn)) {
         dispatch({ type: "opt-in", sport: item, accountId: user.id });
+        trackProductEvent("battle_joined", { battle_id: item, source: "onboarding" });
       }
     }
     dispatch({ type: "set-primary", sport });
+    track("onboarding_step_completed", { step: "complete", step_index: ONBOARDING_STEP_IDS.length });
     dispatch({ type: "complete-onboarding" });
     void AsyncStorage.removeItem(key).catch(() => {});
     if (guestImported) void AsyncStorage.multiRemove([GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY]).catch(() => {});
