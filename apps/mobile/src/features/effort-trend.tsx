@@ -25,8 +25,8 @@ const f=useFocusStyles();
   );
   return <ChartFrame><View style={f.section}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-      <ChoicePicker compact systemMenu label="Effort chart score track" value={track} options={SCORE_TRACK_CHOICES} onChange={nextTrack => setLens({ scope, track: nextTrack })} />
-      <ChoicePicker compact systemMenu label="Effort chart time range" value={range} options={EFFORT_RANGE_CHOICES} onChange={setRange} />
+      <ChoicePicker compact glass={false} systemMenu label="Effort chart score track" value={track} options={SCORE_TRACK_CHOICES} onChange={nextTrack => setLens({ scope, track: nextTrack })} />
+      <ChoicePicker compact glass={false} systemMenu label="Effort chart time range" value={range} options={EFFORT_RANGE_CHOICES} onChange={setRange} />
     </View>
     <OpenLineChart hideTrendLine showAxes={true} live key={`${scope}:${track}`} chart={chart} label={`${track === "open" ? "Open" : "GPS tracked"} effort score history`} unit="Effort score" range={range} onRangeChange={setRange} />
   </View></ChartFrame>;

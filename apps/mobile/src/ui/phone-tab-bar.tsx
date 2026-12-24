@@ -9,6 +9,7 @@ import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { playCue } from "../lib/haptics";
+import { MapHudBackdrop, useMapHud } from "./map-hud";
 
 const tabIcons = { today: "home", arena: "compete", you: "progress", field: "crew" } as const;
 
@@ -43,13 +44,22 @@ export function PhoneTabBar({
 }: PhoneTabBarProps) {
 const SHELL_COLORS=useThemeColors();
 const styles=useThemedStyles(stylesThemes);
+const hud = useMapHud();
 
   const insets = useSafeAreaInsets();
   return (
     <View
       accessibilityRole="tablist"
-      style={[styles.bar, { bottom: Math.max(insets.bottom, 10) }]}
+      style={[
+        styles.bar,
+        {
+          bottom: Math.max(insets.bottom, 10),
+          borderColor: hud.chrome?.borderColor ?? styles.bar.borderColor,
+          backgroundColor: "transparent",
+        },
+      ]}
     >
+      <MapHudBackdrop radius={28} />
       {state.routes.map((route, index) => {
         const tab = SHELL_TABS.find(
           (item) => item.id === (route.name as ShellTabId),
@@ -111,16 +121,13 @@ const stylesThemes = createThemedStyles(themeColors=>{const SHELL_COLORS=themeCo
     borderRadius: 28,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: `${themeColors.card}cc`,
+    overflow: "hidden",
     shadowColor: themeColors.shadow,
     shadowOpacity: 0.12,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
     paddingHorizontal: 12,
-    backgroundColor: `${themeColors.surfaceNavigation}ed`,
-    borderTopWidth: 1,
-    borderTopColor: SHELL_COLORS.line,
   },
   tab: {
     flex: 1,

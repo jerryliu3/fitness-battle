@@ -27,7 +27,7 @@ const size = dotted ? 28 : 44;
     onPress={() => { if (disabled) return; if (haptic) void playCue("light"); onPress(); }}
     style={({ pressed }) => ({ width: size, height: size, borderRadius: size / 2, borderWidth: dotted ? 0 : 1,
       borderColor: glass ? (hud.chrome?.borderColor ?? "rgba(255, 255, 255, 0.16)") : c.line,
-      backgroundColor: dotted ? "transparent" : primary ? undefined : glass ? (hud.chrome?.backgroundColor ?? "rgba(20, 20, 19, 0.72)") : c.card,
+      backgroundColor: dotted ? "transparent" : primary ? undefined : glass ? (hud.pillFill ?? hud.chrome?.backgroundColor) : c.card,
       alignItems: "center", justifyContent: "center",
       opacity: disabled ? 0.4 : pressed ? 0.65 : 1 })}>
     {dotted && (

@@ -15,6 +15,10 @@ vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ bottom: 0 }),
 }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
+vi.mock("./map-hud", () => ({
+  MapHudBackdrop: "MapHudBackdrop",
+  useMapHud: () => ({ chrome: { borderColor: "rgba(255,255,255,0.16)" } }),
+}));
 import { PhoneTabBar } from "./phone-tab-bar";
 
 let renderer: ReactTestRenderer;
