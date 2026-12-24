@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Daily Rhythm — Aurora finalists</title>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <title>Daily Rhythm — Aurora finalists (build 2025-12-24b)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
@@ -57,10 +58,10 @@
 </head>
 <body>
   <div class="wrap">
-    <h1>Aurora finalists</h1>
+    <h1>Aurora finalists <span style="font-size:0.75rem;color:var(--muted);font-weight:600">build 2025-12-24b</span></h1>
     <p class="lede">
       Same saturated aurora stroke on the real arc (r&nbsp;100, stroke&nbsp;31). Same sync icon + catch-up.
-      <strong>B — Aurora sweep:</strong> growing ring clip + linear opacity (1.0 only at the end). No debug dots, no blur bloom at anchor.
+      <strong>B</strong> fade-out uses the <strong>same sin² pulse</strong> as <strong>A</strong> (descending half of <code>AURORA_PULSE_MS</code>).
     </p>
     <div class="controls">
       <label><input type="checkbox" id="broken" /> Broken catch-up</label>
@@ -81,7 +82,8 @@
     const CATCHUP_MS = 950;
     const AURORA_PULSE_MS = 3200;
     const SWEEP_GROW_MS = 2400;
-    const SWEEP_FADE_MS = 700;
+    /** Match aurora flow: descending ½-cycle of the pulse (phase ¼ → ¾). */
+    const SWEEP_FADE_MS = AURORA_PULSE_MS / 2;
     const SWEEP_HOLD_MS = 400;
     const MIN_SWEEP_SPAN_MIN = 4;
 
@@ -170,26 +172,41 @@
       return -(Math.cos(Math.PI * x) - 1) / 2;
     }
 
-    function auroraShimmerOpacity(tMs) {
-      const phase = (tMs % AURORA_PULSE_MS) / AURORA_PULSE_MS;
-      const s = Math.sin(phase * Math.PI * 2);
+    /** phase01 ∈ [0,1] — one full aurora breathe (used by A; B uses slices of this). */
+    function auroraPulseOpacity(phase01) {
+      const s = Math.sin(phase01 * Math.PI * 2);
       const norm = (s + 1) / 2;
       return norm * norm * 0.97 + 0.02;
     }
 
-    /** Grow (u & opacity 0→1) → fade out at full reach → hold → repeat. */
+    function auroraShimmerOpacity(tMs) {
+      const phase = (tMs % AURORA_PULSE_MS) / AURORA_PULSE_MS;
+      return auroraPulseOpacity(phase);
+    }
+
+    /** Ascend: phase 0 → ¼ (same curve as A brightening). Fade: phase ¼ → ¾ (identical to A dimming). */
     function sweepLap(animT) {
       const cycle = SWEEP_GROW_MS + SWEEP_FADE_MS + SWEEP_HOLD_MS;
       const phase = animT % cycle;
       if (phase < SWEEP_GROW_MS) {
         const t = phase / SWEEP_GROW_MS;
-        return { u: t, opacity: t, active: t > 0 };
+        const u = t;
+        const pulsePhase = u * 0.25;
+        return { u, opacity: auroraPulseOpacity(pulsePhase), active: u > 0 };
       }
       if (phase < SWEEP_GROW_MS + SWEEP_FADE_MS) {
         const f = (phase - SWEEP_GROW_MS) / SWEEP_FADE_MS;
-        return { u: 1, opacity: 1 - easeInOutSine(f), active: true };
+        const pulsePhase = 0.25 + f * 0.5;
+        return { u: 1, opacity: auroraPulseOpacity(pulsePhase), active: true };
       }
       return { u: 0, opacity: 0, active: false };
+    }
+
+    /** Apply aurora opacity the same way on A and B (paths, not an extra group fade). */
+    function applyAuroraOpacity(inst, shimmer) {
+      inst.aurA.setAttribute("opacity", String(shimmer));
+      inst.aurB.setAttribute("opacity", String(shimmer * 0.85));
+      inst.auroraPainted.setAttribute("opacity", "1");
     }
 
     function buildDial(svg, id) {
@@ -326,8 +343,7 @@
           if (showStroke) {
             inst.aurA.setAttribute("d", sweepArc.d);
             inst.aurB.setAttribute("d", sweepArc.d);
-            inst.aurA.setAttribute("opacity", "1");
-            inst.aurB.setAttribute("opacity", "0.88");
+            applyAuroraOpacity(inst, shimmer);
             inst.aurTipCap.setAttribute("cx", sweepArc.tipX);
             inst.aurTipCap.setAttribute("cy", sweepArc.tipY);
             inst.aurTipCap.setAttribute("opacity", "1");
@@ -335,8 +351,8 @@
             inst.aurA.setAttribute("d", "");
             inst.aurB.setAttribute("d", "");
             inst.aurTipCap.setAttribute("opacity", "0");
+            inst.auroraPainted.setAttribute("opacity", "0");
           }
-          inst.auroraPainted.setAttribute("opacity", String(shimmer));
         } else {
           inst.aurA.setAttribute("d", "");
           inst.aurB.setAttribute("d", "");
@@ -352,9 +368,8 @@
         );
         inst.aurA.setAttribute("d", showFx && fullGap.d ? fullGap.d : "");
         inst.aurB.setAttribute("d", showFx && fullGap.d ? fullGap.d : "");
-        inst.aurA.setAttribute("opacity", String(shimmer));
-        inst.aurB.setAttribute("opacity", String(shimmer * 0.85));
-        inst.auroraPainted.setAttribute("opacity", "1");
+        if (showFx && fullGap.d) applyAuroraOpacity(inst, shimmer);
+        else inst.auroraPainted.setAttribute("opacity", "0");
       }
 
       inst.gapFx.setAttribute("opacity", syncing && gapWide ? "1" : "0");
