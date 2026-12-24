@@ -52,6 +52,7 @@ export default function SportingWorldGlobeNative({
   paddingBottom = 0,
   logoPosition = { bottom: 6, left: 16 },
   onMapGestureBegin,
+  onMapReady,
   onSelectPin,
   onAutoSelectPin,
   onZoomChange,
@@ -77,6 +78,7 @@ export default function SportingWorldGlobeNative({
   paddingBottom?: number;
   logoPosition?: ComponentProps<typeof MapView>["logoPosition"];
   onMapGestureBegin?: () => void;
+  onMapReady?: () => void;
   onSelectPin: (id: string) => void;
   onAutoSelectPin?: (id: string) => void;
   onZoomChange?: (zoom: number, fromUserGesture: boolean) => void;
@@ -110,6 +112,9 @@ export default function SportingWorldGlobeNative({
   pinsRef.current = pins;
   const onAutoSelectPinRef = useRef(onAutoSelectPin);
   onAutoSelectPinRef.current = onAutoSelectPin;
+  const onMapReadyRef = useRef(onMapReady);
+  onMapReadyRef.current = onMapReady;
+  const mapReadyFiredRef = useRef(false);
   const autoSpinRef = useRef(autoSpin);
   autoSpinRef.current = autoSpin;
   const userAdjustedZoomRef = useRef(false);
@@ -355,6 +360,11 @@ export default function SportingWorldGlobeNative({
         style={{ flex: 1, backgroundColor: "transparent" }}
         styleURL="mapbox://styles/mapbox/standard"
         projection="globe"
+        onDidFinishLoadingMap={() => {
+          if (mapReadyFiredRef.current) return;
+          mapReadyFiredRef.current = true;
+          onMapReadyRef.current?.();
+        }}
         logoEnabled
         logoPosition={logoPosition}
         attributionEnabled={false}

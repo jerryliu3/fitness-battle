@@ -1,3 +1,4 @@
+import { markLaunch } from "../src/lib/launch-timing";
 import { OnboardingProgress } from "../src/ui/onboarding-progress";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -297,6 +298,10 @@ export default function Onboarding() {
     });
     return () => { alive = false; };
   }, [key, preview, previewSport, user?.email, Boolean(state), params.calibratedProvider]);
+
+  useEffect(() => {
+    if (ready) markLaunch("onboarding-ready");
+  }, [ready]);
 
   useEffect(() => {
     if (!ready || loadedKey !== key || preview) return;

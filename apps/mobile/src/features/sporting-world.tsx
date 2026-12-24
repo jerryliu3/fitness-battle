@@ -43,6 +43,7 @@ export function SportingWorld({
   scrollY,
   pullOffset,
   onMapGestureBegin,
+  onMapReady,
   onSelectPin,
 }: {
   model: SportingWorldModel;
@@ -65,6 +66,8 @@ export function SportingWorld({
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
   onMapGestureBegin?: () => void;
+  /** Fires once when the Mapbox globe is interactive or when the fallback placeholder lays out. */
+  onMapReady?: () => void;
   onSelectPin: (pin: SportingWorldPin, source: "tap" | "auto") => void;
 }) {
   const c = useThemeColors();
@@ -97,6 +100,13 @@ export function SportingWorld({
   useEffect(() => {
     selectedRef.current = selectedPinId;
   }, [selectedPinId]);
+
+  const mapReadyFired = useRef(false);
+  const fireMapReady = () => {
+    if (mapReadyFired.current || !onMapReady) return;
+    mapReadyFired.current = true;
+    onMapReady();
+  };
 
   const handlePinEvent = (pinId: string, source: "tap" | "auto") => {
     const pin = model.pins.find((p) => p.id === pinId);
@@ -146,6 +156,7 @@ export function SportingWorld({
           pullOffset={pullOffset}
           logoPosition={logoPosition}
           onMapGestureBegin={onMapGestureBegin}
+          onMapReady={fireMapReady}
           onSelectPin={(pinId) => handlePinEvent(pinId, "tap")}
           onAutoSelectPin={(pinId) => handlePinEvent(pinId, "auto")}
         />
@@ -156,6 +167,11 @@ export function SportingWorld({
   return (
     <View
       pointerEvents="box-none"
+      onLayout={(event) => {
+        if (event.nativeEvent.layout.width > 0 && event.nativeEvent.layout.height > 0) {
+          fireMapReady();
+        }
+      }}
       style={
         fillParent
           ? {

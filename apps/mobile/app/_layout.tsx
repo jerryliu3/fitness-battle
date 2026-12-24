@@ -155,7 +155,12 @@ function AppShell({
                       screenOptions={{
                         headerShown: false,
                         contentStyle: { backgroundColor: shellColors.paper },
-                        animation: reduced ? "none" : Platform.OS === "ios" ? "default" : "slide_from_right",
+                        animation:
+                          reduced || !bootOpened
+                            ? "none"
+                            : Platform.OS === "ios"
+                              ? "default"
+                              : "slide_from_right",
                       }}
                     />
                     <WeeklyRecapNavigation />

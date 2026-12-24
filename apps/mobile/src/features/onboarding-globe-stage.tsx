@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Image, Linking, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Reanimated, {
@@ -25,6 +25,7 @@ import {
 } from "@fitness-battle/shared";
 import { SPLIT_REVEAL_ARROW, SPLIT_REVEAL_CUT_RING } from "@fitness-battle/shared/boot";
 import { useTrackMobileEvent } from "../lib/analytics";
+import { markLaunch } from "../lib/launch-timing";
 import { playCue } from "../lib/haptics";
 import { useOnboardingCatalog } from "../lib/onboarding-catalog";
 import { SHELL_RADIUS, useAppTheme } from "../theme";
@@ -147,6 +148,13 @@ export function OnboardingGlobeStage({
   );
   useEffect(() => {
     if (stage === 0) setCreditSport(null);
+  }, [stage]);
+
+  const welcomeSettledRef = useRef(false);
+  const reportWelcomeSettled = useCallback(() => {
+    if (stage !== 0 || welcomeSettledRef.current) return;
+    welcomeSettledRef.current = true;
+    markLaunch("welcome-settled");
   }, [stage]);
   const horizonFraming = useMemo(
     () => horizonGlobeFraming(stageSize.width, stageSize.height, screen0HeaderH + 46),
@@ -327,6 +335,7 @@ export function OnboardingGlobeStage({
           fillParent
           lightPins
           lightPreset="day"
+          onMapReady={stage === 0 ? reportWelcomeSettled : undefined}
           model={stage === 0 ? horizonWorldModel : realWorldModel}
           selectedPinId={stage === 0 ? (activeHorizonPin?.id ?? realWorldModel.defaultSelectedId) : realWorldModel.defaultSelectedId}
           focusRequest={focusRequest}

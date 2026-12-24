@@ -5,12 +5,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({
   authLoading: true,
   splashComplete: vi.fn(),
+  phaseKind: "signed-out" as string,
+  hasState: false,
+  launchMarks: new Set<string>(),
 }));
 
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ loading: mock.authLoading }) }));
+vi.mock("../session/use-account-phase", () => ({
+  useAccountPhase: () => ({ kind: mock.phaseKind }),
+}));
+vi.mock("../lib/compete-store", () => ({
+  useCompeteStore: () => ({ state: mock.hasState ? { onboardingCompleted: true } : null }),
+}));
 vi.mock("../lib/analytics", () => ({ useTrackMobileEvent: () => vi.fn() }));
 vi.mock("../lib/launch-timing", () => ({
-  markLaunch: vi.fn(),
+  markLaunch: vi.fn((stage: string) => {
+    mock.launchMarks.add(stage);
+  }),
+  hasLaunchMark: (stage: string) => mock.launchMarks.has(stage),
+  subscribeLaunchMarks: () => () => {},
   armLaunchTelemetryFlush: vi.fn(),
   disarmLaunchTelemetryFlush: vi.fn(),
   sealLaunchTiming: vi.fn(),
@@ -47,6 +60,9 @@ describe("LaunchGate", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.useFakeTimers();
     mock.authLoading = true;
+    mock.phaseKind = "signed-out";
+    mock.hasState = false;
+    mock.launchMarks.clear();
     vi.mocked(markLaunch).mockClear();
   });
 
@@ -58,7 +74,7 @@ describe("LaunchGate", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens only after fonts, auth, and splash complete", async () => {
+  it("opens after fonts, auth, splash animation, and destination ready", async () => {
     await act(async () => {
       renderer = create(shell());
     });
@@ -67,8 +83,33 @@ describe("LaunchGate", () => {
       mock.splashComplete();
       renderer.update(shell());
     });
+    expect(markLaunch).not.toHaveBeenCalledWith("cover-opened");
+
+    mock.launchMarks.add("welcome-settled");
+    await act(async () => {
+      renderer.update(shell());
+    });
 
     expect(markLaunch).toHaveBeenCalledWith("shell-exit-normal");
+    expect(markLaunch).toHaveBeenCalledWith("cover-opened");
+  });
+
+  it("waits for home-laid-out when account phase is ready", async () => {
+    mock.phaseKind = "ready";
+    mock.hasState = true;
+    await act(async () => {
+      renderer = create(shell());
+    });
+    mock.authLoading = false;
+    await act(async () => {
+      mock.splashComplete();
+      renderer.update(shell());
+    });
+    expect(markLaunch).not.toHaveBeenCalledWith("cover-opened");
+    mock.launchMarks.add("home-laid-out");
+    await act(async () => {
+      renderer.update(shell());
+    });
     expect(markLaunch).toHaveBeenCalledWith("cover-opened");
   });
 
@@ -80,6 +121,7 @@ describe("LaunchGate", () => {
       await vi.advanceTimersByTimeAsync(MAX_SPLASH_MS);
     });
     mock.authLoading = false;
+    mock.launchMarks.add("welcome-settled");
     await act(async () => {
       renderer.update(shell());
     });

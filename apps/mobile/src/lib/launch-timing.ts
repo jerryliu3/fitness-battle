@@ -2,6 +2,7 @@ import { mobileEnv } from "./env";
 
 const start = performance.now();
 const marks = new Map<string, number>();
+const markListeners = new Set<() => void>();
 let sealed = false;
 let routePolicyTarget: string | undefined;
 let telemetryFlush: (() => void) | null = null;
@@ -10,6 +11,18 @@ let telemetryFlush: (() => void) | null = null;
 export function markLaunch(stage: string) {
   if (sealed || marks.has(stage)) return;
   marks.set(stage, Math.round(performance.now() - start));
+  for (const listener of markListeners) listener();
+}
+
+export function hasLaunchMark(stage: string) {
+  return marks.has(stage);
+}
+
+export function subscribeLaunchMarks(listener: () => void) {
+  markListeners.add(listener);
+  return () => {
+    markListeners.delete(listener);
+  };
 }
 
 export function markAccountPhaseAtOpen(phaseKind: string) {

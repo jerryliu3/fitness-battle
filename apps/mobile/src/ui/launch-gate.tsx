@@ -3,14 +3,19 @@ import {
   armLaunchTelemetryFlush,
   disarmLaunchTelemetryFlush,
   finishLaunchTiming,
+  hasLaunchMark,
   markLaunch,
   sealLaunchTiming,
+  subscribeLaunchMarks,
 } from "../lib/launch-timing";
 import { useTrackMobileEvent } from "../lib/analytics";
+import { useAccountPhase } from "../session/use-account-phase";
+import { useCompeteStore } from "../lib/compete-store";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { useAuth } from "../lib/auth";
 import { BootOpenedContext } from "./boot-readiness";
+import { isShellDestinationReady } from "./shell-destination-ready";
 import { SplitRevealSplash } from "./split-reveal-splash";
 
 export const MAX_SPLASH_MS = 2500;
@@ -30,12 +35,17 @@ export function LaunchGate({
   fallback?: ReactNode;
 }) {
   const { loading: authLoading } = useAuth();
+  const phase = useAccountPhase();
+  const { state } = useCompeteStore();
   const track = useTrackMobileEvent();
   const launchReported = useRef(false);
   const ceilingForced = useRef(false);
   const strikeDone = useRef(false);
   const [splashAnimDone, setSplashAnimDone] = useState(false);
+  const [markTick, setMarkTick] = useState(0);
   const [opened, setOpened] = useState(false);
+
+  useEffect(() => subscribeLaunchMarks(() => setMarkTick((n) => n + 1)), []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -51,14 +61,31 @@ export function LaunchGate({
     setSplashAnimDone(true);
   };
 
+  const destinationReady = (() => {
+    void markTick;
+    return isShellDestinationReady(phase, Boolean(state), hasLaunchMark);
+  })();
+
   useEffect(() => {
     if (opened) return;
-    if (fontsReady && !authLoading && splashAnimDone) {
+    const splashCeiling = ceilingForced.current && splashAnimDone;
+    if (
+      fontsReady &&
+      !authLoading &&
+      splashAnimDone &&
+      (destinationReady || splashCeiling)
+    ) {
       markLaunch(ceilingForced.current && !strikeDone.current ? "shell-exit-timeout" : "shell-exit-normal");
       markLaunch("cover-opened");
       setOpened(true);
     }
-  }, [opened, fontsReady, authLoading, splashAnimDone]);
+  }, [
+    opened,
+    fontsReady,
+    authLoading,
+    splashAnimDone,
+    destinationReady,
+  ]);
 
   useEffect(() => {
     if (!authLoading) markLaunch("auth-ready");
