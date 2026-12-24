@@ -44,6 +44,7 @@ export function SportingWorld({
   pullOffset,
   onMapGestureBegin,
   onMapReady,
+  pulsePinId,
   onSelectPin,
 }: {
   model: SportingWorldModel;
@@ -68,6 +69,7 @@ export function SportingWorld({
   onMapGestureBegin?: () => void;
   /** Fires once when the Mapbox globe is interactive or when the fallback placeholder lays out. */
   onMapReady?: () => void;
+  pulsePinId?: string;
   onSelectPin: (pin: SportingWorldPin, source: "tap" | "auto") => void;
 }) {
   const c = useThemeColors();
@@ -157,6 +159,7 @@ export function SportingWorld({
           logoPosition={logoPosition}
           onMapGestureBegin={onMapGestureBegin}
           onMapReady={fireMapReady}
+          pulsePinId={pulsePinId}
           onSelectPin={(pinId) => handlePinEvent(pinId, "tap")}
           onAutoSelectPin={(pinId) => handlePinEvent(pinId, "auto")}
         />

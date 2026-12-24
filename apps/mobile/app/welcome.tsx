@@ -346,11 +346,16 @@ export default function Welcome() {
   }
 
   async function signInExisting() {
+    if (busy) return;
     if (user && !preview) await signOut();
     if (!preview) await AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
-    router.push({
+    router.replace({
       pathname: "/athlete",
-      params: { intent: "sign-in", presentation: "onboarding", invite },
+      params: {
+        intent: "sign-in",
+        presentation: "onboarding",
+        ...(invite ? { invite } : {}),
+      },
     });
   }
 

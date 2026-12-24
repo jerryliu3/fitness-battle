@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isAthleteAuthFunnelPath,
   isOnboardingRequired,
   resolveAppRoute,
   resolvePostReadyPath,
@@ -144,6 +145,30 @@ describe("resolveAppRoute", () => {
         pathname: "/today",
         guestIntro: { introCompleted: false, matchesEmail: false },
         connectingTracker: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("never redirects the welcome sign-in athlete funnel", () => {
+    expect(isAthleteAuthFunnelPath("/athlete", "onboarding", "sign-in")).toBe(true);
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: "sign-in",
+        pathname: "/athlete",
+        presentation: "onboarding",
+        intent: "sign-in",
+        guestIntro: { introCompleted: true, matchesEmail: true },
+      }),
+    ).toBeNull();
+    expect(
+      resolveAppRoute({
+        phase: needs,
+        authIntent: null,
+        pathname: "/athlete",
+        presentation: "onboarding",
+        intent: "sign-in",
+        guestIntro: { introCompleted: true, matchesEmail: true },
       }),
     ).toBeNull();
   });

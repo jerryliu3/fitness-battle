@@ -28,11 +28,12 @@ export function SessionNavigation() {
     panel?: string;
     preview?: string;
     next?: string;
+    presentation?: string;
+    intent?: string;
   }>();
   const { consumeAuthIntent } = useAuthIntent();
   const lastTarget = useRef<string | null>(null);
   const phaseMarked = useRef(false);
-  const intentSlot = useRef<"pending" | AuthIntent | null>("pending");
 
   const connecting =
     (path === "/athlete" || path === "/athlete-settings") &&
@@ -55,13 +56,7 @@ export function SessionNavigation() {
 
     let alive = true;
     void (async () => {
-      let authIntent: AuthIntent | null;
-      if (intentSlot.current === "pending") {
-        authIntent = consumeAuthIntent();
-        intentSlot.current = authIntent;
-      } else {
-        authIntent = intentSlot.current;
-      }
+      const authIntent = consumeAuthIntent();
 
       const [draft, pending] = await Promise.all([
         readGuestIntroDraft(),
@@ -80,9 +75,9 @@ export function SessionNavigation() {
         guestIntro: { introCompleted, matchesEmail },
         nextPath: params.next ?? (params.invite ? `/field?invite=${params.invite}` : null),
         connectingTracker: connecting,
+        presentation: params.presentation,
+        intent: params.intent,
       });
-
-      intentSlot.current = "pending";
 
       const targetPath = target?.split("?")[0] ?? null;
       if (lastTarget.current) {
@@ -114,6 +109,8 @@ export function SessionNavigation() {
     params.preview,
     params.invite,
     params.next,
+    params.presentation,
+    params.intent,
     user?.email,
     consumeAuthIntent,
   ]);
