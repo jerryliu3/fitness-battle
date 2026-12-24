@@ -1,9 +1,7 @@
 import { useThemeColors } from "../theme";
-import { playCue } from "../lib/haptics";
 import { textStyle } from "../ui/section";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Animated,
   Easing,
@@ -12,7 +10,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
   useWindowDimensions,
@@ -27,6 +24,8 @@ import { ActivityReplay, ActivitySummaryMetrics } from "../ui/activity-route";
 import { RouteStaticPreview } from "../ui/route-static-preview";
 
 import { SyncEnergyCore } from "../ui/sync-energy-core";
+import { SelectionCheckbox } from "../ui/selection-checkbox";
+import { SwipeConfirm, swipeConfirmTrackHeight } from "../ui/swipe-confirm";
 import { ScreenFade } from "../ui/screen-fade";
 import { FloatingCoreMoment } from "./floating-core-moment";
 import { useBootOpened } from "../ui/boot-readiness";
@@ -74,7 +73,7 @@ const c=useThemeColors();
   const mapHeight = Math.round(Math.max(72, Math.min(160, availableHeight * .18)));
   const preferredCoreSize = Math.round(Math.max(132, Math.min(216, availableHeight * .26, windowDimensions.width * .56)));
   const textScale = windowDimensions.fontScale;
-  const footerHeight = Math.max(66, Math.ceil(SHELL_TYPOGRAPHY.label.lineHeight * textScale * 2 + 12));
+  const footerHeight = swipeConfirmTrackHeight(textScale);
   const summaryHeight = 14 + Math.ceil((SHELL_TYPOGRAPHY.label.lineHeight + SHELL_TYPOGRAPHY.caption.lineHeight) * textScale);
   const estimatedBodyHeight = Math.max(0, availableHeight - footerHeight - 12);
   const metricCellHeight = Math.ceil((SHELL_TYPOGRAPHY.caption.lineHeight + SHELL_TYPOGRAPHY.label.lineHeight) * textScale) + 19;
@@ -100,12 +99,12 @@ const c=useThemeColors();
   const cardScroll = useRef<ScrollViewInstance | null>(null);
   const reduced = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [excluded, setExcluded] = useState<string[]>([]), [detail, setDetail] = useState<string | null>(null), [progress, setProgress] = useState(0), [width, setWidth] = useState(280), [saving, setSaving] = useState(false);
+  const [excluded, setExcluded] = useState<string[]>([]), [detail, setDetail] = useState<string | null>(null), [saving, setSaving] = useState(false);
   const [warmIds, setWarmIds] = useState<string[]>(() => {
     const first = receipt.activities[0];
     return first && activityRoute(first) ? [first.id] : [];
   });
-  const complete = useRef(false), dragStart = useRef(0), dragDistance = useRef(0), dragging = useRef(false), saveTimer = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const complete = useRef(false), saveTimer = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
   const excludedRef = useRef(excluded);
   excludedRef.current = excluded;
   useEffect(() => () => {
@@ -119,22 +118,12 @@ const c=useThemeColors();
   }, [activeIndex, detail, activities]);
   const metricHistory = useMemo(() => [...receipt.activities, ...state.activities], [receipt.activities, state.activities]);
   const benchmarkSeconds = useMemo(() => syncChargeBenchmark(state.activities, activities, competeNow(state)), [state, activities]);
-  const detent = useRef(0);
-  // Each detent plays at most once per gesture, including threshold oscillation.
-  const updateSwipe = (distance: number) => {
-    const next = Math.min(1, Math.max(0, distance) / Math.max(1, width - 60));
-    const step = next >= .85 ? 3 : next >= .65 ? 2 : next >= .35 ? 1 : 0;
-    if (step > detent.current) void playCue(step === 3 ? "light" : "selection");
-    detent.current = Math.max(detent.current, step);
-    setProgress(next);
-  };
   const finish = () => {
     if (complete.current || saving) return;
     const ids = activities
       .filter((a) => !excludedRef.current.includes(a.id))
       .map((a) => a.id);
     if (ids.length === 0) return;
-    setProgress(1);
     setSaving(true);
     if (saveTimer.current) globalThis.clearTimeout(saveTimer.current);
     saveTimer.current = globalThis.setTimeout(() => {
@@ -157,7 +146,6 @@ const c=useThemeColors();
   const openDetail = (id: string) => {
     if (!saving) setDetail(id);
   };
-  const travel = Math.max(1, width - 60);
   const cachedIds = detail && !warmIds.includes(detail) ? [detail, ...warmIds] : warmIds;
   const cachedActivities = cachedIds
     .map((id) => activities.find((item) => item.id === id))
@@ -170,12 +158,9 @@ const c=useThemeColors();
     >
     <View onLayout={event => setReviewHeight(event.nativeEvent.layout.height)} style={{ gap: 12 }}>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-      <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.tennis, alignItems: "center", justifyContent: "center" }}><Text style={[textStyle("heading"), { color: c.textOnAction }]}>✓</Text></View>
-        <View style={{ flexShrink: 1 }}>
-          <Text accessibilityRole="header" style={[textStyle("heading"), { color: c.ink }]}>{receipt.confirmBeforeSave ? "Review activities" : "Activities synced"}</Text>
-          <Text style={[textStyle("caption"), { color: c.muted }]}>Choose what powers your next move.</Text>
-        </View>
+      <View style={{ flex: 1 }}>
+        <Text accessibilityRole="header" style={[textStyle("heading"), { color: c.ink }]}>{receipt.confirmBeforeSave ? "Review activities" : "Activities synced"}</Text>
+        <Text style={[textStyle("caption"), { color: c.muted }]}>Choose what powers your next move.</Text>
       </View>
       <MaterialClose glass={false} disabled={saving} label={receipt.confirmBeforeSave ? "Cancel import" : "Dismiss review"} onPress={closeReview} />
     </View>
@@ -245,44 +230,18 @@ const c=useThemeColors();
               <View style={{ padding: 12, gap: 8 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
-                    <Pressable
-                      accessibilityRole="checkbox"
-                      accessibilityLabel={`Count ${sportById(a.sport).name} activity ${a.id}`}
-                      accessibilityState={{ checked: isCounted, disabled: saving }}
-                      accessibilityHint={receipt.confirmBeforeSave ? "Only selected activities will be imported." : "Deselected activities stay saved, excluded from competition."}
+                    <SelectionCheckbox
+                      variant="neutral"
+                      checked={isCounted}
                       disabled={saving}
-                      hitSlop={4}
+                      accessibilityLabel={`Count ${sportById(a.sport).name} activity ${a.id}`}
+                      accessibilityHint={receipt.confirmBeforeSave ? "Only selected activities will be imported." : "Deselected activities stay saved, excluded from competition."}
                       onPress={() => {
-                        if (saving) return;
-                        void playCue("selection");
-                        setExcluded(ids => ids.includes(a.id) ? ids.filter(id => id !== a.id) : [...ids, a.id]);
-                        setProgress(0);
+                        setExcluded((ids) =>
+                          ids.includes(a.id) ? ids.filter((id) => id !== a.id) : [...ids, a.id],
+                        );
                       }}
-                      style={({ pressed }) => ({
-                        width: 44,
-                        height: 44,
-                        alignItems: "center",
-                        justifyContent: "center",
-                        opacity: saving ? 0.5 : pressed ? 0.7 : 1,
-                      })}
-                    >
-                      <View
-                        style={{
-                          width: 24,
-                          height: 24,
-                          borderRadius: 7,
-                          backgroundColor: isCounted ? c.surfaceInverse : c.card,
-                          borderWidth: 1.5,
-                          borderColor: isCounted ? c.surfaceInverse : c.line,
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <Text style={{ ...textStyle("caption"), color: c.textOnInverse }}>
-                          {isCounted ? "✓" : ""}
-                        </Text>
-                      </View>
-                    </Pressable>
+                    />
                     <ActivityIcon activity={a.sport} variant="badge" size={36} />
                     <View style={{ flex: 1 }}>
                       <Text style={{ ...textStyle("label"), color: c.ink }}>
@@ -326,21 +285,15 @@ const c=useThemeColors();
     </View>
     </View>
     <View style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 }}>
-      <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ height: footerHeight, borderRadius: 36, backgroundColor: c.surfaceInverse, justifyContent: "center", position: "relative", overflow: "hidden", opacity: selected.length === 0 ? 0.45 : 1 }}>
-        <View pointerEvents="none" style={{ position: "absolute", left: progress * width, right: 0, top: 0, bottom: 0, overflow: "hidden", justifyContent: "center" }}>
-          <Text style={[textStyle("label"), { color: c.textOnInverse, textAlign: "center", width, paddingHorizontal: 60, marginLeft: -progress * width }]}>{selected.length === 0 ? "Select an activity to save" : "Swipe to save"}</Text>
-        </View>
-        <View accessible accessibilityRole="adjustable" accessibilityLabel="Swipe to confirm synced activities" accessibilityState={{ busy: saving, disabled: selected.length === 0 }} accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} accessibilityActions={selected.length > 0 ? [{ name: "increment", label: "Confirm activities" }] : []} onAccessibilityAction={finish} style={StyleSheet.absoluteFill}
-          onStartShouldSetResponder={e => !saving && selected.length > 0 && e.nativeEvent.locationX <= 64}
-          onMoveShouldSetResponder={() => !saving && dragging.current}
-          onResponderTerminationRequest={() => false}
-          onResponderGrant={e => { if (saving) return; void playCue("soft"); detent.current = 0; dragging.current = true; dragStart.current = e.nativeEvent.pageX; dragDistance.current = 0; }}
-          onResponderMove={e => { if (saving) return; dragDistance.current = Math.max(0, e.nativeEvent.pageX - dragStart.current); updateSwipe(dragDistance.current); }}
-          onResponderRelease={e => { if (saving) return; const distance = Math.max(0, e.nativeEvent.pageX - dragStart.current); dragging.current = false; if (distance / travel >= .85) finish(); else setProgress(0); }}
-          onResponderTerminate={() => { dragging.current = false; if (!saving) setProgress(0); }}>
-          <View pointerEvents="none" style={{ position: "absolute", top: (footerHeight - 56) / 2, left: 4, width: 56, height: 56, borderRadius: 28, backgroundColor: c.tennis, justifyContent: "center", alignItems: "center", transform: [{ translateX: progress * travel }] }}>{saving ? <ActivityIndicator color={c.textOnAction} /> : <Text style={{ ...textStyle("heading"), color: c.textOnAction }}>→</Text>}</View>
-        </View>
-      </View>
+      <SwipeConfirm
+        label="Swipe to save"
+        disabledLabel="Select an activity to save"
+        disabled={selected.length === 0}
+        busy={saving}
+        resetKey={excluded.join("\0")}
+        accessibilityLabel="Swipe to confirm synced activities"
+        onConfirm={finish}
+      />
     </View>
   </SafeAreaView>
     {cachedActivities.map((cachedActivity) => (
