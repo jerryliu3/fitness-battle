@@ -76,22 +76,12 @@ Ship **tier B via the existing `MaterialPanel` / `MapHudBackdrop` API** on Andro
 | Phase | Scope | Status |
 | --- | --- | --- |
 | **0** | Contract, primitive docs, capability matrix, sheet overlay CSS | Complete (four stacked PRs from #1337) |
-<<<<<<< HEAD
-| **1** | Token alignment, Android `MaterialPanel` strategy, Android tab bar `MapHudBackdrop` | Mostly complete (#1342 + HUD token sweep) |
-| **2** | Tab bar parity (Android `PhoneTabBar`, web tabs) | Partial (Android bar uses HUD stack; web already glass) |
-| **3** | Context-aware menus / `ChoicePicker` on paper | Partial (opaque paper pickers; training sport menu `overlay="map"` glass) |
-<<<<<<< HEAD
-| **4** | Immersive back / toolbar consistency | Partial (supported immersive routes; atlas sport menu HUD) |
-=======
-=======
 | **1** | Token alignment, Android `MaterialPanel` strategy, Android tab bar `MapHudBackdrop` | Complete (stack through #1345; `IconButton` glass uses transparent shell) |
 | **2** | Tab bar parity (Android `PhoneTabBar`, web tabs) | Complete for shipped scope (Android HUD bar; web `.phone-tabs`) |
 | **3** | Context-aware menus / `ChoicePicker` on paper | Complete for audited screens (`glass={false}` on paper; `overlay="map"` for training menu) |
->>>>>>> 393f33db (fix(glass): HUD shell bugs from stack review)
-| **4** | Immersive back / toolbar consistency | Partial (`competition-moment`, `MaterialBack` glass, `MaterialClose` HUD chrome) |
->>>>>>> a288c660 (refactor(glass): MaterialClose uses hud.chrome shell)
+| **4** | Immersive back / toolbar consistency | Partial (`MaterialBack` glass, `MaterialClose` HUD chrome) |
 | **5** | Floating bars (crew invite, notifications, broadcast HUD) | Partial (notification opt-in floating HUD) |
-| **6** | Sheet boundaries (overlay only; compete dock unchanged) | Partial (`FocusSheet` uses `c.overlay`; `GlassDismissButton` HUD chrome) |
+| **6** | Sheet boundaries (overlay only; compete dock unchanged) | Partial (`FocusSheet` uses `c.overlay`; sheet HUD dismiss chrome) |
 | **7** | Pursuit / WebView embeds | No change needed — `/arena-scene` is canvas-only; map HUD stays in native `competition-field` / web `field-stage` shell |
 | **8** | QA matrix and rollout notes | Partial (matrix below; rollout via stacked PR merge order) |
 
