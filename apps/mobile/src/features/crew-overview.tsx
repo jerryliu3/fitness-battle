@@ -20,7 +20,7 @@ import {
   type CrewOverviewInput,
 } from "@fitness-battle/shared";
 import { useAppTheme, useThemeColors } from "../theme";
-import { FocusButton, useFocusStyles } from "../ui/focus";
+import { FocusButton, FocusSegments, useFocusStyles } from "../ui/focus";
 import { AppText } from "../ui/section";
 import { AppIcon } from "../ui/app-icon";
 import { UserAvatar } from "../ui/user-avatar";
@@ -310,16 +310,18 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
             </Svg>
           </Pressable>
         </View>
-        {!venueUnavailable && <View accessibilityLabel="Track layout" style={{ flexDirection: "row", borderRadius: 22, padding: 2, backgroundColor: c.soft }}>
-          {(["Group", "Individual"] as const).map((label, index) => {
-            const current = lanes === Boolean(index);
-            return <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: current }}
-              onPress={() => setLanes(Boolean(index))}
-              style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 12, borderRadius: 20, backgroundColor: current ? c.card : "transparent" }}>
-              <AppText role="caption" secondary={!current}>{label}</AppText>
-            </Pressable>;
-          })}
-        </View>}
+        {!venueUnavailable ? (
+          <FocusSegments
+            label="Track layout"
+            compact
+            value={lanes ? "individual" : "group"}
+            onChange={next => setLanes(next === "individual")}
+            options={[
+              { value: "group", label: "Group" },
+              { value: "individual", label: "Individual" },
+            ]}
+          />
+        ) : null}
       </View>
 
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>

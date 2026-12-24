@@ -108,6 +108,7 @@ vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("../ui/focus", () => ((()=>{const mock={
   FocusButton: "FocusButton",
   FocusSheet: "Sheet",
+  FocusSegments: "FocusSegments",
   f: {},
 };return {...mock,useFocusStyles:()=>("f" in mock ? mock.f : {})};})()));
 vi.mock("./crew-relay",()=>({CrewRelay:"CrewRelay"}));
@@ -233,9 +234,8 @@ it("keeps empty-week replay available and lets a selected member open their prof
 
   const venue = renderer.root.findByType("CrewVenue" as never);
   expect(venue.props.model.lanes).toBe(false);
-  const individual = renderer.root.findAllByType("Pressable" as never)
-    .find(button => button.findAllByType("Text" as never).some(text => text.props.children === "Individual"))!;
-  await act(async () => individual.props.onPress());
+  const trackLayout = renderer.root.findByType("FocusSegments" as never);
+  await act(async () => trackLayout.props.onChange("individual"));
   expect(venue.props.model.lanes).toBe(true);
   const member = venue.props.model.members.find((row: { id: string }) => row.id === "audit");
   expect(member).toBeDefined();
