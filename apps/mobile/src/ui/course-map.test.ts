@@ -455,14 +455,11 @@ it("anchors the queued row across the course and scales it with the closer persp
   for (const [longitude] of close) expect(longitude).toBeCloseTo(.1, 7);
   expect(mysteryNode().props.nodeRadius).toBe(coursePortraitRadius(22, false));
 
-  await moveCamera(zoom - 2);
-  const midRadius = mysteryNode().props.nodeRadius;
-  expect(midRadius).toBeLessThanOrEqual(coursePortraitRadius(zoom, false));
-  await moveCamera(zoom - 2.75);
-  expect(mysteryNode().props.nodeRadius).toBeLessThanOrEqual(midRadius);
-
+  const outZoom = zoom - 2.75;
+  await moveCamera(outZoom);
   expectStartRowSpan(coordinates());
-  expect(mysteryNode().props.nodeRadius).toBeLessThanOrEqual(10);
+  expect(mysteryNode().props.nodeRadius).toBe(coursePortraitRadius(outZoom, false));
+  expect(mysteryNode().props.nodeRadius).toBeLessThan(coursePortraitRadius(22, false));
 });
 
 it("shrinks active course bubbles when zoomed out and caps them at max size when zoomed in", async () => {
