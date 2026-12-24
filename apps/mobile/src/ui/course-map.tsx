@@ -223,6 +223,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost && !hiddenIds.includes(lane.id)).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
   const replayActive = replay != null && replay.historical !== false;
+  const replayFollowLoop = replayActive || (Boolean(replay) && positionLock);
   // Fueling and external projections use the committed marker and route coordinates.
   const directProjection = Boolean(projectAthleteRef);
   const smoothReplay = active && replayActive && unit === "steps" && !isFuelingCourse && !scrubbing && !reduced && !directProjection;
@@ -662,7 +663,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   useLayoutEffect(() => {
     const resumedFromScrub = wasNativeScrubbing.current && !scrubbing;
     wasNativeScrubbing.current = syncReplayFollow && scrubbing;
-    if (!active || !ready || !replayActive || (positionLock && (!mapFollowing || scrubbing))) return;
+    if (!active || !ready || !replayFollowLoop || (positionLock && (!mapFollowing || scrubbing))) return;
     // Keep one camera loop alive across rival changes and the final hold.
     // Native camera observations can lag, so interpolate our last commanded pose.
     let raf = 0, previous = Date.now();
@@ -763,12 +764,12 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       updateReplayFollow.current = null;
       cancelAnimationFrame(raf);
     };
-  }, [active, ready, course, replayActive, reduced, positionLock, mapFollowing, scrubbing, syncReplayFollow, setFollowCenter, isFuelingCourse]);
+  }, [active, ready, course, replayFollowLoop, reduced, positionLock, mapFollowing, scrubbing, syncReplayFollow, setFollowCenter, isFuelingCourse]);
   // Commit the followed center alongside the marker coordinates. Only a
   // selection glide (or the cinematic camera) needs a separate animation loop.
   useLayoutEffect(() => {
     updateReplayFollow.current?.();
-  }, [followLongitude, followLatitude, selectedId, focusRequest, active, ready, course, replayActive, reduced, mapFollowing, scrubbing, syncReplayFollow, surgePower, passZoomAmount]);
+  }, [followLongitude, followLatitude, selectedId, focusRequest, active, ready, course, replayFollowLoop, reduced, mapFollowing, scrubbing, syncReplayFollow, surgePower, passZoomAmount]);
 
   useEffect(() => {
     if (!active || !ready || !distanceTarget) return;

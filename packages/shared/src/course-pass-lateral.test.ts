@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   COURSE_PASS_LATERAL_MAX_M,
   COURSE_PASS_LATERAL_PEAK_M,
+  COURSE_PASS_METRE_HALF_WIDTH,
   COURSE_PASS_TRAVEL_HALF_WIDTH,
   courseOverlapLaterals,
   coursePassEventsFromMoment,
@@ -30,11 +31,11 @@ describe("coursePassLaterals", () => {
 
   it("sums envelopes so chained passes stay wide between nearby crossings", () => {
     const events = [
-      { moverId: "you", otherId: "a", kind: "gain" as const, crossingTravel: 0.4 },
-      { moverId: "you", otherId: "b", kind: "gain" as const, crossingTravel: 0.55 },
+      { moverId: "you", otherId: "a", kind: "gain" as const, crossingTravel: 0.48 },
+      { moverId: "you", otherId: "b", kind: "gain" as const, crossingTravel: 0.52 },
     ];
-    const between = coursePassLaterals(["you"], events, { travel: 0.475 });
-    const midFirst = coursePassLaterals(["you"], [events[0]!], { travel: 0.475 }).you ?? 0;
+    const between = coursePassLaterals(["you"], events, { travel: 0.5 });
+    const midFirst = coursePassLaterals(["you"], [events[0]!], { travel: 0.5 }).you ?? 0;
     expect(Math.abs(between.you!)).toBeGreaterThan(Math.abs(midFirst) * 0.35);
   });
 
@@ -47,6 +48,25 @@ describe("coursePassLaterals", () => {
     }));
     const stacked = coursePassLaterals(["you"], events, { travel: 0.5 }).you ?? 0;
     expect(Math.abs(stacked)).toBe(COURSE_PASS_LATERAL_MAX_M);
+  });
+
+  it("reaches full offset within the along-route metre window", () => {
+    const crossingMetres = 1_000;
+    const events = [
+      {
+        moverId: "you",
+        otherId: "peer",
+        kind: "gain" as const,
+        crossingTravel: 0.5,
+        crossingMetres,
+      },
+    ];
+    const near = coursePassLaterals(["you"], events, { alongMetres: crossingMetres - 2 });
+    const at = coursePassLaterals(["you"], events, { alongMetres: crossingMetres });
+    const far = coursePassLaterals(["you"], events, { alongMetres: crossingMetres + COURSE_PASS_METRE_HALF_WIDTH + 1 });
+    expect(Math.abs(near.you!)).toBeGreaterThan(COURSE_PASS_LATERAL_PEAK_M * 0.8);
+    expect(Math.abs(at.you!)).toBeCloseTo(COURSE_PASS_LATERAL_PEAK_M, 4);
+    expect(far).toEqual({});
   });
 
   it("moves the rival when you are passed", () => {
@@ -73,7 +93,7 @@ describe("coursePassLaterals", () => {
         },
       },
     };
-    const events = coursePassEventsFromMoment(plan);
+    const events = coursePassEventsFromMoment(plan, "km");
     expect(events).toHaveLength(1);
     expect(events[0]?.moverId).toBe("rival");
     const peak = coursePassLaterals(["you", "rival"], events, { travel: events[0]!.crossingTravel! });

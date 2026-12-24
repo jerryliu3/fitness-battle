@@ -2,7 +2,7 @@ import { arenaValueDecimals, isGeographicArenaUnit } from "./compete-field-view"
 import { fieldDefaultSpan } from "./field-course";
 import { arenaBaselineStorageKey, ordinalPlace, readArenaBaseline, reconcileArenaOvertake, serializeArenaBaseline, type ArenaOvertakePlan, type ArenaSceneLane } from "./arena-view";
 import { coursePassEventsFromMoment, coursePassLaterals } from "./course-pass-lateral";
-import type { CourseReplayFrame } from "./race-course";
+import { raceEffortMetres, type CourseReplayFrame } from "./race-course";
 import { buildArenaModel, competePeriodWindow, type ArenaDistanceUnit } from "./phone-views";
 import { competeNow, type Action } from "./compete/engine";
 import { initialsFromName } from "./compete/track";
@@ -105,7 +105,7 @@ export function photoFinishFrame(moment: CompetitionMoment, progress: number, sl
   const { plan } = moment;
   const peers = Object.values(plan.rivals).filter(r => r.overtaken || r.passedYou);
   const passedBy = !plan.hasOvertake;
-  const passEvents = coursePassEventsFromMoment(plan);
+  const passEvents = coursePassEventsFromMoment(plan, moment.unit);
   const crossingTravel = (rivalId: string) =>
     passEvents.find((event) =>
       passedBy ? event.moverId === rivalId : event.moverId === plan.youId && event.otherId === rivalId,
@@ -152,10 +152,11 @@ export function competitionMomentMapReplay(
   } = {},
 ): CourseReplayFrame {
   const frame = photoFinishFrame(moment, progress, overrides.slowdownWeight ?? 18);
+  const alongMetres = raceEffortMetres(frame.youValue, moment.unit) ?? undefined;
   const passLaterals = coursePassLaterals(
     moment.lanes.map((lane) => lane.id),
-    coursePassEventsFromMoment(moment.plan),
-    { travel: frame.travel },
+    coursePassEventsFromMoment(moment.plan, moment.unit),
+    { travel: frame.travel, alongMetres },
   );
   return {
     focus: frame.focus,
@@ -177,10 +178,11 @@ export function competitionMomentScene(moment: CompetitionMoment, progress: numb
   const start = Math.max(0, Math.min(ownIndex - 1, standings.length - 3));
   const rival = frame.nearestId ? frame.values[frame.nearestId] : frame.youValue;
   const replayFocusIds = [moment.plan.youId, ...(frame.nearestId ? [frame.nearestId] : [])];
+  const alongMetres = raceEffortMetres(frame.youValue, moment.unit) ?? undefined;
   const passLaterals = coursePassLaterals(
     lanes.map((lane) => lane.id),
-    coursePassEventsFromMoment(moment.plan),
-    { travel: frame.travel },
+    coursePassEventsFromMoment(moment.plan, moment.unit),
+    { travel: frame.travel, alongMetres },
   );
   return { ...frame, zoomBoost: tuning.zoomBoost ?? 0, lanes, replayFocusIds, passLaterals, ranked: standings, standings: standings.slice(start, start + 3), view: {
     center: (frame.youValue+rival)/2,
