@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <title>Daily Rhythm — Aurora finalists (build 2025-12-24b)</title>
+  <title>Daily Rhythm — Aurora finalists (build 2025-12-24c)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
@@ -58,7 +58,7 @@
 </head>
 <body>
   <div class="wrap">
-    <h1>Aurora finalists <span style="font-size:0.75rem;color:var(--muted);font-weight:600">build 2025-12-24b</span></h1>
+    <h1>Aurora finalists <span style="font-size:0.75rem;color:var(--muted);font-weight:600">build 2025-12-24c</span></h1>
     <p class="lede">
       Same saturated aurora stroke on the real arc (r&nbsp;100, stroke&nbsp;31). Same sync icon + catch-up.
       <strong>B</strong> fade-out uses the <strong>same sin² pulse</strong> as <strong>A</strong> (descending half of <code>AURORA_PULSE_MS</code>).
@@ -85,7 +85,7 @@
     /** Match aurora flow: descending ½-cycle of the pulse (phase ¼ → ¾). */
     const SWEEP_FADE_MS = AURORA_PULSE_MS / 2;
     const SWEEP_HOLD_MS = 400;
-    const MIN_SWEEP_SPAN_MIN = 4;
+    const MIN_SWEEP_SPAN_MIN = 1.5;
 
     const FINALISTS = [
       {
@@ -184,15 +184,14 @@
       return auroraPulseOpacity(phase);
     }
 
-    /** Ascend: phase 0 → ¼ (same curve as A brightening). Fade: phase ¼ → ¾ (identical to A dimming). */
+    /** Grow: stroke + cap fade in with ease (0→1). Fade: aurora-flow sin² (phase ¼→¾). */
     function sweepLap(animT) {
       const cycle = SWEEP_GROW_MS + SWEEP_FADE_MS + SWEEP_HOLD_MS;
       const phase = animT % cycle;
       if (phase < SWEEP_GROW_MS) {
         const t = phase / SWEEP_GROW_MS;
-        const u = t;
-        const pulsePhase = u * 0.25;
-        return { u, opacity: auroraPulseOpacity(pulsePhase), active: u > 0 };
+        const u = easeInOutSine(t);
+        return { u, opacity: u, active: u > 0 };
       }
       if (phase < SWEEP_GROW_MS + SWEEP_FADE_MS) {
         const f = (phase - SWEEP_GROW_MS) / SWEEP_FADE_MS;
@@ -202,11 +201,22 @@
       return { u: 0, opacity: 0, active: false };
     }
 
-    /** Apply aurora opacity the same way on A and B (paths, not an extra group fade). */
     function applyAuroraOpacity(inst, shimmer) {
       inst.aurA.setAttribute("opacity", String(shimmer));
       inst.aurB.setAttribute("opacity", String(shimmer * 0.85));
       inst.auroraPainted.setAttribute("opacity", "1");
+    }
+
+    /** Leading cap uses the same opacity as the stroke (front of one sweep). */
+    function applySweepAurora(inst, shimmer, sweepArc) {
+      applyAuroraOpacity(inst, shimmer);
+      if (sweepArc?.d) {
+        inst.aurTipCap.setAttribute("cx", sweepArc.tipX);
+        inst.aurTipCap.setAttribute("cy", sweepArc.tipY);
+        inst.aurTipCap.setAttribute("opacity", String(shimmer));
+      } else {
+        inst.aurTipCap.setAttribute("opacity", "0");
+      }
     }
 
     function buildDial(svg, id) {
@@ -338,15 +348,12 @@
           shimmer = lap.opacity;
           const tipMin = gapFrom + (gapTo - gapFrom) * lap.u;
           const sweepArc = gapArcPath(gapFrom, tipMin);
-          const showStroke =
-            lap.active && lap.opacity > 0.01 && sweepArc.spanMin >= MIN_SWEEP_SPAN_MIN;
-          if (showStroke) {
+          const showSweep =
+            lap.active && lap.opacity > 0.002 && sweepArc.spanMin >= MIN_SWEEP_SPAN_MIN;
+          if (showSweep) {
             inst.aurA.setAttribute("d", sweepArc.d);
             inst.aurB.setAttribute("d", sweepArc.d);
-            applyAuroraOpacity(inst, shimmer);
-            inst.aurTipCap.setAttribute("cx", sweepArc.tipX);
-            inst.aurTipCap.setAttribute("cy", sweepArc.tipY);
-            inst.aurTipCap.setAttribute("opacity", "1");
+            applySweepAurora(inst, shimmer, sweepArc);
           } else {
             inst.aurA.setAttribute("d", "");
             inst.aurB.setAttribute("d", "");
