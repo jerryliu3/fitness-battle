@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import {
+  isOnboardingRequired,
+  resolveAppRoute,
+  resolvePostReadyPath,
+  resolveSafeNextPath,
+} from "./route-policy";
+import type { AccountPhase } from "./types";
+
+const ready: AccountPhase = { kind: "ready", userId: "u1" };
+const needs: AccountPhase = { kind: "needs-onboarding", userId: "u1" };
+const signedOut: AccountPhase = { kind: "signed-out" };
+const hydrating: AccountPhase = { kind: "hydrating", userId: "u1" };
+
+describe("resolveSafeNextPath", () => {
+  it("defaults unsafe and empty paths to /today", () => {
+    expect(resolveSafeNextPath()).toBe("/today");
+    expect(resolveSafeNextPath("https://evil.com")).toBe("/today");
+    expect(resolveSafeNextPath("/")).toBe("/today");
+  });
+  it("allows product paths", () => {
+    expect(resolveSafeNextPath("/arena?x=1")).toBe("/arena?x=1");
+    expect(resolveSafeNextPath("/field#c")).toBe("/field#c");
+  });
+});
+
+describe("resolveAppRoute", () => {
+  it("does not redirect while hydrating", () => {
+    expect(
+      resolveAppRoute({
+        phase: hydrating,
+        authIntent: "sign-in",
+        pathname: "/welcome",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+      }),
+    ).toBeNull();
+  });
+
+  it("sends signed-out users to welcome", () => {
+    expect(
+      resolveAppRoute({
+        phase: signedOut,
+        authIntent: null,
+        pathname: "/today",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+      }),
+    ).toBe("/welcome");
+  });
+
+  it("sends signed-out users from index to welcome", () => {
+    expect(
+      resolveAppRoute({
+        phase: signedOut,
+        authIntent: null,
+        pathname: "/",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+      }),
+    ).toBe("/welcome");
+  });
+
+  it("sends ready users off welcome to today", () => {
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: "sign-in",
+        pathname: "/welcome",
+        guestIntro: { introCompleted: true, matchesEmail: true },
+      }),
+    ).toBe("/today");
+  });
+
+  it("honors safe next for ready users on welcome", () => {
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: "sign-in",
+        pathname: "/welcome",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+        nextPath: "/arena?invite=crew",
+      }),
+    ).toBe("/arena?invite=crew");
+  });
+
+  it("routes incomplete users without intro to welcome", () => {
+    expect(
+      resolveAppRoute({
+        phase: needs,
+        authIntent: "sign-in",
+        pathname: "/today",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+      }),
+    ).toBe("/welcome");
+  });
+
+  it("routes incomplete users with intro to onboarding", () => {
+    expect(
+      resolveAppRoute({
+        phase: needs,
+        authIntent: "sign-in",
+        pathname: "/today",
+        guestIntro: { introCompleted: true, matchesEmail: true },
+      }),
+    ).toBe("/onboarding");
+  });
+
+  it("skips redirect when connecting tracker", () => {
+    expect(
+      resolveAppRoute({
+        phase: needs,
+        authIntent: null,
+        pathname: "/today",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+        connectingTracker: true,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("helpers", () => {
+  it("flags onboarding required only for needs-onboarding phase", () => {
+    expect(isOnboardingRequired(needs)).toBe(true);
+    expect(isOnboardingRequired(ready)).toBe(false);
+  });
+  it("resolvePostReadyPath strips setup loops", () => {
+    expect(resolvePostReadyPath("/welcome")).toBe("/today");
+    expect(resolvePostReadyPath("/arena")).toBe("/arena");
+  });
+});
