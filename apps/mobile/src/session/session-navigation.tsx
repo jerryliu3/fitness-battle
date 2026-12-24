@@ -47,7 +47,6 @@ export function SessionNavigation() {
   }, [opened, phase.kind]);
 
   useEffect(() => {
-    if (!opened) return;
     if (params.preview === "1" && (path === "/welcome" || path === "/onboarding")) return;
     if (connecting) return;
     if (phase.kind === "auth-loading" || phase.kind === "hydrating" || phase.kind === "error") {
@@ -109,7 +108,6 @@ export function SessionNavigation() {
       alive = false;
     };
   }, [
-    opened,
     phase,
     path,
     connecting,

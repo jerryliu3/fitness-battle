@@ -19,6 +19,8 @@ const STAGE_KEYS = [
   "shell-exit-timeout",
   "fade-started",
   "home-laid-out",
+  "welcome-settled",
+  "onboarding-ready",
   "cover-opened",
   "account-phase",
   "route-policy-target",

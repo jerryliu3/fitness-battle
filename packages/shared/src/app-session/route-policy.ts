@@ -93,6 +93,14 @@ export function resolveAppRoute(input: ResolveAppRouteInput): string | null {
   if (phase.kind === "signed-out") {
     if (pathname === "/welcome") return null;
     if (pathname === "/") return "/welcome";
+    if (
+      pathname === "/athlete" ||
+      pathname.startsWith("/athlete-") ||
+      pathname === "/settings" ||
+      isAuthCallback(pathname)
+    ) {
+      return null;
+    }
     return withOptionalNext("/welcome", input.nextPath);
   }
 
@@ -110,8 +118,7 @@ export function resolveAppRoute(input: ResolveAppRouteInput): string | null {
       pathname === "/welcome" ||
       pathname === "/onboarding" ||
       pathname === "/" ||
-      pathname === "/auth/callback" ||
-      pathname === "/athlete"
+      pathname === "/auth/callback"
     ) {
       return postReady;
     }

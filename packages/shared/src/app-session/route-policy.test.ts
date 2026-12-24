@@ -47,6 +47,39 @@ describe("resolveAppRoute", () => {
     ).toBe("/welcome");
   });
 
+  it("leaves signed-out users on athlete sign-in", () => {
+    expect(
+      resolveAppRoute({
+        phase: signedOut,
+        authIntent: null,
+        pathname: "/athlete",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+      }),
+    ).toBeNull();
+  });
+
+  it("leaves ready users on athlete profile", () => {
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: null,
+        pathname: "/athlete",
+        guestIntro: { introCompleted: true, matchesEmail: true },
+      }),
+    ).toBeNull();
+  });
+
+  it("leaves ready users on settings", () => {
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: null,
+        pathname: "/settings",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+      }),
+    ).toBeNull();
+  });
+
   it("sends signed-out users from index to welcome", () => {
     expect(
       resolveAppRoute({
