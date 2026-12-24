@@ -269,7 +269,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..5ba979abca47c5dcf369dd2221443b8a
  
  
  fun <T> MutableList<T>.removeIf21(predicate: (T) -> Boolean): Boolean {
-@@ -228,6 +240,288 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -228,6 +240,278 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
      /** Whether `gestureSettings.pinchPanEnabled` is set, so it must not be overridden temporarily. */
      var pinchPanEnabledSetByApp = false
  
@@ -390,22 +390,12 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..5ba979abca47c5dcf369dd2221443b8a
 +        }
 +        fuelTrimProgress = tip
 +        val returning = replayGestureSettings.fuelReturning
-+        val reach = replayGestureSettings.fuelWakeLength
-+        val wake = if (returning) listOf(tip, min(1.0, tip + reach)) else listOf(max(0.0, tip - reach), tip)
-+        val paintedTrim = listOf(0.0, tip)
++        val paintedTrim = if (returning) listOf(0.0, tip) else listOf(tip, 1.0)
 +        style.setStyleLayerProperty(
 +            "fuel-painted",
 +            "line-trim-offset",
 +            Value.valueOf(paintedTrim.map { Value.valueOf(it) }),
 +        )
-+        for (layerId in listOf("liquid-bloom", "liquid-body", "liquid-core")) {
-+            if (!style.styleLayerExists(layerId)) continue
-+            style.setStyleLayerProperty(
-+                layerId,
-+                "line-trim-offset",
-+                Value.valueOf(wake.map { Value.valueOf(it) }),
-+            )
-+        }
 +    }
 +
 +    internal fun applyReplayGestureSettings(map: ReadableMap) {
@@ -1365,7 +1355,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..0e431df0824f87622acbd34780eb9e23
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +959,108 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -706,11 +959,104 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    var gestureSettings = GestureSettings()
@@ -1430,12 +1420,8 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..0e431df0824f87622acbd34780eb9e23
 +    }
 +    fuelTrimProgress = tip
 +    let returning = gestureSettings.fuelReturning
-+    let reach = gestureSettings.fuelWakeLength
-+    let wake = returning ? [tip, min(1, tip + reach)] : [max(0, tip - reach), tip]
-+    try? style.setLayerProperty(for: "fuel-painted", property: "line-trim-offset", value: [0, tip])
-+    for id in ["liquid-bloom", "liquid-body", "liquid-core"] where style.layerExists(withId: id) {
-+      try? style.setLayerProperty(for: id, property: "line-trim-offset", value: wake)
-+    }
++    let paintedTrim: [Double] = returning ? [0, tip] : [tip, 1]
++    try? style.setLayerProperty(for: "fuel-painted", property: "line-trim-offset", value: paintedTrim)
 +  }
 +
 +  func scheduleReplayMarkers() { replayFollowCamera.schedule() }

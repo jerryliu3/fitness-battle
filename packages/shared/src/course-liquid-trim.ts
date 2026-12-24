@@ -1,7 +1,11 @@
-/** Normalized line-trim for the gold surge ribbon (route start → athlete). */
-export function courseLiquidPaintedTrim(tip: number): readonly [number, number] {
+/**
+ * Normalized line-trim for the gold surge ribbon.
+ * Mapbox paints the span between the two offsets with `lineTrimColor` (default transparent);
+ * `lineColor` shows on the remainder — completed route for forward sync is start → athlete.
+ */
+export function courseLiquidPaintedTrim(tip: number, returning: boolean): readonly [number, number] {
   const t = Math.max(0, Math.min(1, tip));
-  return [0, t];
+  return returning ? [0, t] : [t, 1];
 }
 
 /**

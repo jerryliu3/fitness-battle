@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 import { courseLiquidPaintedTrim, courseLiquidWakeTrim } from "./course-liquid-trim";
 
 describe("courseLiquidPaintedTrim", () => {
-  it("grows completed paint from the route start to the athlete", () => {
-    expect(courseLiquidPaintedTrim(0)).toEqual([0, 0]);
-    expect(courseLiquidPaintedTrim(0.42)).toEqual([0, 0.42]);
-    expect(courseLiquidPaintedTrim(1)).toEqual([0, 1]);
+  it("keeps completed gold on start → athlete for forward sync", () => {
+    expect(courseLiquidPaintedTrim(0, false)).toEqual([0, 1]);
+    expect(courseLiquidPaintedTrim(0.42, false)).toEqual([0.42, 1]);
+    expect(courseLiquidPaintedTrim(1, false)).toEqual([1, 1]);
+  });
+
+  it("keeps completed gold on athlete → start for return journeys", () => {
+    expect(courseLiquidPaintedTrim(0.42, true)).toEqual([0, 0.42]);
+    expect(courseLiquidPaintedTrim(1, true)).toEqual([0, 1]);
   });
 });
 
