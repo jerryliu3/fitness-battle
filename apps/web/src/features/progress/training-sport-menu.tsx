@@ -12,9 +12,12 @@ import {
 export function TrainingSportMenu({
   value,
   onChange,
+  overlay = "paper",
 }: {
   value: readonly SportId[];
   onChange: (sports: SportId[]) => void;
+  /** `map` when opened over the training atlas map. */
+  overlay?: "paper" | "map";
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);

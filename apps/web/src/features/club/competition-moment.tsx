@@ -1,6 +1,5 @@
 "use client";
 
-import { BackButton } from "@/ui/back-button";
 import { colors as appearanceColors } from "@/theme/app-colors";
 import { typographyStyle } from "@/ui/section";
 import { Sheet } from "@/ui/sheet";
@@ -261,7 +260,13 @@ export function CompetitionMoment({
           alignItems: "center",
         }}
       >
-        {onBack && <BackButton onClick={onBack} />}
+        {onBack && (
+          <button type="button" className="club-icon-button" aria-label="Back" onClick={onBack}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d={APP_ICON_PATHS.back} />
+            </svg>
+          </button>
+        )}
         {ended && (
           <button
             type="button"
@@ -303,7 +308,13 @@ export function CompetitionMoment({
   ) : (
     <div className="moment-replay-overview">
       <div className="moment-replay-overview-actions" style={onBack ? { gridTemplateColumns: "44px auto auto 1fr", alignItems: "center" } : undefined}>
-        {onBack && <BackButton onClick={onBack} />}
+        {onBack && (
+          <button type="button" className="club-icon-button" aria-label="Back" onClick={onBack}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d={APP_ICON_PATHS.back} />
+            </svg>
+          </button>
+        )}
         <button
           type="button"
           className="fb-btn-line moment-replay-playback-btn"

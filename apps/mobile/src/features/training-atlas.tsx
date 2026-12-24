@@ -89,7 +89,7 @@ const colors = [
     setSelectedDay(null);
   };
   return (
-    <Section titleRole="display" title="Your training" action={<TrainingSportMenu value={sports} onChange={next => setSports(normalizeTrainingSports(next))} />}>
+    <Section titleRole="display" title="Your training" action={<TrainingSportMenu overlay="map" value={sports} onChange={next => setSports(normalizeTrainingSports(next))} />}>
       <View style={s.row}>
         <Pressable
           style={s.arrow}
