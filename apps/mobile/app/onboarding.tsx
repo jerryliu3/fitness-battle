@@ -75,10 +75,10 @@ import { providersForDevice } from "../src/lib/platform-providers";
 import { createAppleHealthDeps, createHealthConnectDeps, requestDeviceHealthAuthorization, syncAppleHealth, syncHealthConnect } from "../src/lib/device-health";
 import { isCloudOAuthProvider } from "../src/lib/tracker-connect";
 import {
-  connectCloudTrackerWithTelemetry,
   telemetryTrackerProvider,
   trackProductEvent,
 } from "../src/lib/product-telemetry";
+import { connectCloudTrackerWithTelemetry } from "../src/lib/tracker-connect-telemetry";
 import { useTrackMobileEvent } from "../src/lib/analytics";
 
 const ONBOARDING_STEP_IDS = ["profile", "tracker", "calibrate", "ticket"] as const;

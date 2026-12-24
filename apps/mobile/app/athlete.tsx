@@ -49,10 +49,10 @@ import {
 import { providersForDevice } from "../src/lib/platform-providers";
 import { isCloudOAuthProvider } from "../src/lib/tracker-connect";
 import {
-  connectCloudTrackerWithTelemetry,
   telemetryTrackerProvider,
   trackProductEvent,
 } from "../src/lib/product-telemetry";
+import { connectCloudTrackerWithTelemetry } from "../src/lib/tracker-connect-telemetry";
 import { SHELL_RADIUS } from "../src/theme";
 import { FocusButton, FocusSheet } from "../src/ui/focus";
 import { AthleteCrest } from "../src/features/athlete-crest";
