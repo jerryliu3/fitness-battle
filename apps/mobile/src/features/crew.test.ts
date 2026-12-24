@@ -112,9 +112,9 @@ vi.mock("../ui/focus", () => {
     FocusButton: "FocusButton",
     FocusSheet: "Sheet",
     f: {},
-    FocusSegments: ({ options, onChange }: { options: { value: string; label: string }[]; onChange: (value: string) => void }) =>
-      createElement(View, null, options.map(option =>
-        createElement(Pressable, { key: option.value, onPress: () => onChange(option.value) },
+    FocusSegments: (props) =>
+      createElement(View, null, props.options.map((option) =>
+        createElement(Pressable, { key: option.value, onPress: () => props.onChange(option.value) },
           createElement(Text, null, option.label)))),
     useFocusStyles: () => mock.f,
   };
