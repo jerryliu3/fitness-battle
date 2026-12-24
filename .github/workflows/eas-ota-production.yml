@@ -22,11 +22,12 @@ on:
   workflow_dispatch:
     inputs:
       runtime_version:
-        description: "Target runtime (0.3.0 is the older store binary recovery channel)"
+        description: "Target runtime for recovery OTAs (workflow-only checkout override)"
         type: choice
         default: current
         options:
           - current
+          - "0.5.0"
           - "0.3.0"
 
 concurrency:
@@ -67,9 +68,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Target older store runtime for recovery
-        if: github.event_name == 'workflow_dispatch' && inputs.runtime_version == '0.3.0'
+        if: github.event_name == 'workflow_dispatch' && inputs.runtime_version != 'current'
         run: |
-          node -e 'const fs = require("node:fs"); const app = JSON.parse(fs.readFileSync("app.json", "utf8")); app.expo.version = "0.3.0"; fs.writeFileSync("app.json", JSON.stringify(app, null, 2) + "\n");'
+          node -e 'const fs = require("node:fs"); const v = process.argv[1]; const app = JSON.parse(fs.readFileSync("app.json", "utf8")); app.expo.version = v; fs.writeFileSync("app.json", JSON.stringify(app, null, 2) + "\n");' "${{ inputs.runtime_version }}"
 
       - name: Publish update
         env:
