@@ -94,8 +94,8 @@ it("offers 90 days + all-time lookback after connection and Later leaves import 
   expect(mock.device).not.toHaveBeenCalled();
   expect(mock.request.mock.calls.every((c) => !c[3]?.body)).toBe(true);
   await act(async () => renderer.update(createElement(FitnessHistoryImport, { offer: null, onDismiss: mock.dismiss })));
-  expect(button("Import fitness history").props.disabled).toBe(false);
-  await act(async () => button("Import fitness history").props.onPress());
+  expect(button("Import activity history").props.disabled).toBe(false);
+  await act(async () => button("Import activity history").props.onPress());
   expect(renderer.root.findByType(NumberPicker).props.value).toBe("90");
 });
 
@@ -208,9 +208,9 @@ it("exposes repeatable Sync record history in settings after initial import comp
 
   await act(async () => { renderer = create(createElement(FitnessHistoryImport, { offer: "apple_health", onDismiss: mock.dismiss })); });
   expect(mock.dismiss).toHaveBeenCalled();
-  expect(button("Sync record history").props.disabled).toBe(false);
+  expect(button("Sync activity history").props.disabled).toBe(false);
 
-  await act(async () => button("Sync record history").props.onPress());
+  await act(async () => button("Sync activity history").props.onPress());
   await act(async () => button("Scan for records").props.onPress());
 
   expect(mock.request).toHaveBeenCalledWith("https://example.test", "alice-token", "/api/fitness/history", {
@@ -229,7 +229,7 @@ it("does not apply a late import to a different account", async () => {
   await act(async () => renderer.update(createElement(FitnessHistoryImport, { offer: null, onDismiss: mock.dismiss })));
   await act(async () => resolve({ ok: true, activities: [] }));
   expect(mock.dispatch).not.toHaveBeenCalled();
-  expect(button("Import fitness history").props.disabled).toBe(false);
+  expect(button("Import activity history").props.disabled).toBe(false);
 });
 
 it("ignores an old import even after switching away and back to the same account", async () => {
@@ -243,7 +243,7 @@ it("ignores an old import even after switching away and back to the same account
   await act(async () => renderer.update(createElement(FitnessHistoryImport, { offer: null, onDismiss: mock.dismiss })));
   await act(async () => resolve({ ok: true, activities: [] }));
   expect(mock.dispatch).not.toHaveBeenCalled();
-  expect(button("Import fitness history").props.disabled).toBe(false);
+  expect(button("Import activity history").props.disabled).toBe(false);
 });
 
 it("commits cloud history via chunked scan and batch PUT", async () => {
