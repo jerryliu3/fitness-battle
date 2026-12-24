@@ -10,7 +10,7 @@ import { useAppTheme } from "../../src/appearance";
 import { useThemeColors } from "../../src/theme";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { Animated, Easing, Platform, View, useWindowDimensions } from "react-native";
-import { useOnboardingRequired } from "../../src/lib/onboarding-navigation";
+import { useOnboardingRequired } from "../../src/session/use-account-phase";
 import { useAuth } from "../../src/lib/auth";
 import { useCompeteStore } from "../../src/lib/compete-store";
 import { useBootOpened } from "../../src/ui/boot-readiness";

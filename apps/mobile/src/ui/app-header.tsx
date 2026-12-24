@@ -75,7 +75,12 @@ const insets = useSafeInsets();
             accessibilityLabel="Open athlete settings"
             accessibilityState={{ selected: onAthlete }}
             hitSlop={6}
-            onPress={() => router.navigate("/athlete")}
+            onPress={() =>
+              router.navigate({
+                pathname: "/athlete",
+                params: { intent: undefined, presentation: undefined },
+              })
+            }
             style={({ pressed }) => [s.profile, onAthlete && s.selected, pressed && { opacity: 0.78 }]}
           >
             <UserAvatar
