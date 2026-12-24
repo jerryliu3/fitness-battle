@@ -30,9 +30,17 @@ vi.mock("../lib/compete-store", () => ({
 }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
-vi.mock("../theme", () => ({
-  useThemeColors: () => ({ ink: "#172D3D", card: "#FFFFFF", line: "#EEE", tennis: "#FFBC13", actionSoft: "#FFF5D1", textOnAction: "#172D3D" }),
-}));
+vi.mock("../theme", () => {
+  const colors = {
+    ink: "#172D3D", card: "#FFFFFF", line: "#EEE", tennis: "#FFBC13", actionSoft: "#FFF5D1", textOnAction: "#172D3D",
+    overlay: "rgba(0,0,0,0.4)", muted: "#666", paper: "#FFF",
+  };
+  return {
+    useThemeColors: () => colors,
+    useAppTheme: () => ({ mode: "light" as const, colors }),
+    createThemedStyles: <T,>(factory: (palette: typeof colors) => T) => factory(colors),
+  };
+});
 vi.mock("../ui/map-hud", () => ({ MapHudBackdrop: "MapHudBackdrop", useMapHud: () => ({ chrome: {}, ink: "#172D3D" }) }));
 vi.mock("../ui/material-back", () => ({ MaterialClose: "MaterialClose" }));
 vi.mock("../ui/field-follow-chip", () => ({ FieldFollowChip: "FieldFollowChip" }));
@@ -44,6 +52,7 @@ vi.mock("../ui/compete-sheet", () => ({
 vi.mock("./standings-list", () => ({ StandingsList: "StandingsList" }));
 vi.mock("./athlete-profile-sheet", () => ({ AthleteProfileSheet: "AthleteProfileSheet" }));
 vi.mock("./geographic-course", () => ({ GeographicCourse: "GeographicCourse" }));
+vi.mock("./replay-speed-control", () => ({ ReplaySpeedControl: "ReplaySpeedControl" }));
 vi.mock("../ui/section", () => ({
   AppText: ({ children, ...props }: { children: ReactNode }) => createElement("AppText", props, children),
   textStyle: () => ({}),
@@ -203,9 +212,10 @@ describe("FloatingCoreMoment", () => {
     expect(renderer.root.findByType("GeographicCourse" as never).props.cameraPitch).toBe(75);
     await stepFrame(7_500);
     let prePassZoom = 0;
-    for (let frame = 0; frame < 50 && !replay().passEffects.length; frame++) {
-      prePassZoom = Math.max(prePassZoom, replay().zoomBoost);
+    for (let frame = 0; frame < 120; frame++) {
       await stepFrame(50);
+      prePassZoom = Math.max(prePassZoom, replay().zoomBoost);
+      if (replay().passEffects.length) break;
     }
     expect(2 ** prePassZoom).toBeCloseTo(2 ** 0.6 * 1.3, 2);
     expect(replay().passEffects).toEqual([expect.objectContaining({ id: "jamie", style: "sky-strike" })]);
