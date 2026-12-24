@@ -81,7 +81,7 @@ function useActivitySync() {
               if (result.activities?.length) {
                 trackProductEvent("workout_logged", {
                   source: link.provider,
-                  sport: result.activities[0]?.sport,
+                  sport: result.activities[0]?.categorySlug,
                 });
                 dispatch({
                   type: "apply-sync",
@@ -136,7 +136,7 @@ function useActivitySync() {
               if (imported > 0) {
                 trackProductEvent("workout_logged", {
                   source: link.provider,
-                  sport: body.activities?.[0]?.sport,
+                  sport: body.activities?.[0]?.categorySlug,
                 });
               }
             }

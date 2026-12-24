@@ -410,7 +410,7 @@ const styles=useThemedStyles(stylesThemes);
         if (imported > 0) {
           trackProductEvent("workout_logged", {
             source: providerId,
-            sport: result.activities?.[0]?.sport,
+            sport: result.activities?.[0]?.categorySlug,
           });
         }
         if (telemetryProvider && (result.ok || result.authorized)) {
