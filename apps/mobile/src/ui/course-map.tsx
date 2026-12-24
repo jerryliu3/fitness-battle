@@ -25,8 +25,6 @@ import {
   courseForwardHeading,
   type CourseReplayFrame,
   courseAthleteDetail,
-  courseAthleteSubdetail,
-  courseAthleteSubdetailLive,
   createCourseCamera,
   raceCourseRacerPosition,
   raceCourseFinishCheckerFill,
@@ -198,7 +196,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   fitRequest?: number;
   lightPresetOverride?: "dawn" | "day" | "dusk" | "night";
 }) {
-const { colors: appearanceColors } = useAppTheme();
+  const { colors: appearanceColors } = useAppTheme();
   const detectedLightPreset = useLocalLightPreset();
   const lightPreset = lightPresetOverride ?? detectedLightPreset;
   const isFuelingCourse = liquidSurge !== undefined;
@@ -223,9 +221,6 @@ const { colors: appearanceColors } = useAppTheme();
   const cameraKey = `${user?.id ?? "guest"}:${course.name}:${course.length}:${course.coordinates[0].join(",")}:${unit}:${queuedStart}`;
   const cachedPose = replay || onSnapshot ? undefined : rememberedCameras.get(cameraKey);
   const restored = useRef(isValidPose(cachedPose) ? cachedPose : undefined);
-  const [dismissed, setDismissed] = useState<string[]>([]);
-  useEffect(() => { setDismissed([]); }, [course, cardSessionKey]);
-  useEffect(() => { setDismissed(ids => ids.filter(id => id !== selectedId)); }, [selectedId, focusRequest]);
   const prefix = useId();
   const ref = useRef<ComponentRef<typeof Camera>>(null);
   const reduced = useReducedMotion();
@@ -276,8 +271,9 @@ const { colors: appearanceColors } = useAppTheme();
     }),
     [scene.courseBaseline, scene.trails.features.length, highlightCourse, course.coordinates],
   );
-  const replayProgressMetres = scene.selected?.metres ?? 0;
-  const replayLateralMetres = sharedLane ? 0 : (scene.selected?.lateralMetres ?? 0);
+  const routePosition = scene.selected;
+  const replayProgressMetres = routePosition?.metres ?? 0;
+  const replayLateralMetres = sharedLane ? 0 : (routePosition?.lateralMetres ?? 0);
   const replayFinishMetres = scene.finishRouteMetres ?? course.length;
   const replayHasRemaining = replayActive && replayProgressMetres < replayFinishMetres - 0.5;
   const replayRemainingRoute = useMemo(() => {
@@ -511,7 +507,7 @@ const { colors: appearanceColors } = useAppTheme();
     athlete: selectedId && scene.selected?.id !== selectedId ? undefined : scene.selected,
     request: focusRequest,
   };
-  const metres = scene.selected?.metres ?? 0;
+  const metres = replayProgressMetres;
   const fuelPose = useMemo(() => {
     if (!isFuelingCourse) return null;
     const trackHeading = courseForwardHeading(course, metres);
@@ -853,51 +849,44 @@ const { colors: appearanceColors } = useAppTheme();
   const trackMarkerTouches = syncReplayMarkers;
   const stopMarkerTouch = trackMarkerTouches ? undefined : (event: { stopPropagation: () => void }) => event.stopPropagation();
   const canPressMarker = () => !trackMarkerTouches || !mapUserGesture.current || (!multipleTouches.current && !releasedByPan.current);
-  const selectMarker = (id: string, reveal = false) => {
-    if (!canPressMarker()) return;
-    if (reveal) setDismissed(ids => ids.filter(dismissedId => dismissedId !== id));
-    onSelect(id);
+  const selectMarker = (id: string) => {
+    if (canPressMarker()) onSelect(id);
   };
   const renderCallouts = () => !queuedStart ? replayCallouts.filter(lane =>
     !hiddenIds.includes(lane.id),
   ).map(lane => {
-    const detail = courseAthleteDetail(displayLanes, lane, unit);
-    const isDismissed = dismissed.includes(lane.id);
-    const now = new Date();
-    const subdetail = courseAthleteSubdetail(lanes, lane, unit, now);
-    const subdetailLive = courseAthleteSubdetailLive(lane, now);
     const selected = lane.id === selectedId;
-    if (selected && liquidSurge) {
-      return (
-        <MarkerView key={lane.id} coordinate={lane.coordinate} anchor={{ x: 0.5, y: 0.5 }}
-          isSelected={syncReplayMarkers} priority={replayMarkerPriority.get(lane.id)}
-          allowOverlap allowOverlapWithPuck allowZElevate={false}>
-          <CourseLiquidAvatar surge={liquidSurge} width={mapWidth} pitchDeg={pose.current.pitch}
-            name={lane.name} avatarUrl={lane.avatarUrl} />
-        </MarkerView>
+    const surge = selected ? liquidSurge : undefined;
+    const isSelected = syncReplayMarkers && lane.id === scene.selected?.id;
+    const priority = syncReplayMarkers ? replayMarkerPriority.get(lane.id) : (surge ? undefined : selected ? 1 : 0);
+    let anchor = { x: 0.5, y: 0.5 };
+    let content;
+    if (surge) {
+      content = <CourseLiquidAvatar surge={surge} width={mapWidth} pitchDeg={pose.current.pitch}
+        name={lane.name} avatarUrl={lane.avatarUrl} />;
+    } else {
+      const detail = courseAthleteDetail(displayLanes, lane, unit);
+      const expanded = selected || (!positionLock && lane.id === replay?.nearestId);
+      const nodeRadius = coursePortraitRadius(cameraZoom, selected);
+      const pad = Math.max(28, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, selected) / 2) + 4);
+      const displayScale = lane.mystery ? 0.8 : selected ? COURSE_MARKER_SELECTED_SCALE : 1;
+      const topHeadroom = Math.max(pad, Math.ceil(COURSE_MARKER_GROUND_CLEARANCE + nodeRadius * displayScale * 2 + 12));
+      const boxWidth = pad * 2;
+      const boxHeight = topHeadroom + 14;
+      const avatarCenterY = topHeadroom + courseMarkerCenterOffsetY(nodeRadius, displayScale);
+      anchor = { x: pad / boxWidth, y: topHeadroom / boxHeight };
+      content = (
+        <View collapsable={false} pointerEvents="box-none" style={{ width: boxWidth, height: boxHeight }}>
+          <Svg width={boxWidth} height={boxHeight} pointerEvents="none"><G transform={`translate(${pad} ${topHeadroom})`}>
+            <AthleteNode spherical={!flat} anchorMode="shadow" hideCard nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} expanded={expanded} selected={selected} gold={selected} prefix={`${prefix}-${lane.id}`} />
+          </G></Svg>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={stopMarkerTouch} onPress={() => selectMarker(lane.id)} style={{ position: "absolute", left: 0, top: Math.max(0, avatarCenterY - pad), width: pad * 2, height: pad * 2, borderRadius: pad }} />
+        </View>
       );
     }
-    const expanded = selected || (!positionLock && lane.id === replay?.nearestId && !isDismissed);
-    const nodeRadius = coursePortraitRadius(cameraZoom, selected);
-    const pad = Math.max(28, Math.ceil(athleteNodeDiameter(nodeRadius, lane.mystery, selected) / 2) + 4);
-    const displayScale = lane.mystery ? 0.8 : selected ? COURSE_MARKER_SELECTED_SCALE : 1;
-    const topHeadroom = Math.max(pad, Math.ceil(COURSE_MARKER_GROUND_CLEARANCE + nodeRadius * displayScale * 2 + 12));
-    const bottomFootprint = 14;
-    const boxWidth = pad * 2;
-    const boxHeight = topHeadroom + bottomFootprint;
-    const nodeX = pad;
-    const nodeY = topHeadroom;
-    const avatarCenterY = nodeY + courseMarkerCenterOffsetY(nodeRadius, displayScale);
-    const content = (
-      <View collapsable={false} pointerEvents="box-none" style={{ width: boxWidth, height: boxHeight }}>
-        <Svg width={boxWidth} height={boxHeight} pointerEvents="none"><G transform={`translate(${nodeX} ${nodeY})`}>
-          <AthleteNode spherical={!flat} anchorMode="shadow" hideCard nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} subdetail={subdetail} subdetailLive={subdetailLive} expanded={expanded} selected={selected} gold={selected} prefix={`${prefix}-${lane.id}`} />
-        </G></Svg>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={stopMarkerTouch} onPress={() => selectMarker(lane.id, true)} style={{ position: "absolute", left: nodeX - pad, top: Math.max(0, avatarCenterY - pad), width: pad * 2, height: pad * 2, borderRadius: pad }} />
-      </View>
-    );
     return (
-      <MarkerView key={lane.id} coordinate={lane.coordinate} isSelected={syncReplayMarkers && lane.id === scene.selected?.id} priority={syncReplayMarkers ? replayMarkerPriority.get(lane.id) : (selected ? 1 : 0)} anchor={{ x: nodeX / boxWidth, y: nodeY / boxHeight }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
+      <MarkerView key={lane.id} coordinate={lane.coordinate} isSelected={isSelected} priority={priority}
+        anchor={anchor} allowOverlap allowOverlapWithPuck allowZElevate={false}>
         {content}
       </MarkerView>
     );
@@ -1052,8 +1041,8 @@ const { colors: appearanceColors } = useAppTheme();
           }}
         />
       </ShapeSource> : null}
-      {liquidSurge && scene.selected ? (
-        <CourseLiquidRoute course={course} position={scene.selected} surge={liquidSurge} scrimColor={appearanceColors.muted}
+      {liquidSurge && routePosition ? (
+        <CourseLiquidRoute course={course} position={routePosition} surge={liquidSurge} scrimColor={appearanceColors.muted}
           trimDistances={trimDistances} nativeClock={nativeFuelClock && syncReplayMarkers}
           simpleWake={nativeFuelCameraClock && syncReplayMarkers} />
       ) : null}
