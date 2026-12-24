@@ -1,0 +1,411 @@
+{
+  "generatedAt": "2026-12-24T04:25:15.105Z",
+  "entries": [
+    {
+      "city": "Alpe d'Huez",
+      "location": "Alpe d'Huez, France",
+      "selectedQuery": "Alpe d'Huez France city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1499439331963-0067803c146c?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8QWxwZSUyMGQlMjdIdWV6JTIwRnJhbmNlJTIwY2l0eSUyMHNreWxpbmUlMjBsYW5kc2NhcGV8ZW58MXwwfHx8MTc5ODA4NjI2OHww&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LxG9N.NHRjoL_4R*Rkj[NxoLaza|",
+        "color": "#262640",
+        "photographerName": "Etienne Boulanger",
+        "photographerUrl": "https://unsplash.com/@etienneblg?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/aerial-photography-of-houses-6wqO3MABg0o?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Amsterdam",
+      "location": "Amsterdam, Netherlands",
+      "selectedQuery": "Amsterdam Netherlands city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1568906098734-04b01c6fa2ff?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8QW1zdGVyZGFtJTIwTmV0aGVybGFuZHMlMjBjaXR5JTIwc2t5bGluZSUyMGxhbmRzY2FwZXxlbnwxfDB8fHwxNzk4MDg2MjY4fDA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LvKBXOxuRjoe~qs:WVj[D*fQa|j[",
+        "color": "#d9d9d9",
+        "photographerName": "Sandro Gonzalez",
+        "photographerUrl": "https://unsplash.com/@sandro?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/cityscape-at-daytime-5KSs7ZagORw?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Arlington",
+      "location": "Arlington, USA",
+      "selectedQuery": "Arlington USA city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1695168790836-dfd7228b7fa2?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8QXJsaW5ndG9uJTIwVVNBJTIwY2l0eSUyMHNreWxpbmUlMjBsYW5kc2NhcGV8ZW58MXwwfHx8MTc5ODA4NjI2OXww&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LwHoLPofRjj[.TayWBfQIpayWVay",
+        "color": "#a6c0d9",
+        "photographerName": "Nikhil Mistry",
+        "photographerUrl": "https://unsplash.com/@nikhil_m7?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/a-view-of-a-city-from-the-top-of-a-hill-jttR6NH5DUk?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Baltimore",
+      "location": "Baltimore, USA",
+      "selectedQuery": "Baltimore USA",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1715249949823-40574d284756?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8QmFsdGltb3JlJTIwVVNBfGVufDF8MHx8fDE3OTgwODYyNzB8MA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "L%Bhm9kskXkYThWFe-bItTenemad",
+        "color": "#59c0f3",
+        "photographerName": "Ali Rizwan Saghar",
+        "photographerUrl": "https://unsplash.com/@alirizwans79?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/a-man-walking-down-the-street-in-front-of-a-building-qb2lqZDu5-Q?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Barcelona",
+      "location": "Barcelona, Spain",
+      "selectedQuery": "Barcelona Spain city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1688680437050-d2cddf4f20b2?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8QmFyY2Vsb25hJTIwU3BhaW4lMjBjaXR5JTIwc2t5bGluZSUyMGxhbmRzY2FwZXxlbnwxfDB8fHwxNzk4MDg2MjcwfDA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LSHo,po#M{S1Ykj=s.t6PVofadjZ",
+        "color": "#c0d9d9",
+        "photographerName": "Taisia Karaseva",
+        "photographerUrl": "https://unsplash.com/@taisiat?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/a-view-of-a-city-from-a-tiled-roof-s3kdLmeYxXs?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Berlin",
+      "location": "Berlin, Germany",
+      "selectedQuery": "Berlin Germany city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1599946347371-68eb71b16afc?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8QmVybGluJTIwR2VybWFueSUyMGNpdHklMjBza3lsaW5lJTIwbGFuZHNjYXBlfGVufDF8MHx8fDE3OTgwODYyNzB8MA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LqJR5QxuWAWX?wxYs-flElsns:j[",
+        "color": "#d9d9d9",
+        "photographerName": "Florian Wehde",
+        "photographerUrl": "https://unsplash.com/@florianwehde?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/city-buildings-near-body-of-water-during-daytime-1uWanmgkd5g?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Boston",
+      "location": "Boston, MA",
+      "selectedQuery": "Boston MA city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1723242017539-39cd15eb75fd?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8Qm9zdG9uJTIwTUElMjBjaXR5JTIwc2t5bGluZSUyMGxhbmRzY2FwZXxlbnwxfDB8fHwxNzk3OTYyNjMzfDA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LbB;2#s-IVjY.Tt6V@WByEj?V?Wq",
+        "color": "#0c2640",
+        "photographerName": "Andrea Sun",
+        "photographerUrl": "https://unsplash.com/@asun21?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/an-aerial-view-of-a-city-at-sunset-a8t_xj6bYvs?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Busselton",
+      "location": "Busselton, Australia",
+      "selectedQuery": "Busselton Australia",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1679683077788-4be42f42b1be?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8QnVzc2VsdG9uJTIwQXVzdHJhbGlhfGVufDF8MHx8fDE3OTgwODYyNzF8MA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LeGJ?UDO$1W=O_-noHjZM}ozxtV@",
+        "color": "#c0d9d9",
+        "photographerName": "Deepavali Gaind",
+        "photographerUrl": "https://unsplash.com/@deepavalig?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/a-blue-building-sitting-on-top-of-a-beach-next-to-the-ocean-RBR1NQHNkKY?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Cervia",
+      "location": "Cervia, Italy",
+      "selectedQuery": "Cervia Italy city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1627390239252-310d2fb6c8f7?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8Q2VydmlhJTIwSXRhbHklMjBjaXR5JTIwc2t5bGluZSUyMGxhbmRzY2FwZXxlbnwxfDB8fHwxNzk4MDg2MjcyfDA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LLKnMEitNynN_4n3-pt6.TIAMwbb",
+        "color": "#d9d9d9",
+        "photographerName": "Adrian Ciocalau",
+        "photographerUrl": "https://unsplash.com/@adrianciocalau?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/people-riding-bicycles-on-road-near-brown-concrete-building-during-daytime-7El6tZtr4q8?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Chicago",
+      "location": "Chicago, IL",
+      "selectedQuery": "Chicago IL city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1563029295-f4441b6a7860?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8Q2hpY2FnbyUyMElMJTIwY2l0eSUyMHNreWxpbmUlMjBsYW5kc2NhcGV8ZW58MXwwfHx8MTc5ODA4NjI3Mnww&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LbEW5#g4ogt7.AoLfPayEAe-aeV[",
+        "color": "#738cc0",
+        "photographerName": "stephan cassara",
+        "photographerUrl": "https://unsplash.com/@smsee?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/body-of-water-near-buildings-at-daytime-VguAb_4yJ_Q?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Copenhagen",
+      "location": "Copenhagen, Denmark",
+      "selectedQuery": "Copenhagen Denmark city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1546980454-ae790d2e7146?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8Q29wZW5oYWdlbiUyMERlbm1hcmslMjBjaXR5JTIwc2t5bGluZSUyMGxhbmRzY2FwZXxlbnwxfDB8fHwxNzk4MDg2MjcyfDA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LjMtR0IoRja}~qafoeayxvozoeWB",
+        "color": "#f3f3f3",
+        "photographerName": "Aurora Ferreira",
+        "photographerUrl": "https://unsplash.com/@auroraferreira?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/white-bridge-during-daytime-b6yjyWmBStA?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Corvara",
+      "location": "Corvara, Italy",
+      "selectedQuery": "Corvara Italy city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1785416870897-2be8bdcb479e?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8Q29ydmFyYSUyMEl0YWx5JTIwY2l0eSUyMHNreWxpbmUlMjBsYW5kc2NhcGV8ZW58MXwwfHx8MTc5ODA4NjI3M3ww&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "L.B5YgaxV@j[yZayfRj[Riafofay",
+        "color": "#73a6d9",
+        "photographerName": "Julien Maculan",
+        "photographerUrl": "https://unsplash.com/@maculan?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/scenic-view-of-a-town-nestled-within-a-mountain-valley-cVhzi3bXELM?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Dublin",
+      "location": "Dublin, Ireland",
+      "selectedQuery": "Dublin Ireland city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1738670426357-d62f03632e37?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8RHVibGluJTIwSXJlbGFuZCUyMGNpdHklMjBza3lsaW5lJTIwbGFuZHNjYXBlfGVufDF8MHx8fDE3OTgwODYyNzN8MA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LiJ*P10MkCRj?cRjWXf6OGf7oJkC",
+        "color": "#d9d9c0",
+        "photographerName": "Data Lore",
+        "photographerUrl": "https://unsplash.com/@datalore?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/a-body-of-water-with-a-city-in-the-background-w5zrU_HfPNo?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Edinburgh",
+      "location": "Edinburgh, UK",
+      "selectedQuery": "Edinburgh UK city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1751922090004-6386496669c8?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8RWRpbmJ1cmdoJTIwVUslMjBjaXR5JTIwc2t5bGluZSUyMGxhbmRzY2FwZXxlbnwxfDB8fHwxNzk3OTU5MDQzfDA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LL9@L_IoNGs:?wRjV@WXT0jZjYay",
+        "color": "#737373",
+        "photographerName": "Rob Wingate",
+        "photographerUrl": "https://unsplash.com/@robwingate?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/edinburgh-castle-and-city-skyline-at-dusk-nWkt_TNAhG4?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Frankfurt",
+      "location": "Frankfurt, Germany",
+      "selectedQuery": "Frankfurt Germany city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1774112168787-39b113156088?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8RnJhbmtmdXJ0JTIwR2VybWFueSUyMGNpdHklMjBza3lsaW5lJTIwbGFuZHNjYXBlfGVufDF8MHx8fDE3OTgwODYyNzR8MA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LdHx]E-:ozof?w%0WXRkS6ofRjWX",
+        "color": "#d9d9d9",
+        "photographerName": "NIR HIMI",
+        "photographerUrl": "https://unsplash.com/@nirhimi?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/modern-skyscrapers-line-a-river-with-boats-at-anchor-pfWSXfrrItg?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Gold Coast",
+      "location": "Gold Coast, Australia",
+      "selectedQuery": "Gold Coast Australia city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1626070191915-0ae0d9089132?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8R29sZCUyMENvYXN0JTIwQXVzdHJhbGlhJTIwY2l0eSUyMHNreWxpbmUlMjBsYW5kc2NhcGV8ZW58MXwwfHx8MTc5ODA4NjI3NHww&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LiNl}29YRkWC~nnmoIay^$%2WAWU",
+        "color": "#f3f3a6",
+        "photographerName": "City of Gold Coast",
+        "photographerUrl": "https://unsplash.com/@cityofgoldcoast?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/people-on-beach-near-high-rise-buildings-during-daytime-DXj9NTl_LGE?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Hamburg",
+      "location": "Hamburg, Germany",
+      "selectedQuery": "Hamburg Germany city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1604509617431-deaeb6d0b5aa?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8SGFtYnVyZyUyMEdlcm1hbnklMjBjaXR5JTIwc2t5bGluZSUyMGxhbmRzY2FwZXxlbnwxfDB8fHwxNzk4MDg2Mjc1fDA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LhI5MQIVjXWB~VWBbIkC%MWAM|WC",
+        "color": "#d9c0a6",
+        "photographerName": "Niklas Ohlrogge (niamoh.de)",
+        "photographerUrl": "https://unsplash.com/@ohlrogge?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/white-sail-boat-on-water-near-city-buildings-during-daytime-Vnves2tovCs?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Honolulu",
+      "location": "Honolulu, USA",
+      "selectedQuery": "Honolulu USA",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1507876466758-bc54f384809c?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8SG9ub2x1bHUlMjBVU0F8ZW58MXwwfHx8MTc5ODA4NjI3NXww&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LbFGXq}?wvof%%bbW;ofTLRmV@WB",
+        "color": "#407373",
+        "photographerName": "AussieActive",
+        "photographerUrl": "https://unsplash.com/@aussieactive?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/aerial-photography-of-building-near-sea-VxFQCqaI7pk?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Klagenfurt",
+      "location": "Klagenfurt, Austria",
+      "selectedQuery": "Klagenfurt Austria",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1600526819670-b9ba90dd480a?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8S2xhZ2VuZnVydCUyMEF1c3RyaWF8ZW58MXwwfHx8MTc5ODA4NjI3Nnww&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LoD^ZTV@j[az_4flj?ay?ajZj[j[",
+        "color": "#f3f3f3",
+        "photographerName": "Thomas Peham",
+        "photographerUrl": "https://unsplash.com/@tompeham?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/aerial-view-of-city-near-body-of-water-during-daytime-cLk-1iHw2iI?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Kona",
+      "location": "Kona, USA",
+      "selectedQuery": "Kona USA city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1669206333066-1c858fbc7903?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8S29uYSUyMFVTQSUyMGNpdHklMjBza3lsaW5lJTIwbGFuZHNjYXBlfGVufDF8MHx8fDE3OTgwODYyNzZ8MA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LsF?eEa}ofj[.Ta}ayfRENjtWBj[",
+        "color": "#a6c0c0",
+        "photographerName": "Mauro Lima",
+        "photographerUrl": "https://unsplash.com/@limamauro23?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/a-city-skyline-with-a-body-of-water-in-the-foreground-TmNW6z3K4z0?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Li\u00e8ge",
+      "location": "Li\u00e8ge, Belgium",
+      "selectedQuery": "Li\u00e8ge Belgium city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1582584238513-a6d9c0eb9079?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8TGklQzMlQThnZSUyMEJlbGdpdW0lMjBjaXR5JTIwc2t5bGluZSUyMGxhbmRzY2FwZXxlbnwxfDB8fHwxNzk4MDg2Mjc3fDA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LZA^wjogIUoz%%fkRPj]NHWAofaz",
+        "color": "#738ca6",
+        "photographerName": "Albert Dehon",
+        "photographerUrl": "https://unsplash.com/@albdhn?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/city-skyline-under-white-clouds-and-blue-sky-during-daytime-dVKsR0A6rdY?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "London",
+      "location": "London, UK",
+      "selectedQuery": "London UK city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1543832923-44667a44c804?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8TG9uZG9uJTIwVUslMjBjaXR5JTIwc2t5bGluZSUyMGxhbmRzY2FwZXxlbnwxfDB8fHwxNzk4MDg2Mjc3fDA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LTG8ZeS1WBs:.TRjj[R+75xGn%bH",
+        "color": "#738ca6",
+        "photographerName": "David Monaghan",
+        "photographerUrl": "https://unsplash.com/@rubicon99?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/tower-bridge-london-J-wEJwSiAbQ?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Los Angeles",
+      "location": "Los Angeles, USA",
+      "selectedQuery": "Los Angeles USA city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1570658379397-89d15db1b0de?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8TG9zJTIwQW5nZWxlcyUyMFVTQSUyMGNpdHklMjBza3lsaW5lJTIwbGFuZHNjYXBlfGVufDF8MHx8fDE3OTgwODYyNzh8MA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LwDTkeM|slay.mNGn$ayTeWCaea}",
+        "color": "#262626",
+        "photographerName": "Andy Feliciotti",
+        "photographerUrl": "https://unsplash.com/@someguy?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/birds-eye-view-photography-of-coconut-trees-under-blue-sky-z2fkN9iVg5Y?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Maastricht",
+      "location": "Maastricht, Netherlands",
+      "selectedQuery": "Maastricht Netherlands",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1631107452534-b8f9868a8b20?ixid=M3wxMTcwOTE1fDB8MXxhbGx8fHx8fHx8fHwxNzk4MDg0MTEyfA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LpE4Afxvofoe.Tt7ofWBNGayWBWB",
+        "color": "#73a6c0",
+        "photographerName": "Giu Vicente",
+        "photographerUrl": "https://unsplash.com/@giuvicente?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/white-and-red-concrete-building-near-body-of-water-during-daytime-c5UCzwjpQzY?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "New York",
+      "location": "New York, NY",
+      "selectedQuery": "New York NY city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1496588152823-86ff7695e68f?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8TmV3JTIwWW9yayUyME5ZJTIwY2l0eSUyMHNreWxpbmUlMjBsYW5kc2NhcGV8ZW58MXwwfHx8MTc5Nzk2MjYzNHww&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LfDm5bNHaxoL.TWVaya#EmsmWCa#",
+        "color": "#262626",
+        "photographerName": "Luca Bravo",
+        "photographerUrl": "https://unsplash.com/@lucabravo?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/panoramic-photography-of-brooklyn-bridge-_QdFx92MO2U?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Osaka",
+      "location": "Osaka, Japan",
+      "selectedQuery": "Osaka Japan city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1764071289160-eb89980c24be?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8T3Nha2ElMjBKYXBhbiUyMGNpdHklMjBza3lsaW5lJTIwbGFuZHNjYXBlfGVufDF8MHx8fDE3OTc5NTkwNDN8MA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "L{HwDANIR+Wq}?R+WCWX-nWCaya}",
+        "color": "#262626",
+        "photographerName": "Sarmat Batagov",
+        "photographerUrl": "https://unsplash.com/@batag_?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/cityscape-at-sunset-with-a-river-and-highway-ejs2QNU-5IA?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Paris",
+      "location": "Paris, France",
+      "selectedQuery": "Paris France city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1681407978451-7244b4497283?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8UGFyaXMlMjBGcmFuY2UlMjBjaXR5JTIwc2t5bGluZSUyMGxhbmRzY2FwZXxlbnwxfDB8fHwxNzk3OTU5MDQzfDA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LxI5}JMxD%o0.TRPRPjYE3ofoLoe",
+        "color": "#d9f3f3",
+        "photographerName": "Jacob Diehl",
+        "photographerUrl": "https://unsplash.com/@jacob_diehl_film?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/the-eiffel-tower-towering-over-the-city-of-paris-O2KDQ2KKjlU?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "San Francisco",
+      "location": "San Francisco, CA",
+      "selectedQuery": "San Francisco CA city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1610494475096-ad11c3a21638?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8U2FuJTIwRnJhbmNpc2NvJTIwQ0ElMjBjaXR5JTIwc2t5bGluZSUyMGxhbmRzY2FwZXxlbnwxfDB8fHwxNzk3OTYyNjM0fDA&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "LfD^Zhx]R+j]GKWWj?WBMzV@oJof",
+        "color": "#408cc0",
+        "photographerName": "Shen Pan",
+        "photographerUrl": "https://unsplash.com/@shenpan?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/city-buildings-under-blue-sky-during-daytime-IWXxaPTzsyM?utm_source=overtaek&utm_medium=referral"
+      }
+    },
+    {
+      "city": "Toronto",
+      "location": "Toronto, ON",
+      "selectedQuery": "Toronto ON city skyline landscape",
+      "photo": {
+        "provider": "unsplash",
+        "imageUrl": "https://images.unsplash.com/photo-1569982615761-66697da68502?ixid=M3wxMTcwOTE1fDB8MXxzZWFyY2h8MXx8VG9yb250byUyME9OJTIwY2l0eSUyMHNreWxpbmUlMjBsYW5kc2NhcGV8ZW58MXwwfHx8MTc5Nzk2MjYzM3ww&ixlib=rb-4.1.0&w=900&fit=crop&auto=format&q=80",
+        "blurHash": "L+Gb|^ofj[j[~qj[j[j[-;oKa|ay",
+        "color": "#d9d9d9",
+        "photographerName": "Marcin Skalij",
+        "photographerUrl": "https://unsplash.com/@m_skalij?utm_source=overtaek&utm_medium=referral",
+        "sourceUrl": "https://unsplash.com/photos/gray-buildings-near-body-of-water-in-aerial-photo-AhmLdXl_azU?utm_source=overtaek&utm_medium=referral"
+      }
+    }
+  ]
+}

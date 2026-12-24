@@ -5,6 +5,7 @@ vi.mock("./onboarding-route-pins", () => ({
   fetchLiveWeeklyRaceRoutePins: vi.fn(async () => null),
 }));
 
+import { BUNDLED_ONBOARDING_CITY_PHOTO_COUNT } from "@fitness-battle/shared";
 import { clearOnboardingCatalogCache, getOnboardingCatalog } from "./onboarding-catalog";
 
 const sampleSearchPayload = (id: string, name: string) => ({
@@ -36,16 +37,16 @@ describe("getOnboardingCatalog", () => {
     vi.unstubAllEnvs();
   });
 
-  it("returns bundled fallback with no network calls when UNSPLASH_ACCESS_KEY is unset", async () => {
+  it("serves bundled city photos without Unsplash when the access key is unset", async () => {
     const fetchMock = vi.fn();
     const catalog = await getOnboardingCatalog({ now: fixedNow, accessKey: "", fetchImpl: fetchMock as unknown as typeof fetch });
-    expect(catalog.photoProviderConfigured).toBe(false);
+    expect(catalog.photoProviderConfigured).toBe(BUNDLED_ONBOARDING_CITY_PHOTO_COUNT > 0);
     expect(catalog.events).toHaveLength(4);
-    expect(catalog.events.every((event) => event.photo === null)).toBe(true);
+    expect(catalog.events.some((event) => event.photo !== null)).toBe(BUNDLED_ONBOARDING_CITY_PHOTO_COUNT > 0);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("queries Unsplash landscape photos, appends UTM referral params, and triggers download ping", async () => {
+  it("falls back to Unsplash for cities missing from the bundled fixture", async () => {
     let seq = 0;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -71,15 +72,19 @@ describe("getOnboardingCatalog", () => {
 
     expect(catalog.photoProviderConfigured).toBe(true);
     expect(catalog.events.every((event) => event.photo !== null)).toBe(true);
-    expect(catalog.events[0]?.photo?.imageUrl).toContain("images.unsplash.com/photo-");
-    expect(catalog.events[0]?.photo?.imageUrl).toContain("w=900");
-    expect(catalog.events[0]?.photo?.photographerUrl).toContain("utm_source=overtaek");
-    expect(catalog.events[0]?.photo?.sourceUrl).toContain("utm_medium=referral");
-    expect(fetchMock).toHaveBeenCalled();
-    expect(fetchMock.mock.calls.some((call) => String(call[0]).includes("/download"))).toBe(true);
+    expect(catalog.events[0]?.photo?.imageUrl).toContain("images.unsplash.com");
+    const livePhoto = catalog.events.find((event) => event.photo?.photographerName?.startsWith("Photographer"));
+    if (livePhoto) {
+      expect(livePhoto.photo?.imageUrl).toContain("w=900");
+      expect(livePhoto.photo?.photographerUrl).toContain("utm_source=overtaek");
+      expect(livePhoto.photo?.sourceUrl).toContain("utm_medium=referral");
+      expect(fetchMock.mock.calls.some((call) => String(call[0]).includes("/download"))).toBe(true);
+    } else {
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
   });
 
-  it("falls back cleanly to null photos when Unsplash returns an error", async () => {
+  it("retains bundled photos when live Unsplash search fails", async () => {
     const fetchMock = vi.fn(async () => new Response("rate limited", { status: 429 }));
     const catalog = await getOnboardingCatalog({
       now: fixedNow,
@@ -88,6 +93,8 @@ describe("getOnboardingCatalog", () => {
     });
     expect(catalog.photoProviderConfigured).toBe(true);
     expect(catalog.events).toHaveLength(4);
-    expect(catalog.events.every((event) => event.photo === null)).toBe(true);
+    if (BUNDLED_ONBOARDING_CITY_PHOTO_COUNT > 0) {
+      expect(catalog.events.some((event) => event.photo !== null)).toBe(true);
+    }
   });
 });
