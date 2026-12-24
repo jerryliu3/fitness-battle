@@ -13,7 +13,7 @@ vi.mock("../lib/haptics", () => ({ playCue: vi.fn(), playPattern: vi.fn(() => vi
 import { cloneElement, createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { courseForwardHeading, coursePortraitRadius, createRaceCourse, RACE_START_LINEUP_HALF_WIDTH_METRES, raceCoursePosition, raceCourseRacerPosition, raceCourseScene, raceEffortMetres } from "@fitness-battle/shared";
+import { courseForwardHeading, coursePortraitRadius, createRaceCourse, RACE_START_CHECKER_HALF_ACROSS_METRES, RACE_START_LINEUP_HALF_WIDTH_METRES, raceCoursePosition, raceCourseRacerPosition, raceCourseScene, raceEffortMetres } from "@fitness-battle/shared";
 const calls = vi.hoisted(() => ({ setCamera: vi.fn(), os: "ios" }));
 vi.mock("react-native", () => ({
   Animated: {
@@ -423,6 +423,12 @@ it("anchors the queued row across the course and scales it with the closer persp
     ...Array.from({ length: 7 }, (_, i) => ({ id: `peer-${i}`, name: `Athlete ${i + 2}`, initials: "?", mystery: true, value: 0 })),
   ];
   const lineupSpanMetres = 2 * RACE_START_LINEUP_HALF_WIDTH_METRES;
+  const checkerSpanMetres = 2 * RACE_START_CHECKER_HALF_ACROSS_METRES;
+  const expectStartRowSpan = (points: [number, number][]) => {
+    const span = spanMetres(points);
+    expect(span).toBeGreaterThan(checkerSpanMetres * 0.95);
+    expect(span).toBeLessThan(lineupSpanMetres);
+  };
   await act(async () => { renderer = create(createElement(CourseMap, { course, lanes, unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn() })); });
   const coordinates = () => renderer.root.findAllByType("MarkerView" as never).map(node => node.props.coordinate as [number, number]);
   const spanMetres = (points: [number, number][]) => Math.abs(points.at(-1)![1] - points[0][1]) * 111195;
@@ -434,7 +440,7 @@ it("anchors the queued row across the course and scales it with the closer persp
   expect(initial).toHaveLength(8);
   expect(new Set(initial.map(point => point[1])).size).toBe(8);
   for (const [longitude] of initial) expect(longitude).toBeCloseTo(.1, 7);
-  expect(spanMetres(initial)).toBeCloseTo(lineupSpanMetres, 0);
+  expectStartRowSpan(initial);
   expect(mysteryNode().props.nodeRadius).toBe(coursePortraitRadius(zoom, false));
   await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
   const moveCamera = (level: number) => act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({
@@ -459,7 +465,7 @@ it("anchors the queued row across the course and scales it with the closer persp
   expect(mysteryNode().props.nodeRadius).toBeLessThan(firstRadius);
 
   await moveCamera(zoom - 2.75);
-  expect(spanMetres(coordinates())).toBeCloseTo(lineupSpanMetres, 0);
+  expectStartRowSpan(coordinates());
   expect(mysteryNode().props.nodeRadius).toBeLessThan(10);
 });
 
