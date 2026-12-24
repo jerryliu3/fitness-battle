@@ -10,7 +10,7 @@ vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("../ui/activity-icon", () => ({ ActivityIcon: "ActivityIcon" }));
 vi.mock("../ui/activity-route", () => ({ ActivityReplay: "ActivityReplay", ActivitySummaryMetrics: "ActivitySummaryMetrics" }));
 vi.mock("../ui/route-static-preview", () => ({ RouteStaticPreview: "RouteStaticPreview" }));
-vi.mock("./competition-moment", () => ({ CompetitionMoment: "CompetitionMoment" }));
+vi.mock("./floating-core-moment", () => ({ FloatingCoreMoment: "FloatingCoreMoment" }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => true }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaProvider: "SafeAreaProvider", SafeAreaView: "SafeAreaView", useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }) }));
 vi.mock("../ui/focus", () => ((()=>{const mock={
