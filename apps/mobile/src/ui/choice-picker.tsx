@@ -26,7 +26,14 @@ const c=useThemeColors();
   );
 }
 
-/** Dropdown menu anchored to its trigger control with Apple material glass styling. */
+/**
+ * Compact value picker with anchored or native iOS menu.
+ *
+ * **HUD contract** (`docs/plans/glass-chrome-migration.md`):
+ * - `systemMenu` (default `true`): on iOS with `AnchoredChoice`, uses native `UIMenu` via `SystemChoice`.
+ * - `glass` (default `true`): frosted trigger + glass `AnchoredMenu` fallback — prefer `glass={false}` on paper
+ *   screens (prefs, leaderboards, effort charts).
+ */
 export function ChoicePicker<T extends string>({
   label,
   value,
@@ -42,9 +49,10 @@ export function ChoicePicker<T extends string>({
   options: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
   placeholder?: string;
+  /** iOS native `UIMenu` when `SystemChoice` is linked; else anchored menu. */
   systemMenu?: boolean;
   compact?: boolean;
-  /** Frosted trigger and anchored menu (native choice menu on iOS when available). */
+  /** Frosted trigger/menu in JS fallback; use `false` on opaque paper layouts. */
   glass?: boolean;
 }) {
 const { mode, colors: c } = useAppTheme();

@@ -5,6 +5,7 @@ import { useThemeColors, useAppTheme } from "../theme";
 
 const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
 
+/** Semantic ink/chrome tokens for controls floating over maps and fields (`mapHud*` in shared appearance). */
 export function useMapHud() {
   const { mode, colors } = useAppTheme();
   const fallback = useThemeColors();
@@ -27,6 +28,10 @@ export function useMapHud() {
   );
 }
 
+/**
+ * Rounded HUD background: `MaterialPanel` (native blur on iOS when available) plus optional `mapHudSurface` tint in light mode.
+ * Web parity uses `--map-hud-*` in CSS. See `docs/plans/glass-chrome-migration.md`.
+ */
 export function MapHudBackdrop({ radius, tinted = false }: { radius: number; tinted?: boolean }) {
   const { mode, colors } = useAppTheme();
   const fallback = useThemeColors();

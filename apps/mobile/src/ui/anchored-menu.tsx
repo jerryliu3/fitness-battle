@@ -87,6 +87,15 @@ function GlassMenuSurface() {
   );
 }
 
+/**
+ * Modal anchored dropdown aligned to `useAnchoredMenu().anchorRef`.
+ *
+ * - `variant="card"` (default): opaque elevated menu on paper surfaces.
+ * - `variant="glass"`: frosted panel over map/field/replay; keep menu items readable.
+ * - `dimBackdrop={false}` when the trigger already sits on immersive HUD chrome.
+ *
+ * @see docs/plans/glass-chrome-migration.md
+ */
 export function AnchoredMenu({
   open,
   onClose,
@@ -104,6 +113,7 @@ export function AnchoredMenu({
   menuLayout: AnchoredMenuLayout | null;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  /** `card` on paper; `glass` when anchored over map, field, or replay. */
   variant?: "card" | "glass";
   dimBackdrop?: boolean;
   children?: ReactNode;
