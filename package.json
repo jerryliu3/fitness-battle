@@ -24,6 +24,7 @@
     "rankings:splits-apply-pending": "node packages/rankings/scripts/splits-apply-pending.mjs",
     "rankings:course": "node packages/rankings/scripts/course.mjs",
     "rankings:export-marathon-routes": "node packages/rankings/scripts/export-marathon-race-routes.mjs",
+    "onboarding:refresh-city-photos": "node --experimental-strip-types packages/shared/scripts/fetch-onboarding-city-photos.ts",
     "rankings:nyrr-splits": "node packages/rankings/scripts/nyrr-splits.mjs",
     "rankings:backfill-start-times": "node packages/rankings/scripts/backfill-start-times.mjs",
     "rankings:ingest-marathonguide": "node packages/rankings/scripts/ingest-marathonguide.mjs",

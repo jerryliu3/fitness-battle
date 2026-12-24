@@ -15,6 +15,7 @@ import {
   guestIntroForAccount,
   hasCompletedOnboardingIntro,
   onboardingCityPhotoQuery,
+  onboardingCityPhotoQueries,
   onboardingCountryAndUnitsFromLocale,
   onboardingCalibrationChecklist,
   onboardingCrewGoal,
@@ -199,6 +200,12 @@ describe("onboarding destination catalog", () => {
     expect(catalog.events.map((e) => e.sport)).toEqual(["running", "cycling", "walking", "strength"]);
     expect(catalog.events.every((e) => e.photo === null && e.city.length > 0)).toBe(true);
     expect(onboardingCityPhotoQuery("Boston", "Boston, Massachusetts")).toBe("Boston Massachusetts city skyline landscape");
+    expect(onboardingCityPhotoQueries("Maastricht", "Maastricht, Netherlands")).toEqual([
+      "Maastricht Netherlands city skyline landscape",
+      "Maastricht Netherlands",
+      "Maastricht city",
+      "Netherlands city skyline landscape",
+    ]);
   });
 
   it("parses valid Unsplash photos and strips untrusted image or attribution hosts", () => {
