@@ -1,7 +1,9 @@
 import { useThemeColors } from "../theme";
+import { playCue } from "../lib/haptics";
 import { textStyle } from "../ui/section";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   Easing,
@@ -10,6 +12,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
   useWindowDimensions,
@@ -25,7 +28,6 @@ import { RouteStaticPreview } from "../ui/route-static-preview";
 
 import { SyncEnergyCore } from "../ui/sync-energy-core";
 import { SelectionCheckbox } from "../ui/selection-checkbox";
-import { SwipeConfirm, swipeConfirmTrackHeight } from "../ui/swipe-confirm";
 import { ScreenFade } from "../ui/screen-fade";
 import { FloatingCoreMoment } from "./floating-core-moment";
 import { useBootOpened } from "../ui/boot-readiness";
@@ -73,7 +75,7 @@ const c=useThemeColors();
   const mapHeight = Math.round(Math.max(72, Math.min(160, availableHeight * .18)));
   const preferredCoreSize = Math.round(Math.max(132, Math.min(216, availableHeight * .26, windowDimensions.width * .56)));
   const textScale = windowDimensions.fontScale;
-  const footerHeight = swipeConfirmTrackHeight(textScale);
+  const footerHeight = Math.max(66, Math.ceil(SHELL_TYPOGRAPHY.label.lineHeight * textScale * 2 + 12));
   const summaryHeight = 14 + Math.ceil((SHELL_TYPOGRAPHY.label.lineHeight + SHELL_TYPOGRAPHY.caption.lineHeight) * textScale);
   const estimatedBodyHeight = Math.max(0, availableHeight - footerHeight - 12);
   const metricCellHeight = Math.ceil((SHELL_TYPOGRAPHY.caption.lineHeight + SHELL_TYPOGRAPHY.label.lineHeight) * textScale) + 19;
@@ -99,12 +101,13 @@ const c=useThemeColors();
   const cardScroll = useRef<ScrollViewInstance | null>(null);
   const reduced = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [excluded, setExcluded] = useState<string[]>([]), [detail, setDetail] = useState<string | null>(null), [saving, setSaving] = useState(false);
+  const [excluded, setExcluded] = useState<string[]>([]), [detail, setDetail] = useState<string | null>(null), [progress, setProgress] = useState(0), [swipeWidth, setSwipeWidth] = useState(280), [saving, setSaving] = useState(false);
   const [warmIds, setWarmIds] = useState<string[]>(() => {
     const first = receipt.activities[0];
     return first && activityRoute(first) ? [first.id] : [];
   });
   const complete = useRef(false), saveTimer = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const detent = useRef(0), dragStart = useRef(0), dragging = useRef(false);
   const excludedRef = useRef(excluded);
   excludedRef.current = excluded;
   useEffect(() => () => {
@@ -118,6 +121,16 @@ const c=useThemeColors();
   }, [activeIndex, detail, activities]);
   const metricHistory = useMemo(() => [...receipt.activities, ...state.activities], [receipt.activities, state.activities]);
   const benchmarkSeconds = useMemo(() => syncChargeBenchmark(state.activities, activities, competeNow(state)), [state, activities]);
+  const swipeTravel = Math.max(1, swipeWidth - 60);
+  const swipeDisabled = selected.length === 0;
+  const swipeLabel = swipeDisabled ? "Select an activity to save" : "Swipe to save";
+  const updateSwipe = (distance: number) => {
+    const next = Math.min(1, Math.max(0, distance) / swipeTravel);
+    const step = next >= .85 ? 3 : next >= .65 ? 2 : next >= .35 ? 1 : 0;
+    if (step > detent.current) void playCue(step === 3 ? "light" : "selection");
+    detent.current = Math.max(detent.current, step);
+    setProgress(next);
+  };
   const finish = () => {
     if (complete.current || saving) return;
     const ids = activities
@@ -240,6 +253,7 @@ const c=useThemeColors();
                         setExcluded((ids) =>
                           ids.includes(a.id) ? ids.filter((id) => id !== a.id) : [...ids, a.id],
                         );
+                        setProgress(0);
                       }}
                     />
                     <ActivityIcon activity={a.sport} variant="badge" size={36} />
@@ -285,15 +299,21 @@ const c=useThemeColors();
     </View>
     </View>
     <View style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 }}>
-      <SwipeConfirm
-        label="Swipe to save"
-        disabledLabel="Select an activity to save"
-        disabled={selected.length === 0}
-        busy={saving}
-        resetKey={excluded.join("\0")}
-        accessibilityLabel="Swipe to confirm synced activities"
-        onConfirm={finish}
-      />
+      <View onLayout={e => setSwipeWidth(e.nativeEvent.layout.width)} style={{ height: footerHeight, borderRadius: 36, backgroundColor: c.segmentTrack, justifyContent: "center", position: "relative", overflow: "hidden", opacity: swipeDisabled ? 0.45 : 1 }}>
+        <View pointerEvents="none" style={{ position: "absolute", left: progress * swipeWidth, right: 0, top: 0, bottom: 0, overflow: "hidden", justifyContent: "center" }}>
+          <Text style={[textStyle("label"), { color: swipeDisabled ? c.muted : c.ink, textAlign: "center", width: swipeWidth, paddingHorizontal: 60, marginLeft: -progress * swipeWidth }]}>{swipeLabel}</Text>
+        </View>
+        <View accessible accessibilityRole="adjustable" accessibilityLabel="Swipe to confirm synced activities" accessibilityState={{ busy: saving, disabled: swipeDisabled }} accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} accessibilityActions={swipeDisabled ? [] : [{ name: "increment", label: "Confirm activities" }]} onAccessibilityAction={finish} style={StyleSheet.absoluteFill}
+          onStartShouldSetResponder={e => !saving && !swipeDisabled && e.nativeEvent.locationX <= 64}
+          onMoveShouldSetResponder={() => !saving && dragging.current}
+          onResponderTerminationRequest={() => false}
+          onResponderGrant={e => { if (saving || swipeDisabled) return; void playCue("soft"); detent.current = 0; dragging.current = true; dragStart.current = e.nativeEvent.pageX; }}
+          onResponderMove={e => { if (saving || swipeDisabled) return; updateSwipe(Math.max(0, e.nativeEvent.pageX - dragStart.current)); }}
+          onResponderRelease={e => { if (saving || swipeDisabled) return; const distance = Math.max(0, e.nativeEvent.pageX - dragStart.current); dragging.current = false; if (distance / swipeTravel >= .85) finish(); else setProgress(0); }}
+          onResponderTerminate={() => { dragging.current = false; if (!saving) setProgress(0); }}>
+          <View pointerEvents="none" style={{ position: "absolute", top: (footerHeight - 56) / 2, left: 4, width: 56, height: 56, borderRadius: 28, backgroundColor: c.tennis, justifyContent: "center", alignItems: "center", transform: [{ translateX: progress * swipeTravel }] }}>{saving ? <ActivityIndicator color={c.textOnAction} /> : <Text style={{ ...textStyle("heading"), color: c.textOnAction }}>→</Text>}</View>
+        </View>
+      </View>
     </View>
   </SafeAreaView>
     {cachedActivities.map((cachedActivity) => (
