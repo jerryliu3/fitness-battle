@@ -6,15 +6,7 @@ import { playCue } from "../lib/haptics";
 import { AppIcon } from "./app-icon";
 import { MapHudBackdrop, useMapHud } from "./map-hud";
 
-/**
- * Circular shell icon control.
- *
- * **Variant props (HUD contract — `docs/plans/glass-chrome-migration.md`):**
- * - Default (`glass={false}`): solid `card` on paper — settings, onboarding, lists.
- * - `glass`: map/compete/replay HUD over live content (`MapHudBackdrop`).
- * - `primary`: Medal Gold fill for play and other CTAs on immersive surfaces.
- * - `dotted`: lightweight Home add affordance; no fill.
- */
+/** Circular shell icon control — see `docs/plans/chrome-components.md` and `docs/plans/glass-chrome-migration.md`. */
 export function IconButton({ icon, label, onPress, disabled = false, haptic = true, primary = false, glass = false, dotted = false }: {
   icon: "back" | "forward" | "plus" | "sync" | "expand" | "edit" | "play" | "pause" | "replay"; label: string; onPress: () => void; disabled?: boolean; haptic?: boolean; primary?: boolean; glass?: boolean; dotted?: boolean;
 }) {
