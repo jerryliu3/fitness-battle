@@ -33,6 +33,12 @@ vi.mock("../lib/env", () => ({
 vi.mock("react-native-safe-area-context", () => ({
   SafeAreaView: "SafeAreaView",
 }));
+vi.mock("../session/auth-intent", () => ({
+  useAuthIntent: () => ({
+    setPendingAuthIntent: vi.fn(),
+    consumeAuthIntent: () => null,
+  }),
+}));
 vi.mock("expo-router", () => ({
   useLocalSearchParams: () => mock.params,
   useRouter: () => ({
