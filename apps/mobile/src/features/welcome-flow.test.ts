@@ -124,7 +124,7 @@ it("walks through World Circuit -> Rhythm -> Race Look -> Interactive Overtake -
 
   // Screen 4: Interactive Bridge Overtake awards +45 preview Effort
   const replay = r.root.findByType("OnboardingOvertake" as never);
-  expect(replay.props.interactiveHold).toBe(true);
+  expect(replay.props.active).toBe(true);
   expect(replay.props.sport).toBe("cycling");
   expect(r.root.findByType("Canvas" as never).props.pointerEvents).toBe("none");
   await act(async () => replay.props.onOvertakeCountChange(1));

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { OVERTAKE_PLAYBACK } from "../src/features/floating-core-moment";
+import { OVERTAKE_PLAYBACK } from "../src/features/overtake-playback";
 import { OnboardingOvertake } from "../src/features/onboarding-overtake";
 import { prefetchOnboardingCourseFromApi } from "../src/lib/onboarding-course";
 import { useThemeColors } from "../src/theme";
