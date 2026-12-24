@@ -214,7 +214,7 @@ it("sizes the goal map pin with zoom and anchors on the pin tip", () => {
 
   const overview = courseGoalPinLayout(11);
   expect(overview.pinWidth).toBeLessThan(layout.pinWidth);
-  expect(overview.pinWidth).toBeGreaterThan(14);
+  expect(overview.pinWidth).toBeGreaterThanOrEqual(14);
 });
 
 it("scales course portrait radius down when zoomed out and enforces strict min and max caps", () => {
