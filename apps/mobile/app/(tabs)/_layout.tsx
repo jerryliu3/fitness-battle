@@ -53,6 +53,7 @@ export default function TabLayout() {
   useBootLoading(waitingForOnboardingCheck, "tab-onboarding-check");
   if (waitingForOnboardingCheck) return <View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} />;
   if (required) return <Redirect href="/onboarding" />;
+  // Mapbox course cards + crew venue scene warm in the background while Home is visible.
   const prefetch = bootOpened ? <><CoursePreviewPrefetch /><CrewVenuePrefetch /></> : null;
   if (Platform.OS === "ios") return <CompeteExperienceProvider value={experience}><View style={{ flex: 1 }}>{prefetch}<View style={{ flex: 1, backgroundColor: SHELL_COLORS.paper }} accessibilityElementsHidden={experience.immersive} importantForAccessibility={experience.immersive ? "no-hide-descendants" : "auto"}>
     <NativeTabs tintColor={SHELL_COLORS.ink} blurEffect={mode === "dark" ? "systemUltraThinMaterialDark" : "systemUltraThinMaterialLight"} backgroundColor={SHELL_COLORS.surfaceNavigation} disableTransparentOnScrollEdge>

@@ -39,6 +39,7 @@ import { mobileEnv } from "../../src/lib/env";
 import { usePullRefresh } from "../../src/lib/use-activity-sync";
 import { useCompeteStore } from "../../src/lib/compete-store";
 import { trackProductEvent } from "../../src/lib/product-telemetry";
+import { useBootOpened } from "../../src/ui/boot-readiness";
 
 import { FocusSheet } from "../../src/ui/focus";
 import { AmbientGoldWash } from "../../src/ui/ambient-gold-wash";
@@ -46,7 +47,17 @@ import Reanimated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, with
 
 export default function ArenaRoute() { return <ArenaScreen />; }
 
+/** Tab route stays mounted under the launch cover; full Compete UI waits until open. */
 export function ArenaScreen({ persistent = false }: { persistent?: boolean }) {
+  const bootOpened = useBootOpened();
+  const colors = useThemeColors();
+  if (!persistent && !bootOpened) {
+    return <View style={{ flex: 1, backgroundColor: colors.paper }} />;
+  }
+  return <ArenaScreenBody persistent={persistent} />;
+}
+
+function ArenaScreenBody({ persistent = false }: { persistent?: boolean }) {
 const f=useFocusStyles();
   const c = useThemeColors();
   const { width, height, fontScale } = useWindowDimensions();
