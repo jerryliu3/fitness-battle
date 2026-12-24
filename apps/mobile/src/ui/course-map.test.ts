@@ -874,11 +874,11 @@ it("logs non-critical map loading errors silently after ready and keeps the aler
   const alerts = () => renderer.root.findAllByType("Text" as never).filter(node => node.props.accessibilityRole === "alert");
 
   await act(async () => map.props.onDidFinishLoadingMap());
-  await act(async () => map.props.onMapLoadingError({ type: "tile", message: "HTTP 404" }));
+  await act(async () => map.props.onMapLoadingError({ type: "tile", error: "HTTP 404" }));
   expect(alerts()).toHaveLength(0);
-  expect(warn).toHaveBeenCalledWith("[CourseMap] non-critical map loading error", { type: "tile", message: "HTTP 404" });
+  expect(warn).toHaveBeenCalledWith("[CourseMap] non-critical map loading error", { type: "tile", error: "HTTP 404" });
 
-  await act(async () => map.props.onMapLoadingError({ type: "style", message: "Style failed" }));
+  await act(async () => map.props.onMapLoadingError({ type: "style", error: "Style failed" }));
   expect(alerts()).toHaveLength(1);
 });
 

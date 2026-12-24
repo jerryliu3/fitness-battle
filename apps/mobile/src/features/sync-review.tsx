@@ -143,7 +143,13 @@ const c=useThemeColors();
       saveTimer.current = null;
       if (complete.current) return;
       complete.current = true;
-      onComplete(ids);
+      try {
+        onComplete(ids);
+      } catch {
+        complete.current = false;
+        setSaving(false);
+        setProgress(0);
+      }
     }, SYNC_REVIEW_SAVE_DELAY_MS);
   };
   const closeReview = () => {

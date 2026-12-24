@@ -24,9 +24,11 @@ function isLoopbackApiUrl(url: string) {
   }
 }
 
-/** Physical devices cannot reach the dev machine at localhost; use the hosted app instead. */
+/** Loopback API URLs need a local Next server; devices cannot reach host localhost. */
 function resolveApiUrl(configured: string) {
-  if (Device.isDevice && isLoopbackApiUrl(configured)) return DEFAULT_PRODUCTION_API_URL;
+  if (!isLoopbackApiUrl(configured)) return configured;
+  if (Device.isDevice) return DEFAULT_PRODUCTION_API_URL;
+  if (process.env.EXPO_PUBLIC_LOCAL_API !== "true") return DEFAULT_PRODUCTION_API_URL;
   return configured;
 }
 

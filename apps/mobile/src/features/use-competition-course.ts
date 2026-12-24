@@ -71,5 +71,12 @@ export function useCompetitionCourse(sport: string, periodStart: string, periodE
   if (!enabled || !weeklyEvent || !periodStart || !periodEnd) return { course: null, error: "", retry };
   if (demo) return { course: DEMO_RACE_COURSE, error: "", retry };
   const currentCourse = result?.key === key ? result.course : (attempt === 0 ? courseCache.get(cacheKey) ?? null : null);
-  return { course: currentCourse, error: offlineMode ? "Weekly course needs a connection." : result?.key === key ? result.error : "", retry };
+  if (offlineMode || !isOnline) {
+    return {
+      course: currentCourse,
+      error: currentCourse ? "" : "Weekly course needs a connection.",
+      retry,
+    };
+  }
+  return { course: currentCourse, error: result?.key === key ? result.error : "", retry };
 }

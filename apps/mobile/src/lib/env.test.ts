@@ -12,15 +12,20 @@ describe("mobileEnv apiUrl", () => {
     device.isDevice = false;
     vi.resetModules();
     delete process.env.EXPO_PUBLIC_API_URL;
+    delete process.env.EXPO_PUBLIC_LOCAL_API;
     delete process.env.EXPO_PUBLIC_SUPABASE_URL;
     delete process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
     for (const key of Object.keys(expoExtra)) delete expoExtra[key];
   });
 
-  it("keeps localhost on simulators", async () => {
+  it("uses production on simulators unless EXPO_PUBLIC_LOCAL_API is set", async () => {
     process.env.EXPO_PUBLIC_API_URL = "http://localhost:3000";
-    const { mobileEnv } = await import("./env");
-    expect(mobileEnv.apiUrl).toBe("http://localhost:3000");
+    const { mobileEnv, DEFAULT_PRODUCTION_API_URL } = await import("./env");
+    expect(mobileEnv.apiUrl).toBe(DEFAULT_PRODUCTION_API_URL);
+    vi.resetModules();
+    process.env.EXPO_PUBLIC_LOCAL_API = "true";
+    const local = await import("./env");
+    expect(local.mobileEnv.apiUrl).toBe("http://localhost:3000");
   });
 
   it("uses production on physical devices when configured with localhost", async () => {
