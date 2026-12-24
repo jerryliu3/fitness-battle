@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <title>Daily Rhythm — Aurora finalists (build 2025-12-24c)</title>
+  <title>Daily Rhythm — Aurora finalists (build 2025-12-24d)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
@@ -58,7 +58,7 @@
 </head>
 <body>
   <div class="wrap">
-    <h1>Aurora finalists <span style="font-size:0.75rem;color:var(--muted);font-weight:600">build 2025-12-24c</span></h1>
+    <h1>Aurora finalists <span style="font-size:0.75rem;color:var(--muted);font-weight:600">build 2025-12-24d</span></h1>
     <p class="lede">
       Same saturated aurora stroke on the real arc (r&nbsp;100, stroke&nbsp;31). Same sync icon + catch-up.
       <strong>B</strong> fade-out uses the <strong>same sin² pulse</strong> as <strong>A</strong> (descending half of <code>AURORA_PULSE_MS</code>).
@@ -96,11 +96,31 @@
         desc: "Entire unsynced span shimmers opacity near-zero → full. Gradient drifts slightly. Gap path updates as now moves.",
       },
       {
-        id: "sweep-tip",
+        id: "sweep-1x",
+        sweep: true,
+        speed: 1,
         pick: true,
-        title: "B — Aurora sweep",
-        sub: "Finalist",
-        desc: "Grows like the real dial stroke (butt at hydrated end + round leading cap). Linear ramp to full at now, smooth fade-out, brief pause, repeat.",
+        title: "B — Aurora sweep (1×)",
+        sub: "Speed",
+        desc: "Baseline timing: 2.4s grow, 1.6s aurora fade-out, 0.4s pause.",
+      },
+      {
+        id: "sweep-1_5x",
+        sweep: true,
+        speed: 1.5,
+        pick: true,
+        title: "B — 1.5×",
+        sub: "Speed",
+        desc: "Same sweep; grow, fade, and pause scaled to ÷1.5.",
+      },
+      {
+        id: "sweep-2x",
+        sweep: true,
+        speed: 2,
+        pick: true,
+        title: "B — 2×",
+        sub: "Speed",
+        desc: "Same sweep; grow, fade, and pause scaled to ÷2.",
       },
     ];
 
@@ -185,16 +205,19 @@
     }
 
     /** Grow: stroke + cap fade in with ease (0→1). Fade: aurora-flow sin² (phase ¼→¾). */
-    function sweepLap(animT) {
-      const cycle = SWEEP_GROW_MS + SWEEP_FADE_MS + SWEEP_HOLD_MS;
+    function sweepLap(animT, speed = 1) {
+      const grow = SWEEP_GROW_MS / speed;
+      const fade = SWEEP_FADE_MS / speed;
+      const hold = SWEEP_HOLD_MS / speed;
+      const cycle = grow + fade + hold;
       const phase = animT % cycle;
-      if (phase < SWEEP_GROW_MS) {
-        const t = phase / SWEEP_GROW_MS;
+      if (phase < grow) {
+        const t = phase / grow;
         const u = easeInOutSine(t);
         return { u, opacity: u, active: u > 0 };
       }
-      if (phase < SWEEP_GROW_MS + SWEEP_FADE_MS) {
-        const f = (phase - SWEEP_GROW_MS) / SWEEP_FADE_MS;
+      if (phase < grow + fade) {
+        const f = (phase - grow) / fade;
         const pulsePhase = 0.25 + f * 0.5;
         return { u: 1, opacity: auroraPulseOpacity(pulsePhase), active: true };
       }
@@ -306,6 +329,8 @@
         buildDial(svg, f.id);
         insts.push({
           mode: f.id,
+          sweep: Boolean(f.sweep),
+          sweepSpeed: f.speed ?? 1,
           dataArc: svg.querySelector(".data-arc"),
           gapFx: svg.querySelector(".gap-fx"),
           auroraPainted: svg.querySelector(".aurora-painted"),
@@ -339,12 +364,12 @@
       let shimmer = rm ? 0.65 : auroraShimmerOpacity(animT);
       const fullGap = gapArcPath(gapFrom, gapTo);
 
-      if (inst.mode === "sweep-tip") {
+      if (inst.sweep) {
         inst.auroraPainted.removeAttribute("filter");
         inst.auroraPainted.removeAttribute("clip-path");
         inst.sweepClip.setAttribute("d", "M0 0Z");
         if (showFx && fullGap.d) {
-          const lap = sweepLap(animT);
+          const lap = sweepLap(animT, inst.sweepSpeed);
           shimmer = lap.opacity;
           const tipMin = gapFrom + (gapTo - gapFrom) * lap.u;
           const sweepArc = gapArcPath(gapFrom, tipMin);
@@ -386,7 +411,7 @@
         inst.gradA.setAttribute("x1", String(40 + drift));
         inst.gradA.setAttribute("y2", String(40 - drift));
       }
-      if (syncing && gapWide && inst.mode === "sweep-tip" && showFx && !rm) {
+      if (syncing && gapWide && inst.sweep && showFx && !rm) {
         const drift = Math.sin(animT * 0.0018) * 28;
         inst.gradA.setAttribute("x1", String(40 + drift));
         inst.gradA.setAttribute("y2", String(40 - drift));
