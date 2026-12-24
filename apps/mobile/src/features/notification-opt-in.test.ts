@@ -31,7 +31,6 @@ vi.mock("../ui/map-hud", () => ({
   useMapHud: () => ({
     light: true,
     chrome: { backgroundColor: "transparent", borderColor: "#e3e9e7", borderWidth: 1 },
-    pillFill: "#ffffffbf",
     ink: getAppColors("light").ink,
     muted: getAppColors("light").mapHudMuted,
     accent: getAppColors("light").ink,

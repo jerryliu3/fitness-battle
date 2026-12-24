@@ -87,6 +87,8 @@ export function FieldViewSwitcher({
         open={open}
         onClose={close}
         menuLayout={menuLayout}
+        variant="glass"
+        dimBackdrop={false}
         style={{ width: menuLayout?.width ?? FIELD_VIEW_MENU_WIDTH }}
         accessibilityLabel="Close field view switcher"
       >

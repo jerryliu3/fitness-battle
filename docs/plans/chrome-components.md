@@ -55,4 +55,5 @@ Audited call sites: crew venue **Group / Individual** (paper card), chart range 
 - Journey date **prev/next** in the center capsule uses `back` / `forward` (calendar stepping, not screen back).
 - `ChoicePicker` defaults to `glass={true}`; add `glass={false}` when new pickers land on paper cards.
 - Web HUD vs paper backs remain route-specific (`.club-icon-button` vs settings chrome).
-- **HUD shell parity (December 2026):** `FieldViewSwitcher`, compete field header chip, and floating `FieldTimeline` use transparent shells + `MapHudBackdrop` (no stacked `pillFill` under chrome).
+- **HUD shell parity (December 2026):** `FieldViewSwitcher`, compete field header chip, and floating `FieldTimeline` use transparent shells + `MapHudBackdrop` (no stacked tint under chrome).
+- **Glass menus:** `AnchoredMenu` `variant="glass"` uses `MapHudBackdrop` `tinted` only; compete `FieldViewSwitcher` (native + web `.map-hud-menu-panel`) matches journey/replay HUD menus.
