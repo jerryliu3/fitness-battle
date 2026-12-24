@@ -733,7 +733,7 @@ const f=useFocusStyles();
                       </View>
                       {!queued ? (
                         <>
-                          <View style={{ width: 1, alignSelf: "stretch", minHeight: 28, backgroundColor: hud.light ? "rgba(20, 43, 59, 0.14)" : "rgba(255, 255, 255, 0.18)" }} />
+                          <View style={{ width: 1, alignSelf: "stretch", minHeight: 28, backgroundColor: c.mapHudBorder }} />
                           <Text
                             style={{
                               ...textStyle("heading"),
