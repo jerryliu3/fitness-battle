@@ -7,7 +7,7 @@ import { sportById, type CompeteState, type ScoreTrack, type SportId, type UnitS
 import { findSynthetic, syntheticVolumeInWindow } from "./matching/synthetic-bank";
 import { normalizeCompeteFieldView } from "./compete-field-view";
 import { fieldDefaultSpan } from "./field-course";
-import type { CourseReplayFrame } from "./race-course";
+import { raceEffortMetres, type CourseReplayFrame } from "./race-course";
 import { coursePassEventsFromScrubberMarkers, coursePassLaterals } from "./course-pass-lateral";
 import { competeVolumeFromTotals } from "./compete-field-view";
 import { competeArenaUnit, type ArenaDistanceUnit } from "./phone-views";
@@ -354,10 +354,11 @@ export function competitionCourseReplayFrame(
   const timeMs = competitionReplayTimeMs(index, cursor);
   const markers = competitionReplayScrubberMarkers(index, athleteId);
   const passEvents = coursePassEventsFromScrubberMarkers(markers, athleteId);
+  const alongMetres = raceEffortMetres(focusValue, index.unit) ?? undefined;
   const passLaterals = coursePassLaterals(
     frame.rows.map((row) => row.id),
     passEvents,
-    { timeMs },
+    { timeMs, alongMetres },
   );
   return {
     nearestId: nearest?.id,

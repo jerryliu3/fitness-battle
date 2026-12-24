@@ -134,10 +134,13 @@ export function OvertakeReplay({
     () =>
       coursePassLaterals(
         moment.lanes.map((lane) => lane.id),
-        coursePassEventsFromMoment(moment.plan),
-        { travel: frame.progress },
+        coursePassEventsFromMoment(moment.plan, moment.unit),
+        {
+          travel: scene.travel,
+          alongMetres: raceEffortMetres(scene.youValue, moment.unit) ?? undefined,
+        },
       ),
-    [moment, frame.progress],
+    [moment, scene.travel, scene.youValue],
   );
   const mapReplay = useMemo(
     () => ({
