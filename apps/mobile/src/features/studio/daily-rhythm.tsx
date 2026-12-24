@@ -1,4 +1,8 @@
 import {
+  APP_ICON_PATHS,
+  HOME_RHYTHM_AURORA_MIN_SWEEP_MINUTES,
+  HOME_RHYTHM_AURORA_SPEED,
+  HOME_RHYTHM_SYNC_MIN_GAP_MINUTES,
   SHELL_SPACING,
   type Activity,
   type CompeteState,
@@ -6,17 +10,18 @@ import {
   type SpecialEventEdition,
 } from "@fitness-battle/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   useAnimatedProps,
+  useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import Svg, { Circle, Defs, G, Path, RadialGradient, Stop, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Stop, Text as SvgText } from "react-native-svg";
 import { playCue } from "../../lib/haptics";
 import { useAppTheme } from "../../theme";
 import { AppText, chartTextProps, textStyle } from "../../ui/section";
@@ -34,6 +39,7 @@ import {
   unwrapAngleDelta,
   type RhythmEvent,
 } from "./daily-rhythm-model";
+import { useAuroraSweepFrame } from "./use-aurora-sweep-frame";
 import { useHomeRhythmSync } from "./use-home-rhythm-sync";
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -101,14 +107,16 @@ export function DailyRhythm({
     [state, now, crewActivities, editions, userId],
   );
   const livingSync = useHomeRhythmSync(state, now, model.nowMinute);
+  const auroraActive = Boolean(livingSync?.showAuroraSweep && !reduced);
+  const auroraFrame = useAuroraSweepFrame(auroraActive);
   const gapWave = useSharedValue(0);
   useEffect(() => {
-    if (livingSync?.showGap && !livingSync.syncFailed) {
+    if (livingSync?.showSyncFailedGap) {
       gapWave.value = withRepeat(withTiming(1, { duration: 2000, easing: Easing.linear }), -1, false);
     } else {
       gapWave.value = 0;
     }
-  }, [livingSync?.showGap, livingSync?.syncFailed, gapWave]);
+  }, [livingSync?.showSyncFailedGap, gapWave]);
 
   const [inspected, setInspected] = useState<{ minute: number; eventId: string | null } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -343,6 +351,37 @@ export function DailyRhythm({
   const currentHr = model.hrAt(chosenMinute);
 
   const syncCenter = atNow && Boolean(livingSync?.showSpinner);
+  const syncSpin = useSharedValue(0);
+  useEffect(() => {
+    if (!syncCenter || reduced) {
+      syncSpin.value = 0;
+      return;
+    }
+    syncSpin.value = 0;
+    syncSpin.value = withRepeat(
+      withTiming(360, { duration: 1350 / HOME_RHYTHM_AURORA_SPEED, easing: Easing.linear }),
+      -1,
+      false,
+    );
+  }, [syncCenter, reduced, syncSpin]);
+  const syncSpinStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${syncSpin.value}deg` }],
+  }));
+
+  const auroraSweep = useMemo(() => {
+    if (!livingSync?.showAuroraSweep || reduced) return null;
+    const span = livingSync.targetMinute - livingSync.anchorMinute;
+    if (span < HOME_RHYTHM_SYNC_MIN_GAP_MINUTES) return null;
+    const travel = span * auroraFrame.u;
+    if (!auroraFrame.active || travel < HOME_RHYTHM_AURORA_MIN_SWEEP_MINUTES) return null;
+    const tipMinute = livingSync.anchorMinute + travel;
+    const aDeg = (livingSync.anchorMinute / 1440) * 360;
+    const bDeg = (tipMinute / 1440) * 360 + 0.25;
+    const [tcx, tcy] = rhythmDialPoint(bDeg);
+    const shimmer = 0.85 + 0.15 * Math.sin(auroraFrame.u * Math.PI);
+    const opacity = auroraFrame.opacity * shimmer;
+    return { d: arcPath(aDeg, bDeg), tipX: tcx, tipY: tcy, opacity };
+  }, [livingSync, auroraFrame, reduced]);
 
   const centerSubtitle = activeEvent
     ? activeEvent.kind === "sleep"
@@ -450,6 +489,17 @@ export function DailyRhythm({
                   <Stop offset="90%" stopColor="#162832" stopOpacity={0.012} />
                   <Stop offset="100%" stopColor="#162832" stopOpacity={0.048} />
                 </RadialGradient>
+                <LinearGradient id="rd-aurora-a" x1="0%" y1="100%" x2="100%" y2="0%">
+                  <Stop offset="0%" stopColor="#e8a845" />
+                  <Stop offset="38%" stopColor="#7ed4a8" />
+                  <Stop offset="72%" stopColor="#6ec8e8" />
+                  <Stop offset="100%" stopColor="#c8b0ff" />
+                </LinearGradient>
+                <LinearGradient id="rd-aurora-b" x1="12%" y1="0%" x2="88%" y2="100%">
+                  <Stop offset="0%" stopColor="#ffd38a" stopOpacity={0.95} />
+                  <Stop offset="45%" stopColor="#9af0c8" stopOpacity={0.88} />
+                  <Stop offset="100%" stopColor="#8fdcff" stopOpacity={0.82} />
+                </LinearGradient>
               </Defs>
 
               {/* C — Recessed Precision housing */}
@@ -481,7 +531,34 @@ export function DailyRhythm({
                 />
               ))}
 
-              {livingSync?.showGap ? (
+              {auroraSweep ? (
+                <>
+                  <Path
+                    d={auroraSweep.d}
+                    fill="none"
+                    stroke="url(#rd-aurora-a)"
+                    strokeWidth={SW}
+                    strokeLinecap="butt"
+                    opacity={auroraSweep.opacity * 0.92}
+                  />
+                  <Path
+                    d={auroraSweep.d}
+                    fill="none"
+                    stroke="url(#rd-aurora-b)"
+                    strokeWidth={SW}
+                    strokeLinecap="butt"
+                    opacity={auroraSweep.opacity * 0.58}
+                  />
+                  <Circle
+                    cx={auroraSweep.tipX}
+                    cy={auroraSweep.tipY}
+                    r={SW / 2}
+                    fill="url(#rd-aurora-b)"
+                    opacity={auroraSweep.opacity}
+                  />
+                </>
+              ) : null}
+              {livingSync?.showSyncFailedGap ? (
                 <AnimatedPath
                   animatedProps={gapArcProps}
                   d={arcPath(
@@ -624,7 +701,11 @@ export function DailyRhythm({
             {syncCenter ? "Syncing" : formatRhythmTime(chosenMinute)}
           </Text>
           {syncCenter ? (
-            <ActivityIndicator size="small" color={c.muted} style={styles.centerSyncSpinner} />
+            <Animated.View style={[styles.centerSyncSpinner, syncSpinStyle]}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Path d={APP_ICON_PATHS.sync} fill={c.muted} />
+              </Svg>
+            </Animated.View>
           ) : centerSubtitle ? (
             <Text style={[textStyle("caption"), styles.centerSub, { color: c.muted }]} numberOfLines={1}>
               {centerSubtitle}

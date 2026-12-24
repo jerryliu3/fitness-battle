@@ -17,7 +17,8 @@ export interface LivingDialSync {
   anchorMinute: number;
   targetMinute: number;
   displayMinute: number;
-  showGap: boolean;
+  showAuroraSweep: boolean;
+  showSyncFailedGap: boolean;
   showSpinner: boolean;
   catchupActive: boolean;
   syncFailed: boolean;
@@ -126,9 +127,10 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
     anchorMinute,
     targetMinute,
     displayMinute,
-    showGap: gapVisible || syncFailed || (inCatchup && gapEligible),
+    showAuroraSweep: gapVisible,
+    showSyncFailedGap: syncFailed,
     showSpinner: syncing,
-    catchupActive,
+    catchupActive: inCatchup,
     syncFailed,
   };
 }

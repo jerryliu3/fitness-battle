@@ -9,6 +9,15 @@ export const HOME_RHYTHM_SYNC_UI_DELAY_MS = 275;
 /** Catch-up sweep duration when fresh home data lands. */
 export const HOME_RHYTHM_CATCHUP_MS = 950;
 
+/** Aurora sweep segment timings at 1× (grow / fade / pause). */
+export const HOME_RHYTHM_AURORA_GROW_MS = 2400;
+export const HOME_RHYTHM_AURORA_FADE_MS = 1600;
+export const HOME_RHYTHM_AURORA_HOLD_MS = 400;
+/** Production dial uses 2× sweep cadence. */
+export const HOME_RHYTHM_AURORA_SPEED = 2;
+/** Min tip travel (minutes) before drawing aurora stroke. */
+export const HOME_RHYTHM_AURORA_MIN_SWEEP_MINUTES = 1.5;
+
 /** Cubic ease-out for catch-up progress in [0, 1]. */
 export function homeRhythmCatchupEase(t: number): number {
   const x = Math.max(0, Math.min(1, t));
@@ -44,4 +53,45 @@ export function homeRhythmSyncAnchorMinute(
 
 export function shouldShowHomeRhythmSyncGap(anchorMinute: number, nowMinute: number): boolean {
   return nowMinute - anchorMinute >= HOME_RHYTHM_SYNC_MIN_GAP_MINUTES;
+}
+
+/** phase01 ∈ [0,1] — sin² breathe (aurora flow dimming curve). */
+export function auroraPulseOpacity(phase01: number): number {
+  const s = Math.sin(phase01 * Math.PI * 2);
+  const norm = (s + 1) / 2;
+  return norm * norm * 0.97 + 0.02;
+}
+
+export function easeInOutSine01(t: number): number {
+  const x = Math.max(0, Math.min(1, t));
+  return -(Math.cos(Math.PI * x) - 1) / 2;
+}
+
+export interface AuroraSweepFrame {
+  /** Progress 0→1 along anchor → now during grow; 1 during fade. */
+  u: number;
+  opacity: number;
+  active: boolean;
+}
+
+/** Grow: ease 0→1 opacity. Fade: aurora pulse phase ¼→¾. */
+export function homeRhythmAuroraSweepFrame(
+  elapsedMs: number,
+  speed: number = HOME_RHYTHM_AURORA_SPEED,
+): AuroraSweepFrame {
+  const grow = HOME_RHYTHM_AURORA_GROW_MS / speed;
+  const fade = HOME_RHYTHM_AURORA_FADE_MS / speed;
+  const hold = HOME_RHYTHM_AURORA_HOLD_MS / speed;
+  const cycle = grow + fade + hold;
+  const phase = ((elapsedMs % cycle) + cycle) % cycle;
+  if (phase < grow) {
+    const t = phase / grow;
+    const u = easeInOutSine01(t);
+    return { u, opacity: u, active: u > 0 };
+  }
+  if (phase < grow + fade) {
+    const f = (phase - grow) / fade;
+    return { u: 1, opacity: auroraPulseOpacity(0.25 + f * 0.5), active: true };
+  }
+  return { u: 0, opacity: 0, active: false };
 }
