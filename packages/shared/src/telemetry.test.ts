@@ -3,7 +3,6 @@ import {
   normalizeTelemetryScreen,
   resolveTelemetryEnvironment,
   sanitizeTelemetryProperties,
-  shouldDropSimulatorAppHangTelemetryEvent,
   shouldDropTelemetryErrorMessage,
 } from "./telemetry";
 
@@ -39,52 +38,6 @@ describe("shouldDropTelemetryErrorMessage", () => {
   it("keeps actionable application errors", () => {
     expect(shouldDropTelemetryErrorMessage("Cannot read properties of undefined (reading 'id')")).toBe(false);
     expect(shouldDropTelemetryErrorMessage("")).toBe(false);
-  });
-
-  it("drops benign Mapbox map teardown races", () => {
-    expect(
-      shouldDropTelemetryErrorMessage(
-        "Could not find view with tag 13788 in updateCameraStop after 43 attempts over 10045.1ms",
-      ),
-    ).toBe(true);
-    expect(shouldDropTelemetryErrorMessage("view_not_found")).toBe(true);
-  });
-});
-
-describe("shouldDropSimulatorAppHangTelemetryEvent", () => {
-  const simulatorHang = {
-    exception: {
-      values: [
-        {
-          type: "App Hang Fully Blocked",
-          value: "App hanging between 2.8 and 3.6 seconds.",
-          mechanism: { type: "AppHang" },
-        },
-      ],
-    },
-    contexts: { device: { simulator: true, model_id: "simulator" }, app: { build_type: "simulator" } },
-  };
-
-  it("drops app hangs that only occur on the iOS simulator", () => {
-    expect(shouldDropSimulatorAppHangTelemetryEvent(simulatorHang)).toBe(true);
-  });
-
-  it("keeps app hangs from physical devices", () => {
-    expect(
-      shouldDropSimulatorAppHangTelemetryEvent({
-        ...simulatorHang,
-        contexts: { device: { simulator: false }, app: { build_type: "app store" } },
-      }),
-    ).toBe(false);
-  });
-
-  it("keeps non-hang errors on the simulator", () => {
-    expect(
-      shouldDropSimulatorAppHangTelemetryEvent({
-        exception: { values: [{ type: "Error", value: "useAuth requires AuthProvider" }] },
-        contexts: simulatorHang.contexts,
-      }),
-    ).toBe(false);
   });
 });
 

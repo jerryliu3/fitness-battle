@@ -199,6 +199,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   const { colors: appearanceColors } = useAppTheme();
   const detectedLightPreset = useLocalLightPreset();
   const lightPreset = lightPresetOverride ?? detectedLightPreset;
+  const richBasemap = !__DEV__ && !onSnapshot;
   const isFuelingCourse = liquidSurge !== undefined;
   const surgePower = liquidSurge?.power ?? 0;
   const chasePitch = cameraPitch ?? COURSE_CHASE_PITCH;
@@ -920,6 +921,10 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         setError("");
         const p = pose.current;
         cameraReady.current = true;
+        if (replay && !onSnapshot && !reported.current) {
+          reported.current = true;
+          onReady?.();
+        }
         if (onSnapshot) {
           if (queuedStart) {
             ref.current?.setCamera({ centerCoordinate: p.center, zoomLevel: p.zoom, pitch: p.pitch, heading: p.bearing, animationDuration: 0 });
@@ -932,9 +937,11 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         }
       }}
       onMapLoadingError={event => {
+        const message = typeof event?.error === "string" ? event.error : "";
+        const rateLimited = message.includes("429") || /too many requests/i.test(message);
         if (!ready || event?.type === "style") {
-          setError("The map could not load. Check your connection and Mapbox access.");
-        } else {
+          if (!rateLimited) setError("The map could not load. Check your connection and Mapbox access.");
+        } else if (!rateLimited) {
           console.warn("[CourseMap] non-critical map loading error", event);
         }
         if (!reported.current) { reported.current = true; onReady?.(); }
@@ -946,14 +953,14 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         existing
         config={{
           lightPreset,
-          show3dObjects: true,
-          show3dBuildings: true,
-          show3dLandmarks: true,
-          show3dFacades: !onSnapshot,
-          show3dTrees: !onSnapshot,
-          showHdRoads: !onSnapshot,
-          showIndoor: !onSnapshot,
-          showLandmarkIcons: !onSnapshot,
+          show3dObjects: richBasemap,
+          show3dBuildings: richBasemap,
+          show3dLandmarks: richBasemap,
+          show3dFacades: richBasemap,
+          show3dTrees: richBasemap,
+          showHdRoads: richBasemap,
+          showIndoor: richBasemap,
+          showLandmarkIcons: richBasemap,
         }}
       />
       {isFuelingCourse ? (

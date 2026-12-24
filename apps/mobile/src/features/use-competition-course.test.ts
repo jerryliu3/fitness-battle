@@ -33,6 +33,15 @@ it("ignores a late response after the competition changes", async () => {
   expect(renderer.root.findByType("Probe" as never).props.course.name).toBe("Next course");
 });
 
+it("surfaces a connection error while offline without a cached course", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mock.isOnline = false;
+  await act(async () => { renderer = create(createElement(Probe)); });
+  expect(mock.request).not.toHaveBeenCalled();
+  expect(renderer.root.findByType("Probe" as never).props.course).toBeNull();
+  expect(renderer.root.findByType("Probe" as never).props.error).toContain("connection");
+});
+
 it("loads the registered course when the connection returns", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mock.isOnline = false;

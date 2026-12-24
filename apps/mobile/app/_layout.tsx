@@ -1,4 +1,7 @@
+import { configureMapboxLogging } from "../src/lib/mapbox-logging";
 import { markLaunch } from "../src/lib/launch-timing";
+
+configureMapboxLogging();
 import { Sentry } from "../src/lib/sentry";
 import {
   flushOtaCrashReport,

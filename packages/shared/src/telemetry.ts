@@ -128,54 +128,7 @@ const IGNORED_ERROR_PATTERNS = [
   /failed to fetch/i,
   /load failed/i,
   /non-error promise rejection/i,
-  // @rnmapbox/maps: native calls can lose the view while navigating away from a map.
-  /could not find view with tag/i,
-  /view_not_found/i,
 ];
-
-/** Minimal Sentry event shape for platform-specific beforeSend hooks. */
-export type TelemetryBeforeSendEvent = {
-  message?: string;
-  exception?: {
-    values?: Array<{
-      type?: string;
-      value?: string;
-      mechanism?: { type?: string };
-    }>;
-  };
-  contexts?: {
-    device?: { simulator?: boolean; model_id?: string };
-    app?: { build_type?: string };
-  };
-};
-
-function isAppHangTelemetryEvent(event: TelemetryBeforeSendEvent): boolean {
-  const values = event.exception?.values ?? [];
-  for (const entry of values) {
-    if (entry.mechanism?.type === "AppHang") return true;
-    if (entry.type && /app hang/i.test(entry.type)) return true;
-    if (entry.value && /app hang/i.test(entry.value)) return true;
-  }
-  if (event.message && /app hang/i.test(event.message)) return true;
-  return false;
-}
-
-function isSimulatorTelemetryEvent(event: TelemetryBeforeSendEvent): boolean {
-  const device = event.contexts?.device;
-  const app = event.contexts?.app;
-  return (
-    device?.simulator === true ||
-    device?.model_id === "simulator" ||
-    app?.build_type === "simulator"
-  );
-}
-
-/** Drop iOS simulator app-hang watchdog noise; keep hangs from physical devices. */
-export function shouldDropSimulatorAppHangTelemetryEvent(
-  event: TelemetryBeforeSendEvent,
-): boolean {
-  return isAppHangTelemetryEvent(event) && isSimulatorTelemetryEvent(event);
-}
 
 /**
  * Filters expected transient/offline/browser-noise errors so free-tier

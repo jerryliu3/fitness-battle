@@ -899,7 +899,8 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
           const currentAuth = authRef.current;
           if (
             !currentAuth.user ||
-            currentAuth.offlineMode
+            currentAuth.offlineMode ||
+            getNetworkStatus() === "offline"
           )
             return;
           if (!loadReady.current && !force) {
@@ -1364,17 +1365,21 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         onComplete={(selected, quiet) => {
           const receipt = syncReview.receipt;
           if (!quiet && receipt && !receipt.preview && selected?.length) {
-            const chosen = receipt.activities.filter((a) => selected.includes(a.id));
-            const history = [...state.activities, ...chosen];
-            const nextXp: Partial<Record<SportId, number>> = {};
-            for (const sport of new Set(chosen.map((a) => a.sport))) {
-              const subset = chosen.filter((a) => a.sport === sport);
-              nextXp[sport] = trainingXpInPeriod({ activities: subset }, new Date(0), new Date(Date.now() + 1), [sport], history);
+            try {
+              const chosen = receipt.activities.filter((a) => selected.includes(a.id));
+              const history = [...state.activities, ...chosen];
+              const nextXp: Partial<Record<SportId, number>> = {};
+              for (const sport of new Set(chosen.map((a) => a.sport))) {
+                const subset = chosen.filter((a) => a.sport === sport);
+                nextXp[sport] = trainingXpInPeriod({ activities: subset }, new Date(0), new Date(Date.now() + 1), [sport], history);
+              }
+              earnedXpBySportRef.current = nextXp;
+            } catch {
+              earnedXpBySportRef.current = {};
             }
-            earnedXpBySportRef.current = nextXp;
           }
           const result = syncReview.finish(selected, quiet);
-          if(debugActive && (quiet || syncReview.receipt?.preview || selected?.length === 0)) resetDebugState();
+          if (debugActive && (quiet || syncReview.receipt?.preview || selected?.length === 0)) resetDebugState();
           return result;
         }}
       />
