@@ -1,4 +1,4 @@
-import { MapHudBackdrop, useMapHud } from "./map-hud";
+import { MapHudBackdrop } from "./map-hud";
 import { createThemedStyles, useThemeColors, useThemedStyles } from "../theme";
 import { type ComponentRef, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -69,22 +69,7 @@ export function useAnchoredMenu(options?: {
 }
 
 function GlassMenuSurface() {
-  const hud = useMapHud();
-  return (
-    <>
-      <MapHudBackdrop radius={16} />
-      <View
-        pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            borderRadius: 16,
-            backgroundColor: hud.light ? hud.surface?.backgroundColor : hud.pillFill,
-          },
-        ]}
-      />
-    </>
-  );
+  return <MapHudBackdrop radius={16} tinted />;
 }
 
 /**

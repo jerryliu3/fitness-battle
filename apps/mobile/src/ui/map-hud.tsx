@@ -17,8 +17,6 @@ export function useMapHud() {
       surface: { backgroundColor: palette?.mapHudSurface, borderColor: palette?.mapHudBorder, borderWidth: 1 } as
         | { backgroundColor: string; borderColor: string; borderWidth: number }
         | undefined,
-      /** Dark HUD pill fill; prefer over hardcoded `rgba(20, 20, 19, …)` in feature code. */
-      pillFill: palette?.mapHudSurface,
       chrome: { backgroundColor: "transparent", borderColor: palette?.mapHudBorder, borderWidth: 1 } as
         | { backgroundColor: string; borderColor: string; borderWidth: number }
         | undefined,

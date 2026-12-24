@@ -76,14 +76,13 @@ export function FieldViewSwitcher({
         <div
           role="menu"
           aria-label="Field view"
+          className="map-hud-menu-panel"
           style={{
             position: "absolute",
             top: "calc(100% + 8px)",
             right: 0,
             minWidth: onStandings ? 156 : 148,
             borderRadius: 14,
-            border: `1px solid ${c.line}`,
-            background: c.card,
             boxShadow: "0 12px 32px rgba(0, 0, 0, 0.2)",
             overflow: "hidden",
             zIndex: 120,

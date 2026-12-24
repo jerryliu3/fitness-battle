@@ -23,7 +23,7 @@ export function FieldTimeline({ timeline: t, compact = false, floating = false }
         minHeight: 44, paddingHorizontal: 10, borderRadius: 999,
         ...(fixedWidth ? { width: 48, paddingHorizontal: 0, flexShrink: 0 } : {}),
         justifyContent: "center", alignItems: "center",
-        backgroundColor: primary ? undefined : floating && !hud.light ? "#ffffff24" : c.soft,
+        backgroundColor: primary ? undefined : c.soft,
         opacity: disabled ? .4 : pressed ? .78 : 1,
       })}
     >
