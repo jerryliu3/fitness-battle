@@ -79,6 +79,7 @@ export * from "./race-course";
 export * from "./race-route-catalog";
 export * from "./course-scene";
 export * from "./course-pass-lateral";
+export * from "./course-liquid-trim";
 
 export { createFieldOverlayHold } from "./field-overlay-hold";
 export * from "./analytics-lab";
