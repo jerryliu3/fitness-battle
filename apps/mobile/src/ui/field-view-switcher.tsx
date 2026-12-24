@@ -39,7 +39,7 @@ export function FieldViewSwitcher({
   const trigger = {
     width: 44, height: 44, alignItems: "center", justifyContent: "center",
     borderRadius: 999, overflow: "hidden" as const,
-    backgroundColor: value === "graph" ? c.card : (hud.pillFill ?? "transparent"),
+    backgroundColor: value === "graph" ? c.card : "transparent",
     borderWidth: 1, borderColor: value === "graph" ? c.line : (hud.chrome?.borderColor ?? c.line),
     ...(value !== "graph" ? hud.chrome : undefined),
   } as const;

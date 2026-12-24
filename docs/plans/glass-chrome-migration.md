@@ -13,7 +13,7 @@ Related: [design guide — Search, text entry, and pickers](../design-guide.md#s
 | **System menu (`systemMenu`)** | Short choice lists on **iOS** when `AnchoredChoice` is linked | `SystemChoice` / `UIMenu` on native button | Menu is system-presented; **trigger** stays opaque or lightly styled—do not rely on custom glass under the full-bleed native control |
 | **Opaque sheet** | Forms, searchable long lists, activity detail, auth | `FocusSheet` / Radix `Sheet` with solid `paper`/`card` body | Required for text fields and dense copy |
 | **Primary CTA** | Commit actions | `FocusButton` / `.fb-btn` (Medal Gold) | Always solid |
-| **Tab bar** | Primary app navigation | iOS: `NativeTabs` system material. Android fallback + web: floating bar (target: glass parity in a later phase) | Icons/labels on navigation tokens |
+| **Tab bar** | Primary app navigation | iOS: `NativeTabs` system material. Android fallback + web: floating bar with `MapHudBackdrop` / `.phone-tabs` blur | Icons/labels on navigation tokens |
 
 **Do not** apply glass to: primary gold buttons, admin chrome, toasts, setting rows, lane capsule SVG scenery, or sheet **content** panels.
 
@@ -79,11 +79,11 @@ Ship **tier B via the existing `MaterialPanel` / `MapHudBackdrop` API** on Andro
 | **1** | Token alignment, Android `MaterialPanel` strategy, Android tab bar `MapHudBackdrop` | Complete (stack through #1345; `IconButton` glass uses transparent shell) |
 | **2** | Tab bar parity (Android `PhoneTabBar`, web tabs) | Complete for shipped scope (Android HUD bar; web `.phone-tabs`) |
 | **3** | Context-aware menus / `ChoicePicker` on paper | Complete for audited screens (`glass={false}` on paper; `overlay="map"` for training menu) |
-| **4** | Immersive back / toolbar consistency | Partial (`MaterialBack` glass, `MaterialClose` HUD chrome) |
-| **5** | Floating bars (crew invite, notifications, broadcast HUD) | Partial (notification opt-in floating HUD) |
-| **6** | Sheet boundaries (overlay only; compete dock unchanged) | Partial (`FocusSheet` uses `c.overlay`; sheet HUD dismiss chrome) |
+| **4** | Immersive back / toolbar consistency | Shipped for audited routes (`MaterialBack` glass, `MaterialClose` HUD chrome, chrome stack #1355–#1358) |
+| **5** | Floating bars (crew invite, notifications, broadcast HUD) | Shipped for crew invite + notification opt-in floating HUD; broadcast uses web CSS tokens |
+| **6** | Sheet boundaries (overlay only; compete dock unchanged) | Shipped (`FocusSheet` uses `c.overlay`; sheet HUD dismiss chrome) |
 | **7** | Pursuit / WebView embeds | No change needed — `/arena-scene` is canvas-only; map HUD stays in native `competition-field` / web `field-stage` shell |
-| **8** | QA matrix and rollout notes | Partial (matrix below; rollout via stacked PR merge order) |
+| **8** | QA matrix and rollout notes | Matrix below; stack **merged** to `main` December 2026 (#1337–#1358) |
 
 ## QA matrix (manual / device)
 
@@ -98,4 +98,4 @@ Use after each phase lands. **Pass** = readable labels on busy field/map, no dou
 | `ChoicePicker` on leaderboards | `glass={false}` solid | Same | Solid combobox |
 | Reduce Transparency / `prefers-reduced-transparency` | Opaque HUD fallback | Same | `--map-hud-blur: none` |
 
-**Rollout:** Merge stack bottom-up (#1337 → … → latest). Restack children when a parent rebases. Tier A requires a current iOS binary; OTA cannot add `AnchoredChoice`.
+**Rollout:** Glass + chrome stacks merged to `main` (December 2026). Follow-up HUD shell fixes land in small PRs against `main`. Tier A still requires a current iOS binary; OTA cannot add `AnchoredChoice`.
