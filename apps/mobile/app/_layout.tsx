@@ -71,7 +71,8 @@ import { shellTabFromPath } from "@fitness-battle/shared";
 
 import { useBootOpened } from "../src/ui/boot-readiness";
 import { LaunchGate } from "../src/ui/launch-gate";
-import { OnboardingNavigation } from "../src/lib/onboarding-navigation";
+import { AuthIntentProvider } from "../src/session/auth-intent";
+import { SessionNavigation } from "../src/session/session-navigation";
 import { useReducedMotion } from "../src/ui/use-reduced-motion";
 import { NavigationWarmup } from "../src/lib/navigation-warmup";
 import { OfflineNotice } from "../src/ui/offline-notice";
@@ -147,7 +148,7 @@ function AppShell({
                     <LiveFieldRefresh />
                     <BackgroundHealthSync />
                     <NavigationWarmup />
-                    <OnboardingNavigation />
+                    <SessionNavigation />
                     <OfflineNotice />
                     <AppUpdatePrompts />
                     <Stack
@@ -309,14 +310,16 @@ const SHELL_COLORS=useThemeColors();
         <HeroUINativeProvider>
           <MobilePostHogProvider>
             <AuthProvider>
-              <LaunchGate
+              <AuthIntentProvider>
+                <LaunchGate
                   fontsReady={fontsLoaded || Boolean(fontError) || fontLoadTimedOut}
                   splashReady={fontsLoaded || (!fontError && !fontLoadTimedOut)}
                   fallback={fontFallback}
                 >
                   <AppShell screensMounted={screensMounted} reduced={Boolean(reduced)} shellColors={SHELL_COLORS} />
                 </LaunchGate>
-</AuthProvider>
+              </AuthIntentProvider>
+            </AuthProvider>
           </MobilePostHogProvider>
         </HeroUINativeProvider>
       </View>

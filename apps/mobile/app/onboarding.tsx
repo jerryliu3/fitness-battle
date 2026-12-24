@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Animated, Easing, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { getLocales } from "expo-localization";
 import {
@@ -713,9 +713,6 @@ export default function Onboarding() {
     setRegistered(true);
   }, [step, registered, state, ready, loadedKey, key, preview, user, sport, selectedSports, name, countryCode, units, timezone, dispatch, eventsToJoin]);
 
-  const invite = params.invite;
-  const completionRoute = invite ? { pathname: "/field" as const, params: { invite } } : "/today";
-  if (!preview && state?.onboardingCompleted) return <Redirect href={completionRoute} />;
   if (!state || !ready) {
     return (
       <SafeAreaProvider>

@@ -1,7 +1,6 @@
-import { Redirect } from "expo-router";
-import { useAuth } from "../../src/lib/auth";
+import { View } from "react-native";
 
+/** OAuth return shell; `SessionNavigation` routes once auth + account phase settle. */
 export default function AuthCallback() {
-  const { user } = useAuth();
-  return <Redirect href={user ? "/today" : "/athlete"} />;
+  return <View style={{ flex: 1 }} />;
 }

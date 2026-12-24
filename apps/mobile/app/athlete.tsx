@@ -40,6 +40,7 @@ import { signOutToLanding } from "../src/lib/sign-out-landing";
 import { isTransportError } from "../src/lib/network";
 import { GUEST_OAUTH_SIGNUP_PENDING, GUEST_SIGNUP_PENDING_KEY, readGuestIntroDraft } from "../src/lib/guest-intro";
 import { useCompeteStore } from "../src/lib/compete-store";
+import { useAuthIntent } from "../src/session/auth-intent";
 import {
   createAppleHealthDeps,
   createHealthConnectDeps,
@@ -97,12 +98,15 @@ const styles=useThemedStyles(stylesThemes);
   const currentUser = useRef(user?.id);
   currentUser.current = user?.id;
   const router = useRouter();
+  const { setPendingAuthIntent } = useAuthIntent();
   const params = useLocalSearchParams<{
     tracker?: string;
     provider?: string;
     panel?: AthletePanel;
     edit?: string;
     from?: string;
+    intent?: string;
+    presentation?: string;
     invite?: string;
   }>();
   const [note, setNote] = useState<string | null>(null);
@@ -199,11 +203,9 @@ const styles=useThemedStyles(stylesThemes);
       setNote("That tracker did not connect. Try again from the app.");
     }
     router.setParams({ tracker: undefined, provider: undefined });
-    if (tracker !== "connected" && user) void AsyncStorage.getItem(`onboarding-connect-return:${user.id}`).then(marker => {
-      if (!marker) return;
-      void AsyncStorage.removeItem(`onboarding-connect-return:${user.id}`);
-      router.replace("/onboarding");
-    }).catch(() => {});
+    if (tracker !== "connected" && user) {
+      void AsyncStorage.removeItem(`onboarding-connect-return:${user.id}`).catch(() => {});
+    }
   }, [dispatch, params.panel, params.provider, params.tracker, router, state, trackerPreview]);
 
   const profileShareUrl = useMemo(() => {
@@ -224,7 +226,9 @@ const styles=useThemedStyles(stylesThemes);
 
   const rowBusy = syncBusy || Boolean(busyProvider);
   const signedIn = Boolean(user);
-  const fromOnboarding = params.from === "onboarding" && !signedIn;
+  const fromOnboarding =
+    !signedIn &&
+    (params.presentation === "onboarding" || params.from === "onboarding");
 
   const titles = { profile: "Edit profile", connections: "Data Sync", preferences: "Preferences", scoring: "How scoring works", account: "Account" };
   const exitAthletePanel = () => {
@@ -255,51 +259,17 @@ const styles=useThemedStyles(stylesThemes);
   async function submitAuth() {
     setAuthBusy(true);
     setAuthNote(null);
-    let marked = false;
     try {
       const signInResult = await signIn(email, password);
       if (!signInResult.error) {
         setPassword("");
         setAuthNote(null);
-        router.replace(params.from === "onboarding"
-          ? { pathname: "/onboarding", params: { invite: params.invite } }
-          : "/today");
+        void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
+        setPendingAuthIntent(params.intent === "sign-up" ? "sign-up" : "sign-in");
         return;
       }
-      if (offlineMode || isTransportError(new Error(signInResult.error))) {
-        setAuthNote(signInResult.error);
-        return;
-      }
-      // Try creating an account automatically if sign-in failed because no account exists yet.
-      const guest = await readGuestIntroDraft().catch(() => null);
-      const normalizedEmail = email.trim().toLowerCase();
-      if (guest?.introCompleted && guest.name.trim()) {
-        try {
-          await AsyncStorage.setItem(GUEST_SIGNUP_PENDING_KEY, normalizedEmail);
-          marked = true;
-        } catch { /* Lack of local storage must not block account creation. */ }
-      }
-      const signUpResult = await signUp({
-        email,
-        password,
-        displayName: guest?.name.trim() || email.split("@")[0] || "Athlete",
-      });
-      if (signUpResult.error) {
-        if (marked) void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
-        const alreadyExists = /already\s*(?:registered|exists)/i.test(signUpResult.error);
-        setAuthNote(alreadyExists ? signInResult.error : signUpResult.error);
-        return;
-      }
-      if (signUpResult.needsEmailConfirm) {
-        setPassword("");
-        setAuthNote("Check your email to confirm, then sign in.");
-        return;
-      }
-      setPassword("");
-      setAuthNote(null);
-      router.replace({ pathname: guest?.introCompleted ? "/onboarding" : "/welcome", params: { invite: params.invite } });
+      setAuthNote(signInResult.error);
     } catch (error) {
-      if (marked) void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
       setAuthNote(error instanceof Error ? error.message : "Could not access your account.");
     } finally {
       setAuthBusy(false);
@@ -335,11 +305,9 @@ const styles=useThemedStyles(stylesThemes);
         return;
       }
       setAuthNote(null);
-      if (params.from === "onboarding" || guest?.introCompleted) {
-        router.replace({ pathname: "/onboarding", params: { invite: params.invite } });
-      } else {
-        router.replace("/today");
-      }
+      const signUpPath = marked || params.intent === "sign-up";
+      void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
+      setPendingAuthIntent(signUpPath ? "sign-up" : "sign-in");
     } catch (error) {
       if (marked) void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
       setAuthNote(error instanceof Error ? error.message : "Could not access your account.");

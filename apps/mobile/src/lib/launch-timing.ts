@@ -3,6 +3,7 @@ import { mobileEnv } from "./env";
 const start = performance.now();
 const marks = new Map<string, number>();
 let written = false;
+let routePolicyTarget: string | undefined;
 
 /** Record each milestone once per process, without identifiers or payloads. */
 export function markLaunch(stage: string) {
@@ -10,14 +11,21 @@ export function markLaunch(stage: string) {
   marks.set(stage, Math.round(performance.now() - start));
 }
 
-let requestEvent = 0;
-export function markBootRequest(label: string, pending: boolean) {
-  if (written) return;
-  markLaunch(`request-${++requestEvent}:${label}:${pending ? "pending" : "cleared"}`);
+export function markAccountPhaseAtOpen(phaseKind: string) {
+  markLaunch(`account-phase-${phaseKind}`);
+}
+
+export function markRoutePolicyTarget(path: string) {
+  if (written || routePolicyTarget) return;
+  routePolicyTarget = path;
+  markLaunch("route-policy-target");
 }
 
 /** Finalize marks for optional disk trace and PostHog. Idempotent. */
-export function finishLaunchTiming(): Record<string, number> | null {
+export function finishLaunchTiming(): {
+  marks: Record<string, number>;
+  route_policy_target?: string;
+} | null {
   if (written) return null;
   markLaunch("cover-opened");
   written = true;
@@ -33,7 +41,10 @@ export function finishLaunchTiming(): Record<string, number> | null {
       }
     }).catch(() => {});
   }
-  return snapshot;
+  return {
+    marks: snapshot,
+    route_policy_target: routePolicyTarget,
+  };
 }
 
 /** @deprecated Use finishLaunchTiming */
