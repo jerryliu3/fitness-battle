@@ -256,10 +256,14 @@ cover. Web still waits for initial Home/Crew reads, fonts and eagerly loaded ima
 native waits for the application container layout. Header avatars, static route previews,
 and the Home Crew activity feed load independently of the native launch cover.
 
-For a local Release timing run, bundle with `EXPO_PUBLIC_TRACE_LAUNCH=true`.
-Once the cover opens, mobile writes `launch-timing-*.json` in its cache directory
-with millisecond offsets from JavaScript trace initialization. Pair it with a
-screen recording to include the time before JavaScript starts. Request errors
+Preview / TestFlight EAS builds set `EXPO_PUBLIC_TRACE_LAUNCH=true` in
+`apps/mobile/eas.json`. For a local Release timing run, set the same variable when
+bundling. Once the cover opens, mobile writes `launch-timing-*.json` in its cache
+directory with millisecond offsets from JavaScript trace initialization (stage names
+only; no account payloads). On a device build, pull the newest file from the app
+container via Xcode (**Devices and Simulators** → app → **Download Container** →
+`Library/Caches/…/launch-timing-*.json`, exact cache path varies by Expo SDK). Pair
+with a screen recording to include the time before JavaScript starts. Request errors
 reveal the existing error/retry UI. Home/Crew reads are bounded by transport timeouts.
 `useBootLoading` registers essential readiness with the platform boot gate; auxiliary
 reads should render cached content and refresh in the background. Once opened, later account
