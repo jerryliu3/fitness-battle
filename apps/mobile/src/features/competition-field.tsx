@@ -370,9 +370,17 @@ const f=useFocusStyles();
 
   const replayFocusAthleteId = selectedId ?? timeline.index?.replay.athletes.find((athlete) => athlete.you)?.id ?? "";
   const courseReplay = useMemo(() => {
-    if (!timeline.frame || !timeline.index) return undefined;
+    if (!timeline.index) return undefined;
     const frame = competitionCourseReplayFrame(timeline.index, timeline.eventCursor, replayFocusAthleteId, hiddenIds);
-    return { ...frame, passEffects: timeline.replayPassEffects ?? [] };
+    if (!timeline.frame) {
+      return {
+        focus: 0,
+        passEffects: [],
+        passLaterals: frame.passLaterals,
+        historical: false,
+      };
+    }
+    return { ...frame, passEffects: timeline.replayPassEffects ?? [], historical: true };
   }, [timeline.frame, timeline.index, timeline.eventCursor, timeline.replayPassEffects, replayFocusAthleteId, hiddenIds]);
 
   const view = {

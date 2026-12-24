@@ -22,6 +22,7 @@ import {
   buildSleepVenueRanked,
   buildSleepView,
   competeNow,
+  competitionCourseReplayFrame,
   competitionReplayExtent,
   resolveImmersiveFocusId,
   fieldFlightDuration, fieldFlightEase,
@@ -451,6 +452,36 @@ export function FieldStage({
     ranked.find((lane) => lane.id === (backgroundMode ? activeSelectedId : (trackSelected || you?.id))) ??
     ranked.find((lane) => lane.you) ??
     ranked[0];
+  const courseReplay = useMemo(() => {
+    if (!timeline.index) return undefined;
+    const focusId =
+      activeSelectedId ??
+      tappedId ??
+      (timeline.frame?.rows.find((row) => row.you)?.id ??
+        timeline.index.replay.athletes.find((athlete) => athlete.you)?.id ??
+        "");
+    const frame = competitionCourseReplayFrame(
+      timeline.index,
+      timeline.eventCursor,
+      focusId,
+    );
+    if (!timeline.frame) {
+      return {
+        focus: 0,
+        passEffects: [],
+        passLaterals: frame.passLaterals,
+        historical: false,
+      };
+    }
+    return { ...frame, passEffects: timeline.replayPassEffects ?? [], historical: true };
+  }, [
+    timeline.frame,
+    timeline.index,
+    timeline.eventCursor,
+    timeline.replayPassEffects,
+    activeSelectedId,
+    tappedId,
+  ]);
   const resolvedTitle =
     sportTitle ??
     (presentationEvent === "sleep"
@@ -799,7 +830,7 @@ export function FieldStage({
             />
           ) : null}
           {viewDimension === "4d" && (persistent || tabActive) ? <div className="focus-geographic-host" style={{ position: "relative", height: persistent || lanesImmersive ? "100%" : 460 }}>
-            <GeographicCourse cardSessionKey={lanesImmersive} initialFlat={courseFlat} onFlatChange={setCourseFlat} lanes={fieldLanes} unit={unit} selectedId={lanesImmersive ? (backgroundMode ? activeSelectedId ?? "" : tappedId) : ""} focusRequest={lanesImmersive ? focusRequest : 0} onSelect={toggleSelect} course={course} error={courseError} onRetry={retryCourse} distanceTarget={lanesImmersive ? courseTarget : null} finishRouteMetres={finishRouteMetres} onResumeFollow={() => setCourseTarget(null)} controlsBottom={lanesImmersive ? (backgroundMode ? 0 : spotlightCollapsed ? 136 : 236) + (replayState && !backgroundMode ? 128 : 0) : 8} />
+            <GeographicCourse cardSessionKey={lanesImmersive} initialFlat={courseFlat} onFlatChange={setCourseFlat} lanes={fieldLanes} unit={unit} selectedId={lanesImmersive ? (backgroundMode ? activeSelectedId ?? "" : tappedId) : ""} focusRequest={lanesImmersive ? focusRequest : 0} onSelect={toggleSelect} course={course} error={courseError} onRetry={retryCourse} distanceTarget={lanesImmersive ? courseTarget : null} finishRouteMetres={finishRouteMetres} onResumeFollow={() => setCourseTarget(null)} replay={courseReplay} controlsBottom={lanesImmersive ? (backgroundMode ? 0 : spotlightCollapsed ? 136 : 236) + (replayState && !backgroundMode ? 128 : 0) : 8} />
             {lanesImmersive && backgroundMode && replayState && timeline.passChip ? (
               <CompeteReplayPassChip
                 sportLabel={`${sportById(model.sport).name} · Replay`}

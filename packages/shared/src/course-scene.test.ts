@@ -62,8 +62,10 @@ it.each([false, true])("fans shared-lane markers equally at live and queued star
   expect(laterals[0] + laterals[1] + laterals[2]).toBeCloseTo(0, 5);
   expect([...laterals].sort((a, b) => a - b)).toEqual([-8, 0, 8]);
   const midRace = raceCourseScene(course, lanes.map((lane) => ({ ...lane, value: .5 })), "km", "you");
-  for (const marker of midRace.markers.features) {
-    expect(marker.geometry.coordinates).toEqual(raceCoursePosition(course, 500).coordinate);
+  const midCoords = midRace.markers.features.map((marker) => marker.geometry.coordinates);
+  expect(new Set(midCoords.map((coordinate) => coordinate.join(","))).size).toBe(3);
+  for (const coordinate of midCoords) {
+    expect(distance(coordinate, raceCoursePosition(course, 500).coordinate, { units: "meters" })).toBeLessThan(12);
   }
 });
 
@@ -71,9 +73,11 @@ it("draws one centerline trail for the selected racer in shared profile lane mod
   const course = createRaceCourse("Street", [[0, 0], [.01, 0]]);
   const lanes = Array.from({ length: 10 }, (_, i) => ({ id: `racer-${i}`, name: `Racer ${i}`, initials: "R", you: i === 7, value: .5 }));
   const scene = raceCourseScene(course, lanes, "km", "racer-0");
-  expect(scene.markers.features.find(f => f.properties.you)?.geometry.coordinates).toEqual(raceCoursePosition(course, 500).coordinate);
+  const center = raceCoursePosition(course, 500).coordinate;
+  const youMarker = scene.markers.features.find(f => f.properties.you)!.geometry.coordinates;
+  expect(distance(youMarker, center, { units: "meters" })).toBeLessThan(40);
   for (const marker of scene.markers.features) {
-    expect(marker.geometry.coordinates).toEqual(raceCoursePosition(course, 500).coordinate);
+    expect(distance(marker.geometry.coordinates, center, { units: "meters" })).toBeLessThan(40);
   }
   expect(scene.trails.features).toHaveLength(1);
   expect(scene.trails.features[0]?.id).toBe("racer-0");

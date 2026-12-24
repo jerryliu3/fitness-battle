@@ -28,8 +28,8 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
   const scene = useMemo(
-    () => raceCourseScene(course, lanes, unit, selectedId, sharedLane, Boolean(replay), finishRouteMetres),
-    [course, lanes, unit, selectedId, sharedLane, replay, finishRouteMetres],
+    () => raceCourseScene(course, lanes, unit, selectedId, sharedLane, Boolean(replay) && replay?.historical !== false, finishRouteMetres, sharedLane ? replay?.passLaterals : undefined),
+    [course, lanes, unit, selectedId, sharedLane, replay, replay?.passLaterals, finishRouteMetres],
   );
   const baselineGeoJson = useMemo(
     () => ({ type: "FeatureCollection" as const, features: [...scene.courseBaseline.features] }),
@@ -193,11 +193,11 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     if (explicit) setFollowing(true);
   }, [ready, course, selectedId, focusRequest, cardSessionKey, followAthlete, scene.selected?.metres, scene.selected?.lateralMetres, replay]);
   const replayTarget = useRef<CourseCameraPose | null>(null);
-  replayTarget.current = replay && scene.selected
+  replayTarget.current = replay && replay.historical !== false && scene.selected
     ? courseReplayPose(course, scene.selected, scene.callouts.find(lane => lane.id === replay.nearestId), reduced.current ? 0 : replay.focus, replay.zoomBoost,
       courseInitialZoom(scene.selected.coordinate[1], container.current?.clientHeight ?? 0, COURSE_CHASE_PITCH))
   : null;
-  const replayActive = Boolean(replay);
+  const replayActive = Boolean(replay) && replay.historical !== false;
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance?.getLayer("course-baseline-line")) return;
