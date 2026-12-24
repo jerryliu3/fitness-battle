@@ -55,11 +55,13 @@ function offsetRight(
 function checkEnabled(): boolean {
   const params = new URLSearchParams(window.location.search);
   const userId = params.get("userId");
+  const enrolled = params.get("enrolled") === "true";
   const w = window as unknown as {
     posthog?: { isFeatureEnabled?: (key: string) => boolean | undefined };
   };
   const remote = w.posthog?.isFeatureEnabled?.(EXPERIMENT_FLAGS.mapbox3dAvatars);
   return isExperimentEnabled({
+    enrolled,
     enabled: webEnv.experimentMapbox3dAvatars,
     allowlist: webEnv.experimentMapbox3dAvatarsUsers,
     userId,

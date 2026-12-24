@@ -17,6 +17,12 @@ describe("experiments", () => {
     ).toBe(false);
   });
 
+  it("supports database enrollment flag", () => {
+    expect(isExperimentEnabled({ enrolled: true })).toBe(true);
+    expect(isExperimentEnabled({ enrolled: false })).toBe(false);
+    expect(isExperimentEnabled({ enrolled: true, remoteFlag: false })).toBe(false);
+  });
+
   it("lets remoteFlag override env defaults", () => {
     expect(
       isExperimentEnabled({ enabled: true, remoteFlag: false }),
