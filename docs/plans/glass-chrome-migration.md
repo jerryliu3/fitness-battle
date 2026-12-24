@@ -26,6 +26,8 @@ Related: [design guide — Search, text entry, and pickers](../design-guide.md#s
 | `ChoicePicker` | `glass` | `true` | Prefer `glass={false}` on paper screens (prefs, leaderboards, effort charts); keep `systemMenu` on iOS when ≤ native menu limit |
 | `ChoicePicker` | `systemMenu` | `true` | iOS uses native menu when module present; fallback is anchored menu |
 
+In-code JSDoc on `IconButton`, `AnchoredMenu`, `ChoicePicker`, `MapHudBackdrop`, and `MaterialPanel` points here.
+
 Web parallels: `.club-icon-button` / `.map-hud-control` for HUD; `.training-sport-menu-panel` and comboboxes stay **opaque** unless explicitly over map (later phase).
 
 ## Token map
@@ -37,7 +39,7 @@ Web parallels: `.club-icon-button` / `.map-hud-control` for HUD; `.training-spor
 | HUD secondary text | `mapHudMuted` | `--map-hud-muted` |
 | Tab bar tint | `surfaceNavigation` | `--app-surface-navigation` (via theme) |
 | Sheet body | `surfaceCanvas` / `surfaceCard` | `--app-surface-canvas`, `--app-surface-card` |
-| Dimming overlay | `overlay` (semantic) | `--sheet-overlay` (see `globals.css`) |
+| Dimming overlay | `overlay` (semantic) | `--sheet-overlay-scrim`, `--sheet-overlay-blur` in `globals.css` (`.sheet-overlay`) |
 
 Reduced transparency: web downgrades `--map-hud-blur` in `globals.css`; iOS `MaterialPanel` falls back to `fallbackColor` when Reduce Transparency is enabled.
 
@@ -69,7 +71,7 @@ Product glass is **not** `expo-blur`. Mobile HUD uses the in-repo `AnchoredChoic
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| **0** | Contract, primitive docs, capability matrix, sheet overlay CSS | In progress (stacked PRs) |
+| **0** | Contract, primitive docs, capability matrix, sheet overlay CSS | Complete (four stacked PRs from #1337) |
 | **1** | Token alignment, Android `MaterialPanel` strategy | Pending |
 | **2** | Tab bar parity (Android `PhoneTabBar`, web tabs) | Pending |
 | **3** | Context-aware menus / `ChoicePicker` on paper | Pending |
