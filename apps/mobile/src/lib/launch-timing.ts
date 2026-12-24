@@ -2,28 +2,58 @@ import { mobileEnv } from "./env";
 
 const start = performance.now();
 const marks = new Map<string, number>();
-let written = false;
+let sealed = false;
+let routePolicyTarget: string | undefined;
+let telemetryFlush: (() => void) | null = null;
 
 /** Record each milestone once per process, without identifiers or payloads. */
 export function markLaunch(stage: string) {
-  if (written || marks.has(stage)) return;
+  if (sealed || marks.has(stage)) return;
   marks.set(stage, Math.round(performance.now() - start));
 }
 
-let requestEvent = 0;
-export function markBootRequest(label: string, pending: boolean) {
-  if (written) return;
-  markLaunch(`request-${++requestEvent}:${label}:${pending ? "pending" : "cleared"}`);
+export function markAccountPhaseAtOpen(phaseKind: string) {
+  markLaunch(`account-phase-${phaseKind}`);
 }
 
-/** Finalize marks for optional disk trace and PostHog. Idempotent. */
-export function finishLaunchTiming(): Record<string, number> | null {
-  if (written) return null;
+export function markRoutePolicyTarget(path: string) {
+  if (sealed || routePolicyTarget) return;
+  routePolicyTarget = path;
+  markLaunch("route-policy-target");
+  const flush = telemetryFlush;
+  telemetryFlush = null;
+  flush?.();
+}
+
+/** Arm a one-shot flush (e.g. first route replace) before sealing telemetry. */
+export function armLaunchTelemetryFlush(cb: () => void) {
+  telemetryFlush = cb;
+}
+
+export function disarmLaunchTelemetryFlush() {
+  telemetryFlush = null;
+}
+
+/** Snapshot marks for PostHog; does not seal (late marks still accepted). */
+export function finishLaunchTiming(): {
+  marks: Record<string, number>;
+  route_policy_target?: string;
+} | null {
+  if (sealed) return null;
   markLaunch("cover-opened");
-  written = true;
+  return {
+    marks: Object.fromEntries(marks),
+    route_policy_target: routePolicyTarget,
+  };
+}
+
+/** After telemetry is sent — no further launch marks or route target updates. */
+export function sealLaunchTiming() {
+  if (sealed) return;
+  sealed = true;
+  telemetryFlush = null;
   const snapshot = Object.fromEntries(marks);
   if (mobileEnv.traceLaunch) {
-    // File I/O and module loading happen after the interactive handoff.
     void import("expo-file-system/legacy").then(({ cacheDirectory, writeAsStringAsync }) => {
       if (cacheDirectory) {
         return writeAsStringAsync(
@@ -33,10 +63,10 @@ export function finishLaunchTiming(): Record<string, number> | null {
       }
     }).catch(() => {});
   }
-  return snapshot;
 }
 
 /** @deprecated Use finishLaunchTiming */
 export function writeLaunchTiming() {
   finishLaunchTiming();
+  sealLaunchTiming();
 }

@@ -1,9 +1,6 @@
-import { Redirect } from "expo-router";
 import { View } from "react-native";
-import { useAuth } from "../src/lib/auth";
 
+/** Route enforcement is handled by `SessionNavigation`; keep index as a neutral entry. */
 export default function Index() {
-  const { user, loading } = useAuth();
-  if (loading) return <View style={{ flex: 1 }} />;
-  return <Redirect href={user ? "/today" : "/welcome"} />;
+  return <View style={{ flex: 1 }} />;
 }

@@ -61,8 +61,9 @@ export function LaunchGate({
     launchReported.current = true;
     const timing = finishLaunchTiming();
     if (!timing) return;
+    const marks = "marks" in timing ? timing.marks : timing;
     track("app_launch_completed", {
-      ...buildAppLaunchCompletedProps(timing),
+      ...buildAppLaunchCompletedProps(marks),
       platform: Platform.OS === "ios" ? "ios" : "android",
     });
   }, [opened, track]);
