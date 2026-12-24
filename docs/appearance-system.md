@@ -24,6 +24,8 @@ Before shipping, check release-device native appearance and real connected-accou
 
 Filter triggers, analytics time-range toggles and selected chips use the quiet soft surface, primary text and primary-text border in both apps. Selection is conveyed through the border and accessible state; yellow fills are reserved for primary actions and quantitative progress. Neutral checkbox marks use the foreground paired with their selected fill.
 
+Swipe-to-confirm rails use `segmentTrack` with primary label text and a gold (`actionPrimary`) thumb with `textOnAction`. Checkbox multi-select on cards uses either neutral (`textPrimary` fill + `surfaceCard` check) or accent (`actionPrimary` fill + `textOnAction` check) when selection gates a gold commit control. Reserve `surfaceInverse` for deliberate inverse surfaces, not controls on `surfaceCard` receipts.
+
 Chart-series roles (including the legacy `fieldTeal` alias) are for data marks, not control fills. Time-range selectors use the neutral control treatment in both apps, independently of the chart palette.
 
 Navigation keeps neutral surfaces, icons and labels. Replay, avatar, rank and result surfaces retain their existing roles. Filled primary actions and progress use Medal Gold.

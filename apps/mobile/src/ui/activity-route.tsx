@@ -517,7 +517,7 @@ export function ActivitySummaryMetrics({ activity, history, units }: { activity:
           style={{ width: "47%", gap: 4 }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            <AppIcon name={METRIC_ICONS[metric.id]} size={13} color={c.fieldTeal} />
+            <AppIcon name={METRIC_ICONS[metric.id]} size={13} color={c.muted} />
             <Text numberOfLines={1} style={{ ...textStyle("caption"), color: c.muted, flexShrink: 1 }}>
               {metric.label}
             </Text>
@@ -532,7 +532,7 @@ export function ActivitySummaryMetrics({ activity, history, units }: { activity:
                   height: 5,
                   borderRadius: 999,
                   width: `${Math.round(metric.fraction * 100)}%`,
-                  backgroundColor: c.fieldTeal,
+                  backgroundColor: c.brandSilver,
                 }}
               />
             </View>
