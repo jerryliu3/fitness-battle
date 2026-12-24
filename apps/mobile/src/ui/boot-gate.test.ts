@@ -22,6 +22,8 @@ vi.mock("./split-reveal-splash", () => ({ SplitRevealSplash: ({ ready, onComplet
   mock.complete = onComplete;
   return createElement("splash");
 } }));
+vi.mock("../lib/analytics", () => ({ useTrackMobileEvent: () => () => {} }));
+vi.mock("../lib/launch-timing", () => ({ markLaunch: () => {}, finishLaunchTiming: () => null }));
 import { BootGate } from "./boot-gate";
 import { LaunchGate } from "./launch-gate";
 import { useBootImage, useBootLoading, useBootOpened } from "./boot-readiness";
