@@ -41,11 +41,35 @@ Web parallels: `.club-icon-button` / `.map-hud-control` for HUD; `.training-spor
 
 Reduced transparency: web downgrades `--map-hud-blur` in `globals.css`; iOS `MaterialPanel` falls back to `fallbackColor` when Reduce Transparency is enabled.
 
+## Rendering tiers (capability matrix)
+
+Product glass is **not** `expo-blur`. Mobile HUD uses the in-repo `AnchoredChoice` native module (`MaterialPanel`, `SystemChoice`) when the installed binary includes it; otherwise callers see translucent fallbacks. Web uses CSS `backdrop-filter`.
+
+| Tier | When it applies | What the user sees | Implementation |
+| --- | --- | --- | --- |
+| **A — Native material** | iOS build with `AnchoredChoice` linked; Reduce Transparency **off** | Real frosted glass (iOS 26+: `UIGlassEffect`; earlier: `systemUltraThinMaterial`) | `material-panel.ios.tsx` → `UIVisualEffectView` in `AnchoredChoiceModule.swift` |
+| **B — Translucent fallback** | Android; web inside React Native; iOS binary **without** `AnchoredChoice`; iOS Reduce Transparency **on** | Semi-opaque fill (`fallbackColor` / `mapHudSurface` tint), no live blur | `material-panel.tsx` plain `View`; `MapHudBackdrop` may stack light-mode tint |
+| **C — Web CSS glass** | Browser supports `backdrop-filter` and user has no reduced-transparency preference | Blurred HUD chrome | `globals.css` / `club.css` `--map-hud-blur`, `.map-hud-control`, `.club-icon-button`, `.phone-tabs` |
+| **C′ — Web reduced transparency** | `prefers-reduced-transparency: reduce` | Solid card-like HUD | `--map-hud-blur: none`, opaque `--map-hud-fill` |
+
+| Control | iOS (tier A) | iOS fallback / Android (B) | Web (C / C′) |
+| --- | --- | --- | --- |
+| HUD buttons / menus | `MaterialPanel` in `MapHudBackdrop` | Same API, tier B appearance | `.map-hud-control`, `.club-icon-button` |
+| Short pickers | `SystemChoice` (`UIMenu`) when module present | `ChoicePicker` + `AnchoredMenu` | Solid combobox / chip panels (HUD glass only in later phases) |
+| Tab bar | `NativeTabs` `blurEffect` | `PhoneTabBar` translucent bar (no blur today) | Floating `.phone-tabs` with blur |
+| Stack back (supported routes) | `Stack.Toolbar` / system material header | Inline solid `IconButton` | `ui-back-button` solid; `club-icon-button` on some routes |
+| Sheets | `FocusSheet` opaque body; dim overlay | Same | Radix sheet; unified `.sheet-overlay` (Phase 0) |
+| Wheel / date pickers | `DateTimePicker` / `Picker` in `PickerSurface` with `MaterialPanel` sheet | Platform dialogs | Browser-native fields |
+
+**OTA vs binary:** Tier A and native `UIMenu` / Liquid Glass back require a **current iOS binary** with `AnchoredChoice`. JavaScript-only updates can change *when* props request glass but cannot upgrade tier B → A on an old install.
+
+**Do not** adopt `expo-blur` on iOS for controls already covered by tier A; Android parity is a separate Phase 1 decision (extend native module vs optional `BlurView`).
+
 ## Phase checklist (implementation)
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| **0** | Contract, primitive docs, capability matrix, sheet overlay CSS | In progress |
+| **0** | Contract, primitive docs, capability matrix, sheet overlay CSS | In progress (stacked PRs) |
 | **1** | Token alignment, Android `MaterialPanel` strategy | Pending |
 | **2** | Tab bar parity (Android `PhoneTabBar`, web tabs) | Pending |
 | **3** | Context-aware menus / `ChoicePicker` on paper | Pending |
