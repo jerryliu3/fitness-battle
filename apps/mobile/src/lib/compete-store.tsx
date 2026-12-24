@@ -679,11 +679,25 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
             return false;
           }
           const body = (await response.json()) as { state?: unknown; updatedAt?: string | null };
-          if (
-            !isCompeteState(body.state) ||
-            account.userId !== accountRef.current ||
-            epoch !== lifecycle.current
-          ) {
+          if (account.userId !== accountRef.current || epoch !== lifecycle.current) {
+            return false;
+          }
+          if (body.state === null) {
+            const next = hydrateAccountIdentity(rollClock(freshState()), currentAuth.user, true);
+            hasCacheRef.current = true;
+            loadedOwnerRef.current = account.userId;
+            stateRef.current = next;
+            setState(next);
+            markLoadReady(true);
+            setLoadStatus("ready");
+            setStandingsStale(false);
+            setSaveError(null);
+            lastRefresh.current = Date.now();
+            await touchLastSyncedAt();
+            await AsyncStorage.setItem(accountStorageKeys(account.userId).state, JSON.stringify(next));
+            return true;
+          }
+          if (!isCompeteState(body.state)) {
             return false;
           }
           let next = hydrateAccountIdentity(
