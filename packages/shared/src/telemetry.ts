@@ -17,6 +17,22 @@ export type TelemetryTrackerProvider =
   | "health_connect";
 
 export interface TelemetryEventMap {
+  /** Fired once per cold start when the native launch cover opens (mobile). */
+  app_launch_completed: {
+    cover_opened_ms: number;
+    root_mounted_ms?: number;
+    fonts_ready_ms?: number;
+    auth_ready_ms?: number;
+    account_cache_hit?: boolean;
+    gate_first_ready_ms?: number;
+    home_laid_out_ms?: number;
+    /** Latest boot `useBootLoading` pending mark, if any (ms from JS init). */
+    boot_request_max_pending_ms?: number;
+    stage_count?: number;
+    /** Comma-separated subset of known stage keys present in the trace. */
+    recorded_stages?: string;
+    platform?: "ios" | "android" | "web";
+  };
   screen_viewed: {
     screen: string;
     tab?: ShellTabId | null;

@@ -70,6 +70,8 @@ export const mobileEnv = {
     process.env.EXPO_PUBLIC_POSTHOG_HOST?.trim() ||
     extra.posthogHost?.trim() ||
     "https://us.i.posthog.com",
+  posthogSessionReplay:
+    process.env.EXPO_PUBLIC_POSTHOG_SESSION_REPLAY === "true",
   sentryDsn:
     process.env.EXPO_PUBLIC_SENTRY_DSN?.trim() ||
     extra.sentryDsn?.trim() ||

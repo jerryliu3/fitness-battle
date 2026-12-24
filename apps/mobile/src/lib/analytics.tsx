@@ -33,14 +33,15 @@ export function MobilePostHogProvider({ children }: { children: ReactNode }) {
       options={{
         host: mobileEnv.posthogHost,
         captureAppLifecycleEvents: true,
-        enableSessionReplay: Platform.OS !== "web",
+        enableSessionReplay:
+          mobileEnv.posthogSessionReplay && Platform.OS !== "web",
         sessionReplayConfig: {
           maskAllTextInputs: true,
           maskAllImages: false,
         },
       }}
       autocapture={{
-        captureTouches: true,
+        captureTouches: false,
         captureScreens: false,
       }}
     >
