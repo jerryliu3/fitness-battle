@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createRaceCourse } from "@fitness-battle/shared";
 vi.mock("react-native", () => ({ View: "View", Text: "Text", ActivityIndicator: "ActivityIndicator" }));
 vi.mock("./competition-timeline-context", () => ({ useCompetitionTimeline: () => undefined }));
-vi.mock("../ui/boot-readiness", () => ({ useBootLoading() {} }));
+vi.mock("../ui/boot-readiness", () => ({ useBootOpened: () => true }));
 vi.mock("../lib/env", () => ({ mobileEnv: { mapboxAccessToken: "test" } }));
 vi.mock("../ui/section", () => ({ AppText: "Text", textStyle: () => ({}) }));
 vi.mock("./deferred-course-map", () => ({ nativeCourseMapAvailable: true, DeferredCourseMap: (props: object) => createElement("CourseMap", props) }));

@@ -28,7 +28,6 @@ vi.mock("react-native-svg", () => ({
   Circle: "Circle",
 }));
 
-import { BootLoadingContext } from "./boot-readiness";
 import { RouteStaticPreview } from "./route-static-preview";
 
 let renderer: ReactTestRenderer;
@@ -40,24 +39,20 @@ afterEach(async () => {
 
 describe("Mobile RouteStaticPreview", () => {
   it("loads a Mapbox static image without blocking launch", async () => {
-    const report = vi.fn();
     await act(async () => {
       renderer = create(
-        createElement(BootLoadingContext.Provider, { value: report },
-          createElement(RouteStaticPreview, {
-            coordinates: MARIN_HEADLANDS_ROUTE_COORDINATES,
-            mapboxToken: "pk.test-mobile-token",
-            strokeColor: "f7c948",
-            width: 500,
-            height: 300,
-          }),
-        ),
+        createElement(RouteStaticPreview, {
+          coordinates: MARIN_HEADLANDS_ROUTE_COORDINATES,
+          mapboxToken: "pk.test-mobile-token",
+          strokeColor: "f7c948",
+          width: 500,
+          height: 300,
+        }),
       );
     });
 
     const img = renderer.root.findByType("Image" as never);
     expect(img).toBeDefined();
-    expect(report).not.toHaveBeenCalled();
     expect(img.props.source.uri).toContain("https://api.mapbox.com/styles/v1/mapbox/outdoors-v12/static/");
     expect(img.props.source.uri).toContain("path-4+f7c948-0.9(");
     expect(img.props.source.uri).toContain("access_token=pk.test-mobile-token");

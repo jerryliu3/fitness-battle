@@ -11,6 +11,9 @@ vi.mock("../lib/auth", () => ({ useAuth: () => ({ loading: mock.authLoading }) }
 vi.mock("../lib/analytics", () => ({ useTrackMobileEvent: () => vi.fn() }));
 vi.mock("../lib/launch-timing", () => ({
   markLaunch: vi.fn(),
+  armLaunchTelemetryFlush: vi.fn(),
+  disarmLaunchTelemetryFlush: vi.fn(),
+  sealLaunchTiming: vi.fn(),
   finishLaunchTiming: vi.fn(() => ({
     marks: { "cover-opened": 100 },
     route_policy_target: undefined,
@@ -18,7 +21,7 @@ vi.mock("../lib/launch-timing", () => ({
 }));
 vi.mock("./split-reveal-splash", () => ({
   SplitRevealSplash: (props: { fadeOut: boolean; onComplete: () => void }) => {
-    mock.splashComplete = props.onComplete;
+    mock.splashComplete.mockImplementation(props.onComplete);
     return null;
   },
 }));
@@ -31,7 +34,10 @@ function Marker() {
 }
 
 function shell(fontsReady = true) {
-  return createElement(LaunchGate, { fontsReady, fallback: null }, createElement(Marker));
+  return createElement(
+    LaunchGate,
+    { fontsReady, fallback: null, children: createElement(Marker) },
+  );
 }
 
 describe("LaunchGate", () => {

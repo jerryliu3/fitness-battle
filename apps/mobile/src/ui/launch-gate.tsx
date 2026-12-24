@@ -62,12 +62,11 @@ export function LaunchGate({
     const timing = finishLaunchTiming();
     if (!timing) return;
     track("app_launch_completed", {
-      ...buildAppLaunchCompletedProps(timing.marks, {
-        route_policy_target: timing.route_policy_target,
-      }),
+      ...buildAppLaunchCompletedProps(timing),
       platform: Platform.OS === "ios" ? "ios" : "android",
     });
   }, [opened, track]);
+
 
   const showFontFallback = !splashReady;
   const showSplash = splashReady && !opened;
@@ -93,7 +92,7 @@ export function LaunchGate({
             accessibilityViewIsModal
           >
             <SplitRevealSplash
-              fadeOut={fadeSplash || splashAnimDone}
+              fadeOut={fadeSplash}
               onComplete={handleSplashComplete}
             />
           </View>

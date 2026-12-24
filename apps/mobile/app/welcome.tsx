@@ -2,7 +2,7 @@ import { OnboardingProgress } from "../src/ui/onboarding-progress";
 import { OnboardingGlobeStage, type GlobeStage } from "../src/features/onboarding-globe-stage";
 import { PortraitExport } from "../src/features/portrait-export";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Image, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -49,7 +49,6 @@ import { useCompeteStore } from "../src/lib/compete-store";
 import { playCue } from "../src/lib/haptics";
 import { SHELL_RADIUS, useThemeColors } from "../src/theme";
 import { FocusButton } from "../src/ui/focus";
-import { useBootLoading } from "../src/ui/boot-readiness";
 import { AppText } from "../src/ui/section";
 
 function PortraitThumb({ portrait, size, gradientId }: { portrait: Portrait; size: number; gradientId: string }) {
@@ -83,7 +82,6 @@ export default function Welcome() {
   const waitingForProfile = !preview && Boolean(user) && (loading || !state);
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState<OnboardingStep>("sport");
-  useBootLoading(!preview && (loading || (Boolean(user) && !ready)), "welcome");
   const [draft, setDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
   const [cardDraft, setCardDraft] = useState<GuestIntroDraft>(EMPTY_GUEST_INTRO);
   const [globeStage, setGlobeStage] = useState<GlobeStage>(0);
@@ -207,9 +205,6 @@ export default function Welcome() {
     });
   }, []);
 
-  if (!preview && user && state?.onboardingCompleted) {
-    return <Redirect href={invite ? { pathname: "/field", params: { invite } } : "/today"} />;
-  }
   if (loading || !ready) return <View style={{ flex: 1, backgroundColor: colors.paper }} />;
 
   const index = steps.indexOf(step);
@@ -353,7 +348,10 @@ export default function Welcome() {
   async function signInExisting() {
     if (user && !preview) await signOut();
     if (!preview) await AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
-    router.push({ pathname: "/athlete", params: { from: "onboarding", invite } });
+    router.push({
+      pathname: "/athlete",
+      params: { intent: "sign-in", presentation: "onboarding", invite },
+    });
   }
 
   const back = index > 0 ? (

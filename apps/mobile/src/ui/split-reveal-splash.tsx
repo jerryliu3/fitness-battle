@@ -156,12 +156,11 @@ export function SplitRevealSplash({
   const coverStyle = useAnimatedStyle(() => ({
     opacity: 1 - exit.value * exit.value * (3 - 2 * exit.value),
   }));
-  const fading = exit.value > 0;
 
   return (
     <Animated.View
       style={[styles.cover, { backgroundColor: surface }, coverStyle]}
-      pointerEvents={fading ? "none" : "auto"}
+      pointerEvents="auto"
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel="Loading Overtaek"
