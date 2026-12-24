@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  COMPETITION_REPLAY_SPEEDS, accountTimeZone, formatAppDateTime,
+  COMPETITION_REPLAY_SPEEDS, DEFAULT_COURSE_PASS_EFFECT, accountTimeZone, formatAppDateTime,
   competitionReplayFrame, competitionReplayDateForState, competitionReplayScrubberMarkers,
   competitionReplayMarkersCrossedByTimeMs, competitionReplayScrubberPassChip, competitionReplayScrubberSeekCursor, competitionReplayCrossingPassEffects, indexCompetitionReplay, localCompetitionReplay,
   competitionReplayTimeMs, competitionReplayCursorFromTimeMs, REPLAY_MINUTES_PER_REAL_SECOND_1X,
-  type CompeteState, type CompetitionReplay, type CompetitionReplaySelection,
+  type CompeteState, type CompetitionReplay, type CompetitionReplaySelection, type CourseReplayFrame,
 } from "@fitness-battle/shared";
 import { AppState } from "react-native";
 import { useAuth } from "../lib/auth";
@@ -79,6 +79,7 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   const finishMinutes = !index
     ? duration : Math.max(0, Math.min(duration, (index.finishTimeMs - startMs) / 60_000));
   const cursor = index ? competitionReplayCursorFromTimeMs(index, timeMs) : 0;
+  const playbackSample = useRef<{ index: typeof index; minutes: number } | null>(null);
   const elapsedRef = useRef(elapsedMinutes); elapsedRef.current = elapsedMinutes;
   useEffect(() => {
     if (!playing || !active || playbackBlocked || !count || cursorKey !== key || !index) return;
@@ -93,12 +94,14 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
       previous = now;
       next += (steps ? delta : Math.min(delta, 50)) / 1000 * pace * speed;
       if (next >= finishMinutes) {
+        playbackSample.current = { index, minutes: duration };
         setElapsed(replay || steps ? duration : null);
         setPlaying(false);
         return;
       }
       if (!steps || now - published >= 32) {
         published = now;
+        playbackSample.current = { index, minutes: next };
         setElapsed(next);
       }
       raf = requestAnimationFrame(tick);
@@ -113,6 +116,14 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   }, []);
   const seekTime = (next: number, dragging = false) => {
     if (dragging && !scrubbing && index) heldIndex.current = { key, index };
+    playbackSample.current = null;
+    let removedPlaybackEffect = false;
+    for (const [id, effect] of activePassEffects.current) {
+      if (!effect.style) continue;
+      activePassEffects.current.delete(id);
+      removedPlaybackEffect = true;
+    }
+    if (removedPlaybackEffect) flushPassEffects();
     setScrubbing(dragging);
     setPlaying(false);
     setCursorKey(key);
@@ -136,7 +147,14 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     if (!count || error || !index || (playbackBlocked && !playing)) return;
     if (!playing) heldIndex.current = { key, index };
     setCursorKey(key);
-    if (!playing && (position === null || elapsedMinutes >= finishMinutes)) setElapsed(0);
+    if (!playing && (position === null || elapsedMinutes >= finishMinutes)) {
+      playbackSample.current = null;
+      if (activePassEffects.current.size) {
+        activePassEffects.current.clear();
+        flushPassEffects();
+      }
+      setElapsed(0);
+    }
     setPlaying(value => !value);
   };
   const framePosition = playing && reduced ? Math.floor(cursor) : cursor;
@@ -176,7 +194,7 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   const passPulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const passChipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const passSeq = useRef(0);
-  const activePassEffects = useRef<Map<string, { id: string; strength: number; kind?: "gain" | "loss"; seq: number; expiresAt: number }>>(new Map());
+  const activePassEffects = useRef(new Map<string, CourseReplayFrame["passEffects"][number] & { expiresAt: number }>());
   const [passChip, setPassChip] = useState<ReturnType<typeof competitionReplayScrubberPassChip>>(null);
   const [replayPassEffects, setReplayPassEffects] = useState<ReturnType<typeof competitionReplayCrossingPassEffects>>([]);
   const flushPassEffects = useCallback(() => {
@@ -189,7 +207,7 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
       if (effect.expiresAt <= now) activePassEffects.current.delete(id);
     }
     const remaining = [...activePassEffects.current.values()];
-    setReplayPassEffects(remaining.map(({ id, strength, kind, seq }) => ({ id, strength, kind, seq })));
+    setReplayPassEffects(remaining.map(({ id, strength, kind, seq, style }) => ({ id, strength, kind, seq, style })));
     if (remaining.length) {
       const nextExpiry = Math.min(...remaining.map(effect => effect.expiresAt));
       passPulseTimer.current = setTimeout(flushPassEffects, Math.max(16, nextExpiry - now));
@@ -200,7 +218,7 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     if (passChipTimer.current) clearTimeout(passChipTimer.current);
   }, []);
   useEffect(() => {
-    if (position === null || !index) {
+    if (position === null || !index || !active || cursorKey !== key) {
       if (passPulseTimer.current) { clearTimeout(passPulseTimer.current); passPulseTimer.current = null; }
       if (passChipTimer.current) { clearTimeout(passChipTimer.current); passChipTimer.current = null; }
       activePassEffects.current.clear();
@@ -212,7 +230,11 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     }
     const enteredFromLive = !wasHistoricalPlayback.current;
     wasHistoricalPlayback.current = true;
-    if (!playing && !scrubbing) {
+    // Only the playback clock can trigger the strike. Scrubbing keeps its existing pulse.
+    const playbackFrame = playbackSample.current;
+    const advanced = !enteredFromLive && !scrubbing && playbackFrame !== null && playbackFrame.index === index &&
+      playbackFrame.minutes === elapsedMinutes && timeMs > previousPlaybackTimeMs.current;
+    if (!scrubbing && !advanced) {
       previousPlaybackTimeMs.current = timeMs;
       return;
     }
@@ -235,12 +257,13 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
       activePassEffects.current.set(effect.id, {
         ...effect,
         strength: 1,
+        style: advanced && effect.kind === "gain" ? DEFAULT_COURSE_PASS_EFFECT : undefined,
         seq: ++passSeq.current,
         expiresAt,
       });
     }
     flushPassEffects();
-  }, [playing, scrubbing, timeMs, position, rawScrubberMarkers, index, flushPassEffects]);
+  }, [active, cursorKey, key, elapsedMinutes, playing, scrubbing, timeMs, position, rawScrubberMarkers, index, flushPassEffects]);
   return {
     frame, index, playbackBlocked, setPlaybackBlocked, scrubberMarkers, passChip, replayPassEffects,
     eventCursor: cursor,
