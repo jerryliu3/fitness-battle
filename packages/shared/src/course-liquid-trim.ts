@@ -10,6 +10,7 @@ export function courseLiquidPaintedTrim(tip: number, returning: boolean): readon
 
 /**
  * Normalized line-trim for bloom/body/core wake layers behind the athlete.
+ * On native replay clock, applied via `lineTrimColor` + native `trimFuelTrail`; otherwise `lineGradient` in JS.
  * `wakeReachFraction` is wake length in metres ÷ course length (see `LIQUID_SURGE_CONFIG.wakeLengthMeters`).
  */
 export function courseLiquidWakeTrim(

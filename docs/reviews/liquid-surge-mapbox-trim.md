@@ -2,9 +2,10 @@
 
 Floating Core sync reuses the **liquid surge** stack (`CourseLiquidRoute`, `evaluateLiquidSurgeSegment`, avatar cushion). The visual is:
 
-1. **Gold ribbon** — completed route from start → athlete (`fuel-painted`, `lineTrimOffset`).
-2. **Molten wake** — wider bloom/body/core layers on ~`LIQUID_SURGE_CONFIG.wakeLengthMeters` behind the tip.
-3. **Avatar cushion** — radial glow under the marker while `power > 0`.
+1. **Gold ribbon** — completed route from start → athlete (`fuel-painted`, `lineTrimOffset` via `courseLiquidPaintedTrim`).
+2. **Muted ahead** — full-width scrim layer (`fuel-ahead`, `lineColor` only; no trim).
+3. **Molten wake** — bloom/body/core on ~`LIQUID_SURGE_CONFIG.wakeLengthMeters` behind the tip (`courseLiquidWakeTrim`).
+4. **Avatar cushion** — radial glow under the marker while `power > 0`.
 
 ## Why a huge patch file but tiny fixes?
 
@@ -16,27 +17,41 @@ Floating Core sync reuses the **liquid surge** stack (`CourseLiquidRoute`, `eval
 
 That patch landed for compete replay and fueling flows long before the sync surge bug. It is **not** new surface area for each sync fix.
 
-**Functional trim fix (#1390)** was intentionally minimal:
+**Wake jitter fix (#1397)** — gold trim on `main` (#1395) is unchanged; target is molten wake only:
 
 | Location | Change |
 |----------|--------|
-| `course-liquid-surge.tsx` | Shared `courseLiquidPaintedTrim(tip, returning)` — Mapbox trims the *transparent* span, so forward gold is `[tip, 1]` |
-| Mapbox patch (Android + iOS) | Mirror painted trim in `trimFuelTrail`; wake stays on JS `lineGradient` (no native liquid trim) |
+| `course-liquid-surge.tsx` | When `nativeClock`, drop JS `lineGradient` on liquid layers and omit `lineTrimOffset` so native owns wake trim; keep `fuel-painted` as on `main` |
+| Mapbox patch (Android + iOS) | `trimFuelTrail` also sets wake `line-trim-offset` on `liquid-*`; monotonic `fuelTrimProgress` |
 | `pnpm-lock.yaml` | Patch hash refresh after edit |
 
-Shared helpers live in `packages/shared/src/course-liquid-trim.ts` so JS and reviewers have a single source of truth. **The Kotlin/Swift patch must still mirror those helpers manually** when trim logic changes.
+Shared helpers: `packages/shared/src/course-liquid-trim.ts`. **Kotlin/Swift must mirror wake trim manually** when that helper changes.
 
 ## JS path vs native clock
 
-| Mode | When | Trim driver |
-|------|------|-------------|
-| JS | Before `fuelTrailClock` arms, or in tests | React re-renders `CourseLiquidRoute` with `lineTrimOffset` |
-| Native | Device sync with follow locked (typical) | `trimFuelTrail(marker)` each replay tick |
+| Layer | JS (`nativeClock` false) | Native (`nativeClock` true) |
+|-------|--------------------------|-----------------------------|
+| `fuel-painted` | React `lineTrimOffset` | `trimFuelTrail` → `fuel-painted` |
+| `liquid-*` wake | `lineGradient` from JS `tip` | `lineTrimColor` + `trimFuelTrail` → `liquid-*` (no JS gradient) |
 
-Both paths must agree on `[tip, 1]` for forward sync. OTA updates JS only; **a new dev client / store build** is required for patch changes.
+OTA updates JS only; **a new dev client / store build** is required for patch changes.
+
+## Validation before a store build
+
+| Step | Proves | Needs device binary? |
+|------|--------|----------------------|
+| `pnpm --filter @fitness-battle/shared exec vitest run src/course-liquid-trim.test.ts` | Trim math | No |
+| `pnpm --filter @fitness-battle/mobile exec vitest run src/ui/course-liquid-wake-styles.test.ts` | JS stops fighting native when `nativeClock` | No |
+| Dual-clock canvas (wake jitter hypothesis) | Why two clocks flicker; not proof the patch works on Mapbox | No |
+| Floating Core sync on **current** TestFlight | Gold already correct; wake jitter reproduces on `main` | Yes (existing build) |
+| Floating Core sync after **#1397** merge + **EAS iOS** build | Wake follows marker via native `trimFuelTrail` on `liquid-*` | Yes (new build) |
+
+**Local Mac (optional):** `expo run:ios --device` from a worktree with `pnpm install` exercises the same patch as EAS without TestFlight submission; it still compiles native code once.
+
+Agent cannot assert the wake fix is correct on Mapbox GL until that last row passes on your phone.
 
 ## Related PRs
 
-- **#1390** — surge trim direction, speed chip dock, onboarding card center, default 1× clock
-- **#1386** — pass envelope metres + playback speed chip (introduced)
-- **#1385** — locked camera + pass lateral tuning
+- **#1395** — gold trim direction + wake gradients on JS path
+- **#1397** — native wake trim + stop JS/native fight on liquid layers
+- **#1390** — speed chip dock, onboarding card center, default 1× clock
