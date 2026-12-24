@@ -269,7 +269,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..5ba979abca47c5dcf369dd2221443b8a
  
  
  fun <T> MutableList<T>.removeIf21(predicate: (T) -> Boolean): Boolean {
-@@ -228,6 +240,278 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -228,6 +240,286 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
      /** Whether `gestureSettings.pinchPanEnabled` is set, so it must not be overridden temporarily. */
      var pinchPanEnabledSetByApp = false
  
@@ -362,7 +362,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..5ba979abca47c5dcf369dd2221443b8a
 +    internal fun trimFuelTrail(coordinate: Point) {
 +        if (!this::mMap.isInitialized) return
 +        val style = savedStyle ?: return
-+        if (!style.styleLayerExists("fuel-painted")) return
++        if (!style.styleLayerExists("fuel-ahead")) return
 +        val track = replayGestureSettings.fuelTrack
 +        if (track.size < 2) return
 +        val pointY = fuelMercatorY(coordinate.latitude())
@@ -380,22 +380,30 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..5ba979abca47c5dcf369dd2221443b8a
 +            val along = min(1.0, max(0.0, (px * dx + py * dy) / squaredLength))
 +            val fraction = a.progress + (b.progress - a.progress) * along
 +            val error = hypot(px - dx * along, py - dy * along)
-+            if (error < bestError - 1e-8 ||
-+                (kotlin.math.abs(error - bestError) <= 1e-8 &&
-+                    kotlin.math.abs(fraction - fuelTrimProgress) < kotlin.math.abs(tip - fuelTrimProgress))
-+            ) {
++            if (error < bestError) {
 +                bestError = error
 +                tip = fraction
 +            }
 +        }
-+        fuelTrimProgress = tip
 +        val returning = replayGestureSettings.fuelReturning
-+        val paintedTrim = if (returning) listOf(0.0, tip) else listOf(tip, 1.0)
++        val resolved = if (returning) min(fuelTrimProgress, tip) else max(fuelTrimProgress, tip)
++        fuelTrimProgress = resolved
++        val scrimTrim = if (returning) listOf(0.0, resolved) else listOf(resolved, 1.0)
++        val reach = replayGestureSettings.fuelWakeLength
++        val wake = if (returning) listOf(resolved, min(1.0, resolved + reach)) else listOf(max(0.0, resolved - reach), resolved)
 +        style.setStyleLayerProperty(
-+            "fuel-painted",
++            "fuel-ahead",
 +            "line-trim-offset",
-+            Value.valueOf(paintedTrim.map { Value.valueOf(it) }),
++            Value.valueOf(scrimTrim.map { Value.valueOf(it) }),
 +        )
++        for (layerId in listOf("liquid-bloom", "liquid-body", "liquid-core")) {
++            if (!style.styleLayerExists(layerId)) continue
++            style.setStyleLayerProperty(
++                layerId,
++                "line-trim-offset",
++                Value.valueOf(wake.map { Value.valueOf(it) }),
++            )
++        }
 +    }
 +
 +    internal fun applyReplayGestureSettings(map: ReadableMap) {
@@ -1355,7 +1363,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..0e431df0824f87622acbd34780eb9e23
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +959,104 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -706,11 +959,109 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    var gestureSettings = GestureSettings()
@@ -1395,7 +1403,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..0e431df0824f87622acbd34780eb9e23
 +  }
 +
 +  func trimFuelTrail(at coordinate: CLLocationCoordinate2D) {
-+    guard let style = mapView?.mapboxMap, style.layerExists(withId: "fuel-painted") else { return }
++    guard let style = mapView?.mapboxMap, style.layerExists(withId: "fuel-ahead") else { return }
 +    let track = gestureSettings.fuelTrack
 +    guard track.count >= 2 else { return }
 +    let pointY = fuelMercatorY(coordinate.latitude)
@@ -1412,16 +1420,21 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..0e431df0824f87622acbd34780eb9e23
 +      let along = min(1, max(0, (px * dx + py * dy) / squaredLength))
 +      let fraction = a[2] + (b[2] - a[2]) * along
 +      let error = hypot(px - dx * along, py - dy * along)
-+      if error < bestError - 1e-8 ||
-+        (abs(error - bestError) <= 1e-8 && abs(fraction - fuelTrimProgress) < abs(tip - fuelTrimProgress)) {
++      if error < bestError {
 +        bestError = error
 +        tip = fraction
 +      }
 +    }
-+    fuelTrimProgress = tip
 +    let returning = gestureSettings.fuelReturning
-+    let paintedTrim: [Double] = returning ? [0, tip] : [tip, 1]
-+    try? style.setLayerProperty(for: "fuel-painted", property: "line-trim-offset", value: paintedTrim)
++    let resolved = returning ? min(fuelTrimProgress, tip) : max(fuelTrimProgress, tip)
++    fuelTrimProgress = resolved
++    let scrimTrim: [Double] = returning ? [0, resolved] : [resolved, 1]
++    let reach = gestureSettings.fuelWakeLength
++    let wake: [Double] = returning ? [resolved, min(1, resolved + reach)] : [max(0, resolved - reach), resolved]
++    try? style.setLayerProperty(for: "fuel-ahead", property: "line-trim-offset", value: scrimTrim)
++    for id in ["liquid-bloom", "liquid-body", "liquid-core"] where style.layerExists(withId: id) {
++      try? style.setLayerProperty(for: id, property: "line-trim-offset", value: wake)
++    }
 +  }
 +
 +  func scheduleReplayMarkers() { replayFollowCamera.schedule() }
