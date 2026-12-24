@@ -32,7 +32,8 @@ export default function Home() {
     return () => setHomeFocused(false);
   }, []));
 
-  useBootLoading(homeFocused && (!state || viewportHeight === 0), "home-layout");
+  // First paint height can lag a frame; the launch cover already hides Home until open.
+  useBootLoading(homeFocused && !state, "home-layout");
 
   useEffect(() => {
     setRemoved(null);

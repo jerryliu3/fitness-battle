@@ -9,7 +9,6 @@ import { fetchCompetitionReplay } from "../lib/competition-replay-api";
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
-import { useBootLoading } from "../ui/boot-readiness";
 import { useImmersiveExperienceHold } from "../ui/immersive-experience";
 import { WeekRecap } from "./week-recap";
 import { latestSleepEdition, previousPostWindow } from "./overtaek-post-data";
@@ -68,7 +67,6 @@ export function RoundTakeover({
     : null;
   const breakdownTarget = manualBreakdown ?? (autoBreakdown && autoBreakdown.periodStart !== dismissedBreakdown ? autoBreakdown : null);
 
-  useBootLoading(dismissedBreakdown === undefined, "weekly-recap-dismissal");
   const recapVisible = ready && (showResults || Boolean(breakdownTarget));
   useImmersiveExperienceHold(recapVisible);
   if (!recapVisible) return null;
