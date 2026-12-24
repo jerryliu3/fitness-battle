@@ -18,6 +18,7 @@ import {
 } from "../lib/push-notifications";
 import { useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
+import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
 import { AppText } from "../ui/section";
 
 export function useNotificationOptIn(
@@ -101,6 +102,7 @@ export function NotificationOptInStrip({
   debug?: boolean;
 }) {
   const c = useThemeColors();
+  const hud = useMapHud();
   const { visible, busy, copy, accept, dismiss } = useNotificationOptIn(
     surface,
     { hasOvertake, debug },
@@ -111,12 +113,10 @@ export function NotificationOptInStrip({
     <View
       style={[
         styles.row,
-        variant === "floating" && [
-          styles.floatingBar,
-          { backgroundColor: c.card, borderColor: c.line },
-        ],
+        variant === "floating" && [styles.floatingBar, hud.chrome, { overflow: "hidden" }],
       ]}
     >
+      {variant === "floating" ? <MapHudBackdrop radius={999} /> : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={copy.ctaLabel}

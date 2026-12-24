@@ -1284,6 +1284,16 @@
   background: var(--card);
   box-shadow: 0 10px 28px color-mix(in srgb, var(--app-text-primary) 7.84%, transparent);
 }
+.training-sport-menu-panel-hud {
+  border-color: var(--map-hud-edge, rgba(255, 255, 255, 0.16));
+  background: var(--map-hud-fill, rgba(20, 20, 19, 0.9));
+  color: var(--map-hud-ink, var(--ink));
+  backdrop-filter: var(--map-hud-blur, blur(16px));
+  -webkit-backdrop-filter: var(--map-hud-blur, blur(16px));
+}
+.training-sport-menu-panel-hud .training-sport-menu-option:hover {
+  background: var(--map-hud-chip-fill, rgba(255, 255, 255, 0.08));
+}
 .training-sport-menu-divider {
   height: 1px;
   background: var(--line);

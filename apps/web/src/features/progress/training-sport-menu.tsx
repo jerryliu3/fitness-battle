@@ -56,7 +56,7 @@ export function TrainingSportMenu({
       </button>
       {open ? (
         <div
-          className="training-sport-menu-panel"
+          className={`training-sport-menu-panel${overlay === "map" ? " training-sport-menu-panel-hud" : ""}`}
           role="group"
           aria-label="Sports filter"
         >

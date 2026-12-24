@@ -82,9 +82,9 @@ Ship **tier B via the existing `MaterialPanel` / `MapHudBackdrop` API** on Andro
 | **1** | Token alignment, Android `MaterialPanel` strategy, Android tab bar `MapHudBackdrop` | In progress (#TBD) |
 >>>>>>> 1e1ade16 (feat(glass): Phase 1 HUD tokens, Android tab bar, paper pickers)
 | **2** | Tab bar parity (Android `PhoneTabBar`, web tabs) | Partial (Android bar uses HUD stack; web already glass) |
-| **3** | Context-aware menus / `ChoicePicker` on paper | Partial (opaque pickers on prefs/effort/leaderboards/history/manual activity) |
-| **4** | Immersive back / toolbar consistency | Partial (`competition-moment` glass back) |
-| **5** | Floating bars (crew invite, notifications, broadcast HUD) | Pending |
+| **3** | Context-aware menus / `ChoicePicker` on paper | Partial (opaque paper pickers; training sport menu `overlay="map"` glass) |
+| **4** | Immersive back / toolbar consistency | Partial (mobile/web `competition-moment` glass back) |
+| **5** | Floating bars (crew invite, notifications, broadcast HUD) | Partial (notification opt-in floating HUD) |
 | **6** | Sheet boundaries (overlay only; compete dock unchanged) | Pending |
 | **7** | Pursuit / WebView embeds | Pending |
 | **8** | QA matrix and rollout notes | Pending |

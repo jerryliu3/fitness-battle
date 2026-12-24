@@ -88,6 +88,7 @@ export function TrainingAtlas({ state }: { state: CompeteState }) {
     <Section titleRole="display" title="Your training" className="training-atlas">
       <div className="training-atlas-toolbar">
         <TrainingSportMenu
+          overlay="map"
           value={sports}
           onChange={(next) => {
             setSports(normalizeTrainingSports(next));
