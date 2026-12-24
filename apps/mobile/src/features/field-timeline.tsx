@@ -35,7 +35,7 @@ export function FieldTimeline({ timeline: t, compact = false, floating = false }
   const material = floating && hud.light ? <MapHudBackdrop radius={22} /> : floating ? (
     <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
         <MaterialPanel style={StyleSheet.absoluteFill} fallbackColor={c.surfaceInverse} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(20, 20, 19, 0.76)", borderRadius: 22, borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: hud.pillFill, borderRadius: 22, borderColor: hud.chrome?.borderColor, borderWidth: 1 }]} />
       </View>
   ) : null;
   if (compact) return <View onTouchStart={event => event.stopPropagation()} style={floating ? { borderRadius: 22, overflow: "hidden", padding: 8, ...hud.chrome } : undefined}>

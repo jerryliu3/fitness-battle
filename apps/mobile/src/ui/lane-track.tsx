@@ -508,7 +508,7 @@ const c=useThemeColors();
             position: "absolute",
             bottom: 10,
             alignSelf: "center",
-            backgroundColor: "rgba(20, 20, 19, 0.75)",
+            overflow: "hidden",
             borderRadius: 999,
             paddingHorizontal: 12,
             paddingVertical: 6,
