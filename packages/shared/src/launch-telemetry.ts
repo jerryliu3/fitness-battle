@@ -13,12 +13,15 @@ const STAGE_KEYS = [
   "account-cache-miss",
   "privacy-cache-ready",
   "privacy-remote-ready",
-  "gate-first-ready",
-  "destination-prepared",
   "strike-finished",
+  "splash-ceiling",
+  "shell-exit-normal",
+  "shell-exit-timeout",
   "fade-started",
   "home-laid-out",
   "cover-opened",
+  "account-phase",
+  "route-policy-target",
 ] as const;
 
 function pickMark(marks: LaunchTimingMarks, key: string): number | undefined {
@@ -26,21 +29,43 @@ function pickMark(marks: LaunchTimingMarks, key: string): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
+const ACCOUNT_PHASE_MARK_PREFIX = "account-phase-";
+
+function accountPhaseFromMarks(marks: LaunchTimingMarks): string | undefined {
+  for (const key of Object.keys(marks)) {
+    if (!key.startsWith(ACCOUNT_PHASE_MARK_PREFIX)) continue;
+    return key.slice(ACCOUNT_PHASE_MARK_PREFIX.length);
+  }
+  return undefined;
+}
+
+function recordedStageList(marks: LaunchTimingMarks): string {
+  const keys = new Set<string>();
+  for (const key of STAGE_KEYS) {
+    if (marks[key] !== undefined) keys.add(key);
+  }
+  if (accountPhaseFromMarks(marks)) keys.add("account-phase");
+  return [...keys].join(",");
+}
+
+export type LaunchTelemetryExtras = {
+  route_policy_target?: string;
+};
+
 /** Collapse raw launch marks into one PostHog-friendly event payload. */
 export function buildAppLaunchCompletedProps(
   marks: LaunchTimingMarks,
+  extras?: LaunchTelemetryExtras,
 ): TelemetryEventMap["app_launch_completed"] {
   const cover_opened_ms = pickMark(marks, "cover-opened") ?? 0;
   const hadCacheReady = marks["account-cache-ready"] !== undefined;
   const hadCacheMiss = marks["account-cache-miss"] !== undefined;
 
-  let boot_request_max_pending_ms: number | undefined;
-  for (const [key, at] of Object.entries(marks)) {
-    if (!key.includes(":pending")) continue;
-    if (boot_request_max_pending_ms === undefined || at > boot_request_max_pending_ms) {
-      boot_request_max_pending_ms = at;
-    }
-  }
+  const shell_exit_reason = marks["shell-exit-timeout"] !== undefined
+    ? "timeout"
+    : marks["shell-exit-normal"] !== undefined
+      ? "normal"
+      : undefined;
 
   return {
     cover_opened_ms,
@@ -49,10 +74,11 @@ export function buildAppLaunchCompletedProps(
     auth_ready_ms: pickMark(marks, "auth-ready"),
     account_cache_hit:
       hadCacheReady ? true : hadCacheMiss ? false : undefined,
-    gate_first_ready_ms: pickMark(marks, "gate-first-ready"),
     home_laid_out_ms: pickMark(marks, "home-laid-out"),
-    boot_request_max_pending_ms,
+    shell_exit_reason,
+    account_phase: accountPhaseFromMarks(marks),
+    route_policy_target: extras?.route_policy_target,
     stage_count: Object.keys(marks).length,
-    recorded_stages: STAGE_KEYS.filter((key) => marks[key] !== undefined).join(","),
+    recorded_stages: recordedStageList(marks),
   };
 }
