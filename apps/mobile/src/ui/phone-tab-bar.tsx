@@ -54,7 +54,7 @@ const hud = useMapHud();
         styles.bar,
         {
           bottom: Math.max(insets.bottom, 10),
-          borderColor: hud.chrome?.borderColor ?? styles.bar.borderColor,
+          borderColor: hud.chrome?.borderColor ?? SHELL_COLORS.mapHudBorder,
           backgroundColor: "transparent",
         },
       ]}
