@@ -59,6 +59,9 @@ where supported. Give long lists a searchable sheet. Reserve material effects
 for floating navigation and controls, where the underlying content provides
 context. Keep picker fields and result text on readable, opaque surfaces.
 
+For glass vs card menus, system menus, HUD tokens (`mapHud*`), and phased
+rollout, see [glass chrome migration — HUD contract](plans/glass-chrome-migration.md).
+
 ### Make data interpretable with the minimum useful context
 
 Lead with the selected reading and its time context. Provide real units,

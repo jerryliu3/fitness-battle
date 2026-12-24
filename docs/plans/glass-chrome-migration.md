@@ -1,0 +1,56 @@
+# Glass chrome migration — plan and HUD contract
+
+Phased rollout for material / frosted glass controls (iOS system material and Liquid Glass where available, Android and web parity). Production tokens stay in `packages/shared/src/appearance.ts` and web CSS variables. This document is the **HUD contract** for Phase 0; later phases implement navigation bars, menus, and immersive backs.
+
+Related: [design guide — Search, text entry, and pickers](../design-guide.md#search-text-entry-and-pickers), [iOS native control scope](../reviews/ios-standard-controls.md), [appearance audit — glass dismiss chrome](../reviews/appearance-audit/README.md).
+
+## When to use which surface
+
+| Surface kind | Use when | Native / web mechanism | Body readability |
+| --- | --- | --- | --- |
+| **Glass HUD** | Floating control or menu over **live** content (map, field, replay, scrolling canvas underneath) | Mobile: `MapHudBackdrop` → `MaterialPanel` (iOS UIKit blur when binary includes `AnchoredChoice`). Web: `--map-hud-*` and `backdrop-filter` | Label text uses `mapHud` ink/muted; keep contrast on busy backgrounds |
+| **Card menu (`variant="card"`)** | Dropdown over **paper** (settings, lists, Home/Progress filters on opaque canvas) | `AnchoredMenu` solid `card` + elevation | Same as cards on `paper` |
+| **System menu (`systemMenu`)** | Short choice lists on **iOS** when `AnchoredChoice` is linked | `SystemChoice` / `UIMenu` on native button | Menu is system-presented; **trigger** stays opaque or lightly styled—do not rely on custom glass under the full-bleed native control |
+| **Opaque sheet** | Forms, searchable long lists, activity detail, auth | `FocusSheet` / Radix `Sheet` with solid `paper`/`card` body | Required for text fields and dense copy |
+| **Primary CTA** | Commit actions | `FocusButton` / `.fb-btn` (Medal Gold) | Always solid |
+| **Tab bar** | Primary app navigation | iOS: `NativeTabs` system material. Android fallback + web: floating bar (target: glass parity in a later phase) | Icons/labels on navigation tokens |
+
+**Do not** apply glass to: primary gold buttons, admin chrome, toasts, setting rows, lane capsule SVG scenery, or sheet **content** panels.
+
+## Primitive defaults (mobile)
+
+| Primitive | Prop | Default | Glass candidate context |
+| --- | --- | --- | --- |
+| `IconButton` | `glass` | `false` | Map / compete / replay HUD; use `primary` for gold play; `dotted` for Home add affordance |
+| `AnchoredMenu` | `variant` | `"card"` | Pass `"glass"` only when anchored over map/field/replay |
+| `ChoicePicker` | `glass` | `true` | Prefer `glass={false}` on paper screens (prefs, leaderboards, effort charts); keep `systemMenu` on iOS when ≤ native menu limit |
+| `ChoicePicker` | `systemMenu` | `true` | iOS uses native menu when module present; fallback is anchored menu |
+
+Web parallels: `.club-icon-button` / `.map-hud-control` for HUD; `.training-sport-menu-panel` and comboboxes stay **opaque** unless explicitly over map (later phase).
+
+## Token map
+
+| Role | Shared (`appearance.ts`) | Web CSS |
+| --- | --- | --- |
+| HUD fill (translucent) | `mapHudSurface` | `--map-hud-fill` |
+| HUD edge | `mapHudBorder` | `--map-hud-edge` |
+| HUD secondary text | `mapHudMuted` | `--map-hud-muted` |
+| Tab bar tint | `surfaceNavigation` | `--app-surface-navigation` (via theme) |
+| Sheet body | `surfaceCanvas` / `surfaceCard` | `--app-surface-canvas`, `--app-surface-card` |
+| Dimming overlay | `overlay` (semantic) | `--sheet-overlay` (see `globals.css`) |
+
+Reduced transparency: web downgrades `--map-hud-blur` in `globals.css`; iOS `MaterialPanel` falls back to `fallbackColor` when Reduce Transparency is enabled.
+
+## Phase checklist (implementation)
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| **0** | Contract, primitive docs, capability matrix, sheet overlay CSS | In progress |
+| **1** | Token alignment, Android `MaterialPanel` strategy | Pending |
+| **2** | Tab bar parity (Android `PhoneTabBar`, web tabs) | Pending |
+| **3** | Context-aware menus / `ChoicePicker` on paper | Pending |
+| **4** | Immersive back / toolbar consistency | Pending |
+| **5** | Floating bars (crew invite, notifications, broadcast HUD) | Pending |
+| **6** | Sheet boundaries (overlay only; compete dock unchanged) | Pending |
+| **7** | Pursuit / WebView embeds | Pending |
+| **8** | QA matrix and rollout notes | Pending |
