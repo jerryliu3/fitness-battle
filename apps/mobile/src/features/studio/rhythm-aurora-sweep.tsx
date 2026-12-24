@@ -21,10 +21,13 @@ function RhythmAuroraSweepInner({
   active,
   anchorMinute,
   targetMinute,
+  colorAtMinute,
 }: {
   active: boolean;
   anchorMinute: number;
   targetMinute: number;
+  /** Same resolver as the production dial end cap (`endColor`). */
+  colorAtMinute: (minute: number) => string;
 }) {
   const auroraFrame = useAuroraSweepFrame(active);
 
@@ -40,8 +43,9 @@ function RhythmAuroraSweepInner({
     const [tcx, tcy] = rhythmDialPoint(bDeg);
     const shimmer = 0.85 + 0.15 * Math.sin(auroraFrame.u * Math.PI);
     const opacity = auroraFrame.opacity * shimmer;
-    return { d: arcPath(aDeg, bDeg), tipX: tcx, tipY: tcy, opacity };
-  }, [active, anchorMinute, targetMinute, auroraFrame]);
+    const tipColor = colorAtMinute(Math.max(0, tipMinute - 0.1));
+    return { d: arcPath(aDeg, bDeg), tipX: tcx, tipY: tcy, opacity, tipColor };
+  }, [active, anchorMinute, targetMinute, auroraFrame, colorAtMinute]);
 
   if (!sweep) return null;
 
@@ -63,13 +67,7 @@ function RhythmAuroraSweepInner({
         strokeLinecap="butt"
         opacity={sweep.opacity * 0.58}
       />
-      <Circle
-        cx={sweep.tipX}
-        cy={sweep.tipY}
-        r={SW / 2}
-        fill="url(#rd-aurora-b)"
-        opacity={sweep.opacity}
-      />
+      <Circle cx={sweep.tipX} cy={sweep.tipY} r={SW / 2} fill={sweep.tipColor} />
     </G>
   );
 }

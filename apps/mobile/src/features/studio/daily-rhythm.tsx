@@ -7,7 +7,7 @@ import {
   type CrewActivity,
   type SpecialEventEdition,
 } from "@fitness-battle/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -163,11 +163,11 @@ export function DailyRhythm({
   const tickColor = isDark ? "#b8c6ce" : "#526970";
   const cardinalColor = isDark ? "#b7c4c7" : "#51666a";
 
-  function colorForMinute(m: number): string {
+  const colorForMinute = useCallback((m: number): string => {
     const ev = model.events.find(e => e.end > e.start && m >= e.start && m < e.end);
     if (ev) return cobaltEventColor(ev.kind, isDark);
     return model.hrAt(m) != null ? cobaltEventColor("hr", isDark) : solarPhaseColor(m, isDark);
-  }
+  }, [model.events, model, isDark]);
 
   function hasRecordedAt(m: number): boolean {
     return model.events.some(e => e.end > e.start && m >= e.start && m < e.end) || model.hrAt(m) != null;
@@ -517,6 +517,7 @@ export function DailyRhythm({
                   active
                   anchorMinute={livingSync.anchorMinute}
                   targetMinute={livingSync.targetMinute}
+                  colorAtMinute={colorForMinute}
                 />
               ) : null}
               {livingSync?.showSyncFailedGap ? (
