@@ -1,91 +1,104 @@
 import { buildAppLaunchCompletedProps } from "@fitness-battle/shared";
 import { finishLaunchTiming, markLaunch } from "../lib/launch-timing";
 import { useTrackMobileEvent } from "../lib/analytics";
-import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { useAuth } from "../lib/auth";
-import { useThemeColors } from "../theme";
 import { BootOpenedContext } from "./boot-readiness";
 import { SplitRevealSplash } from "./split-reveal-splash";
 
-export const LaunchReadyContext = createContext<{
-  opened: boolean;
-  destinationReady: boolean;
-  prepare: (ready: boolean) => void;
-} | null>(null);
+export const MAX_SPLASH_MS = 2500;
 
-/** Plays once per app launch. Later account changes use a lightweight wait. */
+/** Launch shell: one `opened` flag per process; never blocks on compete or screen boot hooks. */
 export function LaunchGate({
   children,
-  destinationReady = true,
+  fontsReady,
   splashReady = true,
   fallback = null,
 }: {
   children: ReactNode;
-  destinationReady?: boolean;
+  fontsReady: boolean;
   splashReady?: boolean;
   fallback?: ReactNode;
 }) {
-  const { user, loading } = useAuth();
+  const { loading: authLoading } = useAuth();
   const track = useTrackMobileEvent();
   const launchReported = useRef(false);
-  const colors = useThemeColors();
-  const accountKey = user?.id ?? "guest";
-  const [preparedAccount, setPreparedAccount] = useState<string | null>(null);
-  const [openedAccount, setOpenedAccount] = useState<string | null>(null);
-  const [launchFinished, setLaunchFinished] = useState(false);
-  const prepare = useCallback((ready: boolean) => {
-    const nextPrepared = ready ? accountKey : null;
-    setPreparedAccount((previous) => (previous === nextPrepared ? previous : nextPrepared));
-    if (ready && launchFinished) {
-      setOpenedAccount((previous) => (previous === accountKey ? previous : accountKey));
-    }
-  }, [accountKey, launchFinished]);
-  useEffect(() => {
-    if (!loading && !user) {
-      setPreparedAccount((prev) => (prev === "guest" ? prev : null));
-      setOpenedAccount((prev) => (prev === "guest" ? prev : null));
-    }
-  }, [user, loading]);
+  const ceilingForced = useRef(false);
+  const strikeDone = useRef(false);
+  const [splashAnimDone, setSplashAnimDone] = useState(false);
+  const [opened, setOpened] = useState(false);
 
-  // Auth can resolve after the splash animation; reopen the current account without replaying splash.
   useEffect(() => {
-    if (!launchFinished || loading) return;
-    if (openedAccount === accountKey) return;
-    if (preparedAccount === accountKey) setOpenedAccount(accountKey);
-  }, [launchFinished, loading, accountKey, openedAccount, preparedAccount]);
+    const timer = setTimeout(() => {
+      ceilingForced.current = true;
+      markLaunch("splash-ceiling");
+      setSplashAnimDone(true);
+    }, MAX_SPLASH_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
-  const ready = !loading && destinationReady && preparedAccount === accountKey;
-  const opened = launchFinished && openedAccount === accountKey;
+  const handleSplashComplete = () => {
+    strikeDone.current = true;
+    setSplashAnimDone(true);
+  };
+
   useEffect(() => {
-    if (!loading) markLaunch("auth-ready");
-  }, [loading]);
+    if (opened) return;
+    if (fontsReady && !authLoading && splashAnimDone) {
+      markLaunch(ceilingForced.current && !strikeDone.current ? "shell-exit-timeout" : "shell-exit-normal");
+      markLaunch("cover-opened");
+      setOpened(true);
+    }
+  }, [opened, fontsReady, authLoading, splashAnimDone]);
+
+  useEffect(() => {
+    if (!authLoading) markLaunch("auth-ready");
+  }, [authLoading]);
+
   useEffect(() => {
     if (!opened || launchReported.current) return;
     launchReported.current = true;
-    const marks = finishLaunchTiming();
-    if (!marks) return;
+    const timing = finishLaunchTiming();
+    if (!timing) return;
     track("app_launch_completed", {
-      ...buildAppLaunchCompletedProps(marks),
+      ...buildAppLaunchCompletedProps(timing.marks, {
+        route_policy_target: timing.route_policy_target,
+      }),
       platform: Platform.OS === "ios" ? "ios" : "android",
     });
   }, [opened, track]);
-  const launch = useMemo(() => ({ opened, destinationReady, prepare }), [opened, destinationReady, prepare]);
-  return <BootOpenedContext.Provider value={opened}>
-    <LaunchReadyContext.Provider value={launch}>
+
+  const showFontFallback = !splashReady;
+  const showSplash = splashReady && !opened;
+  const fadeSplash = fontsReady && !authLoading;
+
+  return (
+    <BootOpenedContext.Provider value={opened}>
       <View style={{ flex: 1 }}>
-        {children}
-        {!splashReady ? <View style={StyleSheet.absoluteFill}>{fallback}</View> :
-          !launchFinished ? <SplitRevealSplash ready={ready} onComplete={() => {
-            setOpenedAccount(accountKey);
-            setLaunchFinished(true);
-          }} /> :
-          !opened && destinationReady ? (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.paper, alignItems: "center", justifyContent: "center" }]}>
-              <ActivityIndicator accessibilityLabel="Loading your account" color={colors.ink} />
-            </View>
-          ) : null}
+        <View
+          style={{ flex: 1 }}
+          pointerEvents={opened ? "auto" : "none"}
+          accessibilityElementsHidden={!opened}
+          importantForAccessibility={opened ? "auto" : "no-hide-descendants"}
+        >
+          {children}
+        </View>
+        {showFontFallback ? <View style={StyleSheet.absoluteFill}>{fallback}</View> : null}
+        {showSplash ? (
+          <View
+            style={StyleSheet.absoluteFill}
+            pointerEvents="auto"
+            onStartShouldSetResponder={() => true}
+            accessibilityViewIsModal
+          >
+            <SplitRevealSplash
+              fadeOut={fadeSplash || splashAnimDone}
+              onComplete={handleSplashComplete}
+            />
+          </View>
+        ) : null}
       </View>
-    </LaunchReadyContext.Provider>
-  </BootOpenedContext.Provider>;
+    </BootOpenedContext.Provider>
+  );
 }

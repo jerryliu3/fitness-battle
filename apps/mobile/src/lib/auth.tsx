@@ -149,7 +149,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       try { setLegacyBackup(await archiveLegacyDemo()); }
       catch { setLegacyBackup(null); setLoading(false); return; }
-      const { data } = await supabase.auth.getSession();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeoutPromise = new Promise<{ data: { session: null } }>((resolve) => {
+        timer = setTimeout(() => resolve({ data: { session: null } }), 5000);
+      });
+      const { data } = await Promise.race([
+        supabase.auth.getSession().catch(() => ({ data: { session: null } })),
+        timeoutPromise,
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
       if (cancelled) return;
       const session = data.session;
       if (session?.user) {

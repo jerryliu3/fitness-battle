@@ -30,7 +30,6 @@ import {
 import { useAthleteBlocks } from "../lib/athlete-blocks";
 import { playCue } from "../lib/haptics";
 import { cardElevationStyle, createThemedStyles, useAppTheme, useThemedStyles } from "../theme";
-import { useBootLoading } from "../ui/boot-readiness";
 import { AppText, textStyle } from "../ui/section";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
@@ -421,7 +420,6 @@ export function HomeDeck({
   const [dismissedKeys, setDismissedKeys] = useState<string[]>(() => memoryDismissed.get(storageKey) ?? []);
   const [dismissedLoaded, setDismissedLoaded] = useState(() => memoryDismissed.has(storageKey));
   const [hiddenForSession, setHiddenForSession] = useState(() => sessionExpired.has(storageKey));
-  useBootLoading(!dismissedLoaded, "home-deck-dismissals");
 
   const swipingRef = useRef(false);
   const dismissalAnimation = useRef<Animated.CompositeAnimation | null>(null);
