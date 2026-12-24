@@ -20,8 +20,8 @@ That patch landed for compete replay and fueling flows long before the sync surg
 
 | Location | Change |
 |----------|--------|
-| `course-liquid-surge.tsx` | Use shared `courseLiquidPaintedTrim` — paint `[0, tip]` not `[tip, 1]` on forward motion |
-| Mapbox patch (Android + iOS) | Same one-line `paintedTrim` in `trimFuelTrail` |
+| `course-liquid-surge.tsx` | Shared `courseLiquidPaintedTrim(tip, returning)` — Mapbox trims the *transparent* span, so forward gold is `[tip, 1]` |
+| Mapbox patch (Android + iOS) | Mirror painted trim in `trimFuelTrail`; wake stays on JS `lineGradient` (no native liquid trim) |
 | `pnpm-lock.yaml` | Patch hash refresh after edit |
 
 Shared helpers live in `packages/shared/src/course-liquid-trim.ts` so JS and reviewers have a single source of truth. **The Kotlin/Swift patch must still mirror those helpers manually** when trim logic changes.
@@ -33,7 +33,7 @@ Shared helpers live in `packages/shared/src/course-liquid-trim.ts` so JS and rev
 | JS | Before `fuelTrailClock` arms, or in tests | React re-renders `CourseLiquidRoute` with `lineTrimOffset` |
 | Native | Device sync with follow locked (typical) | `trimFuelTrail(marker)` each replay tick |
 
-Both paths must agree on `[0, tip]` for forward sync. OTA updates JS only; **a new dev client / store build** is required for patch changes.
+Both paths must agree on `[tip, 1]` for forward sync. OTA updates JS only; **a new dev client / store build** is required for patch changes.
 
 ## Related PRs
 

@@ -61,10 +61,10 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
   const [wakeLo, wakeHi] = courseLiquidWakeTrim(tip, returning, wakeReach);
   const lo = wakeLo;
   const hi = wakeHi;
-  const paintedTrim: [number, number] = [...courseLiquidPaintedTrim(tip)];
+  const paintedTrim: [number, number] = [...courseLiquidPaintedTrim(tip, returning)];
   type Gradient = NonNullable<ComponentProps<typeof LineLayer>["style"]>["lineGradient"];
   const wakeGradient = (color: string): Gradient => {
-    if (nativeClock || hi <= lo) return undefined;
+    if (hi <= lo) return undefined;
     return [
       "case", ["all", [">=", ["line-progress"], lo], ["<=", ["line-progress"], hi]],
       ["interpolate", ["linear"], ["line-progress"], lo, returning ? color : "transparent", hi, returning ? "transparent" : color],
