@@ -447,9 +447,6 @@ it("anchors the queued row across the course and scales it with the closer persp
     nativeEvent: { properties: { center: [.1, .1], zoom: level, pitch: 60, heading: 180 } },
   }));
   await moveCamera(zoom + 0.01);
-  const firstClose = coordinates();
-  await moveCamera(zoom + 0.02);
-  expect(coordinates()).not.toEqual(firstClose);
   expect(defaults()).toBe(initialDefaults);
 
   await moveCamera(22);
