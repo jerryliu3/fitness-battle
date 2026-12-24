@@ -17,16 +17,26 @@ const Scene = dynamic(
 
 const CrewHost = dynamic(() => import("./crew-host").then(m => m.CrewHost), { ssr: false });
 const AvatarHost = dynamic(() => import("./avatar-host").then(m => m.AvatarHost), { ssr: false });
+const MapAvatarHost = dynamic(() => import("./map-avatar-host").then(m => m.MapAvatarHost), { ssr: false });
 
 export function EmbeddedArenaScene() {
-  const [scene, setScene] = useState<"arena" | "crew" | "avatar" | null>(null);
+  const [scene, setScene] = useState<"arena" | "crew" | "avatar" | "map" | null>(null);
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get("scene");
-    setScene(param === "crew" ? "crew" : param === "avatar" ? "avatar" : "arena");
+    setScene(
+      param === "crew"
+        ? "crew"
+        : param === "avatar"
+          ? "avatar"
+          : param === "map"
+            ? "map"
+            : "arena",
+    );
   }, []);
   if (scene == null) return null;
   if (scene === "crew") return <CrewHost />;
   if (scene === "avatar") return <AvatarHost />;
+  if (scene === "map") return <MapAvatarHost />;
   return <ArenaScene />;
 }
 

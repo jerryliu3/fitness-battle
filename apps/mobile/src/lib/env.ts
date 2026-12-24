@@ -78,4 +78,8 @@ export const mobileEnv = {
     process.env.EXPO_PUBLIC_APP_ENV?.trim() ||
     extra.appEnv?.trim() ||
     "",
+  experimentMapbox3dAvatars:
+    (process.env.EXPO_PUBLIC_EXPERIMENT_MAPBOX_3D_AVATARS ?? "false").toLowerCase() === "true",
+  experimentMapbox3dAvatarsUsers:
+    process.env.EXPO_PUBLIC_EXPERIMENT_MAPBOX_3D_AVATARS_USERS?.trim() ?? "",
 };

@@ -1,6 +1,7 @@
 export * from "./arena-bridge";
 export * from "./arena-view";
 export * from "./avatar-recipe";
+export * from "./experiments";
 export * from "./brand";
 export * from "./countries";
 export * from "./cities";
