@@ -1,9 +1,10 @@
-import { useAppTheme } from "../theme";
+import { useThemeColors } from "../theme";
 
+/** Material fallback for standings / wave overlays on the compete field. */
 export function useStandingsSheetMaterial() {
-  const dark = useAppTheme().mode === "dark";
+  const c = useThemeColors();
   return {
-    fallbackColor: dark ? "rgba(18, 22, 28, 0.52)" : "rgba(255, 255, 255, 0.72)",
-    borderColor: dark ? "rgba(255, 255, 255, 0.18)" : "rgba(20, 43, 59, 0.10)",
+    fallbackColor: c.mapHudSurface,
+    borderColor: c.mapHudBorder,
   };
 }
