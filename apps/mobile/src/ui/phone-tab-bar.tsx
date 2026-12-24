@@ -54,11 +54,7 @@ const hud = useMapHud();
         styles.bar,
         {
           bottom: Math.max(insets.bottom, 10),
-<<<<<<< HEAD
           borderColor: hud.chrome?.borderColor ?? SHELL_COLORS.mapHudBorder,
-=======
-          borderColor: hud.chrome?.borderColor ?? styles.bar.borderColor,
->>>>>>> 1e1ade16 (feat(glass): Phase 1 HUD tokens, Android tab bar, paper pickers)
           backgroundColor: "transparent",
         },
       ]}
