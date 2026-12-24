@@ -180,7 +180,7 @@ Optional: set `EXPO_ACCESS_TOKEN` on the web server (Expo → Access tokens) for
 | Launch apply | `AppUpdatePrompts` — background check/download; optional `FocusSheet` restart after boot/recap/sync; store nudge via `/api/app-version` when `LATEST_MOBILE_STORE_PROMPT` is set |
 | CI (optional) | [`.github/workflows/eas-ota-production.yml`](../.github/workflows/eas-ota-production.yml) on `main` when mobile/shared/pursuit change — **`eas update` only, no build credit**. Or publish locally: `pnpm eas:update:production` |
 
-**Runtime rule:** OTA bundles apply only when `app.json` `version` matches the installed binary. Keep `apps/mobile/app.json` → `expo.version` aligned with the App Store marketing version (e.g. **0.6.0**). Bump `version` and run a **new store build** when you change native code or want a clean runtime fence.
+**Runtime rule:** OTA bundles apply only when `app.json` `version` matches the installed binary. Keep `apps/mobile/app.json` → `expo.version` aligned with the App Store marketing version (e.g. **0.7.0**). Bump `version` and run a **new store build** when you change native code or want a clean runtime fence.
 
 **Store nudge API:** Production web should set `LATEST_MOBILE_VERSION` (and optionally `LATEST_MOBILE_STORE_PROMPT=true` + `LATEST_MOBILE_RELEASE_NOTES`) so `/api/app-version` can prompt users still on an older binary. The route default follows `app.json` when env is unset.
 

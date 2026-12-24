@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-const LATEST_MOBILE_VERSION = process.env.LATEST_MOBILE_VERSION || "0.6.0";
+const LATEST_MOBILE_VERSION = process.env.LATEST_MOBILE_VERSION || "0.7.0";
 const IOS_STORE_URL = "itms-apps://apps.apple.com/app/id6822939070";
 const ANDROID_STORE_URL =
   process.env.ANDROID_STORE_URL ||
