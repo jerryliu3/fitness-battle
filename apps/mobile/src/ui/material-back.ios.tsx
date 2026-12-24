@@ -12,7 +12,17 @@ export function MaterialBack({ onPress, label = "Back to events" }: { onPress():
     : <IconButton glass icon="back" label={label} onPress={onPress} />;
 }
 
-export function MaterialClose({ onPress, disabled = false, label = "Close" }: { onPress(): void; disabled?: boolean; label?: string }) {
+export function MaterialClose({
+  onPress,
+  disabled = false,
+  label = "Close",
+  glass = true,
+}: {
+  onPress(): void;
+  disabled?: boolean;
+  label?: string;
+  glass?: boolean;
+}) {
   const c = useThemeColors();
   const hud = useMapHud();
   return (
@@ -26,18 +36,19 @@ export function MaterialClose({ onPress, disabled = false, label = "Close" }: { 
         width: 44,
         height: 44,
         borderRadius: 22,
-        ...hud.chrome,
+        ...(glass ? hud.chrome : { borderWidth: 1, borderColor: c.line, backgroundColor: c.card }),
+        overflow: glass ? "hidden" : undefined,
         alignItems: "center",
         justifyContent: "center",
         shadowColor: c.shadow,
-        shadowOpacity: 0.08,
+        shadowOpacity: glass ? 0.08 : 0,
         shadowRadius: 8,
         shadowOffset: { width: 0, height: 2 },
         opacity: disabled ? 0.4 : pressed ? 0.65 : 1,
       })}
     >
-      <MapHudBackdrop radius={22} />
-      <Text style={{ ...textStyle("heading"), color: hud.ink }}>✕</Text>
+      {glass ? <MapHudBackdrop radius={22} /> : null}
+      <Text style={{ ...textStyle("heading"), color: glass ? hud.ink : c.ink }}>✕</Text>
     </Pressable>
   );
 }

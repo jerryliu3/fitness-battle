@@ -177,7 +177,7 @@ const c=useThemeColors();
           <Text style={[textStyle("caption"), { color: c.muted }]}>Choose what powers your next move.</Text>
         </View>
       </View>
-      <MaterialClose disabled={saving} label={receipt.confirmBeforeSave ? "Cancel import" : "Dismiss review"} onPress={closeReview} />
+      <MaterialClose glass={false} disabled={saving} label={receipt.confirmBeforeSave ? "Cancel import" : "Dismiss review"} onPress={closeReview} />
     </View>
     {excluded.length > 0 ? (
       <Text style={[textStyle("caption"), { color: c.muted }]}>{selected.length} of {activities.length} selected</Text>

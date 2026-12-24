@@ -327,6 +327,7 @@ export function PerformanceSpace({
             <View style={s.inlinePickerEnd}>
               <ChoicePicker
                 compact
+                glass={false}
                 systemMenu
                 label="Effort sport"
                 value={resolvedEffortSport}
@@ -413,6 +414,7 @@ export function PerformanceSpace({
               <View style={s.inlinePicker}>
                 <ChoicePicker
                   compact
+                  glass={false}
                   systemMenu
                   label="Volume sport"
                   value={resolvedVolumeSport}
@@ -599,6 +601,7 @@ export function PerformanceSpace({
               <View style={s.inlinePickerEnd}>
                 <ChoicePicker
                   compact
+                  glass={false}
                   systemMenu
                   label="PR sport"
                   value={resolvedPrSport}

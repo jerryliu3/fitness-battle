@@ -176,6 +176,7 @@ export function AthleteProfileEditor({
                 <AppText role="label" accessible={false}>Gender</AppText>
                 <ChoicePicker
                   compact
+                  glass={false}
                   label="Gender (optional)"
                   value={gender ?? ""}
                   placeholder="Optional"
