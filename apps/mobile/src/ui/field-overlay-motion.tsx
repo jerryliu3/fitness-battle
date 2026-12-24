@@ -42,7 +42,7 @@ function PanelSideGrip({ label, expanded, onPress }: { label: string; expanded: 
       onPress={() => { void playCue("selection"); onPress(); }}
       style={{ position: "absolute", right: 0, top: "50%", marginTop: -32, width: 44, height: 64, justifyContent: "center", zIndex: 1 }}
     >
-      <View pointerEvents="none" style={{ width: 18, height: 52, borderTopRightRadius: 10, borderBottomRightRadius: 10, backgroundColor: "rgba(20,20,19,.78)", ...hud.chrome, alignItems: "center", justifyContent: "center" }}>
+      <View pointerEvents="none" style={{ width: 18, height: 52, borderTopRightRadius: 10, borderBottomRightRadius: 10, ...hud.chrome, alignItems: "center", justifyContent: "center" }}>
         <MapHudBackdrop radius={10} />
         <View style={{ width: 3, height: 22, borderRadius: 2, backgroundColor: hud.light ? hud.muted : "rgba(255,255,255,.7)" }} />
       </View>
