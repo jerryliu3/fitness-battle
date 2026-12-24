@@ -123,6 +123,7 @@ vi.mock("../lib/compete-store", () => ({
     writeBaselineItem: mock.writeBaseline,
   }),
 }));
+vi.mock("../ui/boot-readiness", () => ({ useBootOpened: () => true }));
 vi.mock("../lib/haptics", () => ({ playCue: vi.fn() }));
 vi.mock("../lib/score-track-lens", () => ({
   useScoreTrackLens: () => ["open", vi.fn()],

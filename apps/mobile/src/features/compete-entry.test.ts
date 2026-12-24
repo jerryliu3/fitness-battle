@@ -66,6 +66,7 @@ vi.mock("../ui/compete-sheet", () => ({ CompeteSheet: "CompeteSheet" }));
 vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: [] }) }));
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: { id: "alice" } }) }));
 vi.mock("../lib/compete-store", () => ({ useCompeteStore: () => ({ state: mock.state, accountKey: "alice", dispatch: mock.dispatch, canWrite: true }) }));
+vi.mock("../ui/boot-readiness", () => ({ useBootOpened: () => true }));
 vi.mock("./compete-experience", () => ({ useCompeteExperience: () => ({ event: { account: "alice", sport: mock.event }, immersive: mock.immersive, close: mock.close, enter: mock.enter }) }));
 vi.mock("../ui/compete-time-series-chart", () => ({ CompeteTimeSeriesChart: "CompeteTimeSeriesChart" }));
 vi.mock("./points-timeline", () => ({ PointsTimeline: "PointsTimeline" }));

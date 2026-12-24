@@ -12,6 +12,7 @@ vi.mock("../ui/activity-route", () => ({ ActivityReplay: "ActivityReplay", Activ
 vi.mock("../ui/route-static-preview", () => ({ RouteStaticPreview: "RouteStaticPreview" }));
 vi.mock("./floating-core-moment", () => ({ FloatingCoreMoment: "FloatingCoreMoment" }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => true }));
+vi.mock("../ui/boot-readiness", () => ({ useBootOpened: () => true }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaProvider: "SafeAreaProvider", SafeAreaView: "SafeAreaView", useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }) }));
 vi.mock("../ui/focus", () => ((()=>{const mock={
   FocusSheet: "Sheet",

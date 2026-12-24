@@ -8,6 +8,7 @@ const router = { prefetch: mock.prefetch };
 vi.mock("expo-router", () => ({ usePathname: () => mock.path, useRouter: () => router }));
 vi.mock("react-native", () => ({useColorScheme: () => "light",  AppState: { currentState: "active" }, Platform: { get OS() { return mock.os; } } }));
 vi.mock("./compete-store", () => ({ useCompeteStore: () => ({ state: mock.ready ? {} : null, accountKey: mock.account }) }));
+vi.mock("../ui/boot-readiness", () => ({ useBootOpened: () => true }));
 let renderer: ReactTestRenderer;
 beforeEach(() => {
   vi.useFakeTimers();
