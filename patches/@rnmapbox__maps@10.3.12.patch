@@ -392,7 +392,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..5ba979abca47c5dcf369dd2221443b8a
 +        val returning = replayGestureSettings.fuelReturning
 +        val reach = replayGestureSettings.fuelWakeLength
 +        val wake = if (returning) listOf(tip, min(1.0, tip + reach)) else listOf(max(0.0, tip - reach), tip)
-+        val paintedTrim = if (returning) listOf(0.0, tip) else listOf(tip, 1.0)
++        val paintedTrim = listOf(0.0, tip)
 +        style.setStyleLayerProperty(
 +            "fuel-painted",
 +            "line-trim-offset",
@@ -1432,7 +1432,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..0e431df0824f87622acbd34780eb9e23
 +    let returning = gestureSettings.fuelReturning
 +    let reach = gestureSettings.fuelWakeLength
 +    let wake = returning ? [tip, min(1, tip + reach)] : [max(0, tip - reach), tip]
-+    try? style.setLayerProperty(for: "fuel-painted", property: "line-trim-offset", value: returning ? [0, tip] : [tip, 1])
++    try? style.setLayerProperty(for: "fuel-painted", property: "line-trim-offset", value: [0, tip])
 +    for id in ["liquid-bloom", "liquid-body", "liquid-core"] where style.layerExists(withId: id) {
 +      try? style.setLayerProperty(for: id, property: "line-trim-offset", value: wake)
 +    }

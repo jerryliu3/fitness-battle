@@ -17,6 +17,7 @@ import {
   floatingCoreOrbSize,
   floatingCoreScene,
   FLOATING_CORE_PLAYBACK_SPEEDS,
+  floatingCorePlaybackRate,
   COURSE_PASS_METRE_APPROACH_M,
   COURSE_PASS_METRE_RECOVERY_M,
   coursePassEventsFromMoment,
@@ -250,7 +251,7 @@ export function OvertakeReplay({
       while (remaining > 0 && clock < 1) {
         const step = Math.min(remaining, PLAYBACK_STEP_MS);
         const rate = 1 / (1 + playback.slowdownWeight * focusAt(easeMotionProgress(clock)));
-        clock = Math.min(1, clock + (step * rate * playbackSpeedRef.current) / duration);
+        clock = Math.min(1, clock + (step * rate * floatingCorePlaybackRate(playbackSpeedRef.current)) / duration);
         remaining -= step;
       }
       const progress = easeMotionProgress(clock);
@@ -348,14 +349,6 @@ export function OvertakeReplay({
         </View>
         <View style={styles.toolSpacer} />
       </View>
-      <View pointerEvents="box-none" style={[styles.toolsLeft, { top: insets.top + 112 }]}>
-        <ReplaySpeedControl
-          speed={playbackSpeed}
-          onSelect={setPlaybackSpeed}
-          speeds={FLOATING_CORE_PLAYBACK_SPEEDS}
-          fixedWidth
-        />
-      </View>
       <View pointerEvents="box-none" style={[styles.tools, { top: insets.top + 112 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Fit route" style={[styles.tool, hud.chrome]}
           onPress={() => { setFollowing(false); setFitRequest(n => n + 1); }}>
@@ -386,10 +379,18 @@ export function OvertakeReplay({
             <EnergyCoreOrb fraction={1 - frame.progress} label={String(remainingCharge)} caption="Charge"
               size={orbSize} active={playing} animated={false} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Skip animation" style={[styles.skip, styles.action, hud.chrome]} onPress={() => complete()}>
-            <MapHudBackdrop radius={24} tinted />
-            <Text style={[textStyle("label"), { color: hud.ink }]}>Skip</Text>
-          </Pressable>
+          <View pointerEvents="box-none" style={styles.dockSides}>
+            <ReplaySpeedControl
+              speed={playbackSpeed}
+              onSelect={setPlaybackSpeed}
+              speeds={FLOATING_CORE_PLAYBACK_SPEEDS}
+              fixedWidth
+            />
+            <Pressable accessibilityRole="button" accessibilityLabel="Skip animation" style={[styles.skipDock, styles.action, hud.chrome]} onPress={() => complete()}>
+              <MapHudBackdrop radius={24} tinted />
+              <Text style={[textStyle("label"), { color: hud.ink }]}>Skip</Text>
+            </Pressable>
+          </View>
         </View>
       ) : (
         <CompeteSheet active={active} fixedDock keepMaterialOnExpand defaultIndex={1} expandRequest={0} overview={
@@ -425,12 +426,12 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: { position: "absolute", left: 14, right: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 3 },
   score: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 24, paddingHorizontal: 14, minHeight: 44 },
-  toolsLeft: { position: "absolute", left: 14, zIndex: 3 },
   tools: { position: "absolute", right: 14, gap: 10 },
   tool: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   toolSpacer: { width: 44 },
   dock: { position: "absolute", zIndex: 4, left: 0, right: 0, alignItems: "center", justifyContent: "center" },
-  skip: { position: "absolute", right: 16 },
+  dockSides: { position: "absolute", left: 16, right: 16, top: 0, bottom: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  skipDock: {},
   action: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   overtakeChip: { borderRadius: 12, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 3 },
   actionRow: { flexDirection: "row", gap: 8 },
