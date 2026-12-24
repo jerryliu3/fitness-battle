@@ -4,7 +4,7 @@ import { COURSE_MAX_ZOOM, raceCourseDisplayLine, raceCourseRacerPosition, raceCo
 import { formatActivityRecency, isActivityLive } from "./activity-age";
 import { ordinalPlace, type ArenaSceneLane } from "./arena-view";
 import { MEDAL_GOLD } from "./appearance";
-import { participantAccentColor } from "./participant-color";
+import { COURSE_MARKER_SELECTED_SCALE, participantAccentColor } from "./participant-color";
 import type { LngLat } from "./routeGeoUtils";
 
 export const RACE_LANE_SPACING_METRES = .42;
@@ -385,7 +385,6 @@ export function coursePortraitRadius(zoom = COURSE_PORTRAIT_FULL_ZOOM, focal = f
 export const COURSE_BENCHMARK_PIN_BASE_PX = 48;
 export const COURSE_BENCHMARK_PIN_MIN_ZOOM = COURSE_PORTRAIT_MIN_ZOOM;
 export const COURSE_BENCHMARK_PIN_FULL_ZOOM = COURSE_PORTRAIT_FULL_ZOOM;
-/** Screen-space multiplier for start/goal pins — grows when zoomed out so the route ends stay visible in overview. */
 /** Mapbox `text-size` for Start/Goal labels on the crosswalk bands. */
 export function raceCourseBenchmarkLabelTextSize(): [
   "interpolate",
@@ -401,15 +400,9 @@ export function raceCourseBenchmarkLabelTextSize(): [
   return ["interpolate", ["exponential", 2], ["zoom"], 14, 5, 16, 13, 19, 96];
 }
 
+/** Scale relative to the zoomed-in goal pin width (26px) — tracks focal portrait diameter. */
 export function courseBenchmarkPinScale(zoom = COURSE_BENCHMARK_PIN_FULL_ZOOM) {
-  if (!Number.isFinite(zoom)) return 1;
-  const t = Math.max(
-    0,
-    Math.min(1, (zoom - COURSE_BENCHMARK_PIN_MIN_ZOOM) / (COURSE_BENCHMARK_PIN_FULL_ZOOM - COURSE_BENCHMARK_PIN_MIN_ZOOM)),
-  );
-  const zoomedOutScale = 2.9;
-  const zoomedInScale = 1;
-  return zoomedOutScale + (zoomedInScale - zoomedOutScale) * t;
+  return courseGoalPinLayout(zoom).pinWidth / 26;
 }
 
 export const COURSE_GOAL_PIN_VIEW_W = 24;
@@ -425,14 +418,15 @@ export type CourseGoalPinLayout = {
   anchorY: number;
 };
 
-/** Viewport-pinned Mapbox-style goal marker — scales with {@link courseBenchmarkPinScale}. */
+/** Viewport-pinned goal marker — head size tracks the selected on-course portrait. */
 export function courseGoalPinLayout(zoom = COURSE_BENCHMARK_PIN_FULL_ZOOM): CourseGoalPinLayout {
-  const scale = courseBenchmarkPinScale(zoom);
-  const pinWidth = Math.round(26 * scale);
+  const focalDiameter = 2 * coursePortraitRadius(zoom, true) * COURSE_MARKER_SELECTED_SCALE;
+  const pinWidth = Math.max(14, Math.round(focalDiameter * 0.58));
+  const scale = pinWidth / 26;
   const pinHeight = Math.round(COURSE_GOAL_PIN_VIEW_H * (pinWidth / COURSE_GOAL_PIN_VIEW_W));
   const labelGap = Math.max(2, Math.round(3 * scale));
-  const labelHeight = Math.round(14 * scale);
-  const width = Math.max(pinWidth, Math.round(42 * scale));
+  const labelHeight = Math.round(13 * scale);
+  const width = Math.max(pinWidth, Math.round(38 * scale));
   const height = labelHeight + labelGap + pinHeight;
   return {
     width,
@@ -443,6 +437,19 @@ export function courseGoalPinLayout(zoom = COURSE_BENCHMARK_PIN_FULL_ZOOM): Cour
     anchorX: 0.5,
     anchorY: 1,
   };
+}
+
+const MERCATOR_METRES_PER_POINT = 78271.516964;
+
+/** Map zoom that frames the start-line athlete row at full portrait size for a given latitude. */
+export function courseStartLineOverviewZoom(
+  latitude: number,
+  lineupHalfWidthMetres: number,
+  markerPixelSpan: number,
+): number {
+  const spanMetres = 2 * lineupHalfWidthMetres;
+  const metresPerPoint = spanMetres / markerPixelSpan;
+  return Math.log2(MERCATOR_METRES_PER_POINT * Math.cos(latitude * Math.PI / 180) / metresPerPoint);
 }
 
 /** Stable screen-space tiers keep tied racers' cards from stacking on one another. */

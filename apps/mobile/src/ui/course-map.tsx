@@ -32,6 +32,8 @@ import {
   raceCourseFinishLabelFeature,
   raceCourseBenchmarkLabelTextSize,
   courseGoalPinLayout,
+  courseStartLineOverviewZoom,
+  RACE_START_LINEUP_HALF_WIDTH_METRES,
   MEDAL_GOLD,
   raceCourseSubline,
   raceCourseStartCoordinate,
@@ -39,6 +41,7 @@ import {
   raceCourseScene,
   courseInitialZoom,
   coursePortraitRadius,
+  COURSE_PORTRAIT_FULL_ZOOM,
   raceCourseLineWidthExpression,
   type CourseDistanceTarget,
   type RaceCourse,
@@ -161,15 +164,6 @@ const CENTERED_PADDING: CourseCameraPadding = { paddingTop: 0, paddingBottom: 0,
 function shortestHeadingDelta(from: number, to: number) {
   return (((to - from) % 360 + 540) % 360) - 180;
 }
-const START_NODE_RADIUS = 14;
-const START_FIELD_METRES = 20;
-// Mapbox uses a 512-point Mercator world at zoom zero.
-const MERCATOR_METRES_PER_POINT = 78271.516964;
-const startMetresPerPoint = START_FIELD_METRES / (
-  athleteNodeDiameter(START_NODE_RADIUS, false, true)
-  + 7 * athleteNodeDiameter(START_NODE_RADIUS, true, false)
-);
-
 const rememberedProgress = new Map<string, number>();
 const rememberedCameras = new Map<string, CourseCameraPose>();
 /** Entering an event starts from the same default camera its preview snapshot shows. */
@@ -299,13 +293,17 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     const [lane] = startLine.splice(viewer, 1);
     startLine.splice(Math.floor(startLine.length / 2), 0, lane);
   }
-  const startMarkers = startLine.map(lane => {
-    const selected = !lane.mystery && lane.id === selectedId;
-    return { lane, selected, width: athleteNodeDiameter(START_NODE_RADIUS, lane.mystery, selected) };
-  });
-  const startHeight = Math.max(0, ...startMarkers.map(marker => marker.width)) + 2;
   const initialPitch = initialFlat ? 0 : chasePitch;
-  const startZoom = Math.log2(MERCATOR_METRES_PER_POINT * Math.cos(course.coordinates[0][1] * Math.PI / 180) / startMetresPerPoint);
+  const startLinePixelSpanAtFullZoom = startLine.reduce((total, lane) => {
+    const selected = !lane.mystery && lane.id === selectedId;
+    const nodeRadius = coursePortraitRadius(COURSE_PORTRAIT_FULL_ZOOM, selected);
+    return total + athleteNodeDiameter(nodeRadius, lane.mystery, selected);
+  }, 0);
+  const startZoom = courseStartLineOverviewZoom(
+    course.coordinates[0][1],
+    RACE_START_LINEUP_HALF_WIDTH_METRES,
+    startLinePixelSpanAtFullZoom,
+  );
   const initialHeading = isFuelingCourse ? 0 : queuedStart ? courseForwardHeading(course, 0) : raceCourseRacerPosition(course, scene.selected?.metres ?? 0).heading;
   const cameraReady = useRef(false);
   const pose = useRef<CourseCameraPose>(restored.current ?? {
@@ -321,12 +319,22 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     heading: pose.current.bearing,
   });
   const [cameraZoom, setCameraZoom] = useState(() => pose.current.zoom);
-  const zoomFromFullSize = cameraZoom - startZoom;
-  // Keep the full-size portraits shoulder to shoulder when zooming in further.
-  // Below that zoom the lineup keeps its 20 m footprint while the portraits shrink.
-  const startSpacing = startMetresPerPoint * 2 ** -Math.max(0, zoomFromFullSize);
-  const startScale = Math.max(0.12, Math.min(1, 2 ** (0.75 * zoomFromFullSize)));
-  let startX = -startMarkers.reduce((total, marker) => total + marker.width, 0) / 2;
+  const startMarkers = startLine.map(lane => {
+    const selected = !lane.mystery && lane.id === selectedId;
+    const nodeRadius = coursePortraitRadius(cameraZoom, selected);
+    return {
+      lane,
+      selected,
+      nodeRadius,
+      width: athleteNodeDiameter(nodeRadius, lane.mystery, selected),
+    };
+  });
+  const startMarkerPixelSpan = startMarkers.reduce((total, marker) => total + marker.width, 0);
+  const startLineMetresPerUnit = startMarkerPixelSpan > 0
+    ? (2 * RACE_START_LINEUP_HALF_WIDTH_METRES) / startMarkerPixelSpan
+    : 0;
+  const startHeight = Math.max(0, ...startMarkers.map(marker => marker.width)) + 2;
+  let startX = -startMarkerPixelSpan / 2;
   const [ready, setReady] = useState(false), [error, setError] = useState(""), [flat, setFlat] = useState(restored.current ? restored.current.pitch === 0 : initialFlat);
   const showRaceBenchmarks = !onSnapshot && scene.finishRouteMetres != null && scene.finishRouteMetres > 0;
   const startCheckerShape = useMemo(
@@ -1053,6 +1061,24 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
           trimDistances={trimDistances} nativeClock={nativeFuelClock && syncReplayMarkers}
           simpleWake={nativeFuelCameraClock && syncReplayMarkers} />
       ) : null}
+      {!onSnapshot && queuedStart ? startMarkers.map(({ lane, selected, nodeRadius, width }) => {
+        const offset = (startX + width / 2) * startLineMetresPerUnit;
+        startX += width;
+        const coordinate = raceCourseStartCoordinate(course, offset);
+        return (
+          <MarkerView key={lane.id} coordinate={coordinate} anchor={{ x: 0.5, y: 0.5 }} allowOverlap allowOverlapWithPuck allowZElevate={false} priority={-1}>
+            <View collapsable={false} style={{ width, height: startHeight }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}`} onTouchStart={event => event.stopPropagation()} onPress={() => onSelect(lane.id)} style={{ width, height: startHeight }}>
+                <Svg width={width} height={startHeight} pointerEvents="none">
+                  <G transform={`translate(${width / 2} ${startHeight / 2})`}>
+                    <AthleteNode spherical={!flat} lane={lane} x={0} y={0} detail="" nodeRadius={nodeRadius} selected={selected} prefix={`${prefix}-${lane.id}`} />
+                  </G>
+                </Svg>
+              </Pressable>
+            </View>
+          </MarkerView>
+        );
+      }) : null}
       {!onSnapshot && startCheckerShape ? (
         <ShapeSource id="course-start-checker" shape={startCheckerShape}>
           <FillLayer
@@ -1123,22 +1149,6 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
           </MarkerView>
         );
       }) : null}
-      {startMarkers.map(({ lane, selected, width }) => {
-        const offset = (startX + width / 2) * startSpacing;
-        startX += width;
-        const coordinate = raceCourseStartCoordinate(course, offset);
-        return <MarkerView key={lane.id} coordinate={coordinate} anchor={{ x: 0.5, y: 0.5 }} allowOverlap allowOverlapWithPuck allowZElevate={false}>
-          <View collapsable={false} style={{ width, height: startHeight }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}`} onTouchStart={event => event.stopPropagation()} onPress={() => onSelect(lane.id)} style={{ width, height: startHeight, transform: [{ scale: startScale }] }}>
-              <Svg width={width} height={startHeight} pointerEvents="none">
-                <G transform={`translate(${width / 2} ${startHeight / 2})`}>
-                  <AthleteNode spherical={!flat} lane={lane} x={0} y={0} detail="" nodeRadius={START_NODE_RADIUS} selected={selected} prefix={`${prefix}-${lane.id}`} />
-                </G>
-              </Svg>
-            </Pressable>
-          </View>
-        </MarkerView>;
-      })}
       {!onSnapshot ? renderCallouts() : null}
     </MapView></View></GestureDetector>
     {!onSnapshot ? <MapAttribution bottom={Math.max(insets.bottom, sheetMinimum) + 8} /> : null}
