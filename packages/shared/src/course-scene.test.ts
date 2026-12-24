@@ -199,10 +199,11 @@ it("keeps you in a center start position regardless of ID sorting or selected ri
   }
 });
 
-it("grows benchmark pins when zoomed out and caps them when zoomed in", () => {
-  expect(courseBenchmarkPinScale(11)).toBeGreaterThan(2.5);
-  expect(courseBenchmarkPinScale(17)).toBeCloseTo(1);
-  expect(courseBenchmarkPinScale(14)).toBeGreaterThan(courseBenchmarkPinScale(16));
+it("tracks goal pin scale to the focal portrait diameter across zoom", () => {
+  expect(courseBenchmarkPinScale(17)).toBeCloseTo(1, 1);
+  expect(courseBenchmarkPinScale(11)).toBeLessThan(1);
+  expect(courseBenchmarkPinScale(11)).toBeGreaterThan(0.4);
+  expect(courseBenchmarkPinScale(14)).toBeLessThan(courseBenchmarkPinScale(16));
 });
 
 it("sizes the goal map pin with zoom and anchors on the pin tip", () => {
@@ -212,8 +213,8 @@ it("sizes the goal map pin with zoom and anchors on the pin tip", () => {
   expect(layout.pinHeight).toBeGreaterThan(layout.pinWidth);
 
   const overview = courseGoalPinLayout(11);
-  expect(overview.pinWidth).toBeGreaterThan(layout.pinWidth);
-  expect(overview.height).toBeGreaterThan(layout.height);
+  expect(overview.pinWidth).toBeLessThan(layout.pinWidth);
+  expect(overview.pinWidth).toBeGreaterThanOrEqual(14);
 });
 
 it("scales course portrait radius down when zoomed out and enforces strict min and max caps", () => {

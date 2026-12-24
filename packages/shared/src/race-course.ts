@@ -240,6 +240,10 @@ export function raceCourseFinishHeading(course: RaceCourse, routeMetres: number)
 const FINISH_CHECK_LIGHT = "#ffffff";
 const FINISH_CHECK_DARK = "#111418";
 const FINISH_HALF_ALONG_METRES = 2.8;
+/** Checkered start/finish band half-width across the roadway (metres). Slightly narrower than the athlete lineup. */
+export const RACE_START_CHECKER_HALF_ACROSS_METRES = 9.2;
+/** Start-line athlete row half-width in metres — a little wider than {@link RACE_START_CHECKER_HALF_ACROSS_METRES}. */
+export const RACE_START_LINEUP_HALF_WIDTH_METRES = 10.2;
 
 /** Ground-hugging checker crosswalk across the roadway at the finish (fixed physical metres). */
 export function raceCourseFinishCheckerFill(
@@ -257,7 +261,9 @@ export function raceCourseFinishCheckerFill(
   const center = raceCourseFinishCoordinate(course, finishMetres);
   const along = raceCourseFinishHeading(course, finishMetres);
   const cross = along + 90;
-  const halfAcross = 10;
+  const halfAcross = finishMetres === 0
+    ? RACE_START_CHECKER_HALF_ACROSS_METRES
+    : 10;
   const halfAlong = FINISH_HALF_ALONG_METRES;
   const corner = (alongSign: number, crossSign: number): LngLat =>
     destination(

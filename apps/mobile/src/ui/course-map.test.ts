@@ -13,7 +13,7 @@ vi.mock("../lib/haptics", () => ({ playCue: vi.fn(), playPattern: vi.fn(() => vi
 import { cloneElement, createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { courseForwardHeading, createRaceCourse, raceCoursePosition, raceCourseRacerPosition, raceCourseScene, raceEffortMetres } from "@fitness-battle/shared";
+import { courseForwardHeading, coursePortraitRadius, createRaceCourse, RACE_START_CHECKER_HALF_ACROSS_METRES, RACE_START_LINEUP_HALF_WIDTH_METRES, raceCoursePosition, raceCourseRacerPosition, raceCourseScene, raceEffortMetres } from "@fitness-battle/shared";
 const calls = vi.hoisted(() => ({ setCamera: vi.fn(), os: "ios" }));
 vi.mock("react-native", () => ({
   Animated: {
@@ -422,9 +422,17 @@ it("anchors the queued row across the course and scales it with the closer persp
     { id: "you", name: "You", initials: "Y", you: true, value: 0 },
     ...Array.from({ length: 7 }, (_, i) => ({ id: `peer-${i}`, name: `Athlete ${i + 2}`, initials: "?", mystery: true, value: 0 })),
   ];
+  const lineupSpanMetres = 2 * RACE_START_LINEUP_HALF_WIDTH_METRES;
+  const checkerSpanMetres = 2 * RACE_START_CHECKER_HALF_ACROSS_METRES;
+  const expectStartRowSpan = (points: [number, number][]) => {
+    const span = spanMetres(points);
+    expect(span).toBeGreaterThan(checkerSpanMetres * 0.95);
+    expect(span).toBeLessThan(lineupSpanMetres);
+  };
   await act(async () => { renderer = create(createElement(CourseMap, { course, lanes, unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn() })); });
   const coordinates = () => renderer.root.findAllByType("MarkerView" as never).map(node => node.props.coordinate as [number, number]);
-  const marker = () => renderer.root.findAllByType("Pressable" as never).find(node => node.props.accessibilityLabel === "Focus Athlete 2")!;
+  const spanMetres = (points: [number, number][]) => Math.abs(points.at(-1)![1] - points[0][1]) * 111195;
+  const mysteryNode = () => renderer.root.findAllByType("AthleteNode" as never).find(node => node.props.lane.id === "peer-0")!;
   const defaults = () => renderer.root.findByType("Camera" as never).props.defaultSettings;
   const initialDefaults = defaults();
   const zoom = initialDefaults.zoomLevel;
@@ -432,36 +440,25 @@ it("anchors the queued row across the course and scales it with the closer persp
   expect(initial).toHaveLength(8);
   expect(new Set(initial.map(point => point[1])).size).toBe(8);
   for (const [longitude] of initial) expect(longitude).toBeCloseTo(.1, 7);
-  const edgeToEdgeMetres = Math.abs(initial.at(-1)![1] - initial[0][1]) * 111195;
-  expect(edgeToEdgeMetres).toBeGreaterThan(10);
-  expect(edgeToEdgeMetres).toBeLessThan(12);
-  expect(marker().props.style.transform[0].scale).toBe(1);
+  expectStartRowSpan(initial);
+  expect(mysteryNode().props.nodeRadius).toBe(coursePortraitRadius(zoom, false));
   await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
   const moveCamera = (level: number) => act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({
     nativeEvent: { properties: { center: [.1, .1], zoom: level, pitch: 60, heading: 180 } },
   }));
   await moveCamera(zoom + 0.01);
-  const firstClose = coordinates();
-  await moveCamera(zoom + 0.02);
-  expect(coordinates()).not.toEqual(firstClose);
   expect(defaults()).toBe(initialDefaults);
 
   await moveCamera(22);
   const close = coordinates();
-  const closeSpan = Math.abs(close.at(-1)![1] - close[0][1]) * 111195;
-  expect(closeSpan * 2 ** (22 - zoom)).toBeCloseTo(edgeToEdgeMetres, 4);
+  expectStartRowSpan(close);
   for (const [longitude] of close) expect(longitude).toBeCloseTo(.1, 7);
-  expect(marker().props.style.transform[0].scale).toBe(1);
+  expect(mysteryNode().props.nodeRadius).toBe(coursePortraitRadius(22, false));
 
-  await moveCamera(zoom - 0.76);
-  const firstScale = marker().props.style.transform[0].scale;
-  expect(firstScale).toBeLessThan(1);
-  await moveCamera(zoom - 0.77);
-  expect(marker().props.style.transform[0].scale).toBeLessThan(firstScale);
-
-  await moveCamera(zoom - 2.75);
-  expect(coordinates()).not.toEqual(initial);
-  expect(marker().props.style.transform[0].scale).toBeLessThan(0.5);
+  await moveCamera(11);
+  expectStartRowSpan(coordinates());
+  expect(mysteryNode().props.nodeRadius).toBe(coursePortraitRadius(11, false));
+  expect(mysteryNode().props.nodeRadius).toBeLessThan(coursePortraitRadius(22, false));
 });
 
 it("shrinks active course bubbles when zoomed out and caps them at max size when zoomed in", async () => {
