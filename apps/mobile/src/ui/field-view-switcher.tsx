@@ -38,8 +38,9 @@ export function FieldViewSwitcher({
 
   const trigger = {
     width: 44, height: 44, alignItems: "center", justifyContent: "center",
-    borderRadius: 999, backgroundColor: value === "graph" ? c.card : "rgba(20, 20, 19, 0.72)",
-    borderWidth: 1, borderColor: value === "graph" ? c.line : "rgba(255, 255, 255, 0.2)",
+    borderRadius: 999, overflow: "hidden" as const,
+    backgroundColor: value === "graph" ? c.card : (hud.pillFill ?? "transparent"),
+    borderWidth: 1, borderColor: value === "graph" ? c.line : (hud.chrome?.borderColor ?? c.line),
     ...(value !== "graph" ? hud.chrome : undefined),
   } as const;
   const icon = <AppIcon name={VIEW_ICONS[value]} size={22} color={value === "graph" ? c.ink : hud.ink} />;

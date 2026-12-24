@@ -191,9 +191,8 @@ const f=useFocusStyles();
                 minHeight: 38,
                 paddingHorizontal: 12,
                 borderRadius: 19,
-                backgroundColor: "rgba(20, 20, 19, 0.72)",
-                borderWidth: 1,
-                borderColor: "rgba(255, 255, 255, 0.2)",
+                overflow: "hidden",
+                backgroundColor: "transparent",
                 justifyContent: "center",
                 ...hud.chrome,
               }}
@@ -573,7 +572,7 @@ const f=useFocusStyles();
           <GeographicCourse setPlaybackBlocked={timeline.setPlaybackBlocked} presentationActive={isFocused} trackBootLoading={!backgroundMode || isFocused} cardSessionKey={expanded} initialFlat={courseFlat} onFlatChange={setCourseFlat} onFollowChange={setFollowing} mapFollowing={following} followAthleteName={focusedLane?.name ?? me?.name ?? "your athlete"} onFollowChipPress={expanded && !queued ? () => toggleFollow(() => setCourseTarget(null)) : undefined} hiddenIds={hiddenIds} lanes={fieldLanes} unit={arena.unit} selectedId={expanded ? (selectedId ?? "") : ""} focusRequest={expanded ? focusRequest : 0} onSelect={id => { if (!hold.current?.suppressSelection()) selectAthlete(id); }} course={course} error={courseError} onRetry={retryCourse} distanceTarget={courseTarget} finishRouteMetres={finishRouteMetres} replay={courseReplay} replayPlaying={timeline.playing} scrubbing={timeline.scrubbing} onMapChromeChange={onOptionsChange ? handleMapChromeChange : undefined} optionsTop={expanded && !queued ? Math.max(insets.top, 0) + 6 : null} controlsBottom={expanded ? safeBottom + 136 + (backgroundMode ? 0 : 128) : 8} overlaysHidden={overlaysHidden} />
         </View>
         {!expanded ? <Pressable accessibilityRole="button" accessibilityLabel="Open 3D course in full screen" onPress={expandField} style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "flex-end", paddingBottom: 10 }}>
-          <View pointerEvents="none" style={{ backgroundColor: "rgba(20, 20, 19, 0.75)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Tap to open full screen</Text></View>
+          <View pointerEvents="none" style={{ overflow: "hidden", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Tap to open full screen</Text></View>
         </Pressable> : null}
       </View> : null}
       {sceneDimension === "2d" ? (
@@ -711,7 +710,7 @@ const f=useFocusStyles();
                           right: 0,
                           bottom: 0,
                           left: 0,
-                          backgroundColor: hud.light ? "rgba(255, 255, 255, 0.25)" : "rgba(20, 20, 19, 0.52)",
+                          backgroundColor: hud.light ? hud.surface?.backgroundColor : hud.pillFill,
                         }}
                       />
                       {selectedName ? (
@@ -762,7 +761,7 @@ const f=useFocusStyles();
                     label="Close full screen field"
                     onPress={() => persistent ? onExit?.() : setExpanded(false)}
                   />
-                  {onDetails ? <Pressable accessibilityRole="button" accessibilityLabel="Events & standings" onPress={onDetails} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: "rgba(20, 20, 19, 0.72)", ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Events & standings</Text></Pressable> : null}
+                  {onDetails ? <Pressable accessibilityRole="button" accessibilityLabel="Events & standings" onPress={onDetails} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, overflow: "hidden", backgroundColor: "transparent", ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Events & standings</Text></Pressable> : null}
                   {!onOptionsChange && viewControls}
                 </FieldOverlayView>
               )}

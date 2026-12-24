@@ -46,9 +46,8 @@ export function CoursePositionRail({
         paddingVertical: 10,
         width: 40,
         borderRadius: 20,
-        backgroundColor: "rgba(20, 20, 19, 0.72)",
-        borderWidth: 1,
-        borderColor: "rgba(255, 255, 255, 0.14)",
+        overflow: "hidden",
+        backgroundColor: "transparent",
         ...hud.chrome,
       }}
     >

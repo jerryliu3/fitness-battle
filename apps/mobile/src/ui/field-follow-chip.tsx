@@ -10,9 +10,8 @@ const mapChipStyle = {
   alignItems: "center" as const,
   justifyContent: "center" as const,
   borderRadius: 999,
-  backgroundColor: "rgba(20, 20, 19, 0.72)",
-  borderWidth: 1,
-  borderColor: "rgba(255, 255, 255, 0.2)",
+  overflow: "hidden" as const,
+  backgroundColor: "transparent",
 };
 
 export function FieldFollowChip({

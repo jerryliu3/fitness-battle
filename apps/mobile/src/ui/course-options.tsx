@@ -60,9 +60,9 @@ export function LayersMenu({
           paddingHorizontal: 0,
           justifyContent: "center",
           borderRadius: 999,
-          backgroundColor: buttonBackgroundColor ?? hud.chrome?.backgroundColor ?? "rgba(20, 20, 19, 0.72)",
+          backgroundColor: buttonBackgroundColor ?? hud.pillFill ?? hud.chrome?.backgroundColor,
           borderWidth: 1,
-          borderColor: buttonBorderColor ?? hud.chrome?.borderColor ?? "rgba(255, 255, 255, 0.2)",
+          borderColor: buttonBorderColor ?? hud.chrome?.borderColor,
         }, pressed && { opacity: 0.75 }]}
       >
         {buttonBackgroundColor === undefined && <MapHudBackdrop radius={22} />}

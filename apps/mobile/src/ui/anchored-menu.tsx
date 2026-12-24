@@ -79,7 +79,7 @@ function GlassMenuSurface() {
           StyleSheet.absoluteFill,
           {
             borderRadius: 16,
-            backgroundColor: hud.light ? hud.surface?.backgroundColor : "rgba(20, 20, 19, 0.86)",
+            backgroundColor: hud.light ? hud.surface?.backgroundColor : hud.pillFill,
           },
         ]}
       />
