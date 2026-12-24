@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -40,16 +40,12 @@ import { textStyle } from "../ui/section";
 import { useCourseFollow } from "../ui/use-course-follow";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { AthleteProfileSheet, type AthleteProfileSelection } from "./athlete-profile-sheet";
+import { OVERTAKE_PLAYBACK } from "./overtake-playback";
 import { GeographicCourse } from "./geographic-course";
 import { StandingsList } from "./standings-list";
 import { useCompetitionCourse } from "./use-competition-course";
 
 const OVERTAKE_PITCH_DEGREES = 75;
-export const OVERTAKE_PLAYBACK = {
-  metresPerSecond: 1000,
-  slowdownWeight: 6,
-  zoomBoost: 0.6 + Math.log2(1.3),
-};
 const PASS_PEAK_LEAD_METRES = 24;
 const PASS_APPROACH_METRES = 210;
 const PASS_RECOVERY_METRES = 55;
@@ -129,6 +125,7 @@ export function OvertakeReplay({
   const holding = useRef(false);
   const animation = useRef<number | null>(null);
   const confirmed = useRef(false);
+  const wasActive = useRef(active);
 
   const scene = useMemo(() => floatingCoreScene(moment, frame.progress), [moment, frame.progress]);
   const totalCharge = floatingCoreChargeTotal({ sport: moment.sport, deltaValue: scene.delta, unit: moment.unit, earnedXp });
@@ -174,10 +171,11 @@ export function OvertakeReplay({
     animation.current = requestAnimationFrame(settle);
   }, [cancel]);
 
-  const complete = () => {
-    if (frameState.current.progress >= 1) return;
-    pause();
-    update({ ...frameState.current, progress: 1 });
+  const complete = (finalFrame = frameState.current) => {
+    if (!active || frameState.current.progress >= 1) return;
+    cancel();
+    setPlaying(false);
+    update({ ...finalFrame, progress: 1, power: 0, overtakePulse: 0, zoomBoost: 0 });
     void playCue(HAPTIC_CUES[HAPTIC_PRESETS.arrivalSuccess]);
     const result = floatingCoreDistancePill(moment, floatingCoreScene(moment, 1));
     AccessibilityInfo.announceForAccessibility?.(
@@ -227,10 +225,6 @@ export function OvertakeReplay({
         remaining -= step;
       }
       const progress = easeMotionProgress(clock);
-      if (clock >= 1 || progress >= 1) {
-        complete();
-        return;
-      }
       const power = progress > 0 ? computeActivePower({ elapsedSinceHoldStartMs: elapsed, fromPower: from.power, clock }) : 0;
       const next = floatingCoreScene(moment, progress);
       const crossed = moment.plan.overtakenIds.filter(id =>
@@ -253,7 +247,12 @@ export function OvertakeReplay({
         ...frameState.current.passEffects.filter(pass => flowPhase * 1000 - (pass.seq ?? 0) < 950),
         ...crossed.map(id => ({ id, strength: 1, seq: flowPhase * 1000, style: passEffectStyle })),
       ];
-      update({ progress, power, overtakePulse, flowPhase, zoomBoost, passEffects });
+      const nextFrame = { progress, power, overtakePulse, flowPhase, zoomBoost, passEffects };
+      if (clock >= 1 || progress >= 1) {
+        complete(nextFrame);
+        return;
+      }
+      update(nextFrame);
       last = elapsed;
       previous = next;
       animation.current = requestAnimationFrame(tick);
@@ -270,6 +269,12 @@ export function OvertakeReplay({
   useEffect(() => {
     if (!active || reduced) pause(true);
   }, [active, reduced, pause]);
+  useLayoutEffect(() => {
+    if (active && !wasActive.current && initialCompleted) {
+      update({ ...REST, progress: 1 });
+    }
+    wasActive.current = active;
+  }, [active, initialCompleted]);
   const confirm = () => {
     if (confirmed.current) return;
     confirmed.current = true;
@@ -306,7 +311,7 @@ export function OvertakeReplay({
         fitRequest={fitRequest}
       />
       <View pointerEvents="box-none" style={[styles.header, { top: insets.top + 8 }]}>
-        <MaterialClose onPress={onBack ?? confirm} label="Close route progress" tinted />
+        <MaterialClose onPress={onBack ? () => { if (!confirmed.current) onBack(); } : confirm} label="Close route progress" tinted />
         <View style={[styles.score, hud.chrome]}>
           <MapHudBackdrop radius={24} tinted />
           <Text style={[textStyle("label"), { color: hud.ink }]}>{pill.text}</Text>
@@ -344,7 +349,7 @@ export function OvertakeReplay({
             <EnergyCoreOrb fraction={1 - frame.progress} label={String(remainingCharge)} caption="Charge"
               size={orbSize} active={playing} animated={false} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Skip animation" style={[styles.skip, styles.action, hud.chrome]} onPress={complete}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Skip animation" style={[styles.skip, styles.action, hud.chrome]} onPress={() => complete()}>
             <MapHudBackdrop radius={24} tinted />
             <Text style={[textStyle("label"), { color: hud.ink }]}>Skip</Text>
           </Pressable>
