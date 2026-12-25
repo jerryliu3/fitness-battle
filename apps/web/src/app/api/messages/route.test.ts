@@ -52,7 +52,7 @@ describe("/api/messages", () => {
       const unauth = await GET(new Request(`http://localhost/api/messages?scopeType=week_field&scopeId=${FIELD_ID}`));
       expect(unauth.status).toBe(401);
 
-      const badScope = await GET(new Request(`http://localhost/api/messages?scopeType=crew&scopeId=${FIELD_ID}`));
+      const badScope = await GET(new Request(`http://localhost/api/messages?scopeType=special_event_heat&scopeId=${FIELD_ID}`));
       expect(badScope.status).toBe(400);
     });
 
@@ -83,6 +83,10 @@ describe("/api/messages", () => {
                               { recipient_athlete_id: PEER_ID, recipient_user_id: PEER_ID },
                               { recipient_athlete_id: "synth:running:0", recipient_user_id: null },
                               { recipient_athlete_id: "99999999-9999-4999-8999-999999999999", recipient_user_id: null },
+                            ],
+                            message_reactions: [
+                              { reaction_key: "fire", actor_user_id: USER_ID },
+                              { reaction_key: "fire", actor_user_id: PEER_ID },
                             ],
                           },
                         ],
@@ -118,6 +122,7 @@ describe("/api/messages", () => {
           { athleteId: "synth:running:0", name: "Maya Chen" },
           { athleteId: "99999999-9999-4999-8999-999999999999", name: "Former athlete" },
         ],
+        reactions: [{ key: "fire", count: 2, reacted: true }],
       });
     });
   });
@@ -309,6 +314,81 @@ describe("/api/messages", () => {
         }),
       );
       expect(res.status).toBe(201);
+    });
+
+    it("supports crew broadcast presets with reciprocal pushes and 429 rate-limit mapping", async () => {
+      const rpc = vi.fn().mockResolvedValueOnce({
+        data: {
+          created: true,
+          crewName: "Morning Striders",
+          notifyUserIds: [PEER_ID],
+          message: {
+            id: MSG_ID,
+            scopeType: "crew",
+            scopeId: FIELD_ID,
+            senderAthleteId: USER_ID,
+            senderUserId: USER_ID,
+            triggerType: "manual",
+            triggerRefId: null,
+            presetKey: "crew_nice_work",
+            body: "Nice work out there!",
+            context: {},
+            createdAt: "2026-12-25T00:45:00.000Z",
+          },
+          recipients: [],
+        },
+        error: null,
+      });
+      competitionAuthorityDatabase.mockReturnValueOnce({
+        rpc,
+        from: () => makeProfileQuery([{ id: USER_ID, display_name: "Jerry" }]),
+      });
+
+      const ok = await POST(
+        new Request("http://localhost/api/messages", {
+          method: "POST",
+          body: JSON.stringify({
+            scopeType: "crew",
+            scopeId: FIELD_ID,
+            presetKey: "crew_nice_work",
+          }),
+        }),
+      );
+      expect(ok.status).toBe(201);
+      expect(rpc).toHaveBeenCalledWith("send_scope_broadcast_message", {
+        p_sender_user_id: USER_ID,
+        p_scope_type: "crew",
+        p_scope_id: FIELD_ID,
+        p_preset_key: "crew_nice_work",
+        p_body: "Nice work out there!",
+      });
+      expect(deliverNotificationToUser).toHaveBeenCalledWith(
+        expect.anything(),
+        PEER_ID,
+        {
+          category: "rival_moves",
+          title: "Jerry in Morning Striders",
+          body: "Nice work out there!",
+          path: "/(tabs)/field",
+        },
+        { requireLive: true, dedupeKey: `msg:${MSG_ID}:${PEER_ID}` },
+      );
+
+      competitionAuthorityDatabase.mockReturnValueOnce({
+        rpc: vi.fn().mockResolvedValueOnce({ data: null, error: { message: "rate_limited" } }),
+        from: () => makeProfileQuery([]),
+      });
+      const limited = await POST(
+        new Request("http://localhost/api/messages", {
+          method: "POST",
+          body: JSON.stringify({
+            scopeType: "crew",
+            scopeId: FIELD_ID,
+            presetKey: "crew_nice_work",
+          }),
+        }),
+      );
+      expect(limited.status).toBe(429);
     });
   });
 });

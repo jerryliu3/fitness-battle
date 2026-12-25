@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  CREW_MESSAGE_PRESETS,
+  FIELD_BROADCAST_PRESETS,
+  MESSAGE_REACTIONS,
   OVERTAKE_MESSAGE_GRACE_MS,
   OVERTAKE_MESSAGE_PRESETS,
+  aggregateMessageReactions,
   canPromptOvertakeMessage,
   contextualMessageToFeedRow,
   findMessagePreset,
   formatRecipientNames,
+  isMessageReactionKey,
   mergeContextualMessagesIntoFeed,
   resolveSyntheticAthleteName,
   type CompetitionFeedRow,
@@ -142,5 +147,32 @@ describe("contextual-messages", () => {
 
     const merged = mergeContextualMessagesIntoFeed(activityRows, [message]);
     expect(merged.map((r) => r.id)).toEqual(["act-2", "msg:m-1", "act-1"]);
+  });
+
+  it("validates field/crew broadcast presets and aggregates message reactions", () => {
+    expect(FIELD_BROADCAST_PRESETS).toHaveLength(4);
+    expect(CREW_MESSAGE_PRESETS).toHaveLength(4);
+    expect(findMessagePreset("field_big_week", "manual", "week_field")?.body).toBe("Let’s have a big week!");
+    expect(findMessagePreset("field_big_week", "manual", "crew")).toBeNull();
+    expect(findMessagePreset("crew_nice_work", "manual", "crew")?.body).toBe("Nice work out there!");
+    expect(findMessagePreset("crew_nice_work", "manual", "week_field")).toBeNull();
+
+    expect(MESSAGE_REACTIONS).toHaveLength(4);
+    expect(isMessageReactionKey("fire")).toBe(true);
+    expect(isMessageReactionKey("invalid")).toBe(false);
+
+    const summary = aggregateMessageReactions(
+      [
+        { reaction_key: "fire", actor_user_id: "u-1" },
+        { reaction_key: "fire", actor_user_id: "u-2" },
+        { reaction_key: "clap", actor_user_id: "u-2" },
+        { reaction_key: "ignored", actor_user_id: "u-1" },
+      ],
+      "u-1",
+    );
+    expect(summary).toEqual([
+      { key: "fire", count: 2, reacted: true },
+      { key: "clap", count: 1, reacted: false },
+    ]);
   });
 });

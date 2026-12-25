@@ -30,6 +30,7 @@ import { CrewRelay } from "./crew-relay";
 import { useCrewContractModal } from "./crew-passport";
 import { CrewBadgeCard } from "./crew-badge-card";
 import { CrewDerbyCard } from "./crew-derby";
+import { CrewMessagesCard } from "./crew-messages-card";
 import { useAuth } from "../lib/auth";
 import { requestApi } from "../lib/api";
 import { mobileEnv } from "../lib/env";
@@ -501,6 +502,8 @@ export function CrewOverview({ crewId, crewName, onSelectMember, onViewMembers, 
         })}
       </ScrollView>
     </View>}
+    <CrewMessagesCard crewId={crewId} />
+
     <CrewBadgeCard crewName={crewName} badges={passport.data?.badges} units={input.units} />
 
     <CrewDerbyCard crewId={crewId} sport={input.sport} units={input.units} />
