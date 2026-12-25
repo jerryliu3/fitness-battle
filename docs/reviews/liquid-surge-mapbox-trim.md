@@ -1,9 +1,10 @@
-# Liquid Surge map rendering
+# Liquid Surge presentation comparison
 
-Hold-to-fuel derives the avatar, gold ribbon endpoint, wake and camera target from the same forward playback sample. The fueled athlete stays on the route centerline while rivals can move sideways during a pass.
+The first native comparison puts the main athlete portrait, gold ribbon, and camera in Mapbox. It deliberately leaves the wake out of the native comparison. Existing binaries retain the segmented effect. This is a staging branch for device comparison before restoring the wake to the new renderer.
 
-- Mapbox keeps the route geometry static. A translucent layer draws the full course and a gold layer masks the portion the athlete has yet to earn. The gold stays filled after a full traversal, including on the return leg.
-- The 160 m wake uses the original bloom, molten body and bright core from #1295. Only its short, tapered geometry changes during playback. It follows the travelled distance through a turnaround and clears when the player arrives or resets the replay.
-- The hold-to-fuel camera receives center, bearing and pass zoom together. It follows the committed athlete position and smooths bearing changes. Pitch and user zoom remain under gesture control.
+- TypeScript builds one distance/zoom curve. Native receives the static route, the curve, and small play, pause, speed and seek controls. The JavaScript fallback samples that same curve.
+- The existing CADisplayLink and Choreographer advance elapsed time on the UI thread. They sample route metres once, then update the Mapbox location-indicator sprite, the line trim, and the camera from that result. No per-frame route or portrait geometry crosses the React bridge.
+- Mapbox captures the existing circular avatar as a sprite and refreshes it when the picture loads. Progress reports come back to React at a lower cadence for the overlays and pass presentation. Rival portraits still use the existing marker path.
+- Seek epochs reset the cursor on Skip and Replay. The camera retains pitch and defers to map gestures. Compete keeps its existing replay clock and map markers.
 
-PRs #1320, #1331, #1390, #1395 and #1397 moved portions of this effect between React and the patched native replay clock. Native projection from geographic coordinates loses the along-route distance at crossings and turnarounds. Retaining its previous trim introduces history dependence after a reset. Hold-to-fuel no longer enables that clock or provides a native fuel track. The dependency patch remains in place for installed binary compatibility and ordinary Compete playback retains its native follow behavior.
+Compare consecutive device frames on a straightaway, through a turn, and after Replay. Only restore the bloom, body, and core to the new renderer once the base comparison shows continuous, aligned motion on both platforms. Add the wake to this path and compare again before release.

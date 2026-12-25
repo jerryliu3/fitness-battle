@@ -3,6 +3,7 @@ vi.mock("./course-liquid-surge", () => ({
   CourseLiquidRoute: "CourseLiquidRoute",
   courseLiquidTrimDistances: () => [0, 1],
 }));
+vi.mock("./user-avatar", () => ({ UserAvatar: "UserAvatar" }));
 vi.mock("./map-attribution", () => ({ MapAttribution: "MapAttribution" }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) }));
 vi.mock("./app-icon", () => ({ AppIcon: "AppIcon" }));
@@ -68,7 +69,7 @@ vi.mock("react-native-gesture-handler", () => ({
     },
   },
 }));
-vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer", RasterDemSource: "RasterDemSource", Terrain: "Terrain" }));
+vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer", RasterDemSource: "RasterDemSource", Terrain: "Terrain", Images: "Images", Image: "MapImage" }));
 import CourseMap from "./course-map";
 let renderer: ReactTestRenderer;
 type TestFrame = (time: number) => void;
@@ -698,6 +699,40 @@ it("commits the fueled portrait, route tip and camera without native replay inte
   expect(calls.setCamera.mock.lastCall![0]).toMatchObject({
     centerCoordinate: raceCoursePosition(course, 1000).coordinate, zoomLevel: 15, animationMode: "none",
   });
+});
+
+it("gives native fueling a fixed plan and removes the primary view annotation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const course = createRaceCourse("Marin", [[.1, .1], [.12, .1]]);
+  const onMode = vi.fn();
+  const onProgress = vi.fn();
+  const timeline: [number, number, number][] = [[0, 0, 0], [1500, 1, 0]];
+  const draw = (playing: boolean) => createElement(CourseMap, {
+    course, lanes: [{ id: "you", name: "You", initials: "Y", value: .5, you: true }],
+    unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(), mapFollowing: true,
+    replay: { focus: 0, passEffects: [], historical: false },
+    liquidSurge: { power: 0, flowPhase: 0, overtakePulse: 0, arrived: false, nativePlayback: {
+      timeline, startMetres: 500, distanceMetres: 1000, position: { epoch: 2, progress: 0 }, playing,
+      speed: 1, onMode, onProgress,
+    } },
+  });
+  await act(async () => { renderer = create(draw(false), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
+  const map = () => renderer.root.findByType("Map" as never);
+  const observer = () => renderer.root.findByType("Observer" as never);
+  await act(async () => map().props.onDidFinishLoadingMap());
+  await act(async () => observer().props.onCameraChanged({ nativeEvent: { gestures: { fuelReplayClock: true } } }));
+  expect(renderer.root.findAllByType("MarkerView" as never)).toHaveLength(0);
+  expect(renderer.root.findByType("MapImage" as never).props.name).toBe("fuel-replay-portrait");
+  const plan = map().props.fuelPlan;
+  expect(plan[1]).toEqual([[0, 500, 0, 0], [1500, 1500, 0, 1]]);
+  expect(onMode).toHaveBeenLastCalledWith(true);
+  await act(async () => renderer.update(draw(true)));
+  expect(map().props.fuelPlan).toBe(plan);
+  expect(map().props.fuelControl).toEqual([2, 0, 1, 1, 0]);
+  await act(async () => observer().props.onCameraChanged({ nativeEvent: { gestures: {
+    fuelReplayClock: true, fuelReplayProgress: 0.5, fuelReplayEpoch: 2,
+  } } }));
+  expect(onProgress).toHaveBeenCalledWith(0.5, 2);
 });
 
 it("keeps the selected Steps portrait at the same geographic coordinate as the replay camera", async () => {
