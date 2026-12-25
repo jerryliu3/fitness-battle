@@ -964,6 +964,17 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     fuelSeek !== undefined && fuelSpeed !== undefined ? [
       fuelEpoch, fuelSeek, fuelSpeed, fuelPlaying ? 1 : 0, flat ? 1 : 0,
     ] : undefined, [nativeFuel, ready, active, fuelEpoch, fuelSeek, fuelSpeed, fuelPlaying, flat]);
+  const styleImportConfig = useMemo(() => ({
+    lightPreset,
+    show3dObjects: richBasemap,
+    show3dBuildings: richBasemap,
+    show3dLandmarks: richBasemap,
+    show3dFacades: richBasemap,
+    show3dTrees: richBasemap,
+    showHdRoads: richBasemap,
+    showIndoor: richBasemap,
+    showLandmarkIcons: richBasemap,
+  }), [lightPreset, richBasemap]);
   return <View style={{ flex: 1, minHeight: 0 }} onLayout={({ nativeEvent }) => {
     mapHeight.current = nativeEvent.layout.height;
     if (isFuelingCourse && nativeEvent.layout.width > 0) {
@@ -1023,17 +1034,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       <StyleImport
         id="basemap"
         existing
-        config={{
-          lightPreset,
-          show3dObjects: richBasemap,
-          show3dBuildings: richBasemap,
-          show3dLandmarks: richBasemap,
-          show3dFacades: richBasemap,
-          show3dTrees: richBasemap,
-          showHdRoads: richBasemap,
-          showIndoor: richBasemap,
-          showLandmarkIcons: richBasemap,
-        }}
+        config={styleImportConfig}
       />
       {isFuelingCourse ? (
         <RasterDemSource id="fuel-terrain" url="mapbox://mapbox.mapbox-terrain-dem-v1" tileSize={512}>

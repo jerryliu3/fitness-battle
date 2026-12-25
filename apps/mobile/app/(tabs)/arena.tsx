@@ -2,7 +2,7 @@ import { CompetitionSheetHeight } from "../../src/ui/competition-sheet-height";
 import { PointsTimeline } from "../../src/features/points-timeline";
 import { CompetitionPanel } from "../../src/features/competition-panel";
 import { BroadcastFeedOverlay, RaceBroadcastToggles, useRaceBroadcastState } from "../../src/features/race-broadcast";
-import { CompetitionTimelineProvider, CompetitionTimelineControls, useCompetitionTimeline } from "../../src/features/competition-timeline-context";
+import { CompetitionTimelineProvider, CompetitionTimelineControls } from "../../src/features/competition-timeline-context";
 import { ReplayFocusProvider } from "../../src/features/replay-focus-context";
 import { EventRegistration } from "../../src/features/event-registration";
 import { SpecialEventFullscreen } from "../../src/features/special-event-fullscreen";
@@ -17,10 +17,9 @@ import { CompeteIcon, EventArt, CrewEvents, ExploreEvents, CompeteResults, Overt
 import { CompeteHomeScroll } from "../../src/ui/compete-home-scroll";
 import { CompeteSheet } from "../../src/ui/compete-sheet";
 import { SectionStack, AppText } from "../../src/ui/section";
-import { accountTimeZone, APP_TIMEZONE, buildSportingWorldModel, colorModeForLightPreset, COMPETE_CATEGORIES, competitionCourseWindow, competePeriodWindow, formatCompeteCountdown, resolveSportingWorldTarget, SHELL_SPACING, sortSpecialEvents, weeklyCompetitionLastDay, weeklyEventOptedIn, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, getAppColors, isMetricCompete, type CompeteCategory, type CompeteCountdown, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportingWorldPin } from "@fitness-battle/shared";
+import { APP_TIMEZONE, buildSportingWorldModel, colorModeForLightPreset, COMPETE_CATEGORIES, competitionCourseWindow, competePeriodWindow, formatCompeteCountdown, resolveSportingWorldTarget, SHELL_SPACING, sortSpecialEvents, weeklyCompetitionLastDay, weeklyEventOptedIn, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, getAppColors, isMetricCompete, type CompeteCategory, type CompeteCountdown, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportingWorldPin } from "@fitness-battle/shared";
 import { ScopedThemeProvider, useAppTheme } from "../../src/appearance";
 import { useLocalLightPreset } from "../../src/ui/use-local-light-preset";
-import { useReplayLightPreset } from "../../src/ui/use-replay-light-preset";
 import { useThemeColors } from "../../src/theme";
 import { useFocusStyles } from "../../src/ui/focus";
 import {
@@ -320,9 +319,11 @@ const f=useFocusStyles();
   const queue = selectedSport ? competitionQueue(state, selectedSport, now) : null;
   const queued = Boolean(queue?.queued || queue?.awaitingField);
   const metricImmersive = selectedSport ? isMetricCompete(selectedSport) : false;
+  const localLightPreset = useLocalLightPreset();
   const scopedPointsTheme = persistent && metricImmersive && !queued;
   const scopedMapTheme = experience.immersive && persistent && Boolean(selectedSport) && !metricImmersive && !queued;
   const pointsMode = pointsThemeOverride ?? appMode;
+  const mapMode = colorModeForLightPreset(localLightPreset);
   const pointsPaper = scopedPointsTheme ? getAppColors(pointsMode).paper : c.paper;
   const track = competitionTrack(selectedSport && selectedSport !== "sleep" ? selectedSport : state.primary);
   const arenaSport = selectedSport && selectedSport !== "sleep" ? selectedSport : state.primary;
@@ -645,28 +646,11 @@ const f=useFocusStyles();
           {content}
         </ScopedThemeProvider>
       ) : scopedMapTheme ? (
-        <MapLightThemeScope timeZone={accountTimeZone(state)}>
+        <ScopedThemeProvider mode={mapMode}>
           {content}
-        </MapLightThemeScope>
+        </ScopedThemeProvider>
       ) : content}
     </CompetitionTimelineProvider></CompetitionSheetHeight></ReplayFocusProvider>
-  );
-}
-
-function MapLightThemeScope({ timeZone, children }: { timeZone?: string; children: React.ReactNode }) {
-  const timeline = useCompetitionTimeline();
-  const localLightPreset = useLocalLightPreset();
-  const replayLightPreset = useReplayLightPreset({
-    active: Boolean(timeline?.frame),
-    timeMs: timeline?.timeMs ?? 0,
-    timeZone,
-    scrubbing: timeline?.scrubbing ?? false,
-    playing: timeline?.playing ?? false,
-  });
-  return (
-    <ScopedThemeProvider mode={colorModeForLightPreset(replayLightPreset ?? localLightPreset)}>
-      {children}
-    </ScopedThemeProvider>
   );
 }
 
