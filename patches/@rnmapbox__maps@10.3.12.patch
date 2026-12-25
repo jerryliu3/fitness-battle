@@ -1078,10 +1078,10 @@ index d62ffac494f652630ce89e4500d9a8454029048f..b21e24d28fe6ec0ea1456da8432b239d
      @ReactProp(name = "pitchEnabled")
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..0f79bb01e37e64ed5f1d9267b0d614d18a95e10a
+index 0000000000000000000000000000000000000000..3e53865e3a769032e410f6a971982dd42257bbd1
 --- /dev/null
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
-@@ -0,0 +1,437 @@
+@@ -0,0 +1,443 @@
 +package com.rnmapbox.rnmbx.components.mapview
 +
 +import android.view.Choreographer
@@ -1487,16 +1487,22 @@ index 0000000000000000000000000000000000000000..0f79bb01e37e64ed5f1d9267b0d614d1
 +        presentMarkers(markers, map)
 +        val nextTrim = trailTrim.advance(at, stepDuration, buffered)
 +        val style = map.savedStyle
-+        if (nextTrim != null && style != null && style.styleLayerExists("compete-replay-painted") &&
-+            (lastTrimPainted == null || abs(lastTrimPainted!! - nextTrim) > 1e-6)) {
-+            style.setStyleLayerProperty(
-+                "compete-replay-painted",
-+                "line-trim-offset",
-+                com.mapbox.bindgen.Value.valueOf(listOf(com.mapbox.bindgen.Value.valueOf(nextTrim), com.mapbox.bindgen.Value.valueOf(1.0))),
-+            )
-+            lastTrimPainted = nextTrim
++        var trimWaiting = false
++        if (nextTrim != null) {
++            if (style != null && style.styleLayerExists("compete-replay-painted")) {
++                if (lastTrimPainted == null || abs(lastTrimPainted!! - nextTrim) > 1e-6) {
++                    style.setStyleLayerProperty(
++                        "compete-replay-painted",
++                        "line-trim-offset",
++                        com.mapbox.bindgen.Value.valueOf(listOf(com.mapbox.bindgen.Value.valueOf(nextTrim), com.mapbox.bindgen.Value.valueOf(1.0))),
++                    )
++                    lastTrimPainted = nextTrim
++                }
++            } else {
++                trimWaiting = true
++            }
 +        }
-+        if (!center.isMoving(at) && !trailTrim.isMoving(at) && !markersMoving && headingTarget == null) {
++        if (!center.isMoving(at) && !trailTrim.isMoving(at) && !trimWaiting && !markersMoving && headingTarget == null) {
 +            stopChoreographer()
 +        }
 +    }
@@ -2110,10 +2116,10 @@ index 44723fc47cff9b88f4565b19ee0ae435e0135622..c31e36a5704916533531902294842fa6
        .timestamp = [state[@"timestamp"] doubleValue],
      };
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
-index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8c34c732a 100644
+index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..8921286a3e5231e58f57844437e7071f871f3439 100644
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
-@@ -1,6 +1,370 @@
+@@ -1,6 +1,376 @@
  @_spi(Restricted) @_spi(Experimental) import MapboxMaps
  import Turf
  import MapKit
@@ -2453,13 +2459,19 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8
 +      map.renderingReplayFrame = false
 +    }
 +    presentMarkers(markers, map: map)
-+    if let nextTrim = trailTrim.advance(at: at, duration: duration, buffered: buffered),
-+       view.mapboxMap.layerExists(withId: "compete-replay-painted"),
-+       lastTrimPainted.map({ abs($0 - nextTrim) > 1e-6 }) ?? true {
-+      try? view.mapboxMap.setLayerProperty(for: "compete-replay-painted", property: "line-trim-offset", value: [nextTrim, 1])
-+      lastTrimPainted = nextTrim
++    let nextTrim = trailTrim.advance(at: at, duration: duration, buffered: buffered)
++    var trimWaiting = false
++    if let nextTrim {
++      if view.mapboxMap.layerExists(withId: "compete-replay-painted") {
++        if lastTrimPainted.map({ abs($0 - nextTrim) > 1e-6 }) ?? true {
++          try? view.mapboxMap.setLayerProperty(for: "compete-replay-painted", property: "line-trim-offset", value: [nextTrim, 1])
++          lastTrimPainted = nextTrim
++        }
++      } else {
++        trimWaiting = true
++      }
 +    }
-+    if !center.isMoving(at: at) && !trailTrim.isMoving(at: at) && !markersMoving && headingTarget == nil { stopDisplayLink() }
++    if !center.isMoving(at: at) && !trailTrim.isMoving(at: at) && !trimWaiting && !markersMoving && headingTarget == nil { stopDisplayLink() }
 +  }
 +
 +  private func presentMarkers(_ markers: [RNMBXMarkerView], map: RNMBXMapView) {
@@ -2484,7 +2496,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8
  
  public typealias RNMBXMapViewFactoryFunc = (String, RNMBXMapView) -> (MapView?)
  
-@@ -241,7 +605,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -241,7 +611,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    private var isPendingInitialLayout = true
    private var wasGestureActive = false
@@ -2493,7 +2505,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8
  
    var layerWaiters : [String:[(String) -> Void]] = [:]
  
-@@ -445,6 +809,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -445,6 +815,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    @objc public override func layoutSubviews() {
      super.layoutSubviews()
@@ -2501,7 +2513,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8
      if let camera = reactCamera {
        if (isPendingInitialLayout) {
          isPendingInitialLayout = false;
-@@ -693,6 +1058,12 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -693,6 +1064,12 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    struct GestureSettings {
@@ -2514,7 +2526,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +1077,78 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -706,11 +1083,78 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    var gestureSettings = GestureSettings()
@@ -2593,7 +2605,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1192,79 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -754,13 +1198,79 @@ open class RNMBXMapView: UIView, RCTInvalidating {
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
@@ -2673,7 +2685,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1521,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -1017,7 +1527,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -2682,7 +2694,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1661,7 +2165,40 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1661,7 +2171,40 @@ extension RNMBXMapView: GestureManagerDelegate {
      }
    }
  
@@ -2723,7 +2735,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8
      #if DEBUG
      print("[RNMBXMapView] gesture didBegin type=\(gestureType) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1672,6 +2209,10 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1672,6 +2215,10 @@ extension RNMBXMapView: GestureManagerDelegate {
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool) {
@@ -2734,7 +2746,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8
      #if DEBUG
      print("[RNMBXMapView] gesture didEnd type=\(gestureType) willAnimate=\(willAnimate) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1680,6 +2221,7 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1680,6 +2227,7 @@ extension RNMBXMapView: GestureManagerDelegate {
      }
      if !willAnimate {
        isGestureActive = false
@@ -2742,7 +2754,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8
      }
    }
  
-@@ -1691,6 +2233,7 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1691,6 +2239,7 @@ extension RNMBXMapView: GestureManagerDelegate {
        d.gestureManager(gestureManager, didEndAnimatingFor: gestureType)
      }
      isGestureActive = false
