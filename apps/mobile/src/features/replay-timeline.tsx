@@ -5,7 +5,7 @@ import { useThemeColors } from "../theme";
 import { PARTICIPANT_SELECTED_GOLD } from "@fitness-battle/shared";
 export type ReplayTimelineMarker = { fraction: number; kind?: "gain" | "loss"; cursor?: number };
 
-export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, label = "Competition replay timeline", timeBased = false, floating = false, markers = [], markerCursor, seams = [] }: { cursor: number; count: number; caption: string; onSeek: (cursor: number, dragging?: boolean) => void; onSeekMarker?: (eventCursor: number, fraction?: number) => void; label?: string; timeBased?: boolean; floating?: boolean; markers?: readonly ReplayTimelineMarker[]; markerCursor?: number; seams?: readonly number[] }) {
+export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, label = "Competition replay timeline", timeBased = false, floating = false, markers = [], markerCursor }: { cursor: number; count: number; caption: string; onSeek: (cursor: number, dragging?: boolean) => void; onSeekMarker?: (eventCursor: number, fraction?: number) => void; label?: string; timeBased?: boolean; floating?: boolean; markers?: readonly ReplayTimelineMarker[]; markerCursor?: number }) {
   const hud = useMapHud();
   const c = useThemeColors();
   const width = useRef(1), left = useRef(0);
@@ -64,22 +64,6 @@ export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, l
     <View pointerEvents="none" style={[s.rail, { backgroundColor: floating ? hud.light ? hud.muted : "#ffffff50" : c.line }]}>
       <View style={{ width: `${progressPct}%`, height: "100%", backgroundColor: c.chartSeries }} />
     </View>
-    {seams.map((fraction, index) => (
-      <View
-        key={`seam:${fraction}:${index}`}
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          left: `${Math.max(0, Math.min(1, fraction)) * 100}%`,
-          marginLeft: -1,
-          width: 2,
-          height: 8,
-          borderRadius: 1,
-          backgroundColor: floating ? (hud.light ? c.paper : "#0b141c") : c.paper,
-          opacity: 0.85,
-        }}
-      />
-    ))}
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>{Array.from({ length: 25 }, (_, i) => <View key={i} style={{ width: 1, height: i % 6 === 0 ? 10 : 5, backgroundColor: floating ? hud.ink : c.muted, opacity: .5 }} />)}</View>
     {markers.map((marker, index) => {
       const playhead = count > 0 ? cursor / count : 0;
