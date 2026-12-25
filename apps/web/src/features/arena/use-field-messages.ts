@@ -8,14 +8,15 @@ export function useFieldMessages(
   state: CompeteState,
   sport: SportId,
   active: boolean,
-): ContextualMessage[] {
+) {
   const { user, offlineMode } = useAuth();
   const { debugActive } = useCompete();
   const fieldId = state.enrollments.find((e) => e.sport === sport)?.fieldId ?? null;
+  const canPost = Boolean(active && fieldId && user && !offlineMode && !debugActive);
   const [messages, setMessages] = useState<ContextualMessage[]>([]);
 
   useEffect(() => {
-    if (!active || !fieldId || !user || offlineMode || debugActive) {
+    if (!canPost || !fieldId) {
       setMessages([]);
       return;
     }
@@ -45,7 +46,7 @@ export function useFieldMessages(
       cancelled = true;
       controller.abort();
     };
-  }, [active, fieldId, user?.id, offlineMode, debugActive]);
+  }, [canPost, fieldId, user?.id]);
 
-  return messages;
+  return { messages, setMessages, fieldId, canPost, userId: user?.id ?? null };
 }
