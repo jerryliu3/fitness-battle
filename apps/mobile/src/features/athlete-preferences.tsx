@@ -23,7 +23,7 @@ export function AthletePreferencesFields({
   const SHELL_COLORS = useThemeColors();
   const f = useFocusStyles();
   const { user } = useAuth();
-  const { enrolled, saving, setExperimentsEnrolled } = useExperiments();
+  const { enrolled, saving, error: experimentsError, setExperimentsEnrolled } = useExperiments();
   const nowMs = competeNow(state).getTime();
 
   return (
@@ -136,7 +136,7 @@ export function AthletePreferencesFields({
           <View style={f.grow}>
             <AppText role="label">Enroll in experiments</AppText>
             <AppText role="caption" secondary>
-              Opt into early features on this account
+              {experimentsError ?? "Opt into early features on this account"}
             </AppText>
           </View>
           <AppSwitch

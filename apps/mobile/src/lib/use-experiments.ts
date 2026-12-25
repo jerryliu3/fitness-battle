@@ -6,10 +6,19 @@ import {
 import { useAuth } from "./auth";
 import { mobileEnv } from "./env";
 
-async function loadSupabase() {
+type SupabaseClientType = typeof import("./supabase").supabase;
+
+function getSupabase(): SupabaseClientType | null {
   if (!mobileEnv.supabaseUrl || !mobileEnv.supabaseAnonKey) return null;
-  const mod = await import("./supabase");
-  return mod.supabase;
+  try {
+    // Synchronous require avoids Metro/Hermes async chunk loading while keeping
+    // unit tests that omit Supabase env vars from crashing at module import time.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require("./supabase") as { supabase?: SupabaseClientType };
+    return mod.supabase ?? null;
+  } catch {
+    return null;
+  }
 }
 
 type Listener = (value: boolean) => void;
@@ -33,6 +42,7 @@ export function useExperiments() {
     user?.id && cachedUserId === user.id ? cachedEnrolled : false,
   );
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const onChange: Listener = (v) => setEnrolled(v);
@@ -55,20 +65,19 @@ export function useExperiments() {
       setEnrolled(cachedEnrolled);
       return;
     }
+    const supabase = getSupabase();
+    if (!supabase) return;
     let cancelled = false;
-    void loadSupabase().then((supabase) => {
-      if (cancelled || !supabase) return;
-      supabase
-        .from("athlete_prefs")
-        .select("experiments_enrolled")
-        .eq("user_id", user.id)
-        .maybeSingle()
-        .then(({ data }) => {
-          if (!cancelled) {
-            broadcast(user.id, Boolean(data?.experiments_enrolled));
-          }
-        });
-    });
+    void supabase
+      .from("athlete_prefs")
+      .select("experiments_enrolled")
+      .eq("user_id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) {
+          broadcast(user.id, Boolean(data?.experiments_enrolled));
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -78,16 +87,30 @@ export function useExperiments() {
     async (next: boolean) => {
       if (!user || saving) return;
       const prev = cachedUserId === user.id ? cachedEnrolled : enrolled;
+      setError(null);
       broadcast(user.id, next);
       if (offlineMode) return;
-      const supabase = await loadSupabase();
-      if (!supabase) return;
+      const supabase = getSupabase();
+      if (!supabase) {
+        broadcast(user.id, prev);
+        setError("Account sync is unavailable.");
+        return;
+      }
       setSaving(true);
-      const { error } = await supabase.rpc("set_experiments_enrolled", {
-        p_enabled: next,
-      });
-      if (error) broadcast(user.id, prev);
-      setSaving(false);
+      try {
+        const { error: rpcError } = await supabase.rpc("set_experiments_enrolled", {
+          p_enabled: next,
+        });
+        if (rpcError) {
+          broadcast(user.id, prev);
+          setError(rpcError.message || "Could not update experiment enrollment.");
+        }
+      } catch (err) {
+        broadcast(user.id, prev);
+        setError(err instanceof Error ? err.message : "Could not update experiment enrollment.");
+      } finally {
+        setSaving(false);
+      }
     },
     [user, saving, enrolled, offlineMode],
   );
@@ -102,6 +125,7 @@ export function useExperiments() {
   return {
     enrolled,
     saving,
+    error,
     setExperimentsEnrolled,
     mapbox3dAvatars,
     flagKey: EXPERIMENT_FLAGS.mapbox3dAvatars,
