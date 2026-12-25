@@ -78,9 +78,10 @@ describe("OvertakeMessagePicker", () => {
       renderer = create(createElement(OvertakeMessagePicker, { moment: makeMoment() }));
     });
     const buttons = renderer.root.findAllByType("Pressable" as never);
-    expect(buttons).toHaveLength(6);
+    const presetButtons = buttons.filter((b) => String(b.props.accessibilityLabel).startsWith("Send "));
+    expect(presetButtons).toHaveLength(6);
 
-    const onYourLeft = buttons.find((b) => b.props.accessibilityLabel === "Send On your left.");
+    const onYourLeft = presetButtons.find((b) => b.props.accessibilityLabel === "Send On your left.");
     expect(onYourLeft).toBeDefined();
 
     await act(async () => {
@@ -94,5 +95,48 @@ describe("OvertakeMessagePicker", () => {
     expect(mocks.playCue).toHaveBeenCalledWith("success");
     const texts = renderer.root.findAllByType("Text" as never).map((t) => String(t.props.children));
     expect(texts.some((t) => t.includes("On your left."))).toBe(true);
+  });
+
+  it("allows narrowing multi-overtake targets to a specific rival", async () => {
+    mocks.sendOvertakeMessage.mockResolvedValueOnce({
+      id: "m-2",
+      body: "Your move.",
+    });
+
+    let renderer!: ReactTestRenderer;
+    act(() => {
+      renderer = create(
+        createElement(OvertakeMessagePicker, {
+          moment: makeMoment({
+            lanes: [
+              { id: "u-2", name: "Alex Smith", initials: "AS", you: false, value: 10 },
+              { id: "synth:running:0", name: "Maya Chen", initials: "MC", you: false, value: 9 },
+            ],
+          }),
+        }),
+      );
+    });
+
+    const toggleAlex = renderer.root
+      .findAllByType("Pressable" as never)
+      .find((b) => b.props.accessibilityLabel === "Toggle Alex");
+    expect(toggleAlex).toBeDefined();
+
+    act(() => {
+      toggleAlex!.props.onPress();
+    });
+
+    const yourMove = renderer.root
+      .findAllByType("Pressable" as never)
+      .find((b) => b.props.accessibilityLabel === "Send Your move.");
+    await act(async () => {
+      await yourMove!.props.onPress();
+    });
+
+    expect(mocks.sendOvertakeMessage).toHaveBeenCalledWith("tok", {
+      overtakeReceiptId: "44444444-4444-4444-8444-444444444444",
+      presetKey: "overtake_your_move",
+      recipientAthleteIds: ["synth:running:0"],
+    });
   });
 });
