@@ -8,7 +8,11 @@ export interface RacerStudioSheetProps {
   visible: boolean;
   initialRecipe?: AvatarRecipe | null;
   onClose: () => void;
-  onSave: (payload: { recipe: AvatarRecipe; headshotJpegBase64: string }) => void;
+  onSave: (payload: {
+    recipe: AvatarRecipe;
+    headshotJpegBase64: string;
+    glbBase64?: string;
+  }) => void;
 }
 
 /**
@@ -45,7 +49,11 @@ export function RacerStudioSheet({
       } else if (msg.type === "avatar-save") {
         const recipe = parseAvatarRecipe(msg.recipe);
         if (recipe && typeof msg.headshotJpegBase64 === "string" && msg.headshotJpegBase64.length > 0) {
-          onSave({ recipe, headshotJpegBase64: msg.headshotJpegBase64 });
+          onSave({
+            recipe,
+            headshotJpegBase64: msg.headshotJpegBase64,
+            glbBase64: typeof msg.glbBase64 === "string" ? msg.glbBase64 : undefined,
+          });
         }
         onClose();
       } else if (msg.type === "avatar-cancel" || msg.type === "avatar-unavailable") {

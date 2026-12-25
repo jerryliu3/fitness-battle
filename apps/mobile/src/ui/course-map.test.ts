@@ -68,8 +68,10 @@ vi.mock("react-native-gesture-handler", () => ({
     },
   },
 }));
-vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer", RasterDemSource: "RasterDemSource", Terrain: "Terrain", VectorSource: "VectorSource", FillExtrusionLayer: "FillExtrusionLayer", Images: "Images" }));
+vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer", RasterDemSource: "RasterDemSource", Terrain: "Terrain", VectorSource: "VectorSource", FillExtrusionLayer: "FillExtrusionLayer", Images: "Images", Models: "Models", ModelLayer: "ModelLayer" }));
 vi.mock("./hybrid-facade-images", () => ({ HYBRID_FACADE_IMAGES: { home0: 1 }, HYBRID_STATIC_SPRITE_COUNTS: { homes: 4, towers: 3 } }));
+vi.mock("./hybrid-racer-models", () => ({ DEFAULT_RACER_MODELS: { racer0: 10 }, defaultRacerModelIdForIndex: () => "racer0" }));
+vi.mock("../lib/racer-glb-cache", () => ({ getCustomRacerGlbUri: () => null, subscribeCustomRacerModels: () => () => {} }));
 import CourseMap from "./course-map";
 let renderer: ReactTestRenderer;
 type TestFrame = (time: number) => void;
@@ -939,4 +941,6 @@ it("mounts Toy basemap config and 5 painted FillExtrusionLayers only when styliz
   expect(renderer.root.findByType("StyleImport" as never).props.config.colorLand).toBe("#f0e5d5");
   const layerIds = renderer.root.findAllByType("FillExtrusionLayer" as never).map((n) => n.props.id);
   expect(layerIds).toEqual(["hybrid-blocks", "hybrid-body", "hybrid-caps", "hybrid-ground", "hybrid-floors"]);
+  expect(renderer.root.findAllByType("Models" as never)).toHaveLength(1);
+  expect(renderer.root.findAllByType("ModelLayer" as never).map((n) => n.props.id)).toEqual(["hybrid-racer-models"]);
 });

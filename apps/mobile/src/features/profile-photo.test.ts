@@ -9,6 +9,7 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock("./portrait-picker", () => ({ PortraitPicker: "PortraitPicker" }));
 vi.mock("./racer-studio-sheet", () => ({ RacerStudioSheet: "RacerStudioSheet" }));
+vi.mock("../lib/racer-glb-cache", () => ({ cacheCustomRacerGlb: vi.fn() }));
 vi.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: mock.pick,
   getMediaLibraryPermissionsAsync: mock.permission,

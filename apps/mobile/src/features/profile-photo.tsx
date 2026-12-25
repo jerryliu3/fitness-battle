@@ -29,6 +29,7 @@ import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
 import { decodePhoto } from "../lib/profile-photo";
 import { uploadNativeProfileAvatar } from "../lib/avatar-upload";
+import { cacheCustomRacerGlb } from "../lib/racer-glb-cache";
 import { supabase } from "../lib/supabase";
 import { AppIcon } from "../ui/app-icon";
 
@@ -280,9 +281,12 @@ const c=useThemeColors();
         visible={racerOwner === user?.id}
         initialRecipe={racerRecipe}
         onClose={() => setRacerOwner(null)}
-        onSave={({ recipe, headshotJpegBase64 }) => {
+        onSave={({ recipe, headshotJpegBase64, glbBase64 }) => {
           if (!user || ownerRef.current !== user.id) return;
           setRacerRecipe(recipe);
+          if (glbBase64) {
+            void cacheCustomRacerGlb(user.id, glbBase64);
+          }
           if (!offlineMode) {
             void supabase.rpc("set_avatar_recipe", { p_recipe: recipe });
           }
