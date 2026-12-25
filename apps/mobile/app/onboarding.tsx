@@ -56,6 +56,9 @@ import { OnboardingTicketMapPrefetch } from "../src/features/event-home";
 import { useAthleteBlocks } from "../src/lib/athlete-blocks";
 import { AthleteCrest } from "../src/features/athlete-crest";
 import { PortraitPicker } from "../src/features/portrait-picker";
+import { RacerStudioSheet } from "../src/features/racer-studio-sheet";
+import { cacheCustomRacerGlb } from "../src/lib/racer-glb-cache";
+import { supabase } from "../src/lib/supabase";
 import { IntegrationIcon } from "../src/ui/integration-icon";
 import { requestNativeNotificationPermission } from "../src/lib/expo-push-register";
 import { dismissNotificationOptIn, enableNativePush } from "../src/lib/push-notifications";
@@ -157,6 +160,7 @@ export default function Onboarding() {
 
   // Card Studio sheets
   const [portraitPickerOpen, setPortraitPickerOpen] = useState(false);
+  const [racerStudioOpen, setRacerStudioOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
 
   // Wearables & Calibration state
@@ -1152,6 +1156,15 @@ export default function Onboarding() {
                 >
                   <AppText role="nav" secondary>Customize avatar</AppText>
                 </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Customize 3D racer"
+                  disabled={photoBusy}
+                  onPress={() => setRacerStudioOpen(true)}
+                  style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: SHELL_RADIUS.pill, borderWidth: 1, borderColor: c.line, backgroundColor: c.card }}
+                >
+                  <AppText role="nav" secondary>3D racer</AppText>
+                </Pressable>
               </View>
             )}
           </View>
@@ -1627,6 +1640,20 @@ export default function Onboarding() {
             }}
           />
         )}
+        <RacerStudioSheet
+          visible={racerStudioOpen}
+          onClose={() => setRacerStudioOpen(false)}
+          onSave={({ recipe, headshotJpegBase64, glbBase64 }) => {
+            if (headshotJpegBase64) {
+              setPhotoDataUrl(`data:image/jpeg;base64,${headshotJpegBase64}`);
+              setAvatarPortraitChoice(undefined);
+            }
+            if (user && !offlineMode) {
+              if (glbBase64) void cacheCustomRacerGlb(user.id, glbBase64);
+              void supabase.rpc("set_avatar_recipe", { p_recipe: recipe });
+            }
+          }}
+        />
       </SafeAreaView>
     </SafeAreaProvider>
   );

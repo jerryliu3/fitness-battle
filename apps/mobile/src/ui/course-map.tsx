@@ -9,8 +9,10 @@ import { AthleteNode, athleteNodeDiameter } from "./athlete-node";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type MutableRefObject, type ReactNode } from "react";
 import { Animated, Easing, View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer, SymbolLayer, MarkerView, CameraGestureObserver, RasterDemSource, Terrain, VectorSource, FillExtrusionLayer, Images } from "@rnmapbox/maps";
+import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer, SymbolLayer, MarkerView, CameraGestureObserver, RasterDemSource, Terrain, VectorSource, FillExtrusionLayer, Images, Models, ModelLayer } from "@rnmapbox/maps";
 import { HYBRID_FACADE_IMAGES, HYBRID_STATIC_SPRITE_COUNTS } from "./hybrid-facade-images";
+import { DEFAULT_RACER_MODELS, defaultRacerModelIdForIndex } from "./hybrid-racer-models";
+import { getCustomRacerGlbUri, subscribeCustomRacerModels } from "../lib/racer-glb-cache";
 import {
   COURSE_CHASE_PITCH,
   LEAD_THE_TURN_CAMERA,
@@ -885,11 +887,14 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       const boxHeight = topHeadroom + 14;
       const avatarCenterY = topHeadroom + courseMarkerCenterOffsetY(nodeRadius, displayScale);
       anchor = { x: pad / boxWidth, y: topHeadroom / boxHeight };
+      const show3dModelHere = stylizedHybrid && !flat && cameraZoom >= 15.6;
       content = (
         <View collapsable={false} pointerEvents="box-none" style={{ width: boxWidth, height: boxHeight }}>
-          <Svg width={boxWidth} height={boxHeight} pointerEvents="none"><G transform={`translate(${pad} ${topHeadroom})`}>
-            <AthleteNode spherical={!flat} anchorMode="shadow" hideCard nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} expanded={expanded} selected={selected} gold={selected} prefix={`${prefix}-${lane.id}`} />
-          </G></Svg>
+          {!show3dModelHere ? (
+            <Svg width={boxWidth} height={boxHeight} pointerEvents="none"><G transform={`translate(${pad} ${topHeadroom})`}>
+              <AthleteNode spherical={!flat} anchorMode="shadow" hideCard nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} expanded={expanded} selected={selected} gold={selected} prefix={`${prefix}-${lane.id}`} />
+            </G></Svg>
+          ) : null}
           <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={stopMarkerTouch} onPress={() => selectMarker(lane.id)} style={{ position: "absolute", left: 0, top: Math.max(0, avatarCenterY - pad), width: pad * 2, height: pad * 2, borderRadius: pad }} />
         </View>
       );
@@ -902,6 +907,38 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     );
   }) : null;
   const hybridDark = lightPreset === "night";
+  const [customModelTick, setCustomModelTick] = useState(0);
+  useEffect(() => {
+    if (!stylizedHybrid) return;
+    return subscribeCustomRacerModels(() => setCustomModelTick((t) => t + 1));
+  }, [stylizedHybrid]);
+  const customSelfGlb = stylizedHybrid ? getCustomRacerGlbUri(user?.id) : null;
+  const hybridModels = useMemo<Record<string, string | number>>(() => {
+    if (!stylizedHybrid) return {};
+    return {
+      ...DEFAULT_RACER_MODELS,
+      ...(customSelfGlb ? { "custom-self": customSelfGlb } : {}),
+    };
+  }, [stylizedHybrid, customSelfGlb, customModelTick]);
+  const hybridRacersGeoJson = useMemo(() => {
+    if (!stylizedHybrid) return null;
+    return {
+      type: "FeatureCollection" as const,
+      features: scene.callouts.map((lane, index) => ({
+        type: "Feature" as const,
+        id: lane.id,
+        properties: {
+          id: lane.id,
+          modelId: lane.you && customSelfGlb ? "custom-self" : defaultRacerModelIdForIndex(index),
+          bearing: courseForwardHeading(course, lane.metres),
+        },
+        geometry: {
+          type: "Point" as const,
+          coordinates: lane.coordinate,
+        },
+      })),
+    };
+  }, [stylizedHybrid, scene.callouts, course, customSelfGlb]);
   const hybridLayers = useMemo(() => {
     if (!stylizedHybrid) return [];
     const origin = course.coordinates[0]!;
@@ -1039,6 +1076,25 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
               />
             ))}
           </VectorSource>
+          {!flat && hybridRacersGeoJson ? (
+            <>
+              <Models models={hybridModels} />
+              <ShapeSource id="hybrid-racers" shape={hybridRacersGeoJson}>
+                <ModelLayer
+                  id="hybrid-racer-models"
+                  slot="top"
+                  minZoomLevel={15.6}
+                  style={{
+                    modelId: ["get", "modelId"] as never,
+                    modelRotation: [0, 0, ["get", "bearing"]] as never,
+                    modelScale: [7, 7, 7] as never,
+                    modelType: "common-3d" as never,
+                    modelCastShadows: true as never,
+                  }}
+                />
+              </ShapeSource>
+            </>
+          ) : null}
         </>
       ) : null}
       {isFuelingCourse ? (

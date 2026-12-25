@@ -15,6 +15,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { Avatar } from "./shared/avatar.js";
+import { bakeRacerGlb } from "./bake-glb";
 import { loadRacerAssets } from "./loader";
 import { recipeToLook } from "./racer-avatar";
 import type { Mode } from "./wardrobe";
@@ -22,7 +23,11 @@ import type { Mode } from "./wardrobe";
 export interface RacerStudioProps {
   initialRecipe?: AvatarRecipe | null;
   assetsBaseUrl?: string;
-  onSave: (payload: { recipe: AvatarRecipe; headshotJpegBase64: string }) => void;
+  onSave: (payload: {
+    recipe: AvatarRecipe;
+    headshotJpegBase64: string;
+    glbBase64?: string;
+  }) => void;
   onCancel?: () => void;
   onUnavailable?: () => void;
 }
@@ -258,7 +263,18 @@ export function RacerStudio({
 
       const dataUrl = snap.toDataURL("image/jpeg", 0.85);
       const base64 = dataUrl.split(",")[1] ?? "";
-      onSave({ recipe, headshotJpegBase64: base64 });
+      let glbBase64: string | undefined;
+      try {
+        const glb = bakeRacerGlb(recipe, { mode: "run", phase: 0.14, detail: "far" });
+        let binary = "";
+        for (let i = 0; i < glb.length; i += 8192) {
+          binary += String.fromCharCode(...glb.subarray(i, Math.min(i + 8192, glb.length)));
+        }
+        glbBase64 = btoa(binary);
+      } catch {
+        /* Headshot + recipe still save even if GLB bake fails. */
+      }
+      onSave({ recipe, headshotJpegBase64: base64, glbBase64 });
     } catch {
       setError("Could not capture your avatar photo.");
     } finally {
