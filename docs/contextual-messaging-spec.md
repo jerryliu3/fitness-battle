@@ -1,6 +1,6 @@
 # Contextual Messaging — Architecture & Schema Spec
 
-**Status:** Final v4 (locked for Phase 1 implementation)  
+**Status:** Implemented (Phases 1–3 stacked in PRs #1405, #1406, #1407)  
 **Date:** December 24, 2026  
 **Scope:** Platform-wide contextual user messaging, starting with post-sync Compete overtake phrases and designed so Crew messaging, general feed broadcasts, reactions, free-text, and moderation land cleanly via small additive migrations later.
 
