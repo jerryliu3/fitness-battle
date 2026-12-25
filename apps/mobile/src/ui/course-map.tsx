@@ -9,7 +9,9 @@ import { AthleteNode, athleteNodeDiameter } from "./athlete-node";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type MutableRefObject, type ReactNode } from "react";
 import { Animated, Easing, View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer, SymbolLayer, MarkerView, CameraGestureObserver, RasterDemSource, Terrain, Images, Image as MapImage } from "@rnmapbox/maps";
+import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer, SymbolLayer, MarkerView, CameraGestureObserver, RasterDemSource, Terrain, VectorSource, FillExtrusionLayer, Images, Image as MapImage } from "@rnmapbox/maps";
+import { HYBRID_FACADE_IMAGES, HYBRID_STATIC_SPRITE_COUNTS } from "./hybrid-facade-images";
+import { HybridRacersLayer } from "./hybrid-racers-layer";
 import {
   COURSE_CHASE_PITCH,
   LEAD_THE_TURN_CAMERA,
@@ -42,6 +44,8 @@ import {
   coursePortraitRadius,
   COURSE_PORTRAIT_FULL_ZOOM,
   raceCourseLineWidthExpression,
+  buildHybridBuildingLayers,
+  hybridBasemapConfig,
   type CourseDistanceTarget,
   type RaceCourse,
   type ArenaSceneLane,
@@ -172,12 +176,12 @@ const isValidPose = (p?: CourseCameraPose | null): p is CourseCameraPose =>
   Boolean(p && p.center && Array.isArray(p.center) && (Math.abs(p.center[0]) >= 1e-6 || Math.abs(p.center[1]) >= 1e-6) && !Number.isNaN(p.center[0]) && !Number.isNaN(p.center[1]) && typeof p.zoom === "number" && p.zoom > 1);
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, highlightCourse = false, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget, finishRouteMetres = null, goalLabel = null, goalReached = false, cameraPitch, cameraPadding, projectAthleteRef, onCameraTick, fitRequest = 0, lightPresetOverride, liquidSurge }: {
+export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, skipDeadspots, onToggleSkipDeadspots, course, lanes, highlightCourse = false, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget, finishRouteMetres = null, goalLabel = null, goalReached = false, cameraPitch, cameraPadding, projectAthleteRef, onCameraTick, fitRequest = 0, lightPresetOverride, liquidSurge, stylizedHybrid = false }: {
   presentationActive?: boolean;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   mapFollowing?: boolean; onFollowChipPress?: () => void; followAthleteName?: string;
-  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; replayPlaying?: boolean; scrubbing?: boolean; distanceTarget?: CourseDistanceTarget | null;
+  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; replayPlaying?: boolean; scrubbing?: boolean; skipDeadspots?: boolean; onToggleSkipDeadspots?: () => void; distanceTarget?: CourseDistanceTarget | null;
   hiddenIds?: readonly string[]; course: RaceCourse; lanes: ArenaSceneLane[]; highlightCourse?: boolean; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; optionsTop?: number | null;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
   overlaysHidden?: boolean;
@@ -191,6 +195,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   onCameraTick?: () => void;
   fitRequest?: number;
   lightPresetOverride?: "dawn" | "day" | "dusk" | "night";
+  stylizedHybrid?: boolean;
 }) {
   const { colors: appearanceColors } = useAppTheme();
   const detectedLightPreset = useLocalLightPreset();
@@ -826,7 +831,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     if (followAthlete && controller.following) controller.travelAlong(course, metres, selectedOffset);
     else controller.seek(course, metres);
   }, [active, ready, course, unit, distanceTarget?.value, distanceTarget?.request, clampedTarget, controller, followAthlete, selectedOffset]);
-  const optionsHandlers = useRef({ toggleDimension: () => {}, toggleSpacing: () => {}, overview: () => {} });
+  const optionsHandlers = useRef({ toggleDimension: () => {}, toggleSpacing: () => {}, toggleSkipDeadspots: () => {}, overview: () => {} });
   optionsHandlers.current = {
     toggleDimension: () => {
       overviewHold.current = false;
@@ -843,6 +848,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       if (refocus) focus();
     },
     toggleSpacing: () => setSharedLane(value => !value),
+    toggleSkipDeadspots: () => onToggleSkipDeadspots?.(),
     overview: () => { overviewHold.current = Boolean(replay) && !positionLock; onFollowChange?.(false); controller.overview({ coordinates: isFuelingCourse ? course.coordinates : scene.overviewCoordinates }); setFlat(true); onFlatChange?.(true); },
   };
   const lastFitRequest = useRef(fitRequest);
@@ -869,8 +875,10 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     <CourseOptions
       flat={flat}
       sharedLane={sharedLane}
+      skipDeadspots={skipDeadspots}
       onToggleDimension={() => optionsHandlers.current.toggleDimension()}
       onToggleSpacing={() => optionsHandlers.current.toggleSpacing()}
+      onToggleSkipDeadspots={onToggleSkipDeadspots ? () => optionsHandlers.current.toggleSkipDeadspots() : undefined}
       onOverview={() => optionsHandlers.current.overview()}
     />
   );
@@ -893,7 +901,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     if (!onMapChromeChange) return;
     onMapChromeChange(mapChromeSlots);
     return () => onMapChromeChange(null);
-  }, [onMapChromeChange, flat, sharedLane, mapFollowing, followAthleteName, onFollowChipPress != null]);
+  }, [onMapChromeChange, flat, sharedLane, skipDeadspots, Boolean(onToggleSkipDeadspots), mapFollowing, followAthleteName, onFollowChipPress != null]);
   const replayMarkerPriority = new Map(syncReplayMarkers
     ? [...scene.callouts].sort((a, b) => a.metres - b.metres || a.id.localeCompare(b.id))
       .map((lane, index) => [lane.id, lane.id === selectedId ? scene.callouts.length : index] as const)
@@ -933,11 +941,14 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       const boxHeight = topHeadroom + 14;
       const avatarCenterY = topHeadroom + courseMarkerCenterOffsetY(nodeRadius, displayScale);
       anchor = { x: pad / boxWidth, y: topHeadroom / boxHeight };
+      const show3dModelHere = stylizedHybrid && !flat && cameraZoom >= 15.6;
       content = (
         <View collapsable={false} pointerEvents="box-none" style={{ width: boxWidth, height: boxHeight }}>
-          <Svg width={boxWidth} height={boxHeight} pointerEvents="none"><G transform={`translate(${pad} ${topHeadroom})`}>
-            <AthleteNode spherical={!flat} anchorMode="shadow" hideCard nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} expanded={expanded} selected={selected} gold={selected} prefix={`${prefix}-${lane.id}`} />
-          </G></Svg>
+          {!show3dModelHere ? (
+            <Svg width={boxWidth} height={boxHeight} pointerEvents="none"><G transform={`translate(${pad} ${topHeadroom})`}>
+              <AthleteNode spherical={!flat} anchorMode="shadow" hideCard nodeRadius={nodeRadius} mapOverlay lane={lane} x={lane.callout.left ? -140 : 12} y={lane.callout.y} detail={detail} expanded={expanded} selected={selected} gold={selected} prefix={`${prefix}-${lane.id}`} />
+            </G></Svg>
+          ) : null}
           <Pressable accessibilityRole="button" accessibilityLabel={`Focus ${lane.name}, ${detail}`} hitSlop={8} onTouchStart={stopMarkerTouch} onPress={() => selectMarker(lane.id)} style={{ position: "absolute", left: 0, top: Math.max(0, avatarCenterY - pad), width: pad * 2, height: pad * 2, borderRadius: pad }} />
         </View>
       );
@@ -961,17 +972,49 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     fuelSeek !== undefined && fuelSpeed !== undefined ? [
       fuelEpoch, fuelSeek, fuelSpeed, fuelPlaying ? 1 : 0, flat ? 1 : 0,
     ] : undefined, [nativeFuel, ready, active, fuelEpoch, fuelSeek, fuelSpeed, fuelPlaying, flat]);
-  const styleImportConfig = useMemo(() => ({
-    lightPreset,
-    show3dObjects: richBasemap,
-    show3dBuildings: richBasemap,
-    show3dLandmarks: richBasemap,
-    show3dFacades: richBasemap,
-    show3dTrees: richBasemap,
-    showHdRoads: richBasemap,
-    showIndoor: richBasemap,
-    showLandmarkIcons: richBasemap,
-  }), [lightPreset, richBasemap]);
+  const hybridDark = lightPreset === "night";
+  const styleImportConfig = useMemo(
+    () =>
+      stylizedHybrid
+        ? {
+            ...(hybridBasemapConfig(hybridDark) as Record<string, string | number | boolean>),
+            show3dFacades: richBasemap,
+            show3dTrees: richBasemap,
+          }
+        : {
+            lightPreset,
+            show3dObjects: richBasemap,
+            show3dBuildings: richBasemap,
+            show3dLandmarks: richBasemap,
+            show3dFacades: richBasemap,
+            show3dTrees: richBasemap,
+            showHdRoads: richBasemap,
+            showIndoor: richBasemap,
+            showLandmarkIcons: richBasemap,
+          },
+    [stylizedHybrid, hybridDark, lightPreset, richBasemap],
+  );
+  const hybridLayers = useMemo(() => {
+    if (!stylizedHybrid) return [];
+    const origin = course.coordinates[0]!;
+    return buildHybridBuildingLayers(origin[0], origin[1], {
+      dark: hybridDark,
+      nearZoom: 16,
+      staticSprites: HYBRID_STATIC_SPRITE_COUNTS,
+    });
+  }, [stylizedHybrid, course, hybridDark]);
+  useEffect(() => {
+    if (!stylizedHybrid || flat === initialFlat) return;
+    setFlat(initialFlat);
+    if (ready) {
+      controller.dimension(initialFlat ? "2d" : "3d", !positionLock);
+      if (positionLock) {
+        const pitch = initialFlat ? 0 : chasePitch;
+        pose.current = { ...pose.current, pitch };
+        ref.current?.setCamera({ pitch, animationDuration: reduced ? 0 : 280 });
+      }
+    }
+  }, [stylizedHybrid, initialFlat, flat, ready, controller, positionLock, chasePitch, reduced]);
   return <View style={{ flex: 1, minHeight: 0 }} onLayout={({ nativeEvent }) => {
     mapHeight.current = nativeEvent.layout.height;
     if (isFuelingCourse && nativeEvent.layout.width > 0) {
@@ -1033,6 +1076,56 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         existing
         config={styleImportConfig}
       />
+      {stylizedHybrid ? (
+        <>
+          <Images images={HYBRID_FACADE_IMAGES} />
+          <VectorSource id="houses" url="mapbox://mapbox.mapbox-streets-v8">
+            {hybridLayers.map((layer) => (
+              <FillExtrusionLayer
+                key={layer.id}
+                id={layer.id}
+                sourceLayerID={layer["source-layer"]}
+                minZoomLevel={layer.minzoom}
+                maxZoomLevel={24}
+                filter={layer.filter as never}
+                style={{
+                  fillExtrusionBase: layer.paint["fill-extrusion-base"] as never,
+                  fillExtrusionHeight: layer.paint["fill-extrusion-height"] as never,
+                  ...(layer.paint["fill-extrusion-color"] !== undefined
+                    ? { fillExtrusionColor: layer.paint["fill-extrusion-color"] as never }
+                    : {}),
+                  ...(layer.paint["fill-extrusion-pattern"] !== undefined
+                    ? { fillExtrusionPattern: layer.paint["fill-extrusion-pattern"] as never }
+                    : {}),
+                  ...(layer.paint["fill-extrusion-ambient-occlusion-intensity"] !== undefined
+                    ? {
+                        fillExtrusionAmbientOcclusionIntensity:
+                          layer.paint["fill-extrusion-ambient-occlusion-intensity"] as never,
+                      }
+                    : {}),
+                  ...(layer.paint["fill-extrusion-base-alignment"] !== undefined
+                    ? {
+                        fillExtrusionBaseAlignment:
+                          layer.paint["fill-extrusion-base-alignment"] as never,
+                      }
+                    : {}),
+                }}
+              />
+            ))}
+          </VectorSource>
+          {!flat ? (
+            <HybridRacersLayer
+              course={course}
+              callouts={scene.callouts}
+              userId={user?.id}
+              active={active}
+              visible={cameraZoom >= 15.6}
+              reduced={Boolean(reduced)}
+              replayActive={Boolean(replayActive)}
+            />
+          ) : null}
+        </>
+      ) : null}
       {isFuelingCourse ? (
         <RasterDemSource id="fuel-terrain" url="mapbox://mapbox.mapbox-terrain-dem-v1" tileSize={512}>
           <Terrain exaggeration={1} />

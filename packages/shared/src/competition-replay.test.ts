@@ -1,7 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { freshState } from "./compete/engine";
 import { findSynthetic, pickSynthetics, syntheticVolumeInWindow } from "./matching";
-import { addSimulatedReplay, competitionCourseReplayFrame, competitionReplayCursorFromTimeMs, competitionReplayDate, competitionReplayFrame, formatCompetitionFeedTimestamp, competitionReplayTimeMs, indexCompetitionReplay, localCompetitionReplay, type CompetitionReplay, type CompetitionReplayEvent } from "./competition-replay";
+import {
+  addSimulatedReplay,
+  athleteLatestReplayContribution,
+  buildCompetitionReplayTimeMap,
+  competitionCourseReplayFrame,
+  competitionReplayCursorFromTimeMs,
+  competitionReplayDate,
+  competitionReplayFrame,
+  competitionReplayTimeMs,
+  formatCompetitionFeedTimestamp,
+  indexCompetitionReplay,
+  localCompetitionReplay,
+  parseReplaySkipDeadspots,
+  scrubFractionFromWallTimeMs,
+  scrubMsFromWallTimeMs,
+  wallTimeMsFromScrubMs,
+  type CompetitionReplay,
+  type CompetitionReplayEvent,
+} from "./competition-replay";
 const selection = { sport: "running" as const, track: "verified" as const, periodStart: "2026-10-19T04:00:00Z", periodEnd: "2026-10-26T04:00:00Z" };
 const event = (id: string, athleteId: string, distanceM: number, at = "2026-10-20T12:00:00Z"): CompetitionReplayEvent => ({ id, athleteId, distanceM, movingSec: distanceM / 3, effort: distanceM / 1000, at });
 const ledger = (events: CompetitionReplayEvent[]): CompetitionReplay => ({ ...selection, through: "2026-10-25T14:00:00Z", athletes: [{ id: "you", name: "You", you: true }, { id: "peer", name: "Peer", you: false }], events, scope: "field" });
@@ -178,4 +196,81 @@ it("keeps minutes for recent hours and shortens two-digit hours in the feed", ()
   const now = Date.parse("2026-11-16T20:30:00Z");
   expect(formatCompetitionFeedTimestamp("2026-11-16T11:15:00Z", now)).toBe("9h 15m ago");
   expect(formatCompetitionFeedTimestamp("2026-11-16T10:15:00Z", now)).toBe("10h ago");
+});
+
+describe("deadspot-compressed replay time map and window-accurate timing", () => {
+  it("merges nearby gaps, adds clamped breathing buffers, collapses long deadspots, and round-trips active timestamps", () => {
+    const replay: CompetitionReplay = {
+      ...selection,
+      scope: "field",
+      through: "2026-10-25T18:00:00Z",
+      athletes: [
+        { id: "you", name: "You", you: true },
+        { id: "peer", name: "Peer", you: false },
+      ],
+      events: [
+        // Cluster 1: 12:00..12:30 and 12:40..13:00 (10m gap <= 15m -> merged to 12:00..13:00, padded to 11:57:30..13:02:30 = 65m)
+        { id: "a", athleteId: "you", at: "2026-10-20T12:00:00Z", distanceM: 5000, movingSec: 1800, effort: 5000 },
+        { id: "b", athleteId: "peer", at: "2026-10-20T12:40:00Z", distanceM: 3000, movingSec: 1200, effort: 3000 },
+        // Cluster 2 (next day): 18:00..18:20 -> padded to 17:57:30..18:22:30 = 25m
+        { id: "c", athleteId: "you", at: "2026-10-21T18:00:00Z", distanceM: 4000, movingSec: 1200, effort: 4000 },
+      ],
+    };
+    const index = indexCompetitionReplay(replay, "metric");
+    const fullMap = buildCompetitionReplayTimeMap(index, false);
+    expect(fullMap.seamFractions).toEqual([]);
+    expect(fullMap.totalScrubMs).toBe(Date.parse(replay.through) - Date.parse(replay.periodStart));
+
+    const compressed = buildCompetitionReplayTimeMap(index, true);
+    expect(compressed.segments).toHaveLength(2);
+    expect(compressed.totalScrubMs).toBe((65 + 25) * 60_000);
+    expect(compressed.seamFractions).toHaveLength(1);
+    expect(compressed.seamFractions[0]).toBeCloseTo(65 / 90, 6);
+    expect(compressed.startWallMs).toBe(Date.parse("2026-10-20T11:57:30Z"));
+
+    // Round-trip inside Cluster 1 and Cluster 2
+    const midFirst = Date.parse("2026-10-20T12:15:00Z");
+    const midFirstScrub = scrubMsFromWallTimeMs(compressed, midFirst);
+    expect(midFirstScrub).toBe(17.5 * 60_000);
+    expect(wallTimeMsFromScrubMs(compressed, midFirstScrub)).toBe(midFirst);
+
+    const midSecond = Date.parse("2026-10-21T18:10:00Z");
+    const midSecondScrub = scrubMsFromWallTimeMs(compressed, midSecond);
+    expect(midSecondScrub).toBe((65 + 12.5) * 60_000);
+    expect(wallTimeMsFromScrubMs(compressed, midSecondScrub)).toBe(midSecond);
+    expect(scrubFractionFromWallTimeMs(compressed, midSecond)).toBeCloseTo(77.5 / 90, 6);
+
+    // Wall time inside the skipped overnight deadspot maps cleanly to the seam
+    const overnight = Date.parse("2026-10-21T03:00:00Z");
+    expect(scrubMsFromWallTimeMs(compressed, overnight)).toBe(65 * 60_000);
+  });
+
+  it("preserves zero-duration events with a minimal scrubbable window", () => {
+    const index = indexCompetitionReplay(
+      ledger([{ id: "z", athleteId: "you", at: "2026-10-20T12:00:00Z", distanceM: 2000, movingSec: 0, effort: 2000 }]),
+      "metric",
+    );
+    const compressed = buildCompetitionReplayTimeMap(index, true);
+    expect(compressed.totalScrubMs).toBe(10 * 60_000);
+    expect(compressed.segments).toHaveLength(1);
+  });
+
+  it("uses activity windows when timeMs is passed to course framing and latest contribution", () => {
+    const index = indexCompetitionReplay(
+      ledger([
+        { id: "e1", athleteId: "peer", at: "2026-10-20T12:00:00Z", distanceM: 1000, movingSec: 600, effort: 1000 },
+        { id: "e2", athleteId: "you", at: "2026-10-21T12:00:00Z", distanceM: 2000, movingSec: 600, effort: 2000 },
+      ]),
+      "metric",
+    );
+    // 1 hour before e2 starts, you are still at 0 km (not interpolated halfway to 2 km).
+    const beforeE2 = Date.parse("2026-10-21T11:00:00Z");
+    const cursorBeforeE2 = competitionReplayCursorFromTimeMs(index, beforeE2);
+    expect(athleteLatestReplayContribution(index, "you", cursorBeforeE2, "metric", beforeE2)).toBeUndefined();
+    const courseFrame = competitionCourseReplayFrame(index, cursorBeforeE2, "you", [], beforeE2);
+    expect(courseFrame.nearestId).toBe("peer");
+    expect(parseReplaySkipDeadspots("0")).toBe(false);
+    expect(parseReplaySkipDeadspots("1")).toBe(true);
+    expect(parseReplaySkipDeadspots(null)).toBe(true);
+  });
 });

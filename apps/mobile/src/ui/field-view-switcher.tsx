@@ -12,6 +12,7 @@ type FieldView = FieldViewDimension;
 const VIEW_ICONS: Record<FieldView, AppIconName> = {
   "2d": "distance",
   "4d": "cubeFocus",
+  "5d": "cubeFocus",
   "3d": "cubeFocus",
   graph: "progress",
 };
@@ -21,15 +22,17 @@ const FIELD_VIEW_MENU_WIDTH = 148;
 export function FieldViewSwitcher({
   value,
   event,
+  includeHybrid4d = false,
   onChange,
 }: {
   value: FieldView;
   event: CompeteArenaEvent;
+  includeHybrid4d?: boolean;
   onChange(value: FieldView): void;
 }) {
   const { mode, colors: c } = useAppTheme();
   const hud = useMapHud();
-  const options = competeFieldSwitcherOptions(event);
+  const options = competeFieldSwitcherOptions(event, includeHybrid4d);
   const active = options.find((option) => option.value === value) ?? options[0]!;
   const { open, close, toggle, anchorRef, menuLayout } = useAnchoredMenu({
     minWidth: FIELD_VIEW_MENU_WIDTH,
@@ -59,7 +62,7 @@ export function FieldViewSwitcher({
         value={active.value}
         options={options.map(option => ({
           ...option,
-          symbol: option.value === "2d" ? "point.topleft.down.to.point.bottomright.curvepath" : option.value === "graph" ? "chart.xyaxis.line" : "cube",
+          symbol: option.value === "2d" ? "point.topleft.down.to.point.bottomright.curvepath" : option.value === "graph" ? "chart.xyaxis.line" : option.value === "5d" ? "cube.fill" : "cube",
         }))}
         style={StyleSheet.absoluteFill}
         onSelect={event => {

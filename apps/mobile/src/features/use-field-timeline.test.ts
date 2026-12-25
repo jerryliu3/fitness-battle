@@ -10,9 +10,11 @@ vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: { id: mocks.userId }, of
 vi.mock("../lib/compete-store", () => ({ useCompeteStore: () => ({ debugActive: mocks.debug }) }));
 vi.mock("../lib/api", () => ({ requestApi: mocks.request }));
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "https://example.test" } }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => false }));
 vi.mock("./replay-focus-context", () => ({ useReplayFocusAthleteId: () => undefined }));
 vi.mock("react-native", () => ({ AppState: { addEventListener: (_: string, fn: (status: string) => void) => { mocks.pause = () => fn("background"); return { remove() {} }; } } }));
+import { resetReplaySkipDeadspotsForTest } from "../lib/replay-preferences";
 import { useFieldTimeline } from "./use-field-timeline";
 const selection: CompetitionReplaySelection = { sport: "running", track: "verified", periodStart: "2026-10-19T04:00:00.000Z", periodEnd: "2026-10-26T04:00:00.000Z" };
 const state: CompeteState = { ...freshState(new Date("2026-10-25T18:00:00Z")), units: "metric" as const };
@@ -45,6 +47,7 @@ beforeEach(() => {
   vi.stubGlobal("cancelAnimationFrame", clearTimeout);
   
   mocks.debug = false; mocks.userId = "account-a";
+  resetReplaySkipDeadspotsForTest(false);
   mocks.request.mockReset(); mocks.request.mockResolvedValue(ledger);
 });
 afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -199,4 +202,51 @@ it("keeps overtake pass effects alive across scrubber release and subsequent cur
   await act(async () => seekAtMs(Date.parse("2026-10-21T12:00:00Z"), true));
   expect(timeline().replayPassEffects).toHaveLength(1);
   expect(timeline().replayPassEffects[0]!.seq).toBeGreaterThan(seq);
+});
+
+it("compresses deadspots by default, maps markers onto active seams, and preserves wall time when toggling", async () => {
+  resetReplaySkipDeadspotsForTest(true);
+  await mount();
+  expect(timeline().skipDeadspots).toBe(true);
+  // Two events: 5m (+5m buffer = 10m) and 10m (+5m buffer = 15m) separated by 24h -> 25m total, 1 seam at 10/25.
+  expect(timeline().duration).toBeCloseTo(25, 3);
+  expect(timeline().seamFractions).toHaveLength(1);
+  expect(timeline().seamFractions[0]).toBeCloseTo(10 / 25, 4);
+  expect(timeline().startLabel).toContain("Oct 20");
+  // Seek to midpoint of peer's 10m workout (10m cluster 1 + 2.5m lead-in + 5m mid = 17.5m).
+  await act(async () => timeline().seekTime(17.5, false));
+  const wallBeforeToggle = timeline().timeMs;
+  expect(wallBeforeToggle).toBe(Date.parse("2026-10-21T12:05:00Z"));
+  expect(timeline().frame!.rows.find(row => row.id === "peer")!.value).toBeCloseTo(1);
+  // Toggling Skip quiet time off preserves the exact wall-clock timestamp and athlete progress.
+  await act(async () => timeline().setSkipDeadspots(false));
+  expect(timeline().skipDeadspots).toBe(false);
+  expect(timeline().timeMs).toBe(wallBeforeToggle);
+  expect(timeline().frame!.rows.find(row => row.id === "peer")!.value).toBeCloseTo(1);
+  // Toggling back on restores the compressed timeline without shifting the athlete.
+  await act(async () => timeline().setSkipDeadspots(true));
+  expect(timeline().timeMs).toBe(wallBeforeToggle);
+  expect(timeline().elapsedMinutes).toBeCloseTo(17.5, 4);
+});
+
+it("keeps setSkipDeadspots referentially stable during playback and fires sky-strike pass effects in compressed mode", async () => {
+  resetReplaySkipDeadspotsForTest(true);
+  const passLedger: CompetitionReplay = {
+    ...selection,
+    scope: "field",
+    through: "2026-10-25T18:00:00Z",
+    athletes: [{ id: "you", name: "You", you: true }, { id: "peer", name: "Peer", you: false }],
+    events: [
+      { id: "e1", athleteId: "peer", at: "2026-10-20T12:00:00Z", distanceM: 1000, movingSec: 300, effort: 1 },
+      { id: "e2", athleteId: "you", at: "2026-10-21T12:00:00Z", distanceM: 2000, movingSec: 600, effort: 2 },
+    ],
+  };
+  mocks.request.mockResolvedValue(passLedger);
+  await mount();
+  const initialSetter = timeline().setSkipDeadspots;
+  await act(async () => timeline().toggle());
+  // Advance past cluster 1 (10m) + into cluster 2 past midpoint (17.5m -> ~467ms at 37.5 min/sec)
+  await act(async () => { vi.advanceTimersByTime(550); });
+  expect(timeline().setSkipDeadspots).toBe(initialSetter);
+  expect(timeline().replayPassEffects.some(effect => effect.id === "peer" && effect.kind === "gain" && effect.style)).toBe(true);
 });

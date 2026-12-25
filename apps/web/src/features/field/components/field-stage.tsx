@@ -3,6 +3,7 @@ import { useCompetitionTimeline } from "@/features/arena/competition-timeline-co
 import { Sheet } from "@/ui/sheet";
 import { FieldViewSwitcher } from "./field-view-switcher";
 import { FieldArenaChromeStack } from "./field-arena-chrome-stack";
+import { FieldOptionsMenu } from "./field-options-menu";
 import { StandingsList } from "./standings-list";
 import { CoursePositionRail } from "./course-position-rail";
 import { CompeteTimeSeriesChart } from "./compete-time-series-chart";
@@ -17,6 +18,7 @@ import { playCue } from "@/lib/haptics";
 import { usePathname } from "next/navigation";
 import {
   SPORTS,
+  accountTimeZone,
   buildImmersiveHeaderSummary,
   buildSleepTimeSeriesModel,
   buildSleepVenueRanked,
@@ -46,6 +48,7 @@ import {
   isGeographicCompete,
   normalizeCompeteFieldView,
   type CompeteArenaEvent,
+  type FieldViewDimension,
   weeklyFieldFinishEntryElos,
   weeklyFieldFinishRouteMetres,
   resolveWeeklyGoal,
@@ -57,6 +60,7 @@ import {
 import { CompeteReplayPassChip } from "@/features/replay/compete-replay-pass-chip";
 import { useAuth } from "@/components/auth-context";
 import { useCompete } from "@/components/compete-context";
+import { useExperiments } from "@/lib/use-experiments";
 import { ExpandingField } from "./expanding-field";
 import { ArenaLanes } from "@/features/focus/arena-lanes";
 import {
@@ -64,7 +68,7 @@ import {
   FieldOverview,
 } from "./field-course";
 import { placeAt, valueAt, type SceneRunner } from "../geometry";
-import { coursePositionLeaders } from "@fitness-battle/shared";
+import { coursePositionLeaders, mapboxLightPresetForDate } from "@fitness-battle/shared";
 import { useFieldTimeline } from "@/features/replay/use-field-timeline";
 import { useSetReplayFocusAthleteId } from "@/features/replay/replay-focus-context";
 import { FieldTimeline } from "@/features/replay/field-timeline";
@@ -129,6 +133,17 @@ export function FieldStage({
   const sharedTimeline = useCompetitionTimeline();
   const localTimeline = useFieldTimeline(!sharedTimeline && !backgroundMode && !standingsOnly ? replayState : undefined, { sport: model.sport, track: model.track, periodStart: model.periodStart, periodEnd: model.periodEnd }, !backgroundMode && !standingsOnly && tabActive && presentationVisible && Boolean(replayState) && !queueOverlay);
   const timeline = sharedTimeline ?? localTimeline;
+  const toggleSkipDeadspots = useCallback(
+    () => timeline.setSkipDeadspots(previous => !previous),
+    [timeline.setSkipDeadspots],
+  );
+  const [viewDimension, setViewDimension] = useState<FieldViewDimension>(() => defaultCompeteFieldView(presentationEvent));
+  const [metricSurface, setMetricSurface] = useState<"venue" | "graph">("venue");
+  const isCourseView = viewDimension === "4d" || viewDimension === "5d";
+  const replayLightPreset =
+    !standingsOnly && isCourseView && timeline.frame && Number.isFinite(timeline.timeMs)
+      ? mapboxLightPresetForDate(new Date(timeline.timeMs), (replayState ?? state) ? accountTimeZone((replayState ?? state)!) : undefined)
+      : undefined;
   const metricFrame = useMemo(() => !geographic && !chartSleepMode && replayState && timelineFraction != null
     ? buildCompeteTimeSeriesModel(replayState, model.sport, model.track, undefined, { scrubFraction: timelineFraction }) : null,
     [replayState, model.sport, model.track, geographic, chartSleepMode, timelineFraction]);
@@ -165,23 +180,25 @@ export function FieldStage({
       }
     : null;
 
-  const [viewDimension, setViewDimension] = useState<"2d" | "3d" | "4d" | "graph">(() => defaultCompeteFieldView(presentationEvent));
-  const [metricSurface, setMetricSurface] = useState<"venue" | "graph">("venue");
+  const { mapbox3dAvatars: hybridAvailable } = useExperiments();
   useEffect(() => {
     setViewDimension(defaultCompeteFieldView(presentationEvent));
     setMetricSurface("venue");
   }, [presentationEvent, model.sport, accountKey]);
+  useEffect(() => {
+    setViewDimension(prev => normalizeCompeteFieldView(presentationEvent, prev, hybridAvailable));
+  }, [presentationEvent, hybridAvailable]);
   const strengthVenue = presentationEvent === "strength";
   const showingVenue = backgroundMode && strengthVenue && viewDimension === "graph" && metricSurface === "venue";
-  const { course, error: courseError, retry: retryCourse } = useCompetitionCourse(model.sport, model.periodStart, model.periodEnd, debugActive, !standingsOnly && viewDimension === "4d" && (persistent || tabActive));
+  const { course, error: courseError, retry: retryCourse } = useCompetitionCourse(model.sport, model.periodStart, model.periodEnd, debugActive, !standingsOnly && isCourseView && (persistent || tabActive));
   const [courseFlat, setCourseFlat] = useState(false);
   const [courseTarget, setCourseTarget] = useState<CourseDistanceTarget | null>(null);
   useEffect(() => setCourseTarget(null), [accountKey, model.sport, model.periodStart, model.unit]);
-  const chooseView = (value: "2d" | "3d" | "4d" | "graph") => {
+  const chooseView = (value: FieldViewDimension) => {
     void playCue("selection");
     cancelCenterTween();
     setStandingsOpen(false);
-    const next = normalizeCompeteFieldView(presentationEvent, value);
+    const next = normalizeCompeteFieldView(presentationEvent, value, hybridAvailable);
     if (next === "graph" && backgroundMode && !geographic) setMetricSurface("graph");
     setViewDimension(next);
   };
@@ -264,7 +281,7 @@ export function FieldStage({
     setSelected(id);
     onSelectChange?.(id);
     setFocusRequest(value => value + 1);
-    if (runner && viewDimension !== "4d" && viewDimension !== "graph") tweenCenterTo(valueAt(runner, time));
+    if (runner && !isCourseView && viewDimension !== "graph") tweenCenterTo(valueAt(runner, time));
   };
 
   const fieldLanes: ArenaSceneLane[] = useMemo(
@@ -484,6 +501,8 @@ export function FieldStage({
       timeline.index,
       timeline.eventCursor,
       focusId,
+      [],
+      timeline.timeMs,
     );
     if (!timeline.frame) {
       return {
@@ -498,6 +517,7 @@ export function FieldStage({
     timeline.frame,
     timeline.index,
     timeline.eventCursor,
+    timeline.timeMs,
     timeline.replayPassEffects,
     activeSelectedId,
     tappedId,
@@ -556,13 +576,16 @@ export function FieldStage({
               {showingVenue ? "Timeline" : "Stadium"}
             </button>
           ) : (
-            <FieldViewSwitcher value={viewDimension} event={presentationEvent} onChange={value => chooseViewRef.current(value)} />
+            <FieldViewSwitcher value={viewDimension} event={presentationEvent} includeHybrid4d={hybridAvailable} onChange={value => chooseViewRef.current(value)} />
           ),
+          options: (viewDimension === "4d" || viewDimension === "2d") && !queueOverlay
+            ? <FieldOptionsMenu skipDeadspots={timeline.skipDeadspots} onToggleSkipDeadspots={toggleSkipDeadspots} />
+            : null,
         }}
       />,
     );
     return () => onOptionsChange(null);
-  }, [onOptionsChange, viewDimension, presentationEvent, backgroundMode, strengthVenue, showingVenue]);
+  }, [onOptionsChange, viewDimension, presentationEvent, hybridAvailable, backgroundMode, strengthVenue, showingVenue, queueOverlay, timeline.skipDeadspots, toggleSkipDeadspots]);
 
   if (!you) return <p className="fb-copy">Join a field to see your lanes.</p>;
 
@@ -616,25 +639,25 @@ export function FieldStage({
           {resolvedTitle}{queueOverlay ? " · Upcoming wave" : ` · ${displayPlace} / ${runners.length}`}
         </div>}
         {!onOptionsChange && (
-          <FieldViewSwitcher value={viewDimension} event={presentationEvent} onChange={chooseView}
+          <FieldViewSwitcher value={viewDimension} event={presentationEvent} includeHybrid4d={hybridAvailable} onChange={chooseView}
             onStandings={queueOverlay ? undefined : () => { if (backgroundMode) onDetails?.(); else { setLanesImmersive(false); setStandingsOpen(true); } }}
           />
         )}
       </div>
 
       {!backgroundMode && !queueOverlay && replayState && <div className="field-timeline-fullscreen"><FieldTimeline timeline={timeline} /></div>}
-      {!queueOverlay && (viewDimension !== "4d" || course) ? (
+      {!queueOverlay && (!isCourseView || course) ? (
         backgroundMode ? (
           viewDimension !== "graph" ? (
             <div className="focus-broadcast-position-rail" aria-label="Course position rail">
               <CoursePositionRail
                 markers={positionRailMarkers}
                 selectedId={activeSelectedId}
-                value={viewDimension === "4d" ? courseTarget?.value ?? focusedLane?.value ?? total : view.center}
+                value={isCourseView ? courseTarget?.value ?? focusedLane?.value ?? total : view.center}
                 maximum={positionRailMaximum}
                 unit={unit}
                 onChange={value => {
-                  if (viewDimension === "4d") {
+                  if (isCourseView) {
                     setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 }));
                   } else {
                     cancelCenterTween();
@@ -790,10 +813,10 @@ export function FieldStage({
         </div>
       ) : null}
       <div className="focus-broadcast-overview" aria-label="Race overview" hidden={backgroundMode}>
-        <FieldOverview lanes={fieldLanes} view={viewDimension === "4d" ? { ...view, center: courseTarget?.value ?? focusedLane?.value ?? total } : view}
-          unit={unit} positionOnly={viewDimension === "4d"}
+        <FieldOverview lanes={fieldLanes} view={isCourseView ? { ...view, center: courseTarget?.value ?? focusedLane?.value ?? total } : view}
+          unit={unit} positionOnly={isCourseView}
           onNavigate={value => {
-            if (viewDimension === "4d") setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 }));
+            if (isCourseView) setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 }));
             else { cancelCenterTween(); setCenter(clampViewCenter(value, view.span)); }
           }} />
       </div>
@@ -812,7 +835,7 @@ export function FieldStage({
     >
       <Sheet open={Boolean(profileLane)} title={profileLane?.name ?? "Athlete"} body="" onClose={() => setProfileLane(null)}>{profileLane ? <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, padding: "16px 0" }}><RankAvatar rank={rankSymbolForScore(scoreMap[profileLane.id])} src={profileLane.avatarUrl} name={profileLane.name} size={112} /><p>{profileLane.value.toFixed(2)} {unit} this event</p><p>{scoreMap[profileLane.id] ?? "—"} effort score</p></div> : null}</Sheet>
       {!standingsOnly && !lanesImmersive ? <div style={{ position: "absolute", left: 12, top: 12, zIndex: 10 }}>
-        <FieldViewSwitcher value={viewDimension} event={presentationEvent} onChange={chooseView}
+        <FieldViewSwitcher value={viewDimension} event={presentationEvent} includeHybrid4d={hybridAvailable} onChange={chooseView}
           standings={standingsOpen} onStandings={queueOverlay ? undefined : () => { cancelCenterTween(); setStandingsOpen(true); }} />
       </div> : null}
       {!standingsOnly && <div style={{ display: standingsOpen ? "none" : "flow-root" }}>
@@ -849,8 +872,8 @@ export function FieldStage({
               onTimelineChange={onTimelineChange}
             />
           ) : null}
-          {viewDimension === "4d" && (persistent || tabActive) ? <div className="focus-geographic-host" style={{ position: "relative", height: persistent || lanesImmersive ? "100%" : 460 }}>
-            <GeographicCourse cardSessionKey={lanesImmersive} initialFlat={courseFlat} onFlatChange={setCourseFlat} lanes={fieldLanes} unit={unit} selectedId={lanesImmersive ? (backgroundMode ? activeSelectedId ?? "" : tappedId) : ""} focusRequest={lanesImmersive ? focusRequest : 0} onSelect={toggleSelect} course={course} error={courseError} onRetry={retryCourse} distanceTarget={lanesImmersive ? courseTarget : null} finishRouteMetres={finishRouteMetres} goalLabel={personalGoalFormatted ? `Goal · ${personalGoalFormatted}` : null} goalReached={personalGoalReached} onResumeFollow={() => setCourseTarget(null)} replay={courseReplay} controlsBottom={lanesImmersive ? (backgroundMode ? 0 : spotlightCollapsed ? 136 : 236) + (replayState && !backgroundMode ? 128 : 0) : 8} />
+          {isCourseView && (persistent || tabActive) ? <div className="focus-geographic-host" style={{ position: "relative", height: persistent || lanesImmersive ? "100%" : 460 }}>
+            <GeographicCourse stylizedHybrid={viewDimension === "5d"} cardSessionKey={lanesImmersive} initialFlat={courseFlat} onFlatChange={setCourseFlat} lanes={fieldLanes} unit={unit} selectedId={lanesImmersive ? (backgroundMode ? activeSelectedId ?? "" : tappedId) : ""} focusRequest={lanesImmersive ? focusRequest : 0} onSelect={toggleSelect} course={course} error={courseError} onRetry={retryCourse} distanceTarget={lanesImmersive ? courseTarget : null} finishRouteMetres={finishRouteMetres} goalLabel={personalGoalFormatted ? `Goal · ${personalGoalFormatted}` : null} goalReached={personalGoalReached} lightPresetOverride={replayLightPreset} skipDeadspots={timeline.skipDeadspots} onToggleSkipDeadspots={toggleSkipDeadspots} onResumeFollow={() => setCourseTarget(null)} replay={courseReplay} controlsBottom={lanesImmersive ? (backgroundMode ? 0 : spotlightCollapsed ? 136 : 236) + (replayState && !backgroundMode ? 128 : 0) : 8} />
             {lanesImmersive && backgroundMode && replayState && timeline.passChip ? (
               <CompeteReplayPassChip
                 sportLabel={`${sportById(model.sport).name} · Replay`}

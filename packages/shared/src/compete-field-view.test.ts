@@ -6,6 +6,7 @@ import {
   isGeographicCompete,
   isMetricCompete,
   normalizeCompeteFieldView,
+  usesGeographicCourseMap,
   fieldZoomLimits,
   arenaValueDecimals,
   formatArenaSteps,
@@ -77,6 +78,23 @@ describe("competeFieldView", () => {
   it("builds switcher options from presentation policy", () => {
     expect(competeFieldSwitcherOptions("strength").map((o) => o.value)).toEqual(["graph", "2d"]);
     expect(competeFieldSwitcherOptions("running").map((o) => o.value)).toEqual(["4d", "2d", "graph"]);
+  });
+
+  it("exposes 5d (labeled 4D) alongside 3D/2D/Timeline for geographic sports when enrolled", () => {
+    expect(allowedCompeteFieldViews("running", false)).toEqual(["4d", "2d", "graph"]);
+    expect(allowedCompeteFieldViews("running", true)).toEqual(["5d", "4d", "2d", "graph"]);
+    expect(competeFieldSwitcherOptions("running", true)).toEqual([
+      { value: "5d", label: "4D" },
+      { value: "4d", label: "3D" },
+      { value: "2d", label: "2D" },
+      { value: "graph", label: "Timeline" },
+    ]);
+    expect(normalizeCompeteFieldView("running", "5d", false)).toBe("4d");
+    expect(normalizeCompeteFieldView("running", "5d", true)).toBe("5d");
+    expect(usesGeographicCourseMap("running", "5d")).toBe(true);
+    expect(usesGeographicCourseMap("running", "4d")).toBe(true);
+    expect(usesGeographicCourseMap("running", "2d")).toBe(false);
+    expect(usesGeographicCourseMap("strength", "5d")).toBe(false);
   });
 
   it("formats lane values with arena decimals", () => {

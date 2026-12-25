@@ -1,11 +1,19 @@
 import { formatArenaSteps } from "./compete-field-view";
 import { competitionReplayFrame, type CompetitionReplayIndex } from "./competition-replay";
 
-/** Reveal completed events at the replay cursor; calculate places using the whole field. */
-export function competitionActivityLog(index: CompetitionReplayIndex, hiddenIds: readonly string[] = [], cursor = index.replay.events.length) {
+/** Reveal completed events at the replay cursor or wall-clock time; calculate places using the whole field. */
+export function competitionActivityLog(
+  index: CompetitionReplayIndex,
+  hiddenIds: readonly string[] = [],
+  cursor = index.replay.events.length,
+  timeMs?: number,
+) {
   const hidden = new Set(hiddenIds);
   const limit = Math.max(0, Math.min(index.replay.events.length, Math.floor(cursor)));
-  return index.replay.events.slice(0, limit).flatMap((event, i) => {
+  const entries = timeMs !== undefined
+    ? index.replay.events.flatMap((event, i) => (index.eventWindows[i]!.end <= timeMs ? [{ event, i }] : []))
+    : index.replay.events.slice(0, limit).map((event, i) => ({ event, i }));
+  return entries.flatMap(({ event, i }) => {
     if (hidden.has(event.athleteId)) return [];
     if (index.unit === "steps") {
       const athlete = index.replay.athletes.find(item => item.id === event.athleteId)!;

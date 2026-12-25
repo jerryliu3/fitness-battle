@@ -1,9 +1,19 @@
 "use client";
-import { SHELL_COLORS as c, PERSON_ICON_PATH, type ArenaViewWindow } from "@fitness-battle/shared";
+import {
+  SHELL_COLORS as c,
+  PERSON_ICON_PATH,
+  avatarRecipeForIndex,
+  type ArenaViewWindow,
+} from "@fitness-battle/shared";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createAvatar, type AvatarLook, type RunnerAvatar } from "./avatar";
+import {
+  createRacerAvatar,
+  loadRacerAssets,
+  type RacerAvatarHandle,
+} from "./racer";
 import { stableLanes, valueAt, worldZ, type SceneRunner } from "./geometry";
 import "./live-pursuit.css";
 
@@ -20,6 +30,7 @@ export interface PursuitProps {
   camera: CameraMode;
   look: AvatarLook;
   unit: string;
+  assetsBaseUrl?: string;
   onPan?: (center: number) => void;
   onSelect: (id: string) => void;
   onUnavailable: () => void;
@@ -281,6 +292,9 @@ export function LivePursuit(props: PursuitProps) {
       return group;
     });
     const avatars = new Map<string, RunnerAvatar>();
+    const racers = new Map<string, RacerAvatarHandle>();
+    let ghostRacer: RacerAvatarHandle | null = null;
+    let sceneDisposed = false;
     const lanes = stableLanes(latest.current.runners);
     lanes.forEach((r, i) => {
       const avatar = createAvatar(
@@ -317,6 +331,35 @@ export function LivePursuit(props: PursuitProps) {
         material.depthWrite = false;
       }
     });
+    let envTexture: THREE.CubeTexture | null = null;
+    loadRacerAssets(latest.current.assetsBaseUrl ?? "/avatar")
+      .then((assets) => {
+        if (sceneDisposed) return;
+        envTexture = assets.createEnvironment();
+        scene.environment = envTexture;
+        const currentLanes = stableLanes(latest.current.runners);
+        currentLanes.forEach((r, i) => {
+          const fallback = avatars.get(r.id);
+          if (!fallback) return;
+          const recipe = r.avatar ?? avatarRecipeForIndex(i);
+          const racer = createRacerAvatar(recipe, i, { detail: "group" });
+          racer.group.userData.runnerId = r.id;
+          racer.group.position.copy(fallback.group.position);
+          fallback.group.visible = false;
+          scene.add(racer.group);
+          racers.set(r.id, racer);
+        });
+        const gRecipe = latest.current.ghost?.avatar ?? avatarRecipeForIndex(4);
+        ghostRacer = createRacerAvatar(gRecipe, 4, { detail: "group", ghost: true });
+        ghostRacer.group.userData.runnerId = latest.current.ghost?.id ?? "ghost";
+        ghostRacer.group.visible = ghostAvatar.group.visible;
+        ghostAvatar.group.visible = false;
+        scene.add(ghostRacer.group);
+        update();
+      })
+      .catch(() => {
+        /* Keep primitive fallback avatars if /avatar/parts.bin is unavailable. */
+      });
     const halo = mesh(
       scene,
       new THREE.TorusGeometry(0.57, 0.035, 6, 48),
@@ -345,7 +388,7 @@ export function LivePursuit(props: PursuitProps) {
             ? p.ghost
             : stableLanes(p.runners).find((a) => a.id === id);
         if (!r || !youRunner) continue;
-        const avatar = id === p.ghost?.id ? ghostAvatar : avatars.get(id);
+        const avatar = id === p.ghost?.id ? (ghostRacer ?? ghostAvatar) : (racers.get(id) ?? avatars.get(id));
         if (!avatar) continue;
         const point = avatar.group.position
           .clone()
@@ -397,19 +440,24 @@ export function LivePursuit(props: PursuitProps) {
         const avatar = avatars.get(r.id);
         if (!avatar) continue;
         const km = valueAt(r, p.time, p.extra);
-        avatar.group.position.set((i - center) * 2.4, 0, worldZ(km));
-        avatar.pose(km);
-        if (r.you) avatar.dress(p.look);
+        const racer = racers.get(r.id);
+        if (racer) {
+          racer.group.position.set((i - center) * 2.4, 0, worldZ(km));
+          racer.pose(km, p.time);
+        } else {
+          avatar.group.position.set((i - center) * 2.4, 0, worldZ(km));
+          avatar.pose(km);
+          if (r.you) avatar.dress(p.look);
+        }
       }
-      ghostAvatar.group.visible = Boolean(p.showGhost && p.ghost);
+      const activeGhost = ghostRacer ?? ghostAvatar;
+      activeGhost.group.visible = Boolean(p.showGhost && p.ghost);
       if (p.ghost) {
-        ghostAvatar.group.userData.runnerId = p.ghost.id;
-        ghostAvatar.group.position.set(
-          -0.85,
-          0,
-          worldZ(valueAt(p.ghost, p.time, 0)),
-        );
-        ghostAvatar.pose(valueAt(p.ghost, p.time, 0));
+        activeGhost.group.userData.runnerId = p.ghost.id;
+        const gKm = valueAt(p.ghost, p.time, 0);
+        activeGhost.group.position.set(-0.85, 0, worldZ(gKm));
+        if (ghostRacer) ghostRacer.pose(gKm, p.time);
+        else ghostAvatar.pose(gKm);
       }
       halo.position.z = yourZ;
       floor.position.z = yourZ - 60;
@@ -551,7 +599,7 @@ export function LivePursuit(props: PursuitProps) {
         camera,
       );
       const hit = raycaster.intersectObjects(
-        [...avatars.values()].map((a) => a.group),
+        [...avatars.values()].map((a) => racers.get(a.group.userData.runnerId as string)?.group ?? a.group),
         true,
       )[0];
       if (!hit) return;
@@ -571,6 +619,9 @@ export function LivePursuit(props: PursuitProps) {
     update();
     setReady(true);
     return () => {
+      sceneDisposed = true;
+      racers.forEach((r) => r.dispose());
+      ghostRacer?.dispose();
       updater.current = null;
       observer.disconnect();
       controls.removeEventListener("change", render);
@@ -598,6 +649,7 @@ export function LivePursuit(props: PursuitProps) {
       geometries.forEach((g) => g.dispose());
       textures.forEach((t) => t.dispose());
       materials.forEach((m) => m.dispose());
+      envTexture?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();

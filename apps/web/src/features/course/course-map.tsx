@@ -2,7 +2,45 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCheckerFill, raceCourseFinishCoordinate, raceCourseFinishLabelFeature, raceCourseBenchmarkLabelTextSize, raceCourseLineWidthExpression, courseInitialZoom, MEDAL_GOLD, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import {
+  COURSE_CHASE_PITCH,
+  COURSE_MAX_ZOOM,
+  courseReplayPose,
+  courseTravelFraction,
+  type CourseReplayFrame,
+  courseAthleteDetail,
+  courseAthleteSubdetail,
+  createCourseCamera,
+  raceEffortMetres,
+  raceCoursePosition,
+  raceCourseScene,
+  raceCourseFinishCheckerFill,
+  raceCourseFinishCoordinate,
+  raceCourseFinishLabelFeature,
+  raceCourseBenchmarkLabelTextSize,
+  raceCourseLineWidthExpression,
+  courseInitialZoom,
+  MEDAL_GOLD,
+  HYBRID_BUILDING_LAYER_IDS,
+  buildHybridBuildingLayers,
+  habitOf,
+  hybridBasemapConfig,
+  Spring,
+  clampDt,
+  unwrapAngleDeg,
+  type CourseDistanceTarget,
+  type MapboxLightPreset,
+  type RaceCourse,
+  type ArenaSceneLane,
+  type CourseCameraPose,
+} from "@fitness-battle/shared";
+import {
+  MapboxTileGate,
+  attachHybridFacades,
+  attachMapboxHygiene,
+  createMapboxRacersLayer,
+  type MapboxRacersController,
+} from "@fitness-battle/pursuit/racer";
 import { CourseCallout } from "./course-callout";
 import { CourseGoalPin } from "./course-goal-pin";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
@@ -10,7 +48,7 @@ import { useAppearanceMode } from "@/theme/appearance-provider";
 import { colors as appearanceColors } from "@/theme/app-colors";
 import { webEnv } from "@/lib/env";
 
-export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null, goalLabel = null, goalReached = false }: {
+export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null, goalLabel = null, goalReached = false, stylizedHybrid = false, lightPresetOverride, skipDeadspots, onToggleSkipDeadspots }: {
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; distanceTarget?: CourseDistanceTarget | null; onResumeFollow?: () => void;
@@ -18,14 +56,56 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   finishRouteMetres?: number | null;
   goalLabel?: string | null;
   goalReached?: boolean;
+  stylizedHybrid?: boolean;
+  lightPresetOverride?: MapboxLightPreset;
+  skipDeadspots?: boolean;
+  onToggleSkipDeadspots?: () => void;
 }) {
   const container = useRef<HTMLDivElement>(null), map = useRef<mapboxgl.Map | null>(null);
+  const racersRef = useRef<MapboxRacersController | null>(null);
   const [ready, setReady] = useState(false), [error, setError] = useState(""), [flat, setFlat] = useState(initialFlat), [following, setFollowing] = useState(true);
   const [cameraZoom, setCameraZoom] = useState<number>(() => courseInitialZoom(course.coordinates[0][1], 600, initialFlat ? 0 : COURSE_CHASE_PITCH));
   const mode = useAppearanceMode();
+  const lightPreset = lightPresetOverride ?? (mode === "dark" ? "night" : "day");
+  const wasHybridRef = useRef(false);
   useEffect(() => {
-    if (ready) map.current?.setConfigProperty("basemap", "lightPreset", mode === "dark" ? "night" : "day");
-  }, [mode, ready]);
+    if (!ready || !map.current) return;
+    if (stylizedHybrid) {
+      wasHybridRef.current = true;
+      const cfg = hybridBasemapConfig(mode === "dark");
+      for (const [key, val] of Object.entries(cfg)) {
+        map.current.setConfigProperty("basemap", key, val);
+      }
+      if (lightPresetOverride) {
+        map.current.setConfigProperty("basemap", "lightPreset", lightPresetOverride);
+      }
+    } else {
+      if (wasHybridRef.current) {
+        wasHybridRef.current = false;
+        const resetCfg: Record<string, unknown> = {
+          show3dBuildings: true,
+          showPointOfInterestLabels: true,
+          showAdminBoundaries: true,
+          colorMode3dLandmarks: "default",
+          colorLand: null,
+          colorWater: null,
+          colorGreenspace: null,
+          colorBuildings: null,
+          colorRoads: null,
+          colorMotorways: null,
+          colorTrunks: null,
+          colorCommercial: null,
+          colorIndustrial: null,
+          colorEducation: null,
+          colorMedical: null,
+        };
+        for (const [key, val] of Object.entries(resetCfg)) {
+          map.current.setConfigProperty("basemap", key, val);
+        }
+      }
+      map.current.setConfigProperty("basemap", "lightPreset", lightPreset);
+    }
+  }, [mode, ready, stylizedHybrid, lightPreset, lightPresetOverride]);
   const [sharedLane, setSharedLane] = useState(true);
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
@@ -60,32 +140,46 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     reduced.current = preference.matches;
     const initialPitch = initialFlat ? 0 : COURSE_CHASE_PITCH;
+    const gate = new MapboxTileGate();
     let instance: mapboxgl.Map;
     try { instance = new mapboxgl.Map({ container: container.current, accessToken: webEnv.mapboxAccessToken,
+      transformRequest: gate.ask as mapboxgl.RequestTransformFunction,
       preserveDrawingBuffer: Boolean(onSnapshot), interactive: !replay && !onSnapshot, style: "mapbox://styles/mapbox/standard", center: latest.current.scene.selected?.coordinate ?? course.coordinates[0], zoom: courseInitialZoom((latest.current.scene.selected?.coordinate ?? course.coordinates[0])[1], container.current.clientHeight, initialPitch) - (onSnapshot ? 0.8 : 0), pitch: initialPitch, minZoom: 0, maxZoom: COURSE_MAX_ZOOM,
       ...mapboxAttributionOptions, antialias: true }); }
-    catch { setError("This browser could not start the 3D map."); return; }
+    catch { gate.close(); setError("This browser could not start the 3D map."); return; }
     setReady(false);
     map.current = instance;
+    const detachHygiene = attachMapboxHygiene(instance as unknown as Parameters<typeof attachMapboxHygiene>[0]);
     addMapboxAttribution(instance);
     const read = (): CourseCameraPose => ({ center: instance.getCenter().toArray(), zoom: instance.getZoom(), pitch: instance.getPitch(), bearing: instance.getBearing() });
     let sized = container.current.clientHeight > 0;
     let routeFrame = 0;
     let initialized = false;
-    const buildCamera = () => { camera.current = createCourseCamera({ read, trace: (poseAt, duration) => { const start = performance.now(); const tick = () => { const elapsed = performance.now() - start, linear = Math.min(1, elapsed / duration), next = poseAt(courseTravelFraction(linear), elapsed); instance.jumpTo({ center: next.center, zoom: next.zoom, pitch: next.pitch, bearing: next.bearing }); if (elapsed < duration + 1200) routeFrame = requestAnimationFrame(tick); else routeFrame = 0; }; routeFrame = requestAnimationFrame(tick); }, fit: (bounds, duration) => { instance.fitBounds([bounds.sw, bounds.ne], { padding: 48, pitch: 0, bearing: 0, maxZoom: 20, duration }); }, stop: userGesture => { if (routeFrame) cancelAnimationFrame(routeFrame); routeFrame = 0; if (!userGesture) instance.stop(); }, move: (pose, duration) => instance.easeTo({ center: pose.center, zoom: pose.zoom, pitch: pose.pitch, bearing: pose.bearing, duration: initialized ? duration : 0 }) }, reduced.current, initialFlat ? "2d" : "3d"); };
+    const buildCamera = () => { camera.current = createCourseCamera({ read, trace: (poseAt, duration) => { gate.passing = true; const start = performance.now(); const tick = () => { const elapsed = performance.now() - start, linear = Math.min(1, elapsed / duration), next = poseAt(courseTravelFraction(linear), elapsed); instance.jumpTo({ center: next.center, zoom: next.zoom, pitch: next.pitch, bearing: next.bearing }); if (elapsed < duration + 1200) routeFrame = requestAnimationFrame(tick); else { routeFrame = 0; gate.passing = false; } }; routeFrame = requestAnimationFrame(tick); }, fit: (bounds, duration) => { gate.passing = duration > 0; instance.fitBounds([bounds.sw, bounds.ne], { padding: 48, pitch: 0, bearing: 0, maxZoom: 20, duration }); }, stop: userGesture => { gate.passing = false; if (routeFrame) cancelAnimationFrame(routeFrame); routeFrame = 0; if (!userGesture) instance.stop(); }, move: (pose, duration) => instance.easeTo({ center: pose.center, zoom: pose.zoom, pitch: pose.pitch, bearing: pose.bearing, duration: initialized ? duration : 0 }) }, reduced.current, initialFlat ? "2d" : "3d"); };
     buildCamera();
     const preferenceChanged = () => { reduced.current = preference.matches; camera.current?.setReducedMotion(reduced.current); };
     preference.addEventListener("change", preferenceChanged);
-    const interrupt = (event: { originalEvent?: unknown }) => { if (event.originalEvent) { sized = true; camera.current?.interrupt(); setFollowing(false); latest.current.onFollowChange?.(false); } };
+    const interrupt = (event: { originalEvent?: unknown }) => { if (event.originalEvent) { sized = true; gate.passing = false; camera.current?.interrupt(); setFollowing(false); latest.current.onFollowChange?.(false); } };
     instance.on("movestart", interrupt);
-    const syncCamera = () => {
-      setCameraZoom(instance.getZoom());
+    // Quantize mid-gesture zoom updates so React does not re-render on every animation frame.
+    let lastSyncedZoom = Number.NaN;
+    const syncCamera = (force = false) => {
+      const z = instance.getZoom();
+      if (!force && Number.isFinite(lastSyncedZoom) && Math.abs(z - lastSyncedZoom) < 0.2) return;
+      lastSyncedZoom = z;
+      setCameraZoom(z);
     };
-    instance.on("zoom", syncCamera);
-    instance.on("zoomend", syncCamera);
-    instance.on("rotate", syncCamera);
-    instance.on("moveend", syncCamera);
-    instance.on("error", () => setError("Some map data could not load. Check your connection and Mapbox access."));
+    instance.on("zoom", () => syncCamera(false));
+    instance.on("zoomend", () => syncCamera(true));
+    instance.on("moveend", () => { gate.passing = false; syncCamera(true); });
+    instance.on("error", (e: unknown) => {
+      const err = e as { error?: { status?: number }; tile?: { tileID?: { canonical?: { z: number; x: number; y: number } } } };
+      if (err?.error?.status === 429) {
+        gate.refuse(instance, err.tile?.tileID?.canonical);
+        return;
+      }
+      setError("Some map data could not load. Check your connection and Mapbox access.");
+    });
     instance.on("idle", () => setError(""));
     instance.on("load", () => {
       const s = latest.current.scene;
@@ -93,7 +187,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       instance.addSource("completed", { type: "geojson", data: s.trails });
       instance.addLayer({ id: "course-baseline-line", type: "line", source: "course-baseline", slot: "middle", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": mode === "dark" ? "#e8edf0" : "#142b3b", "line-opacity": 0.25, "line-width": raceCourseLineWidthExpression(sharedLane) } });
       instance.addLayer({ id: "completed-line", type: "line", source: "completed", slot: "middle", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "priority"] }, paint: { "line-color": ["get", "color"], "line-emissive-strength": 1, "line-width": raceCourseLineWidthExpression(sharedLane) } });
-      setReady(true); setError(""); syncCamera();
+      setReady(true); setError(""); syncCamera(true);
       const prepared = () => { if (!initialized) { initialized = true; latest.current.onReady?.(); if (latest.current.onSnapshot) { try { latest.current.onSnapshot(instance.getCanvas().toDataURL("image/png")); } catch {} } } };
       instance.on("idle", prepared);
     });
@@ -105,7 +199,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
         instance.jumpTo({ zoom: courseInitialZoom(instance.getCenter().lat, height, instance.getPitch()) - (onSnapshot ? 0.8 : 0) });
       }
     }); observer.observe(container.current);
-    return () => { observer.disconnect(); preference.removeEventListener("change", preferenceChanged); camera.current?.interrupt(false); instance.remove(); map.current = null; camera.current = null; };
+    return () => { observer.disconnect(); preference.removeEventListener("change", preferenceChanged); camera.current?.interrupt(false); detachHygiene(); gate.close(); instance.remove(); map.current = null; camera.current = null; };
   }, [course]);
   useEffect(() => {
     const instance = map.current;
@@ -127,6 +221,76 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       map.current?.setPaintProperty("completed-line", "line-opacity", 1);
     }
   }, [ready, sharedLane, replay]);
+  useEffect(() => {
+    const instance = map.current;
+    if (!ready || !instance || !stylizedHybrid) return;
+    const origin = course.coordinates[0]!;
+    if (!instance.getSource("houses")) {
+      instance.addSource("houses", {
+        type: "vector",
+        url: "mapbox://mapbox.mapbox-streets-v8",
+      });
+    }
+    const detachFacades = attachHybridFacades(
+      instance as unknown as Parameters<typeof attachHybridFacades>[0],
+      origin[1],
+      habitOf(origin[0], origin[1]),
+      mode === "dark",
+    );
+    const layers = buildHybridBuildingLayers(origin[0], origin[1], {
+      dark: mode === "dark",
+      nearZoom: 15,
+    });
+    for (const id of HYBRID_BUILDING_LAYER_IDS) {
+      if (instance.getLayer(id)) instance.removeLayer(id);
+    }
+    for (const layerSpec of layers) {
+      instance.addLayer(layerSpec as unknown as mapboxgl.AnyLayer);
+    }
+    const racers = createMapboxRacersLayer({
+      origin,
+      assetsBaseUrl: "/avatar",
+      visualScale: 7,
+      minZoom: 15.8,
+    });
+    racersRef.current = racers;
+    if (!instance.getLayer(racers.layer.id)) {
+      instance.addLayer(racers.layer as unknown as mapboxgl.CustomLayerInterface);
+    }
+    return () => {
+      detachFacades();
+      try {
+        if (instance.getLayer(racers.layer.id)) instance.removeLayer(racers.layer.id);
+        for (const id of HYBRID_BUILDING_LAYER_IDS) {
+          if (instance.getLayer(id)) instance.removeLayer(id);
+        }
+      } catch {
+        /* Map instance may already be torn down on unmount. */
+      }
+      racers.dispose();
+      racersRef.current = null;
+    };
+  }, [ready, stylizedHybrid, course, mode]);
+  useEffect(() => {
+    if (!stylizedHybrid || !racersRef.current) return;
+    const byId = new Map(lanes.map((l) => [l.id, l]));
+    racersRef.current.setRunners(
+      scene.callouts.map((lane) => {
+        const pos = raceCoursePosition(course, lane.metres);
+        const raw = byId.get(lane.id);
+        return {
+          id: lane.id,
+          lngLat: lane.coordinate,
+          bearing: pos.heading,
+          distanceM: lane.metres,
+          recipe: raw?.avatar ?? null,
+          ghost: Boolean(raw?.ghost),
+          moving: Boolean(replay),
+          priority: lane.id === selectedId || Boolean(raw?.you),
+        };
+      }),
+    );
+  }, [stylizedHybrid, scene.callouts, lanes, course, replay, selectedId]);
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance) return;
@@ -210,21 +374,28 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     if (!ready || !replayActive || !instance) return;
     let raf = 0;
     let previous = performance.now();
-    let current: CourseCameraPose = { center: instance.getCenter().toArray(), zoom: instance.getZoom(), pitch: instance.getPitch(), bearing: instance.getBearing() };
+    const initialCenter = instance.getCenter().toArray();
+    const lonSpring = new Spring(initialCenter[0], 0.12);
+    const latSpring = new Spring(initialCenter[1], 0.12);
+    const zoomSpring = new Spring(instance.getZoom(), 0.14);
+    const pitchSpring = new Spring(instance.getPitch(), 0.14);
+    const bearingSpring = new Spring(instance.getBearing(), 0.14);
     const tick = () => {
       const target = replayTarget.current;
       if (!target) { raf = requestAnimationFrame(tick); return; }
       const now = performance.now();
-      const blend = reduced.current ? 1 : 1 - Math.exp(-Math.min(64, Math.max(1, now - previous)) / 120);
+      const dt = clampDt(now - previous);
       previous = now;
-      const angle = (from: number, to: number) => from + (((to - from) % 360 + 540) % 360 - 180) * blend;
-      current = {
-        center: [angle(current.center[0], target.center[0]), current.center[1] + (target.center[1] - current.center[1]) * blend],
-        zoom: current.zoom + (target.zoom - current.zoom) * blend,
-        pitch: current.pitch + ((flat ? 0 : target.pitch) - current.pitch) * blend,
-        bearing: angle(current.bearing, target.bearing),
-      };
-      instance.jumpTo({ center: current.center, zoom: current.zoom, pitch: current.pitch, bearing: current.bearing });
+      const targetPitch = flat ? 0 : target.pitch;
+      const targetLon = unwrapAngleDeg(lonSpring.x, target.center[0]);
+      const targetBearing = unwrapAngleDeg(bearingSpring.x, target.bearing);
+      const center: [number, number] = reduced.current
+        ? [lonSpring.set(target.center[0]), latSpring.set(target.center[1])]
+        : [lonSpring.to(targetLon, dt), latSpring.to(target.center[1], dt)];
+      const zoom = reduced.current ? zoomSpring.set(target.zoom) : zoomSpring.to(target.zoom, dt);
+      const pitch = reduced.current ? pitchSpring.set(targetPitch) : pitchSpring.to(targetPitch, dt);
+      const bearing = reduced.current ? bearingSpring.set(target.bearing) : bearingSpring.to(targetBearing, dt);
+      instance.jumpTo({ center, zoom, pitch, bearing });
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -266,6 +437,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
         {control(following ? "Following" : "Recenter", () => { if (scene.selected) { camera.current?.focus(course, scene.selected.metres, false, scene.selected.lateralMetres); onResumeFollow?.(); onFollowChange?.(true); } })}
         {control(flat ? "3D chase" : "2D map", () => { camera.current?.dimension(flat ? "3d" : "2d", !(followAthlete && camera.current?.following && scene.selected)); setFlat(!flat); onFlatChange?.(!flat); if (followAthlete && camera.current?.following && scene.selected) camera.current.focus(course, scene.selected.metres, false, scene.selected.lateralMetres); })}
         {control(sharedLane ? "Shared lane: on" : "Shared lane: off", () => setSharedLane(value => !value))}
+        {onToggleSkipDeadspots ? control(skipDeadspots ? "Skip quiet time: on" : "Skip quiet time: off", onToggleSkipDeadspots) : null}
         {control("Race overview", () => { camera.current?.overview({ coordinates: scene.overviewCoordinates }); setFlat(true); onFlatChange?.(true); })}
         <div className="geographic-map-controls-zoom">
           {control("Zoom in", () => camera.current?.zoom(1))}{control("Zoom out", () => camera.current?.zoom(-1))}

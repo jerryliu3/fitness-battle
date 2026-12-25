@@ -1,5 +1,10 @@
 "use client";
+import dynamic from "next/dynamic";
 import { PortraitPicker } from "./portrait-picker";
+const RacerStudio = dynamic(
+  () => import("@fitness-battle/pursuit/racer").then((m) => m.RacerStudio),
+  { ssr: false },
+);
 import { RankAvatar } from "@/ui/rank-symbol";
 import { AppParagraph } from "@/ui/section";
 
@@ -18,6 +23,7 @@ export function ProfilePhoto({ state, email }: { state: CompeteState; email?: st
   const { user } = useAuth();
   const { dispatch } = useCompete();
   const [picking, setPicking] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
   const pendingPortrait = useRef(false);
   const [open, setOpen] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -116,10 +122,34 @@ export function ProfilePhoto({ state, email }: { state: CompeteState; email?: st
     }}>
       <button type="button" className="fb-btn" disabled={avatarBusy} onClick={() => { setOpen(false); fileInputRef.current?.click(); }}>Choose photo</button>
       <button type="button" className="fb-btn-line" disabled={avatarBusy} onClick={() => { pendingPortrait.current = true; setOpen(false); }}>Choose avatar</button>
+      <button type="button" className="fb-btn-line" disabled={avatarBusy} onClick={() => { setOpen(false); setStudioOpen(true); }}>Customize 3D racer</button>
       {state.avatarUrl && <button type="button" className="fb-btn-line" disabled={avatarBusy} onClick={() => { setOpen(false); void onRemovePhoto(); }}>Delete photo</button>}
       <button type="button" className="fb-btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
     </Sheet>
     {picking && <PortraitPicker sport={state.primary} value={portraitForAvatarEditor(state)}
       onClose={() => setPicking(false)} onChoose={onAvatarChosen} />}
+    {studioOpen && (
+      <div role="dialog" aria-label="Customize 3D racer" style={{ position: "fixed", inset: 0, zIndex: 1000, background: "#eef1ec" }}>
+        <RacerStudio
+          assetsBaseUrl="/avatar"
+          onCancel={() => setStudioOpen(false)}
+          onUnavailable={() => setStudioOpen(false)}
+          onSave={async ({ recipe, headshotJpegBase64 }) => {
+            setStudioOpen(false);
+            try {
+              const supabase = createClient();
+              await supabase.rpc("set_avatar_recipe", { p_recipe: recipe });
+            } catch {
+              /* Non-fatal if user is offline or guest. */
+            }
+            if (headshotJpegBase64) {
+              const bytes = Uint8Array.from(atob(headshotJpegBase64), (ch) => ch.charCodeAt(0));
+              const file = new File([bytes], "racer-avatar.jpg", { type: "image/jpeg" });
+              void onAvatarChosen(file, null);
+            }
+          }}
+        />
+      </div>
+    )}
   </div>;
 }

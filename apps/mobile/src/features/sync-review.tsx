@@ -19,7 +19,7 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { MEDAL_GOLD, accountTimeZone, competeNow, syncChargeBenchmark, formatAccountDateTime, sportById, activityRoute, SHELL_TYPOGRAPHY, SYNC_REVIEW_SAVE_DELAY_MS, type CompeteState, type CompetitionMoment as Moment, type SyncReviewReceipt } from "@fitness-battle/shared";
+import { MEDAL_GOLD, PARTICIPANT_UNSELECTED_SILVER, accountTimeZone, competeNow, syncChargeBenchmark, formatAccountDateTime, sportById, activityRoute, weeklyGoalSyncContributions, SHELL_TYPOGRAPHY, SYNC_REVIEW_SAVE_DELAY_MS, type CompeteState, type CompetitionMoment as Moment, type SyncReviewReceipt } from "@fitness-battle/shared";
 import { AppIcon } from "../ui/app-icon";
 import { ActivityIcon } from "../ui/activity-icon";
 import { MaterialClose } from "../ui/material-back";
@@ -284,6 +284,22 @@ const c=useThemeColors();
                 </View>
 
                 <ActivitySummaryMetrics activity={a} history={metricHistory} units={state.units}/>
+                {isCounted && (() => {
+                  const contribution = weeklyGoalSyncContributions(state, [a], competeNow(state))[0];
+                  if (!contribution) return null;
+                  const accent = contribution.reached ? MEDAL_GOLD.srgb : PARTICIPANT_UNSELECTED_SILVER;
+                  return (
+                    <View style={{ gap: 5, paddingTop: 4 }}>
+                      <Text style={{ ...textStyle("caption"), color: accent, fontVariant: ["tabular-nums"] }}>
+                        {contribution.newlyCleared ? `✓ ${contribution.summaryLabel}` : contribution.summaryLabel}
+                      </Text>
+                      <View style={{ height: 4, borderRadius: 999, backgroundColor: c.line, overflow: "hidden", position: "relative" }}>
+                        <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${contribution.beforePercent}%`, backgroundColor: PARTICIPANT_UNSELECTED_SILVER, opacity: 0.45, borderRadius: 999 }} />
+                        <View style={{ position: "absolute", left: `${contribution.beforePercent}%`, top: 0, bottom: 0, width: `${Math.max(0, contribution.afterPercent - contribution.beforePercent)}%`, backgroundColor: accent, borderRadius: 999 }} />
+                      </View>
+                    </View>
+                  );
+                })()}
               </View>
             </View>
           );

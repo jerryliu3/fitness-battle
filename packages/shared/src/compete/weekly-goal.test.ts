@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { METRES_PER_MILE, createEmptyEffortState } from "./effort-score";
 import {
+  activeWeeklyGoalSports,
   computeWeeklyGoalVolume,
   formatWeeklyGoalValue,
   resolveWeeklyGoal,
   weeklyGoalDisplayValue,
+  weeklyGoalProgress,
   weeklyGoalStandingsIndex,
+  weeklyGoalSyncContributions,
 } from "./weekly-goal";
 
 describe("weekly-goal", () => {
@@ -80,5 +83,63 @@ describe("weekly-goal", () => {
     expect(weeklyGoalStandingsIndex(ranked, 20)).toBe(2);
     expect(weeklyGoalStandingsIndex(ranked, 35)).toBe(0);
     expect(weeklyGoalStandingsIndex(ranked, 5)).toBe(4);
+  });
+
+  it("computes Home weekly goal progress and active sports", () => {
+    const now = new Date("2026-12-23T15:00:00Z"); // Wed of 2026-12-21 Eastern week
+    const state = {
+      primary: "running" as const,
+      units: "metric" as const,
+      effortAccounts: {
+        running: { state: { ...createEmptyEffortState(), baselineWeeklyVolume: 19_200 }, nextWeek: "2026-12-21" },
+      },
+      weeklyGoals: {
+        running: { weekId: "2026-12-21", targetVolume: 20_000, baselineVolume: 19_200, isPublic: false },
+      },
+      activities: [
+        {
+          id: "a1",
+          sport: "running" as const,
+          title: "Morning run",
+          startedAt: "2026-12-22T12:00:00Z",
+          distanceM: 12_000,
+          movingSec: 3600,
+          effort: 120,
+          avgHr: null,
+          verified: true,
+          source: "strava" as const,
+        },
+      ],
+      dailyHealth: [],
+      enrollments: [],
+    };
+    const progress = weeklyGoalProgress(state, "running", now);
+    expect(progress.targetVolume).toBe(20_000);
+    expect(progress.currentVolume).toBeCloseTo(12_000);
+    expect(progress.progressPct).toBe(60);
+    expect(progress.reached).toBe(false);
+    expect(progress.currentLabel).toBe("12 km");
+    expect(progress.targetLabel).toBe("20 km");
+    expect(progress.paceHint).toBe("On pace · 8 km to go");
+    expect(activeWeeklyGoalSports(state, now)).toEqual(["running"]);
+
+    const syncedRun = {
+      id: "a2",
+      sport: "running" as const,
+      title: "Evening run",
+      startedAt: "2026-12-23T14:00:00Z",
+      distanceM: 9_000,
+      movingSec: 2700,
+      effort: 90,
+      avgHr: null,
+      verified: true,
+      source: "strava" as const,
+    };
+    const contributions = weeklyGoalSyncContributions(state, [syncedRun], now);
+    expect(contributions).toHaveLength(1);
+    expect(contributions[0]!.beforePercent).toBe(60);
+    expect(contributions[0]!.afterPercent).toBe(100);
+    expect(contributions[0]!.newlyCleared).toBe(true);
+    expect(contributions[0]!.summaryLabel).toBe("+9 km · Weekly goal cleared");
   });
 });

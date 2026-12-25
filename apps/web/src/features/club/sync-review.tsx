@@ -2,7 +2,7 @@
 import { AppHeading } from "@/ui/section";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { accountTimeZone, syncReviewMetrics, clubDuration, formatAccountDateTime, formatVolume, sportById, SYNC_REVIEW_SAVE_DELAY_MS, type CompeteState, type CompetitionMoment, type SyncReviewReceipt } from "@fitness-battle/shared";
+import { MEDAL_GOLD, PARTICIPANT_UNSELECTED_SILVER, accountTimeZone, competeNow, syncReviewMetrics, clubDuration, formatAccountDateTime, formatVolume, sportById, weeklyGoalSyncContributions, SYNC_REVIEW_SAVE_DELAY_MS, type CompeteState, type CompetitionMoment, type SyncReviewReceipt } from "@fitness-battle/shared";
 import { Sheet } from "@/ui/sheet";
 import { ActivityRoute } from "@/components/routes/activity-route";
 import { CompetitionMoment as Moment } from "./competition-moment";
@@ -27,6 +27,7 @@ function Review({ receipt, state, onComplete }: { receipt: SyncReviewReceipt; st
   }, []);
   const activities = receipt.activities;
   const selected = activities.filter(a => !excluded.includes(a.id));
+  const goalContributions = weeklyGoalSyncContributions(state, selected, competeNow(state));
   const finish = () => {
     if (complete.current || saving) return;
     const ids = activities
@@ -68,6 +69,37 @@ function Review({ receipt, state, onComplete }: { receipt: SyncReviewReceipt; st
   return <div ref={step} className="sync-review-step">
     <AppHeading level={1} role="display">{receipt.confirmBeforeSave ? "Review activities" : "Sync completed"}</AppHeading>
     <div className="sync-review-total">{clubDuration(selected.reduce((n, a) => n + a.movingSec, 0))}</div>
+    {goalContributions.length > 0 && (
+      <div className="sync-review-goal-stack" aria-label="Weekly goal contribution">
+        {goalContributions.map((item) => {
+          const accent = item.reached ? MEDAL_GOLD.srgb : PARTICIPANT_UNSELECTED_SILVER;
+          return (
+            <div key={item.sport} className="sync-review-goal-card">
+              <div className="sync-review-goal-top">
+                <span className="sync-review-goal-sport">{sportById(item.sport).name}</span>
+                <span className="sync-review-goal-summary" style={{ color: accent }}>
+                  {item.newlyCleared ? `✓ ${item.summaryLabel}` : item.summaryLabel}
+                </span>
+              </div>
+              <div className="sync-review-goal-track" aria-hidden="true">
+                <div
+                  className="sync-review-goal-before"
+                  style={{ width: `${item.beforePercent}%`, background: PARTICIPANT_UNSELECTED_SILVER }}
+                />
+                <div
+                  className="sync-review-goal-delta"
+                  style={{
+                    left: `${item.beforePercent}%`,
+                    width: `${Math.max(0, item.afterPercent - item.beforePercent)}%`,
+                    background: accent,
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    )}
     <div className="sync-review-selection-bar">
       <p className="fb-copy">{selected.length} of {activities.length} activities selected.</p>
       <div className="sync-review-selection-actions">

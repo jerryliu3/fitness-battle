@@ -16,19 +16,30 @@ export function defaultCompeteFieldView(event: CompeteArenaEvent): FieldViewDime
   return isGeographicCompete(event) ? "4d" : "graph";
 }
 
-export function allowedCompeteFieldViews(event: CompeteArenaEvent): FieldViewDimension[] {
+export function allowedCompeteFieldViews(
+  event: CompeteArenaEvent,
+  includeHybrid4d = false,
+): FieldViewDimension[] {
   if (event === "sleep") return ["graph"];
-  return isGeographicCompete(event) ? ["4d", "2d", "graph"] : ["graph", "2d"];
+  if (!isGeographicCompete(event)) return ["graph", "2d"];
+  return includeHybrid4d ? ["5d", "4d", "2d", "graph"] : ["4d", "2d", "graph"];
 }
 
 export function competeFieldViewLabel(view: FieldViewDimension): string {
+  if (view === "5d") return "4D";
   if (view === "4d") return "3D";
   if (view === "graph") return "Timeline";
   return "2D";
 }
 
-export function competeFieldSwitcherOptions(event: CompeteArenaEvent) {
-  return allowedCompeteFieldViews(event).map(value => ({ value, label: competeFieldViewLabel(value) }));
+export function competeFieldSwitcherOptions(
+  event: CompeteArenaEvent,
+  includeHybrid4d = false,
+) {
+  return allowedCompeteFieldViews(event, includeHybrid4d).map((value) => ({
+    value,
+    label: competeFieldViewLabel(value),
+  }));
 }
 
 export function competeChartUnit(
@@ -98,10 +109,25 @@ export function arenaLaneValues(
 export function normalizeCompeteFieldView(
   event: CompeteArenaEvent,
   requested: FieldViewDimension,
+  includeHybrid4d = false,
 ): FieldViewDimension {
   const view = requested === "3d" ? "2d" : requested;
-  if (allowedCompeteFieldViews(event).includes(view)) return view;
+  if (allowedCompeteFieldViews(event, includeHybrid4d).includes(view)) return view;
   return defaultCompeteFieldView(event);
+}
+
+/**
+ * True when the active field view renders the geographic Mapbox course:
+ *   - "4d" (UI label "3D"): standard Mapbox course
+ *   - "5d" (UI label "4D"): Mapbox Hybrid (painted walls + 3D avatars)
+ * Leaves "2d" (LaneTrack) and "graph" (Timeline) untouched.
+ */
+export function usesGeographicCourseMap(
+  event: CompeteArenaEvent,
+  dimension: FieldViewDimension,
+): boolean {
+  if (dimension === "4d") return true;
+  return dimension === "5d" && isGeographicCompete(event);
 }
 
 /** Lane and replay presentation units (not compete field view dimensions). */

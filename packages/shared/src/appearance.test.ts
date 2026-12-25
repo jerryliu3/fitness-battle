@@ -106,3 +106,10 @@ it("maps Mapbox lighting presets to foreground contrast color modes", () => {
   expect(colorModeForLightPreset("dusk")).toBe("dark");
   expect(colorModeForLightPreset("night")).toBe("dark");
 });
+
+it("resolves Mapbox lighting presets in an explicit timezone", () => {
+  expect(mapboxLightPresetForDate(new Date("2026-10-21T10:30:00Z"), "America/New_York")).toBe("dawn");
+  expect(mapboxLightPresetForDate(new Date("2026-10-21T16:00:00Z"), "America/New_York")).toBe("day");
+  expect(mapboxLightPresetForDate(new Date("2026-10-21T22:00:00Z"), "America/New_York")).toBe("dusk");
+  expect(mapboxLightPresetForDate(new Date("2026-10-22T02:00:00Z"), "America/New_York")).toBe("night");
+});

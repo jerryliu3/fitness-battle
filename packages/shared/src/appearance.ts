@@ -29,16 +29,28 @@ export type MapboxLightPreset = "dawn" | "day" | "dusk" | "night";
 
 export const REPLAY_LIGHT_PRESET_DWELL_MS = 380;
 
+const hourFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getHourFormatter(timeZone: string): Intl.DateTimeFormat {
+  let formatter = hourFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour: "numeric",
+      hourCycle: "h23",
+    });
+    if (hourFormatters.size >= 32) hourFormatters.clear();
+    hourFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
 /** Local or zoned clock light preset for Mapbox Standard (independent of UI theme). */
 export function mapboxLightPresetForDate(now: Date = new Date(), timeZone?: string): MapboxLightPreset {
   let hour = now.getHours();
   if (timeZone) {
     try {
-      const parts = new Intl.DateTimeFormat("en-US", {
-        timeZone,
-        hour: "numeric",
-        hourCycle: "h23",
-      }).formatToParts(now);
+      const parts = getHourFormatter(timeZone).formatToParts(now);
       const parsed = Number(parts.find((part) => part.type === "hour")?.value);
       if (Number.isFinite(parsed)) hour = parsed % 24;
     } catch {

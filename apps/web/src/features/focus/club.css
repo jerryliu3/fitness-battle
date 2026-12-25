@@ -1583,7 +1583,7 @@
 .sync-review-metric > span { font: var(--type-caption); color: var(--muted, var(--app-text-secondary)); }
 .sync-review-metric > strong { font: var(--type-label); color: var(--ink, var(--app-text-primary)); }
 .sync-review-metric-track { height: 4px; background: var(--line, var(--app-border-subtle)); overflow: hidden; }
-.sync-review-metric-track > div { height: 100%; background: var(--field-teal, var(--app-chart-series)); }
+.sync-review-metric-track > div { height: 100%; background: var(--medal-gold, #ffb800); }
 .sync-review-row:last-child { border: 0; }
 .sync-review-row label { display: grid; place-items: center; min-width: 44px; min-height: 48px; }
 .sync-review-row input { width: 23px; height: 23px; accent-color: var(--app-chart-series); }
@@ -2275,6 +2275,51 @@
 }
 .focus-standing-goal-line.is-reached .focus-standing-goal-label {
   color: var(--medal-gold, #ffb800);
+}
+.sync-review-goal-stack {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.sync-review-goal-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.sync-review-goal-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sync-review-goal-sport {
+  font: var(--type-label);
+  color: var(--ink);
+}
+.sync-review-goal-summary {
+  font: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+}
+.sync-review-goal-track {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.sync-review-goal-before,
+.sync-review-goal-delta {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+}
+.sync-review-goal-before {
+  left: 0;
+  opacity: 0.45;
 }
 .focus-standing-bar-row {
   width: 100%;
