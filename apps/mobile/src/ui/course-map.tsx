@@ -46,6 +46,7 @@ import {
   raceCourseLineWidthExpression,
   buildHybridBuildingLayers,
   hybridBasemapConfig,
+  Beat,
   type CourseDistanceTarget,
   type RaceCourse,
   type ArenaSceneLane,
@@ -736,6 +737,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     } else if (!isFuelingCourse && positionLock && initial && selection.request > 0 && !reduced && !resumedFromScrub) {
       glide = { started: previous, from: undefined, pose: current };
     }
+    const beat = new Beat(true);
     const tick = () => {
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
@@ -748,6 +750,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         commandedCenter = undefined;
         current = pose.current;
         previous = Date.now();
+        beat.rest();
         if (glide) {
           glide = { started: previous, from: routePosition, pose: current };
         }
@@ -797,9 +800,10 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       }
       const target = replayTarget.current;
       if (!target) { raf = requestAnimationFrame(tick); return; }
-      const now = Date.now();
-      const blend = reduced ? 1 : 1 - Math.exp(-Math.min(64, Math.max(1, now - previous)) / 120);
-      previous = now;
+      const paced = beat.at(Date.now());
+      if (paced === null) { raf = requestAnimationFrame(tick); return; }
+      const blend = reduced ? 1 : 1 - Math.exp(-Math.min(64, Math.max(1, paced - previous)) / 120);
+      previous = paced;
       const angle = (from: number, to: number) => from + shortestHeadingDelta(from, to) * blend;
       current = {
         center: [angle(current.center[0], target.center[0]), current.center[1] + (target.center[1] - current.center[1]) * blend],
@@ -1120,6 +1124,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
               userId={user?.id}
               active={active}
               visible={cameraZoom >= 15.6}
+              closeUp={cameraZoom >= 16.3}
               reduced={Boolean(reduced)}
               replayActive={Boolean(replayActive)}
             />

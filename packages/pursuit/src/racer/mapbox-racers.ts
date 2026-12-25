@@ -189,6 +189,8 @@ export function createMapboxRacersLayer(
   let disposed = false;
   let runners: MapboxRacerRunner[] = [];
   let lastFrameMs = 0;
+  let frameCount = 0;
+  let repaintTimer: ReturnType<typeof setTimeout> | undefined;
 
   type Entry = {
     avatar: Avatar;
@@ -378,11 +380,18 @@ export function createMapboxRacersLayer(
       const nowMs = performance.now();
       const dt = lastFrameMs > 0 ? clampDt(nowMs - lastFrameMs) : 0;
       lastFrameMs = nowMs;
+      frameCount++;
       const time = nowMs / 1000;
       let anyMoving = false;
       let settling = false;
 
-      for (const runner of runners) {
+      // Anchor distance for far-racer half-rate posing (priority runner or first runner).
+      const anchorRunner = runners.find((r) => r.priority) ?? runners[0];
+      const anchorX = anchorRunner ? (anchorRunner.lngLat[0] - originLon) * kx : 0;
+      const anchorZ = anchorRunner ? -(anchorRunner.lngLat[1] - originLat) * ky : 0;
+
+      for (let i = 0; i < runners.length; i++) {
+        const runner = runners[i]!;
         const entry = entries.get(runner.id);
         if (!entry) continue;
         const [lon, lat] = runner.lngLat;
@@ -394,7 +403,8 @@ export function createMapboxRacersLayer(
         const targetDist = runner.distanceM;
 
         const jumpDist = Math.hypot(targetX - entry.x, targetZ - entry.z);
-        if (!entry.hasPose || dt === 0 || jumpDist > 25) {
+        const isFirstPose = !entry.hasPose;
+        if (isFirstPose || dt === 0 || jumpDist > 25) {
           entry.x = targetX;
           entry.z = targetZ;
           entry.groundY = rawY;
@@ -427,22 +437,46 @@ export function createMapboxRacersLayer(
 
         const moving = runner.moving !== false;
         if (moving) anyMoving = true;
-        const dist = entry.dist;
-        entry.avatar.pose({
-          time,
-          dist,
-          phase: moving ? ((dist / CYCLE) % 1 + 1) % 1 : 0,
-          look: Math.sin(time * 0.7 + entry.avatar.seed) * 0.25,
-          lean: 0,
-          steer: 0,
-          sway: 0,
-          crank: moving ? dist * 1.1 : 0,
-        });
+
+        // Wave 3 perf: far racers (>80 m from focus) pose every other frame (always pose on first frame).
+        const farFromFocus =
+          !runner.priority &&
+          Math.hypot(entry.x - anchorX, entry.z - anchorZ) > 80;
+        if (isFirstPose || !farFromFocus || ((frameCount + i) & 1) === 0) {
+          const dist = entry.dist;
+          entry.avatar.pose({
+            time,
+            dist,
+            phase: moving ? ((dist / CYCLE) % 1 + 1) % 1 : 0,
+            look: Math.sin(time * 0.7 + entry.avatar.seed) * 0.25,
+            lean: 0,
+            steer: 0,
+            sway: 0,
+            crank: moving ? dist * 1.1 : 0,
+          });
+        }
       }
 
       mvpMatrix.fromArray(matrix).multiply(flatMatrix);
       guest.draw(mvpMatrix);
-      if (anyMoving || settling || pendingBuilds.size > 0) map.triggerRepaint();
+
+      // Wave 2 perf ("Explore rests"): full 60 fps close up (z >= 17) or while
+      // building/settling; throttle repaint cadence when zoomed out near minZoom.
+      if (pendingBuilds.size > 0 || settling) {
+        clearTimeout(repaintTimer);
+        map.triggerRepaint();
+      } else if (anyMoving) {
+        if (zoom >= 17) {
+          clearTimeout(repaintTimer);
+          map.triggerRepaint();
+        } else {
+          const waitMs = zoom >= 16.3 ? 33 : 66;
+          clearTimeout(repaintTimer);
+          repaintTimer = setTimeout(() => {
+            if (!disposed) map?.triggerRepaint();
+          }, waitMs);
+        }
+      }
     },
     onRemove() {
       dispose();
@@ -452,6 +486,8 @@ export function createMapboxRacersLayer(
   function dispose() {
     if (disposed) return;
     disposed = true;
+    clearTimeout(repaintTimer);
+    repaintTimer = undefined;
     pendingBuilds.clear();
     pendingOrder = [];
     for (const entry of entries.values()) {

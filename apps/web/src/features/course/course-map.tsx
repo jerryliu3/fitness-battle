@@ -140,12 +140,14 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     reduced.current = preference.matches;
     const initialPitch = initialFlat ? 0 : COURSE_CHASE_PITCH;
+    const isCoarsePointer = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const gate = new MapboxTileGate();
     let instance: mapboxgl.Map;
     try { instance = new mapboxgl.Map({ container: container.current, accessToken: webEnv.mapboxAccessToken,
       transformRequest: gate.ask as mapboxgl.RequestTransformFunction,
+      ...(isCoarsePointer ? { maxTileCacheSize: 6 } : {}),
       preserveDrawingBuffer: Boolean(onSnapshot), interactive: !replay && !onSnapshot, style: "mapbox://styles/mapbox/standard", center: latest.current.scene.selected?.coordinate ?? course.coordinates[0], zoom: courseInitialZoom((latest.current.scene.selected?.coordinate ?? course.coordinates[0])[1], container.current.clientHeight, initialPitch) - (onSnapshot ? 0.8 : 0), pitch: initialPitch, minZoom: 0, maxZoom: COURSE_MAX_ZOOM,
-      ...mapboxAttributionOptions, antialias: true }); }
+      ...mapboxAttributionOptions, antialias: !isCoarsePointer }); }
     catch { gate.close(); setError("This browser could not start the 3D map."); return; }
     setReady(false);
     map.current = instance;

@@ -9,11 +9,14 @@ vi.mock("@rnmapbox/maps", () => ({
   ModelLayer: "ModelLayer",
 }));
 vi.mock("./hybrid-racer-models", () => ({
+  HYBRID_RACER_PRESET_COUNT: 6,
   HYBRID_RACER_STRIDE_FRAMES: 8,
   DEFAULT_RACER_MODELS: {
     racer0_f0: 1,
     racer0_f1: 2,
     racer1_f0: 3,
+    racer2_f0: 4,
+    racer5_f0: 5,
   },
   defaultRacerModelIdForIndex: (index: number, frame = 0) =>
     `racer${index % 6}_f${frame % 8}`,
@@ -36,7 +39,7 @@ describe("HybridRacersLayer", () => {
     vi.unstubAllGlobals();
   });
 
-  it("cycles stride frames at ~11 Hz when visible and active, staggered per racer", async () => {
+  it("cycles stride frames at ~11 Hz close up and only registers used preset models", async () => {
     const course = createRaceCourse("Loop", [[-73.9735, 40.7681], [-73.9645, 40.7812]]);
     const callouts = [
       { id: "you", coordinate: [-73.9735, 40.7681] as [number, number], metres: 10, you: true },
@@ -51,11 +54,18 @@ describe("HybridRacersLayer", () => {
           userId: "u1",
           active: true,
           visible: true,
+          closeUp: true,
           reduced: false,
           replayActive: false,
         }),
       );
     });
+
+    // Only presets 0 and 1 should be registered in <Models> (not unused presets 2..5)
+    const modelKeys = Object.keys(renderer.root.findByType("Models" as never).props.models);
+    expect(modelKeys).toEqual(expect.arrayContaining(["racer0_f0", "racer1_f0"]));
+    expect(modelKeys).not.toContain("racer2_f0");
+    expect(modelKeys).not.toContain("racer5_f0");
 
     const ids = () =>
       renderer.root
@@ -73,6 +83,43 @@ describe("HybridRacersLayer", () => {
       vi.advanceTimersByTime(88);
     });
     expect(ids()).toEqual(["racer0_f2", "racer1_f5"]);
+
+    await act(async () => renderer.unmount());
+  });
+
+  it("slows stride cadence when zoomed out near minZoom (closeUp=false)", async () => {
+    const course = createRaceCourse("Loop", [[-73.9735, 40.7681], [-73.9645, 40.7812]]);
+    const callouts = [
+      { id: "you", coordinate: [-73.9735, 40.7681] as [number, number], metres: 10, you: true },
+    ];
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(
+        createElement(HybridRacersLayer, {
+          course,
+          callouts,
+          userId: "u1",
+          active: true,
+          visible: true,
+          closeUp: false,
+          reduced: false,
+          replayActive: false,
+        }),
+      );
+    });
+
+    const firstId = () =>
+      renderer.root.findByType("ShapeSource" as never).props.shape.features[0].properties.modelId;
+
+    expect(firstId()).toBe("racer0_f0");
+    await act(async () => {
+      vi.advanceTimersByTime(90);
+    });
+    expect(firstId()).toBe("racer0_f0");
+    await act(async () => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(firstId()).toBe("racer0_f1");
 
     await act(async () => renderer.unmount());
   });
@@ -102,13 +149,11 @@ describe("HybridRacersLayer", () => {
 
     expect(firstId()).toBe(`racer0_f${strideFrameForDistance(0, 0)}`);
 
-    // Timer should not advance frame while distance is unchanged during replay
     await act(async () => {
       vi.advanceTimersByTime(500);
     });
     expect(firstId()).toBe(`racer0_f${strideFrameForDistance(0, 0)}`);
 
-    // Advancing distance by half a stride (0.7m) advances 4 frames cleanly
     await act(async () => {
       renderer.update(
         createElement(HybridRacersLayer, {
