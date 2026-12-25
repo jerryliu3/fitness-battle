@@ -707,12 +707,13 @@ it("gives native fueling a fixed plan and removes the primary view annotation", 
   const onMode = vi.fn();
   const onProgress = vi.fn();
   const timeline: [number, number, number][] = [[0, 0, 0], [1500, 1, 0]];
+  const passes: [number, number][] = [[900, 1]];
   const draw = (playing: boolean) => createElement(CourseMap, {
     course, lanes: [{ id: "you", name: "You", initials: "Y", value: .5, you: true }],
     unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(), mapFollowing: true,
     replay: { focus: 0, passEffects: [], historical: false },
     liquidSurge: { power: 0, flowPhase: 0, overtakePulse: 0, arrived: false, nativePlayback: {
-      timeline, startMetres: 500, distanceMetres: 1000, position: { epoch: 2, progress: 0 }, playing,
+      timeline, passes, startMetres: 500, distanceMetres: 1000, position: { epoch: 2, progress: 0 }, playing,
       speed: 1, onMode, onProgress,
     } },
   });
@@ -725,6 +726,7 @@ it("gives native fueling a fixed plan and removes the primary view annotation", 
   expect(renderer.root.findByType("MapImage" as never).props.name).toBe("fuel-replay-portrait");
   const plan = map().props.fuelPlan;
   expect(plan[1]).toEqual([[0, 500, 0, 0], [1500, 1500, 0, 1]]);
+  expect(plan[2]).toEqual([[900, 1]]);
   expect(onMode).toHaveBeenLastCalledWith(true);
   await act(async () => renderer.update(draw(true)));
   expect(map().props.fuelPlan).toBe(plan);

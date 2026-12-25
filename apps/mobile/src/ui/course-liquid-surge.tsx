@@ -19,6 +19,7 @@ export type CourseLiquidSurgeFrame = {
   arrived: boolean;
   nativePlayback?: {
     timeline: readonly [number, number, number][];
+    passes?: readonly [number, number][];
     startMetres: number;
     distanceMetres: number;
     position: { epoch: number; progress: number };

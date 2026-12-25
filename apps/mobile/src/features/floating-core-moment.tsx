@@ -19,6 +19,7 @@ import {
   floatingCorePlaybackRate,
   coursePassEventsFromMoment,
   coursePassLaterals,
+  coursePassSideSign,
   formatArenaValue,
   invertMotionProgress,
   ordinalPlace,
@@ -171,6 +172,14 @@ export function OvertakeReplay({
     }),
     playback,
   ), [moment.plan, metresPerUnit, playback]);
+  const nativePasses = useMemo(
+    () => coursePassEventsFromMoment(moment.plan, moment.unit).flatMap((event): [number, number][] =>
+      event.moverId === moment.plan.youId && event.crossingMetres !== undefined
+        ? [[event.crossingMetres, coursePassSideSign(event.moverId, event.otherId)]]
+        : [],
+    ),
+    [moment.plan, moment.unit],
+  );
   const totalCharge = floatingCoreChargeTotal({ sport: moment.sport, deltaValue: scene.delta, unit: moment.unit, earnedXp });
   const remainingCharge = floatingCoreRemainingCharge(totalCharge, frame.progress);
   const pill = floatingCoreDistancePill(moment, scene);
@@ -351,7 +360,7 @@ export function OvertakeReplay({
         cameraPitch={OVERTAKE_PITCH_DEGREES}
         liquidSurge={{ ...frame, power: reduced ? 0 : frame.power, arrived: done,
           nativePlayback: metresPerUnit > 0 && (!playing || nativeRunning.current) ? {
-            timeline, startMetres: moment.plan.youBefore * metresPerUnit,
+            timeline, passes: nativePasses, startMetres: moment.plan.youBefore * metresPerUnit,
             distanceMetres: (moment.plan.youAfter - moment.plan.youBefore) * metresPerUnit,
             position: nativeReady ? nativePosition : { ...nativePosition, progress: frame.progress },
             playing, speed: floatingCorePlaybackRate(playbackSpeed),

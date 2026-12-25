@@ -243,12 +243,14 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   const fuelImage = useRef<ComponentRef<typeof MapImage>>(null);
   const trimDistances = useMemo(() => isFuelingCourse ? courseLiquidTrimDistances(course) : [], [course, isFuelingCourse]);
   const fuelTimeline = fuelPlayback?.timeline;
+  const fuelPasses = fuelPlayback?.passes;
   const fuelStart = fuelPlayback?.startMetres ?? 0;
   const fuelDistance = fuelPlayback?.distanceMetres ?? 0;
   const fuelPlan = useMemo(() => nativeFuel && fuelTimeline ? [
     course.coordinates.map(([longitude, latitude], index) => [longitude, latitude, course.metres[index], trimDistances[index]]),
     fuelTimeline.map(([time, progress, zoom]) => [time, fuelStart + progress * fuelDistance, zoom, progress]),
-  ] : undefined, [nativeFuel, course, trimDistances, fuelTimeline, fuelStart, fuelDistance]);
+    fuelPasses ? fuelPasses.map(([crossingMetres, sideSign]) => [crossingMetres, sideSign]) : [],
+  ] : undefined, [nativeFuel, course, trimDistances, fuelTimeline, fuelPasses, fuelStart, fuelDistance]);
   const gestureSettings = useMemo(() => positionLock ? {
     pinchPanEnabled: !followAthlete,
     centerGestures: followAthlete,
