@@ -1,8 +1,9 @@
-import { orderedArenaLanes } from "@fitness-battle/shared";
+import { orderedArenaLanes, type AvatarRecipe } from "@fitness-battle/shared";
 
 export interface SceneRunner {
   mystery?: boolean;
   avatarUrl?: string | null;
+  avatar?: AvatarRecipe | null;
   id: string;
   name: string;
   initials: string;

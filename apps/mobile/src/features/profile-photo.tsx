@@ -1,11 +1,14 @@
 import { PortraitPicker } from "./portrait-picker";
+import { RacerStudioSheet } from "./racer-studio-sheet";
 import { useThemeColors } from "../theme";
 import { playCue } from "../lib/haptics";
 import { AppText } from "../ui/section";
 import {
   buildAvatarCleanupPathsForProfileChange,
   APP_ICON_PATHS,
+  parseAvatarRecipe,
   portraitForAvatarEditor,
+  type AvatarRecipe,
   type CompeteState,
   type Portrait,
 } from "@fitness-battle/shared";
@@ -37,9 +40,11 @@ const c=useThemeColors();
   const { user, offlineMode } = useAuth();
   const { dispatch } = useCompeteStore();
   const [portraitOwner, setPortraitOwner] = useState<string | null>(null);
+  const [racerOwner, setRacerOwner] = useState<string | null>(null);
+  const [racerRecipe, setRacerRecipe] = useState<AvatarRecipe | null>(null);
   const [busy, setBusy] = useState(false);
   const flight = useRef(false);
-  const pendingPicker = useRef<{ owner: string; kind: "photo" | "avatar" } | null>(null);
+  const pendingPicker = useRef<{ owner: string; kind: "photo" | "avatar" | "racer" } | null>(null);
   const ownerRef = useRef(user?.id);
   ownerRef.current = user?.id;
   const [error, setError] = useState("");
@@ -50,6 +55,24 @@ const c=useThemeColors();
       mounted.current = false;
     };
   }, []);
+  useEffect(() => {
+    if (!user || offlineMode) return;
+    let cancelled = false;
+    supabase
+      .from("profiles")
+      .select("avatar_recipe")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) {
+          const parsed = parseAvatarRecipe(data?.avatar_recipe);
+          if (parsed) setRacerRecipe(parsed);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, offlineMode]);
   async function change(remove = false, portraitJpeg?: string, portraitChoice?: Portrait | null) {
     if (!user || flight.current) return;
     flight.current = true;
@@ -207,6 +230,7 @@ const c=useThemeColors();
           pendingPicker.current = null;
           if (!pending || !mounted.current || ownerRef.current !== pending.owner) return;
           if (pending.kind === "avatar") setPortraitOwner(pending.owner);
+          else if (pending.kind === "racer") setRacerOwner(pending.owner);
           else void change();
         }}
         onClose={() => {
@@ -229,6 +253,11 @@ const c=useThemeColors();
           pendingPicker.current = { owner: user.id, kind: "avatar" };
           photoMenu.close();
         }} />
+        <AnchoredMenuItem label="Customize 3D racer" disabled={busy} onPress={() => {
+          if (!user || flight.current || pendingPicker.current) return;
+          pendingPicker.current = { owner: user.id, kind: "racer" };
+          photoMenu.close();
+        }} />
         {state.avatarUrl ? (
           <AnchoredMenuItem
             label="Delete photo"
@@ -247,6 +276,19 @@ const c=useThemeColors();
         onChoose={(bytes, portrait) => {
           if (user && ownerRef.current === user.id) void change(false, bytes, portrait);
         }} />}
+      <RacerStudioSheet
+        visible={racerOwner === user?.id}
+        initialRecipe={racerRecipe}
+        onClose={() => setRacerOwner(null)}
+        onSave={({ recipe, headshotJpegBase64 }) => {
+          if (!user || ownerRef.current !== user.id) return;
+          setRacerRecipe(recipe);
+          if (!offlineMode) {
+            void supabase.rpc("set_avatar_recipe", { p_recipe: recipe });
+          }
+          void change(false, headshotJpegBase64, null);
+        }}
+      />
       {error ? (
         <AppText role="caption" secondary  accessibilityLiveRegion="polite">
           {error}

@@ -8,6 +8,7 @@ const mock = vi.hoisted(() => ({
   user: { id: "alice", mode: "demo" } as { id: string; mode: string } | null,
 }));
 vi.mock("./portrait-picker", () => ({ PortraitPicker: "PortraitPicker" }));
+vi.mock("./racer-studio-sheet", () => ({ RacerStudioSheet: "RacerStudioSheet" }));
 vi.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: mock.pick,
   getMediaLibraryPermissionsAsync: mock.permission,
