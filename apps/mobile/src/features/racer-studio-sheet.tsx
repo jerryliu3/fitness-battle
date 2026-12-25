@@ -12,6 +12,7 @@ export interface RacerStudioSheetProps {
     recipe: AvatarRecipe;
     headshotJpegBase64: string;
     glbBase64?: string;
+    glbFramesBase64?: string[];
   }) => void;
 }
 
@@ -49,10 +50,16 @@ export function RacerStudioSheet({
       } else if (msg.type === "avatar-save") {
         const recipe = parseAvatarRecipe(msg.recipe);
         if (recipe && typeof msg.headshotJpegBase64 === "string" && msg.headshotJpegBase64.length > 0) {
+          const frames =
+            Array.isArray(msg.glbFramesBase64) &&
+            msg.glbFramesBase64.every((x: unknown) => typeof x === "string" && x.length > 0)
+              ? (msg.glbFramesBase64 as string[])
+              : undefined;
           onSave({
             recipe,
             headshotJpegBase64: msg.headshotJpegBase64,
-            glbBase64: typeof msg.glbBase64 === "string" ? msg.glbBase64 : undefined,
+            glbBase64: typeof msg.glbBase64 === "string" ? msg.glbBase64 : frames?.[1] ?? frames?.[0],
+            glbFramesBase64: frames,
           });
         }
         onClose();

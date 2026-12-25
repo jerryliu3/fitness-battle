@@ -16,6 +16,11 @@ export {
   type MapboxRacersController,
   type MapboxRacersLayerOptions,
 } from "./mapbox-racers";
-export { bakeRacerGlb, type BakeGlbOptions } from "./bake-glb";
+export {
+  HYBRID_STRIDE_FRAMES,
+  bakeRacerGlb,
+  bakeRacerStrideFrames,
+  type BakeGlbOptions,
+} from "./bake-glb";
 export { RacerStudio, type RacerStudioProps } from "./studio";
 export type { Look, Mode } from "./wardrobe";

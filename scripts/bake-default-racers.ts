@@ -1,10 +1,13 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { avatarRecipeForIndex } from "../packages/shared/src/avatar-recipe";
 import { PartsFile } from "../packages/pursuit/src/racer/parts";
 import { useParts } from "../packages/pursuit/src/racer/wardrobe";
-import { bakeRacerGlb } from "../packages/pursuit/src/racer/bake-glb";
+import {
+  HYBRID_STRIDE_FRAMES,
+  bakeRacerStrideFrames,
+} from "../packages/pursuit/src/racer/bake-glb";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PARTS_BIN = resolve(__dirname, "../apps/web/public/avatar/parts.bin");
@@ -13,14 +16,24 @@ mkdirSync(OUT_DIR, { recursive: true });
 
 useParts(new PartsFile(new Uint8Array(readFileSync(PARTS_BIN))));
 
-const phases = [0.12, 0.37, 0.62, 0.87, 0.22, 0.72];
+let totalBytes = 0;
 for (let i = 0; i < 6; i++) {
-  const glb = bakeRacerGlb(avatarRecipeForIndex(i), {
+  // Remove legacy single-frame file if present
+  rmSync(resolve(OUT_DIR, `racer${i}.glb`), { force: true });
+  const frames = bakeRacerStrideFrames(avatarRecipeForIndex(i), {
     mode: "run",
-    phase: phases[i],
     detail: "far",
+    frameCount: HYBRID_STRIDE_FRAMES,
   });
-  const outPath = resolve(OUT_DIR, `racer${i}.glb`);
-  writeFileSync(outPath, glb);
-  console.log(`Baked racer${i}.glb (${(glb.byteLength / 1024).toFixed(1)} KB)`);
+  frames.forEach((glb, f) => {
+    const outPath = resolve(OUT_DIR, `racer${i}_f${f}.glb`);
+    writeFileSync(outPath, glb);
+    totalBytes += glb.byteLength;
+  });
+  console.log(
+    `Baked racer${i}_f0..${frames.length - 1}.glb (~${(frames[0]!.byteLength / 1024).toFixed(1)} KB/frame)`,
+  );
 }
+console.log(
+  `Total: 6 presets × ${HYBRID_STRIDE_FRAMES} frames = ${(totalBytes / 1024 / 1024).toFixed(2)} MB`,
+);

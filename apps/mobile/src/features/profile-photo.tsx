@@ -281,11 +281,12 @@ const c=useThemeColors();
         visible={racerOwner === user?.id}
         initialRecipe={racerRecipe}
         onClose={() => setRacerOwner(null)}
-        onSave={({ recipe, headshotJpegBase64, glbBase64 }) => {
+        onSave={({ recipe, headshotJpegBase64, glbBase64, glbFramesBase64 }) => {
           if (!user || ownerRef.current !== user.id) return;
           setRacerRecipe(recipe);
-          if (glbBase64) {
-            void cacheCustomRacerGlb(user.id, glbBase64);
+          const glbPayload = glbFramesBase64?.length ? glbFramesBase64 : glbBase64;
+          if (glbPayload) {
+            void cacheCustomRacerGlb(user.id, glbPayload);
           }
           if (!offlineMode) {
             void supabase.rpc("set_avatar_recipe", { p_recipe: recipe });

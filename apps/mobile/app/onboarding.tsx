@@ -1643,13 +1643,14 @@ export default function Onboarding() {
         <RacerStudioSheet
           visible={racerStudioOpen}
           onClose={() => setRacerStudioOpen(false)}
-          onSave={({ recipe, headshotJpegBase64, glbBase64 }) => {
+          onSave={({ recipe, headshotJpegBase64, glbBase64, glbFramesBase64 }) => {
             if (headshotJpegBase64) {
               setPhotoDataUrl(`data:image/jpeg;base64,${headshotJpegBase64}`);
               setAvatarPortraitChoice(undefined);
             }
             if (user && !offlineMode) {
-              if (glbBase64) void cacheCustomRacerGlb(user.id, glbBase64);
+              const glbPayload = glbFramesBase64?.length ? glbFramesBase64 : glbBase64;
+              if (glbPayload) void cacheCustomRacerGlb(user.id, glbPayload);
               void supabase.rpc("set_avatar_recipe", { p_recipe: recipe });
             }
           }}
