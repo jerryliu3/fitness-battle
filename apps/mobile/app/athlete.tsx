@@ -98,7 +98,7 @@ const styles=useThemedStyles(stylesThemes);
   const currentUser = useRef(user?.id);
   currentUser.current = user?.id;
   const router = useRouter();
-  const { setPendingAuthIntent } = useAuthIntent();
+  const { setPendingAuthIntent, clearPendingAuthIntent } = useAuthIntent();
   const params = useLocalSearchParams<{
     tracker?: string;
     provider?: string;
@@ -256,17 +256,20 @@ const styles=useThemedStyles(stylesThemes);
   async function submitAuth() {
     setAuthBusy(true);
     setAuthNote(null);
+    // Set intent before awaiting signIn so an early onAuthStateChange sees it immediately.
+    setPendingAuthIntent(params.intent === "sign-up" ? "sign-up" : "sign-in");
     try {
       const signInResult = await signIn(email, password);
       if (!signInResult.error) {
         setPassword("");
         setAuthNote(null);
         void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
-        setPendingAuthIntent(params.intent === "sign-up" ? "sign-up" : "sign-in");
         return;
       }
+      clearPendingAuthIntent();
       setAuthNote(signInResult.error);
     } catch (error) {
+      clearPendingAuthIntent();
       setAuthNote(error instanceof Error ? error.message : "Could not access your account.");
     } finally {
       setAuthBusy(false);
@@ -288,24 +291,30 @@ const styles=useThemedStyles(stylesThemes);
         await AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
       }
 
+      const signUpPath = marked || params.intent === "sign-up";
+      // Set intent before awaiting OAuth so an early onAuthStateChange sees it immediately.
+      setPendingAuthIntent(signUpPath ? "sign-up" : "sign-in");
+
       const result =
         provider === "google"
           ? await signInWithGoogle()
           : await signInWithApple();
       if (result.cancelled) {
+        clearPendingAuthIntent();
         if (marked) void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
         return;
       }
       if (result.error) {
+        clearPendingAuthIntent();
         if (marked) void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
         setAuthNote(result.error);
         return;
       }
       setAuthNote(null);
-      const signUpPath = marked || params.intent === "sign-up";
-      void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
-      setPendingAuthIntent(signUpPath ? "sign-up" : "sign-in");
+      // Preserve pending OAuth signup marker so SessionNavigation routes new social accounts to onboarding.
+      if (!signUpPath) void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
     } catch (error) {
+      clearPendingAuthIntent();
       if (marked) void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
       setAuthNote(error instanceof Error ? error.message : "Could not access your account.");
     } finally {

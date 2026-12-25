@@ -1,6 +1,6 @@
 import { markLaunch } from "../lib/launch-timing";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, StyleSheet, useWindowDimensions } from "react-native";
+import { StyleSheet, useWindowDimensions } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -56,6 +56,7 @@ export function SplitRevealSplash({
   const elapsed = useSharedValue(reduced ? STRIKE_MS : 0);
   const exit = useSharedValue(0);
   const exiting = useRef(false);
+  const frameCount = useSharedValue(0);
   const completed = useRef(false);
   const complete = useRef(onComplete);
   complete.current = onComplete;
@@ -74,10 +75,11 @@ export function SplitRevealSplash({
     useCallback(({ timeSincePreviousFrame }) => {
       "worklet";
       if (elapsed.value >= STRIKE_MS) return;
+      frameCount.value += 1;
       const delta = timeSincePreviousFrame ?? (elapsed.value === 0 ? 1000 / 60 : 0);
       elapsed.value = Math.min(STRIKE_MS, elapsed.value + Math.min(delta, 1000 / 30));
       if (elapsed.value >= STRIKE_MS) scheduleOnRN(setRevealed, true);
-    }, [elapsed]),
+    }, [elapsed, frameCount]),
     false,
   );
 
@@ -91,19 +93,25 @@ export function SplitRevealSplash({
       setRevealed(true);
       return;
     }
+    let seenFrames = frameCount.value;
     revealClock.setActive(true);
+    // Only advance on the JS timer if the UI-thread frame callback has stalled.
     const fallback = setInterval(() => {
-      elapsed.value = Math.min(STRIKE_MS, elapsed.value + 1000 / 30);
+      if (frameCount.value !== seenFrames) {
+        seenFrames = frameCount.value;
+        return;
+      }
+      elapsed.value = Math.min(STRIKE_MS, elapsed.value + 100);
       if (elapsed.value >= STRIKE_MS) {
         setRevealed(true);
         clearInterval(fallback);
       }
-    }, 33);
+    }, 100);
     return () => {
       revealClock.setActive(false);
       clearInterval(fallback);
     };
-  }, [elapsed, reduced, revealClock, revealed]);
+  }, [elapsed, frameCount, reduced, revealClock, revealed]);
 
   useEffect(() => {
     if (!revealed || completed.current || (!fadeOut && !exiting.current)) return;

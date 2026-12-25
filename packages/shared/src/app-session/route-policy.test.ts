@@ -83,6 +83,33 @@ describe("resolveAppRoute", () => {
     ).toBeNull();
   });
 
+  it("advances ready users off athlete onboarding funnel on fresh sign-in", () => {
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: "sign-in",
+        pathname: "/athlete",
+        guestIntro: { introCompleted: true, matchesEmail: true },
+        presentation: "onboarding",
+        intent: "sign-in",
+      }),
+    ).toBe("/today");
+  });
+
+  it("honors safe next on fresh sign-in from athlete funnel", () => {
+    expect(
+      resolveAppRoute({
+        phase: ready,
+        authIntent: "sign-in",
+        pathname: "/athlete",
+        guestIntro: { introCompleted: false, matchesEmail: false },
+        presentation: "onboarding",
+        intent: "sign-in",
+        nextPath: "/field?invite=CREW1",
+      }),
+    ).toBe("/field?invite=CREW1");
+  });
+
   it("sends signed-out users from index to welcome", () => {
     expect(
       resolveAppRoute({

@@ -35,7 +35,10 @@ vi.mock("react-native-safe-area-context", () => ({
 }));
 vi.mock("../session/auth-intent", () => ({
   useAuthIntent: () => ({
+    intentVersion: 0,
     setPendingAuthIntent: vi.fn(),
+    clearPendingAuthIntent: vi.fn(),
+    peekAuthIntent: () => null,
     consumeAuthIntent: () => null,
   }),
 }));

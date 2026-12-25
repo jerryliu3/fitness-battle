@@ -4,7 +4,7 @@ import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
 
 export function useAccountPhase(): AccountPhase {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, offlineMode } = useAuth();
   const { state, loadStatus, accountKey, saveError } = useCompeteStore();
 
   return useMemo(() => {
@@ -26,12 +26,17 @@ export function useAccountPhase(): AccountPhase {
       };
     }
 
+    // Wait for remote confirmation before routing live accounts with a cached incomplete snapshot.
+    if (!offlineMode && loadStatus === "local" && !state?.onboardingCompleted) {
+      return { kind: "hydrating", userId: user.id };
+    }
+
     if (!state?.onboardingCompleted) {
       return { kind: "needs-onboarding", userId: user.id };
     }
 
     return { kind: "ready", userId: user.id };
-  }, [authLoading, user, accountKey, loadStatus, state?.onboardingCompleted, saveError]);
+  }, [authLoading, offlineMode, user, accountKey, loadStatus, state?.onboardingCompleted, saveError]);
 }
 
 export function useOnboardingRequired() {

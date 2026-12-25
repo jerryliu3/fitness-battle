@@ -149,31 +149,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       try { setLegacyBackup(await archiveLegacyDemo()); }
       catch { setLegacyBackup(null); setLoading(false); return; }
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeoutPromise = new Promise<{ data: { session: null } }>((resolve) => {
-        timer = setTimeout(() => resolve({ data: { session: null } }), 5000);
-      });
-      const { data } = await Promise.race([
-        supabase.auth.getSession().catch(() => ({ data: { session: null } })),
-        timeoutPromise,
-      ]).finally(() => {
-        if (timer) clearTimeout(timer);
-      });
-      if (cancelled) return;
-      const session = data.session;
-      if (session?.user) {
-        await bindPendingOAuthSignupEmail(session.user.email);
-        if (cancelled) return;
-        setUser(userFromSession(session.user));
-        setAccessToken(session.access_token);
-      } else {
-        setUser(null);
-        setAccessToken(null);
-      }
-      setLoading(false);
 
+      // Attach listener before getSession() so a late session after timeout still updates auth state.
+      let authEventReceived = false;
       const { data: sub } = supabase.auth.onAuthStateChange(
         (_event, nextSession) => {
+          if (cancelled) return;
+          authEventReceived = true;
           if (!nextSession?.user) {
             setUser(null);
             setAccessToken(null);
@@ -186,6 +168,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           });
         },
       );
+
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeoutPromise = new Promise<{ data: { session: null } }>((resolve) => {
+        timer = setTimeout(() => resolve({ data: { session: null } }), 5000);
+      });
+      const { data } = await Promise.race([
+        supabase.auth.getSession().catch(() => ({ data: { session: null } })),
+        timeoutPromise,
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+      if (cancelled) {
+        sub.subscription.unsubscribe();
+        return;
+      }
+      const session = data.session;
+      if (!authEventReceived) {
+        if (session?.user) {
+          await bindPendingOAuthSignupEmail(session.user.email);
+          if (cancelled) {
+            sub.subscription.unsubscribe();
+            return;
+          }
+          // Re-check in case an auth event fired while binding the OAuth email.
+          if (!authEventReceived) {
+            setUser(userFromSession(session.user));
+            setAccessToken(session.access_token);
+          }
+        } else {
+          setUser(null);
+          setAccessToken(null);
+        }
+      }
+      setLoading(false);
+
       return () => sub.subscription.unsubscribe();
     }
 

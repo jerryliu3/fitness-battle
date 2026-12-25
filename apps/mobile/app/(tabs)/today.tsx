@@ -1,7 +1,6 @@
 import { markLaunch } from "../../src/lib/launch-timing";
 import { SHELL_SPACING, type Activity } from "@fitness-battle/shared";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
@@ -9,28 +8,24 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActivityDetailSheet } from "../../src/features/activity-detail-sheet";
 import { HomeShellSkeleton } from "../../src/features/studio/home-shell-skeleton";
 import { PersonalStudio } from "../../src/features/studio/personal-studio";
+import { useAuth } from "../../src/lib/auth";
 import { useCompeteStore } from "../../src/lib/compete-store";
+import { signOutToLanding } from "../../src/lib/sign-out-landing";
 import { useThemeColors } from "../../src/theme";
-import { useFocusStyles } from "../../src/ui/focus";
+import { FocusButton, useFocusStyles } from "../../src/ui/focus";
 import { AppText } from "../../src/ui/section";
 import { Toast } from "../../src/ui/toast";
 
 export default function Home() {
   const f = useFocusStyles();
   const colors = useThemeColors();
-  const { state, dispatch, accountKey, loadStatus } = useCompeteStore();
+  const { signOut } = useAuth();
+  const { state, dispatch, accountKey, loadStatus, refresh, saveError } = useCompeteStore();
   const scrollOffset = useSharedValue(0);
   const deckGesture = useMemo(() => Gesture.Native(), []);
   const [removed, setRemoved] = useState<Activity | null>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
-  const [homeFocused, setHomeFocused] = useState(false);
   const [inspectedActivity, setInspectedActivity] = useState<Activity | null>(null);
-
-  useFocusEffect(useCallback(() => {
-    setHomeFocused(true);
-    return () => setHomeFocused(false);
-  }, []));
-
 
   useEffect(() => {
     setRemoved(null);
@@ -40,7 +35,13 @@ export default function Home() {
   if (!state) {
     return (
       <SafeAreaView style={[f.safe, { flex: 1, backgroundColor: colors.paper }]} edges={[]}>
-        {loadStatus === "loading" ? <HomeShellSkeleton /> : (
+        {loadStatus === "failed" ? (
+          <View style={{ flex: 1, justifyContent: "center", padding: SHELL_SPACING.page, gap: 16 }}>
+            <AppText role="body">{saveError ?? "Could not load your account. Check your connection and try again."}</AppText>
+            <FocusButton label="Retry" onPress={() => void refresh()} />
+            <FocusButton label="Sign out" secondary onPress={() => void signOutToLanding(signOut)} />
+          </View>
+        ) : loadStatus === "loading" ? <HomeShellSkeleton /> : (
           <View style={{ padding: SHELL_SPACING.page }}>
             <AppText role="body" secondary>Loading your week…</AppText>
           </View>
