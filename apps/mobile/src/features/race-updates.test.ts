@@ -135,8 +135,25 @@ it("renders overlay updates inside FadeMask with avatars, 2-line captions, no ti
   });
   try {
     const fadeMask = renderer.root.findByType("FadeMask" as never);
-    expect(fadeMask.props.fadeHeight).toBe(38);
+    expect(fadeMask.props.fadeHeight).toBe(0);
     const scroll = renderer.root.findByType("ScrollView" as never);
+    await act(async () => {
+      scroll.props.onContentSizeChange(340, 40);
+    });
+    expect(renderer.root.findByType("FadeMask" as never).props.fadeHeight).toBe(0);
+    await act(async () => {
+      scroll.props.onLayout({ nativeEvent: { layout: { height: 40 } } });
+    });
+    expect(renderer.root.findByType("FadeMask" as never).props.fadeHeight).toBe(0);
+    await act(async () => {
+      scroll.props.onContentSizeChange(340, 180);
+      scroll.props.onLayout({ nativeEvent: { layout: { height: 162 } } });
+    });
+    expect(renderer.root.findByType("FadeMask" as never).props.fadeHeight).toBe(18);
+    await act(async () => {
+      scroll.props.onContentSizeChange(340, 240);
+    });
+    expect(renderer.root.findByType("FadeMask" as never).props.fadeHeight).toBe(38);
     expect(scroll.props.showsVerticalScrollIndicator).toBe(false);
     expect(scroll.props.bounces).toBe(false);
     expect(scroll.props.overScrollMode).toBe("never");

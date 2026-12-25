@@ -95,7 +95,9 @@ export function RaceUpdates({
   const { height: windowHeight } = useWindowDimensions();
   const scrimId = `race-updates-scrim-${useId().replace(/:/g, "")}`;
   const [scrollBounds, setScrollBounds] = useState({ content: 0, viewport: 0 });
-  const canScroll = scrollBounds.content > scrollBounds.viewport + 2;
+  const overflow = scrollBounds.viewport > 0 ? Math.max(0, scrollBounds.content - scrollBounds.viewport) : 0;
+  const canScroll = overflow > 2;
+  const fadeHeight = canScroll ? Math.min(38, overflow) : 0;
   const collapsedHeight = 0;
   const defaultHeight = maxRows * 38 + 34;
   const expandedHeight = Math.max(defaultHeight + 96, Math.round((windowHeight || 844) * 0.44));
@@ -189,7 +191,7 @@ export function RaceUpdates({
             </View>
           </View>
           {handleGesture ? <GestureDetector gesture={handleGesture}>{handleBar}</GestureDetector> : handleBar}
-          <FadeMask fadeHeight={38} pointerEvents={canScroll ? "auto" : "box-none"} style={{ flexShrink: 1 }}>
+          <FadeMask fadeHeight={fadeHeight} pointerEvents={canScroll ? "auto" : "box-none"} style={{ flexShrink: 1 }}>
             <ScrollView
               ref={overlayScrollRef}
               pointerEvents={canScroll ? "auto" : "none"}
