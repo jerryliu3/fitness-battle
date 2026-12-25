@@ -4,5 +4,6 @@ export {
   recipeToLook,
   type RacerAvatarHandle,
 } from "./racer-avatar";
+export { attachHybridFacades } from "./facade-painter";
 export { RacerStudio, type RacerStudioProps } from "./studio";
 export type { Look, Mode } from "./wardrobe";

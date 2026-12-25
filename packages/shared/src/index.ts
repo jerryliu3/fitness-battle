@@ -2,6 +2,7 @@ export * from "./arena-bridge";
 export * from "./arena-view";
 export * from "./avatar-recipe";
 export * from "./experiments";
+export * from "./mapbox-hybrid-style";
 export * from "./brand";
 export * from "./countries";
 export * from "./cities";
