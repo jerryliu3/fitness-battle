@@ -10,6 +10,8 @@ import { FocusSegments, useFocusStyles } from "../ui/focus";
 import { HapticPreference } from "../ui/haptic-preference";
 import { AppText, SectionHeader } from "../ui/section";
 import { trackProductEvent } from "../lib/product-telemetry";
+import { useAuth } from "../lib/auth";
+import { useExperiments } from "../lib/use-experiments";
 
 export function AthletePreferencesFields({
   state,
@@ -20,6 +22,8 @@ export function AthletePreferencesFields({
 }) {
   const SHELL_COLORS = useThemeColors();
   const f = useFocusStyles();
+  const { user } = useAuth();
+  const { enrolled, saving, setExperimentsEnrolled } = useExperiments();
   const nowMs = competeNow(state).getTime();
 
   return (
@@ -117,6 +121,35 @@ export function AthletePreferencesFields({
           </View>
         );
       })()}
+      {user ? (
+        <View
+          style={[
+            f.row,
+            {
+              minHeight: 64,
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingVertical: 10,
+            },
+          ]}
+        >
+          <View style={f.grow}>
+            <AppText role="label">Enroll in experiments</AppText>
+            <AppText role="caption" secondary>
+              Opt into early features on this account
+            </AppText>
+          </View>
+          <AppSwitch
+            style={{ alignSelf: "center", marginVertical: 0 }}
+            accessibilityLabel="Enroll in experiments"
+            value={enrolled}
+            disabled={saving}
+            onValueChange={(next) => {
+              void setExperimentsEnrolled(next);
+            }}
+          />
+        </View>
+      ) : null}
     </>
   );
 }
