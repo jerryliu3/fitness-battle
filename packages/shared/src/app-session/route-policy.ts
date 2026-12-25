@@ -101,11 +101,27 @@ function withOptionalNext(target: string, nextPath?: string | null) {
 export function resolveAppRoute(input: ResolveAppRouteInput): string | null {
   const { phase, pathname } = input;
   if (input.connectingTracker) return null;
-  if (isAthleteAuthFunnelPath(pathname, input.presentation, input.intent)) return null;
 
   if (phase.kind === "auth-loading" || phase.kind === "hydrating" || phase.kind === "error") {
     return null;
   }
+
+  // Fresh sign-in from the athlete auth funnel must still advance straight to the destination.
+  if (phase.kind === "ready" && input.authIntent === "sign-in") {
+    const postReady = resolvePostReadyPath(input.nextPath);
+    if (pathname === postReady || pathname === pathnameOf(postReady)) return null;
+    if (
+      pathname === "/athlete" ||
+      pathname === "/welcome" ||
+      pathname === "/onboarding" ||
+      pathname === "/" ||
+      pathname === "/auth/callback"
+    ) {
+      return postReady;
+    }
+  }
+
+  if (isAthleteAuthFunnelPath(pathname, input.presentation, input.intent)) return null;
 
   if (phase.kind === "signed-out") {
     if (pathname === "/welcome") return null;

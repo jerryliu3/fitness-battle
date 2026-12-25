@@ -303,7 +303,8 @@ const styles=useThemedStyles(stylesThemes);
       }
       setAuthNote(null);
       const signUpPath = marked || params.intent === "sign-up";
-      void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
+      // Preserve pending OAuth signup marker so SessionNavigation routes new social accounts to onboarding.
+      if (!signUpPath) void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});
       setPendingAuthIntent(signUpPath ? "sign-up" : "sign-in");
     } catch (error) {
       if (marked) void AsyncStorage.removeItem(GUEST_SIGNUP_PENDING_KEY).catch(() => {});

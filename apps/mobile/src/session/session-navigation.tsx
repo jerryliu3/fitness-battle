@@ -30,7 +30,7 @@ export function SessionNavigation() {
     presentation?: string;
     intent?: string;
   }>();
-  const { consumeAuthIntent } = useAuthIntent();
+  const { peekAuthIntent, consumeAuthIntent } = useAuthIntent();
   const lastTarget = useRef<string | null>(null);
   const phaseMarked = useRef(false);
 
@@ -55,13 +55,17 @@ export function SessionNavigation() {
 
     let alive = true;
     void (async () => {
-      const authIntent = consumeAuthIntent();
-
       const [draft, pending] = await Promise.all([
         readGuestIntroDraft(),
         AsyncStorage.getItem(GUEST_SIGNUP_PENDING_KEY),
       ]);
       if (!alive) return;
+
+      // Read only after async storage resolves so a cancelled effect never drops pending auth intent.
+      const authIntent =
+        phase.kind === "ready" || phase.kind === "needs-onboarding"
+          ? consumeAuthIntent()
+          : peekAuthIntent();
 
       const email = user?.email;
       const introCompleted = hasCompletedOnboardingIntro(draft, pending, email);

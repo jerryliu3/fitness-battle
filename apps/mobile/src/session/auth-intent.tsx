@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useRef, type ReactNode } from "
 
 type AuthIntentApi = {
   setPendingAuthIntent: (intent: AuthIntent) => void;
+  peekAuthIntent: () => AuthIntent | null;
   consumeAuthIntent: () => AuthIntent | null;
 };
 
@@ -13,13 +14,14 @@ export function AuthIntentProvider({ children }: { children: ReactNode }) {
   const setPendingAuthIntent = useCallback((intent: AuthIntent) => {
     pending.current = intent;
   }, []);
+  const peekAuthIntent = useCallback(() => pending.current, []);
   const consumeAuthIntent = useCallback(() => {
     const intent = pending.current;
     pending.current = null;
     return intent;
   }, []);
   return (
-    <AuthIntentContext.Provider value={{ setPendingAuthIntent, consumeAuthIntent }}>
+    <AuthIntentContext.Provider value={{ setPendingAuthIntent, peekAuthIntent, consumeAuthIntent }}>
       {children}
     </AuthIntentContext.Provider>
   );
