@@ -12,6 +12,7 @@ type FieldView = FieldViewDimension;
 const VIEW_ICONS: Record<FieldView, keyof typeof APP_ICON_PATHS> = {
   "2d": "distance",
   "4d": "cubeFocus",
+  "5d": "cubeFocus",
   "3d": "cubeFocus",
   graph: "progress",
 };
@@ -28,19 +29,21 @@ function FieldIcon({ name, size = 22, color = "currentColor" }: { name: keyof ty
 export function FieldViewSwitcher({
   value,
   event,
+  includeHybrid4d = false,
   onChange,
   standings = false,
   onStandings,
 }: {
   value: FieldView;
   event: CompeteArenaEvent;
+  includeHybrid4d?: boolean;
   onChange(value: FieldView): void;
   standings?: boolean;
   onStandings?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const options = competeFieldSwitcherOptions(event);
+  const options = competeFieldSwitcherOptions(event, includeHybrid4d);
   const active = options.find((option) => option.value === value) ?? options[0]!;
 
   useEffect(() => {

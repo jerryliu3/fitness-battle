@@ -9,7 +9,8 @@ import { AthleteNode, athleteNodeDiameter } from "./athlete-node";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type MutableRefObject, type ReactNode } from "react";
 import { Animated, Easing, View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer, SymbolLayer, MarkerView, CameraGestureObserver, RasterDemSource, Terrain } from "@rnmapbox/maps";
+import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer, SymbolLayer, MarkerView, CameraGestureObserver, RasterDemSource, Terrain, VectorSource, FillExtrusionLayer, Images } from "@rnmapbox/maps";
+import { HYBRID_FACADE_IMAGES, HYBRID_STATIC_SPRITE_COUNTS } from "./hybrid-facade-images";
 import {
   COURSE_CHASE_PITCH,
   LEAD_THE_TURN_CAMERA,
@@ -42,6 +43,8 @@ import {
   coursePortraitRadius,
   COURSE_PORTRAIT_FULL_ZOOM,
   raceCourseLineWidthExpression,
+  buildHybridBuildingLayers,
+  hybridBasemapConfig,
   type CourseDistanceTarget,
   type RaceCourse,
   type ArenaSceneLane,
@@ -171,7 +174,7 @@ const isValidPose = (p?: CourseCameraPose | null): p is CourseCameraPose =>
   Boolean(p && p.center && Array.isArray(p.center) && (Math.abs(p.center[0]) >= 1e-6 || Math.abs(p.center[1]) >= 1e-6) && !Number.isNaN(p.center[0]) && !Number.isNaN(p.center[1]) && typeof p.zoom === "number" && p.zoom > 1);
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, highlightCourse = false, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget, finishRouteMetres = null, goalLabel = null, goalReached = false, cameraPitch, cameraPadding, projectAthleteRef, onCameraTick, fitRequest = 0, lightPresetOverride, liquidSurge }: {
+export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, highlightCourse = false, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget, finishRouteMetres = null, goalLabel = null, goalReached = false, cameraPitch, cameraPadding, projectAthleteRef, onCameraTick, fitRequest = 0, lightPresetOverride, liquidSurge, stylizedHybrid = false }: {
   presentationActive?: boolean;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
@@ -190,6 +193,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   onCameraTick?: () => void;
   fitRequest?: number;
   lightPresetOverride?: "dawn" | "day" | "dusk" | "night";
+  stylizedHybrid?: boolean;
 }) {
   const { colors: appearanceColors } = useAppTheme();
   const detectedLightPreset = useLocalLightPreset();
@@ -897,6 +901,28 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       </MarkerView>
     );
   }) : null;
+  const hybridDark = lightPreset === "night";
+  const hybridLayers = useMemo(() => {
+    if (!stylizedHybrid) return [];
+    const origin = course.coordinates[0]!;
+    return buildHybridBuildingLayers(origin[0], origin[1], {
+      dark: hybridDark,
+      nearZoom: 16,
+      staticSprites: HYBRID_STATIC_SPRITE_COUNTS,
+    });
+  }, [stylizedHybrid, course, hybridDark]);
+  useEffect(() => {
+    if (!stylizedHybrid || flat === initialFlat) return;
+    setFlat(initialFlat);
+    if (ready) {
+      controller.dimension(initialFlat ? "2d" : "3d", !positionLock);
+      if (positionLock) {
+        const pitch = initialFlat ? 0 : chasePitch;
+        pose.current = { ...pose.current, pitch };
+        ref.current?.setCamera({ pitch, animationDuration: reduced ? 0 : 280 });
+      }
+    }
+  }, [stylizedHybrid, initialFlat, flat, ready, controller, positionLock, chasePitch, reduced]);
   return <View style={{ flex: 1, minHeight: 0 }} onLayout={({ nativeEvent }) => {
     mapHeight.current = nativeEvent.layout.height;
     if (isFuelingCourse && nativeEvent.layout.width > 0) {
@@ -956,18 +982,65 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       <StyleImport
         id="basemap"
         existing
-        config={{
-          lightPreset,
-          show3dObjects: richBasemap,
-          show3dBuildings: richBasemap,
-          show3dLandmarks: richBasemap,
-          show3dFacades: richBasemap,
-          show3dTrees: richBasemap,
-          showHdRoads: richBasemap,
-          showIndoor: richBasemap,
-          showLandmarkIcons: richBasemap,
-        }}
+        config={
+          stylizedHybrid
+            ? {
+                ...(hybridBasemapConfig(hybridDark) as Record<string, string | number | boolean>),
+                show3dFacades: richBasemap,
+                show3dTrees: richBasemap,
+              }
+            : {
+                lightPreset,
+                show3dObjects: richBasemap,
+                show3dBuildings: richBasemap,
+                show3dLandmarks: richBasemap,
+                show3dFacades: richBasemap,
+                show3dTrees: richBasemap,
+                showHdRoads: richBasemap,
+                showIndoor: richBasemap,
+                showLandmarkIcons: richBasemap,
+              }
+        }
       />
+      {stylizedHybrid ? (
+        <>
+          <Images images={HYBRID_FACADE_IMAGES} />
+          <VectorSource id="houses" url="mapbox://mapbox.mapbox-streets-v8">
+            {hybridLayers.map((layer) => (
+              <FillExtrusionLayer
+                key={layer.id}
+                id={layer.id}
+                sourceLayerID={layer["source-layer"]}
+                minZoomLevel={layer.minzoom}
+                maxZoomLevel={24}
+                filter={layer.filter as never}
+                style={{
+                  fillExtrusionBase: layer.paint["fill-extrusion-base"] as never,
+                  fillExtrusionHeight: layer.paint["fill-extrusion-height"] as never,
+                  ...(layer.paint["fill-extrusion-color"] !== undefined
+                    ? { fillExtrusionColor: layer.paint["fill-extrusion-color"] as never }
+                    : {}),
+                  ...(layer.paint["fill-extrusion-pattern"] !== undefined
+                    ? { fillExtrusionPattern: layer.paint["fill-extrusion-pattern"] as never }
+                    : {}),
+                  ...(layer.paint["fill-extrusion-ambient-occlusion-intensity"] !== undefined
+                    ? {
+                        fillExtrusionAmbientOcclusionIntensity:
+                          layer.paint["fill-extrusion-ambient-occlusion-intensity"] as never,
+                      }
+                    : {}),
+                  ...(layer.paint["fill-extrusion-base-alignment"] !== undefined
+                    ? {
+                        fillExtrusionBaseAlignment:
+                          layer.paint["fill-extrusion-base-alignment"] as never,
+                      }
+                    : {}),
+                }}
+              />
+            ))}
+          </VectorSource>
+        </>
+      ) : null}
       {isFuelingCourse ? (
         <RasterDemSource id="fuel-terrain" url="mapbox://mapbox.mapbox-terrain-dem-v1" tileSize={512}>
           <Terrain exaggeration={1} />

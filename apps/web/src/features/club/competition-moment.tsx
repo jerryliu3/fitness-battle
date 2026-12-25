@@ -8,6 +8,7 @@ import { SportActivityIcon } from "@/ui/sport-activity-icon";
 import { useCompetitionCourse } from "@/features/course/use-competition-course";
 import { GeographicCourse } from "@/features/course/geographic-course";
 import { FieldViewSwitcher } from "@/features/field/components/field-view-switcher";
+import { useExperiments } from "@/lib/use-experiments";
 import { CompeteTimeSeriesChart } from "@/features/field/components/compete-time-series-chart";
 import { StandingsList, type StandingsRowItem } from "@/features/field/components/standings-list";
 import { CompeteSheet } from "@/features/arena/compete-sheet";
@@ -80,23 +81,25 @@ export function CompetitionMoment({
   const [appearance] = useFieldAppearance(user?.id ?? "guest", moment.sport);
   const reduced = useReducedMotion();
   const track = competitionTrack(moment.sport);
+  const { mapbox3dAvatars: hybridAvailable } = useExperiments();
   const [rawViewDimension, setRawViewDimension] = useState<FieldViewDimension>(() =>
-    interactiveHold ? "4d" : normalizeCompeteFieldView(moment.sport, dimension),
+    interactiveHold ? "4d" : normalizeCompeteFieldView(moment.sport, dimension, hybridAvailable),
   );
   useEffect(() => {
-    setRawViewDimension(interactiveHold ? "4d" : normalizeCompeteFieldView(moment.sport, dimension));
-  }, [dimension, interactiveHold, moment.sport]);
+    setRawViewDimension(interactiveHold ? "4d" : normalizeCompeteFieldView(moment.sport, dimension, hybridAvailable));
+  }, [dimension, interactiveHold, moment.sport, hybridAvailable]);
   const viewDimension: FieldViewDimension = interactiveHold ? "4d" : rawViewDimension;
+  const showingCourseMap = viewDimension === "4d" || viewDimension === "5d";
   const chooseView = (next: FieldViewDimension) => {
     if (interactiveHold) return;
-    setRawViewDimension(normalizeCompeteFieldView(moment.sport, next));
+    setRawViewDimension(normalizeCompeteFieldView(moment.sport, next, hybridAvailable));
   };
   const assigned = useCompetitionCourse(
     moment.sport,
     moment.periodStart ?? period?.startsAt.toISOString() ?? "",
     moment.periodEnd ?? period?.endsAt.toISOString() ?? "",
     debug,
-    !course && viewDimension === "4d",
+    !course && showingCourseMap,
   );
   const [sceneReady, setSceneReady] = useState(false);
   useEffect(() => setSceneReady(false), [viewDimension]);
@@ -133,7 +136,7 @@ export function CompetitionMoment({
       setProgress(1);
       return;
     }
-    if (!playing || progressRef.current >= 1 || (viewDimension === "4d" && !sceneReady)) return;
+    if (!playing || progressRef.current >= 1 || (showingCourseMap && !sceneReady)) return;
     let raf = 0;
     const from = progressRef.current;
     const baseDuration = interactiveHold
@@ -148,7 +151,7 @@ export function CompetitionMoment({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [moment.id, reduced, count, playing, speed, embedded, viewDimension, sceneReady, replayGeneration, replayTuning?.durationMs, interactiveHold]);
+  }, [moment.id, reduced, count, playing, speed, embedded, showingCourseMap, sceneReady, replayGeneration, replayTuning?.durationMs, interactiveHold]);
 
   const frame = competitionMomentScene(moment, progress, replayTuning);
   const summary = competitionMomentProgressSummary(moment, frame);
@@ -361,8 +364,9 @@ export function CompetitionMoment({
             immersive
           />
         ) : null}
-        {viewDimension === "4d" ? (
+        {showingCourseMap ? (
           <GeographicCourse
+            stylizedHybrid={viewDimension === "5d"}
             allowNonGpsUnit={interactiveHold}
             cardSessionKey={replayGeneration}
             course={course ?? assigned.course ?? (debug || interactiveHold ? DEMO_RACE_COURSE : null)}
@@ -399,6 +403,7 @@ export function CompetitionMoment({
             <FieldViewSwitcher
               value={viewDimension}
               event={moment.sport}
+              includeHybrid4d={hybridAvailable}
               onChange={chooseView}
             />
         </div>
