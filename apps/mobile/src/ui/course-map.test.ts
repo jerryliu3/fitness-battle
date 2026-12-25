@@ -1,7 +1,8 @@
 vi.mock("./course-liquid-surge", () => ({
   CourseLiquidAvatar: "CourseLiquidAvatar",
   CourseLiquidRoute: "CourseLiquidRoute",
-  courseLiquidTrimDistances: () => [0, 1],
+  courseLiquidTrimDistances: (course: { coordinates: unknown[] }) =>
+    course.coordinates.map((_, i, all) => (all.length > 1 ? i / (all.length - 1) : 0)),
   courseTrimAtPosition: (course: { length: number }, _trim: number[], position: { metres: number }) =>
     Math.max(0, Math.min(1, position.metres / course.length)),
 }));
@@ -565,9 +566,9 @@ it("locks replay position to the selected athlete while leaving orientation and 
     centerCoordinate: raceCoursePosition(course, 4000).coordinate, animationMode: "linearTo", animationDuration: 64,
       padding: { paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 },
   });
-  const trail = () => renderer.root.findAllByType("ShapeSource" as never).find(node => node.props.id === "completed")!.props.shape.features[0];
-  expect(trail().id).toBe("noah");
-  expect(trail().geometry.coordinates.at(-1)).toEqual(raceCoursePosition(course, 4000).coordinate);
+  const paintedTrim = () => renderer.root.findAllByType("Line" as never).find(node => node.props.id === "compete-replay-painted")!.props.style.lineTrimOffset;
+  expect(paintedTrim()[0]).toBeCloseTo(4000 / course.length, 4);
+  expect(paintedTrim()[1]).toBe(1);
   for (const value of [3.2, 3.6]) {
     const progress = lanes.map(lane => lane.id === "noah" ? { ...lane, value } : lane);
     await act(async () => renderer.update(draw("noah", true, undefined, true, progress)));
@@ -580,14 +581,14 @@ it("locks replay position to the selected athlete while leaving orientation and 
   const options = () => publish.mock.calls.filter(([slots]) => slots).at(-1)![0].options;
   await act(async () => options().props.onToggleDimension());
   expect(calls.setCamera).toHaveBeenLastCalledWith({ pitch: 0, animationMode: "none", animationDuration: 0 });
-  expect(trail().id).toBe("noah");
+  expect(paintedTrim()[0]).toBeCloseTo(4000 / course.length, 4);
   expect(map.props).toMatchObject({ scrollEnabled: true, pitchEnabled: false });
 
   await act(async () => options().props.onToggleDimension());
   calls.setCamera.mockClear();
   await act(async () => { renderer.update(draw("priya", false)); });
   await act(async () => tick());
-  expect(trail().id).toBe("priya");
+  expect(paintedTrim()[0]).toBeCloseTo(2000 / course.length, 4);
   expect(map.props).toMatchObject({ scrollEnabled: true, pitchEnabled: true, rotateEnabled: true });
   expect(calls.setCamera).not.toHaveBeenCalled();
 
@@ -596,7 +597,7 @@ it("locks replay position to the selected athlete while leaving orientation and 
     centerCoordinate: raceCoursePosition(course, 1000).coordinate,
     animationDuration: 0,
   }));
-  expect(trail().id).toBe("priya");
+  expect(paintedTrim()[0]).toBeCloseTo(2000 / course.length, 4);
 });
 
 
@@ -758,8 +759,9 @@ it("uses a static trail layer and native line-trim-offset for Compete replay whe
   const firstTrim = renderer.root.findByType("Map" as never).props.gestureSettings.replayTrailTrim;
   expect(firstTrim).toBeGreaterThan(0);
   expect(initialStyle.lineTrimOffset).toEqual([firstTrim, 1]);
-  const remaining = renderer.root.findAllByType("Line" as never).find(line => line.props.id === "replay-remaining-line");
-  expect(remaining?.props.belowLayerID).toBe("compete-replay-painted");
+  const baseline = renderer.root.findAllByType("Line" as never).find(line => line.props.id === "compete-replay-baseline");
+  expect(baseline).toBeDefined();
+  expect(renderer.root.findAllByType("Line" as never).some(line => line.props.id === "replay-remaining-line")).toBe(false);
   await act(async () => renderer.update(draw(1.0)));
   const updatedPainted = renderer.root.findAllByType("Line" as never).find(line => line.props.id === "compete-replay-painted");
   expect(updatedPainted?.props.style).toBe(initialStyle);
@@ -787,7 +789,8 @@ it("keeps the selected Steps portrait at the same geographic coordinate as the r
   expect(selected().map(node => node.props.lane.id)).toEqual(["you"]);
   expect(nativeMarkers()).toHaveLength(2);
   await act(async () => renderer.update(draw(450, true)));
-  expect(renderer.root.findAllByType("Line" as never).every(line => !line.props.style.lineTrimOffset)).toBe(true);
+  const painted = renderer.root.findAllByType("Line" as never).find(line => line.props.id === "compete-replay-painted");
+  expect(painted?.props.style.lineTrimOffset?.[0]).toBeGreaterThan(0);
   expect(calls.setCamera.mock.lastCall![0]).toMatchObject({
     centerCoordinate: youCoordinate(450),
     animationMode: "linearTo", animationDuration: 64,
