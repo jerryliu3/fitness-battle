@@ -239,10 +239,10 @@ index 9d68d2f11a5df2311b5b32fca0285a08d4b58a1d..75edefd3af12841ab0db0ed136609f17
      }
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelReplay.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelReplay.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..149754bbfb53949f61a03bbe3829e40cf5bab1ae
+index 0000000000000000000000000000000000000000..1598fdbe9b177d0014ae038fe7fb73294db9a076
 --- /dev/null
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelReplay.kt
-@@ -0,0 +1,465 @@
+@@ -0,0 +1,480 @@
 +package com.rnmapbox.rnmbx.components.mapview
 +
 +import android.graphics.Bitmap
@@ -259,6 +259,7 @@ index 0000000000000000000000000000000000000000..149754bbfb53949f61a03bbe3829e40c
 +import com.mapbox.geojson.LineString
 +import com.mapbox.geojson.Point
 +import com.mapbox.maps.GeoJSONSourceData
++import com.mapbox.maps.LayerPosition
 +import com.mapbox.maps.MapView
 +import com.mapbox.maps.Style
 +import kotlin.math.*
@@ -566,15 +567,29 @@ index 0000000000000000000000000000000000000000..149754bbfb53949f61a03bbe3829e40c
 +            val src = Value.fromJson("""{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}""").value ?: return false
 +            if (style.addStyleSource(WAKE_SOURCE_ID, src).isError) return false
 +        }
++        val paintedExists = style.styleLayerExists("fuel-replay-painted")
 +        val layers = listOf(
-+            WAKE_BLOOM_LAYER_ID to """{"id":"$WAKE_BLOOM_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","slot":"top","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#FFB812","line-blur":4,"line-emissive-strength":1,"line-width":["get","bloomWidthPx"],"line-opacity":["get","bloomAlpha"]}}""",
-+            WAKE_BODY_LAYER_ID to """{"id":"$WAKE_BODY_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","slot":"top","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":["get","bodyColor"],"line-emissive-strength":1,"line-width":["get","bodyWidthPx"],"line-opacity":["get","bodyAlpha"]}}""",
-+            WAKE_CORE_LAYER_ID to """{"id":"$WAKE_CORE_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","slot":"top","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#FFF8CC","line-emissive-strength":1,"line-width":["get","coreWidthPx"],"line-opacity":["get","coreAlpha"]}}"""
++            Triple(WAKE_BLOOM_LAYER_ID, if (paintedExists) "fuel-replay-painted" else null, """{"id":"$WAKE_BLOOM_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","slot":"top","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#FFB812","line-blur":4,"line-emissive-strength":1,"line-width":["get","bloomWidthPx"],"line-opacity":["get","bloomAlpha"]}}"""),
++            Triple(WAKE_BODY_LAYER_ID, WAKE_BLOOM_LAYER_ID, """{"id":"$WAKE_BODY_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","slot":"top","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":["get","bodyColor"],"line-emissive-strength":1,"line-width":["get","bodyWidthPx"],"line-opacity":["get","bodyAlpha"]}}"""),
++            Triple(WAKE_CORE_LAYER_ID, WAKE_BODY_LAYER_ID, """{"id":"$WAKE_CORE_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","slot":"top","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#FFF8CC","line-emissive-strength":1,"line-width":["get","coreWidthPx"],"line-opacity":["get","coreAlpha"]}}""")
 +        )
-+        for ((id, json) in layers) {
++        for ((id, afterId, json) in layers) {
 +            if (!style.styleLayerExists(id)) {
 +                val layer = Value.fromJson(json).value ?: return false
-+                if (style.addStyleLayer(layer, null).isError) return false
++                val pos = afterId?.let { LayerPosition(it, null, null) }
++                if (style.addStyleLayer(layer, pos).isError) return false
++            }
++        }
++        if (paintedExists) {
++            val ids = style.styleLayers.map { it.id }
++            val pIdx = ids.indexOf("fuel-replay-painted")
++            val blIdx = ids.indexOf(WAKE_BLOOM_LAYER_ID)
++            val boIdx = ids.indexOf(WAKE_BODY_LAYER_ID)
++            val cIdx = ids.indexOf(WAKE_CORE_LAYER_ID)
++            if (pIdx >= 0 && blIdx >= 0 && boIdx >= 0 && cIdx >= 0 && !(pIdx < blIdx && blIdx < boIdx && boIdx < cIdx)) {
++                style.moveStyleLayer(WAKE_BLOOM_LAYER_ID, LayerPosition("fuel-replay-painted", null, null))
++                style.moveStyleLayer(WAKE_BODY_LAYER_ID, LayerPosition(WAKE_BLOOM_LAYER_ID, null, null))
++                style.moveStyleLayer(WAKE_CORE_LAYER_ID, LayerPosition(WAKE_BODY_LAYER_ID, null, null))
 +            }
 +        }
 +        return true
@@ -1081,7 +1096,7 @@ index d62ffac494f652630ce89e4500d9a8454029048f..b21e24d28fe6ec0ea1456da8432b239d
      @ReactProp(name = "pitchEnabled")
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..3ac5158dc0a0c7164f8af28086b053e283b05930
+index 0000000000000000000000000000000000000000..a75203f8fe0ca3959da67376e96fcd2e0be2ad1b
 --- /dev/null
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
 @@ -0,0 +1,444 @@
@@ -1416,7 +1431,7 @@ index 0000000000000000000000000000000000000000..3ac5158dc0a0c7164f8af28086b053e2
 +                lastFuelEpoch = fuel.epoch
 +            }
 +            val boost = frame[2]
-+            val totalBoost = boost + fuel.power * 0.125
++            val totalBoost = boost + fuel.power * 0.25
 +            map.renderingReplayFrame = true
 +            if (map.replayGestureSettings.syncReplayFollow && !map.isReplayPan && !map.fuelGestureActive) {
 +                if (!fuel.flat) headingTarget = fuel.heading(frame[1]) else overrideHeading()
@@ -1609,10 +1624,10 @@ index eba051d83240db36d382f35cff5ac2c0c81e8aaa..1d5896ba7acc0903f6ff871d2054101b
      }
 diff --git a/ios/RNMBX/FuelReplay.swift b/ios/RNMBX/FuelReplay.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..241d6bb3eac85f6f77bc7587435e443899199b5a
+index 0000000000000000000000000000000000000000..421cc783f2615698f09be929c04067094a6bd42b
 --- /dev/null
 +++ b/ios/RNMBX/FuelReplay.swift
-@@ -0,0 +1,430 @@
+@@ -0,0 +1,446 @@
 +import CoreLocation
 +import MapboxMaps
 +import Turf
@@ -1898,15 +1913,16 @@ index 0000000000000000000000000000000000000000..241d6bb3eac85f6f77bc7587435e4438
 +    return false
 +  }
 +
-+  private func addWakeLayer(_ style: MapboxMap, id: String, paint: [String: Any]) throws {
++  private func addWakeLayer(_ style: MapboxMap, id: String, above afterId: String?, paint: [String: Any]) throws {
 +    guard !style.layerExists(withId: id) else { return }
 +    var fullPaint = paint
 +    fullPaint["line-emissive-strength"] = 1
++    let pos: LayerPosition? = afterId.map { .above($0) }
 +    try style.addLayer(with: [
 +      "id": id, "type": "line", "source": Self.wakeSourceId, "slot": "top",
 +      "layout": ["line-cap": "round", "line-join": "round"],
 +      "paint": fullPaint,
-+    ], layerPosition: nil)
++    ], layerPosition: pos)
 +  }
 +
 +  private func ensureWakeLayers(_ style: MapboxMap) throws {
@@ -1915,18 +1931,33 @@ index 0000000000000000000000000000000000000000..241d6bb3eac85f6f77bc7587435e4438
 +      wakeSrc.data = .featureCollection(FeatureCollection(features: []))
 +      try style.addSource(wakeSrc)
 +    }
-+    try addWakeLayer(style, id: Self.wakeBloomLayerId, paint: [
++    let paintedExists = style.layerExists(withId: "fuel-replay-painted")
++    try addWakeLayer(style, id: Self.wakeBloomLayerId, above: paintedExists ? "fuel-replay-painted" : nil, paint: [
 +      "line-color": "#FFB812", "line-blur": 4,
 +      "line-width": ["get", "bloomWidthPx"], "line-opacity": ["get", "bloomAlpha"],
 +    ])
-+    try addWakeLayer(style, id: Self.wakeBodyLayerId, paint: [
++    try addWakeLayer(style, id: Self.wakeBodyLayerId, above: Self.wakeBloomLayerId, paint: [
 +      "line-color": ["get", "bodyColor"],
 +      "line-width": ["get", "bodyWidthPx"], "line-opacity": ["get", "bodyAlpha"],
 +    ])
-+    try addWakeLayer(style, id: Self.wakeCoreLayerId, paint: [
++    try addWakeLayer(style, id: Self.wakeCoreLayerId, above: Self.wakeBodyLayerId, paint: [
 +      "line-color": "#FFF8CC",
 +      "line-width": ["get", "coreWidthPx"], "line-opacity": ["get", "coreAlpha"],
 +    ])
++    // Guarantee wake layers stay strictly above fuel-replay-painted (bloom < body < core)
++    // even if React remounts or reorders the painted route layer.
++    if paintedExists {
++      let ids = style.allLayerIdentifiers.map(\.id)
++      if let pIdx = ids.firstIndex(of: "fuel-replay-painted"),
++         let blIdx = ids.firstIndex(of: Self.wakeBloomLayerId),
++         let boIdx = ids.firstIndex(of: Self.wakeBodyLayerId),
++         let cIdx = ids.firstIndex(of: Self.wakeCoreLayerId),
++         !(pIdx < blIdx && blIdx < boIdx && boIdx < cIdx) {
++        try style.moveLayer(withId: Self.wakeBloomLayerId, to: .above("fuel-replay-painted"))
++        try style.moveLayer(withId: Self.wakeBodyLayerId, to: .above(Self.wakeBloomLayerId))
++        try style.moveLayer(withId: Self.wakeCoreLayerId, to: .above(Self.wakeBodyLayerId))
++      }
++    }
 +  }
 +
 +  private func ensureOverlay(in map: RNMBXMapView, mapView view: MapView) {
@@ -2123,7 +2154,7 @@ index 44723fc47cff9b88f4565b19ee0ae435e0135622..c31e36a5704916533531902294842fa6
        .timestamp = [state[@"timestamp"] doubleValue],
      };
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
-index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5bcb149961fca88ca450dca90cae9b9674b68c23 100644
+index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52e9bdb9c1 100644
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
 @@ -1,6 +1,377 @@
@@ -2415,7 +2446,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5bcb149961fca88ca450dca90cae9b96
 +        lastFuelEpoch = fuel.epoch
 +      }
 +      let boost = CGFloat(frame[2])
-+      let totalBoost = boost + CGFloat(fuel.power * 0.125)
++      let totalBoost = boost + CGFloat(fuel.power * 0.25)
 +      map.renderingReplayFrame = true
 +      if map.gestureSettings.syncReplayFollow && !map.isReplayPan && !map.isGestureActive {
 +        if !fuel.flat { headingTarget = fuel.heading(frame[1]) } else { overrideHeading() }

@@ -103,8 +103,8 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
           lineColor: scrimColor, lineOpacity: 0.42, lineWidth: width, lineJoin: "round", lineEmissiveStrength: 1,
         }} />
         {nativePlayback
-          ? <LineLayer id="fuel-replay-painted" slot="top" style={NATIVE_PAINT} />
-          : <LineLayer id="fuel-painted" slot="top" style={{
+          ? <LineLayer key="fuel-replay-painted" id="fuel-replay-painted" slot="top" style={NATIVE_PAINT} />
+          : <LineLayer key="fuel-painted" id="fuel-painted" slot="top" style={{
             lineColor: "#F6B21A", lineWidth: width, lineTrimOffset: [tip, 1], lineJoin: "round", lineEmissiveStrength: 1,
           }} /> }
       </ShapeSource>

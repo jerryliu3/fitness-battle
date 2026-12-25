@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
 import { createRaceCourse, raceCourseRacerPosition } from "@fitness-battle/shared";
 
@@ -15,7 +17,7 @@ vi.mock("react-native-reanimated", () => ({
 }));
 vi.mock("./user-avatar", () => ({ UserAvatar: "UserAvatar" }));
 
-import { courseLiquidTrimDistances, courseTrimAtPosition } from "./course-liquid-surge";
+import { CourseLiquidRoute, courseLiquidTrimDistances, courseTrimAtPosition } from "./course-liquid-surge";
 
 describe("courseTrimAtPosition", () => {
   const course = createRaceCourse("Bent loop", [
@@ -59,5 +61,35 @@ describe("courseTrimAtPosition", () => {
 
     expect(at40).toBeLessThan(at80);
     expect(at0).toBe(0);
+  });
+});
+
+describe("CourseLiquidRoute layer identity", () => {
+  it("remounts painted line layers with distinct keys when toggling nativePlayback", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const course = createRaceCourse("Key check", [[-122.42, 37.80], [-122.41, 37.80]]);
+    const trims = courseLiquidTrimDistances(course);
+    const position = raceCourseRacerPosition(course, course.length * 0.5);
+    const surge = { power: 1, flowPhase: 0.5, overtakePulse: 0, arrived: false };
+    let renderer!: ReactTestRenderer;
+
+    await act(async () => {
+      renderer = create(createElement(CourseLiquidRoute, {
+        course, position, surge, scrimColor: "#637985", trimDistances: trims, nativePlayback: false,
+      }));
+    });
+    const jsLayer = renderer.root.findAllByType("LineLayer" as never).find(n => n.props.id === "fuel-painted");
+    expect(jsLayer).toBeDefined();
+
+    await act(async () => {
+      renderer.update(createElement(CourseLiquidRoute, {
+        course, position, surge, scrimColor: "#637985", trimDistances: trims, nativePlayback: true,
+      }));
+    });
+    const nativeLayer = renderer.root.findAllByType("LineLayer" as never).find(n => n.props.id === "fuel-replay-painted");
+    expect(nativeLayer).toBeDefined();
+    expect(nativeLayer).not.toBe(jsLayer);
+    await act(async () => renderer.unmount());
+    vi.unstubAllGlobals();
   });
 });
