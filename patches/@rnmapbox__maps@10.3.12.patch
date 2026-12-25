@@ -239,10 +239,10 @@ index 9d68d2f11a5df2311b5b32fca0285a08d4b58a1d..75edefd3af12841ab0db0ed136609f17
      }
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelReplay.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelReplay.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..648d6ea037aeb8cd2cc731eb7bcb590c4daf3b2c
+index 0000000000000000000000000000000000000000..149754bbfb53949f61a03bbe3829e40cf5bab1ae
 --- /dev/null
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelReplay.kt
-@@ -0,0 +1,463 @@
+@@ -0,0 +1,465 @@
 +package com.rnmapbox.rnmbx.components.mapview
 +
 +import android.graphics.Bitmap
@@ -303,7 +303,8 @@ index 0000000000000000000000000000000000000000..648d6ea037aeb8cd2cc731eb7bcb590c
 +    private var playing = false
 +    private var enabled = false
 +    private var command: DoubleArray? = null
-+    private var power = 0.0
++    var power = 0.0
++        private set
 +    private var flowPhase = 0.0
 +    private var overtakePulse = 0.0
 +    private var holdStartPower = 0.0
@@ -514,9 +515,9 @@ index 0000000000000000000000000000000000000000..648d6ea037aeb8cd2cc731eb7bcb590c
 +                coreWidthPx = (1.2 + 4.8 * coreTaper + 1.8 * wave * coreTaper) * coreBoost
 +                coreAlpha = min(0.96, (0.14 + 0.72 * coreTaper + 0.30 * wave * coreTaper) * cappedBoost)
 +            }
-+            val r = (246.0 + 9.0 * u).roundToInt()
-+            val g = (178.0 + 38.0 * u).roundToInt()
-+            val b = (26.0 + 50.0 * u).roundToInt()
++            val r = (246.0 + 9.0 * bodyTaper).roundToInt()
++            val g = (178.0 + 38.0 * bodyTaper).roundToInt()
++            val b = (26.0 + 50.0 * bodyTaper).roundToInt()
 +            val bodyColor = String.format("#%02X%02X%02X", r, g, b)
 +
 +            var start = from
@@ -536,10 +537,10 @@ index 0000000000000000000000000000000000000000..648d6ea037aeb8cd2cc731eb7bcb590c
 +                    coords.add(high.coordinate)
 +                    val feature = Feature.fromGeometry(LineString.fromLngLats(coords))
 +                    feature.addNumberProperty("bloomWidthPx", BASE_RIBBON_WIDTH_PX + OUTER_BLOOM_EXTRA_WIDTH_PX * bloomTaper * boost)
-+                    feature.addNumberProperty("bloomAlpha", (0.34 * bloomTaper) * boost)
++                    feature.addNumberProperty("bloomAlpha", (0.38 * bloomTaper) * boost)
 +                    feature.addStringProperty("bodyColor", bodyColor)
 +                    feature.addNumberProperty("bodyWidthPx", BASE_RIBBON_WIDTH_PX + MOLTEN_BODY_EXTRA_WIDTH_PX * bodyTaper * boost)
-+                    feature.addNumberProperty("bodyAlpha", cappedBoost)
++                    feature.addNumberProperty("bodyAlpha", 1.0)
 +                    feature.addNumberProperty("coreWidthPx", coreWidthPx)
 +                    feature.addNumberProperty("coreAlpha", coreAlpha)
 +                    features.add(feature)
@@ -644,7 +645,8 @@ index 0000000000000000000000000000000000000000..648d6ea037aeb8cd2cc731eb7bcb590c
 +        val pitchRad = mapView.mapboxMap.cameraState.pitch * PI / 180.0
 +        val pitchSin = sin(pitchRad).toFloat()
 +        val liftPx = (-5.0 * power * density).toFloat() * pitchSin
-+        val rxPx = ((16.0 + 15.0 * activeBoost) * density).toFloat()
++        val breath = 1.0 + 0.055 * sin(flowPhase * 5.4)
++        val rxPx = ((16.0 + 15.0 * activeBoost) * breath * density).toFloat()
 +        val ryPx = rxPx * max(0.36, cos(pitchRad)).toFloat()
 +
 +        if (activeBoost > 0) {
@@ -1079,10 +1081,10 @@ index d62ffac494f652630ce89e4500d9a8454029048f..b21e24d28fe6ec0ea1456da8432b239d
      @ReactProp(name = "pitchEnabled")
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..3e53865e3a769032e410f6a971982dd42257bbd1
+index 0000000000000000000000000000000000000000..3ac5158dc0a0c7164f8af28086b053e283b05930
 --- /dev/null
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
-@@ -0,0 +1,443 @@
+@@ -0,0 +1,444 @@
 +package com.rnmapbox.rnmbx.components.mapview
 +
 +import android.view.Choreographer
@@ -1414,18 +1416,19 @@ index 0000000000000000000000000000000000000000..3e53865e3a769032e410f6a971982dd4
 +                lastFuelEpoch = fuel.epoch
 +            }
 +            val boost = frame[2]
++            val totalBoost = boost + fuel.power * 0.125
 +            map.renderingReplayFrame = true
 +            if (map.replayGestureSettings.syncReplayFollow && !map.isReplayPan && !map.fuelGestureActive) {
 +                if (!fuel.flat) headingTarget = fuel.heading(frame[1]) else overrideHeading()
-+                if (boost > 0 && !fuelZoomInterrupted && fuelZoomBase == null) fuelZoomBase = current.zoom
-+                val zoom = if (fuelZoomInterrupted) null else fuelZoomBase?.let { min(22.0, it + boost) }
++                if (totalBoost > 0 && !fuelZoomInterrupted && fuelZoomBase == null) fuelZoomBase = current.zoom
++                val zoom = if (fuelZoomInterrupted) null else fuelZoomBase?.let { min(22.0, it + totalBoost) }
 +                val heading = advanceHeading(current.bearing, at)
 +                mapboxMap.setCamera(CameraOptions.Builder().center(position.coordinate).apply {
 +                    if (zoom != null) zoom(zoom)
 +                    if (heading != null) bearing(heading)
 +                }.build())
 +            }
-+            if (boost <= 0) { fuelZoomBase = null; fuelZoomInterrupted = false }
++            if (totalBoost <= 0) { fuelZoomBase = null; fuelZoomInterrupted = false }
 +            val painted = fuel.paint(map, view, style, frame[1], position)
 +            map.renderingReplayFrame = false
 +            // Rivals keep the regular course marker path in this first pass.
@@ -1606,10 +1609,10 @@ index eba051d83240db36d382f35cff5ac2c0c81e8aaa..1d5896ba7acc0903f6ff871d2054101b
      }
 diff --git a/ios/RNMBX/FuelReplay.swift b/ios/RNMBX/FuelReplay.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..ccd290e671edf0c36ec459cd285668da2f5bedb2
+index 0000000000000000000000000000000000000000..241d6bb3eac85f6f77bc7587435e443899199b5a
 --- /dev/null
 +++ b/ios/RNMBX/FuelReplay.swift
-@@ -0,0 +1,429 @@
+@@ -0,0 +1,430 @@
 +import CoreLocation
 +import MapboxMaps
 +import Turf
@@ -1654,7 +1657,7 @@ index 0000000000000000000000000000000000000000..ccd290e671edf0c36ec459cd285668da
 +  private var playing = false
 +  private var enabled = false
 +  private var command: [Double]?
-+  private var power = 0.0
++  private(set) var power = 0.0
 +  private var flowPhase = 0.0
 +  private var overtakePulse = 0.0
 +  private var holdStartPower = 0.0
@@ -1851,15 +1854,15 @@ index 0000000000000000000000000000000000000000..ccd290e671edf0c36ec459cd285668da
 +        coreWidthPx = (1.2 + 4.8 * coreTaper + 1.8 * wave * coreTaper) * coreBoost
 +        coreAlpha = min(0.96, (0.14 + 0.72 * coreTaper + 0.30 * wave * coreTaper) * cappedBoost)
 +      }
-+      let r = Int((246.0 + 9.0 * u).rounded())
-+      let g = Int((178.0 + 38.0 * u).rounded())
-+      let b = Int((26.0 + 50.0 * u).rounded())
++      let r = Int((246.0 + 9.0 * bodyTaper).rounded())
++      let g = Int((178.0 + 38.0 * bodyTaper).rounded())
++      let b = Int((26.0 + 50.0 * bodyTaper).rounded())
 +      let props: JSONObject = [
 +        "bloomWidthPx": .number(Self.baseRibbonWidthPx + Self.outerBloomExtraWidthPx * bloomTaper * boost),
-+        "bloomAlpha": .number((0.34 * bloomTaper) * boost),
++        "bloomAlpha": .number((0.38 * bloomTaper) * boost),
 +        "bodyColor": .string(String(format: "#%02X%02X%02X", r, g, b)),
 +        "bodyWidthPx": .number(Self.baseRibbonWidthPx + Self.moltenBodyExtraWidthPx * bodyTaper * boost),
-+        "bodyAlpha": .number(cappedBoost),
++        "bodyAlpha": .number(1.0),
 +        "coreWidthPx": .number(coreWidthPx),
 +        "coreAlpha": .number(coreAlpha),
 +      ]
@@ -1977,7 +1980,8 @@ index 0000000000000000000000000000000000000000..ccd290e671edf0c36ec459cd285668da
 +    let pitchRad = Double(style.cameraState.pitch) * .pi / 180.0
 +    let pitchSin = CGFloat(sin(pitchRad))
 +    let lift = CGFloat(-5.0 * power) * pitchSin
-+    let rx = CGFloat(16.0 + 15.0 * activeBoost)
++    let breath = 1.0 + 0.055 * sin(flowPhase * 5.4)
++    let rx = CGFloat((16.0 + 15.0 * activeBoost) * breath)
 +    let ry = rx * CGFloat(max(0.36, cos(pitchRad)))
 +
 +    CATransaction.begin()
@@ -2119,10 +2123,10 @@ index 44723fc47cff9b88f4565b19ee0ae435e0135622..c31e36a5704916533531902294842fa6
        .timestamp = [state[@"timestamp"] doubleValue],
      };
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
-index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a04c0bfebd 100644
+index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5bcb149961fca88ca450dca90cae9b9674b68c23 100644
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
-@@ -1,6 +1,376 @@
+@@ -1,6 +1,377 @@
  @_spi(Restricted) @_spi(Experimental) import MapboxMaps
  import Turf
  import MapKit
@@ -2411,15 +2415,16 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a0
 +        lastFuelEpoch = fuel.epoch
 +      }
 +      let boost = CGFloat(frame[2])
++      let totalBoost = boost + CGFloat(fuel.power * 0.125)
 +      map.renderingReplayFrame = true
 +      if map.gestureSettings.syncReplayFollow && !map.isReplayPan && !map.isGestureActive {
 +        if !fuel.flat { headingTarget = fuel.heading(frame[1]) } else { overrideHeading() }
-+        if boost > 0 && !fuelZoomInterrupted && fuelZoomBase == nil { fuelZoomBase = CGFloat(current.zoom) }
-+        let zoom = fuelZoomInterrupted ? nil : fuelZoomBase.map { min(22, $0 + boost) }
++        if totalBoost > 0 && !fuelZoomInterrupted && fuelZoomBase == nil { fuelZoomBase = CGFloat(current.zoom) }
++        let zoom = fuelZoomInterrupted ? nil : fuelZoomBase.map { min(22, $0 + totalBoost) }
 +        view.mapboxMap.setCamera(to: CameraOptions(center: position.coordinate, zoom: zoom,
 +          bearing: advanceHeading(from: current.bearing, at: at)))
 +      }
-+      if boost <= 0 { fuelZoomBase = nil; fuelZoomInterrupted = false }
++      if totalBoost <= 0 { fuelZoomBase = nil; fuelZoomInterrupted = false }
 +      let painted = fuel.paint(map, mapView: view, distance: frame[1], position: position)
 +      map.renderingReplayFrame = false
 +      // Rivals keep the regular course marker path in this first pass.
@@ -2499,7 +2504,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a0
  
  public typealias RNMBXMapViewFactoryFunc = (String, RNMBXMapView) -> (MapView?)
  
-@@ -241,7 +611,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -241,7 +612,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    private var isPendingInitialLayout = true
    private var wasGestureActive = false
@@ -2508,7 +2513,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a0
  
    var layerWaiters : [String:[(String) -> Void]] = [:]
  
-@@ -445,6 +815,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -445,6 +816,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    @objc public override func layoutSubviews() {
      super.layoutSubviews()
@@ -2516,7 +2521,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a0
      if let camera = reactCamera {
        if (isPendingInitialLayout) {
          isPendingInitialLayout = false;
-@@ -692,7 +1063,13 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -692,7 +1064,13 @@ open class RNMBXMapView: UIView, RCTInvalidating {
      }
    }
  
@@ -2531,7 +2536,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a0
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +1083,78 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -706,11 +1084,78 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    var gestureSettings = GestureSettings()
@@ -2610,7 +2615,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a0
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1198,82 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -754,13 +1199,82 @@ open class RNMBXMapView: UIView, RCTInvalidating {
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
@@ -2694,7 +2699,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a0
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1530,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -1017,7 +1531,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -2703,7 +2708,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a0
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1661,7 +2174,40 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1661,7 +2175,40 @@ extension RNMBXMapView: GestureManagerDelegate {
      }
    }
  
@@ -2744,7 +2749,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a0
      #if DEBUG
      print("[RNMBXMapView] gesture didBegin type=\(gestureType) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1672,6 +2218,10 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1672,6 +2219,10 @@ extension RNMBXMapView: GestureManagerDelegate {
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool) {
@@ -2755,7 +2760,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a0
      #if DEBUG
      print("[RNMBXMapView] gesture didEnd type=\(gestureType) willAnimate=\(willAnimate) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1680,6 +2230,7 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1680,6 +2231,7 @@ extension RNMBXMapView: GestureManagerDelegate {
      }
      if !willAnimate {
        isGestureActive = false
@@ -2763,7 +2768,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..a5cf2f2d4ebf6c8afaf55379d22009a0
      }
    }
  
-@@ -1691,6 +2242,7 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1691,6 +2243,7 @@ extension RNMBXMapView: GestureManagerDelegate {
        d.gestureManager(gestureManager, didEndAnimatingFor: gestureType)
      }
      isGestureActive = false

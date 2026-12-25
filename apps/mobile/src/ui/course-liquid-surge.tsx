@@ -131,11 +131,12 @@ function CourseLiquidWake({ course, position, surge }: {
     const u = (to - (metres - wakeLengthMeters)) / wakeLengthMeters;
     const style = evaluateLiquidSurgeSegment({ ...surge, u });
     if (!style) return [];
-    const bodyColor = interpolateColor(u, [0, 1], ["#F6B21A", "#FFD84C"]);
+    const bodyTaper = Math.pow(u, LIQUID_SURGE_CONFIG.bodyTaperExponent);
+    const bodyColor = interpolateColor(bodyTaper, [0, 1], ["#F6B21A", "#FFD84C"]);
     const wakeStyle = {
       ...style,
       bodyColor,
-      bodyAlpha: Math.min(1, surge.power * (1 + surge.overtakePulse * LIQUID_SURGE_CONFIG.overtakeSwellBoost)),
+      bodyAlpha: 1,
     };
     const parts = [];
     for (let start = from; start < to;) {
