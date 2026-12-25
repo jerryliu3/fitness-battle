@@ -1,6 +1,6 @@
 import { dayKey, getZonedWeekday, weeklyPeriodBounds } from "../period";
 import { METRES_PER_MILE, trainingVolumeForXp } from "./effort-score";
-import { SPORT_IDS, type CompeteState, type SportId, type UnitSystem } from "./sports";
+import { SPORT_IDS, type Activity, type CompeteState, type SportId, type UnitSystem } from "./sports";
 import { eligibleTrainingXp } from "./training-xp";
 
 export interface WeeklyGoalSnapshot {
@@ -236,6 +236,95 @@ export function weeklyGoalProgress(
     remainingLabel,
     paceHint,
   };
+}
+
+export interface WeeklyGoalContribution {
+  sport: SportId;
+  targetVolume: number;
+  beforeVolume: number;
+  afterVolume: number;
+  addedVolume: number;
+  beforePercent: number;
+  afterPercent: number;
+  addedPct: number;
+  reached: boolean;
+  newlyCleared: boolean;
+  addedLabel: string;
+  targetLabel: string;
+  summaryLabel: string;
+}
+
+/**
+ * Compute how a batch of synced/selected activities contributes toward each
+ * sport's active weekly goal (deduplicated against activities already in `state`).
+ */
+export function weeklyGoalSyncContributions(
+  state: Pick<CompeteState, "effortAccounts" | "weeklyGoals" | "units" | "activities" | "dailyHealth">,
+  selectedActivities: readonly Activity[],
+  now: Date,
+): WeeklyGoalContribution[] {
+  const week = weeklyPeriodBounds(now);
+  const weekStartMs = week.startsAt.getTime();
+  const weekEndMs = week.endsAt.getTime();
+  const inWeek = selectedActivities.filter((a) => {
+    const t = Date.parse(a.startedAt);
+    return Number.isFinite(t) && t >= weekStartMs && t < weekEndMs;
+  });
+  if (inWeek.length === 0) return [];
+
+  const selectedIds = new Set(inWeek.map((a) => a.id));
+  const priorActivities = state.activities.filter((a) => !selectedIds.has(a.id));
+  const mergedActivities = [...priorActivities, ...inWeek];
+  const sports = SPORT_IDS.filter((sport) => inWeek.some((a) => a.sport === sport));
+
+  const results: WeeklyGoalContribution[] = [];
+  for (const sport of sports) {
+    const goal = resolveWeeklyGoal(state, sport, now);
+    const beforeVolume = weeklyGoalCurrentVolume(
+      { activities: priorActivities, dailyHealth: state.dailyHealth },
+      sport,
+      now,
+    );
+    const afterVolume = weeklyGoalCurrentVolume(
+      { activities: mergedActivities, dailyHealth: state.dailyHealth },
+      sport,
+      now,
+    );
+    const addedVolume = Math.max(0, afterVolume - beforeVolume);
+    if (addedVolume <= FLOAT_EPSILON) continue;
+
+    const beforePercent = goal.targetVolume > 0 ? Math.min(100, Math.round((beforeVolume / goal.targetVolume) * 100)) : 0;
+    const afterPercent = goal.targetVolume > 0 ? Math.min(100, Math.round((afterVolume / goal.targetVolume) * 100)) : 0;
+    const afterPctRaw = goal.targetVolume > 0 ? Math.round((afterVolume / goal.targetVolume) * 100) : 0;
+    const addedPct = goal.targetVolume > 0 ? Math.round((addedVolume / goal.targetVolume) * 100) : 0;
+    const reached = goal.targetVolume > 0 && afterVolume >= goal.targetVolume - FLOAT_EPSILON;
+    const wasReached = goal.targetVolume > 0 && beforeVolume >= goal.targetVolume - FLOAT_EPSILON;
+    const newlyCleared = reached && !wasReached;
+    const addedLabel = `+${formatWeeklyProgressVolume(sport, addedVolume, state.units)}`;
+    const targetLabel = formatWeeklyGoalValue(sport, goal.targetVolume, state.units);
+    const summaryLabel = newlyCleared
+      ? `${addedLabel} · Weekly goal cleared`
+      : reached
+        ? `${addedLabel} · Above ${targetLabel} goal`
+        : `${addedLabel} · ${afterPctRaw}% of ${targetLabel} goal`;
+
+    results.push({
+      sport,
+      targetVolume: goal.targetVolume,
+      beforeVolume,
+      afterVolume,
+      addedVolume,
+      beforePercent,
+      afterPercent,
+      addedPct,
+      reached,
+      newlyCleared,
+      addedLabel,
+      targetLabel,
+      summaryLabel,
+    });
+  }
+  return results;
 }
 
 /**

@@ -2276,6 +2276,51 @@
 .focus-standing-goal-line.is-reached .focus-standing-goal-label {
   color: var(--medal-gold, #ffb800);
 }
+.sync-review-goal-stack {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.sync-review-goal-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.sync-review-goal-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sync-review-goal-sport {
+  font: var(--type-label);
+  color: var(--ink);
+}
+.sync-review-goal-summary {
+  font: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+}
+.sync-review-goal-track {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.sync-review-goal-before,
+.sync-review-goal-delta {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+}
+.sync-review-goal-before {
+  left: 0;
+  opacity: 0.45;
+}
 .focus-standing-bar-row {
   width: 100%;
   display: flex;

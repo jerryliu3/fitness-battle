@@ -301,6 +301,8 @@ export {
   weeklyGoalProgress,
   weeklyGoalRouteMetres,
   weeklyGoalStandingsIndex,
+  weeklyGoalSyncContributions,
+  type WeeklyGoalContribution,
   type WeeklyGoalProgress,
   type WeeklyGoalSnapshot,
 } from "./weekly-goal";
