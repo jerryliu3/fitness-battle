@@ -1,10 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifyCompeteOvertakes } from "./server-push";
 import {
+  computeWeeklyGoalVolume,
+  dayKey,
   dispositionOf,
   initializeEffortAccounts,
   settleAccountEffort,
   startAccountEffort,
+  weeklyPeriodBounds,
   competitionMoments,
   readArenaBaseline,
   overtakeMomentForUnits,
@@ -38,6 +41,7 @@ import {
   type SleepNight,
   type SportId,
   type WaveEnrollment,
+  type WeeklyGoalSnapshot,
   RANK_SYMBOLS,
 } from "@fitness-battle/shared";
 import { seatWeekFieldPin } from "./week-field";
@@ -272,6 +276,76 @@ export async function persistCompeteAccount(
     throw new Error(error.message);
   }
   throw new Error("account_not_saved");
+}
+
+/**
+ * Load or lazily lock the user's per-sport weekly volume goals for the active
+ * Eastern Monday week. Best-effort against older/mocked DB clients so account
+ * loading never fails if the table is unavailable.
+ */
+async function ensureWeeklyGoals(
+  db: Db,
+  userId: string,
+  effortAccounts: CompeteState["effortAccounts"],
+  units: CompeteState["units"],
+  now: Date = new Date(),
+): Promise<Partial<Record<SportId, WeeklyGoalSnapshot>> | undefined> {
+  if (!effortAccounts) return undefined;
+  const weekId = dayKey(weeklyPeriodBounds(now).startsAt);
+  const goals: Partial<Record<SportId, WeeklyGoalSnapshot>> = {};
+  try {
+    const { data, error } = await db
+      .from("weekly_goals")
+      .select("sport, week_id, target_volume, baseline_volume, is_public")
+      .eq("user_id", userId)
+      .eq("week_id", weekId);
+    if (!error && Array.isArray(data)) {
+      for (const row of data) {
+        const sport = row.sport as SportId;
+        const targetVolume = Number(row.target_volume);
+        if (SPORT_IDS.includes(sport) && Number.isFinite(targetVolume) && targetVolume > 0) {
+          goals[sport] = {
+            weekId: String(row.week_id).slice(0, 10),
+            targetVolume,
+            baselineVolume: row.baseline_volume == null ? null : Number(row.baseline_volume),
+            isPublic: Boolean(row.is_public),
+          };
+        }
+      }
+    }
+    const missing = SPORT_IDS.filter((sport) => !goals[sport]);
+    if (missing.length > 0) {
+      const toInsert = missing.map((sport) => {
+        const baseline = effortAccounts?.[sport]?.state?.baselineWeeklyVolume ?? null;
+        const targetVolume = computeWeeklyGoalVolume(sport, baseline, units);
+        goals[sport] = { weekId, targetVolume, baselineVolume: baseline, isPublic: false };
+        return {
+          user_id: userId,
+          sport,
+          week_id: weekId,
+          target_volume: targetVolume,
+          baseline_volume: baseline,
+          is_public: false,
+        };
+      });
+      await db
+        .from("weekly_goals")
+        .upsert(toInsert, { onConflict: "user_id,sport,week_id", ignoreDuplicates: true });
+    }
+  } catch {
+    for (const sport of SPORT_IDS) {
+      if (!goals[sport]) {
+        const baseline = effortAccounts?.[sport]?.state?.baselineWeeklyVolume ?? null;
+        goals[sport] = {
+          weekId,
+          targetVolume: computeWeeklyGoalVolume(sport, baseline, units),
+          baselineVolume: baseline,
+          isPublic: false,
+        };
+      }
+    }
+  }
+  return goals;
 }
 
 /** Load signed-in compete state entirely from relational tables. */
@@ -614,10 +688,13 @@ export async function loadCompeteAccount(
       ? rawEffortAccounts
       : undefined;
 
+  const weeklyGoals = await ensureWeeklyGoals(db, userId, effortAccounts, state.units);
+
   state = withDerivedPendingReveals({
     ...state,
     requiresCanonicalFields: true,
     effortAccounts,
+    weeklyGoals,
     periodResults,
     recordAttempts: attempts,
     effortScoreEvents,

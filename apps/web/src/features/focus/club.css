@@ -2253,6 +2253,29 @@
   display: grid;
   gap: 0;
 }
+.focus-standing-goal-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+}
+.focus-standing-goal-rule {
+  flex: 1;
+  border-top: 1.5px dashed #d7e3ec;
+  opacity: 0.7;
+}
+.focus-standing-goal-label {
+  font: var(--type-label);
+  color: #d7e3ec;
+  white-space: nowrap;
+}
+.focus-standing-goal-line.is-reached .focus-standing-goal-rule {
+  border-top-color: var(--medal-gold, #ffb800);
+  opacity: 1;
+}
+.focus-standing-goal-line.is-reached .focus-standing-goal-label {
+  color: var(--medal-gold, #ffb800);
+}
 .focus-standing-bar-row {
   width: 100%;
   display: flex;

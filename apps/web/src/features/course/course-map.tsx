@@ -10,12 +10,14 @@ import { useAppearanceMode } from "@/theme/appearance-provider";
 import { colors as appearanceColors } from "@/theme/app-colors";
 import { webEnv } from "@/lib/env";
 
-export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null }: {
+export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null, goalLabel = null, goalReached = false }: {
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; distanceTarget?: CourseDistanceTarget | null; onResumeFollow?: () => void;
   course: RaceCourse; lanes: ArenaSceneLane[]; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; extraControls?: ReactNode;
   finishRouteMetres?: number | null;
+  goalLabel?: string | null;
+  goalReached?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null), map = useRef<mapboxgl.Map | null>(null);
   const [ready, setReady] = useState(false), [error, setError] = useState(""), [flat, setFlat] = useState(initialFlat), [following, setFollowing] = useState(true);
@@ -243,7 +245,13 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   return <div className="geographic-map" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", position: "relative", "--map-controls-bottom": `${controlsBottom}px` } as React.CSSProperties}>
     <div ref={container} aria-label="Geographic race course. Drag to explore; pinch or scroll to zoom." style={{ flex: 1, minHeight: 0, position: "relative", overflow: "hidden" }} />
     {ready && map.current && showRaceBenchmarks && finishBenchmarkCoordinate ? (
-      <CourseGoalPin map={map.current} coordinate={finishBenchmarkCoordinate} zoom={cameraZoom} />
+      <CourseGoalPin
+        map={map.current}
+        coordinate={finishBenchmarkCoordinate}
+        zoom={cameraZoom}
+        label={goalLabel ?? "Goal"}
+        reached={goalReached}
+      />
     ) : null}
     {ready && map.current ? scene.callouts.map(lane => {
       const subdetail = courseAthleteSubdetail(lanes, lane, unit);

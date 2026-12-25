@@ -314,6 +314,8 @@ export interface CompeteState {
   pendingRevealIds: string[];
   /** Race or target day. Today's suggestion is derived from this plus counted runs. */
   trainingGoal: TrainingGoal | null;
+  /** Locked per-sport weekly volume goals for the active Eastern week (strictly private). */
+  weeklyGoals?: Partial<Record<SportId, import("./weekly-goal").WeeklyGoalSnapshot>>;
   /**
    * Demo/QA clock override. When set, period math uses this instant instead of
    * wall time so "close this week" stays settled across reloads.

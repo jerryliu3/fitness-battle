@@ -1,12 +1,13 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   PARTICIPANT_SELECTED_GOLD,
   PARTICIPANT_UNSELECTED_SILVER,
   formatImmersiveScore,
   rankSymbolForScore,
   standingsBar,
+  weeklyGoalStandingsIndex,
 } from "@fitness-battle/shared";
 import { PolishedRacer } from "@/features/brand/polished-racer";
 import { RankAvatar } from "@/ui/rank-symbol";
@@ -19,12 +20,19 @@ export interface StandingsRowItem {
   value: number;
 }
 
+export interface StandingsWeeklyGoalLine {
+  value: number;
+  label: string;
+  reached?: boolean;
+}
+
 /** Shared ranked athlete standings list used in both Compete and Overtake Replay. */
 export function StandingsList<T extends StandingsRowItem>({
   ranked,
   unit,
   scores = {},
   selectedId,
+  weeklyGoal = null,
   onSelectAthlete,
   onOpenProfile,
   footer,
@@ -33,24 +41,42 @@ export function StandingsList<T extends StandingsRowItem>({
   unit: string;
   scores?: Readonly<Record<string, number | undefined>>;
   selectedId?: string | null;
+  weeklyGoal?: StandingsWeeklyGoalLine | null;
   onSelectAthlete?: (lane: T) => void;
   onOpenProfile?: (lane: T, rank: number) => void;
   footer?: ReactNode;
 }) {
   const leaderValue = Math.max(ranked[0]?.value ?? 0, 0.0001);
   const placeOf = (value: number) => 1 + ranked.filter((lane) => lane.value > value).length;
+  const goalIndex = weeklyGoal && weeklyGoal.value > 0
+    ? weeklyGoalStandingsIndex(ranked, weeklyGoal.value)
+    : -1;
+  const renderGoalLine = () => (
+    <div
+      className={weeklyGoal?.reached ? "focus-standing-goal-line is-reached" : "focus-standing-goal-line"}
+      role="separator"
+      aria-label={weeklyGoal?.label}
+    >
+      <span className="focus-standing-goal-rule" aria-hidden="true" />
+      <span className="focus-standing-goal-label">
+        {weeklyGoal?.reached ? `✓ ${weeklyGoal.label}` : weeklyGoal?.label}
+      </span>
+      <span className="focus-standing-goal-rule" aria-hidden="true" />
+    </div>
+  );
 
   return (
     <div className="focus-standings-bars" role="list">
-      {ranked.map((lane) => {
+      {ranked.map((lane, index) => {
         const rank = placeOf(lane.value);
         const bar = standingsBar(lane.value, leaderValue, rank);
         const elo = scores[lane.id];
         const isSelected = Boolean(selectedId && lane.id === selectedId);
         return (
-          <div
-            key={lane.id}
-            role="listitem"
+          <Fragment key={lane.id}>
+            {goalIndex === index ? renderGoalLine() : null}
+            <div
+              role="listitem"
             className={
               isSelected
                 ? "focus-standing-bar-row is-selected"
@@ -142,9 +168,11 @@ export function StandingsList<T extends StandingsRowItem>({
                 />
               </div>
             </div>
-          </div>
+            </div>
+          </Fragment>
         );
       })}
+      {goalIndex === ranked.length ? renderGoalLine() : null}
       {footer}
     </div>
   );

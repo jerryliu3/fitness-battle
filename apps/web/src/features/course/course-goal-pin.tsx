@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import mapboxgl from "mapbox-gl";
-import { COURSE_GOAL_PIN_VIEW_H, COURSE_GOAL_PIN_VIEW_W, MEDAL_GOLD, courseGoalPinLayout, type LngLat } from "@fitness-battle/shared";
+import {
+  COURSE_GOAL_PIN_VIEW_H,
+  COURSE_GOAL_PIN_VIEW_W,
+  MEDAL_GOLD,
+  PARTICIPANT_UNSELECTED_SILVER,
+  courseGoalPinLayout,
+  type LngLat,
+} from "@fitness-battle/shared";
 import { useAppearanceMode } from "@/theme/appearance-provider";
 import { colors as appearanceColors } from "@/theme/app-colors";
 import styles from "./course-goal-pin.module.css";
@@ -15,10 +22,14 @@ export function CourseGoalPin({
   map,
   coordinate,
   zoom,
+  label = "Goal",
+  reached = false,
 }: {
   map: mapboxgl.Map;
   coordinate: LngLat;
   zoom: number;
+  label?: string;
+  reached?: boolean;
 }) {
   const mode = useAppearanceMode();
   const ink = mode === "dark" ? appearanceColors.textPrimary : appearanceColors.ink;
@@ -55,8 +66,8 @@ export function CourseGoalPin({
   useEffect(() => {
     const node = elementRef.current;
     if (!node) return;
-    node.style.width = `${layout.width}px`;
-    node.style.height = `${layout.height}px`;
+    node.style.minWidth = `${layout.width}px`;
+    node.style.minHeight = `${layout.height}px`;
   }, [layout.width, layout.height]);
 
   useEffect(() => {
@@ -65,10 +76,12 @@ export function CourseGoalPin({
 
   if (!element) return null;
 
+  const accent = reached ? MEDAL_GOLD.srgb : PARTICIPANT_UNSELECTED_SILVER;
+
   return createPortal(
     <>
-      <span className={styles.goalLabel} style={{ color: MEDAL_GOLD.srgb, marginBottom: layout.labelGap }}>
-        Goal
+      <span className={styles.goalLabel} style={{ color: accent, marginBottom: layout.labelGap }}>
+        {reached ? `✓ ${label}` : label}
       </span>
       <svg
         className={styles.pinSvg}
@@ -77,7 +90,7 @@ export function CourseGoalPin({
         viewBox={`0 0 ${COURSE_GOAL_PIN_VIEW_W} ${COURSE_GOAL_PIN_VIEW_H}`}
         aria-hidden
       >
-        <path d={PIN_BODY} fill={MEDAL_GOLD.srgb} stroke={ink} strokeWidth={1.35} />
+        <path d={PIN_BODY} fill={accent} stroke={ink} strokeWidth={1.35} />
         <circle cx={12} cy={10.2} r={3.4} fill="#ffffff" stroke={ink} strokeWidth={0.9} />
       </svg>
     </>,
