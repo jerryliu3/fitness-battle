@@ -68,9 +68,8 @@ import {
   FieldOverview,
 } from "./field-course";
 import { placeAt, valueAt, type SceneRunner } from "../geometry";
-import { coursePositionLeaders } from "@fitness-battle/shared";
+import { coursePositionLeaders, mapboxLightPresetForDate } from "@fitness-battle/shared";
 import { useFieldTimeline } from "@/features/replay/use-field-timeline";
-import { useReplayLightPreset } from "@/features/replay/use-replay-light-preset";
 import { useSetReplayFocusAthleteId } from "@/features/replay/replay-focus-context";
 import { FieldTimeline } from "@/features/replay/field-timeline";
 import type { FieldModel } from "../model";
@@ -140,13 +139,10 @@ export function FieldStage({
   );
   const [viewDimension, setViewDimension] = useState<"2d" | "3d" | "4d" | "graph">(() => defaultCompeteFieldView(presentationEvent));
   const [metricSurface, setMetricSurface] = useState<"venue" | "graph">("venue");
-  const replayLightPreset = useReplayLightPreset({
-    active: !standingsOnly && viewDimension === "4d" && Boolean(timeline.frame),
-    timeMs: timeline.timeMs,
-    timeZone: (replayState ?? state) ? accountTimeZone((replayState ?? state)!) : undefined,
-    scrubbing: timeline.scrubbing,
-    playing: timeline.playing,
-  });
+  const replayLightPreset =
+    !standingsOnly && viewDimension === "4d" && timeline.frame && Number.isFinite(timeline.timeMs)
+      ? mapboxLightPresetForDate(new Date(timeline.timeMs), (replayState ?? state) ? accountTimeZone((replayState ?? state)!) : undefined)
+      : undefined;
   const metricFrame = useMemo(() => !geographic && !chartSleepMode && replayState && timelineFraction != null
     ? buildCompeteTimeSeriesModel(replayState, model.sport, model.track, undefined, { scrubFraction: timelineFraction }) : null,
     [replayState, model.sport, model.track, geographic, chartSleepMode, timelineFraction]);

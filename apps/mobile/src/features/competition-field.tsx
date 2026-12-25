@@ -26,10 +26,10 @@ import { textStyle } from "../ui/section";
 import { useFieldFlight } from "../ui/use-field-flight";
 import { FieldOverlayView } from "../ui/field-overlay-motion";
 import { GraphOptions } from "../ui/course-options";
-import { useReplayLightPreset } from "../ui/use-replay-light-preset";
 import {
   SPORTS,
   accountTimeZone,
+  mapboxLightPresetForDate,
   buildImmersiveHeaderSummary,
   buildSleepTimeSeriesModel,
   buildSleepVenueRanked,
@@ -247,13 +247,10 @@ const f=useFocusStyles();
     () => timeline.setSkipDeadspots(previous => !previous),
     [timeline.setSkipDeadspots],
   );
-  const replayLightPreset = useReplayLightPreset({
-    active: !standingsOnly && sceneDimension === "4d" && Boolean(timeline.frame),
-    timeMs: timeline.timeMs,
-    timeZone: state ? accountTimeZone(state) : undefined,
-    scrubbing: timeline.scrubbing,
-    playing: timeline.playing,
-  });
+  const replayLightPreset =
+    !standingsOnly && sceneDimension === "4d" && timeline.frame && Number.isFinite(timeline.timeMs)
+      ? mapboxLightPresetForDate(new Date(timeline.timeMs), state ? accountTimeZone(state) : undefined)
+      : undefined;
   const publishArenaOptions = useCallback(() => {
     if (!onOptionsChange) return;
     onOptionsChange(

@@ -27,8 +27,6 @@ export type ColorMode = "light" | "dark";
 export type AppearancePreference = ColorMode | "system";
 export type MapboxLightPreset = "dawn" | "day" | "dusk" | "night";
 
-export const REPLAY_LIGHT_PRESET_DWELL_MS = 380;
-
 const hourFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function getHourFormatter(timeZone: string): Intl.DateTimeFormat {
