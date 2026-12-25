@@ -138,9 +138,9 @@ export function evaluateLiquidSurgeSegment(params: {
 
   return {
     bloomWidthPx: LIQUID_SURGE_CONFIG.baseRibbonWidthPx + LIQUID_SURGE_CONFIG.outerBloomExtraWidthPx * bloomTaper * boost,
-    bloomAlpha: (0.03 + 0.34 * bloomTaper) * boost,
+    bloomAlpha: (0.38 * bloomTaper) * boost,
     bodyWidthPx: LIQUID_SURGE_CONFIG.baseRibbonWidthPx + LIQUID_SURGE_CONFIG.moltenBodyExtraWidthPx * bodyTaper * boost,
-    bodyAlpha: (0.25 + 0.75 * bodyTaper) * Math.min(1, boost),
+    bodyAlpha: 1,
     coreWidthPx,
     coreAlpha,
   };
