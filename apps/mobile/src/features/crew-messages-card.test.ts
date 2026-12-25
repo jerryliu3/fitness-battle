@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   fetchScopeMessages: vi.fn(),
   sendScopeBroadcastMessage: vi.fn(),
   toggleMessageReaction: vi.fn(),
+  deleteContextualMessage: vi.fn(),
+  reportContextualMessage: vi.fn(),
   playCue: vi.fn(),
 }));
 
@@ -14,6 +16,7 @@ vi.mock("react-native", () => ({
   Pressable: "Pressable",
   StyleSheet: { hairlineWidth: 1, create: (v: unknown) => v },
   Text: "Text",
+  TextInput: "TextInput",
   View: "View",
 }));
 vi.mock("../lib/auth", () => ({ useAuth: () => mocks.auth }));
@@ -21,12 +24,15 @@ vi.mock("../lib/messages-api", () => ({
   fetchScopeMessages: mocks.fetchScopeMessages,
   sendScopeBroadcastMessage: mocks.sendScopeBroadcastMessage,
   toggleMessageReaction: mocks.toggleMessageReaction,
+  deleteContextualMessage: mocks.deleteContextualMessage,
+  reportContextualMessage: mocks.reportContextualMessage,
 }));
 vi.mock("../lib/haptics", () => ({ playCue: mocks.playCue }));
 vi.mock("../theme", () => ({
   useThemeColors: () => ({
     card: "#fff",
     line: "#eee",
+    muted: "#666",
     paper: "#fafafa",
     ink: "#111",
     tennis: "#facc15",
@@ -61,7 +67,7 @@ describe("CrewMessagesCard", () => {
     ]);
   });
 
-  it("loads crew messages, posts a crew preset, and toggles a reaction", async () => {
+  it("loads crew messages, posts a crew preset, toggles reaction, and reports", async () => {
     mocks.sendScopeBroadcastMessage.mockResolvedValueOnce({
       id: "m-2",
       scopeType: "crew",
@@ -80,6 +86,7 @@ describe("CrewMessagesCard", () => {
       reacted: true,
       reactions: [{ key: "fire", count: 1, reacted: true }],
     });
+    mocks.reportContextualMessage.mockResolvedValueOnce(undefined);
 
     let renderer!: ReactTestRenderer;
     await act(async () => {
@@ -90,8 +97,6 @@ describe("CrewMessagesCard", () => {
     const postBtn = renderer.root
       .findAllByType("Pressable" as never)
       .find((b) => b.props.accessibilityLabel === "Post Let’s hit our target this week!");
-    expect(postBtn).toBeDefined();
-
     await act(async () => {
       await postBtn!.props.onPress();
     });
@@ -104,11 +109,75 @@ describe("CrewMessagesCard", () => {
     const fireBtn = renderer.root
       .findAllByType("Pressable" as never)
       .find((b) => b.props.accessibilityLabel === "React Fire");
-    expect(fireBtn).toBeDefined();
-
     await act(async () => {
       await fireBtn!.props.onPress();
     });
     expect(mocks.toggleMessageReaction).toHaveBeenCalledWith("tok", "m-2", "fire");
+
+    const reportBtn = renderer.root
+      .findAllByType("Pressable" as never)
+      .find((b) => b.props.accessibilityLabel === "Report message m-1");
+    await act(async () => {
+      await reportBtn!.props.onPress();
+    });
+    expect(mocks.reportContextualMessage).toHaveBeenCalledWith("tok", "m-1", "inappropriate");
+  });
+
+  it("supports replying with free-text and soft-deleting own messages", async () => {
+    mocks.sendScopeBroadcastMessage.mockResolvedValueOnce({
+      id: "m-3",
+      scopeType: "crew",
+      scopeId: "c-1",
+      senderAthleteId: "u-1",
+      senderName: "Jerry",
+      triggerType: "manual",
+      presetKey: null,
+      body: "See you at 7am!",
+      context: {},
+      recipients: [],
+      reactions: [],
+      parentId: "m-1",
+      createdAt: "2026-12-25T01:00:00.000Z",
+    });
+    mocks.deleteContextualMessage.mockResolvedValueOnce(undefined);
+
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(CrewMessagesCard, { crewId: "c-1" }));
+    });
+
+    const replyBtn = renderer.root
+      .findAllByType("Pressable" as never)
+      .find((b) => b.props.accessibilityLabel === "Reply to Alex");
+    act(() => {
+      replyBtn!.props.onPress();
+    });
+
+    const input = renderer.root.findByType("TextInput" as never);
+    act(() => {
+      input.props.onChangeText("See you at 7am!");
+    });
+
+    const sendBtn = renderer.root
+      .findAllByType("Pressable" as never)
+      .find((b) => b.props.accessibilityLabel === "Send crew note");
+    await act(async () => {
+      await sendBtn!.props.onPress();
+    });
+
+    expect(mocks.sendScopeBroadcastMessage).toHaveBeenCalledWith("tok", {
+      scopeType: "crew",
+      scopeId: "c-1",
+      body: "See you at 7am!",
+      parentId: "m-1",
+    });
+
+    const deleteBtn = renderer.root
+      .findAllByType("Pressable" as never)
+      .find((b) => b.props.accessibilityLabel === "Delete message m-3");
+    await act(async () => {
+      await deleteBtn!.props.onPress();
+    });
+    expect(mocks.deleteContextualMessage).toHaveBeenCalledWith("tok", "m-3");
   });
 });

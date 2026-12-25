@@ -2,6 +2,7 @@ import type {
   ContextualMessage,
   MessageReactionKey,
   MessageReactionSummary,
+  MessageReportReason,
   MessageScopeType,
 } from "@fitness-battle/shared";
 import { requestApi } from "./api";
@@ -55,7 +56,9 @@ export async function sendScopeBroadcastMessage(
   input: {
     scopeType: Extract<MessageScopeType, "week_field" | "crew">;
     scopeId: string;
-    presetKey: string;
+    presetKey?: string;
+    body?: string;
+    parentId?: string;
   },
 ): Promise<ContextualMessage> {
   const res = await requestApi<{ message: ContextualMessage }>(
@@ -77,5 +80,31 @@ export async function toggleMessageReaction(
     token,
     `/api/messages/${encodeURIComponent(messageId)}/reactions`,
     { method: "POST", body: { reactionKey } },
+  );
+}
+
+export async function deleteContextualMessage(
+  token: string | null,
+  messageId: string,
+): Promise<void> {
+  await requestApi(
+    mobileEnv.apiUrl,
+    token,
+    `/api/messages/${encodeURIComponent(messageId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export async function reportContextualMessage(
+  token: string | null,
+  messageId: string,
+  reason: MessageReportReason,
+  details?: string,
+): Promise<void> {
+  await requestApi(
+    mobileEnv.apiUrl,
+    token,
+    `/api/messages/${encodeURIComponent(messageId)}/report`,
+    { method: "POST", body: { reason, ...(details ? { details } : {}) } },
   );
 }

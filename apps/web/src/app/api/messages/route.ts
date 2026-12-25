@@ -4,6 +4,7 @@ import {
   aggregateMessageReactions,
   findMessagePreset,
   resolveSyntheticAthleteName,
+  validateFreeTextMessage,
   type ContextualMessage,
   type ContextualMessageContext,
   type MessageScopeType,
@@ -43,6 +44,7 @@ interface RawMessageRow {
   preset_key: string | null;
   body: string;
   context: ContextualMessageContext | null;
+  parent_id?: string | null;
   created_at: string;
   contextual_message_recipients?: RawRecipient[] | null;
   message_reactions?: RawReaction[] | null;
@@ -63,6 +65,7 @@ interface RpcSendResult {
     presetKey: string | null;
     body: string;
     context: ContextualMessageContext | null;
+    parentId?: string | null;
     createdAt: string;
   };
   recipients: Array<{
@@ -143,7 +146,7 @@ export async function GET(request: Request) {
   const { data, error } = await db
     .from("contextual_messages")
     .select(
-      "id, scope_type, scope_id, sender_athlete_id, sender_user_id, trigger_type, trigger_ref_id, preset_key, body, context, created_at, contextual_message_recipients(recipient_athlete_id, recipient_user_id), message_reactions(reaction_key, actor_user_id)",
+      "id, scope_type, scope_id, sender_athlete_id, sender_user_id, trigger_type, trigger_ref_id, preset_key, body, context, parent_id, created_at, contextual_message_recipients(recipient_athlete_id, recipient_user_id), message_reactions(reaction_key, actor_user_id)",
     )
     .eq("scope_type", scopeType)
     .eq("scope_id", scopeId)
@@ -198,6 +201,7 @@ export async function GET(request: Request) {
         };
       }),
       reactions: aggregateMessageReactions(row.message_reactions ?? [], userId),
+      parentId: row.parent_id ?? null,
       createdAt: row.created_at,
     };
   });
@@ -212,8 +216,11 @@ function mapSendError(message: string): { status: number; error: string } {
   if (message.includes("rate_limited")) {
     return { status: 429, error: "rate_limited" };
   }
-  if (message.includes("receipt_not_found")) {
-    return { status: 404, error: "receipt_not_found" };
+  if (message.includes("receipt_not_found") || message.includes("parent_not_found")) {
+    return {
+      status: 404,
+      error: message.includes("parent_not_found") ? "parent_not_found" : "receipt_not_found",
+    };
   }
   const badRequestCodes = [
     "not_in_field",
@@ -222,6 +229,7 @@ function mapSendError(message: string): { status: number; error: string } {
     "receipt_expired",
     "unavailable",
     "invalid_preset",
+    "invalid_body",
     "invalid_request",
   ];
   const matched = badRequestCodes.find((code) => message.includes(code));
@@ -243,9 +251,11 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     overtakeReceiptId?: unknown;
     presetKey?: unknown;
+    body?: unknown;
     recipientAthleteIds?: unknown;
     scopeType?: unknown;
     scopeId?: unknown;
+    parentId?: unknown;
   } | null;
 
   const presetKey =
@@ -265,18 +275,38 @@ export async function POST(request: Request) {
     if (!SUPPORTED_SCOPES.has(scopeType) || !UUID_RE.test(scopeId)) {
       return NextResponse.json({ error: "invalid_scope" }, { status: 400 });
     }
-    const preset = findMessagePreset(presetKey, "manual", scopeType);
-    if (!preset) {
-      return NextResponse.json({ error: "invalid_preset" }, { status: 400 });
+    const parentId =
+      typeof body?.parentId === "string" && body.parentId.trim().length > 0
+        ? body.parentId.trim()
+        : null;
+    if (parentId && !UUID_RE.test(parentId)) {
+      return NextResponse.json({ error: "invalid_parent" }, { status: 400 });
     }
-    presetBody = preset.body;
+
+    let resolvedPresetKey: string | null = null;
+    if (presetKey) {
+      const preset = findMessagePreset(presetKey, "manual", scopeType);
+      if (!preset) {
+        return NextResponse.json({ error: "invalid_preset" }, { status: 400 });
+      }
+      resolvedPresetKey = preset.key;
+      presetBody = preset.body;
+    } else {
+      const validated = validateFreeTextMessage(body?.body);
+      if (!validated.ok) {
+        return NextResponse.json({ error: validated.error }, { status: 400 });
+      }
+      presetBody = validated.body;
+    }
+
     rpcName = "send_scope_broadcast_message";
     rpcArgs = {
       p_sender_user_id: userId,
       p_scope_type: scopeType,
       p_scope_id: scopeId,
-      p_preset_key: preset.key,
-      p_body: preset.body,
+      p_preset_key: resolvedPresetKey,
+      p_body: presetBody,
+      ...(parentId ? { p_parent_id: parentId } : {}),
     };
   } else {
     const overtakeReceiptId =
@@ -359,6 +389,7 @@ export async function POST(request: Request) {
       };
     }),
     reactions: [],
+    parentId: result.message.parentId ?? null,
     createdAt: result.message.createdAt,
   };
 

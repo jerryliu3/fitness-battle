@@ -390,5 +390,68 @@ describe("/api/messages", () => {
       );
       expect(limited.status).toBe(429);
     });
+
+    it("supports free-text messages and replies while blocking filtered content", async () => {
+      const blocked = await POST(
+        new Request("http://localhost/api/messages", {
+          method: "POST",
+          body: JSON.stringify({
+            scopeType: "crew",
+            scopeId: FIELD_ID,
+            body: "visit https://spam.example now",
+          }),
+        }),
+      );
+      expect(blocked.status).toBe(400);
+
+      const rpc = vi.fn().mockResolvedValueOnce({
+        data: {
+          created: true,
+          crewName: "Morning Striders",
+          notifyUserIds: [],
+          message: {
+            id: MSG_ID,
+            scopeType: "crew",
+            scopeId: FIELD_ID,
+            senderAthleteId: USER_ID,
+            senderUserId: USER_ID,
+            triggerType: "manual",
+            triggerRefId: null,
+            presetKey: null,
+            body: "Awesome long run!",
+            context: {},
+            parentId: RECEIPT_ID,
+            createdAt: "2026-12-25T01:05:00.000Z",
+          },
+          recipients: [],
+        },
+        error: null,
+      });
+      competitionAuthorityDatabase.mockReturnValueOnce({
+        rpc,
+        from: () => makeProfileQuery([{ id: USER_ID, display_name: "Jerry" }]),
+      });
+
+      const ok = await POST(
+        new Request("http://localhost/api/messages", {
+          method: "POST",
+          body: JSON.stringify({
+            scopeType: "crew",
+            scopeId: FIELD_ID,
+            body: "  Awesome long run!  ",
+            parentId: RECEIPT_ID,
+          }),
+        }),
+      );
+      expect(ok.status).toBe(201);
+      expect(rpc).toHaveBeenCalledWith("send_scope_broadcast_message", {
+        p_sender_user_id: USER_ID,
+        p_scope_type: "crew",
+        p_scope_id: FIELD_ID,
+        p_preset_key: null,
+        p_body: "Awesome long run!",
+        p_parent_id: RECEIPT_ID,
+      });
+    });
   });
 });
