@@ -26,6 +26,10 @@ export const webEnv = {
     process.env.NEXT_PUBLIC_POSTHOG_HOST?.trim() || "https://us.i.posthog.com",
   sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN?.trim() ?? "",
   vercelEnv: process.env.NEXT_PUBLIC_VERCEL_ENV?.trim() ?? "",
+  experimentMapbox3dAvatars:
+    (process.env.NEXT_PUBLIC_EXPERIMENT_MAPBOX_3D_AVATARS ?? "false").toLowerCase() === "true",
+  experimentMapbox3dAvatarsUsers:
+    process.env.NEXT_PUBLIC_EXPERIMENT_MAPBOX_3D_AVATARS_USERS?.trim() ?? "",
 };
 
 /** Server-only secrets. Import only from Route Handlers / server modules. */
