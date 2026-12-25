@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SHELL_COLORS } from "./shell";
-import { APP_COLORS, BRAND_SILVER, MEDAL_GOLD, appColorVariables, getAppColors, mapboxLightPresetForDate, resolveColorMode, withColorOpacity } from "./appearance";
+import { APP_COLORS, BRAND_SILVER, MEDAL_GOLD, appColorVariables, colorModeForLightPreset, getAppColors, mapboxLightPresetForDate, resolveColorMode, withColorOpacity } from "./appearance";
 
 describe("appearance foundation", () => {
   it("derives the compatibility palette from the canonical light appearance", () => {
@@ -98,4 +98,11 @@ it("keeps shared control foregrounds readable in both appearances", () => {
       expect((a! + 0.05) / (b! + 0.05)).toBeGreaterThanOrEqual(3);
     }
   }
+});
+
+it("maps Mapbox lighting presets to foreground contrast color modes", () => {
+  expect(colorModeForLightPreset("dawn")).toBe("light");
+  expect(colorModeForLightPreset("day")).toBe("light");
+  expect(colorModeForLightPreset("dusk")).toBe("dark");
+  expect(colorModeForLightPreset("night")).toBe("dark");
 });

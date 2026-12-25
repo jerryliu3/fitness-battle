@@ -251,6 +251,23 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   const competeTrailTrim = competeTrailActive && scene.selected && trimDistances.length === course.coordinates.length
     ? courseTrimAtPosition(course, trimDistances, scene.selected)
     : undefined;
+  const competeMountTrimRef = useRef<number | undefined>(undefined);
+  if (!competeTrailActive) competeMountTrimRef.current = undefined;
+  else if (competeMountTrimRef.current === undefined && competeTrailTrim !== undefined) {
+    competeMountTrimRef.current = competeTrailTrim;
+  }
+  const routeLineWidth = useMemo(() => raceCourseLineWidthExpression(sharedLane), [sharedLane]);
+  // PureComponent LineLayer re-sends reactStyle on every new object literal, which
+  // asynchronously resets Mapbox's native line-trim-offset back to its initial value.
+  const competeTrailStyle = useMemo(() => ({
+    lineColor: MEDAL_GOLD.srgb,
+    lineOpacity: 1,
+    lineEmissiveStrength: 1,
+    lineWidth: routeLineWidth,
+    lineCap: "round" as const,
+    lineJoin: "round" as const,
+    lineTrimOffset: [competeMountTrimRef.current ?? 0, 1] as [number, number],
+  }), [routeLineWidth, competeTrailActive]);
   const fuelTimeline = fuelPlayback?.timeline;
   const fuelPasses = fuelPlayback?.passes;
   const fuelStart = fuelPlayback?.startMetres ?? 0;
@@ -299,7 +316,6 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       geometry: { type: "LineString" as const, coordinates },
     };
   }, [course, isFuelingCourse, replayHasRemaining, replayFinishMetres, replayLateralMetres]);
-  const routeLineWidth = useMemo(() => raceCourseLineWidthExpression(sharedLane), [sharedLane]);
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
   const fallbackCenter = queuedStart ? course.coordinates[0] : routePosition?.coordinate ?? course.coordinates[0];
   const selectedOffset = queuedStart ? 0 : scene.selected?.lateralMetres;
@@ -1087,15 +1103,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
             key="compete-replay-painted"
             id="compete-replay-painted"
             slot="top"
-            style={{
-              lineColor: MEDAL_GOLD.srgb,
-              lineOpacity: 1,
-              lineEmissiveStrength: 1,
-              lineWidth: routeLineWidth,
-              lineCap: "round",
-              lineJoin: "round",
-              lineTrimOffset: [0, 1],
-            }}
+            style={competeTrailStyle}
           />
         </ShapeSource>
       ) : !isFuelingCourse ? <ShapeSource key="completed" id="completed" shape={visibleTrails}>

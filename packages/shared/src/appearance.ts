@@ -27,13 +27,33 @@ export type ColorMode = "light" | "dark";
 export type AppearancePreference = ColorMode | "system";
 export type MapboxLightPreset = "dawn" | "day" | "dusk" | "night";
 
-/** Device-local clock light preset for Mapbox Standard (independent of UI theme). */
-export function mapboxLightPresetForDate(now: Date = new Date()): MapboxLightPreset {
-  const hour = now.getHours();
+export const REPLAY_LIGHT_PRESET_DWELL_MS = 380;
+
+/** Local or zoned clock light preset for Mapbox Standard (independent of UI theme). */
+export function mapboxLightPresetForDate(now: Date = new Date(), timeZone?: string): MapboxLightPreset {
+  let hour = now.getHours();
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hour: "numeric",
+        hourCycle: "h23",
+      }).formatToParts(now);
+      const parsed = Number(parts.find((part) => part.type === "hour")?.value);
+      if (Number.isFinite(parsed)) hour = parsed % 24;
+    } catch {
+      // Fall back to device-local hour if timezone is invalid.
+    }
+  }
   if (hour >= 5 && hour < 7) return "dawn";
   if (hour >= 7 && hour < 17) return "day";
   if (hour >= 17 && hour < 19) return "dusk";
   return "night";
+}
+
+/** Contrast color mode matched to Mapbox Standard lighting brightness (independent of system theme). */
+export function colorModeForLightPreset(preset: MapboxLightPreset): ColorMode {
+  return preset === "day" || preset === "dawn" ? "light" : "dark";
 }
 
 function medalGoldRoles(gold: string) {

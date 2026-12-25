@@ -17,8 +17,9 @@ import { CompeteIcon, EventArt, CrewEvents, ExploreEvents, CompeteResults, Overt
 import { CompeteHomeScroll } from "../../src/ui/compete-home-scroll";
 import { CompeteSheet } from "../../src/ui/compete-sheet";
 import { SectionStack, AppText } from "../../src/ui/section";
-import { APP_TIMEZONE, buildSportingWorldModel, COMPETE_CATEGORIES, competitionCourseWindow, competePeriodWindow, formatCompeteCountdown, resolveSportingWorldTarget, SHELL_SPACING, sortSpecialEvents, weeklyCompetitionLastDay, weeklyEventOptedIn, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, getAppColors, isMetricCompete, type CompeteCategory, type CompeteCountdown, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportingWorldPin } from "@fitness-battle/shared";
+import { APP_TIMEZONE, buildSportingWorldModel, colorModeForLightPreset, COMPETE_CATEGORIES, competitionCourseWindow, competePeriodWindow, formatCompeteCountdown, resolveSportingWorldTarget, SHELL_SPACING, sortSpecialEvents, weeklyCompetitionLastDay, weeklyEventOptedIn, weeklyPeriodBounds, competitionQueue, competeNow, competitionTrack, eventRegistration, isWeeklyTeamEdition, weeklyTeamEntries, specialEventFormatLabel, specialEventStatusBadge, getAppColors, isMetricCompete, type CompeteCategory, type CompeteCountdown, type CompeteState, type CrewBoardPin, type CompeteEvent, type SportingWorldPin } from "@fitness-battle/shared";
 import { ScopedThemeProvider, useAppTheme } from "../../src/appearance";
+import { useLocalLightPreset } from "../../src/ui/use-local-light-preset";
 import { useThemeColors } from "../../src/theme";
 import { useFocusStyles } from "../../src/ui/focus";
 import {
@@ -318,8 +319,11 @@ const f=useFocusStyles();
   const queue = selectedSport ? competitionQueue(state, selectedSport, now) : null;
   const queued = Boolean(queue?.queued || queue?.awaitingField);
   const metricImmersive = selectedSport ? isMetricCompete(selectedSport) : false;
+  const localLightPreset = useLocalLightPreset();
   const scopedPointsTheme = persistent && metricImmersive && !queued;
+  const scopedMapTheme = experience.immersive && persistent && Boolean(selectedSport) && !metricImmersive && !queued;
   const pointsMode = pointsThemeOverride ?? appMode;
+  const mapMode = colorModeForLightPreset(localLightPreset);
   const pointsPaper = scopedPointsTheme ? getAppColors(pointsMode).paper : c.paper;
   const track = competitionTrack(selectedSport && selectedSport !== "sleep" ? selectedSport : state.primary);
   const arenaSport = selectedSport && selectedSport !== "sleep" ? selectedSport : state.primary;
@@ -639,6 +643,10 @@ const f=useFocusStyles();
     <ReplayFocusProvider><CompetitionSheetHeight><CompetitionTimelineProvider state={state} selection={{ sport: selectedSport && selectedSport !== "sleep" ? selectedSport : state.primary, track, periodStart: headerPeriod.startsAt.toISOString(), periodEnd: headerPeriod.endsAt.toISOString() }} enabled={persistent && Boolean(selectedSport) && !metricImmersive && !queued} active={focused && experience.immersive}>
       {scopedPointsTheme ? (
         <ScopedThemeProvider mode={pointsMode} onChangeMode={setPointsThemeOverride}>
+          {content}
+        </ScopedThemeProvider>
+      ) : scopedMapTheme ? (
+        <ScopedThemeProvider mode={mapMode}>
           {content}
         </ScopedThemeProvider>
       ) : content}
