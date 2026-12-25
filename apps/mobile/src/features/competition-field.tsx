@@ -282,11 +282,11 @@ const f=useFocusStyles();
               </Text>
             </Pressable>
           ) : (
-            <FieldViewSwitcher value={sceneDimension} event={presentationEvent} onChange={value => chooseViewRef.current(value)} />
+            <FieldViewSwitcher value={sceneDimension} event={presentationEvent} includeHybrid4d={hybridAvailable} onChange={value => chooseViewRef.current(value)} />
           ),
           options: sceneDimension === "graph" && !showingVenue && onChartViewChange
             ? <GraphOptions eventView={(chartView ?? "event") === "event"} onToggleEventView={() => onChartViewChange((chartView ?? "event") === "event" ? "trajectory" : "event")} />
-            : sceneDimension === "4d" ? mapChromeRef.current.options
+            : showingCourseMap ? mapChromeRef.current.options
               : null,
           ground: sceneDimension === "2d"
             ? (
@@ -298,11 +298,11 @@ const f=useFocusStyles();
               />
             )
             : null,
-          follow: sceneDimension === "4d" ? mapChromeRef.current.follow : null,
+          follow: showingCourseMap ? mapChromeRef.current.follow : null,
         }}
       />,
     );
-  }, [onOptionsChange, overlaysHidden, sceneDimension, presentationEvent, chartView, onChartViewChange, appearance, setAppearance, backgroundMode, geographic, showingVenue, strengthVenue, hud.chrome, hud.ink, timeline.skipDeadspots, toggleSkipDeadspots]);
+  }, [onOptionsChange, overlaysHidden, sceneDimension, showingCourseMap, hybridAvailable, presentationEvent, chartView, onChartViewChange, appearance, setAppearance, backgroundMode, geographic, showingVenue, strengthVenue, hud.chrome, hud.ink, timeline.skipDeadspots, toggleSkipDeadspots]);
   useEffect(() => {
     if (!onOptionsChange) return;
     publishArenaOptions();
