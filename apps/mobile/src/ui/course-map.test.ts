@@ -68,7 +68,8 @@ vi.mock("react-native-gesture-handler", () => ({
     },
   },
 }));
-vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer", RasterDemSource: "RasterDemSource", Terrain: "Terrain" }));
+vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer", RasterDemSource: "RasterDemSource", Terrain: "Terrain", VectorSource: "VectorSource", FillExtrusionLayer: "FillExtrusionLayer", Images: "Images" }));
+vi.mock("./hybrid-facade-images", () => ({ HYBRID_FACADE_IMAGES: { home0: 1 }, HYBRID_STATIC_SPRITE_COUNTS: { homes: 4, towers: 3 } }));
 import CourseMap from "./course-map";
 let renderer: ReactTestRenderer;
 type TestFrame = (time: number) => void;
@@ -918,4 +919,24 @@ it("keeps heading aligned forward during non-replay position-locked following", 
   const headings = calls.setCamera.mock.calls.map(([camera]) => camera).filter(camera => "heading" in camera);
   expect(headings.length).toBeGreaterThan(0);
   expect(headings.at(-1)?.heading).toBeCloseTo(courseForwardHeading(course, 1500));
+});
+
+it("mounts Toy basemap config and 5 painted FillExtrusionLayers only when stylizedHybrid is enabled", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const course = createRaceCourse("NYC", [[-73.9735, 40.7681], [-73.9645, 40.7812]]);
+  const props = {
+    course, unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(),
+    lightPresetOverride: "day" as const,
+    lanes: [{ id: "you", name: "You", initials: "Y", value: 0.5, you: true }],
+  };
+  await act(async () => { renderer = create(createElement(CourseMap, props), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
+  await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
+  expect(renderer.root.findAllByType("FillExtrusionLayer" as never)).toHaveLength(0);
+  expect(renderer.root.findByType("StyleImport" as never).props.config.colorLand).toBeUndefined();
+
+  await act(async () => renderer.update(createElement(CourseMap, { ...props, stylizedHybrid: true })));
+  expect(renderer.root.findByType("StyleImport" as never).props.config.show3dBuildings).toBe(false);
+  expect(renderer.root.findByType("StyleImport" as never).props.config.colorLand).toBe("#f0e5d5");
+  const layerIds = renderer.root.findAllByType("FillExtrusionLayer" as never).map((n) => n.props.id);
+  expect(layerIds).toEqual(["hybrid-blocks", "hybrid-body", "hybrid-caps", "hybrid-ground", "hybrid-floors"]);
 });

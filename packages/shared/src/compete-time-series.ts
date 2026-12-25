@@ -30,7 +30,7 @@ export function competeTimeSeriesPathColor(place: number, selected = false): str
   return selected ? MEDAL_GOLD.srgb : PARTICIPANT_UNSELECTED_SILVER;
 }
 
-export type FieldViewDimension = "2d" | "3d" | "4d" | "graph";
+export type FieldViewDimension = "2d" | "3d" | "4d" | "5d" | "graph";
 export type CompeteTimeSeriesView = "trajectory" | "event";
 
 export interface RawAthleteTimeSeries {
