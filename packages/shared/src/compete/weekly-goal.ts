@@ -1,6 +1,7 @@
-import { dayKey, weeklyPeriodBounds } from "../period";
-import { METRES_PER_MILE } from "./effort-score";
-import type { CompeteState, SportId, UnitSystem } from "./sports";
+import { dayKey, getZonedWeekday, weeklyPeriodBounds } from "../period";
+import { METRES_PER_MILE, trainingVolumeForXp } from "./effort-score";
+import { SPORT_IDS, type CompeteState, type SportId, type UnitSystem } from "./sports";
+import { eligibleTrainingXp } from "./training-xp";
 
 export interface WeeklyGoalSnapshot {
   /** Monday start in America/New_York (YYYY-MM-DD). */
@@ -120,6 +121,121 @@ export function formatWeeklyGoalValue(
 export function weeklyGoalRouteMetres(targetVolume: number, courseLength: number): number {
   if (!Number.isFinite(targetVolume) || targetVolume <= 0) return 0;
   return Math.min(Math.max(0, targetVolume), courseLength);
+}
+
+export interface WeeklyGoalProgress {
+  sport: SportId;
+  weekId: string;
+  targetVolume: number;
+  currentVolume: number;
+  remainingVolume: number;
+  progressPct: number;
+  barPercent: number;
+  reached: boolean;
+  currentLabel: string;
+  targetLabel: string;
+  remainingLabel: string;
+  paceHint: string;
+}
+
+/**
+ * Canonical weekly volume for a sport in the active Eastern Monday–Monday week.
+ * Reuses the exact eligibleTrainingXp -> trainingVolumeForXp pipeline as Effort Score.
+ */
+export function weeklyGoalCurrentVolume(
+  state: Pick<CompeteState, "activities" | "dailyHealth">,
+  sport: SportId,
+  now: Date,
+): number {
+  const week = weeklyPeriodBounds(now);
+  const xp = eligibleTrainingXp(state, sport, week.startsAt, week.endsAt);
+  return trainingVolumeForXp(sport, xp);
+}
+
+/**
+ * Sports to surface on Home: always includes `state.primary`, plus any other
+ * sport with logged volume this week or an active week enrollment.
+ */
+export function activeWeeklyGoalSports(
+  state: Pick<CompeteState, "primary" | "activities" | "dailyHealth" | "enrollments">,
+  now: Date,
+): SportId[] {
+  const week = weeklyPeriodBounds(now);
+  const weekStartMs = week.startsAt.getTime();
+  const weekEndMs = week.endsAt.getTime();
+  const active = new Set<SportId>([state.primary]);
+  for (const enrollment of state.enrollments ?? []) {
+    const start = Date.parse(enrollment.waveStart);
+    const end = Date.parse(enrollment.weekEnd);
+    if (Number.isFinite(start) && Number.isFinite(end) && start < weekEndMs && end > weekStartMs) {
+      active.add(enrollment.sport);
+    }
+  }
+  for (const sport of SPORT_IDS) {
+    if (!active.has(sport) && weeklyGoalCurrentVolume(state, sport, now) > 0) {
+      active.add(sport);
+    }
+  }
+  return [state.primary, ...SPORT_IDS.filter((sport) => sport !== state.primary && active.has(sport))];
+}
+
+/** Format a live progress volume (1 decimal for km/mi, rounded integer for steps/min). */
+export function formatWeeklyProgressVolume(
+  sport: SportId,
+  volume: number,
+  units: UnitSystem,
+): string {
+  const safe = Math.max(0, Number.isFinite(volume) ? volume : 0);
+  if (sport === "walking") return `${Math.round(safe).toLocaleString("en-US")} steps`;
+  if (sport === "strength") return `${Math.round(safe / 60)} min`;
+  const unit = units === "us" ? "mi" : "km";
+  const value = weeklyGoalDisplayValue(sport, safe, unit);
+  const formatted = Math.abs(value - Math.round(value)) < 0.05
+    ? String(Math.round(value))
+    : value.toFixed(1);
+  return `${formatted} ${unit}`;
+}
+
+/** Complete Home/summary progress view model for a user's weekly goal in one sport. */
+export function weeklyGoalProgress(
+  state: Pick<CompeteState, "effortAccounts" | "weeklyGoals" | "units" | "activities" | "dailyHealth">,
+  sport: SportId,
+  now: Date,
+): WeeklyGoalProgress {
+  const goal = resolveWeeklyGoal(state, sport, now);
+  const currentVolume = weeklyGoalCurrentVolume(state, sport, now);
+  const remainingVolume = Math.max(0, goal.targetVolume - currentVolume);
+  const reached = goal.targetVolume > 0 && currentVolume >= goal.targetVolume - FLOAT_EPSILON;
+  const progressPct = goal.targetVolume > 0 ? Math.round((currentVolume / goal.targetVolume) * 100) : 0;
+  const barPercent = Math.min(100, Math.max(0, progressPct));
+  const currentLabel = formatWeeklyProgressVolume(sport, currentVolume, state.units);
+  const targetLabel = formatWeeklyGoalValue(sport, goal.targetVolume, state.units);
+  const remainingLabel = formatWeeklyProgressVolume(sport, remainingVolume, state.units);
+
+  let paceHint: string;
+  if (reached) {
+    paceHint = "Weekly goal cleared";
+  } else {
+    const dayIndex = (getZonedWeekday(now) + 6) % 7; // 0 = Mon .. 6 = Sun
+    const expectedFraction = (dayIndex + 1) / 7;
+    const onPace = currentVolume >= goal.targetVolume * expectedFraction - FLOAT_EPSILON;
+    paceHint = onPace ? `On pace · ${remainingLabel} to go` : `${remainingLabel} left by Sun`;
+  }
+
+  return {
+    sport,
+    weekId: goal.weekId,
+    targetVolume: goal.targetVolume,
+    currentVolume,
+    remainingVolume,
+    progressPct,
+    barPercent,
+    reached,
+    currentLabel,
+    targetLabel,
+    remainingLabel,
+    paceHint,
+  };
 }
 
 /**

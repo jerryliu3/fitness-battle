@@ -291,12 +291,17 @@ export {
   type SuggestionKind,
 } from "./suggestion";
 export {
+  activeWeeklyGoalSports,
   computeWeeklyGoalVolume,
   formatWeeklyGoalValue,
+  formatWeeklyProgressVolume,
   resolveWeeklyGoal,
+  weeklyGoalCurrentVolume,
   weeklyGoalDisplayValue,
+  weeklyGoalProgress,
   weeklyGoalRouteMetres,
   weeklyGoalStandingsIndex,
+  type WeeklyGoalProgress,
   type WeeklyGoalSnapshot,
 } from "./weekly-goal";
 export type { GoalDistance, TrainingGoal } from "./sports";
