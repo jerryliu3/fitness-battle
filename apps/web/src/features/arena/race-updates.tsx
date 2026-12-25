@@ -3,7 +3,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { RankAvatar } from "@/ui/rank-symbol";
 import { useCompetitionTimeline } from "./competition-timeline-context";
-import { competeNow, competitionActivityLog, competitionMomentFeedEntries, competitionReplayTimeMs, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
+import { competeNow, competitionActivityLog, competitionMomentFeedEntries, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
 import { AppParagraph, AppText } from "@/ui/section";
 import { CompeteIcon } from "./event-home";
 import { useEventActivity } from "./use-event-activity";
@@ -12,8 +12,15 @@ export function RaceUpdates({ state, sport, active, moment, revealCount }: { sta
   const timeline = useCompetitionTimeline();
   const fallback = useEventActivity(state, sport, active && !timeline);
   const completed = Math.floor(timeline?.cursor ?? 0);
+  const feedTimeMs = timeline?.frame ? timeline.timeMs : undefined;
+  const completedKey =
+    feedTimeMs !== undefined && timeline?.index
+      ? timeline.index.eventWindows.reduce((acc, w, i) => (w.end <= feedTimeMs ? `${acc}${i},` : acc), "")
+      : null;
+  const feedTimeRef = useRef(feedTimeMs);
+  feedTimeRef.current = feedTimeMs;
   const rows = useMemo(() => {
-    if (timeline?.index) return competitionActivityLog(timeline.index, [], completed);
+    if (timeline?.index) return competitionActivityLog(timeline.index, [], completed, completedKey !== null ? feedTimeRef.current : undefined);
     if (timeline) return [];
     if (!moment) return fallback.rows;
     if (fallback.scope !== "local") {
@@ -35,15 +42,13 @@ export function RaceUpdates({ state, sport, active, moment, revealCount }: { sta
     return youIndex >= 0
       ? fallback.rows.flatMap((row, index) => (index === youIndex ? entries : [row]))
       : [...entries, ...fallback.rows];
-  }, [timeline?.index, completed, fallback.rows, fallback.scope, moment, revealCount, sport, state]);
+  }, [timeline?.index, completed, completedKey, fallback.rows, fallback.scope, moment, revealCount, sport, state]);
   const loading = timeline ? !timeline.ready : fallback.loading;
   const error = timeline?.error ?? fallback.error;
   const retry = timeline?.retry ?? fallback.retry;
-  const cursor = timeline?.cursor ?? rows.length;
+  const cursor = feedTimeMs !== undefined ? rows.length : timeline?.cursor ?? rows.length;
   const feedReferenceMs = timeline?.index
-    ? cursor >= timeline.count
-      ? Date.parse(timeline.index.replay.through)
-      : competitionReplayTimeMs(timeline.index, cursor)
+    ? timeline.timeMs
     : Date.now();
   const reduced = useReducedMotion();
   const previous = useRef<{ cursor: number; ready: boolean; ids: Set<string> } | null>(null);

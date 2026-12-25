@@ -6,6 +6,17 @@ import { ReplayTimeline } from "./replay-timeline";
 import { FieldOverlayView } from "../ui/field-overlay-motion";
 import { CompetitionTimelineProvider, CompetitionTimelineControls } from "./competition-timeline-context";
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: null, offlineMode: true }) }));
+const experimentsState = vi.hoisted(() => ({ enrolled: false }));
+vi.mock("../lib/use-experiments", () => ({
+  useExperiments: () => ({
+    enrolled: experimentsState.enrolled,
+    saving: false,
+    setExperimentsEnrolled: vi.fn(),
+    mapbox3dAvatars: experimentsState.enrolled,
+    flagKey: "mapbox_3d_avatars",
+  }),
+}));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "" } }));
 vi.mock("../lib/api", () => ({ requestApi: vi.fn() }));
 const blocksState = vi.hoisted(() => ({ rows: [] as { id: string }[] }));
@@ -78,6 +89,7 @@ beforeEach(async () => {
   forgetFieldViews();
   blocksState.rows = [];
   roster.withPeers = false;
+  experimentsState.enrolled = false;
   mocks.path = "/arena";
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-26T18:00:00Z")); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); mocks.fly.mockClear();
   await act(async () => { renderer = create(createElement(CompetitionField, { sport: "running", track: "verified" })); });
@@ -265,11 +277,13 @@ it("shares historical positions between the retained map and standings and bound
   expect(railMax()).toBeGreaterThan(0);
   const rows = renderer.root.findAllByType("Pressable" as never).filter(node => /^.+, place \d+,/.test(node.props.accessibilityLabel ?? ""));
   expect(rows[0].props.accessibilityLabel).toContain("0.00");
-  const midRunMinutes = (Date.parse("2026-10-26T16:02:30Z") - period.startsAt.getTime()) / 60_000;
+  const midRunMinutes = scrubber().props.count / 2;
   await act(async () => scrubber().props.onSeek(midRunMinutes));
   const historicalValues = map.props.lanes.map((lane: { value: number }) => lane.value);
   const historicalStandings = rows[0].props.accessibilityLabel;
   expect(historicalValues.some((value: number) => value > 0)).toBe(true);
+  expect(map.props.lightPresetOverride).toBe("day");
+  expect(map.props.skipDeadspots).toBe(true);
   const rail = () => renderer.root.findByProps({ accessibilityLabel: "Course position" });
   expect(rail().props.accessibilityValue.max).toBe(railMax());
 
@@ -358,4 +372,19 @@ it("shades only the selected standings athlete", async () => {
 
   await act(async () => renderer.update(draw("noah")));
   expect(rows().filter(node => node.props.accessibilityState?.selected).map(node => node.props.accessibilityLabel)).toEqual([expect.stringMatching(/^Noah,/)]);
+});
+
+it("enables 5d (UI 4D) hybrid GeographicCourse when enrolled while keeping 4d and 2d untouched", async () => {
+  experimentsState.enrolled = true;
+  await act(async () => { renderer.unmount(); renderer = create(createElement(CompetitionField, { sport: "running", track: "verified" })); });
+  const switcher = () => renderer.root.findAllByType("FieldViewSwitcher" as never)[0];
+  expect(switcher().props.value).toBe("4d");
+  expect(renderer.root.findByType("GeographicCourse" as never).props.stylizedHybrid).toBe(false);
+
+  await act(async () => switcher().props.onChange("5d"));
+  expect(switcher().props.value).toBe("5d");
+  expect(renderer.root.findByType("GeographicCourse" as never).props.stylizedHybrid).toBe(true);
+
+  await act(async () => switcher().props.onChange("2d"));
+  expect(renderer.root.findAllByType("LaneTrack" as never)).toHaveLength(1);
 });

@@ -4,6 +4,7 @@ import {
   type ArenaViewWindow,
 } from "./arena-view";
 import { presentationAvatarUrl } from "./profile/avatar-paths";
+import { parseAvatarRecipe } from "./avatar-recipe";
 
 export type ArenaSceneUnit = "km" | "mi" | "pts" | "hrs" | "steps";
 
@@ -70,16 +71,20 @@ export function parseArenaSceneMessage(
   const v = arenaWindow(p.view.center, p.view.span);
   return {
     type: "arena-view",
-    lanes: p.lanes.map((l) => ({
-      id: l.id,
-      name: l.name,
-      initials: l.initials,
-      avatarUrl: presentationAvatarUrl(l.avatarUrl),
-      value: l.value,
-      you: !!l.you,
-      ghost: !!l.ghost,
-      ...(l.mystery === true ? { mystery: true } : {}),
-    })),
+    lanes: p.lanes.map((l) => {
+      const avatar = parseAvatarRecipe(l.avatar);
+      return {
+        id: l.id,
+        name: l.name,
+        initials: l.initials,
+        avatarUrl: presentationAvatarUrl(l.avatarUrl),
+        ...(avatar ? { avatar } : {}),
+        value: l.value,
+        you: !!l.you,
+        ghost: !!l.ghost,
+        ...(l.mystery === true ? { mystery: true } : {}),
+      };
+    }),
     ...(strength ? { strength: { roundSeed: strength.roundSeed, referenceMax: strength.referenceMax, controlsBottom: strength.controlsBottom } } : {}),
     view: { center: v.center, span: v.span },
     unit: p.unit as ArenaSceneUnit,

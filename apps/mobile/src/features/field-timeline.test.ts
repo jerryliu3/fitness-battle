@@ -31,6 +31,7 @@ it("keeps the left start-of-week timestamp fixed while updating the right timest
     playbackBlocked: false,
     setPlaybackBlocked: vi.fn(),
     elapsedMinutes: 100, duration: 100, timeMs: 0, scrubbing: false, seekTime: vi.fn(),
+    skipDeadspots: true, setSkipDeadspots: vi.fn(), seamFractions: [],
     live: vi.fn(),
     toggle: vi.fn(),
     error: "",

@@ -36,7 +36,7 @@ export function FieldTimeline({ timeline: t, compact = false, floating = false }
     {material}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <IconButton icon={t.playing ? "pause" : "play"} label={t.playing ? "Pause replay" : "Play replay"} disabled={!t.ready || !t.count || (t.playbackBlocked && !t.playing)} onPress={t.toggle} primary haptic={false} />
-      <View style={{ flex: 1 }}><ReplayTimeline timeBased label="Competition timeline" count={t.ready ? t.duration : 0} cursor={t.elapsedMinutes} caption={t.label} onSeek={t.seekTime} onSeekMarker={t.seekEventCursor} floating={floating} markers={t.scrubberMarkers} markerCursor={t.eventCursor} /></View>
+      <View style={{ flex: 1 }}><ReplayTimeline timeBased label="Competition timeline" count={t.ready ? t.duration : 0} cursor={t.elapsedMinutes} caption={t.label} onSeek={t.seekTime} onSeekMarker={t.seekEventCursor} floating={floating} markers={t.scrubberMarkers} markerCursor={t.eventCursor} seams={t.seamFractions} /></View>
       <ReplaySpeedControl speed={t.speed} onSelect={t.setSpeed} floating={floating} fixedWidth />
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingLeft: 56, paddingRight: 58 }}>
@@ -56,6 +56,6 @@ export function FieldTimeline({ timeline: t, compact = false, floating = false }
       <Text style={{ ...textStyle("caption"), color: foreground, flex: 1 }}>{t.error || (!t.ready ? "Loading…" : t.label)}</Text>
       {!t.error ? <>{action(t.playing ? "Pause replay" : "Replay", t.toggle, !t.ready || !t.count || (t.playbackBlocked && !t.playing), undefined, false, true)}<ReplaySpeedControl speed={t.speed} onSelect={t.setSpeed} floating={floating} fixedWidth /></> : null}{action("Latest", t.live, !t.frame || Boolean(t.error))}
     </View>
-    <ReplayTimeline timeBased label="Competition timeline" count={t.ready ? t.duration : 0} cursor={t.elapsedMinutes} caption={t.label} onSeek={t.seekTime} onSeekMarker={t.seekEventCursor} floating={floating} markers={t.scrubberMarkers} markerCursor={t.eventCursor} />
+    <ReplayTimeline timeBased label="Competition timeline" count={t.ready ? t.duration : 0} cursor={t.elapsedMinutes} caption={t.label} onSeek={t.seekTime} onSeekMarker={t.seekEventCursor} floating={floating} markers={t.scrubberMarkers} markerCursor={t.eventCursor} seams={t.seamFractions} />
   </View>;
 }

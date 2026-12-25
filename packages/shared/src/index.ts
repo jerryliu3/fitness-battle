@@ -1,5 +1,8 @@
 export * from "./arena-bridge";
 export * from "./arena-view";
+export * from "./avatar-recipe";
+export * from "./experiments";
+export * from "./mapbox-hybrid-style";
 export * from "./brand";
 export * from "./countries";
 export * from "./cities";
@@ -140,4 +143,5 @@ export * from "./stadium-venue";
 export * from "./portraits";
 
 export * from "./camera-and-surge-config";
+export * from "./spring";
 export { easeMotionProgress, invertMotionProgress, computeActivePower, computeSettlePower, computeLeadTheTurnCamera, evaluateLiquidSurgeSegment, evaluateGroundCushion } from "./liquid-surge-math";

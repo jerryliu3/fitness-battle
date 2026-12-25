@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   COMPETITION_REPLAY_SPEEDS, DEFAULT_COURSE_PASS_EFFECT, accountTimeZone, formatAppDateTime,
-  competitionReplayFrame, competitionReplayDateForState, competitionReplayScrubberMarkers,
+  buildCompetitionReplayTimeMap, wallTimeMsFromScrubMs, scrubMsFromWallTimeMs, scrubFractionFromWallTimeMs,
+  competitionReplayFrame, competitionReplayScrubberMarkers,
   competitionReplayMarkersCrossedByTimeMs, competitionReplayScrubberPassChip, competitionReplayScrubberSeekCursor, competitionReplayCrossingPassEffects, indexCompetitionReplay, localCompetitionReplay,
   competitionReplayTimeMs, competitionReplayCursorFromTimeMs, REPLAY_MINUTES_PER_REAL_SECOND_1X,
   type CompeteState, type CompetitionReplay, type CompetitionReplaySelection, type CourseReplayFrame,
@@ -10,6 +11,7 @@ import { AppState } from "react-native";
 import { useAuth } from "../lib/auth";
 import { useCompeteStore } from "../lib/compete-store";
 import { fetchCompetitionReplay } from "../lib/competition-replay-api";
+import { useReplaySkipDeadspots } from "../lib/replay-preferences";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { useReplayFocusAthleteId } from "./replay-focus-context";
 
@@ -26,10 +28,11 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   const [ledger, setLedger] = useState<{ key: string; data: CompetitionReplay } | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [elapsed, setElapsed] = useState<number | null>(replay ? 0 : null);
+  const [wallPos, setWallPos] = useState<number | "start" | null>(replay ? "start" : null);
   const [scrubbing, setScrubbing] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [skipDeadspots, setSkipDeadspots] = useReplaySkipDeadspots();
   const [blockers, setBlockers] = useState<ReadonlySet<symbol>>(() => new Set());
   const playbackBlocked = blockers.size > 0;
   const setPlaybackBlocked = useCallback((owner: symbol, blocked: boolean) => {
@@ -46,8 +49,8 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   const autoStarted = useRef<string | null>(null);
   const [cursorKey, setCursorKey] = useState(key);
   // Scope changes must not paint even one frame from a different account or wave.
-  const position = cursorKey === key ? elapsed : replay ? 0 : null;
-  useEffect(() => { autoStarted.current = null; setCursorKey(key); setElapsed(replay ? 0 : null); setScrubbing(false); setPlaying(false); setError(""); }, [key, replay]);
+  const position = cursorKey === key ? wallPos : replay ? "start" : null;
+  useEffect(() => { autoStarted.current = null; setCursorKey(key); setWallPos(replay ? "start" : null); setScrubbing(false); setPlaying(false); setError(""); }, [key, replay]);
   useEffect(() => {
     if (!active || !latest.current) return;
     let cancelled = false;
@@ -63,26 +66,45 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   const heldIndex = useRef<{ key: string; index: NonNullable<typeof loadedIndex> } | null>(null);
   const index = (playing || scrubbing) && heldIndex.current?.key === key ? heldIndex.current.index : loadedIndex;
   const count = index?.replay.events.length ?? 0;
-  const startMs = index ? Date.parse(index.replay.periodStart) : 0;
-  const duration = index ? Math.max(0, (Date.parse(index.replay.through) - startMs) / 60_000) : 0;
-  const elapsedMinutes = position === null ? duration : Math.max(0, Math.min(duration, position));
-  const timeMs = startMs + elapsedMinutes * 60_000;
+  const timeMap = useMemo(
+    () => (index ? buildCompetitionReplayTimeMap(index, skipDeadspots) : null),
+    [index, skipDeadspots],
+  );
+  const duration = timeMap ? timeMap.totalScrubMs / 60_000 : 0;
+  const scrubMs = !timeMap
+    ? 0
+    : position === null
+      ? timeMap.totalScrubMs
+      : position === "start"
+        ? 0
+        : scrubMsFromWallTimeMs(timeMap, position);
+  const elapsedMinutes = scrubMs / 60_000;
+  const timeMs = !index || !timeMap
+    ? 0
+    : position === null
+      ? Date.parse(index.replay.through)
+      : position === "start"
+        ? timeMap.startWallMs
+        : skipDeadspots
+          ? wallTimeMsFromScrubMs(timeMap, scrubMs)
+          : Math.max(timeMap.periodStart, Math.min(timeMap.through, position));
+  const playbackSample = useRef<{ index: typeof index; wallPos: number | "start" | null } | null>(null);
+  const elapsedRef = useRef(elapsedMinutes); elapsedRef.current = elapsedMinutes;
   useEffect(() => {
     if (!replay || !active) { autoStarted.current = null; return; }
     if (!index || playbackBlocked || autoStarted.current === key) return;
     autoStarted.current = key;
     heldIndex.current = { key, index };
     setCursorKey(key);
-    setElapsed(0);
+    setWallPos("start");
     setPlaying(count > 0);
   }, [replay, active, index, count, key, playbackBlocked]);
-  const finishMinutes = !index
-    ? duration : Math.max(0, Math.min(duration, (index.finishTimeMs - startMs) / 60_000));
+  const finishMinutes = !timeMap
+    ? duration
+    : Math.max(0, Math.min(duration, timeMap.finishScrubMs / 60_000));
   const cursor = index ? competitionReplayCursorFromTimeMs(index, timeMs) : 0;
-  const playbackSample = useRef<{ index: typeof index; minutes: number } | null>(null);
-  const elapsedRef = useRef(elapsedMinutes); elapsedRef.current = elapsedMinutes;
   useEffect(() => {
-    if (!playing || !active || playbackBlocked || !count || cursorKey !== key || !index) return;
+    if (!playing || !active || playbackBlocked || !count || cursorKey !== key || !index || !timeMap) return;
     let raf = 0;
     const steps = index.replay.sport === "walking";
     const pace = steps ? STEPS_REPLAY_MINUTES_PER_REAL_SECOND_1X : REPLAY_MINUTES_PER_REAL_SECOND_1X;
@@ -94,27 +116,36 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
       previous = now;
       next += (steps ? delta : Math.min(delta, 50)) / 1000 * pace * speed;
       if (next >= finishMinutes) {
-        playbackSample.current = { index, minutes: duration };
-        setElapsed(replay || steps ? duration : null);
+        const endWallPos = replay || steps ? wallTimeMsFromScrubMs(timeMap, timeMap.finishScrubMs) : null;
+        playbackSample.current = { index, wallPos: endWallPos };
+        setWallPos(endWallPos);
         setPlaying(false);
         return;
       }
       if (!steps || now - published >= 32) {
         published = now;
-        playbackSample.current = { index, minutes: next };
-        setElapsed(next);
+        const nextWallMs = wallTimeMsFromScrubMs(timeMap, next * 60_000);
+        playbackSample.current = { index, wallPos: nextWallMs };
+        setWallPos(nextWallMs);
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, active, count, key, cursorKey, speed, index, replay, finishMinutes, duration, playbackBlocked]);
+  }, [playing, active, count, key, cursorKey, speed, index, timeMap, replay, finishMinutes, playbackBlocked]);
   useEffect(() => { if (!active) setPlaying(false); }, [active]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", next => { if (next !== "active") setPlaying(false); });
     return () => subscription.remove();
   }, []);
   const seekTime = (next: number, dragging = false) => {
+    const holdFinish = replay || dragging || index?.replay.sport === "walking";
+    const nextWallPos = !timeMap
+      ? null
+      : next >= duration
+        ? (holdFinish ? timeMap.endWallMs : null)
+        : wallTimeMsFromScrubMs(timeMap, Math.max(0, next) * 60_000);
+    if (dragging === scrubbing && !playing && cursorKey === key && nextWallPos === wallPos) return;
     if (dragging && !scrubbing && index) heldIndex.current = { key, index };
     playbackSample.current = null;
     let removedPlaybackEffect = false;
@@ -124,24 +155,23 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
       removedPlaybackEffect = true;
     }
     if (removedPlaybackEffect) flushPassEffects();
-    setScrubbing(dragging);
-    setPlaying(false);
-    setCursorKey(key);
-    const holdFinish = replay || dragging || index?.replay.sport === "walking";
-    setElapsed(next >= duration ? (holdFinish ? duration : null) : Math.max(0, next));
+    if (scrubbing !== dragging) setScrubbing(dragging);
+    if (playing) setPlaying(false);
+    if (cursorKey !== key) setCursorKey(key);
+    if (wallPos !== nextWallPos) setWallPos(nextWallPos);
   };
   const seekEventCursor = (eventCursor: number, fraction?: number) => {
-    if (!index) return;
+    if (!index || !timeMap) return;
     if (fraction !== undefined && Number.isFinite(fraction)) {
       seekTime(fraction * duration, false);
       return;
     }
     const moment = competitionReplayScrubberSeekCursor(eventCursor);
-    seekTime((competitionReplayTimeMs(index, moment) - startMs) / 60_000, false);
+    seekTime(scrubMsFromWallTimeMs(timeMap, competitionReplayTimeMs(index, moment)) / 60_000, false);
   };
   const live = () => {
     seekTime(duration);
-    if (!replay) setElapsed(null);
+    if (!replay) setWallPos(null);
   };
   const toggle = () => {
     if (!count || error || !index || (playbackBlocked && !playing)) return;
@@ -153,13 +183,16 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
         activePassEffects.current.clear();
         flushPassEffects();
       }
-      setElapsed(0);
+      setWallPos("start");
     }
     setPlaying(value => !value);
   };
   const framePosition = playing && reduced ? Math.floor(cursor) : cursor;
   const historical = position !== null;
-  const frameTimeMs = index && playing && reduced ? competitionReplayTimeMs(index, Math.floor(cursor)) : timeMs;
+  const reducedStep = Math.floor(cursor);
+  const frameTimeMs = index && playing && reduced
+    ? (reducedStep > 0 ? index.eventWindows[reducedStep - 1]!.end : Date.parse(index.replay.periodStart))
+    : timeMs;
   const previousFrame = useRef<{ index: typeof index; value: ReturnType<typeof competitionReplayFrame> | null }>({ index: null, value: null });
   const frame = useMemo(() => {
     if (!index || !historical) return null;
@@ -183,13 +216,16 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
   );
   const scrubberMarkers = useMemo(
     () => rawScrubberMarkers.map(marker => ({
-      fraction: marker.timeFraction,
+      fraction: timeMap && marker.timeMs !== undefined
+        ? scrubFractionFromWallTimeMs(timeMap, marker.timeMs)
+        : marker.timeFraction,
       kind: marker.kind,
       cursor: marker.cursor,
     })),
-    [rawScrubberMarkers],
+    [rawScrubberMarkers, timeMap],
   );
   const previousPlaybackTimeMs = useRef(0);
+  const previousPassSkipMode = useRef(skipDeadspots);
   const wasHistoricalPlayback = useRef(false);
   const passPulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const passChipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -225,15 +261,22 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
       setReplayPassEffects([]);
       setPassChip(null);
       previousPlaybackTimeMs.current = timeMs;
+      previousPassSkipMode.current = skipDeadspots;
       wasHistoricalPlayback.current = false;
       return;
     }
     const enteredFromLive = !wasHistoricalPlayback.current;
     wasHistoricalPlayback.current = true;
+    const skipModeFlipped = previousPassSkipMode.current !== skipDeadspots;
+    previousPassSkipMode.current = skipDeadspots;
+    if (skipModeFlipped) {
+      previousPlaybackTimeMs.current = timeMs;
+      return;
+    }
     // Only the playback clock can trigger the strike. Scrubbing keeps its existing pulse.
     const playbackFrame = playbackSample.current;
     const advanced = !enteredFromLive && !scrubbing && playbackFrame !== null && playbackFrame.index === index &&
-      playbackFrame.minutes === elapsedMinutes && timeMs > previousPlaybackTimeMs.current;
+      playbackFrame.wallPos === position && timeMs > previousPlaybackTimeMs.current;
     if (!scrubbing && !advanced) {
       previousPlaybackTimeMs.current = timeMs;
       return;
@@ -263,16 +306,18 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
       });
     }
     flushPassEffects();
-  }, [active, cursorKey, key, elapsedMinutes, playing, scrubbing, timeMs, position, rawScrubberMarkers, index, flushPassEffects]);
+  }, [active, cursorKey, key, elapsedMinutes, playing, scrubbing, skipDeadspots, timeMs, position, rawScrubberMarkers, index, flushPassEffects]);
   return {
     frame, index, playbackBlocked, setPlaybackBlocked, scrubberMarkers, passChip, replayPassEffects,
     eventCursor: cursor,
     cursor: framePosition, count, playing, live, toggle, error, speed,
     elapsedMinutes, duration, seekTime, seekEventCursor, timeMs, scrubbing,
+    skipDeadspots, setSkipDeadspots,
+    seamFractions: timeMap?.seamFractions ?? [],
     speeds: COMPETITION_REPLAY_SPEEDS,
     setSpeed,
     ready: Boolean(index) && !error, retry: () => setAttempt(value => value + 1),
-    startLabel: index && state ? competitionReplayDateForState(state, index, 0, false) : "",
+    startLabel: index && state && timeMap ? formatAppDateTime(new Date(timeMap.startWallMs), { timeZone: accountTimeZone(state) }) : "",
     label: index && state ? formatAppDateTime(new Date(timeMs), { timeZone: accountTimeZone(state) }) : "Loading timeline…",
   };
 }

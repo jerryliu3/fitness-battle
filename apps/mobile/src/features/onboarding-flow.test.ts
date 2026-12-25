@@ -81,6 +81,8 @@ vi.mock("../ui/focus", () => ({
 }));
 vi.mock("../features/athlete-crest", () => ({ AthleteCrest: "AthleteCrest" }));
 vi.mock("../features/portrait-picker", () => ({ PortraitPicker: "PortraitPicker" }));
+vi.mock("../features/racer-studio-sheet", () => ({ RacerStudioSheet: "RacerStudioSheet" }));
+vi.mock("../lib/racer-glb-cache", () => ({ cacheCustomRacerGlb: vi.fn() }));
 vi.mock("../ui/app-icon", () => ({ AppIcon: "AppIcon" }));
 vi.mock("../lib/expo-push-register", () => ({ requestNativeNotificationPermission: mock.requestPermission }));
 vi.mock("../lib/wave-start-reminder", () => ({

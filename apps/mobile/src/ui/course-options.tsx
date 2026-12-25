@@ -131,11 +131,13 @@ export function GraphOptions({
   );
 }
 
-export function CourseOptions({ flat, sharedLane, onToggleDimension, onToggleSpacing, onOverview }: {
+export function CourseOptions({ flat, sharedLane, skipDeadspots, onToggleDimension, onToggleSpacing, onToggleSkipDeadspots, onOverview }: {
   flat: boolean;
   sharedLane: boolean;
+  skipDeadspots?: boolean;
   onToggleDimension(): void;
   onToggleSpacing(): void;
+  onToggleSkipDeadspots?: () => void;
   onOverview(): void;
 }) {
   const c = useThemeColors();
@@ -143,12 +145,15 @@ export function CourseOptions({ flat, sharedLane, onToggleDimension, onToggleSpa
     <LayersMenu
       label="Course options"
       closeLabel="Close course options"
-      estimatedHeight={164}
+      estimatedHeight={onToggleSkipDeadspots ? 208 : 164}
     >
-      {({ close, runAfterDismiss }) => {
+      {({ close }) => {
         const options = [
           { label: "Perspective view", value: !flat, action: onToggleDimension },
           { label: "Shared lane", value: sharedLane, action: onToggleSpacing },
+          ...(onToggleSkipDeadspots
+            ? [{ label: "Skip quiet time", value: Boolean(skipDeadspots), action: onToggleSkipDeadspots }]
+            : []),
           { label: "See overview", action: onOverview },
         ];
         return options.map((option) =>

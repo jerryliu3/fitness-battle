@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({ request: vi.fn(), debug: false, userId: "accou
 vi.mock("@/components/auth-context", () => ({ useAuth: () => ({ user: { id: mocks.userId }, offlineMode: false }) }));
 vi.mock("@/components/compete-context", () => ({ useCompete: () => ({ debugActive: mocks.debug }) }));
 vi.mock("motion/react", () => ({ useReducedMotion: () => false }));
+import { resetReplaySkipDeadspotsForTest } from "./use-replay-skip-deadspots";
 import { useFieldTimeline } from "./use-field-timeline";
 const selection: CompetitionReplaySelection = { sport: "running", track: "verified", periodStart: "2026-10-19T04:00:00.000Z", periodEnd: "2026-10-26T04:00:00.000Z" };
 const state: CompeteState = { ...freshState(new Date("2026-10-25T18:00:00Z")), units: "metric" as const };
@@ -34,17 +35,23 @@ beforeEach(() => {
   vi.stubGlobal("fetch", mocks.request);
   vi.stubGlobal("document", { hidden: true, addEventListener: (_: string, fn: () => void) => { mocks.pause = fn; }, removeEventListener() {} });
   mocks.debug = false; mocks.userId = "account-a";
+  resetReplaySkipDeadspotsForTest(false);
   mocks.request.mockReset(); mocks.request.mockImplementation(async () => new Response(JSON.stringify(ledger)));
 });
 afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function mount() { await act(async () => { renderer = create(createElement(Harness)); }); }
-it("starts with live totals, seeks forward and backward, and explicitly returns to Latest", async () => {
+it("starts with live totals, evaluates activity windows accurately, and explicitly returns to Latest", async () => {
   await mount();
   expect(timeline().frame).toBeNull(); expect(timeline().count).toBe(2);
-  await act(async () => timeline().seek(1.5));
-  expect(timeline().frame!.rows.find(row => row.id === "peer")!.value).toBe(1);
-  await act(async () => timeline().seek(.5));
-  expect(timeline().frame!.rows.find(row => row.you)!.value).toBe(.5);
+  // Halfway through peer's 10m workout (12:00..12:10) -> 1 km
+  await act(async () => timeline().seekTime((Date.parse("2026-10-21T12:05:00Z") - Date.parse(ledger.periodStart)) / 60_000));
+  expect(timeline().frame!.rows.find(row => row.id === "peer")!.value).toBeCloseTo(1);
+  // Before event 1 starts, you are at 0 km (never stretched across empty gap)
+  await act(async () => timeline().seekTime((Date.parse("2026-10-20T11:30:00Z") - Date.parse(ledger.periodStart)) / 60_000));
+  expect(timeline().frame!.rows.find(row => row.you)!.value).toBe(0);
+  // Midpoint of event 1 (12:00..12:05) -> 0.5 km
+  await act(async () => timeline().seekTime((Date.parse("2026-10-20T12:02:30Z") - Date.parse(ledger.periodStart)) / 60_000));
+  expect(timeline().frame!.rows.find(row => row.you)!.value).toBeCloseTo(.5);
   await act(async () => timeline().live());
   expect(timeline().frame).toBeNull(); expect(timeline().cursor).toBe(2);
 });
@@ -64,7 +71,7 @@ it("pauses on manual seeking and backgrounding, and finishes at live totals", as
   expect(timeline().frame).toBeNull(); expect(timeline().playing).toBe(false);
 });
 it("retains history when changing units and pauses when its tab becomes inactive", async () => {
-  await mount(); await act(async () => timeline().seek(1));
+  await mount(); await act(async () => timeline().seekTime((Date.parse("2026-10-20T12:05:00Z") - Date.parse(ledger.periodStart)) / 60_000));
   await act(async () => renderer.update(createElement(Harness, { current: { ...state, units: "us" } as typeof state })));
   expect(timeline().frame!.rows.find(row => row.you)!.value).toBeCloseTo(1000 / 1609.344);
   await act(async () => timeline().toggle());
@@ -100,4 +107,18 @@ it("starts from the beginning, autoplays, and holds the final frame in round rep
   expect(timeline().playing).toBe(false);
   expect(timeline().cursor).toBe(2);
   expect(timeline().frame).not.toBeNull();
+});
+
+it("compresses deadspots when enabled and preserves wall time when toggled", async () => {
+  resetReplaySkipDeadspotsForTest(true);
+  await mount();
+  expect(timeline().skipDeadspots).toBe(true);
+  expect(timeline().duration).toBeCloseTo(25, 3);
+  expect(timeline().seamFractions).toHaveLength(1);
+  await act(async () => timeline().seekTime(17.5, false));
+  expect(timeline().timeMs).toBe(Date.parse("2026-10-21T12:05:00Z"));
+  expect(timeline().frame!.rows.find(row => row.id === "peer")!.value).toBeCloseTo(1);
+  await act(async () => timeline().setSkipDeadspots(false));
+  expect(timeline().timeMs).toBe(Date.parse("2026-10-21T12:05:00Z"));
+  expect(timeline().frame!.rows.find(row => row.id === "peer")!.value).toBeCloseTo(1);
 });

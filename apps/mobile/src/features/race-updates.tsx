@@ -45,9 +45,16 @@ export function RaceUpdates({
   const dailyCutoffs = steps ? timeline?.index?.walkingEventEnds : undefined;
   const nextDaily = dailyCutoffs?.findIndex(end => end > (timeline?.timeMs ?? 0)) ?? -1;
   const completed = dailyCutoffs?.length ? (nextDaily < 0 ? dailyCutoffs.length : nextDaily) : Math.floor(timeline?.cursor ?? 0);
+  const feedTimeMs = !steps && timeline?.frame ? timeline.timeMs : undefined;
+  const completedKey =
+    feedTimeMs !== undefined && timeline?.index
+      ? timeline.index.eventWindows.reduce((acc, w, i) => (w.end <= feedTimeMs ? `${acc}${i},` : acc), "")
+      : null;
+  const feedTimeRef = useRef(feedTimeMs);
+  feedTimeRef.current = feedTimeMs;
   const hiddenIds = useMemo(() => blocks.map((block) => block.id), [blocks]);
   const rows = useMemo(() => {
-    if (timeline?.index) return competitionActivityLog(timeline.index, hiddenIds, completed);
+    if (timeline?.index) return competitionActivityLog(timeline.index, hiddenIds, completed, completedKey !== null ? feedTimeRef.current : undefined);
     if (hasTimeline) return [];
     if (!moment) return fallback.rows;
     if (fallback.scope !== "local") {
@@ -69,7 +76,7 @@ export function RaceUpdates({
     return youIndex >= 0
       ? fallback.rows.flatMap((row, index) => (index === youIndex ? entries : [row]))
       : [...entries, ...fallback.rows];
-  }, [timeline?.index, hasTimeline, completed, hiddenIds, fallback.rows, fallback.scope, moment, revealCount, sport, state]);
+  }, [timeline?.index, hasTimeline, completed, completedKey, hiddenIds, fallback.rows, fallback.scope, moment, revealCount, sport, state]);
   const stagger = steps && active && timeline?.playing === true && !timeline.scrubbing;
   const reduced = useReducedMotion();
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
@@ -87,7 +94,7 @@ export function RaceUpdates({
   }, [nextRowId]);
   const visibleRows = useMemo(() => animateSteps ? rows.filter(row => revealed.has(row.id)) : rows, [animateSteps, rows, revealed]);
   const loading = timeline ? !timeline.ready : fallback.loading;
-  const cursor = steps && timeline?.index ? completed : timeline?.cursor ?? rows.length;
+  const cursor = steps && timeline?.index ? completed : feedTimeMs !== undefined ? rows.length : timeline?.cursor ?? rows.length;
   const feedReferenceMs = timeline?.index ? timeline.timeMs : Date.now();
   const previous = useRef<{ cursor: number; ready: boolean; ids: Set<string> } | null>(null);
   const forward = active && previous.current?.ready === true && (cursor > previous.current.cursor || animateSteps);

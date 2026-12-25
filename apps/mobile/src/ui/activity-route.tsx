@@ -532,7 +532,7 @@ export function ActivitySummaryMetrics({ activity, history, units }: { activity:
                   height: 5,
                   borderRadius: 999,
                   width: `${Math.round(metric.fraction * 100)}%`,
-                  backgroundColor: c.brandSilver,
+                  backgroundColor: MEDAL_GOLD.srgb,
                 }}
               />
             </View>
