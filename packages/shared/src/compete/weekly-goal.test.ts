@@ -8,6 +8,7 @@ import {
   weeklyGoalDisplayValue,
   weeklyGoalProgress,
   weeklyGoalStandingsIndex,
+  weeklyGoalSyncContributions,
 } from "./weekly-goal";
 
 describe("weekly-goal", () => {
@@ -121,5 +122,24 @@ describe("weekly-goal", () => {
     expect(progress.targetLabel).toBe("20 km");
     expect(progress.paceHint).toBe("On pace · 8 km to go");
     expect(activeWeeklyGoalSports(state, now)).toEqual(["running"]);
+
+    const syncedRun = {
+      id: "a2",
+      sport: "running" as const,
+      title: "Evening run",
+      startedAt: "2026-12-23T14:00:00Z",
+      distanceM: 9_000,
+      movingSec: 2700,
+      effort: 90,
+      avgHr: null,
+      verified: true,
+      source: "strava" as const,
+    };
+    const contributions = weeklyGoalSyncContributions(state, [syncedRun], now);
+    expect(contributions).toHaveLength(1);
+    expect(contributions[0]!.beforePercent).toBe(60);
+    expect(contributions[0]!.afterPercent).toBe(100);
+    expect(contributions[0]!.newlyCleared).toBe(true);
+    expect(contributions[0]!.summaryLabel).toBe("+9 km · Weekly goal cleared");
   });
 });
