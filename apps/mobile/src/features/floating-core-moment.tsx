@@ -10,7 +10,6 @@ import {
   competePeriodWindow,
   computeActivePower,
   computeSettlePower,
-  easeMotionProgress,
   floatingCoreChargeTotal,
   floatingCoreDistancePill,
   floatingCoreRemainingCharge,
@@ -18,10 +17,9 @@ import {
   floatingCoreScene,
   FLOATING_CORE_PLAYBACK_SPEEDS,
   floatingCorePlaybackRate,
-  COURSE_PASS_METRE_APPROACH_M,
-  COURSE_PASS_METRE_RECOVERY_M,
   coursePassEventsFromMoment,
   coursePassLaterals,
+  coursePassSideSign,
   formatArenaValue,
   invertMotionProgress,
   ordinalPlace,
@@ -47,14 +45,13 @@ import { useCourseFollow } from "../ui/use-course-follow";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { AthleteProfileSheet, type AthleteProfileSelection } from "./athlete-profile-sheet";
 import { OVERTAKE_PLAYBACK } from "./overtake-playback";
+import { overtakeTimeline, sampleOvertakeTimeline } from "./overtake-timeline";
 import { ReplaySpeedControl } from "./replay-speed-control";
 import { GeographicCourse } from "./geographic-course";
 import { StandingsList } from "./standings-list";
 import { useCompetitionCourse } from "./use-competition-course";
 
 const OVERTAKE_PITCH_DEGREES = 75;
-const PASS_PEAK_LEAD_METRES = 24;
-const PLAYBACK_STEP_MS = 1000 / 120;
 const EMPTY_HIDDEN_IDS: string[] = [];
 const EMPTY_SCORES: ReturnType<typeof weeklyBoard> = [];
 const ignoreMapChrome = () => {};
@@ -134,6 +131,14 @@ export function OvertakeReplay({
   const animation = useRef<number | null>(null);
   const confirmed = useRef(false);
   const wasActive = useRef(active);
+  const [nativeReady, setNativeReady] = useState(false);
+  const nativeRunning = useRef(false);
+  const [nativePosition, setNativePosition] = useState({ epoch: 0, progress: initialCompleted ? 1 : 0 });
+  const seekNative = useCallback((progress: number) => {
+    setNativePosition(current => ({ epoch: current.epoch + 1, progress }));
+  }, []);
+  const holdStart = useRef({ time: 0, power: 0, phase: 0 });
+  const lastHaptic = useRef(0);
 
   const scene = useMemo(() => floatingCoreScene(moment, frame.progress), [moment, frame.progress]);
   const mapPassLaterals = useMemo(
@@ -158,6 +163,23 @@ export function OvertakeReplay({
     }),
     [mapPassLaterals, frame.zoomBoost, frame.passEffects],
   );
+  const metresPerUnit = raceEffortMetres(1, moment.unit) ?? 0;
+  const timeline = useMemo(() => overtakeTimeline(
+    (moment.plan.youAfter - moment.plan.youBefore) * metresPerUnit,
+    moment.plan.overtakenIds.flatMap(id => {
+      const rival = moment.plan.rivals[id];
+      return rival ? [(rival.endValue - moment.plan.youBefore) * metresPerUnit] : [];
+    }),
+    playback,
+  ), [moment.plan, metresPerUnit, playback]);
+  const nativePasses = useMemo(
+    () => coursePassEventsFromMoment(moment.plan, moment.unit).flatMap((event): [number, number][] =>
+      event.moverId === moment.plan.youId && event.crossingMetres !== undefined
+        ? [[event.crossingMetres, coursePassSideSign(event.moverId, event.otherId)]]
+        : [],
+    ),
+    [moment.plan, moment.unit],
+  );
   const totalCharge = floatingCoreChargeTotal({ sport: moment.sport, deltaValue: scene.delta, unit: moment.unit, earnedXp });
   const remainingCharge = floatingCoreRemainingCharge(totalCharge, frame.progress);
   const pill = floatingCoreDistancePill(moment, scene);
@@ -178,6 +200,10 @@ export function OvertakeReplay({
   const pause = useCallback((immediate = false) => {
     cancel();
     setPlaying(false);
+    if (nativeRunning.current) {
+      nativeRunning.current = false;
+      return;
+    }
     const from = frameState.current;
     if (immediate || (!from.power && !from.zoomBoost)) {
       update({ ...from, power: 0, overtakePulse: 0, zoomBoost: 0 });
@@ -205,6 +231,8 @@ export function OvertakeReplay({
     if (!active || frameState.current.progress >= 1) return;
     cancel();
     setPlaying(false);
+    if (finalFrame === frameState.current || !nativeRunning.current) seekNative(1);
+    nativeRunning.current = false;
     update({ ...finalFrame, progress: 1, power: 0, overtakePulse: 0, zoomBoost: 0 });
     void playCue(HAPTIC_CUES[HAPTIC_PRESETS.arrivalSuccess]);
     const result = floatingCoreDistancePill(moment, floatingCoreScene(moment, 1));
@@ -213,81 +241,73 @@ export function OvertakeReplay({
     );
   };
 
+  const presentProgress = (progress: number, zoomBoost: number, elapsed: number, moving: boolean) => {
+    const from = frameState.current;
+    if (progress < from.progress || from.progress >= 1) return;
+    const previous = floatingCoreScene(moment, from.progress);
+    const next = floatingCoreScene(moment, progress);
+    const crossed = moment.plan.overtakenIds.filter(id =>
+      next.values[id] < next.youValue && previous.values[id] >= previous.youValue,
+    );
+    const mile = Math.floor((raceEffortMetres(next.youValue, moment.unit) ?? 0) / MILE_METRES);
+    const previousMile = Math.floor((raceEffortMetres(previous.youValue, moment.unit) ?? 0) / MILE_METRES);
+    const power = moving && progress > 0
+      ? computeActivePower({ elapsedSinceHoldStartMs: elapsed, fromPower: holdStart.current.power, clock: invertMotionProgress(progress) })
+      : 0;
+    if (crossed.length || mile > previousMile || (moving && power > 0.2 && elapsed - lastHaptic.current >= 140)) {
+      void playCue(HAPTIC_CUES[crossed.length ? HAPTIC_PRESETS.overtakeThump : HAPTIC_PRESETS.mileMilestoneTick]);
+      lastHaptic.current = elapsed;
+    }
+    const flowPhase = Math.max(from.flowPhase, holdStart.current.phase + elapsed / 1000);
+    const passEffects = [
+      ...from.passEffects.filter(pass => flowPhase * 1000 - (pass.seq ?? 0) < 950),
+      ...crossed.map(id => ({ id, strength: 1, seq: flowPhase * 1000, style: passEffectStyle })),
+    ];
+    const value = {
+      progress, power, flowPhase, zoomBoost, passEffects,
+      overtakePulse: crossed.length ? 1 : Math.max(0, from.overtakePulse - (flowPhase - from.flowPhase) * LIQUID_SURGE_CONFIG.overtakePulseDecayPerSec),
+    };
+    if (progress >= 1) complete(value);
+    else update(value);
+  };
+
   const start = () => {
     if (!active || holding.current || frameState.current.progress >= 1) return;
-    if (reduced) {
-      complete();
-      return;
-    }
+    if (reduced) { complete(); return; }
     cancel();
     holding.current = true;
     setPlaying(true);
+    lastHaptic.current = 0;
+    nativeRunning.current = nativeReady;
     void playCue(HAPTIC_CUES[HAPTIC_PRESETS.holdStart]);
     const from = frameState.current;
-    let clock = invertMotionProgress(from.progress);
-    const metres = raceEffortMetres(scene.delta, moment.unit) ?? 0;
-    const metresPerUnit = raceEffortMetres(1, moment.unit) ?? 0;
-    const passPeaks = moment.plan.overtakenIds.flatMap(id => {
-      const rival = moment.plan.rivals[id];
-      return rival && metresPerUnit > 0
-        ? [(rival.endValue - moment.plan.youBefore) * metresPerUnit - PASS_PEAK_LEAD_METRES]
-        : [];
-    });
-    const focusAt = (progress: number) => passPeaks.reduce((focus, peak) => {
-      const offset = progress * metres - peak;
-      const width = offset < 0 ? COURSE_PASS_METRE_APPROACH_M : COURSE_PASS_METRE_RECOVERY_M;
-      return Math.max(focus, Math.exp(-((offset / width) ** 2)));
-    }, 0);
-    const duration = Math.max(1500, 1000 * metres / playback.metresPerSecond);
-    let started: number | null = null;
-    let last = 0;
-    let lastHaptic = 0;
-    let previous = floatingCoreScene(moment, from.progress);
+    holdStart.current = { time: performance.now(), power: from.power, phase: from.flowPhase };
+    if (nativeRunning.current) return;
+
+    let time = sampleOvertakeTimeline(timeline, from.progress, 1)[0];
+    let previous: number | null = null;
+    let began: number | null = null;
     const tick = (now: number) => {
-      started ??= now;
-      const elapsed = now - started;
-      // Sample the distance-based beat between frames so a dropped frame cannot jump past it.
-      let remaining = elapsed - last;
-      while (remaining > 0 && clock < 1) {
-        const step = Math.min(remaining, PLAYBACK_STEP_MS);
-        const rate = 1 / (1 + playback.slowdownWeight * focusAt(easeMotionProgress(clock)));
-        clock = Math.min(1, clock + (step * rate * floatingCorePlaybackRate(playbackSpeedRef.current)) / duration);
-        remaining -= step;
-      }
-      const progress = easeMotionProgress(clock);
-      const power = progress > 0 ? computeActivePower({ elapsedSinceHoldStartMs: elapsed, fromPower: from.power, clock }) : 0;
-      const next = floatingCoreScene(moment, progress);
-      const crossed = moment.plan.overtakenIds.filter(id =>
-        next.values[id] < next.youValue && previous.values[id] >= previous.youValue,
-      );
-      const overtook = crossed.length > 0;
-      const mile = Math.floor((raceEffortMetres(next.youValue, moment.unit) ?? 0) / MILE_METRES);
-      const previousMile = Math.floor((raceEffortMetres(previous.youValue, moment.unit) ?? 0) / MILE_METRES);
-      if (overtook || mile > previousMile || (power > 0.2 && elapsed - lastHaptic >= 140)) {
-        const cue = overtook ? HAPTIC_PRESETS.overtakeThump : HAPTIC_PRESETS.mileMilestoneTick;
-        void playCue(HAPTIC_CUES[cue]);
-        lastHaptic = elapsed;
-      }
-      const overtakePulse = overtook ? 1 : Math.max(0, frameState.current.overtakePulse -
-        (elapsed - last) / 1000 * LIQUID_SURGE_CONFIG.overtakePulseDecayPerSec);
-      const flowPhase = from.flowPhase + elapsed / 1000;
-      const focus = focusAt(progress);
-      const zoomBoost = focus > 0.001 ? playback.zoomBoost * focus : 0;
-      const passEffects = [
-        ...frameState.current.passEffects.filter(pass => flowPhase * 1000 - (pass.seq ?? 0) < 950),
-        ...crossed.map(id => ({ id, strength: 1, seq: flowPhase * 1000, style: passEffectStyle })),
-      ];
-      const nextFrame = { progress, power, overtakePulse, flowPhase, zoomBoost, passEffects };
-      if (clock >= 1 || progress >= 1) {
-        complete(nextFrame);
-        return;
-      }
-      update(nextFrame);
-      last = elapsed;
-      previous = next;
-      animation.current = requestAnimationFrame(tick);
+      began ??= now;
+      const delta = previous === null ? 0 : now - previous;
+      previous = now;
+      time += delta * floatingCorePlaybackRate(playbackSpeedRef.current);
+      const [, progress, zoom] = sampleOvertakeTimeline(timeline, time);
+      presentProgress(progress, zoom, now - began, true);
+      if (holding.current) animation.current = requestAnimationFrame(tick);
     };
     animation.current = requestAnimationFrame(tick);
+  };
+
+  const onNativeMode = useCallback((enabled: boolean) => {
+    setNativeReady(enabled);
+    if (enabled) seekNative(frameState.current.progress);
+    else if (nativeRunning.current) pause(true);
+  }, [pause, seekNative]);
+
+  const onNativeProgress = (progress: number, epoch: number) => {
+    if (epoch !== nativePosition.epoch || !active || progress <= frameState.current.progress) return;
+    presentProgress(progress, 0, performance.now() - holdStart.current.time, holding.current);
   };
 
   useEffect(() => {
@@ -302,9 +322,10 @@ export function OvertakeReplay({
   useLayoutEffect(() => {
     if (active && !wasActive.current && initialCompleted) {
       update({ ...REST, progress: 1 });
+      seekNative(1);
     }
     wasActive.current = active;
-  }, [active, initialCompleted]);
+  }, [active, initialCompleted, seekNative]);
   const confirm = () => {
     if (confirmed.current) return;
     confirmed.current = true;
@@ -337,7 +358,14 @@ export function OvertakeReplay({
         focusRequest={focusRequest}
         onSelect={focus}
         cameraPitch={OVERTAKE_PITCH_DEGREES}
-        liquidSurge={{ ...frame, power: reduced ? 0 : frame.power, arrived: done }}
+        liquidSurge={{ ...frame, power: reduced ? 0 : frame.power, arrived: done,
+          nativePlayback: metresPerUnit > 0 && (!playing || nativeRunning.current) ? {
+            timeline, passes: nativePasses, startMetres: moment.plan.youBefore * metresPerUnit,
+            distanceMetres: (moment.plan.youAfter - moment.plan.youBefore) * metresPerUnit,
+            position: nativeReady ? nativePosition : { ...nativePosition, progress: frame.progress },
+            playing, speed: floatingCorePlaybackRate(playbackSpeed),
+            onMode: onNativeMode, onProgress: onNativeProgress,
+          } : undefined }}
         fitRequest={fitRequest}
       />
       <View pointerEvents="box-none" style={[styles.header, { top: insets.top + 8 }]}>
@@ -397,7 +425,7 @@ export function OvertakeReplay({
           <View style={styles.actionRow}>
             <Pressable accessibilityRole="button" accessibilityLabel="Replay"
               style={[styles.action, styles.equalAction, { backgroundColor: c.card, borderColor: c.line, borderWidth: 1 }]}
-              onPress={() => { pause(true); update(REST); focus(); }}>
+              onPress={() => { pause(true); update(REST); seekNative(0); focus(); }}>
               <AppIcon name="replay" size={18} color={c.ink} />
               <Text style={[textStyle("label"), { color: c.ink }]}>Replay</Text>
             </Pressable>
