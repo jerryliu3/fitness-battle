@@ -133,11 +133,7 @@ function CourseLiquidWake({ course, position, surge }: {
     if (!style) return [];
     const bodyTaper = Math.pow(u, LIQUID_SURGE_CONFIG.bodyTaperExponent);
     const bodyColor = interpolateColor(bodyTaper, [0, 1], ["#F6B21A", "#FFD84C"]);
-    const wakeStyle = {
-      ...style,
-      bodyColor,
-      bodyAlpha: 1,
-    };
+    const wakeStyle = { ...style, bodyColor };
     const parts = [];
     for (let start = from; start < to;) {
       const end = Math.min(to, (Math.floor(start / course.length) + 1) * course.length);
