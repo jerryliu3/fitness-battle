@@ -20,6 +20,7 @@ import { AppText } from "../../ui/section";
 import { ActivityIcon } from "../../ui/activity-icon";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import { LatestActivity } from "../club-latest-activity";
+import { WeeklyGoalCard } from "../weekly-goal-card";
 import { DailyHealth } from "../daily-health";
 import { useCrewActivities } from "../use-crew-activities";
 import { useSpecialEvents } from "../use-special-events";
@@ -209,6 +210,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
         onOpenCompete={openCompete}
         onOpenRecovery={progress}
       />
+      <WeeklyGoalCard state={state} />
       <LatestActivity state={state} onOpen={onOpen} limit={3} />
     </View>,
     <WeekChart state={state} hideTitle onDeckScrollLock={setDeckScrollLocked} />,

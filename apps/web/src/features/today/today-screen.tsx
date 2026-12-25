@@ -23,6 +23,7 @@ import { Sheet } from "@/ui/sheet";
 import { ActivityActions } from "./activity-actions";
 import { DailyHealth } from "./daily-health";
 import { HomeDeck } from "./home-deck";
+import { WeeklyGoalCard } from "./weekly-goal-card";
 import { SessionStage } from "./session-stage";
 import { WeekChart } from "./week-chart";
 
@@ -211,6 +212,8 @@ export function TodayScreen() {
 
         <WeekChart state={state} ready={ready} />
       </div>
+
+      {ready && <WeeklyGoalCard state={state} />}
 
       {ready && <DailyHealth state={state} />}
 
