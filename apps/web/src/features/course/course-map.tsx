@@ -107,8 +107,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     }
   }, [mode, ready, stylizedHybrid, lightPreset, lightPresetOverride]);
   const [sharedLane, setSharedLane] = useState(true);
-  const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost).map(lane => lane.value));
-  const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
+  const targetValue = distanceTarget ? Math.max(0, distanceTarget.value) : undefined;
   const scene = useMemo(
     () => raceCourseScene(course, lanes, unit, selectedId, sharedLane, Boolean(replay) && replay?.historical !== false, finishRouteMetres, sharedLane ? replay?.passLaterals : undefined),
     [course, lanes, unit, selectedId, sharedLane, replay, replay?.passLaterals, finishRouteMetres],
@@ -405,15 +404,21 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   }, [ready, course, replayActive, flat]);
   useEffect(() => {
     if (!ready || !distanceTarget) return;
-    const metres = raceEffortMetres(clampedTarget ?? 0, unit);
+    const metres = raceEffortMetres(targetValue ?? 0, unit);
     if (metres === null) return;
+    if (!flat) {
+      setFlat(true);
+      onFlatChange?.(true);
+      camera.current?.dimension("2d", false);
+      map.current?.jumpTo({ pitch: 0, bearing: 0 });
+    }
     if (followAthlete && (camera.current?.following ?? following)) {
       camera.current?.travelAlong(course, metres, scene.selected?.lateralMetres ?? 0);
     } else {
       camera.current?.seek(course, metres);
       setFollowing(false);
     }
-  }, [ready, course, unit, distanceTarget?.value, distanceTarget?.request, clampedTarget, followAthlete, following, scene.selected?.lateralMetres]);
+  }, [ready, course, unit, distanceTarget?.value, distanceTarget?.request, targetValue, followAthlete, following, scene.selected?.lateralMetres, flat, onFlatChange]);
   const control = (label: string, action: () => void) => <button type="button" className="fb-btn-line" style={{ whiteSpace: "nowrap", minHeight: 38 }} onClick={() => { action(); const next = camera.current?.following ?? false; setFollowing(next); onFollowChange?.(next); }}>{label}</button>;
   return <div className="geographic-map" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", position: "relative", "--map-controls-bottom": `${controlsBottom}px` } as React.CSSProperties}>
     <div ref={container} aria-label="Geographic race course. Drag to explore; pinch or scroll to zoom." style={{ flex: 1, minHeight: 0, position: "relative", overflow: "hidden" }} />
