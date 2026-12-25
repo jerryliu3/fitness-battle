@@ -5,5 +5,11 @@ export {
   type RacerAvatarHandle,
 } from "./racer-avatar";
 export { attachHybridFacades } from "./facade-painter";
+export {
+  createMapboxRacersLayer,
+  type MapboxRacerRunner,
+  type MapboxRacersController,
+  type MapboxRacersLayerOptions,
+} from "./mapbox-racers";
 export { RacerStudio, type RacerStudioProps } from "./studio";
 export type { Look, Mode } from "./wardrobe";
