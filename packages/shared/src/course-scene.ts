@@ -122,6 +122,7 @@ function buildCourseGeometry(
   unit: string,
   spacing: number,
   anchorId: string,
+  includeTrails: boolean,
 ) {
   const roster = lanes.filter(lane => !lane.ghost);
   const ids = roster.map(lane => lane.id).sort();
@@ -134,7 +135,7 @@ function buildCourseGeometry(
     const metres = raceEffortMetres(lane.value, unit);
     return metres === null ? null : { ...lane, ...raceCourseRacerPosition(course, metres, offsets.get(lane.id)), leader: lane.leader ?? (lane.value >= leaderValue) };
   }).filter(athlete => athlete !== null);
-  const trails = { type: "FeatureCollection" as const, features: athletes.filter(athlete => athlete.metres > 0).map(athlete => ({
+  const trails = { type: "FeatureCollection" as const, features: athletes.filter(athlete => includeTrails && athlete.metres > 0).map(athlete => ({
     type: "Feature" as const, id: athlete.id,
     properties: { color: participantAccentColor(false), priority: 0 },
     geometry: { type: "LineString" as const, coordinates: raceCourseTrail(course, athlete.metres, athlete.lateralMetres) },
@@ -152,7 +153,7 @@ function buildSharedProfileLaneGeometry(
   lanes: readonly ArenaSceneLane[],
   unit: string,
   selectedId: string,
-  stableTrail: boolean,
+  trailMode: boolean | "ribbon",
   passLaterals?: Readonly<Record<string, number>>,
 ) {
   const roster = lanes.filter((lane) => !lane.ghost);
@@ -187,7 +188,7 @@ function buildSharedProfileLaneGeometry(
       pass === 0 && metres > 0 && !passActiveBuckets.has(courseMetreBucket(metres))
         ? (overlapOffsets.get(id) ?? 0)
         : 0;
-    const lateral = (metres === 0 ? start : 0) + pass + overlap;
+    const lateral = trailMode === "ribbon" && id === selectedId ? 0 : (metres === 0 ? start : 0) + pass + overlap;
     if (Math.abs(lateral) > 1e-6) mergedOffsets.set(id, lateral);
   }
   const athletes = prepared.map(({ lane, metres }) => ({
@@ -210,13 +211,13 @@ function buildSharedProfileLaneGeometry(
     passLaterals && trailTarget && Object.values(passLaterals).some((value) => Math.abs(value) > 1e-6)
       ? 0
       : (trailTarget?.lateralMetres ?? 0);
-  const completedLine = stableTrail && trailTarget && trailMetres >= course.length && !trailLateral
+  const completedLine = trailMode === true && trailTarget && trailMetres >= course.length && !trailLateral
     ? raceCourseDisplayLine(course, 0, course.length, 0)
     : undefined;
   const trails = {
     type: "FeatureCollection" as const,
     features:
-      trailTarget && trailMetres > 0
+      trailMode !== "ribbon" && trailTarget && trailMetres > 0
         ? [
             {
               type: "Feature" as const,
@@ -247,7 +248,7 @@ const geometryCache = new WeakMap<
     lanes: readonly ArenaSceneLane[];
     unit: string;
     sharedProfileLane: boolean;
-    stableTrail: boolean;
+    trailMode: boolean | "ribbon";
     anchor: string;
     selectedId?: string;
     passLaterals?: Readonly<Record<string, number>>;
@@ -260,7 +261,7 @@ export function raceCourseScene(
   unit: string,
   selectedId: string,
   sharedProfileLane = true,
-  stableTrail = false,
+  trailMode: boolean | "ribbon" = false,
   finishRouteMetres?: number | null,
   passLaterals?: Readonly<Record<string, number>>,
 ) {
@@ -271,16 +272,17 @@ export function raceCourseScene(
   const dynamicPassLaterals =
     sharedProfileLane &&
     passLaterals &&
-    Object.values(passLaterals).some((value) => Math.abs(value) > 1e-6);
+    Object.values(passLaterals).some((value) => Math.abs(value) > 1e-6)
+      ? passLaterals : undefined;
   let cached = geometryCache.get(course);
   if (
     !cached ||
     cached.lanes !== lanes ||
     cached.unit !== unit ||
     cached.sharedProfileLane !== sharedProfileLane ||
-    cached.stableTrail !== stableTrail ||
+    cached.trailMode !== trailMode ||
     cached.anchor !== anchor ||
-    cached.passLaterals !== passLaterals ||
+    cached.passLaterals !== dynamicPassLaterals ||
     (sharedProfileLane && cached.selectedId !== selectedId)
   ) {
     const geometry = sharedProfileLane
@@ -289,8 +291,8 @@ export function raceCourseScene(
           lanes,
           unit,
           selectedId,
-          stableTrail,
-          dynamicPassLaterals ? passLaterals : undefined,
+          trailMode,
+          dynamicPassLaterals,
         )
       : buildCourseGeometry(
           course,
@@ -298,15 +300,16 @@ export function raceCourseScene(
           unit,
           courseLaneSpacing(lanes),
           anchor,
+          trailMode !== "ribbon",
         );
     cached = {
       lanes,
       unit,
       sharedProfileLane,
-      stableTrail,
+      trailMode,
       anchor,
       selectedId: sharedProfileLane ? selectedId : undefined,
-      passLaterals: dynamicPassLaterals ? passLaterals : undefined,
+      passLaterals: dynamicPassLaterals,
       geometry,
     };
     geometryCache.set(course, cached);
