@@ -1583,7 +1583,7 @@
 .sync-review-metric > span { font: var(--type-caption); color: var(--muted, var(--app-text-secondary)); }
 .sync-review-metric > strong { font: var(--type-label); color: var(--ink, var(--app-text-primary)); }
 .sync-review-metric-track { height: 4px; background: var(--line, var(--app-border-subtle)); overflow: hidden; }
-.sync-review-metric-track > div { height: 100%; background: var(--field-teal, var(--app-chart-series)); }
+.sync-review-metric-track > div { height: 100%; background: var(--medal-gold, #ffb800); }
 .sync-review-row:last-child { border: 0; }
 .sync-review-row label { display: grid; place-items: center; min-width: 44px; min-height: 48px; }
 .sync-review-row input { width: 23px; height: 23px; accent-color: var(--app-chart-series); }

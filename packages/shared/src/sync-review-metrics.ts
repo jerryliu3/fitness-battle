@@ -25,8 +25,8 @@ export function syncReviewMetrics(activity: Activity, activities: readonly Activ
     if (value == null || !Number.isFinite(value) || value < 0) return [];
     const values = recent.map(read).filter((n): n is number => typeof n === "number" && Number.isFinite(n) && n > 0);
     const relative = values.length ? value / Math.max(...values) : null;
-    const fraction = relative === null ? null : Math.min(1, relative);
-    return [{ id, label, valueLabel, fraction, comparisonLabel: fraction === null ? "No recent comparison" : `${Math.round((relative ?? 0) * 100)}% of your recent maximum` }];
+    const fraction = relative === null ? 1 : Math.min(1, relative);
+    return [{ id, label, valueLabel, fraction, comparisonLabel: relative === null ? "No recent comparison" : `${Math.round(relative * 100)}% of your recent maximum` }];
   };
   return [
     ...(sportById(activity.sport).gps ? metric("distance", "Distance", activity.distanceM, formatVolume(activity.sport, activity.distanceM, activity.movingSec, units), row => row.distanceM) : []),
