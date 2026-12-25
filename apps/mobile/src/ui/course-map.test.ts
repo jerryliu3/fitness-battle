@@ -663,7 +663,7 @@ it("uses the same native motion for distance replays while allowing unlocked map
   expect(map().props).toMatchObject({ scrollEnabled: true, zoomEnabled: true, rotateEnabled: true, pitchEnabled: true });
 });
 
-it("sends the overtake center and zoom together to the native replay clock", async () => {
+it("commits the fueled portrait, route tip and camera without native replay interpolation", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const course = createRaceCourse("Running replay", [[.1, .1], [.12, .1]]);
   const draw = (value: number, zoomBoost: number) => createElement(CourseMap, {
@@ -678,11 +678,23 @@ it("sends the overtake center and zoom together to the native replay clock", asy
     properties: { center: [.105, .1], zoom: 15, pitch: 75, heading: 90, isUserInteraction: false },
     gestures: { fuelTrailClock: true, fuelCameraClock: true },
   } }));
+  const map = () => renderer.root.findByType("Map" as never);
+  expect(map().props.gestureSettings).toMatchObject({ syncReplayFollow: false, syncReplayMarkers: false });
+  expect(map().props.gestureSettings.fuelTrack).toBeUndefined();
   calls.setCamera.mockClear();
   await act(async () => renderer.update(draw(1.1, 0.6)));
+  const route = () => renderer.root.findByType("CourseLiquidRoute" as never);
+  const coordinate = raceCoursePosition(course, 1100).coordinate;
+  expect(route().props.position.coordinate).toEqual(coordinate);
+  expect(renderer.root.findByType("MarkerView" as never).props.coordinate).toEqual(coordinate);
   expect(calls.setCamera.mock.calls.filter(([command]) => command.centerCoordinate || command.zoomLevel)).toEqual([
-    [expect.objectContaining({ centerCoordinate: expect.any(Array), zoomLevel: 15.6, animationMode: "linearTo" })],
+    [expect.objectContaining({ centerCoordinate: coordinate, zoomLevel: 15.6, animationMode: "none" })],
   ]);
+  await act(async () => renderer.update(draw(1, 0)));
+  expect(route().props.position.metres).toBe(1000);
+  expect(calls.setCamera.mock.lastCall![0]).toMatchObject({
+    centerCoordinate: raceCoursePosition(course, 1000).coordinate, zoomLevel: 15, animationMode: "none",
+  });
 });
 
 it("keeps the selected Steps portrait at the same geographic coordinate as the replay camera", async () => {

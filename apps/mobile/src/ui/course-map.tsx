@@ -13,7 +13,6 @@ import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer
 import {
   COURSE_CHASE_PITCH,
   LEAD_THE_TURN_CAMERA,
-  LIQUID_SURGE_CONFIG,
   computeLeadTheTurnCamera,
   getBearingBetweenPoints,
   COURSE_MARKER_GROUND_CLEARANCE,
@@ -224,31 +223,22 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
   const replayActive = replay != null && replay.historical !== false;
   const replayFollowLoop = replayActive || (Boolean(replay) && positionLock);
-  // Fueling and external projections use the committed marker and route coordinates.
+  // The fueled portrait and trail use the same committed course sample.
   const directProjection = Boolean(projectAthleteRef);
   const smoothReplay = active && replayActive && unit === "steps" && !isFuelingCourse && !scrubbing && !reduced && !directProjection;
-  const syncReplayMarkers = positionLock && active && Boolean(replay) && !reduced && !directProjection;
+  const syncReplayMarkers = !isFuelingCourse && positionLock && active && Boolean(replay) && !reduced && !directProjection;
   const syncReplayFollow = syncReplayMarkers && followAthlete;
   const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay && !syncReplayMarkers);
   const scene = useMemo(
-    () => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres, sharedLane ? replay?.passLaterals : undefined),
-    [course, displayLanes, unit, selectedId, sharedLane, replayActive, finishRouteMetres, replay?.passLaterals],
+    () => raceCourseScene(course, displayLanes, unit, selectedId, sharedLane || isFuelingCourse, isFuelingCourse ? "ribbon" : replayActive, finishRouteMetres, sharedLane ? replay?.passLaterals : undefined),
+    [course, displayLanes, unit, selectedId, sharedLane, isFuelingCourse, replayActive, finishRouteMetres, replay?.passLaterals],
   );
   const trimDistances = useMemo(() => isFuelingCourse ? courseLiquidTrimDistances(course) : [], [course, isFuelingCourse]);
-  const fuelTrack = useMemo(() => isFuelingCourse ? course.coordinates.map(([lng, lat], index) =>
-    [lng, lat, trimDistances[index]],
-  ) : undefined, [course, isFuelingCourse, trimDistances]);
-  const [nativeFuelClock, setNativeFuelClock] = useState(false);
-  const [nativeFuelCameraClock, setNativeFuelCameraClock] = useState(false);
-  const fuelReturning = scene.selected?.returning ?? false;
   const gestureSettings = useMemo(() => positionLock ? {
     pinchPanEnabled: !followAthlete,
     centerGestures: followAthlete,
     syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing,
-    fuelTrack: nativeFuelClock && syncReplayMarkers ? fuelTrack : undefined,
-    fuelWakeLength: LIQUID_SURGE_CONFIG.wakeLengthMeters / course.length,
-    fuelReturning,
-  } : undefined, [positionLock, followAthlete, syncReplayFollow, syncReplayMarkers, scrubbing, nativeFuelClock, fuelTrack, course.length, fuelReturning]);
+  } : undefined, [positionLock, followAthlete, syncReplayFollow, syncReplayMarkers, scrubbing]);
   const baselineShape = useMemo(
     () => ({
       type: "FeatureCollection" as const,
@@ -284,7 +274,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   }, [course, isFuelingCourse, replayHasRemaining, replayFinishMetres, replayLateralMetres]);
   const routeLineWidth = useMemo(() => raceCourseLineWidthExpression(sharedLane), [sharedLane]);
   const visibleTrails = useMemo(() => hiddenIds.length ? { ...scene.trails, features: scene.trails.features.filter(feature => !hiddenIds.includes(String(feature.id))) } : scene.trails, [scene.trails, hiddenIds]);
-  const fallbackCenter = queuedStart ? course.coordinates[0] : scene.selected?.coordinate ?? course.coordinates[0];
+  const fallbackCenter = queuedStart ? course.coordinates[0] : routePosition?.coordinate ?? course.coordinates[0];
   const selectedOffset = queuedStart ? 0 : scene.selected?.lateralMetres;
   const startLine = queuedStart
     ? scene.callouts.filter(lane => !hiddenIds.includes(lane.id)).sort((a, b) => a.id.localeCompare(b.id))
@@ -375,7 +365,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   }, []);
   const confirmPan = useRef(() => {});
   confirmPan.current = () => {
-    if ((syncReplayFollow && !isFuelingCourse) || multipleTouches.current || releasedByPan.current || panConfirmation.current !== null) return;
+    if (syncReplayFollow || multipleTouches.current || releasedByPan.current || panConfirmation.current !== null) return;
     // A staggered pinch often starts with a little translation of the first finger.
     panConfirmation.current = setTimeout(() => {
       panConfirmation.current = null;
@@ -514,7 +504,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     : null;
   const replayFocus = useRef<{ athlete: typeof scene.selected | undefined; request: number }>({ athlete: undefined, request: 0 });
   replayFocus.current = {
-    athlete: selectedId && scene.selected?.id !== selectedId ? undefined : scene.selected,
+    athlete: selectedId && routePosition?.id !== selectedId ? undefined : routePosition,
     request: focusRequest,
   };
   const metres = replayProgressMetres;
@@ -531,8 +521,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   }, [course, isFuelingCourse, metres, surgePower]);
   const fuelCamera = useRef(fuelPose);
   fuelCamera.current = fuelPose;
-  const fuelCameraClock = useRef(nativeFuelCameraClock);
-  fuelCameraClock.current = nativeFuelCameraClock;
+  const fuelHeading = useRef<{ bearing: number; at: number } | null>(null);
   const canAlignHeading = active && ready && positionLock && followAthlete && !flat;
   const alignmentRequest = useRef<{ course: RaceCourse; session: typeof cardSessionKey; id: string; request: number; playing: boolean } | null>(null);
   const autoHeading = useRef(false);
@@ -547,7 +536,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     ? replayFocus.current.athlete?.metres
     : (selectedId && scene.selected?.id !== selectedId ? undefined : scene.selected?.metres);
   useLayoutEffect(() => {
-    if (!canAlignHeading || followedMetres === undefined) {
+    if (isFuelingCourse || !canAlignHeading || followedMetres === undefined) {
       alignmentRequest.current = null;
       autoHeading.current = false;
       cancelHeadingFrame();
@@ -566,7 +555,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       return;
     }
     if (!autoHeading.current) return;
-    const heading = fuelPose?.heading ?? courseForwardHeading(course, followedMetres);
+    const heading = courseForwardHeading(course, followedMetres);
     if (syncReplayFollow) {
       if (reset || heading !== headingTarget.current) {
         // The patched iOS camera treats a zero-duration bearing-only ease as
@@ -590,13 +579,13 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       const elapsed = Math.min(64, Math.max(1, now - previousFrame));
       previousFrame = now;
       const settled = reduced || Math.abs(delta) < 0.25;
-      bearing = settled ? headingTarget.current : bearing + delta * (1 - Math.exp(-elapsed / (isFuelingCourse ? 320 : 140)));
+      bearing = settled ? headingTarget.current : bearing + delta * (1 - Math.exp(-elapsed / 140));
       pose.current = { ...pose.current, bearing };
       ref.current?.setCamera({ heading: bearing, animationMode: "none", animationDuration: 0 });
       if (!settled) headingFrame.current = requestAnimationFrame(turn);
     };
     headingFrame.current = requestAnimationFrame(turn);
-  }, [canAlignHeading, fuelPose?.heading, isFuelingCourse, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, syncReplayFollow, cancelHeadingFrame]);
+  }, [canAlignHeading, isFuelingCourse, followedMetres, course, cardSessionKey, selectedId, focusRequest, replayPlaying, scrubbing, reduced, syncReplayFollow, cancelHeadingFrame]);
   const updateReplayFollow = useRef<(() => void) | null>(null);
   const wasNativeScrubbing = useRef(false);
   const glidedSelection = useRef("");
@@ -619,7 +608,10 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   const fuelPassZoom = useRef(passZoomAmount);
   fuelPassZoom.current = passZoomAmount;
   useLayoutEffect(() => {
-    if (!followAthlete) passZoom.current = null;
+    if (!followAthlete) {
+      passZoom.current = null;
+      fuelHeading.current = null;
+    }
   }, [followAthlete]);
   const mapHeight = useRef(dimensions.height);
   const [mapWidth, setMapWidth] = useState(dimensions.width);
@@ -636,24 +628,24 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         : null);
       const zoomLevel = zoomBeat && !zoomBeat.interrupted ? Math.min(COURSE_MAX_ZOOM, zoomBeat.base + boost) : undefined;
       if (!boost) passZoom.current = null;
-      if (nativeFollow && fuelCameraClock.current) {
-        ref.current?.setCamera({ centerCoordinate: center, zoomLevel, animationMode: "linearTo", animationDuration: 64 });
-        return;
-      }
+      const now = performance.now();
+      const previous = fuelHeading.current;
+      const from = previous?.bearing ?? pose.current.bearing;
+      const dt = Math.min(64, Math.max(1, now - (previous?.at ?? now)));
+      const heading = reduced ? fuel.heading : from + shortestHeadingDelta(from, fuel.heading) * (1 - Math.exp(-dt / 320));
+      fuelHeading.current = flatRef.current ? null : { bearing: heading, at: now };
       ref.current?.setCamera({
-        centerCoordinate: nativeFollow ? undefined : center,
-        zoomLevel,
+        centerCoordinate: center, zoomLevel, heading: flatRef.current ? undefined : heading,
         padding: { ...CENTERED_PADDING, paddingTop: 2 * mapHeight.current * (fuel.anchorYRatio - 0.5) },
         animationMode: "none",
         animationDuration: 0,
       });
-      if (nativeFollow) ref.current?.setCamera({ centerCoordinate: center, animationMode: "linearTo", animationDuration: 64 });
       return;
     }
     ref.current?.setCamera({ centerCoordinate: center, padding: effectivePaddingRef.current,
       animationMode: nativeFollow ? "linearTo" : "none", animationDuration: nativeFollow ? 64 : 0 });
     if (!nativeFollow) pose.current = { ...pose.current, center };
-  }, []);
+  }, [reduced]);
   useLayoutEffect(() => { if (scrubbing) controller.stopMotion(); }, [scrubbing, controller]);
   useLayoutEffect(() => {
     if (!scrubbing || !active || !ready || !positionLock || !mapFollowing ||
@@ -680,7 +672,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         Math.hypot(initial.coordinate[0] - current.center[0], initial.coordinate[1] - current.center[1]) < 1e-7))) {
       glidedSelection.current = initialKey;
       routePosition = initial;
-    } else if (positionLock && initial && selection.request > 0 && !reduced && !resumedFromScrub) {
+    } else if (!isFuelingCourse && positionLock && initial && selection.request > 0 && !reduced && !resumedFromScrub) {
       glide = { started: previous, from: undefined, pose: current };
     }
     const tick = () => {
@@ -706,7 +698,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         const athlete = next.athlete;
         if (athlete) {
           const now = Date.now();
-          if (!reduced && (selection.athlete?.id !== athlete.id || selection.request !== next.request)) {
+          if (!isFuelingCourse && !reduced && (selection.athlete?.id !== athlete.id || selection.request !== next.request)) {
             glide = { started: now, from: routePosition, pose: pose.current };
           }
           selection = next;
@@ -795,7 +787,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       if (refocus) focus();
     },
     toggleSpacing: () => setSharedLane(value => !value),
-    overview: () => { overviewHold.current = Boolean(replay) && !positionLock; onFollowChange?.(false); controller.overview({ coordinates: scene.overviewCoordinates }); setFlat(true); onFlatChange?.(true); },
+    overview: () => { overviewHold.current = Boolean(replay) && !positionLock; onFollowChange?.(false); controller.overview({ coordinates: isFuelingCourse ? course.coordinates : scene.overviewCoordinates }); setFlat(true); onFlatChange?.(true); },
   };
   const lastFitRequest = useRef(fitRequest);
   useEffect(() => {
@@ -979,8 +971,6 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       ) : null}
       <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, ...(cameraPadding ? { padding: cameraPadding } : {}) }} />
       <CameraGestureObserver onCameraChanged={({ nativeEvent }) => {
-        if (isFuelingCourse && !nativeFuelClock && nativeEvent.gestures?.fuelTrailClock) setNativeFuelClock(true);
-        if (isFuelingCourse && !nativeFuelCameraClock && nativeEvent.gestures?.fuelCameraClock) setNativeFuelCameraClock(true);
         if (syncReplayFollow && nativeEvent.gestures?.isReplayPan) releasePan.current();
         if (!cameraReady.current && !nativeEvent.properties?.isUserInteraction) return;
         const p = nativeEvent.properties;
@@ -993,6 +983,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         if (p.isUserInteraction && (Math.abs(p.zoom - pose.current.zoom) > 0.001 || changedOrientation)) {
           multipleTouches.current = true;
           cancelPanConfirmation();
+          if (isFuelingCourse) fuelHeading.current = null;
           if (isFuelingCourse && passZoom.current && mapTouching.current && Math.abs(p.zoom - pose.current.zoom) > 0.001) {
             passZoom.current.interrupted = true;
           }
@@ -1025,7 +1016,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
           }} />
         </ShapeSource>
       ) : null}
-      {!replayActive && baselineShape.features.length ? (
+      {!isFuelingCourse && !replayActive && baselineShape.features.length ? (
         <ShapeSource id="course-baseline" shape={baselineShape}>
           <LineLayer
             id="course-baseline-line"
@@ -1059,8 +1050,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       </ShapeSource> : null}
       {liquidSurge && routePosition ? (
         <CourseLiquidRoute course={course} position={routePosition} surge={liquidSurge} scrimColor={appearanceColors.muted}
-          trimDistances={trimDistances} nativeClock={nativeFuelClock && syncReplayMarkers}
-          simpleWake={nativeFuelCameraClock && syncReplayMarkers} />
+          trimDistances={trimDistances} />
       ) : null}
       {!onSnapshot && queuedStart ? startMarkers.map(({ lane, selected, nodeRadius, width }) => {
         const offset = (startX + width / 2) * startLineMetresPerUnit;
