@@ -666,11 +666,11 @@ it("uses the same native motion for distance replays while allowing unlocked map
 it("commits the fueled portrait, route tip and camera without native replay interpolation", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const course = createRaceCourse("Running replay", [[.1, .1], [.12, .1]]);
-  const draw = (value: number, zoomBoost: number) => createElement(CourseMap, {
+  const draw = (value: number, zoomBoost: number, epoch = 0) => createElement(CourseMap, {
     course, lanes: [{ id: "you", name: "You", initials: "Y", value, you: true }],
     unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(), mapFollowing: true,
     replay: { focus: 0, passEffects: [], zoomBoost },
-    liquidSurge: { power: 0.8, flowPhase: 0, overtakePulse: 0, arrived: false },
+    liquidSurge: { power: 0.8, flowPhase: 0, overtakePulse: 0, arrived: false, sampleAt: 200, epoch },
   });
   await act(async () => { renderer = create(draw(1, 0), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
   await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
@@ -695,6 +695,21 @@ it("commits the fueled portrait, route tip and camera without native replay inte
   expect(calls.setCamera.mock.lastCall![0]).toMatchObject({
     centerCoordinate: raceCoursePosition(course, 1000).coordinate, zoomLevel: 15, animationMode: "none",
   });
+  await act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({ nativeEvent: {
+    properties: { center: coordinate, zoom: 15, pitch: 75, heading: 90, isUserInteraction: false },
+    gestures: { fuelPresentationClock: true },
+  } }));
+  expect(route().props.nativePresentation).toBe(true);
+  expect(map().props.gestureSettings).toMatchObject({ syncReplayFollow: true, syncReplayMarkers: true });
+  const track = map().props.fuelRoute;
+  expect(track[0]).toEqual([.1, .1, 0, 0]);
+  calls.setCamera.mockClear();
+  await act(async () => renderer.update(draw(1.1, 0.6)));
+  expect(map().props.fuelRoute).toBe(track);
+  expect(map().props.fuelPlayback.slice(0, 3)).toEqual([1100, 0.8, 0.6]);
+  expect(calls.setCamera).not.toHaveBeenCalled();
+  await act(async () => renderer.update(draw(1, 0, 1)));
+  expect(map().props.fuelPlayback.slice(7, 9)).toEqual([200, 1]);
 });
 
 it("keeps the selected Steps portrait at the same geographic coordinate as the replay camera", async () => {

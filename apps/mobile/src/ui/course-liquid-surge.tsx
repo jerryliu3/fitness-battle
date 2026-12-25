@@ -17,6 +17,8 @@ export type CourseLiquidSurgeFrame = {
   flowPhase: number;
   overtakePulse: number;
   arrived: boolean;
+  sampleAt?: number;
+  epoch?: number;
 };
 
 type RoutePosition = ReturnType<typeof raceCourseRacerPosition>;
@@ -40,12 +42,26 @@ export function courseLiquidTrimDistances(course: RaceCourse) {
   return offsets.map(offset => total ? offset / total : 0);
 }
 
-export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDistances }: {
+const NATIVE_RIBBON = {
+  lineColor: "#F6B21A",
+  lineWidth: LIQUID_SURGE_CONFIG.baseRibbonWidthPx,
+  lineTrimOffset: [0, 1] as [number, number],
+  lineJoin: "round" as const,
+  lineEmissiveStrength: 1,
+};
+
+const NATIVE_WAKE_BANDS = [["bloom", 4], ["body", 0], ["crest", 0], ["core", 0]].map(([band, blur]) => ({
+  id: `fuel-frame-${band}`,
+  style: { lineColor: "transparent", lineBlur: Number(blur), lineCap: "round" as const, lineJoin: "round" as const, lineEmissiveStrength: 1 },
+}));
+
+export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDistances, nativePresentation = false }: {
   course: RaceCourse;
   position: RoutePosition;
   surge: CourseLiquidSurgeFrame;
   scrimColor: string;
   trimDistances: number[];
+  nativePresentation?: boolean;
 }) {
   const shape = useMemo(() => ({
     type: "Feature" as const,
@@ -74,11 +90,20 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
         <LineLayer id="fuel-ahead" slot="top" style={{
           lineColor: scrimColor, lineOpacity: 0.42, lineWidth: width, lineJoin: "round", lineEmissiveStrength: 1,
         }} />
-        <LineLayer id="fuel-painted" slot="top" style={{
-          lineColor: "#F6B21A", lineWidth: width, lineTrimOffset: [tip, 1], lineJoin: "round", lineEmissiveStrength: 1,
-        }} />
+        {nativePresentation ? (
+          <>
+            <LineLayer id="fuel-frame-painted" slot="top" style={NATIVE_RIBBON} />
+            {NATIVE_WAKE_BANDS.map(({ id, style }) => (
+              <LineLayer key={id} id={id} slot="top" style={style} />
+            ))}
+          </>
+        ) : (
+          <LineLayer id="fuel-painted" slot="top" style={{
+            lineColor: "#F6B21A", lineWidth: width, lineTrimOffset: [tip, 1], lineJoin: "round", lineEmissiveStrength: 1,
+          }} />
+        )}
       </ShapeSource>
-      <CourseLiquidWake course={course} position={position} surge={surge} />
+      {!nativePresentation && <CourseLiquidWake course={course} position={position} surge={surge} />}
     </>
   );
 }

@@ -61,6 +61,7 @@ const ignoreMapChrome = () => {};
 const REST = {
   progress: 0, power: 0, flowPhase: 0, overtakePulse: 0, zoomBoost: 0,
   passEffects: [] as CourseReplayFrame["passEffects"],
+  sampleAt: 0,
 };
 const MILE_METRES = 1609.344;
 const HAPTIC_CUES = {
@@ -133,6 +134,7 @@ export function OvertakeReplay({
   const holding = useRef(false);
   const animation = useRef<number | null>(null);
   const confirmed = useRef(false);
+  const playbackEpoch = useRef(0);
   const wasActive = useRef(active);
 
   const scene = useMemo(() => floatingCoreScene(moment, frame.progress), [moment, frame.progress]);
@@ -166,9 +168,10 @@ export function OvertakeReplay({
     if (active && scene.overtakeCount > 0) onOvertakeCountChange?.(scene.overtakeCount);
   }, [active, scene.overtakeCount, onOvertakeCountChange]);
 
-  const update = (next: typeof REST) => {
-    frameState.current = next;
-    setFrame(next);
+  const update = (next: Omit<typeof REST, "sampleAt">) => {
+    const sample = { ...next, sampleAt: performance.now() };
+    frameState.current = sample;
+    setFrame(sample);
   };
   const cancel = useCallback(() => {
     if (animation.current !== null) cancelAnimationFrame(animation.current);
@@ -201,8 +204,9 @@ export function OvertakeReplay({
     animation.current = requestAnimationFrame(settle);
   }, [cancel]);
 
-  const complete = (finalFrame = frameState.current) => {
+  const complete = (finalFrame: Omit<typeof REST, "sampleAt"> = frameState.current) => {
     if (!active || frameState.current.progress >= 1) return;
+    if (finalFrame === frameState.current) playbackEpoch.current++;
     cancel();
     setPlaying(false);
     update({ ...finalFrame, progress: 1, power: 0, overtakePulse: 0, zoomBoost: 0 });
@@ -337,7 +341,7 @@ export function OvertakeReplay({
         focusRequest={focusRequest}
         onSelect={focus}
         cameraPitch={OVERTAKE_PITCH_DEGREES}
-        liquidSurge={{ ...frame, power: reduced ? 0 : frame.power, arrived: done }}
+        liquidSurge={{ ...frame, epoch: playbackEpoch.current, power: reduced ? 0 : frame.power, arrived: done }}
         fitRequest={fitRequest}
       />
       <View pointerEvents="box-none" style={[styles.header, { top: insets.top + 8 }]}>
@@ -397,7 +401,7 @@ export function OvertakeReplay({
           <View style={styles.actionRow}>
             <Pressable accessibilityRole="button" accessibilityLabel="Replay"
               style={[styles.action, styles.equalAction, { backgroundColor: c.card, borderColor: c.line, borderWidth: 1 }]}
-              onPress={() => { pause(true); update(REST); focus(); }}>
+              onPress={() => { playbackEpoch.current++; pause(true); update(REST); focus(); }}>
               <AppIcon name="replay" size={18} color={c.ink} />
               <Text style={[textStyle("label"), { color: c.ink }]}>Replay</Text>
             </Pressable>

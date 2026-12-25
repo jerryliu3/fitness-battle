@@ -1,9 +1,15 @@
 # Liquid Surge map rendering
 
-Hold-to-fuel derives the avatar, gold ribbon endpoint, wake and camera target from the same forward playback sample. The fueled athlete stays on the route centerline while rivals can move sideways during a pass.
+Hold-to-fuel sends one timestamped frame to the Mapbox display loop. The same sample places the athletes, follows the fueled athlete with the camera, trims the gold ribbon, and paints the wake. Ordinary Compete playback uses its existing native path.
 
-- Mapbox keeps the route geometry static. A translucent layer draws the full course and a gold layer masks the portion the athlete has yet to earn. The gold stays filled after a full traversal, including on the return leg.
-- The 160 m wake uses the original bloom, molten body and bright core from #1295. Only its short, tapered geometry changes during playback. It follows the travelled distance through a turnaround and clears when the player arrives or resets the replay.
-- The hold-to-fuel camera receives center, bearing and pass zoom together. It follows the committed athlete position and smooths bearing changes. Pitch and user zoom remain under gesture control.
+## Ownership
 
-PRs #1320, #1331, #1390, #1395 and #1397 moved portions of this effect between React and the patched native replay clock. Native projection from geographic coordinates loses the along-route distance at crossings and turnarounds. Retaining its previous trim introduces history dependence after a reset. Hold-to-fuel no longer enables that clock or provides a native fuel track. The dependency patch remains in place for installed binary compatibility and ordinary Compete playback retains its native follow behavior.
+- React owns the replay plan, speed, hold controls, and UI. It sends the course once and a compact array per playback sample. The packet in `course-map.tsx` contains travelled metres, power, zoom boost, bearing, padding, flow phase, pulse, sample time, session epoch, then longitude/latitude by portrait slot.
+- CADisplayLink and Choreographer interpolate the same packet with a short buffer. Native samples the fueled athlete on the known course segment in Web Mercator. On Replay or Skip, the epoch discards buffered frames. The camera never feeds a geographic position back into the distance calculation.
+- The route source stays static. Four native gradients approximate the original bloom, tapered molten body, crest, and animated core using paint updates. The wake is confined to the latest 160 m of travel, including across turns. The earned gold stays filled after a full traversal.
+- The camera leaves pitch and gesture zoom to the user. A pan releases follow, while a pinch only interrupts the current zoom beat. The same native sample positions pass effects on their athlete.
+- The native capability flag selects this path. Older binaries keep the restored segmented wake. The previous trim bridge remains for compatibility with previously shipped bundles.
+
+## Device acceptance
+
+Compare with the recording and the #1295 wake at the same route, pitch, and speed. Inspect consecutive frames through a straightaway, a bend, the pass zoom, and a second run after Replay. Also check pinch, tilt, pan, Skip, release/resume, and a return leg. Frame cadence and alignment are separate checks. Device profiling should confirm the paint path avoids per-frame geometry work and that style updates still fit within the frame budget.
