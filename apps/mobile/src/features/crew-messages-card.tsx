@@ -22,6 +22,7 @@ export function CrewMessagesCard({ crewId }: { crewId: string }) {
   const { user, accessToken, offlineMode } = useAuth();
   const [messages, setMessages] = useState<ContextualMessage[]>([]);
   const [sendingKey, setSendingKey] = useState<string | null>(null);
+  const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -68,6 +69,9 @@ export function CrewMessagesCard({ crewId }: { crewId: string }) {
   };
 
   const onToggleReaction = async (messageId: string, key: MessageReactionKey) => {
+    const token = `${messageId}:${key}`;
+    if (togglingKey === token) return;
+    setTogglingKey(token);
     try {
       const res = await toggleMessageReaction(accessToken, messageId, key);
       setMessages((prev) =>
@@ -76,6 +80,8 @@ export function CrewMessagesCard({ crewId }: { crewId: string }) {
       playCue("light");
     } catch {
       // Best-effort reaction toggle
+    } finally {
+      setTogglingKey((cur) => (cur === token ? null : cur));
     }
   };
 

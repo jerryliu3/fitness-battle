@@ -50,6 +50,8 @@ declare
   v_receipt public.overtake_receipts;
   v_field public.week_fields;
   v_existing public.contextual_messages;
+  v_existing_ids text[];
+  v_requested_sorted text[];
   v_existing_recipients jsonb;
   v_member_texts text[];
   v_requested text[];
@@ -144,7 +146,8 @@ begin
     raise exception 'unavailable';
   end if;
 
-  -- Idempotent retry check for the exact same receipt, preset, and target set.
+  -- Idempotent retry check: only return existing message when preset AND exact recipient set match.
+  -- Partial overlap or mismatched preset raises 'already_sent'.
   select m.*
   into v_existing
   from public.contextual_messages m
@@ -162,7 +165,17 @@ begin
   limit 1;
 
   if found then
-    if v_existing.preset_key is distinct from trim(p_preset_key) then
+    select coalesce(array_agg(r.recipient_athlete_id order by r.recipient_athlete_id), '{}'::text[])
+    into v_existing_ids
+    from public.contextual_message_recipients r
+    where r.message_id = v_existing.id;
+
+    select coalesce(array_agg(x order by x), '{}'::text[])
+    into v_requested_sorted
+    from unnest(v_recipient_ids) x;
+
+    if v_existing.preset_key is distinct from trim(p_preset_key)
+       or v_existing_ids is distinct from v_requested_sorted then
       raise exception 'already_sent';
     end if;
     select coalesce(jsonb_agg(jsonb_build_object(
@@ -401,6 +414,11 @@ create policy message_reactions_select on public.message_reactions
       select 1
       from public.contextual_messages m
       where m.id = message_reactions.message_id
+    )
+    and (
+      actor_user_id is null
+      or actor_user_id = (select auth.uid())
+      or not private.is_blocked_with_viewer(actor_user_id)
     )
   );
 
