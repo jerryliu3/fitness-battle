@@ -72,10 +72,13 @@ export function RaceUpdates({
       ? fallback.rows.flatMap((row, index) => (index === youIndex ? entries : [row]))
       : [...entries, ...fallback.rows];
   }, [timeline?.index, hasTimeline, completed, hiddenIds, fallback.rows, fallback.scope, moment, revealCount, sport, state]);
-  const rows = useMemo(
-    () => mergeContextualMessagesIntoFeed(activityRows, fieldMessages),
-    [activityRows, fieldMessages],
-  );
+  const rows = useMemo(() => {
+    const scopedMessages =
+      timeline?.index && timeline.timeMs != null
+        ? fieldMessages.filter((m) => Date.parse(m.createdAt) <= timeline.timeMs)
+        : fieldMessages;
+    return mergeContextualMessagesIntoFeed(activityRows, scopedMessages);
+  }, [activityRows, fieldMessages, timeline?.index, timeline?.timeMs]);
   const stagger = steps && active && timeline?.playing === true && !timeline.scrubbing;
   const reduced = useReducedMotion();
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());

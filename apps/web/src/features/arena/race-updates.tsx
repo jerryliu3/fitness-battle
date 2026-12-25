@@ -38,10 +38,17 @@ export function RaceUpdates({ state, sport, active, moment, revealCount }: { sta
       ? fallback.rows.flatMap((row, index) => (index === youIndex ? entries : [row]))
       : [...entries, ...fallback.rows];
   }, [timeline?.index, completed, fallback.rows, fallback.scope, moment, revealCount, sport, state]);
-  const rows = useMemo(
-    () => mergeContextualMessagesIntoFeed(activityRows, fieldMessages),
-    [activityRows, fieldMessages],
-  );
+  const rows = useMemo(() => {
+    const replayLimitMs =
+      timeline?.index && completed < timeline.count
+        ? competitionReplayTimeMs(timeline.index, completed)
+        : null;
+    const scopedMessages =
+      replayLimitMs != null
+        ? fieldMessages.filter((m) => Date.parse(m.createdAt) <= replayLimitMs)
+        : fieldMessages;
+    return mergeContextualMessagesIntoFeed(activityRows, scopedMessages);
+  }, [activityRows, fieldMessages, timeline?.index, timeline?.count, completed]);
   const loading = timeline ? !timeline.ready : fallback.loading;
   const error = timeline?.error ?? fallback.error;
   const retry = timeline?.retry ?? fallback.retry;
