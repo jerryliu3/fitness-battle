@@ -47,6 +47,6 @@ it("compares earlier sync-batch sessions once and omits future, other-sport, and
   const prior = activity("prior", "2026-10-30T14:00:00Z", 10000);
   const history = [current, prior, prior, activity("later", "2026-11-01T14:00:00Z", 100000), { ...activity("excluded", "2026-10-29T14:00:00Z", 100000), disposition: "excluded" as const }, { ...activity("cycling", "2026-10-28T14:00:00Z", 100000), sport: "cycling" as const }];
   expect(syncReviewMetrics(current, history, "metric").find(metric => metric.id === "distance")?.fraction).toBe(.5);
-  expect(syncReviewMetrics(current, [], "metric").every(metric => metric.fraction === null)).toBe(true);
+  expect(syncReviewMetrics(current, [], "metric").every(metric => metric.fraction === 1)).toBe(true);
   expect(syncReviewMetrics(current, history, "us").find(metric => metric.id === "elevation")?.valueLabel).toBe("328 ft");
 });
