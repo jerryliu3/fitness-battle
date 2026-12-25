@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, useColorScheme, type TextStyle, type ViewStyle, type ImageStyle } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { resolveColorMode, type AppColors, type AppearancePreference } from "@fitness-battle/shared";
@@ -37,24 +37,22 @@ export function ScopedThemeProvider({
   children: ReactNode;
 }) {
   const parent = useAppTheme();
-  return createElement(
-    ThemeContext.Provider,
-    {
-      value: {
-        preference: mode,
-        mode,
-        colors: getAppColors(mode),
-        setPreference: (value) => {
-          if (onChangeMode) {
-            onChangeMode(value === "dark" ? "dark" : "light");
-          } else {
-            parent.setPreference(value);
-          }
-        },
-      },
+  const parentSetPreference = parent.setPreference;
+  const setPreference = useCallback(
+    (value: AppearancePreference) => {
+      if (onChangeMode) {
+        onChangeMode(value === "dark" ? "dark" : "light");
+      } else {
+        parentSetPreference(value);
+      }
     },
-    children,
+    [onChangeMode, parentSetPreference],
   );
+  const value = useMemo<AppearanceState>(
+    () => ({ preference: mode, mode, colors: getAppColors(mode), setPreference }),
+    [mode, setPreference],
+  );
+  return createElement(ThemeContext.Provider, { value }, children);
 }
 export function useAppTheme() { return useContext(ThemeContext); }
 export function useThemeColors() { return useAppTheme().colors; }

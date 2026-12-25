@@ -51,9 +51,32 @@ export function courseLiquidTrimDistances(course: RaceCourse) {
   return offsets.map(offset => total ? offset / total : 0);
 }
 
+export function courseTrimAtPosition(
+  course: RaceCourse,
+  trimDistances: readonly number[],
+  position: RoutePosition,
+  preserveEarned = true,
+) {
+  const { segment, coordinate, metres } = position;
+  if (metres <= 0) return 0;
+  if (preserveEarned && metres >= course.length) return 1;
+  const [lng, lat] = course.coordinates[segment];
+  const [nextLng, nextLat] = course.coordinates[segment + 1];
+  const y = projectedY(lat);
+  const dx = longitudeDelta(lng, nextLng);
+  const dy = projectedY(nextLat) - y;
+  const squaredLength = dx * dx + dy * dy;
+  // Project only onto the known segment, so nearby crossings never compete for the tip.
+  const fraction = squaredLength > 0
+    ? (longitudeDelta(lng, coordinate[0]) * dx + (projectedY(coordinate[1]) - y) * dy) / squaredLength
+    : 0;
+  const t = Math.max(0, Math.min(1, fraction));
+  return trimDistances[segment] + t * (trimDistances[segment + 1] - trimDistances[segment]);
+}
+
 const NATIVE_PAINT = {
   lineColor: "#F6B21A", lineWidth: LIQUID_SURGE_CONFIG.baseRibbonWidthPx,
-  lineTrimOffset: [0, 1] as [number, number], lineJoin: "round" as const, lineEmissiveStrength: 1,
+  lineTrimOffset: [0, 1] as [number, number], lineCap: "round" as const, lineJoin: "round" as const, lineEmissiveStrength: 1,
 };
 
 export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDistances, nativePlayback = false }: {
@@ -70,20 +93,8 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
     geometry: { type: "LineString" as const, coordinates: course.coordinates },
   }), [course]);
   const width = LIQUID_SURGE_CONFIG.baseRibbonWidthPx;
-  const { segment, coordinate, metres } = position;
-  const [lng, lat] = course.coordinates[segment];
-  const [nextLng, nextLat] = course.coordinates[segment + 1];
-  const y = projectedY(lat);
-  const dx = longitudeDelta(lng, nextLng);
-  const dy = projectedY(nextLat) - y;
-  const squaredLength = dx * dx + dy * dy;
-  // Project only onto the known segment, so nearby crossings never compete for the tip.
-  const fraction = squaredLength > 0
-    ? (longitudeDelta(lng, coordinate[0]) * dx + (projectedY(coordinate[1]) - y) * dy) / squaredLength
-    : 0;
-  const t = Math.max(0, Math.min(1, fraction));
   // The gold records the earned route. Turning back does not erase it.
-  const tip = metres >= course.length ? 1 : trimDistances[segment] + t * (trimDistances[segment + 1] - trimDistances[segment]);
+  const tip = courseTrimAtPosition(course, trimDistances, position);
 
   return (
     <>
@@ -120,7 +131,12 @@ function CourseLiquidWake({ course, position, surge }: {
     const u = (to - (metres - wakeLengthMeters)) / wakeLengthMeters;
     const style = evaluateLiquidSurgeSegment({ ...surge, u });
     if (!style) return [];
-    const bodyColor = interpolateColor(u, [0, 1], ["#FFB216", "#FFD84C"]);
+    const bodyColor = interpolateColor(u, [0, 1], ["#F6B21A", "#FFD84C"]);
+    const wakeStyle = {
+      ...style,
+      bodyColor,
+      bodyAlpha: Math.min(1, surge.power * (1 + surge.overtakePulse * LIQUID_SURGE_CONFIG.overtakeSwellBoost)),
+    };
     const parts = [];
     for (let start = from; start < to;) {
       const end = Math.min(to, (Math.floor(start / course.length) + 1) * course.length);
@@ -134,7 +150,7 @@ function CourseLiquidWake({ course, position, surge }: {
         const coordinates = [low.coordinate, ...corners, high.coordinate];
         parts.push({
           type: "Feature" as const,
-          properties: { ...style, bodyColor },
+          properties: wakeStyle,
           geometry: { type: "LineString" as const, coordinates },
         });
       }

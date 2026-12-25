@@ -1,5 +1,5 @@
 import { useMapHud } from "../ui/map-hud";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { PanResponder, Pressable, StyleSheet, View } from "react-native";
 import { useThemeColors } from "../theme";
 import { PARTICIPANT_SELECTED_GOLD } from "@fitness-battle/shared";
@@ -10,22 +10,48 @@ export function ReplayTimeline({ cursor, count, caption, onSeek, onSeekMarker, l
   const c = useThemeColors();
   const width = useRef(1), left = useRef(0);
   const latest = useRef({ count, onSeek }); latest.current = { count, onSeek };
+  const rafRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+  }, []);
   const pan = useMemo(() => {
     let lastCursor = 0;
-    const seek = (x: number, dragging: boolean) => {
-      lastCursor = Math.max(0, Math.min(1, x / width.current)) * latest.current.count;
+    const cursorForX = (x: number) => Math.max(0, Math.min(1, x / width.current)) * latest.current.count;
+    const cancelScheduled = () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+    const seekImmediate = (x: number, dragging: boolean) => {
+      cancelScheduled();
+      lastCursor = cursorForX(x);
       latest.current.onSeek(lastCursor, dragging);
+    };
+    const seekThrottled = (x: number) => {
+      lastCursor = cursorForX(x);
+      if (rafRef.current !== null) return;
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        latest.current.onSeek(lastCursor, true);
+      });
     };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => latest.current.count > 0,
       onMoveShouldSetPanResponder: () => latest.current.count > 0,
       onPanResponderGrant: event => {
         left.current = event.nativeEvent.pageX - event.nativeEvent.locationX;
-        seek(event.nativeEvent.locationX, true);
+        seekImmediate(event.nativeEvent.locationX, true);
       },
-      onPanResponderMove: event => seek(event.nativeEvent.pageX - left.current, true),
-      onPanResponderRelease: () => latest.current.onSeek(lastCursor, false),
-      onPanResponderTerminate: () => latest.current.onSeek(lastCursor, false),
+      onPanResponderMove: event => seekThrottled(event.nativeEvent.pageX - left.current),
+      onPanResponderRelease: () => {
+        cancelScheduled();
+        latest.current.onSeek(lastCursor, false);
+      },
+      onPanResponderTerminate: () => {
+        cancelScheduled();
+        latest.current.onSeek(lastCursor, false);
+      },
       onPanResponderTerminationRequest: () => false,
     });
   }, []);
