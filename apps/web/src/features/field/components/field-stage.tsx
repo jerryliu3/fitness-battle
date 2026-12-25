@@ -3,6 +3,7 @@ import { useCompetitionTimeline } from "@/features/arena/competition-timeline-co
 import { Sheet } from "@/ui/sheet";
 import { FieldViewSwitcher } from "./field-view-switcher";
 import { FieldArenaChromeStack } from "./field-arena-chrome-stack";
+import { FieldOptionsMenu } from "./field-options-menu";
 import { StandingsList } from "./standings-list";
 import { CoursePositionRail } from "./course-position-rail";
 import { CompeteTimeSeriesChart } from "./compete-time-series-chart";
@@ -17,6 +18,7 @@ import { playCue } from "@/lib/haptics";
 import { usePathname } from "next/navigation";
 import {
   SPORTS,
+  accountTimeZone,
   buildImmersiveHeaderSummary,
   buildSleepTimeSeriesModel,
   buildSleepVenueRanked,
@@ -68,6 +70,7 @@ import {
 import { placeAt, valueAt, type SceneRunner } from "../geometry";
 import { coursePositionLeaders } from "@fitness-battle/shared";
 import { useFieldTimeline } from "@/features/replay/use-field-timeline";
+import { useReplayLightPreset } from "@/features/replay/use-replay-light-preset";
 import { useSetReplayFocusAthleteId } from "@/features/replay/replay-focus-context";
 import { FieldTimeline } from "@/features/replay/field-timeline";
 import type { FieldModel } from "../model";
@@ -131,6 +134,19 @@ export function FieldStage({
   const sharedTimeline = useCompetitionTimeline();
   const localTimeline = useFieldTimeline(!sharedTimeline && !backgroundMode && !standingsOnly ? replayState : undefined, { sport: model.sport, track: model.track, periodStart: model.periodStart, periodEnd: model.periodEnd }, !backgroundMode && !standingsOnly && tabActive && presentationVisible && Boolean(replayState) && !queueOverlay);
   const timeline = sharedTimeline ?? localTimeline;
+  const toggleSkipDeadspots = useCallback(
+    () => timeline.setSkipDeadspots(previous => !previous),
+    [timeline.setSkipDeadspots],
+  );
+  const [viewDimension, setViewDimension] = useState<"2d" | "3d" | "4d" | "graph">(() => defaultCompeteFieldView(presentationEvent));
+  const [metricSurface, setMetricSurface] = useState<"venue" | "graph">("venue");
+  const replayLightPreset = useReplayLightPreset({
+    active: !standingsOnly && viewDimension === "4d" && Boolean(timeline.frame),
+    timeMs: timeline.timeMs,
+    timeZone: (replayState ?? state) ? accountTimeZone((replayState ?? state)!) : undefined,
+    scrubbing: timeline.scrubbing,
+    playing: timeline.playing,
+  });
   const metricFrame = useMemo(() => !geographic && !chartSleepMode && replayState && timelineFraction != null
     ? buildCompeteTimeSeriesModel(replayState, model.sport, model.track, undefined, { scrubFraction: timelineFraction }) : null,
     [replayState, model.sport, model.track, geographic, chartSleepMode, timelineFraction]);
@@ -491,6 +507,8 @@ export function FieldStage({
       timeline.index,
       timeline.eventCursor,
       focusId,
+      [],
+      timeline.timeMs,
     );
     if (!timeline.frame) {
       return {
@@ -505,6 +523,7 @@ export function FieldStage({
     timeline.frame,
     timeline.index,
     timeline.eventCursor,
+    timeline.timeMs,
     timeline.replayPassEffects,
     activeSelectedId,
     tappedId,
@@ -565,11 +584,14 @@ export function FieldStage({
           ) : (
             <FieldViewSwitcher value={viewDimension} event={presentationEvent} includeHybrid4d={hybridAvailable} onChange={value => chooseViewRef.current(value)} />
           ),
+          options: (viewDimension === "4d" || viewDimension === "2d") && !queueOverlay
+            ? <FieldOptionsMenu skipDeadspots={timeline.skipDeadspots} onToggleSkipDeadspots={toggleSkipDeadspots} />
+            : null,
         }}
       />,
     );
     return () => onOptionsChange(null);
-  }, [onOptionsChange, viewDimension, presentationEvent, hybridAvailable, backgroundMode, strengthVenue, showingVenue]);
+  }, [onOptionsChange, viewDimension, presentationEvent, hybridAvailable, backgroundMode, strengthVenue, showingVenue, queueOverlay, timeline.skipDeadspots, toggleSkipDeadspots]);
 
   if (!you) return <p className="fb-copy">Join a field to see your lanes.</p>;
 
@@ -857,7 +879,7 @@ export function FieldStage({
             />
           ) : null}
           {isCourseView && (persistent || tabActive) ? <div className="focus-geographic-host" style={{ position: "relative", height: persistent || lanesImmersive ? "100%" : 460 }}>
-            <GeographicCourse stylizedHybrid={viewDimension === "5d"} cardSessionKey={lanesImmersive} initialFlat={courseFlat} onFlatChange={setCourseFlat} lanes={fieldLanes} unit={unit} selectedId={lanesImmersive ? (backgroundMode ? activeSelectedId ?? "" : tappedId) : ""} focusRequest={lanesImmersive ? focusRequest : 0} onSelect={toggleSelect} course={course} error={courseError} onRetry={retryCourse} distanceTarget={lanesImmersive ? courseTarget : null} finishRouteMetres={finishRouteMetres} goalLabel={personalGoalFormatted ? `Goal · ${personalGoalFormatted}` : null} goalReached={personalGoalReached} onResumeFollow={() => setCourseTarget(null)} replay={courseReplay} controlsBottom={lanesImmersive ? (backgroundMode ? 0 : spotlightCollapsed ? 136 : 236) + (replayState && !backgroundMode ? 128 : 0) : 8} />
+            <GeographicCourse stylizedHybrid={viewDimension === "5d"} cardSessionKey={lanesImmersive} initialFlat={courseFlat} onFlatChange={setCourseFlat} lanes={fieldLanes} unit={unit} selectedId={lanesImmersive ? (backgroundMode ? activeSelectedId ?? "" : tappedId) : ""} focusRequest={lanesImmersive ? focusRequest : 0} onSelect={toggleSelect} course={course} error={courseError} onRetry={retryCourse} distanceTarget={lanesImmersive ? courseTarget : null} finishRouteMetres={finishRouteMetres} goalLabel={personalGoalFormatted ? `Goal · ${personalGoalFormatted}` : null} goalReached={personalGoalReached} lightPresetOverride={replayLightPreset} skipDeadspots={timeline.skipDeadspots} onToggleSkipDeadspots={toggleSkipDeadspots} onResumeFollow={() => setCourseTarget(null)} replay={courseReplay} controlsBottom={lanesImmersive ? (backgroundMode ? 0 : spotlightCollapsed ? 136 : 236) + (replayState && !backgroundMode ? 128 : 0) : 8} />
             {lanesImmersive && backgroundMode && replayState && timeline.passChip ? (
               <CompeteReplayPassChip
                 sportLabel={`${sportById(model.sport).name} · Replay`}

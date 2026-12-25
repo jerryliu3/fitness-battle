@@ -50,4 +50,11 @@ describe("competition activity feed", () => {
     const index = indexCompetitionReplay({ ...replay, sport: "strength", track: "open", events: [{ ...replay.events[0]!, distanceM: 0, effort: 4, movingSec: 1800 }] }, "metric");
     expect(competitionActivityLog(index)[0]?.title).toBe("Alex logged +0.5 hrs");
   });
+  it("reveals workouts at window completion when wall-clock timeMs is provided", () => {
+    const index = indexCompetitionReplay(replay, "metric");
+    // Event 1 runs 12:00:00Z .. 12:05:00Z; it should not appear at start or mid-run, only at/after end.
+    expect(competitionActivityLog(index, [], 1, Date.parse("2026-11-03T12:00:00Z"))).toEqual([]);
+    expect(competitionActivityLog(index, [], 1, Date.parse("2026-11-03T12:04:59Z"))).toEqual([]);
+    expect(competitionActivityLog(index, [], 1, Date.parse("2026-11-03T12:05:00Z")).map(r => r.id)).toEqual(["you:1"]);
+  });
 });

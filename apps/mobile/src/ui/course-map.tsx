@@ -175,12 +175,12 @@ const isValidPose = (p?: CourseCameraPose | null): p is CourseCameraPose =>
   Boolean(p && p.center && Array.isArray(p.center) && (Math.abs(p.center[0]) >= 1e-6 || Math.abs(p.center[1]) >= 1e-6) && !Number.isNaN(p.center[0]) && !Number.isNaN(p.center[1]) && typeof p.zoom === "number" && p.zoom > 1);
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, course, lanes, highlightCourse = false, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget, finishRouteMetres = null, goalLabel = null, goalReached = false, cameraPitch, cameraPadding, projectAthleteRef, onCameraTick, fitRequest = 0, lightPresetOverride, liquidSurge, stylizedHybrid = false }: {
+export default function CourseMap({ presentationActive = true, cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete: autoFollowAthlete = true, mapFollowing, onFollowChipPress, followAthleteName, onReady, onSnapshot, replay, replayPlaying = false, scrubbing = false, skipDeadspots, onToggleSkipDeadspots, course, lanes, highlightCourse = false, hiddenIds = [], unit, selectedId, focusRequest, onSelect, controlsBottom = 8, optionsTop = 12, onMapChromeChange, overlaysHidden = false, distanceTarget, finishRouteMetres = null, goalLabel = null, goalReached = false, cameraPitch, cameraPadding, projectAthleteRef, onCameraTick, fitRequest = 0, lightPresetOverride, liquidSurge, stylizedHybrid = false }: {
   presentationActive?: boolean;
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   mapFollowing?: boolean; onFollowChipPress?: () => void; followAthleteName?: string;
-  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; replayPlaying?: boolean; scrubbing?: boolean; distanceTarget?: CourseDistanceTarget | null;
+  onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; replayPlaying?: boolean; scrubbing?: boolean; skipDeadspots?: boolean; onToggleSkipDeadspots?: () => void; distanceTarget?: CourseDistanceTarget | null;
   hiddenIds?: readonly string[]; course: RaceCourse; lanes: ArenaSceneLane[]; highlightCourse?: boolean; unit: string; selectedId: string; focusRequest: number; onSelect(id: string): void; controlsBottom?: number; optionsTop?: number | null;
   onMapChromeChange?: (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => void;
   overlaysHidden?: boolean;
@@ -779,7 +779,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     if (followAthlete && controller.following) controller.travelAlong(course, metres, selectedOffset);
     else controller.seek(course, metres);
   }, [active, ready, course, unit, distanceTarget?.value, distanceTarget?.request, clampedTarget, controller, followAthlete, selectedOffset]);
-  const optionsHandlers = useRef({ toggleDimension: () => {}, toggleSpacing: () => {}, overview: () => {} });
+  const optionsHandlers = useRef({ toggleDimension: () => {}, toggleSpacing: () => {}, toggleSkipDeadspots: () => {}, overview: () => {} });
   optionsHandlers.current = {
     toggleDimension: () => {
       overviewHold.current = false;
@@ -796,6 +796,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       if (refocus) focus();
     },
     toggleSpacing: () => setSharedLane(value => !value),
+    toggleSkipDeadspots: () => onToggleSkipDeadspots?.(),
     overview: () => { overviewHold.current = Boolean(replay) && !positionLock; onFollowChange?.(false); controller.overview({ coordinates: isFuelingCourse ? course.coordinates : scene.overviewCoordinates }); setFlat(true); onFlatChange?.(true); },
   };
   const lastFitRequest = useRef(fitRequest);
@@ -822,8 +823,10 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     <CourseOptions
       flat={flat}
       sharedLane={sharedLane}
+      skipDeadspots={skipDeadspots}
       onToggleDimension={() => optionsHandlers.current.toggleDimension()}
       onToggleSpacing={() => optionsHandlers.current.toggleSpacing()}
+      onToggleSkipDeadspots={onToggleSkipDeadspots ? () => optionsHandlers.current.toggleSkipDeadspots() : undefined}
       onOverview={() => optionsHandlers.current.overview()}
     />
   );
@@ -846,7 +849,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     if (!onMapChromeChange) return;
     onMapChromeChange(mapChromeSlots);
     return () => onMapChromeChange(null);
-  }, [onMapChromeChange, flat, sharedLane, mapFollowing, followAthleteName, onFollowChipPress != null]);
+  }, [onMapChromeChange, flat, sharedLane, skipDeadspots, Boolean(onToggleSkipDeadspots), mapFollowing, followAthleteName, onFollowChipPress != null]);
   const replayMarkerPriority = new Map(syncReplayMarkers
     ? [...scene.callouts].sort((a, b) => a.metres - b.metres || a.id.localeCompare(b.id))
       .map((lane, index) => [lane.id, lane.id === selectedId ? scene.callouts.length : index] as const)

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
+<<<<<<< HEAD
 import {
   COURSE_CHASE_PITCH,
   COURSE_MAX_ZOOM,
@@ -40,6 +41,9 @@ import {
   createMapboxRacersLayer,
   type MapboxRacersController,
 } from "@fitness-battle/pursuit/racer";
+=======
+import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCheckerFill, raceCourseFinishCoordinate, raceCourseFinishLabelFeature, raceCourseBenchmarkLabelTextSize, raceCourseLineWidthExpression, courseInitialZoom, MEDAL_GOLD, type CourseDistanceTarget, type MapboxLightPreset, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+>>>>>>> aed794f73 (feat(replay): skip quiet time, fix activity window timing, and sync replay sky lighting)
 import { CourseCallout } from "./course-callout";
 import { CourseGoalPin } from "./course-goal-pin";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
@@ -47,7 +51,11 @@ import { useAppearanceMode } from "@/theme/appearance-provider";
 import { colors as appearanceColors } from "@/theme/app-colors";
 import { webEnv } from "@/lib/env";
 
+<<<<<<< HEAD
 export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null, goalLabel = null, goalReached = false, stylizedHybrid = false }: {
+=======
+export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null, goalLabel = null, goalReached = false, lightPresetOverride, skipDeadspots, onToggleSkipDeadspots }: {
+>>>>>>> aed794f73 (feat(replay): skip quiet time, fix activity window timing, and sync replay sky lighting)
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; distanceTarget?: CourseDistanceTarget | null; onResumeFollow?: () => void;
@@ -55,13 +63,20 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   finishRouteMetres?: number | null;
   goalLabel?: string | null;
   goalReached?: boolean;
+<<<<<<< HEAD
   stylizedHybrid?: boolean;
+=======
+  lightPresetOverride?: MapboxLightPreset;
+  skipDeadspots?: boolean;
+  onToggleSkipDeadspots?: () => void;
+>>>>>>> aed794f73 (feat(replay): skip quiet time, fix activity window timing, and sync replay sky lighting)
 }) {
   const container = useRef<HTMLDivElement>(null), map = useRef<mapboxgl.Map | null>(null);
   const racersRef = useRef<MapboxRacersController | null>(null);
   const [ready, setReady] = useState(false), [error, setError] = useState(""), [flat, setFlat] = useState(initialFlat), [following, setFollowing] = useState(true);
   const [cameraZoom, setCameraZoom] = useState<number>(() => courseInitialZoom(course.coordinates[0][1], 600, initialFlat ? 0 : COURSE_CHASE_PITCH));
   const mode = useAppearanceMode();
+  const lightPreset = lightPresetOverride ?? (mode === "dark" ? "night" : "day");
   const wasHybridRef = useRef(false);
   useEffect(() => {
     if (!ready || !map.current) return;
@@ -70,6 +85,9 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       const cfg = hybridBasemapConfig(mode === "dark");
       for (const [key, val] of Object.entries(cfg)) {
         map.current.setConfigProperty("basemap", key, val);
+      }
+      if (lightPresetOverride) {
+        map.current.setConfigProperty("basemap", "lightPreset", lightPresetOverride);
       }
     } else {
       if (wasHybridRef.current) {
@@ -95,9 +113,9 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
           map.current.setConfigProperty("basemap", key, val);
         }
       }
-      map.current.setConfigProperty("basemap", "lightPreset", mode === "dark" ? "night" : "day");
+      map.current.setConfigProperty("basemap", "lightPreset", lightPreset);
     }
-  }, [mode, ready, stylizedHybrid]);
+  }, [mode, ready, stylizedHybrid, lightPreset, lightPresetOverride]);
   const [sharedLane, setSharedLane] = useState(true);
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
@@ -429,6 +447,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
         {control(following ? "Following" : "Recenter", () => { if (scene.selected) { camera.current?.focus(course, scene.selected.metres, false, scene.selected.lateralMetres); onResumeFollow?.(); onFollowChange?.(true); } })}
         {control(flat ? "3D chase" : "2D map", () => { camera.current?.dimension(flat ? "3d" : "2d", !(followAthlete && camera.current?.following && scene.selected)); setFlat(!flat); onFlatChange?.(!flat); if (followAthlete && camera.current?.following && scene.selected) camera.current.focus(course, scene.selected.metres, false, scene.selected.lateralMetres); })}
         {control(sharedLane ? "Shared lane: on" : "Shared lane: off", () => setSharedLane(value => !value))}
+        {onToggleSkipDeadspots ? control(skipDeadspots ? "Skip quiet time: on" : "Skip quiet time: off", onToggleSkipDeadspots) : null}
         {control("Race overview", () => { camera.current?.overview({ coordinates: scene.overviewCoordinates }); setFlat(true); onFlatChange?.(true); })}
         <div className="geographic-map-controls-zoom">
           {control("Zoom in", () => camera.current?.zoom(1))}{control("Zoom out", () => camera.current?.zoom(-1))}
