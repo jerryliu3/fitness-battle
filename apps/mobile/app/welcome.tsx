@@ -405,7 +405,6 @@ export default function Welcome() {
       >
         <OnboardingOvertake
           active={step === "overtake"}
-          initialCompleted={overtookAlex}
           sport={step === "sport" && !user ? "running" : selectedSport}
           name={draft.name.trim() || "You"}
           photo={draft.photo ?? existingPhoto ?? onboardingPortrait(draft)}
