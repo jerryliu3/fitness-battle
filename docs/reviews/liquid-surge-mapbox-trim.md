@@ -8,7 +8,7 @@ Hold-to-fuel sends one timestamped frame to the Mapbox display loop. The same sa
 - CADisplayLink and Choreographer interpolate the same packet with a short buffer. Native samples the fueled athlete on the known course segment in Web Mercator. On Replay or Skip, the epoch discards buffered frames. The camera never feeds a geographic position back into the distance calculation.
 - The route source stays static. Four native gradients approximate the original bloom, tapered molten body, crest, and animated core using paint updates. The wake is confined to the latest 160 m of travel, including across turns. The earned gold stays filled after a full traversal.
 - The camera leaves pitch and gesture zoom to the user. A pan releases follow, while a pinch only interrupts the current zoom beat. The same native sample positions pass effects on their athlete.
-- The native capability flag selects this path. Older binaries keep the restored segmented wake. The previous trim bridge remains for compatibility with previously shipped bundles.
+- The native capability flag selects this path. Older binaries keep the restored segmented wake. The native nearest-point trim and its capability flags have been removed. Earlier bundles use their existing JavaScript fallback on the updated binary.
 
 ## Device acceptance
 
