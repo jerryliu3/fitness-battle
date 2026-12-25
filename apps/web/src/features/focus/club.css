@@ -2265,11 +2265,9 @@
   opacity: 0.7;
 }
 .focus-standing-goal-label {
-  font: var(--type-caption);
-  font-weight: 600;
+  font: var(--type-label);
   color: #d7e3ec;
   white-space: nowrap;
-  letter-spacing: 0.01em;
 }
 .focus-standing-goal-line.is-reached .focus-standing-goal-rule {
   border-top-color: var(--medal-gold, #ffb800);

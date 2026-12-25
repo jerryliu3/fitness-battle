@@ -84,8 +84,8 @@ export function StandingsList<T extends StandingsRowItem>({
       />
       <Text
         style={[
-          textStyle("caption"),
-          { color: goalAccent, fontWeight: "600" },
+          textStyle("label"),
+          { color: goalAccent },
         ]}
       >
         {weeklyGoal?.reached ? `✓ ${weeklyGoal.label}` : weeklyGoal?.label}
