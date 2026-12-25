@@ -239,10 +239,10 @@ index 9d68d2f11a5df2311b5b32fca0285a08d4b58a1d..75edefd3af12841ab0db0ed136609f17
      }
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelReplay.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelReplay.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..1598fdbe9b177d0014ae038fe7fb73294db9a076
+index 0000000000000000000000000000000000000000..8f123b783b5c041dee3a0603b9e526b2ded8be9f
 --- /dev/null
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelReplay.kt
-@@ -0,0 +1,480 @@
+@@ -0,0 +1,476 @@
 +package com.rnmapbox.rnmbx.components.mapview
 +
 +import android.graphics.Bitmap
@@ -567,30 +567,26 @@ index 0000000000000000000000000000000000000000..1598fdbe9b177d0014ae038fe7fb7329
 +            val src = Value.fromJson("""{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}""").value ?: return false
 +            if (style.addStyleSource(WAKE_SOURCE_ID, src).isError) return false
 +        }
-+        val paintedExists = style.styleLayerExists("fuel-replay-painted")
++        // Omit `slot` so the wake renders at the style root, strictly above `slot: "top"` (`fuel-replay-painted`).
 +        val layers = listOf(
-+            Triple(WAKE_BLOOM_LAYER_ID, if (paintedExists) "fuel-replay-painted" else null, """{"id":"$WAKE_BLOOM_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","slot":"top","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#FFB812","line-blur":4,"line-emissive-strength":1,"line-width":["get","bloomWidthPx"],"line-opacity":["get","bloomAlpha"]}}"""),
-+            Triple(WAKE_BODY_LAYER_ID, WAKE_BLOOM_LAYER_ID, """{"id":"$WAKE_BODY_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","slot":"top","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":["get","bodyColor"],"line-emissive-strength":1,"line-width":["get","bodyWidthPx"],"line-opacity":["get","bodyAlpha"]}}"""),
-+            Triple(WAKE_CORE_LAYER_ID, WAKE_BODY_LAYER_ID, """{"id":"$WAKE_CORE_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","slot":"top","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#FFF8CC","line-emissive-strength":1,"line-width":["get","coreWidthPx"],"line-opacity":["get","coreAlpha"]}}""")
++            WAKE_BLOOM_LAYER_ID to """{"id":"$WAKE_BLOOM_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#FFB812","line-blur":4,"line-emissive-strength":1,"line-width":["get","bloomWidthPx"],"line-opacity":["get","bloomAlpha"]}}""",
++            WAKE_BODY_LAYER_ID to """{"id":"$WAKE_BODY_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":["get","bodyColor"],"line-emissive-strength":1,"line-width":["get","bodyWidthPx"],"line-opacity":["get","bodyAlpha"]}}""",
++            WAKE_CORE_LAYER_ID to """{"id":"$WAKE_CORE_LAYER_ID","type":"line","source":"$WAKE_SOURCE_ID","layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#FFF8CC","line-emissive-strength":1,"line-width":["get","coreWidthPx"],"line-opacity":["get","coreAlpha"]}}"""
 +        )
-+        for ((id, afterId, json) in layers) {
++        for ((id, json) in layers) {
 +            if (!style.styleLayerExists(id)) {
 +                val layer = Value.fromJson(json).value ?: return false
-+                val pos = afterId?.let { LayerPosition(it, null, null) }
-+                if (style.addStyleLayer(layer, pos).isError) return false
++                if (style.addStyleLayer(layer, null).isError) return false
 +            }
 +        }
-+        if (paintedExists) {
-+            val ids = style.styleLayers.map { it.id }
-+            val pIdx = ids.indexOf("fuel-replay-painted")
-+            val blIdx = ids.indexOf(WAKE_BLOOM_LAYER_ID)
-+            val boIdx = ids.indexOf(WAKE_BODY_LAYER_ID)
-+            val cIdx = ids.indexOf(WAKE_CORE_LAYER_ID)
-+            if (pIdx >= 0 && blIdx >= 0 && boIdx >= 0 && cIdx >= 0 && !(pIdx < blIdx && blIdx < boIdx && boIdx < cIdx)) {
-+                style.moveStyleLayer(WAKE_BLOOM_LAYER_ID, LayerPosition("fuel-replay-painted", null, null))
-+                style.moveStyleLayer(WAKE_BODY_LAYER_ID, LayerPosition(WAKE_BLOOM_LAYER_ID, null, null))
-+                style.moveStyleLayer(WAKE_CORE_LAYER_ID, LayerPosition(WAKE_BODY_LAYER_ID, null, null))
-+            }
++        val ids = style.styleLayers.map { it.id }
++        val blIdx = ids.indexOf(WAKE_BLOOM_LAYER_ID)
++        val boIdx = ids.indexOf(WAKE_BODY_LAYER_ID)
++        val cIdx = ids.indexOf(WAKE_CORE_LAYER_ID)
++        if (blIdx >= 0 && boIdx >= 0 && cIdx >= 0 && !(blIdx < boIdx && boIdx < cIdx)) {
++            style.moveStyleLayer(WAKE_BLOOM_LAYER_ID, LayerPosition(null, null, null))
++            style.moveStyleLayer(WAKE_BODY_LAYER_ID, LayerPosition(null, null, null))
++            style.moveStyleLayer(WAKE_CORE_LAYER_ID, LayerPosition(null, null, null))
 +        }
 +        return true
 +    }
@@ -1624,10 +1620,10 @@ index eba051d83240db36d382f35cff5ac2c0c81e8aaa..1d5896ba7acc0903f6ff871d2054101b
      }
 diff --git a/ios/RNMBX/FuelReplay.swift b/ios/RNMBX/FuelReplay.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..421cc783f2615698f09be929c04067094a6bd42b
+index 0000000000000000000000000000000000000000..8c7b7dd3319f454b324fde76322dea1333929aa1
 --- /dev/null
 +++ b/ios/RNMBX/FuelReplay.swift
-@@ -0,0 +1,446 @@
+@@ -0,0 +1,441 @@
 +import CoreLocation
 +import MapboxMaps
 +import Turf
@@ -1913,16 +1909,16 @@ index 0000000000000000000000000000000000000000..421cc783f2615698f09be929c0406709
 +    return false
 +  }
 +
-+  private func addWakeLayer(_ style: MapboxMap, id: String, above afterId: String?, paint: [String: Any]) throws {
++  private func addWakeLayer(_ style: MapboxMap, id: String, paint: [String: Any]) throws {
 +    guard !style.layerExists(withId: id) else { return }
 +    var fullPaint = paint
 +    fullPaint["line-emissive-strength"] = 1
-+    let pos: LayerPosition? = afterId.map { .above($0) }
++    // Omit `slot` so the wake renders at the style root, strictly above `slot: "top"` (`fuel-replay-painted`).
 +    try style.addLayer(with: [
-+      "id": id, "type": "line", "source": Self.wakeSourceId, "slot": "top",
++      "id": id, "type": "line", "source": Self.wakeSourceId,
 +      "layout": ["line-cap": "round", "line-join": "round"],
 +      "paint": fullPaint,
-+    ], layerPosition: pos)
++    ], layerPosition: nil)
 +  }
 +
 +  private func ensureWakeLayers(_ style: MapboxMap) throws {
@@ -1931,32 +1927,27 @@ index 0000000000000000000000000000000000000000..421cc783f2615698f09be929c0406709
 +      wakeSrc.data = .featureCollection(FeatureCollection(features: []))
 +      try style.addSource(wakeSrc)
 +    }
-+    let paintedExists = style.layerExists(withId: "fuel-replay-painted")
-+    try addWakeLayer(style, id: Self.wakeBloomLayerId, above: paintedExists ? "fuel-replay-painted" : nil, paint: [
++    try addWakeLayer(style, id: Self.wakeBloomLayerId, paint: [
 +      "line-color": "#FFB812", "line-blur": 4,
 +      "line-width": ["get", "bloomWidthPx"], "line-opacity": ["get", "bloomAlpha"],
 +    ])
-+    try addWakeLayer(style, id: Self.wakeBodyLayerId, above: Self.wakeBloomLayerId, paint: [
++    try addWakeLayer(style, id: Self.wakeBodyLayerId, paint: [
 +      "line-color": ["get", "bodyColor"],
 +      "line-width": ["get", "bodyWidthPx"], "line-opacity": ["get", "bodyAlpha"],
 +    ])
-+    try addWakeLayer(style, id: Self.wakeCoreLayerId, above: Self.wakeBodyLayerId, paint: [
++    try addWakeLayer(style, id: Self.wakeCoreLayerId, paint: [
 +      "line-color": "#FFF8CC",
 +      "line-width": ["get", "coreWidthPx"], "line-opacity": ["get", "coreAlpha"],
 +    ])
-+    // Guarantee wake layers stay strictly above fuel-replay-painted (bloom < body < core)
-+    // even if React remounts or reorders the painted route layer.
-+    if paintedExists {
-+      let ids = style.allLayerIdentifiers.map(\.id)
-+      if let pIdx = ids.firstIndex(of: "fuel-replay-painted"),
-+         let blIdx = ids.firstIndex(of: Self.wakeBloomLayerId),
-+         let boIdx = ids.firstIndex(of: Self.wakeBodyLayerId),
-+         let cIdx = ids.firstIndex(of: Self.wakeCoreLayerId),
-+         !(pIdx < blIdx && blIdx < boIdx && boIdx < cIdx) {
-+        try style.moveLayer(withId: Self.wakeBloomLayerId, to: .above("fuel-replay-painted"))
-+        try style.moveLayer(withId: Self.wakeBodyLayerId, to: .above(Self.wakeBloomLayerId))
-+        try style.moveLayer(withId: Self.wakeCoreLayerId, to: .above(Self.wakeBodyLayerId))
-+      }
++    // Guarantee wake layers stay ordered bloom < body < core at the top of the root stack.
++    let ids = style.allLayerIdentifiers.map(\.id)
++    if let blIdx = ids.firstIndex(of: Self.wakeBloomLayerId),
++       let boIdx = ids.firstIndex(of: Self.wakeBodyLayerId),
++       let cIdx = ids.firstIndex(of: Self.wakeCoreLayerId),
++       !(blIdx < boIdx && boIdx < cIdx) {
++      try style.moveLayer(withId: Self.wakeBloomLayerId, to: .default)
++      try style.moveLayer(withId: Self.wakeBodyLayerId, to: .default)
++      try style.moveLayer(withId: Self.wakeCoreLayerId, to: .default)
 +    }
 +  }
 +
