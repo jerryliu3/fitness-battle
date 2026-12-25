@@ -11,6 +11,8 @@ vi.mock("../ui/choice-picker", () => ({ ChoicePicker: "Choice" }));
 vi.mock("../ui/timezone-picker", () => ({ TimezonePicker: "Choice" }));
 vi.mock("../ui/appearance-control", () => ({ AppearanceControl: "Choice" }));
 vi.mock("../ui/haptic-preference", () => ({ HapticPreference: "Choice" }));
+vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: { id: "u1" }, offlineMode: false }) }));
+vi.mock("../lib/use-experiments", () => ({ useExperiments: () => ({ enrolled: false, saving: false, setExperimentsEnrolled: vi.fn(), mapbox3dAvatars: false }) }));
 import { ScopedThemeProvider } from "../appearance";
 import { AthletePreferencesFields } from "./athlete-preferences";
 function luminance(hex: string) {
