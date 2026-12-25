@@ -755,6 +755,8 @@ it("uses a static trail layer and native line-trim-offset for Compete replay whe
   }));
   const painted = renderer.root.findAllByType("Line" as never).find(line => line.props.id === "compete-replay-painted");
   expect(painted?.props.style.lineTrimOffset).toEqual([0, 1]);
+  const remaining = renderer.root.findAllByType("Line" as never).find(line => line.props.id === "replay-remaining-line");
+  expect(remaining?.props.belowLayerID).toBe("compete-replay-painted");
   const firstTrim = renderer.root.findByType("Map" as never).props.gestureSettings.replayTrailTrim;
   expect(firstTrim).toBeGreaterThan(0);
   await act(async () => renderer.update(draw(1.0)));

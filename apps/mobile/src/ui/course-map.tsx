@@ -1057,8 +1057,8 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         }
       }} />
       {!isFuelingCourse && replayActive && replayRemainingRoute ? (
-        <ShapeSource id="replay-remaining" shape={replayRemainingRoute}>
-          <LineLayer id="replay-remaining-line" slot="top" belowLayerID="completed-line" style={{
+        <ShapeSource key="replay-remaining" id="replay-remaining" shape={replayRemainingRoute}>
+          <LineLayer id="replay-remaining-line" slot="top" belowLayerID={competeTrailShape ? "compete-replay-painted" : "completed-line"} style={{
             lineColor: "#637985", lineOpacity: 0.42, lineWidth: routeLineWidth,
             lineEmissiveStrength: 1, lineCap: "round", lineJoin: "round",
           }} />
@@ -1082,8 +1082,9 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         </ShapeSource>
       ) : null}
       {competeTrailShape ? (
-        <ShapeSource id="compete-replay-route" shape={competeTrailShape} lineMetrics tolerance={0}>
+        <ShapeSource key="compete-replay-route" id="compete-replay-route" shape={competeTrailShape} lineMetrics tolerance={0}>
           <LineLayer
+            key="compete-replay-painted"
             id="compete-replay-painted"
             slot="top"
             style={{
@@ -1097,8 +1098,9 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
             }}
           />
         </ShapeSource>
-      ) : !isFuelingCourse ? <ShapeSource id="completed" shape={visibleTrails}>
+      ) : !isFuelingCourse ? <ShapeSource key="completed" id="completed" shape={visibleTrails}>
         <LineLayer
+          key="completed-line"
           id="completed-line"
           slot="top"
           style={{
