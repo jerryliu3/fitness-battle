@@ -3,8 +3,13 @@
  *
  * Takes any `AvatarRecipe` + loaded `PartsFile`, evaluates exact skeletal skinning
  * for the requested activity/stride phase on CPU, bakes the 5-color palette + seam cuts
- * + contact ambient occlusion into linear `COLOR_0`, and emits a tiny self-contained
- * `.glb` (~25-45 KB at `far` LOD) with zero external dependencies.
+ * + contact ambient occlusion into normalized U8 `COLOR_0`, and emits compact `.glb`
+ * files (~85–95 KB at `far` LOD) with zero external dependencies.
+ *
+ * Because Mapbox Maps SDK v11 `ModelLayer` renders static glTF meshes (ignoring
+ * embedded glTF skeletal animations), `bakeRacerStrideFrames` bakes an 8-frame
+ * periodic stride cycle (`HYBRID_STRIDE_FRAMES = 8`) from a single `Avatar` instance
+ * so native Metal can swap GPU-resident frame IDs at ~11 Hz with legs and arms pumping.
  */
 import * as THREE from "three";
 import type { AvatarRecipe } from "@fitness-battle/shared";
@@ -12,6 +17,8 @@ import { Avatar } from "./shared/avatar.js";
 import { LOOK, makeUniforms, paint } from "./shared/look.js";
 import { recipeToLook } from "./racer-avatar";
 import type { Mode } from "./wardrobe";
+
+export const HYBRID_STRIDE_FRAMES = 8;
 
 export interface BakeGlbOptions {
   mode?: Mode;
@@ -32,27 +39,11 @@ function pad4(n: number): number {
   return (n + 3) & ~3;
 }
 
-/**
- * Evaluates a posed `Avatar` mesh (+ optional vehicle meshes for ride/drive) into
- * one merged, vertex-colored glTF 2.0 binary (.glb) buffer.
- */
-export function bakeRacerGlb(
-  recipe: AvatarRecipe,
-  options: BakeGlbOptions = {},
+function encodePosedAvatarToGlb(
+  avatar: Avatar,
+  palette: THREE.Color[],
+  phase: number,
 ): Uint8Array {
-  const mode = options.mode ?? "run";
-  const phase = options.phase ?? 0.14;
-  const detail = options.detail ?? "far";
-
-  const look = recipeToLook(recipe);
-  const uniforms = makeUniforms();
-  paint(uniforms, look);
-  const palette: THREE.Color[] = uniforms.uPal.value;
-
-  const avatar = new Avatar(look);
-  avatar.detail = detail;
-  avatar.seed = 0;
-  avatar.set(look, mode);
   avatar.pose({
     time: 0.4,
     dist: phase * 1.4,
@@ -151,7 +142,6 @@ export function bakeRacerGlb(
         let cB: THREE.Color;
         let t = 0;
         if (px < -0.5) {
-          // Race suit chest stripe
           const inBand = cw >= 0.47 && cw <= 0.58 && cy <= 0;
           cA = palette[2]!;
           cB = palette[1]!;
@@ -174,15 +164,14 @@ export function bakeRacerGlb(
       const deepDark = rawAo < 0 ? 1 - 0.62 * clamp01(-rawAo) : 1;
       const mul = (0.45 + 0.55 * shade) * deepDark;
       const exp = 1 + 0.55 * (1 - shade);
-      // Note: THREE.Color stores linear components in recent Three.js versions,
-      // so clamp cleanly and write linear RGB for glTF COLOR_0.
       const lr = clamp01(Math.pow(clamp01(r), exp) * mul);
       const lg = clamp01(Math.pow(clamp01(g), exp) * mul);
       const lb = clamp01(Math.pow(clamp01(b), exp) * mul);
       colors.push(
-        Number.isFinite(lr) ? lr : srgbToLinear(0.8),
-        Number.isFinite(lg) ? lg : srgbToLinear(0.8),
-        Number.isFinite(lb) ? lb : srgbToLinear(0.8),
+        Math.round((Number.isFinite(lr) ? lr : srgbToLinear(0.8)) * 255),
+        Math.round((Number.isFinite(lg) ? lg : srgbToLinear(0.8)) * 255),
+        Math.round((Number.isFinite(lb) ? lb : srgbToLinear(0.8)) * 255),
+        255,
       );
     }
 
@@ -191,16 +180,13 @@ export function bakeRacerGlb(
     }
   });
 
-  avatar.mat.dispose();
-
   const vertCount = positions.length / 3;
   const posArr = new Float32Array(positions);
   const norArr = new Float32Array(normals);
-  const colArr = new Float32Array(colors);
+  const colArr = new Uint8Array(colors);
   const useUint32 = vertCount > 65535;
   const idxArr = useUint32 ? new Uint32Array(indices) : new Uint16Array(indices);
 
-  // Compute exact POSITION min/max required by glTF 2.0 spec.
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < posArr.length; i += 3) {
@@ -229,7 +215,7 @@ export function bakeRacerGlb(
   const bin = new Uint8Array(binLen);
   bin.set(new Uint8Array(posArr.buffer), offPos);
   bin.set(new Uint8Array(norArr.buffer), offNor);
-  bin.set(new Uint8Array(colArr.buffer), offCol);
+  bin.set(colArr, offCol);
   bin.set(new Uint8Array(idxArr.buffer), offIdx);
 
   const gltf = {
@@ -269,7 +255,13 @@ export function bakeRacerGlb(
     accessors: [
       { bufferView: 0, componentType: 5126, count: vertCount, type: "VEC3", min, max },
       { bufferView: 1, componentType: 5126, count: vertCount, type: "VEC3" },
-      { bufferView: 2, componentType: 5126, count: vertCount, type: "VEC3" },
+      {
+        bufferView: 2,
+        componentType: 5121,
+        normalized: true,
+        count: vertCount,
+        type: "VEC4",
+      },
       {
         bufferView: 3,
         componentType: useUint32 ? 5125 : 5123,
@@ -285,20 +277,77 @@ export function bakeRacerGlb(
 
   const glb = new Uint8Array(totalLen);
   const view = new DataView(glb.buffer);
-  // Header: magic 'glTF', version 2, totalLength
   view.setUint32(0, 0x46546c67, true);
   view.setUint32(4, 2, true);
   view.setUint32(8, totalLen, true);
-  // JSON chunk (0x4E4F534A) padded with 0x20 spaces
   view.setUint32(12, jsonLen, true);
   view.setUint32(16, 0x4e4f534a, true);
   glb.set(jsonRaw, 20);
   glb.fill(0x20, 20 + jsonRaw.byteLength, 20 + jsonLen);
-  // BIN chunk (0x004E4942)
   const binChunkAt = 20 + jsonLen;
   view.setUint32(binChunkAt, binLen, true);
   view.setUint32(binChunkAt + 4, 0x004e4942, true);
   glb.set(bin, binChunkAt + 8);
 
   return glb;
+}
+
+/**
+ * Evaluates a single posed `Avatar` mesh (+ optional vehicle meshes for ride/drive)
+ * into one merged, vertex-colored glTF 2.0 binary (.glb) buffer.
+ */
+export function bakeRacerGlb(
+  recipe: AvatarRecipe,
+  options: BakeGlbOptions = {},
+): Uint8Array {
+  const mode = options.mode ?? "run";
+  const phase = options.phase ?? 0.14;
+  const detail = options.detail ?? "far";
+
+  const look = recipeToLook(recipe);
+  const uniforms = makeUniforms();
+  paint(uniforms, look);
+  const palette: THREE.Color[] = uniforms.uPal.value;
+
+  const avatar = new Avatar(look);
+  avatar.detail = detail;
+  avatar.seed = 0;
+  avatar.set(look, mode);
+  try {
+    return encodePosedAvatarToGlb(avatar, palette, phase);
+  } finally {
+    avatar.mat.dispose();
+  }
+}
+
+/**
+ * Bakes a full periodic stride cycle (`frameCount` evenly spaced poses across `[0, 1)`)
+ * reusing one `Avatar` instance so native Mapbox `<ModelLayer>` can animate limbs smoothly.
+ */
+export function bakeRacerStrideFrames(
+  recipe: AvatarRecipe,
+  options: Omit<BakeGlbOptions, "phase"> & { frameCount?: number } = {},
+): Uint8Array[] {
+  const mode = options.mode ?? "run";
+  const detail = options.detail ?? "far";
+  const frameCount = Math.max(1, Math.floor(options.frameCount ?? HYBRID_STRIDE_FRAMES));
+
+  const look = recipeToLook(recipe);
+  const uniforms = makeUniforms();
+  paint(uniforms, look);
+  const palette: THREE.Color[] = uniforms.uPal.value;
+
+  const avatar = new Avatar(look);
+  avatar.detail = detail;
+  avatar.seed = 0;
+  avatar.set(look, mode);
+  try {
+    const frames: Uint8Array[] = [];
+    for (let f = 0; f < frameCount; f++) {
+      frames.push(encodePosedAvatarToGlb(avatar, palette, f / frameCount));
+    }
+    return frames;
+  } finally {
+    avatar.mat.dispose();
+  }
 }

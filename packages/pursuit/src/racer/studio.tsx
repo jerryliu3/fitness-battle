@@ -17,7 +17,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { Avatar } from "./shared/avatar.js";
-import { bakeRacerGlb } from "./bake-glb";
+import { bakeRacerStrideFrames } from "./bake-glb";
 import { loadRacerAssets } from "./loader";
 import { recipeToLook } from "./racer-avatar";
 import type { Mode } from "./wardrobe";
@@ -29,6 +29,7 @@ export interface RacerStudioProps {
     recipe: AvatarRecipe;
     headshotJpegBase64: string;
     glbBase64?: string;
+    glbFramesBase64?: string[];
   }) => void;
   onCancel?: () => void;
   onUnavailable?: () => void;
@@ -284,17 +285,22 @@ export function RacerStudio({
       const dataUrl = snap.toDataURL("image/jpeg", 0.85);
       const base64 = dataUrl.split(",")[1] ?? "";
       let glbBase64: string | undefined;
+      let glbFramesBase64: string[] | undefined;
       try {
-        const glb = bakeRacerGlb(recipe, { mode: "run", phase: 0.14, detail: "far" });
-        let binary = "";
-        for (let i = 0; i < glb.length; i += 8192) {
-          binary += String.fromCharCode(...glb.subarray(i, Math.min(i + 8192, glb.length)));
-        }
-        glbBase64 = btoa(binary);
+        const frames = bakeRacerStrideFrames(recipe, { mode: "run", detail: "far" });
+        const toBase64 = (bytes: Uint8Array) => {
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 8192) {
+            binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 8192, bytes.length)));
+          }
+          return btoa(binary);
+        };
+        glbFramesBase64 = frames.map(toBase64);
+        glbBase64 = glbFramesBase64[1] ?? glbFramesBase64[0];
       } catch {
         /* Headshot + recipe still save even if GLB bake fails. */
       }
-      onSave({ recipe, headshotJpegBase64: base64, glbBase64 });
+      onSave({ recipe, headshotJpegBase64: base64, glbBase64, glbFramesBase64 });
     } catch {
       setError("Could not capture your avatar photo.");
     } finally {
