@@ -2,7 +2,39 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCheckerFill, raceCourseFinishCoordinate, raceCourseFinishLabelFeature, raceCourseBenchmarkLabelTextSize, raceCourseLineWidthExpression, courseInitialZoom, MEDAL_GOLD, type CourseDistanceTarget, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
+import {
+  COURSE_CHASE_PITCH,
+  COURSE_MAX_ZOOM,
+  courseReplayPose,
+  courseTravelFraction,
+  type CourseReplayFrame,
+  courseAthleteDetail,
+  courseAthleteSubdetail,
+  createCourseCamera,
+  raceEffortMetres,
+  raceCoursePosition,
+  raceCourseScene,
+  raceCourseFinishCheckerFill,
+  raceCourseFinishCoordinate,
+  raceCourseFinishLabelFeature,
+  raceCourseBenchmarkLabelTextSize,
+  raceCourseLineWidthExpression,
+  courseInitialZoom,
+  MEDAL_GOLD,
+  HYBRID_BUILDING_LAYER_IDS,
+  buildHybridBuildingLayers,
+  habitOf,
+  hybridBasemapConfig,
+  type CourseDistanceTarget,
+  type RaceCourse,
+  type ArenaSceneLane,
+  type CourseCameraPose,
+} from "@fitness-battle/shared";
+import {
+  attachHybridFacades,
+  createMapboxRacersLayer,
+  type MapboxRacersController,
+} from "@fitness-battle/pursuit/racer";
 import { CourseCallout } from "./course-callout";
 import { CourseGoalPin } from "./course-goal-pin";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
@@ -10,7 +42,7 @@ import { useAppearanceMode } from "@/theme/appearance-provider";
 import { colors as appearanceColors } from "@/theme/app-colors";
 import { webEnv } from "@/lib/env";
 
-export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null, goalLabel = null, goalReached = false }: {
+export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null, goalLabel = null, goalReached = false, stylizedHybrid = false }: {
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; distanceTarget?: CourseDistanceTarget | null; onResumeFollow?: () => void;
@@ -18,14 +50,49 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   finishRouteMetres?: number | null;
   goalLabel?: string | null;
   goalReached?: boolean;
+  stylizedHybrid?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null), map = useRef<mapboxgl.Map | null>(null);
+  const racersRef = useRef<MapboxRacersController | null>(null);
   const [ready, setReady] = useState(false), [error, setError] = useState(""), [flat, setFlat] = useState(initialFlat), [following, setFollowing] = useState(true);
   const [cameraZoom, setCameraZoom] = useState<number>(() => courseInitialZoom(course.coordinates[0][1], 600, initialFlat ? 0 : COURSE_CHASE_PITCH));
   const mode = useAppearanceMode();
+  const wasHybridRef = useRef(false);
   useEffect(() => {
-    if (ready) map.current?.setConfigProperty("basemap", "lightPreset", mode === "dark" ? "night" : "day");
-  }, [mode, ready]);
+    if (!ready || !map.current) return;
+    if (stylizedHybrid) {
+      wasHybridRef.current = true;
+      const cfg = hybridBasemapConfig(mode === "dark");
+      for (const [key, val] of Object.entries(cfg)) {
+        map.current.setConfigProperty("basemap", key, val);
+      }
+    } else {
+      if (wasHybridRef.current) {
+        wasHybridRef.current = false;
+        const resetCfg: Record<string, unknown> = {
+          show3dBuildings: true,
+          showPointOfInterestLabels: true,
+          showAdminBoundaries: true,
+          colorMode3dLandmarks: "default",
+          colorLand: null,
+          colorWater: null,
+          colorGreenspace: null,
+          colorBuildings: null,
+          colorRoads: null,
+          colorMotorways: null,
+          colorTrunks: null,
+          colorCommercial: null,
+          colorIndustrial: null,
+          colorEducation: null,
+          colorMedical: null,
+        };
+        for (const [key, val] of Object.entries(resetCfg)) {
+          map.current.setConfigProperty("basemap", key, val);
+        }
+      }
+      map.current.setConfigProperty("basemap", "lightPreset", mode === "dark" ? "night" : "day");
+    }
+  }, [mode, ready, stylizedHybrid]);
   const [sharedLane, setSharedLane] = useState(true);
   const earnedDistance = Math.max(0, ...lanes.filter(lane => !lane.ghost).map(lane => lane.value));
   const clampedTarget = distanceTarget ? Math.max(0, Math.min(distanceTarget.value, earnedDistance)) : undefined;
@@ -127,6 +194,75 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       map.current?.setPaintProperty("completed-line", "line-opacity", 1);
     }
   }, [ready, sharedLane, replay]);
+  useEffect(() => {
+    const instance = map.current;
+    if (!ready || !instance || !stylizedHybrid) return;
+    const origin = course.coordinates[0]!;
+    if (!instance.getSource("houses")) {
+      instance.addSource("houses", {
+        type: "vector",
+        url: "mapbox://mapbox.mapbox-streets-v8",
+      });
+    }
+    const detachFacades = attachHybridFacades(
+      instance as unknown as Parameters<typeof attachHybridFacades>[0],
+      origin[1],
+      habitOf(origin[0], origin[1]),
+      mode === "dark",
+    );
+    const layers = buildHybridBuildingLayers(origin[0], origin[1], {
+      dark: mode === "dark",
+      nearZoom: 15,
+    });
+    for (const id of HYBRID_BUILDING_LAYER_IDS) {
+      if (instance.getLayer(id)) instance.removeLayer(id);
+    }
+    for (const layerSpec of layers) {
+      instance.addLayer(layerSpec as unknown as mapboxgl.AnyLayer);
+    }
+    const racers = createMapboxRacersLayer({
+      origin,
+      assetsBaseUrl: "/avatar",
+      visualScale: 7,
+      minZoom: 15.8,
+    });
+    racersRef.current = racers;
+    if (!instance.getLayer(racers.layer.id)) {
+      instance.addLayer(racers.layer as unknown as mapboxgl.CustomLayerInterface);
+    }
+    return () => {
+      detachFacades();
+      try {
+        if (instance.getLayer(racers.layer.id)) instance.removeLayer(racers.layer.id);
+        for (const id of HYBRID_BUILDING_LAYER_IDS) {
+          if (instance.getLayer(id)) instance.removeLayer(id);
+        }
+      } catch {
+        /* Map instance may already be torn down on unmount. */
+      }
+      racers.dispose();
+      racersRef.current = null;
+    };
+  }, [ready, stylizedHybrid, course, mode]);
+  useEffect(() => {
+    if (!stylizedHybrid || !racersRef.current) return;
+    const byId = new Map(lanes.map((l) => [l.id, l]));
+    racersRef.current.setRunners(
+      scene.callouts.map((lane) => {
+        const pos = raceCoursePosition(course, lane.metres);
+        const raw = byId.get(lane.id);
+        return {
+          id: lane.id,
+          lngLat: lane.coordinate,
+          bearing: pos.heading,
+          distanceM: lane.metres,
+          recipe: raw?.avatar ?? null,
+          ghost: Boolean(raw?.ghost),
+          moving: Boolean(replay),
+        };
+      }),
+    );
+  }, [stylizedHybrid, scene.callouts, lanes, course, replay]);
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance) return;

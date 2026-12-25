@@ -12,10 +12,19 @@ vi.mock("mapbox-gl", () => ({ default: { Map: class {
   getCenter() { return { toArray: () => [.005, 0] }; } getZoom() { return 15; } getPitch() { return 30; } getBearing() { return 20; }
   on(name: string, layer: Function | string, callback?: Function) { const handlers = this.events.get(name) ?? []; handlers.push(callback ?? layer as Function); this.events.set(name, handlers); }
   emit(name: string, event = {}) { this.events.get(name)?.forEach(callback => callback(event)); }
-  addSource(id: string) { this.sources.set(id, { setData: vi.fn() }); } getSource(id: string) { return this.sources.get(id); } addLayer = vi.fn();
+  addSource(id: string) { this.sources.set(id, { setData: vi.fn() }); } getSource(id: string) { return this.sources.get(id); } addLayer = vi.fn(); removeLayer = vi.fn(); hasImage = vi.fn(() => false); addImage = vi.fn(); removeImage = vi.fn(); off = vi.fn(); once = vi.fn();
   getLayer = vi.fn((id: string) => (id === "course-baseline-line" ? {} : null));
 }, AttributionControl: class {} } }));
 vi.mock("./course-callout", () => ({ CourseCallout: "CourseCallout" }));
+vi.mock("@fitness-battle/pursuit/racer", () => ({
+  attachHybridFacades: vi.fn(() => vi.fn()),
+  createMapboxRacersLayer: vi.fn(() => ({
+    layer: { id: "overtaek-hybrid-racers", type: "custom", renderingMode: "3d", onAdd: vi.fn(), render: vi.fn(), onRemove: vi.fn() },
+    setRunners: vi.fn(),
+    setVisualScale: vi.fn(),
+    dispose: vi.fn(),
+  })),
+}));
 import CourseMap from "./course-map";
 let renderer: ReactTestRenderer;
 type TestFrame = (time: number) => void;
@@ -126,4 +135,19 @@ it("renders shadow-only no-card markers on shared lanes and switches selection w
   await act(async () => renderer.update(createElement(CourseMap, { ...props, selectedId: "peer", focusRequest: 3, cardSessionKey: false })));
   expect(peer()!.props.selected).toBe(true);
   expect(mock.instances).toHaveLength(1);
+});
+
+it("mounts painted hybrid building layers and 3D racers only when stylizedHybrid is enabled", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("window", { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const props = { course: createRaceCourse("NYC", [[-73.9735, 40.7681], [-73.9645, 40.7812]]), lanes: [{ id: "you", name: "You", initials: "Y", you: true, value: 0.5 }], unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(), stylizedHybrid: true };
+  await act(async () => { renderer = create(createElement(CourseMap, props), { createNodeMock: element => element.type === "div" ? {} : null }); });
+  const instance = mock.instances[0];
+  await act(async () => instance.emit("load"));
+  expect(instance.setConfigProperty).toHaveBeenCalledWith("basemap", "show3dBuildings", false);
+  expect(instance.setConfigProperty).toHaveBeenCalledWith("basemap", "colorLand", "#f0e5d5");
+  expect(instance.getSource("houses")).toBeDefined();
+  const addedLayerIds = instance.addLayer.mock.calls.map((c: any[]) => c[0]?.id);
+  expect(addedLayerIds).toEqual(expect.arrayContaining(["hybrid-blocks", "hybrid-body", "hybrid-caps", "hybrid-ground", "hybrid-floors", "overtaek-hybrid-racers"]));
 });
