@@ -682,13 +682,8 @@ const f=useFocusStyles();
   );
 
   const viewControls = <FieldArenaChromeStack slots={{
-<<<<<<< HEAD
     view: <FieldViewSwitcher value={sceneDimension} event={presentationEvent} includeHybrid4d={hybridAvailable} onChange={chooseView} />,
-    ground: sceneDimension === "2d" ? <FieldGroundSwitcher appearance={appearance} onChangeAppearance={setAppearance} /> : null,
-=======
-    view: <FieldViewSwitcher value={sceneDimension} event={presentationEvent} onChange={chooseView} />,
     ground: sceneDimension === "2d" ? <FieldGroundSwitcher appearance={appearance} onChangeAppearance={setAppearance} skipDeadspots={timeline.skipDeadspots} onToggleSkipDeadspots={toggleSkipDeadspots} /> : null,
->>>>>>> aed794f73 (feat(replay): skip quiet time, fix activity window timing, and sync replay sky lighting)
   }} />;
 
   return (

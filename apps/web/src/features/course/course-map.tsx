@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-<<<<<<< HEAD
 import {
   COURSE_CHASE_PITCH,
   COURSE_MAX_ZOOM,
@@ -30,6 +29,7 @@ import {
   clampDt,
   unwrapAngleDeg,
   type CourseDistanceTarget,
+  type MapboxLightPreset,
   type RaceCourse,
   type ArenaSceneLane,
   type CourseCameraPose,
@@ -41,9 +41,6 @@ import {
   createMapboxRacersLayer,
   type MapboxRacersController,
 } from "@fitness-battle/pursuit/racer";
-=======
-import { COURSE_CHASE_PITCH, COURSE_MAX_ZOOM, courseReplayPose, courseTravelFraction, type CourseReplayFrame, courseAthleteDetail, courseAthleteSubdetail, createCourseCamera, raceEffortMetres, raceCourseScene, raceCourseFinishCheckerFill, raceCourseFinishCoordinate, raceCourseFinishLabelFeature, raceCourseBenchmarkLabelTextSize, raceCourseLineWidthExpression, courseInitialZoom, MEDAL_GOLD, type CourseDistanceTarget, type MapboxLightPreset, type RaceCourse, type ArenaSceneLane, type CourseCameraPose } from "@fitness-battle/shared";
->>>>>>> aed794f73 (feat(replay): skip quiet time, fix activity window timing, and sync replay sky lighting)
 import { CourseCallout } from "./course-callout";
 import { CourseGoalPin } from "./course-goal-pin";
 import { addMapboxAttribution, mapboxAttributionOptions } from "@/components/maps/mapbox-attribution";
@@ -51,11 +48,7 @@ import { useAppearanceMode } from "@/theme/appearance-provider";
 import { colors as appearanceColors } from "@/theme/app-colors";
 import { webEnv } from "@/lib/env";
 
-<<<<<<< HEAD
-export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null, goalLabel = null, goalReached = false, stylizedHybrid = false }: {
-=======
-export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null, goalLabel = null, goalReached = false, lightPresetOverride, skipDeadspots, onToggleSkipDeadspots }: {
->>>>>>> aed794f73 (feat(replay): skip quiet time, fix activity window timing, and sync replay sky lighting)
+export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatChange, onFollowChange, followAthlete = true, onReady, onSnapshot, replay, course, lanes, unit, selectedId, focusRequest, onSelect, controlsBottom = 8, extraControls, distanceTarget, onResumeFollow, finishRouteMetres = null, goalLabel = null, goalReached = false, stylizedHybrid = false, lightPresetOverride, skipDeadspots, onToggleSkipDeadspots }: {
   cardSessionKey?: string | number | boolean;
   initialFlat?: boolean; onFlatChange?: (flat: boolean) => void; followAthlete?: boolean; onFollowChange?: (following: boolean) => void;
   onReady?: () => void; onSnapshot?: (uri: string) => void; replay?: CourseReplayFrame; distanceTarget?: CourseDistanceTarget | null; onResumeFollow?: () => void;
@@ -63,13 +56,10 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   finishRouteMetres?: number | null;
   goalLabel?: string | null;
   goalReached?: boolean;
-<<<<<<< HEAD
   stylizedHybrid?: boolean;
-=======
   lightPresetOverride?: MapboxLightPreset;
   skipDeadspots?: boolean;
   onToggleSkipDeadspots?: () => void;
->>>>>>> aed794f73 (feat(replay): skip quiet time, fix activity window timing, and sync replay sky lighting)
 }) {
   const container = useRef<HTMLDivElement>(null), map = useRef<mapboxgl.Map | null>(null);
   const racersRef = useRef<MapboxRacersController | null>(null);
