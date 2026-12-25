@@ -56,6 +56,10 @@ import {
   weeklyBoard,
   weeklyFieldFinishEntryElos,
   weeklyFieldFinishRouteMetres,
+  resolveWeeklyGoal,
+  formatWeeklyGoalValue,
+  weeklyGoalDisplayValue,
+  weeklyGoalRouteMetres,
   sportById,
   type CompeteArenaEvent,
   type CompeteTimeSeriesView,
@@ -360,12 +364,28 @@ const f=useFocusStyles();
     if (timeline.index && timeline.frame) return competitionReplayExtent(timeline.index);
     return Math.max(0.0001, earnedDistance);
   }, [timeline.index, timeline.frame, earnedDistance]);
+  const personalWeeklyGoal = useMemo(
+    () => (state ? resolveWeeklyGoal(state, sport, competeNow(state)) : null),
+    [state, sport],
+  );
+  const personalGoalDisplayValue = useMemo(
+    () => (personalWeeklyGoal && arena ? weeklyGoalDisplayValue(sport, personalWeeklyGoal.targetVolume, arena.unit) : 0),
+    [personalWeeklyGoal, sport, arena],
+  );
+  const personalGoalFormatted = useMemo(
+    () => (personalWeeklyGoal && state ? formatWeeklyGoalValue(sport, personalWeeklyGoal.targetVolume, state.units) : null),
+    [personalWeeklyGoal, state, sport],
+  );
+  const personalGoalReached = personalGoalDisplayValue > 0 && total >= personalGoalDisplayValue - 1e-9;
   const finishRouteMetres = useMemo(() => {
     if (!course || !state || !geographic) return null;
+    if (personalWeeklyGoal) {
+      return weeklyGoalRouteMetres(personalWeeklyGoal.targetVolume, course.length);
+    }
     const board = weeklyBoard(state, sport, track, competeNow(state));
     const elos = weeklyFieldFinishEntryElos(board, fieldLanes);
     return weeklyFieldFinishRouteMetres(sport, elos, course);
-  }, [course, state, geographic, sport, track, fieldLanes]);
+  }, [course, state, geographic, personalWeeklyGoal, sport, track, fieldLanes]);
   const railTop = Math.max(insets.top, 0) + 66;
 
   const replayFocusAthleteId = selectedId ?? timeline.index?.replay.athletes.find((athlete) => athlete.you)?.id ?? "";
@@ -577,7 +597,7 @@ const f=useFocusStyles();
       ) : null}
       {sceneDimension === "4d" ? <View style={{ height: sceneHeight }}>
         <View pointerEvents={expanded ? "auto" : "none"} style={{ flex: 1 }}>
-          <GeographicCourse setPlaybackBlocked={timeline.setPlaybackBlocked} presentationActive={isFocused} trackBootLoading={!backgroundMode || isFocused} cardSessionKey={expanded} initialFlat={courseFlat} onFlatChange={setCourseFlat} onFollowChange={setFollowing} mapFollowing={following} followAthleteName={focusedLane?.name ?? me?.name ?? "your athlete"} onFollowChipPress={expanded && !queued ? () => toggleFollow(() => setCourseTarget(null)) : undefined} hiddenIds={hiddenIds} lanes={fieldLanes} unit={arena.unit} selectedId={expanded ? (selectedId ?? "") : ""} focusRequest={expanded ? focusRequest : 0} onSelect={id => { if (!hold.current?.suppressSelection()) selectAthlete(id); }} course={course} error={courseError} onRetry={retryCourse} distanceTarget={courseTarget} finishRouteMetres={finishRouteMetres} replay={courseReplay} replayPlaying={timeline.playing} scrubbing={timeline.scrubbing} onMapChromeChange={onOptionsChange ? handleMapChromeChange : undefined} optionsTop={expanded && !queued ? Math.max(insets.top, 0) + 6 : null} controlsBottom={expanded ? safeBottom + 136 + (backgroundMode ? 0 : 128) : 8} overlaysHidden={overlaysHidden} />
+          <GeographicCourse setPlaybackBlocked={timeline.setPlaybackBlocked} presentationActive={isFocused} trackBootLoading={!backgroundMode || isFocused} cardSessionKey={expanded} initialFlat={courseFlat} onFlatChange={setCourseFlat} onFollowChange={setFollowing} mapFollowing={following} followAthleteName={focusedLane?.name ?? me?.name ?? "your athlete"} onFollowChipPress={expanded && !queued ? () => toggleFollow(() => setCourseTarget(null)) : undefined} hiddenIds={hiddenIds} lanes={fieldLanes} unit={arena.unit} selectedId={expanded ? (selectedId ?? "") : ""} focusRequest={expanded ? focusRequest : 0} onSelect={id => { if (!hold.current?.suppressSelection()) selectAthlete(id); }} course={course} error={courseError} onRetry={retryCourse} distanceTarget={courseTarget} finishRouteMetres={finishRouteMetres} goalLabel={personalGoalFormatted ? `Goal · ${personalGoalFormatted}` : null} goalReached={personalGoalReached} replay={courseReplay} replayPlaying={timeline.playing} scrubbing={timeline.scrubbing} onMapChromeChange={onOptionsChange ? handleMapChromeChange : undefined} optionsTop={expanded && !queued ? Math.max(insets.top, 0) + 6 : null} controlsBottom={expanded ? safeBottom + 136 + (backgroundMode ? 0 : 128) : 8} overlaysHidden={overlaysHidden} />
         </View>
         {!expanded ? <Pressable accessibilityRole="button" accessibilityLabel="Open 3D course in full screen" onPress={expandField} style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "flex-end", paddingBottom: 10 }}>
           <View pointerEvents="none" style={{ overflow: "hidden", backgroundColor: "transparent", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Tap to open full screen</Text></View>
@@ -816,6 +836,15 @@ const f=useFocusStyles();
           unit={arena.unit}
           scores={scores}
           selectedId={standingsOnly ? standingsSelectedId : selectedId}
+          weeklyGoal={
+            !chartSleepMode && personalGoalFormatted && personalGoalDisplayValue > 0
+              ? {
+                  value: personalGoalDisplayValue,
+                  label: `Weekly goal · ${personalGoalFormatted}`,
+                  reached: personalGoalReached,
+                }
+              : null
+          }
           onSelectAthlete={(lane) => onFocusAthlete ? onFocusAthlete(lane.id) : selectAthlete(lane.id)}
         />
       </View>}

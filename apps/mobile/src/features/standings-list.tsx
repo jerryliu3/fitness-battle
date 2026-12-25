@@ -1,12 +1,15 @@
+import { Fragment } from "react";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { Pressable, Text, View } from "react-native";
 import {
+  MEDAL_GOLD,
   PARTICIPANT_SELECTED_GOLD,
   PARTICIPANT_UNSELECTED_SILVER,
   arenaValueDecimals,
   formatImmersiveScore,
   rankSymbolForScore,
   standingsBar,
+  weeklyGoalStandingsIndex,
 } from "@fitness-battle/shared";
 import { useThemeColors } from "../theme";
 import { useFocusStyles } from "../ui/focus";
@@ -22,6 +25,12 @@ export interface StandingsRowItem {
   value: number;
 }
 
+export interface StandingsWeeklyGoalLine {
+  value: number;
+  label: string;
+  reached?: boolean;
+}
+
 /** Shared ranked athlete standings list used in both Compete and Overtake Replay. */
 export function StandingsList<T extends StandingsRowItem>({
   ranked,
@@ -29,6 +38,7 @@ export function StandingsList<T extends StandingsRowItem>({
   unit,
   scores = [],
   selectedId,
+  weeklyGoal = null,
   onSelectAthlete,
   onOpenProfile,
 }: {
@@ -37,6 +47,7 @@ export function StandingsList<T extends StandingsRowItem>({
   unit: string;
   scores?: readonly { id: string; elo?: number | null }[];
   selectedId?: string | null;
+  weeklyGoal?: StandingsWeeklyGoalLine | null;
   onSelectAthlete?: (lane: T) => void;
   onOpenProfile?: (lane: T, rank: number) => void;
 }) {
@@ -46,18 +57,64 @@ export function StandingsList<T extends StandingsRowItem>({
   const leaderValue = Math.max(ranked[0]?.value ?? 0, 0.0001);
   const place = (value: number) => 1 + ranked.filter((lane) => lane.value > value).length;
   const decimals = arenaValueDecimals(unit);
+  const goalIndex = weeklyGoal && weeklyGoal.value > 0
+    ? weeklyGoalStandingsIndex(ranked, weeklyGoal.value)
+    : -1;
+  const goalAccent = weeklyGoal?.reached ? MEDAL_GOLD.srgb : PARTICIPANT_UNSELECTED_SILVER;
+  const renderGoalLine = () => (
+    <View
+      accessibilityRole="text"
+      accessibilityLabel={weeklyGoal?.label}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        paddingVertical: 6,
+        paddingHorizontal: 8,
+      }}
+    >
+      <View
+        style={{
+          flex: 1,
+          borderTopWidth: 1.5,
+          borderStyle: "dashed",
+          borderColor: goalAccent,
+          opacity: weeklyGoal?.reached ? 1 : 0.7,
+        }}
+      />
+      <Text
+        style={[
+          textStyle("caption"),
+          { color: goalAccent, fontWeight: "600" },
+        ]}
+      >
+        {weeklyGoal?.reached ? `✓ ${weeklyGoal.label}` : weeklyGoal?.label}
+      </Text>
+      <View
+        style={{
+          flex: 1,
+          borderTopWidth: 1.5,
+          borderStyle: "dashed",
+          borderColor: goalAccent,
+          opacity: weeklyGoal?.reached ? 1 : 0.7,
+        }}
+      />
+    </View>
+  );
 
   return (
     <View>
-      {ranked.map((lane) => {
+      {ranked.map((lane, index) => {
         if (hiddenIds.includes(lane.id)) {
           return (
-            <View
-              key={lane.id}
-              style={{ minHeight: 60 }}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            />
+            <Fragment key={lane.id}>
+              {goalIndex === index ? renderGoalLine() : null}
+              <View
+                style={{ minHeight: 60 }}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              />
+            </Fragment>
           );
         }
         const rank = place(lane.value);
@@ -65,10 +122,11 @@ export function StandingsList<T extends StandingsRowItem>({
         const elo = scores.find((row) => row.id === lane.id)?.elo;
         const isSelected = Boolean(selectedId && lane.id === selectedId);
         return (
-          <Animated.View
-            key={lane.id}
-            layout={reduceMotion ? undefined : LinearTransition.duration(240)}
-          >
+          <Fragment key={lane.id}>
+            {goalIndex === index ? renderGoalLine() : null}
+            <Animated.View
+              layout={reduceMotion ? undefined : LinearTransition.duration(240)}
+            >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${lane.name}, place ${rank}, ${lane.value.toFixed(decimals)} ${unit}`}
@@ -138,9 +196,11 @@ export function StandingsList<T extends StandingsRowItem>({
                 />
               </View>
             </Pressable>
-          </Animated.View>
+            </Animated.View>
+          </Fragment>
         );
       })}
+      {goalIndex === ranked.length ? renderGoalLine() : null}
     </View>
   );
 }

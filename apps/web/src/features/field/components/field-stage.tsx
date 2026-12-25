@@ -48,6 +48,10 @@ import {
   type CompeteArenaEvent,
   weeklyFieldFinishEntryElos,
   weeklyFieldFinishRouteMetres,
+  resolveWeeklyGoal,
+  formatWeeklyGoalValue,
+  weeklyGoalDisplayValue,
+  weeklyGoalRouteMetres,
   sportById,
 } from "@fitness-battle/shared";
 import { CompeteReplayPassChip } from "@/features/replay/compete-replay-pass-chip";
@@ -290,11 +294,27 @@ export function FieldStage({
     return Math.max(0.0001, liveMax);
   }, [timeline.index, timeline.frame, fieldLanes]);
   const fieldHigh = useMemo(() => arenaFieldHigh(fieldLanes), [fieldLanes]);
+  const personalWeeklyGoal = useMemo(
+    () => (state ? resolveWeeklyGoal(state, model.sport, competeNow(state)) : null),
+    [state, model.sport],
+  );
+  const personalGoalDisplayValue = useMemo(
+    () => (personalWeeklyGoal ? weeklyGoalDisplayValue(model.sport, personalWeeklyGoal.targetVolume, unit) : 0),
+    [personalWeeklyGoal, model.sport, unit],
+  );
+  const personalGoalFormatted = useMemo(
+    () => (personalWeeklyGoal && state ? formatWeeklyGoalValue(model.sport, personalWeeklyGoal.targetVolume, state.units) : null),
+    [personalWeeklyGoal, state, model.sport],
+  );
+  const personalGoalReached = personalGoalDisplayValue > 0 && total >= personalGoalDisplayValue - 1e-9;
   const finishRouteMetres = useMemo(() => {
     if (!course || !geographic) return null;
+    if (personalWeeklyGoal) {
+      return weeklyGoalRouteMetres(personalWeeklyGoal.targetVolume, course.length);
+    }
     const elos = weeklyFieldFinishEntryElos(boardRows ?? [], fieldLanes);
     return weeklyFieldFinishRouteMetres(model.sport, elos, course);
-  }, [course, geographic, boardRows, fieldLanes, model.sport]);
+  }, [course, geographic, personalWeeklyGoal, boardRows, fieldLanes, model.sport]);
   const clampViewCenter = useCallback(
     (value: number, viewSpan: number) =>
       timeline.frame ? value : clampCourseCenter(value, viewSpan, fieldHigh, unit, appearance.ground),
@@ -830,7 +850,7 @@ export function FieldStage({
             />
           ) : null}
           {viewDimension === "4d" && (persistent || tabActive) ? <div className="focus-geographic-host" style={{ position: "relative", height: persistent || lanesImmersive ? "100%" : 460 }}>
-            <GeographicCourse cardSessionKey={lanesImmersive} initialFlat={courseFlat} onFlatChange={setCourseFlat} lanes={fieldLanes} unit={unit} selectedId={lanesImmersive ? (backgroundMode ? activeSelectedId ?? "" : tappedId) : ""} focusRequest={lanesImmersive ? focusRequest : 0} onSelect={toggleSelect} course={course} error={courseError} onRetry={retryCourse} distanceTarget={lanesImmersive ? courseTarget : null} finishRouteMetres={finishRouteMetres} onResumeFollow={() => setCourseTarget(null)} replay={courseReplay} controlsBottom={lanesImmersive ? (backgroundMode ? 0 : spotlightCollapsed ? 136 : 236) + (replayState && !backgroundMode ? 128 : 0) : 8} />
+            <GeographicCourse cardSessionKey={lanesImmersive} initialFlat={courseFlat} onFlatChange={setCourseFlat} lanes={fieldLanes} unit={unit} selectedId={lanesImmersive ? (backgroundMode ? activeSelectedId ?? "" : tappedId) : ""} focusRequest={lanesImmersive ? focusRequest : 0} onSelect={toggleSelect} course={course} error={courseError} onRetry={retryCourse} distanceTarget={lanesImmersive ? courseTarget : null} finishRouteMetres={finishRouteMetres} goalLabel={personalGoalFormatted ? `Goal · ${personalGoalFormatted}` : null} goalReached={personalGoalReached} onResumeFollow={() => setCourseTarget(null)} replay={courseReplay} controlsBottom={lanesImmersive ? (backgroundMode ? 0 : spotlightCollapsed ? 136 : 236) + (replayState && !backgroundMode ? 128 : 0) : 8} />
             {lanesImmersive && backgroundMode && replayState && timeline.passChip ? (
               <CompeteReplayPassChip
                 sportLabel={`${sportById(model.sport).name} · Replay`}
@@ -983,6 +1003,15 @@ export function FieldStage({
               unit={unit}
               scores={scoreMap}
               selectedId={standingsSelectedId}
+              weeklyGoal={
+                !chartSleepMode && personalGoalFormatted && personalGoalDisplayValue > 0
+                  ? {
+                      value: personalGoalDisplayValue,
+                      label: `Weekly goal · ${personalGoalFormatted}`,
+                      reached: personalGoalReached,
+                    }
+                  : null
+              }
               onSelectAthlete={(lane) =>
                 onFocusAthlete ? onFocusAthlete(lane.id) : toggleSelect(lane.id)
               }

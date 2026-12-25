@@ -290,6 +290,15 @@ export {
   type PlanPhase,
   type SuggestionKind,
 } from "./suggestion";
+export {
+  computeWeeklyGoalVolume,
+  formatWeeklyGoalValue,
+  resolveWeeklyGoal,
+  weeklyGoalDisplayValue,
+  weeklyGoalRouteMetres,
+  weeklyGoalStandingsIndex,
+  type WeeklyGoalSnapshot,
+} from "./weekly-goal";
 export type { GoalDistance, TrainingGoal } from "./sports";
 export { parseManualActivity, manualActivityInstant } from "./manual-input";
 export { roundReveal, roundEnrollment } from "./round-reveal";
