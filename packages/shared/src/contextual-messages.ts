@@ -13,9 +13,24 @@ export type MessageTriggerType = "overtake" | "crew_activity" | "manual";
 
 export type MessageTone = "motivate" | "tease" | "respect";
 
+export type MessageReactionKey = "fire" | "clap" | "eyes" | "muscle";
+
+export interface MessageReactionOption {
+  key: MessageReactionKey;
+  emoji: string;
+  label: string;
+}
+
+export interface MessageReactionSummary {
+  key: MessageReactionKey;
+  count: number;
+  reacted: boolean;
+}
+
 export interface MessagePreset {
   key: string;
   trigger: MessageTriggerType;
+  scope?: MessageScopeType;
   tone: MessageTone;
   label: string;
   body: string;
@@ -46,6 +61,7 @@ export interface ContextualMessage {
   body: string;
   context: ContextualMessageContext;
   recipients: ContextualMessageRecipient[];
+  reactions?: MessageReactionSummary[];
   createdAt: string;
 }
 
@@ -109,14 +125,128 @@ export const OVERTAKE_MESSAGE_PRESETS: readonly MessagePreset[] = [
   },
 ] as const;
 
+export const MESSAGE_REACTIONS: readonly MessageReactionOption[] = [
+  { key: "fire", emoji: "🔥", label: "Fire" },
+  { key: "clap", emoji: "👏", label: "Clap" },
+  { key: "eyes", emoji: "👀", label: "Eyes" },
+  { key: "muscle", emoji: "💪", label: "Strong" },
+] as const;
+
+export function isMessageReactionKey(value: unknown): value is MessageReactionKey {
+  return (
+    typeof value === "string" &&
+    MESSAGE_REACTIONS.some((option) => option.key === value)
+  );
+}
+
+export function aggregateMessageReactions(
+  rows: ReadonlyArray<{ reaction_key: string; actor_user_id: string | null }>,
+  viewerUserId: string | null,
+): MessageReactionSummary[] {
+  const counts = new Map<MessageReactionKey, { count: number; reacted: boolean }>();
+  for (const row of rows) {
+    if (!isMessageReactionKey(row.reaction_key)) continue;
+    const entry = counts.get(row.reaction_key) ?? { count: 0, reacted: false };
+    entry.count += 1;
+    if (viewerUserId && row.actor_user_id === viewerUserId) {
+      entry.reacted = true;
+    }
+    counts.set(row.reaction_key, entry);
+  }
+  return MESSAGE_REACTIONS.flatMap((opt) => {
+    const entry = counts.get(opt.key);
+    return entry ? [{ key: opt.key, count: entry.count, reacted: entry.reacted }] : [];
+  });
+}
+
+export const FIELD_BROADCAST_PRESETS: readonly MessagePreset[] = [
+  {
+    key: "field_big_week",
+    trigger: "manual",
+    scope: "week_field",
+    tone: "motivate",
+    label: "Let’s have a big week!",
+    body: "Let’s have a big week!",
+  },
+  {
+    key: "field_logging_today",
+    trigger: "manual",
+    scope: "week_field",
+    tone: "tease",
+    label: "Who’s getting a session in today?",
+    body: "Who’s getting a session in today?",
+  },
+  {
+    key: "field_strong_week",
+    trigger: "manual",
+    scope: "week_field",
+    tone: "respect",
+    label: "Strong week everyone.",
+    body: "Strong week everyone.",
+  },
+  {
+    key: "field_final_push",
+    trigger: "manual",
+    scope: "week_field",
+    tone: "motivate",
+    label: "Final push — let’s go!",
+    body: "Final push — let’s go!",
+  },
+] as const;
+
+export const CREW_MESSAGE_PRESETS: readonly MessagePreset[] = [
+  {
+    key: "crew_hit_target",
+    trigger: "manual",
+    scope: "crew",
+    tone: "motivate",
+    label: "Let’s hit our target this week!",
+    body: "Let’s hit our target this week!",
+  },
+  {
+    key: "crew_nice_work",
+    trigger: "manual",
+    scope: "crew",
+    tone: "respect",
+    label: "Nice work out there!",
+    body: "Nice work out there!",
+  },
+  {
+    key: "crew_session_today",
+    trigger: "manual",
+    scope: "crew",
+    tone: "motivate",
+    label: "Who’s logging a session today?",
+    body: "Who’s logging a session today?",
+  },
+  {
+    key: "crew_keep_streak",
+    trigger: "manual",
+    scope: "crew",
+    tone: "motivate",
+    label: "Keep the streak alive!",
+    body: "Keep the streak alive!",
+  },
+] as const;
+
+const ALL_MESSAGE_PRESETS: readonly MessagePreset[] = [
+  ...OVERTAKE_MESSAGE_PRESETS,
+  ...FIELD_BROADCAST_PRESETS,
+  ...CREW_MESSAGE_PRESETS,
+];
+
 export function findMessagePreset(
   key: string | null | undefined,
   trigger: MessageTriggerType = "overtake",
+  scope?: MessageScopeType,
 ): MessagePreset | null {
   if (!key) return null;
   return (
-    OVERTAKE_MESSAGE_PRESETS.find(
-      (preset) => preset.key === key && preset.trigger === trigger,
+    ALL_MESSAGE_PRESETS.find(
+      (preset) =>
+        preset.key === key &&
+        preset.trigger === trigger &&
+        (!scope || !preset.scope || preset.scope === scope),
     ) ?? null
   );
 }

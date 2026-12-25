@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  aggregateMessageReactions,
   findMessagePreset,
   resolveSyntheticAthleteName,
   type ContextualMessage,
@@ -19,9 +20,16 @@ import { createRequestClient } from "@/lib/supabase/request";
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const SUPPORTED_SCOPES = new Set<MessageScopeType>(["week_field", "crew"]);
+
 interface RawRecipient {
   recipient_athlete_id: string;
   recipient_user_id: string | null;
+}
+
+interface RawReaction {
+  reaction_key: string;
+  actor_user_id: string | null;
 }
 
 interface RawMessageRow {
@@ -37,10 +45,13 @@ interface RawMessageRow {
   context: ContextualMessageContext | null;
   created_at: string;
   contextual_message_recipients?: RawRecipient[] | null;
+  message_reactions?: RawReaction[] | null;
 }
 
 interface RpcSendResult {
   created: boolean;
+  crewName?: string | null;
+  notifyUserIds?: string[];
   message: {
     id: string;
     scopeType: MessageScopeType;
@@ -117,14 +128,14 @@ export async function GET(request: Request) {
   }
 
   const params = new URL(request.url).searchParams;
-  const scopeType = params.get("scopeType");
+  const scopeType = params.get("scopeType") as MessageScopeType | null;
   const scopeId = params.get("scopeId");
   const rawLimit = Number(params.get("limit") ?? 50);
   const limit = Number.isFinite(rawLimit)
     ? Math.max(1, Math.min(50, Math.floor(rawLimit)))
     : 50;
 
-  if (scopeType !== "week_field" || !scopeId || !UUID_RE.test(scopeId)) {
+  if (!scopeType || !SUPPORTED_SCOPES.has(scopeType) || !scopeId || !UUID_RE.test(scopeId)) {
     return NextResponse.json({ error: "invalid_scope" }, { status: 400 });
   }
 
@@ -132,7 +143,7 @@ export async function GET(request: Request) {
   const { data, error } = await db
     .from("contextual_messages")
     .select(
-      "id, scope_type, scope_id, sender_athlete_id, sender_user_id, trigger_type, trigger_ref_id, preset_key, body, context, created_at, contextual_message_recipients(recipient_athlete_id, recipient_user_id)",
+      "id, scope_type, scope_id, sender_athlete_id, sender_user_id, trigger_type, trigger_ref_id, preset_key, body, context, created_at, contextual_message_recipients(recipient_athlete_id, recipient_user_id), message_reactions(reaction_key, actor_user_id)",
     )
     .eq("scope_type", scopeType)
     .eq("scope_id", scopeId)
@@ -186,6 +197,7 @@ export async function GET(request: Request) {
           avatarUrl: info.avatarUrl,
         };
       }),
+      reactions: aggregateMessageReactions(row.message_reactions ?? [], userId),
       createdAt: row.created_at,
     };
   });
@@ -197,24 +209,24 @@ function mapSendError(message: string): { status: number; error: string } {
   if (message.includes("already_sent")) {
     return { status: 409, error: "already_sent" };
   }
+  if (message.includes("rate_limited")) {
+    return { status: 429, error: "rate_limited" };
+  }
   if (message.includes("receipt_not_found")) {
     return { status: 404, error: "receipt_not_found" };
   }
-  if (
-    message.includes("not_in_field") ||
-    message.includes("receipt_expired") ||
-    message.includes("unavailable") ||
-    message.includes("invalid_preset") ||
-    message.includes("invalid_request")
-  ) {
-    const code = [
-      "not_in_field",
-      "receipt_expired",
-      "unavailable",
-      "invalid_preset",
-      "invalid_request",
-    ].find((k) => message.includes(k))!;
-    return { status: 400, error: code };
+  const badRequestCodes = [
+    "not_in_field",
+    "not_in_scope",
+    "scope_closed",
+    "receipt_expired",
+    "unavailable",
+    "invalid_preset",
+    "invalid_request",
+  ];
+  const matched = badRequestCodes.find((code) => message.includes(code));
+  if (matched) {
+    return { status: 400, error: matched };
   }
   return { status: 500, error: "message_not_saved" };
 }
@@ -231,21 +243,69 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     overtakeReceiptId?: unknown;
     presetKey?: unknown;
+    recipientAthleteIds?: unknown;
+    scopeType?: unknown;
+    scopeId?: unknown;
   } | null;
 
-  const overtakeReceiptId =
-    typeof body?.overtakeReceiptId === "string"
-      ? body.overtakeReceiptId.trim()
-      : "";
   const presetKey =
     typeof body?.presetKey === "string" ? body.presetKey.trim() : "";
+  const isBroadcast =
+    body?.overtakeReceiptId === undefined &&
+    typeof body?.scopeType === "string" &&
+    typeof body?.scopeId === "string";
 
-  if (!UUID_RE.test(overtakeReceiptId)) {
-    return NextResponse.json({ error: "invalid_receipt" }, { status: 400 });
-  }
-  const preset = findMessagePreset(presetKey, "overtake");
-  if (!preset) {
-    return NextResponse.json({ error: "invalid_preset" }, { status: 400 });
+  let rpcName: "send_scope_broadcast_message" | "send_contextual_message";
+  let rpcArgs: Record<string, unknown>;
+  let presetBody: string;
+
+  if (isBroadcast) {
+    const scopeType = body!.scopeType as MessageScopeType;
+    const scopeId = (body!.scopeId as string).trim();
+    if (!SUPPORTED_SCOPES.has(scopeType) || !UUID_RE.test(scopeId)) {
+      return NextResponse.json({ error: "invalid_scope" }, { status: 400 });
+    }
+    const preset = findMessagePreset(presetKey, "manual", scopeType);
+    if (!preset) {
+      return NextResponse.json({ error: "invalid_preset" }, { status: 400 });
+    }
+    presetBody = preset.body;
+    rpcName = "send_scope_broadcast_message";
+    rpcArgs = {
+      p_sender_user_id: userId,
+      p_scope_type: scopeType,
+      p_scope_id: scopeId,
+      p_preset_key: preset.key,
+      p_body: preset.body,
+    };
+  } else {
+    const overtakeReceiptId =
+      typeof body?.overtakeReceiptId === "string"
+        ? body.overtakeReceiptId.trim()
+        : "";
+    if (!UUID_RE.test(overtakeReceiptId)) {
+      return NextResponse.json({ error: "invalid_receipt" }, { status: 400 });
+    }
+    const preset = findMessagePreset(presetKey, "overtake");
+    if (!preset) {
+      return NextResponse.json({ error: "invalid_preset" }, { status: 400 });
+    }
+    presetBody = preset.body;
+    const recipientIds = Array.isArray(body?.recipientAthleteIds)
+      ? body.recipientAthleteIds
+          .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+          .map((id) => id.trim())
+      : null;
+    rpcName = "send_contextual_message";
+    rpcArgs = {
+      p_sender_user_id: userId,
+      p_overtake_receipt_id: overtakeReceiptId,
+      p_preset_key: preset.key,
+      p_body: preset.body,
+      ...(recipientIds && recipientIds.length > 0
+        ? { p_recipient_athlete_ids: recipientIds }
+        : {}),
+    };
   }
 
   let serviceDb: SupabaseClient;
@@ -258,19 +318,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data, error } = await serviceDb.rpc("send_contextual_message", {
-    p_sender_user_id: userId,
-    p_overtake_receipt_id: overtakeReceiptId,
-    p_preset_key: preset.key,
-    p_body: preset.body,
-  });
-
+  const { data, error } = await serviceDb.rpc(rpcName, rpcArgs);
   if (error || !data) {
     const mapped = mapSendError(error?.message ?? "");
     return NextResponse.json({ error: mapped.error }, { status: mapped.status });
   }
-
   const result = data as RpcSendResult;
+
   const recipientUserIds = result.recipients
     .map((r) => r.userId)
     .filter((id): id is string => Boolean(id));
@@ -304,11 +358,16 @@ export async function POST(request: Request) {
         avatarUrl: info.avatarUrl,
       };
     }),
+    reactions: [],
     createdAt: result.message.createdAt,
   };
 
   // Best-effort reciprocal push delivery (never fails message creation).
-  if (result.created && recipientUserIds.length > 0) {
+  const pushTargets = isBroadcast
+    ? (result.notifyUserIds ?? []).filter((id) => UUID_RE.test(id))
+    : recipientUserIds;
+
+  if (result.created && pushTargets.length > 0) {
     try {
       const senderCanReceive = await canUserReceiveLivePush(
         serviceDb,
@@ -317,20 +376,29 @@ export async function POST(request: Request) {
       );
       if (senderCanReceive) {
         const senderTitleName =
-          profiles.get(userId)?.name?.trim() || "A rival";
+          profiles.get(userId)?.name?.trim() || (isBroadcast ? "A crewmate" : "A rival");
+        const title =
+          result.message.scopeType === "crew"
+            ? result.crewName?.trim()
+              ? `${senderTitleName} in ${result.crewName.trim()}`
+              : `${senderTitleName} posted to your crew`
+            : `${senderTitleName} passed you`;
         const sport = result.message.context?.sport;
-        const path = sport
-          ? `/(tabs)/arena?sport=${encodeURIComponent(sport)}`
-          : "/(tabs)/arena";
+        const path =
+          result.message.scopeType === "crew"
+            ? "/(tabs)/field"
+            : sport
+              ? `/(tabs)/arena?sport=${encodeURIComponent(sport)}`
+              : "/(tabs)/arena";
         await Promise.allSettled(
-          recipientUserIds.map((recipientId) =>
+          pushTargets.map((recipientId) =>
             deliverNotificationToUser(
               serviceDb,
               recipientId,
               {
                 category: "rival_moves",
-                title: `${senderTitleName} passed you`,
-                body: preset.body,
+                title,
+                body: presetBody,
                 path,
               },
               {
