@@ -28,7 +28,7 @@ export function CourseGoalPin({
   return (
     <View
       accessibilityRole="image"
-      accessibilityLabel={reached ? `${label}, reached` : label}
+      accessibilityLabel={label === "Goal" ? "Race goal" : reached ? `${label}, reached` : label}
       collapsable={false}
       style={{ minWidth: layout.width, minHeight: layout.height, alignItems: "center" }}
     >
