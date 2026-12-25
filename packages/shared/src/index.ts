@@ -71,6 +71,7 @@ export * from "./sampleRoute";
 export * from "./competition-course";
 export * from "./map-matching";
 export * from "./competition-moments";
+export * from "./contextual-messages";
 export * from "./floating-core";
 export * from "./competition-replay";
 

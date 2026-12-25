@@ -30,6 +30,7 @@ vi.mock("react-native-reanimated", () => ({
 }));
 vi.mock("./competition-timeline-context", () => ({ useCompetitionTimeline: () => mocks.timeline }));
 vi.mock("./use-event-activity", () => ({ useEventActivity: () => ({ rows: [], loading: false }) }));
+vi.mock("./use-field-messages", () => ({ useFieldMessages: () => [] }));
 vi.mock("../lib/athlete-blocks", () => ({ useAthleteBlocks: () => ({ blocks: mocks.blocks }) }));
 vi.mock("../ui/use-reduced-motion", () => ({ useReducedMotion: () => false }));
 vi.mock("../ui/rank-symbol", () => ({ RankAvatar: "Avatar" }));

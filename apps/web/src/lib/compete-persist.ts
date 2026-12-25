@@ -253,7 +253,16 @@ export async function persistCompeteAccount(
       if (authority) {
         if (!data || typeof data.updatedAt !== "string" || typeof data.lifetimeOvertakes !== "number") throw new Error("account_not_saved");
         state.lifetimeOvertakes = data.lifetimeOvertakes;
-        const committed = moments.map(moment => ({ ...overtakeMomentForUnits(moment, state.units), id: overtakeReceiptId(userId, data.updatedAt, moment.sport) }));
+        const receiptList = Array.isArray(data.receipts) ? data.receipts as Array<{ id?: unknown; sport?: unknown; fieldId?: unknown }> : [];
+        const receiptBySport = new Map(receiptList.filter((r): r is { id: string; sport: string; fieldId?: string | null } => typeof r?.id === "string" && typeof r?.sport === "string").map(r => [r.sport, r]));
+        const committed = moments.map(moment => {
+          const receipt = receiptBySport.get(moment.sport);
+          return {
+            ...overtakeMomentForUnits(moment, state.units),
+            id: overtakeReceiptId(userId, data.updatedAt, moment.sport),
+            ...(receipt ? { receiptId: receipt.id, fieldId: receipt.fieldId ?? moment.fieldId } : {}),
+          };
+        });
         // A following preference save or GET baseline commit must still deliver
         // earlier unacknowledged sports if the first response was lost.
         const retained = (state.committedOvertakeMoments ?? []).filter(moment => state.enrollments.some(enrollment =>
@@ -410,7 +419,7 @@ export async function loadCompeteAccount(
     db.from("fitness_connections").select("provider, status").eq("user_id", userId),
     loadEffortScoreEvents(db, userId),
     loadAllRecordAttempts(db, userId),
-    db.from("overtake_receipts").select("account_revision,sport,moment").eq("user_id", userId).order("account_revision", { ascending: false }).limit(50),
+    db.from("overtake_receipts").select("id,field_id,account_revision,sport,moment").eq("user_id", userId).order("account_revision", { ascending: false }).limit(50),
     db.from("fitness_history_imports").select("effort_boost").eq("user_id", userId).maybeSingle(),
   ]);
 
@@ -700,7 +709,12 @@ export async function loadCompeteAccount(
     effortScoreEvents,
     committedOvertakeMoments: (overtakeResult.data ?? []).filter(row =>
       enrollments.some(enrollment => enrollment.sport === row.sport && Date.parse(enrollment.waveStart) === Date.parse(row.moment?.periodStart ?? ""))
-    ).map(row => ({ ...overtakeMomentForUnits(row.moment as CompetitionMoment, state.units), id: overtakeReceiptId(userId, row.account_revision, row.sport) })),
+    ).map(row => ({
+      ...overtakeMomentForUnits(row.moment as CompetitionMoment, state.units),
+      id: overtakeReceiptId(userId, row.account_revision, row.sport),
+      receiptId: row.id ? String(row.id) : undefined,
+      fieldId: row.field_id ? String(row.field_id) : undefined,
+    })),
     enrollments,
     activities,
     sleepNights,

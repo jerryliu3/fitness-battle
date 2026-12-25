@@ -9,6 +9,7 @@ class ApiRequestError extends Error {
 
 function invalidationPrefixes(path: string): readonly string[] | undefined {
   if (path.startsWith("/api/crews")) return ["/api/crews"];
+  if (path.startsWith("/api/messages")) return ["/api/messages"];
   if (path.startsWith("/api/special-events")) return ["/api/special-events", "/api/crews/derby"];
   if (
     path.startsWith("/api/issues") ||

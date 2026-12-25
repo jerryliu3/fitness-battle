@@ -56,6 +56,17 @@ function liveTokens(
   return [];
 }
 
+/** Whether our delivery system expects a live push to reach this user for a category. */
+export async function canUserReceiveLivePush(
+  supabase: SupabaseClient,
+  userId: string,
+  category: NotificationDeliveryPayload["category"],
+): Promise<boolean> {
+  const remote = await loadRemoteNotificationState(supabase, userId);
+  if (!canDeliverNotification(remote.prefs, category)) return false;
+  return liveTokens(remote.devices, remote.prefs).length > 0;
+}
+
 /** Shared delivery used by /test, /send, and future product hooks. */
 export async function deliverNotificationToUser(
   supabase: SupabaseClient,

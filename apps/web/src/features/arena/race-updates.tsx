@@ -3,16 +3,18 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { RankAvatar } from "@/ui/rank-symbol";
 import { useCompetitionTimeline } from "./competition-timeline-context";
-import { competeNow, competitionActivityLog, competitionMomentFeedEntries, competitionReplayTimeMs, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
+import { competeNow, competitionActivityLog, competitionMomentFeedEntries, competitionReplayTimeMs, formatCompetitionFeedTimestampForState, mergeContextualMessagesIntoFeed, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
 import { AppParagraph, AppText } from "@/ui/section";
 import { CompeteIcon } from "./event-home";
 import { useEventActivity } from "./use-event-activity";
+import { useFieldMessages } from "./use-field-messages";
 
 export function RaceUpdates({ state, sport, active, moment, revealCount }: { state: CompeteState; sport: SportId; active: boolean; moment?: CompetitionMoment; revealCount?: number }) {
   const timeline = useCompetitionTimeline();
   const fallback = useEventActivity(state, sport, active && !timeline);
+  const fieldMessages = useFieldMessages(state, sport, active && !moment);
   const completed = Math.floor(timeline?.cursor ?? 0);
-  const rows = useMemo(() => {
+  const activityRows = useMemo(() => {
     if (timeline?.index) return competitionActivityLog(timeline.index, [], completed);
     if (timeline) return [];
     if (!moment) return fallback.rows;
@@ -36,6 +38,17 @@ export function RaceUpdates({ state, sport, active, moment, revealCount }: { sta
       ? fallback.rows.flatMap((row, index) => (index === youIndex ? entries : [row]))
       : [...entries, ...fallback.rows];
   }, [timeline?.index, completed, fallback.rows, fallback.scope, moment, revealCount, sport, state]);
+  const rows = useMemo(() => {
+    const replayLimitMs =
+      timeline?.index && completed < timeline.count
+        ? competitionReplayTimeMs(timeline.index, completed)
+        : null;
+    const scopedMessages =
+      replayLimitMs != null
+        ? fieldMessages.filter((m) => Date.parse(m.createdAt) <= replayLimitMs)
+        : fieldMessages;
+    return mergeContextualMessagesIntoFeed(activityRows, scopedMessages);
+  }, [activityRows, fieldMessages, timeline?.index, timeline?.count, completed]);
   const loading = timeline ? !timeline.ready : fallback.loading;
   const error = timeline?.error ?? fallback.error;
   const retry = timeline?.retry ?? fallback.retry;
