@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CREW_MESSAGE_PRESETS,
   FIELD_BROADCAST_PRESETS,
+  MAX_FREE_TEXT_MESSAGE_LENGTH,
   MESSAGE_REACTIONS,
   OVERTAKE_MESSAGE_GRACE_MS,
   OVERTAKE_MESSAGE_PRESETS,
@@ -11,8 +12,10 @@ import {
   findMessagePreset,
   formatRecipientNames,
   isMessageReactionKey,
+  isMessageReportReason,
   mergeContextualMessagesIntoFeed,
   resolveSyntheticAthleteName,
+  validateFreeTextMessage,
   type CompetitionFeedRow,
   type ContextualMessage,
 } from "./contextual-messages";
@@ -174,5 +177,26 @@ describe("contextual-messages", () => {
       { key: "fire", count: 2, reacted: true },
       { key: "clap", count: 1, reacted: false },
     ]);
+  });
+
+  it("validates free-text messages and report reasons", () => {
+    expect(validateFreeTextMessage("  Great   run today! \n ")).toEqual({
+      ok: true,
+      body: "Great run today!",
+    });
+    expect(validateFreeTextMessage("   ")).toEqual({
+      ok: false,
+      error: "empty_message",
+    });
+    expect(validateFreeTextMessage("a".repeat(MAX_FREE_TEXT_MESSAGE_LENGTH + 1))).toEqual({
+      ok: false,
+      error: "message_too_long",
+    });
+    expect(validateFreeTextMessage("check out https://spam.example")).toEqual({
+      ok: false,
+      error: "blocked_content",
+    });
+    expect(isMessageReportReason("harassment")).toBe(true);
+    expect(isMessageReportReason("bogus")).toBe(false);
   });
 });

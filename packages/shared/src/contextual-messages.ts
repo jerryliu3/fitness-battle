@@ -13,6 +13,44 @@ export type MessageTriggerType = "overtake" | "crew_activity" | "manual";
 
 export type MessageTone = "motivate" | "tease" | "respect";
 
+export type MessageReportReason = "harassment" | "spam" | "inappropriate" | "other";
+
+export const MESSAGE_REPORT_REASONS: readonly MessageReportReason[] = [
+  "harassment",
+  "spam",
+  "inappropriate",
+  "other",
+] as const;
+
+export const MAX_FREE_TEXT_MESSAGE_LENGTH = 280;
+
+export function isMessageReportReason(value: unknown): value is MessageReportReason {
+  return (
+    typeof value === "string" &&
+    (MESSAGE_REPORT_REASONS as readonly string[]).includes(value)
+  );
+}
+
+const BLOCKED_CONTENT_RE =
+  /\b(kys|kill yourself|faggot|nigger|chink|spic|retard|cunt)\b|https?:\/\/\S+/i;
+
+export type FreeTextValidationResult =
+  | { ok: true; body: string }
+  | { ok: false; error: "empty_message" | "message_too_long" | "blocked_content" };
+
+export function validateFreeTextMessage(raw: unknown): FreeTextValidationResult {
+  if (typeof raw !== "string") return { ok: false, error: "empty_message" };
+  const normalized = raw.replace(/\s+/g, " ").trim();
+  if (normalized.length === 0) return { ok: false, error: "empty_message" };
+  if (normalized.length > MAX_FREE_TEXT_MESSAGE_LENGTH) {
+    return { ok: false, error: "message_too_long" };
+  }
+  if (BLOCKED_CONTENT_RE.test(normalized)) {
+    return { ok: false, error: "blocked_content" };
+  }
+  return { ok: true, body: normalized };
+}
+
 export type MessageReactionKey = "fire" | "clap" | "eyes" | "muscle";
 
 export interface MessageReactionOption {
@@ -62,6 +100,7 @@ export interface ContextualMessage {
   context: ContextualMessageContext;
   recipients: ContextualMessageRecipient[];
   reactions?: MessageReactionSummary[];
+  parentId?: string | null;
   createdAt: string;
 }
 
