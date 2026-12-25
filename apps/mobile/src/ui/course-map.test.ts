@@ -2,6 +2,8 @@ vi.mock("./course-liquid-surge", () => ({
   CourseLiquidAvatar: "CourseLiquidAvatar",
   CourseLiquidRoute: "CourseLiquidRoute",
   courseLiquidTrimDistances: () => [0, 1],
+  courseTrimAtPosition: (course: { length: number }, _trim: number[], position: { metres: number }) =>
+    Math.max(0, Math.min(1, position.metres / course.length)),
 }));
 vi.mock("./user-avatar", () => ({ UserAvatar: "UserAvatar" }));
 vi.mock("./map-attribution", () => ({ MapAttribution: "MapAttribution" }));
@@ -735,6 +737,29 @@ it("gives native fueling a fixed plan and removes the primary view annotation", 
     fuelReplayClock: true, fuelReplayProgress: 0.5, fuelReplayEpoch: 2,
   } } }));
   expect(onProgress).toHaveBeenCalledWith(0.5, 2);
+});
+
+it("uses a static trail layer and native line-trim-offset for Compete replay when the native clock is available", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const course = createRaceCourse("Compete static trail", [[.1, .1], [.12, .1]]);
+  const draw = (value: number) => createElement(CourseMap, {
+    course,
+    lanes: [{ id: "you", name: "You", initials: "Y", value, you: true }, { id: "peer", name: "Peer", initials: "P", value: 1 }],
+    unit: "km", selectedId: "you", focusRequest: 0, onSelect: vi.fn(), mapFollowing: true,
+    replay: { nearestId: "peer", focus: 1, passEffects: [] },
+  });
+  await act(async () => { renderer = create(draw(0.5), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
+  await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
+  await act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({
+    nativeEvent: { gestures: { fuelReplayClock: true } },
+  }));
+  const painted = renderer.root.findAllByType("Line" as never).find(line => line.props.id === "compete-replay-painted");
+  expect(painted?.props.style.lineTrimOffset).toEqual([0, 1]);
+  const firstTrim = renderer.root.findByType("Map" as never).props.gestureSettings.replayTrailTrim;
+  expect(firstTrim).toBeGreaterThan(0);
+  await act(async () => renderer.update(draw(1.0)));
+  const secondTrim = renderer.root.findByType("Map" as never).props.gestureSettings.replayTrailTrim;
+  expect(secondTrim).toBeGreaterThan(firstTrim);
 });
 
 it("keeps the selected Steps portrait at the same geographic coordinate as the replay camera", async () => {

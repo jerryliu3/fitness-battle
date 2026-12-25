@@ -51,6 +51,23 @@ export function courseLiquidTrimDistances(course: RaceCourse) {
   return offsets.map(offset => total ? offset / total : 0);
 }
 
+export function courseTrimAtPosition(course: RaceCourse, trimDistances: readonly number[], position: RoutePosition) {
+  const { segment, coordinate, metres } = position;
+  if (metres >= course.length) return 1;
+  const [lng, lat] = course.coordinates[segment];
+  const [nextLng, nextLat] = course.coordinates[segment + 1];
+  const y = projectedY(lat);
+  const dx = longitudeDelta(lng, nextLng);
+  const dy = projectedY(nextLat) - y;
+  const squaredLength = dx * dx + dy * dy;
+  // Project only onto the known segment, so nearby crossings never compete for the tip.
+  const fraction = squaredLength > 0
+    ? (longitudeDelta(lng, coordinate[0]) * dx + (projectedY(coordinate[1]) - y) * dy) / squaredLength
+    : 0;
+  const t = Math.max(0, Math.min(1, fraction));
+  return trimDistances[segment] + t * (trimDistances[segment + 1] - trimDistances[segment]);
+}
+
 const NATIVE_PAINT = {
   lineColor: "#F6B21A", lineWidth: LIQUID_SURGE_CONFIG.baseRibbonWidthPx,
   lineTrimOffset: [0, 1] as [number, number], lineJoin: "round" as const, lineEmissiveStrength: 1,
@@ -70,20 +87,8 @@ export function CourseLiquidRoute({ course, position, surge, scrimColor, trimDis
     geometry: { type: "LineString" as const, coordinates: course.coordinates },
   }), [course]);
   const width = LIQUID_SURGE_CONFIG.baseRibbonWidthPx;
-  const { segment, coordinate, metres } = position;
-  const [lng, lat] = course.coordinates[segment];
-  const [nextLng, nextLat] = course.coordinates[segment + 1];
-  const y = projectedY(lat);
-  const dx = longitudeDelta(lng, nextLng);
-  const dy = projectedY(nextLat) - y;
-  const squaredLength = dx * dx + dy * dy;
-  // Project only onto the known segment, so nearby crossings never compete for the tip.
-  const fraction = squaredLength > 0
-    ? (longitudeDelta(lng, coordinate[0]) * dx + (projectedY(coordinate[1]) - y) * dy) / squaredLength
-    : 0;
-  const t = Math.max(0, Math.min(1, fraction));
   // The gold records the earned route. Turning back does not erase it.
-  const tip = metres >= course.length ? 1 : trimDistances[segment] + t * (trimDistances[segment + 1] - trimDistances[segment]);
+  const tip = courseTrimAtPosition(course, trimDistances, position);
 
   return (
     <>

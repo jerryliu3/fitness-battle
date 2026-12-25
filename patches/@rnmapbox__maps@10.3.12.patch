@@ -706,7 +706,7 @@ index 0000000000000000000000000000000000000000..9bc8a3ee3f12acff9106b49c8bc9e528
 +    }
 +}
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
-index 1b7d51764ace734d51227a4b14a8bc0188e582cf..23b8aca4d702f8d239c8f00f8ba1613a02893d85 100644
+index 1b7d51764ace734d51227a4b14a8bc0188e582cf..2b1631f833a9dbf33bb43b1b486db8c69258f303 100644
 --- a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
 @@ -6,6 +6,7 @@ import android.graphics.Region
@@ -747,7 +747,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..23b8aca4d702f8d239c8f00f8ba1613a
  
  
  fun <T> MutableList<T>.removeIf21(predicate: (T) -> Boolean): Boolean {
-@@ -228,6 +239,239 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -228,6 +239,242 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
      /** Whether `gestureSettings.pinchPanEnabled` is set, so it must not be overridden temporarily. */
      var pinchPanEnabledSetByApp = false
  
@@ -755,6 +755,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..23b8aca4d702f8d239c8f00f8ba1613a
 +        var syncReplayFollow: Boolean = false,
 +        var syncReplayMarkers: Boolean = false,
 +        var scrubbingReplay: Boolean = false,
++        var replayTrailTrim: Double? = null,
 +    )
 +
 +    var replayGestureSettings = ReplayGestureSettings()
@@ -854,10 +855,12 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..23b8aca4d702f8d239c8f00f8ba1613a
 +            syncReplayFollow = map.getAndLogIfNotBoolean("syncReplayFollow", LOG_TAG) == true,
 +            syncReplayMarkers = map.getAndLogIfNotBoolean("syncReplayMarkers", LOG_TAG) == true,
 +            scrubbingReplay = map.getAndLogIfNotBoolean("scrubbingReplay", LOG_TAG) == true,
++            replayTrailTrim = if (map.hasKey("replayTrailTrim") && !map.isNull("replayTrailTrim")) map.getDouble("replayTrailTrim") else null,
 +        )
 +        val markersChanged = previous.syncReplayMarkers != next.syncReplayMarkers
 +        val stoppedFollowing = previous.syncReplayFollow && !next.syncReplayFollow
 +        replayGestureSettings = next
++        replayFollowCamera.setTrailTrim(next.replayTrailTrim)
 +        if (fuelReplay.active) replayFollowCamera.schedule()
 +        if (stoppedFollowing) {
 +            replayFollowCamera.interruptFuelZoom()
@@ -987,7 +990,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..23b8aca4d702f8d239c8f00f8ba1613a
      private var styleLoaded = false
  
      private var mHandledMapChangedEvents: HashSet<String>? = null
-@@ -384,6 +628,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -384,6 +631,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
  
      fun<T> mapGestureBegin(type:MapGestureType, gesture: T) {
          isGestureActive = true
@@ -995,7 +998,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..23b8aca4d702f8d239c8f00f8ba1613a
          mCameraChangeTracker.setReason(CameraChangeReason.USER_GESTURE)
          handleMapChangedEvent(EventTypes.REGION_WILL_CHANGE)
      }
-@@ -394,6 +639,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -394,6 +642,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
      }
      fun<T> mapGestureEnd(type: MapGestureType, gesture: T) {
          isGestureActive = false
@@ -1003,7 +1006,7 @@ index 1b7d51764ace734d51227a4b14a8bc0188e582cf..23b8aca4d702f8d239c8f00f8ba1613a
      }
  
      fun init() {
-@@ -1738,6 +1984,27 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -1738,6 +1987,27 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
          return opaque
      }
  
@@ -1075,10 +1078,10 @@ index d62ffac494f652630ce89e4500d9a8454029048f..b21e24d28fe6ec0ea1456da8432b239d
      @ReactProp(name = "pitchEnabled")
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..c05a9c917a01dc96dd2fea446b03f609376047e2
+index 0000000000000000000000000000000000000000..0f79bb01e37e64ed5f1d9267b0d614d18a95e10a
 --- /dev/null
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,437 @@
 +package com.rnmapbox.rnmbx.components.mapview
 +
 +import android.view.Choreographer
@@ -1201,6 +1204,87 @@ index 0000000000000000000000000000000000000000..c05a9c917a01dc96dd2fea446b03f609
 +    }
 +}
 +
++internal class ReplayScalarMotion {
++    private var from: Double? = null
++    private var target: Double? = null
++    private var pending: Double? = null
++    private var started = 0.0
++    private var duration = 0.064
++    private var buffered = false
++    private val samples = ArrayList<Pair<Double, Double>>()
++    private val playbackDelay = 0.140
++
++    val hasPendingTarget get() = pending != null
++
++    fun enqueue(value: Double): Boolean {
++        if (!value.isFinite()) return false
++        val clamped = value.coerceIn(0.0, 1.0)
++        val prev = pending ?: target
++        if (prev != null && abs(prev - clamped) <= 1e-7) return false
++        pending = clamped
++        return true
++    }
++
++    fun value(at: Double): Double? {
++        if (buffered && samples.isNotEmpty()) {
++            val presentation = at - playbackDelay
++            val first = samples.first()
++            if (samples.size <= 1 || presentation <= first.first) return first.second
++            val upper = samples.indexOfFirst { it.first >= presentation }
++            if (upper < 0) return samples.last().second
++            val previous = samples[upper - 1]
++            val next = samples[upper]
++            val fraction = (presentation - previous.first) / (next.first - previous.first)
++            return previous.second + (next.second - previous.second) * fraction
++        }
++        val t = target ?: return null
++        val f = from ?: return t
++        val fraction = ((at - started) / duration).coerceIn(0.0, 1.0)
++        return f + (t - f) * fraction
++    }
++
++    fun isMoving(at: Double): Boolean {
++        if (buffered) return samples.size > 1 && at - playbackDelay < (samples.lastOrNull()?.first ?: at)
++        return from != null && at < started + duration
++    }
++
++    fun advance(at: Double, stepDuration: Double, useBuffer: Boolean): Double? {
++        if (useBuffer != buffered) {
++            val previous = value(at)
++            pending = pending ?: target
++            target = previous
++            from = null
++            samples.clear()
++            if (useBuffer && previous != null) samples.add(at - playbackDelay to previous)
++            buffered = useBuffer
++        }
++        if (buffered) {
++            pending?.let { next ->
++                target = next
++                pending = null
++                if (samples.lastOrNull()?.first == at) samples.removeAt(samples.size - 1)
++                samples.add(at to next)
++            }
++            while (samples.size > 1 && samples[1].first <= at - playbackDelay) samples.removeAt(0)
++            return value(at)
++        }
++        val current = value(at)
++        pending?.let { next ->
++            from = current
++            target = next
++            pending = null
++            started = at
++            duration = stepDuration
++        }
++        return current ?: from ?: target
++    }
++
++    fun reset() {
++        from = null; target = null; pending = null
++        started = 0.0; buffered = false; samples.clear()
++    }
++}
++
 +internal fun replayCoordinate(from: Point, to: Point, fraction: Double): Point {
 +    if (fraction == 1.0) return to
 +    var delta = ((to.longitude() - from.longitude()) % 360.0 + 540.0) % 360.0 - 180.0
@@ -1216,6 +1300,8 @@ index 0000000000000000000000000000000000000000..c05a9c917a01dc96dd2fea446b03f609
 +    private val mapRef = WeakReference(map)
 +    private var choreographerActive = false
 +    private val center = ReplayCoordinateMotion()
++    private val trailTrim = ReplayScalarMotion()
++    private var lastTrimPainted: Double? = null
 +    private var lastSample: Double? = null
 +    private var renderingCenter = false
 +    private var headingTarget: Double? = null
@@ -1250,6 +1336,15 @@ index 0000000000000000000000000000000000000000..c05a9c917a01dc96dd2fea446b03f609
 +
 +    fun move(to: Point) {
 +        if (center.enqueue(to)) schedule()
++    }
++
++    fun setTrailTrim(trim: Double?) {
++        if (trim == null) {
++            trailTrim.reset()
++            lastTrimPainted = null
++            return
++        }
++        if (trailTrim.enqueue(trim)) schedule()
 +    }
 +
 +    fun interruptFuelZoom() {
@@ -1340,7 +1435,7 @@ index 0000000000000000000000000000000000000000..c05a9c917a01dc96dd2fea446b03f609
 +            return
 +        }
 +        val stepDuration = lastSample?.let { min(0.12, max(0.05, at - it)) } ?: 0.064
-+        if (center.hasPendingTarget || markers.any { it.hasPendingReplayTarget() }) {
++        if (center.hasPendingTarget || trailTrim.hasPendingTarget || markers.any { it.hasPendingReplayTarget() }) {
 +            lastSample = at
 +        }
 +        val buffered = !map.replayGestureSettings.scrubbingReplay
@@ -1390,7 +1485,18 @@ index 0000000000000000000000000000000000000000..c05a9c917a01dc96dd2fea446b03f609
 +            map.renderingReplayFrame = false
 +        }
 +        presentMarkers(markers, map)
-+        if (!center.isMoving(at) && !markersMoving && headingTarget == null) {
++        val nextTrim = trailTrim.advance(at, stepDuration, buffered)
++        val style = map.savedStyle
++        if (nextTrim != null && style != null && style.styleLayerExists("compete-replay-painted") &&
++            (lastTrimPainted == null || abs(lastTrimPainted!! - nextTrim) > 1e-6)) {
++            style.setStyleLayerProperty(
++                "compete-replay-painted",
++                "line-trim-offset",
++                com.mapbox.bindgen.Value.valueOf(listOf(com.mapbox.bindgen.Value.valueOf(nextTrim), com.mapbox.bindgen.Value.valueOf(1.0))),
++            )
++            lastTrimPainted = nextTrim
++        }
++        if (!center.isMoving(at) && !trailTrim.isMoving(at) && !markersMoving && headingTarget == null) {
 +            stopChoreographer()
 +        }
 +    }
@@ -2004,10 +2110,10 @@ index 44723fc47cff9b88f4565b19ee0ae435e0135622..c31e36a5704916533531902294842fa6
        .timestamp = [state[@"timestamp"] doubleValue],
      };
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
-index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228dec104e378 100644
+index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..5e72014aac48c5b08ac1fe5d06e73ed8c34c732a 100644
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
-@@ -1,6 +1,283 @@
+@@ -1,6 +1,370 @@
  @_spi(Restricted) @_spi(Experimental) import MapboxMaps
  import Turf
  import MapKit
@@ -2087,6 +2193,76 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
 +  }
 +}
 +
++struct ReplayScalarMotion {
++  private var from: Double?
++  private var target: Double?
++  private var pending: Double?
++  private var started: CFTimeInterval = 0
++  private var duration: CFTimeInterval = 0.064
++  private var buffered = false
++  private var samples: [(time: CFTimeInterval, value: Double)] = []
++  private let playbackDelay: CFTimeInterval = 0.140
++
++  var hasPendingTarget: Bool { pending != nil }
++
++  mutating func enqueue(_ value: Double) -> Bool {
++    guard value.isFinite else { return false }
++    let clamped = min(1, max(0, value))
++    if let prev = pending ?? target, abs(prev - clamped) <= 1e-7 { return false }
++    pending = clamped
++    return true
++  }
++
++  func value(at time: CFTimeInterval) -> Double? {
++    if buffered, let first = samples.first {
++      let presentation = time - playbackDelay
++      guard samples.count > 1, presentation > first.time else { return first.value }
++      guard let upper = samples.firstIndex(where: { $0.time >= presentation }) else { return samples.last?.value }
++      let previous = samples[upper - 1], next = samples[upper]
++      let fraction = (presentation - previous.time) / (next.time - previous.time)
++      return previous.value + (next.value - previous.value) * fraction
++    }
++    guard let target else { return nil }
++    guard let from else { return target }
++    return from + (target - from) * min(1, max(0, (time - started) / duration))
++  }
++
++  func isMoving(at time: CFTimeInterval) -> Bool {
++    if buffered { return samples.count > 1 && time - playbackDelay < (samples.last?.time ?? time) }
++    return from != nil && time < started + duration
++  }
++
++  mutating func advance(at time: CFTimeInterval, duration: CFTimeInterval, buffered useBuffer: Bool) -> Double? {
++    if useBuffer != buffered {
++      let previous = value(at: time)
++      pending = pending ?? target
++      target = previous
++      from = nil
++      samples = useBuffer ? previous.map { [(time - playbackDelay, $0)] } ?? [] : []
++      buffered = useBuffer
++    }
++    if buffered {
++      if let next = pending {
++        target = next
++        pending = nil
++        if samples.last?.time == time { samples.removeLast() }
++        samples.append((time, next))
++      }
++      while samples.count > 1 && samples[1].time <= time - playbackDelay { samples.removeFirst() }
++      return value(at: time)
++    }
++    let current = value(at: time)
++    if let next = pending {
++      from = current
++      target = next
++      pending = nil
++      started = time
++      self.duration = duration
++    }
++    return current ?? from ?? target
++  }
++}
++
 +// Observe the entire contact sequence. A pan recognizer can report one
 +// finger after a pinch lifts its first finger, which is still a pinch.
 +private final class ReplayTouchSequence: UIGestureRecognizer {
@@ -2125,6 +2301,8 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
 +  weak var map: RNMBXMapView?
 +  private var link: CADisplayLink?
 +  private var center = ReplayCoordinateMotion()
++  private var trailTrim = ReplayScalarMotion()
++  private var lastTrimPainted: Double?
 +  private var lastSample: CFTimeInterval?
 +  private var renderingCenter = false
 +  private var headingTarget: CLLocationDirection?
@@ -2165,6 +2343,15 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
 +
 +  func move(to coordinate: CLLocationCoordinate2D) {
 +    if center.enqueue(coordinate) { schedule() }
++  }
++
++  func setTrailTrim(_ trim: Double?) {
++    guard let trim else {
++      trailTrim = ReplayScalarMotion()
++      lastTrimPainted = nil
++      return
++    }
++    if trailTrim.enqueue(trim) { schedule() }
 +  }
 +
 +  func interruptFuelZoom() {
@@ -2234,7 +2421,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
 +      return
 +    }
 +    let duration = lastSample.map { min(0.12, max(0.05, at - $0)) } ?? 0.064
-+    if center.hasPendingTarget || markers.contains(where: { $0.hasPendingReplayTarget }) { lastSample = at }
++    if center.hasPendingTarget || trailTrim.hasPendingTarget || markers.contains(where: { $0.hasPendingReplayTarget }) { lastSample = at }
 +    // Sample playback at display cadence with a fixed delay to absorb
 +    // uneven React delivery. A finger scrub retains its faster retargeting.
 +    let buffered = !map.gestureSettings.scrubbingReplay
@@ -2266,7 +2453,13 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
 +      map.renderingReplayFrame = false
 +    }
 +    presentMarkers(markers, map: map)
-+    if !center.isMoving(at: at) && !markersMoving && headingTarget == nil { stopDisplayLink() }
++    if let nextTrim = trailTrim.advance(at: at, duration: duration, buffered: buffered),
++       view.mapboxMap.layerExists(withId: "compete-replay-painted"),
++       lastTrimPainted.map({ abs($0 - nextTrim) > 1e-6 }) ?? true {
++      try? view.mapboxMap.setLayerProperty(for: "compete-replay-painted", property: "line-trim-offset", value: [nextTrim, 1])
++      lastTrimPainted = nextTrim
++    }
++    if !center.isMoving(at: at) && !trailTrim.isMoving(at: at) && !markersMoving && headingTarget == nil { stopDisplayLink() }
 +  }
 +
 +  private func presentMarkers(_ markers: [RNMBXMarkerView], map: RNMBXMapView) {
@@ -2291,7 +2484,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
  
  public typealias RNMBXMapViewFactoryFunc = (String, RNMBXMapView) -> (MapView?)
  
-@@ -241,7 +518,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -241,7 +605,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    private var isPendingInitialLayout = true
    private var wasGestureActive = false
@@ -2300,7 +2493,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
  
    var layerWaiters : [String:[(String) -> Void]] = [:]
  
-@@ -445,6 +722,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -445,6 +809,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    @objc public override func layoutSubviews() {
      super.layoutSubviews()
@@ -2308,7 +2501,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
      if let camera = reactCamera {
        if (isPendingInitialLayout) {
          isPendingInitialLayout = false;
-@@ -693,6 +971,11 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -693,6 +1058,12 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    struct GestureSettings {
@@ -2316,11 +2509,12 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
 +    var syncReplayFollow = false
 +    var syncReplayMarkers = false
 +    var scrubbingReplay = false
++    var replayTrailTrim: Double? = nil
 +    var fuelReturning = false
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +989,77 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -706,11 +1077,78 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    var gestureSettings = GestureSettings()
@@ -2392,19 +2586,21 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
      if let value = value {
        var options = gestureSettings
 +      options.scrubbingReplay = (value["scrubbingReplay"] as? NSNumber)?.boolValue ?? false
++      options.replayTrailTrim = (value["replayTrailTrim"] as? NSNumber)?.doubleValue
 +      options.syncReplayMarkers = (value["syncReplayMarkers"] as? NSNumber)?.boolValue ?? false
 +      options.syncReplayFollow = (value["syncReplayFollow"] as? NSNumber)?.boolValue ?? false
 +      options.centerGestures = (value["centerGestures"] as? NSNumber)?.boolValue ?? false
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1103,78 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -754,13 +1192,79 @@ open class RNMBXMapView: UIView, RCTInvalidating {
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
 +      let markersChanged = options.syncReplayMarkers != gestureSettings.syncReplayMarkers
 +      let stoppedFollowing = gestureSettings.syncReplayFollow && !options.syncReplayFollow
        gestureSettings = options
++      replayFollowCamera.setTrailTrim(options.replayTrailTrim)
 +      if fuelReplay.active { replayFollowCamera.schedule() }
 +      if stoppedFollowing {
 +        replayFollowCamera.interruptFuelZoom()
@@ -2477,7 +2673,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1431,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -1017,7 +1521,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -2486,7 +2682,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1661,7 +2075,40 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1661,7 +2165,40 @@ extension RNMBXMapView: GestureManagerDelegate {
      }
    }
  
@@ -2527,7 +2723,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
      #if DEBUG
      print("[RNMBXMapView] gesture didBegin type=\(gestureType) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1672,6 +2119,10 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1672,6 +2209,10 @@ extension RNMBXMapView: GestureManagerDelegate {
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool) {
@@ -2538,7 +2734,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
      #if DEBUG
      print("[RNMBXMapView] gesture didEnd type=\(gestureType) willAnimate=\(willAnimate) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1680,6 +2131,7 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1680,6 +2221,7 @@ extension RNMBXMapView: GestureManagerDelegate {
      }
      if !willAnimate {
        isGestureActive = false
@@ -2546,7 +2742,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..aa20975ea34b86b581e8929bcbe228de
      }
    }
  
-@@ -1691,6 +2143,7 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1691,6 +2233,7 @@ extension RNMBXMapView: GestureManagerDelegate {
        d.gestureManager(gestureManager, didEndAnimatingFor: gestureType)
      }
      isGestureActive = false

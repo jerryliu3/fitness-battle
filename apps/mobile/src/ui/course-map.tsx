@@ -59,7 +59,7 @@ import { useCourseReplayMotion } from "./use-course-replay-motion";
 import { useSceneActive } from "./use-scene-active";
 import { UserAvatar } from "./user-avatar";
 import { CourseGoalPin } from "./course-goal-pin";
-import { CourseLiquidAvatar, CourseLiquidRoute, courseLiquidTrimDistances, type CourseLiquidSurgeFrame } from "./course-liquid-surge";
+import { CourseLiquidAvatar, CourseLiquidRoute, courseLiquidTrimDistances, courseTrimAtPosition, type CourseLiquidSurgeFrame } from "./course-liquid-surge";
 
 function PassEffectPulse({
   loss,
@@ -241,7 +241,16 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     [course, displayLanes, unit, selectedId, sharedLane, isFuelingCourse, replayActive, finishRouteMetres, replay?.passLaterals],
   );
   const fuelImage = useRef<ComponentRef<typeof MapImage>>(null);
-  const trimDistances = useMemo(() => isFuelingCourse ? courseLiquidTrimDistances(course) : [], [course, isFuelingCourse]);
+  const competeTrailActive = !isFuelingCourse && replayActive && sharedLane && syncReplayMarkers && nativeFuelAvailable && !reduced;
+  const trimDistances = useMemo(() => (isFuelingCourse || competeTrailActive) ? courseLiquidTrimDistances(course) : [], [course, isFuelingCourse, competeTrailActive]);
+  const competeTrailShape = useMemo(() => competeTrailActive && course.coordinates.length >= 2 ? {
+    type: "Feature" as const,
+    properties: {},
+    geometry: { type: "LineString" as const, coordinates: course.coordinates },
+  } : null, [competeTrailActive, course]);
+  const competeTrailTrim = competeTrailActive && scene.selected && trimDistances.length === course.coordinates.length
+    ? courseTrimAtPosition(course, trimDistances, scene.selected)
+    : undefined;
   const fuelTimeline = fuelPlayback?.timeline;
   const fuelPasses = fuelPlayback?.passes;
   const fuelStart = fuelPlayback?.startMetres ?? 0;
@@ -255,7 +264,8 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     pinchPanEnabled: !followAthlete,
     centerGestures: followAthlete,
     syncReplayFollow, syncReplayMarkers, scrubbingReplay: scrubbing,
-  } : undefined, [positionLock, followAthlete, syncReplayFollow, syncReplayMarkers, scrubbing]);
+    ...(competeTrailTrim !== undefined ? { replayTrailTrim: competeTrailTrim } : {}),
+  } : undefined, [positionLock, followAthlete, syncReplayFollow, syncReplayMarkers, scrubbing, competeTrailTrim]);
   const baselineShape = useMemo(
     () => ({
       type: "FeatureCollection" as const,
@@ -1002,7 +1012,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       ) : null}
       <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, ...(cameraPadding ? { padding: cameraPadding } : {}) }} />
       <CameraGestureObserver onCameraChanged={({ nativeEvent }) => {
-        if (isFuelingCourse && nativeEvent.gestures?.fuelReplayClock && !nativeFuelAvailable) setNativeFuelAvailable(true);
+        if (nativeEvent.gestures?.fuelReplayClock && !nativeFuelAvailable) setNativeFuelAvailable(true);
         if (nativeEvent.gestures?.fuelReplayFailed) setNativeFuelFailed(true);
         const progress = nativeEvent.gestures?.fuelReplayProgress;
         const epoch = nativeEvent.gestures?.fuelReplayEpoch;
@@ -1059,7 +1069,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
           <LineLayer
             id="course-baseline-line"
             slot="top"
-            belowLayerID={highlightCourse ? undefined : "completed-line"}
+            belowLayerID={highlightCourse ? undefined : competeTrailShape ? "compete-replay-painted" : "completed-line"}
             style={{
               lineColor: highlightCourse ? MEDAL_GOLD.srgb : appearanceColors.ink,
               lineOpacity: highlightCourse ? 0.92 : 0.28,
@@ -1071,7 +1081,23 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
           />
         </ShapeSource>
       ) : null}
-      {!isFuelingCourse ? <ShapeSource id="completed" shape={visibleTrails}>
+      {competeTrailShape ? (
+        <ShapeSource id="compete-replay-route" shape={competeTrailShape} lineMetrics tolerance={0}>
+          <LineLayer
+            id="compete-replay-painted"
+            slot="top"
+            style={{
+              lineColor: MEDAL_GOLD.srgb,
+              lineOpacity: 1,
+              lineEmissiveStrength: 1,
+              lineWidth: routeLineWidth,
+              lineCap: "round",
+              lineJoin: "round",
+              lineTrimOffset: [0, 1],
+            }}
+          />
+        </ShapeSource>
+      ) : !isFuelingCourse ? <ShapeSource id="completed" shape={visibleTrails}>
         <LineLayer
           id="completed-line"
           slot="top"
