@@ -137,10 +137,11 @@ export function FieldStage({
     () => timeline.setSkipDeadspots(previous => !previous),
     [timeline.setSkipDeadspots],
   );
-  const [viewDimension, setViewDimension] = useState<"2d" | "3d" | "4d" | "graph">(() => defaultCompeteFieldView(presentationEvent));
+  const [viewDimension, setViewDimension] = useState<FieldViewDimension>(() => defaultCompeteFieldView(presentationEvent));
   const [metricSurface, setMetricSurface] = useState<"venue" | "graph">("venue");
+  const isCourseView = viewDimension === "4d" || viewDimension === "5d";
   const replayLightPreset =
-    !standingsOnly && viewDimension === "4d" && timeline.frame && Number.isFinite(timeline.timeMs)
+    !standingsOnly && isCourseView && timeline.frame && Number.isFinite(timeline.timeMs)
       ? mapboxLightPresetForDate(new Date(timeline.timeMs), (replayState ?? state) ? accountTimeZone((replayState ?? state)!) : undefined)
       : undefined;
   const metricFrame = useMemo(() => !geographic && !chartSleepMode && replayState && timelineFraction != null
@@ -180,8 +181,6 @@ export function FieldStage({
     : null;
 
   const { mapbox3dAvatars: hybridAvailable } = useExperiments();
-  const [viewDimension, setViewDimension] = useState<FieldViewDimension>(() => defaultCompeteFieldView(presentationEvent));
-  const [metricSurface, setMetricSurface] = useState<"venue" | "graph">("venue");
   useEffect(() => {
     setViewDimension(defaultCompeteFieldView(presentationEvent));
     setMetricSurface("venue");
@@ -189,7 +188,6 @@ export function FieldStage({
   useEffect(() => {
     setViewDimension(prev => normalizeCompeteFieldView(presentationEvent, prev, hybridAvailable));
   }, [presentationEvent, hybridAvailable]);
-  const isCourseView = viewDimension === "4d" || viewDimension === "5d";
   const strengthVenue = presentationEvent === "strength";
   const showingVenue = backgroundMode && strengthVenue && viewDimension === "graph" && metricSurface === "venue";
   const { course, error: courseError, retry: retryCourse } = useCompetitionCourse(model.sport, model.periodStart, model.periodEnd, debugActive, !standingsOnly && isCourseView && (persistent || tabActive));
