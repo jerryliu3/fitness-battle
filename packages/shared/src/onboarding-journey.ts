@@ -33,6 +33,13 @@ import { APP_TIMEZONE, formatAppDateTime, weeklyPeriodBounds } from "./period";
 export const ONBOARDING_PORTRAITS = {
   alex: "https://randomuser.me/api/portraits/men/32.jpg",
   maya: "https://randomuser.me/api/portraits/women/65.jpg",
+  leo: "https://randomuser.me/api/portraits/men/11.jpg",
+  priya: "https://randomuser.me/api/portraits/women/44.jpg",
+  noah: "https://randomuser.me/api/portraits/men/22.jpg",
+  hana: "https://randomuser.me/api/portraits/women/28.jpg",
+  owen: "https://randomuser.me/api/portraits/men/46.jpg",
+  sofia: "https://randomuser.me/api/portraits/women/17.jpg",
+  jonah: "https://randomuser.me/api/portraits/men/54.jpg",
 } as const;
 
 export const ONBOARDING_SPORT_TILES = {
