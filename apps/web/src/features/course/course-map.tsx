@@ -25,13 +25,18 @@ import {
   buildHybridBuildingLayers,
   habitOf,
   hybridBasemapConfig,
+  Spring,
+  clampDt,
+  unwrapAngleDeg,
   type CourseDistanceTarget,
   type RaceCourse,
   type ArenaSceneLane,
   type CourseCameraPose,
 } from "@fitness-battle/shared";
 import {
+  MapboxTileGate,
   attachHybridFacades,
+  attachMapboxHygiene,
   createMapboxRacersLayer,
   type MapboxRacersController,
 } from "@fitness-battle/pursuit/racer";
@@ -127,32 +132,46 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     reduced.current = preference.matches;
     const initialPitch = initialFlat ? 0 : COURSE_CHASE_PITCH;
+    const gate = new MapboxTileGate();
     let instance: mapboxgl.Map;
     try { instance = new mapboxgl.Map({ container: container.current, accessToken: webEnv.mapboxAccessToken,
+      transformRequest: gate.ask as mapboxgl.RequestTransformFunction,
       preserveDrawingBuffer: Boolean(onSnapshot), interactive: !replay && !onSnapshot, style: "mapbox://styles/mapbox/standard", center: latest.current.scene.selected?.coordinate ?? course.coordinates[0], zoom: courseInitialZoom((latest.current.scene.selected?.coordinate ?? course.coordinates[0])[1], container.current.clientHeight, initialPitch) - (onSnapshot ? 0.8 : 0), pitch: initialPitch, minZoom: 0, maxZoom: COURSE_MAX_ZOOM,
       ...mapboxAttributionOptions, antialias: true }); }
-    catch { setError("This browser could not start the 3D map."); return; }
+    catch { gate.close(); setError("This browser could not start the 3D map."); return; }
     setReady(false);
     map.current = instance;
+    const detachHygiene = attachMapboxHygiene(instance as unknown as Parameters<typeof attachMapboxHygiene>[0]);
     addMapboxAttribution(instance);
     const read = (): CourseCameraPose => ({ center: instance.getCenter().toArray(), zoom: instance.getZoom(), pitch: instance.getPitch(), bearing: instance.getBearing() });
     let sized = container.current.clientHeight > 0;
     let routeFrame = 0;
     let initialized = false;
-    const buildCamera = () => { camera.current = createCourseCamera({ read, trace: (poseAt, duration) => { const start = performance.now(); const tick = () => { const elapsed = performance.now() - start, linear = Math.min(1, elapsed / duration), next = poseAt(courseTravelFraction(linear), elapsed); instance.jumpTo({ center: next.center, zoom: next.zoom, pitch: next.pitch, bearing: next.bearing }); if (elapsed < duration + 1200) routeFrame = requestAnimationFrame(tick); else routeFrame = 0; }; routeFrame = requestAnimationFrame(tick); }, fit: (bounds, duration) => { instance.fitBounds([bounds.sw, bounds.ne], { padding: 48, pitch: 0, bearing: 0, maxZoom: 20, duration }); }, stop: userGesture => { if (routeFrame) cancelAnimationFrame(routeFrame); routeFrame = 0; if (!userGesture) instance.stop(); }, move: (pose, duration) => instance.easeTo({ center: pose.center, zoom: pose.zoom, pitch: pose.pitch, bearing: pose.bearing, duration: initialized ? duration : 0 }) }, reduced.current, initialFlat ? "2d" : "3d"); };
+    const buildCamera = () => { camera.current = createCourseCamera({ read, trace: (poseAt, duration) => { gate.passing = true; const start = performance.now(); const tick = () => { const elapsed = performance.now() - start, linear = Math.min(1, elapsed / duration), next = poseAt(courseTravelFraction(linear), elapsed); instance.jumpTo({ center: next.center, zoom: next.zoom, pitch: next.pitch, bearing: next.bearing }); if (elapsed < duration + 1200) routeFrame = requestAnimationFrame(tick); else { routeFrame = 0; gate.passing = false; } }; routeFrame = requestAnimationFrame(tick); }, fit: (bounds, duration) => { gate.passing = duration > 0; instance.fitBounds([bounds.sw, bounds.ne], { padding: 48, pitch: 0, bearing: 0, maxZoom: 20, duration }); }, stop: userGesture => { gate.passing = false; if (routeFrame) cancelAnimationFrame(routeFrame); routeFrame = 0; if (!userGesture) instance.stop(); }, move: (pose, duration) => instance.easeTo({ center: pose.center, zoom: pose.zoom, pitch: pose.pitch, bearing: pose.bearing, duration: initialized ? duration : 0 }) }, reduced.current, initialFlat ? "2d" : "3d"); };
     buildCamera();
     const preferenceChanged = () => { reduced.current = preference.matches; camera.current?.setReducedMotion(reduced.current); };
     preference.addEventListener("change", preferenceChanged);
-    const interrupt = (event: { originalEvent?: unknown }) => { if (event.originalEvent) { sized = true; camera.current?.interrupt(); setFollowing(false); latest.current.onFollowChange?.(false); } };
+    const interrupt = (event: { originalEvent?: unknown }) => { if (event.originalEvent) { sized = true; gate.passing = false; camera.current?.interrupt(); setFollowing(false); latest.current.onFollowChange?.(false); } };
     instance.on("movestart", interrupt);
-    const syncCamera = () => {
-      setCameraZoom(instance.getZoom());
+    // Quantize mid-gesture zoom updates so React does not re-render on every animation frame.
+    let lastSyncedZoom = Number.NaN;
+    const syncCamera = (force = false) => {
+      const z = instance.getZoom();
+      if (!force && Number.isFinite(lastSyncedZoom) && Math.abs(z - lastSyncedZoom) < 0.2) return;
+      lastSyncedZoom = z;
+      setCameraZoom(z);
     };
-    instance.on("zoom", syncCamera);
-    instance.on("zoomend", syncCamera);
-    instance.on("rotate", syncCamera);
-    instance.on("moveend", syncCamera);
-    instance.on("error", () => setError("Some map data could not load. Check your connection and Mapbox access."));
+    instance.on("zoom", () => syncCamera(false));
+    instance.on("zoomend", () => syncCamera(true));
+    instance.on("moveend", () => { gate.passing = false; syncCamera(true); });
+    instance.on("error", (e: unknown) => {
+      const err = e as { error?: { status?: number }; tile?: { tileID?: { canonical?: { z: number; x: number; y: number } } } };
+      if (err?.error?.status === 429) {
+        gate.refuse(instance, err.tile?.tileID?.canonical);
+        return;
+      }
+      setError("Some map data could not load. Check your connection and Mapbox access.");
+    });
     instance.on("idle", () => setError(""));
     instance.on("load", () => {
       const s = latest.current.scene;
@@ -160,7 +179,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
       instance.addSource("completed", { type: "geojson", data: s.trails });
       instance.addLayer({ id: "course-baseline-line", type: "line", source: "course-baseline", slot: "middle", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": mode === "dark" ? "#e8edf0" : "#142b3b", "line-opacity": 0.25, "line-width": raceCourseLineWidthExpression(sharedLane) } });
       instance.addLayer({ id: "completed-line", type: "line", source: "completed", slot: "middle", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "priority"] }, paint: { "line-color": ["get", "color"], "line-emissive-strength": 1, "line-width": raceCourseLineWidthExpression(sharedLane) } });
-      setReady(true); setError(""); syncCamera();
+      setReady(true); setError(""); syncCamera(true);
       const prepared = () => { if (!initialized) { initialized = true; latest.current.onReady?.(); if (latest.current.onSnapshot) { try { latest.current.onSnapshot(instance.getCanvas().toDataURL("image/png")); } catch {} } } };
       instance.on("idle", prepared);
     });
@@ -172,7 +191,7 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
         instance.jumpTo({ zoom: courseInitialZoom(instance.getCenter().lat, height, instance.getPitch()) - (onSnapshot ? 0.8 : 0) });
       }
     }); observer.observe(container.current);
-    return () => { observer.disconnect(); preference.removeEventListener("change", preferenceChanged); camera.current?.interrupt(false); instance.remove(); map.current = null; camera.current = null; };
+    return () => { observer.disconnect(); preference.removeEventListener("change", preferenceChanged); camera.current?.interrupt(false); detachHygiene(); gate.close(); instance.remove(); map.current = null; camera.current = null; };
   }, [course]);
   useEffect(() => {
     const instance = map.current;
@@ -259,10 +278,11 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
           recipe: raw?.avatar ?? null,
           ghost: Boolean(raw?.ghost),
           moving: Boolean(replay),
+          priority: lane.id === selectedId || Boolean(raw?.you),
         };
       }),
     );
-  }, [stylizedHybrid, scene.callouts, lanes, course, replay]);
+  }, [stylizedHybrid, scene.callouts, lanes, course, replay, selectedId]);
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance) return;
@@ -346,21 +366,28 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     if (!ready || !replayActive || !instance) return;
     let raf = 0;
     let previous = performance.now();
-    let current: CourseCameraPose = { center: instance.getCenter().toArray(), zoom: instance.getZoom(), pitch: instance.getPitch(), bearing: instance.getBearing() };
+    const initialCenter = instance.getCenter().toArray();
+    const lonSpring = new Spring(initialCenter[0], 0.12);
+    const latSpring = new Spring(initialCenter[1], 0.12);
+    const zoomSpring = new Spring(instance.getZoom(), 0.14);
+    const pitchSpring = new Spring(instance.getPitch(), 0.14);
+    const bearingSpring = new Spring(instance.getBearing(), 0.14);
     const tick = () => {
       const target = replayTarget.current;
       if (!target) { raf = requestAnimationFrame(tick); return; }
       const now = performance.now();
-      const blend = reduced.current ? 1 : 1 - Math.exp(-Math.min(64, Math.max(1, now - previous)) / 120);
+      const dt = clampDt(now - previous);
       previous = now;
-      const angle = (from: number, to: number) => from + (((to - from) % 360 + 540) % 360 - 180) * blend;
-      current = {
-        center: [angle(current.center[0], target.center[0]), current.center[1] + (target.center[1] - current.center[1]) * blend],
-        zoom: current.zoom + (target.zoom - current.zoom) * blend,
-        pitch: current.pitch + ((flat ? 0 : target.pitch) - current.pitch) * blend,
-        bearing: angle(current.bearing, target.bearing),
-      };
-      instance.jumpTo({ center: current.center, zoom: current.zoom, pitch: current.pitch, bearing: current.bearing });
+      const targetPitch = flat ? 0 : target.pitch;
+      const targetLon = unwrapAngleDeg(lonSpring.x, target.center[0]);
+      const targetBearing = unwrapAngleDeg(bearingSpring.x, target.bearing);
+      const center: [number, number] = reduced.current
+        ? [lonSpring.set(target.center[0]), latSpring.set(target.center[1])]
+        : [lonSpring.to(targetLon, dt), latSpring.to(target.center[1], dt)];
+      const zoom = reduced.current ? zoomSpring.set(target.zoom) : zoomSpring.to(target.zoom, dt);
+      const pitch = reduced.current ? pitchSpring.set(targetPitch) : pitchSpring.to(targetPitch, dt);
+      const bearing = reduced.current ? bearingSpring.set(target.bearing) : bearingSpring.to(targetBearing, dt);
+      instance.jumpTo({ center, zoom, pitch, bearing });
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);

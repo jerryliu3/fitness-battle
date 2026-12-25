@@ -144,9 +144,15 @@ export function CompetitionMoment({
       : (replayTuning?.durationMs ?? (6500 + count * 2200) * (embedded ? 1.5 : 1));
     const duration = baseDuration * (1 - from) / speed;
     const start = performance.now();
+    let lastCommit = start;
     const tick = (now: number) => {
       const p = from + (1 - from) * Math.min(1, (now - start) / Math.max(duration, 1));
-      setProgress(p);
+      progressRef.current = p;
+      // Commit React state at ~30 Hz (and immediately on completion); CourseMap springs smooth between commits.
+      if (p >= 1 || now - lastCommit >= 32) {
+        lastCommit = now;
+        setProgress(p);
+      }
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);

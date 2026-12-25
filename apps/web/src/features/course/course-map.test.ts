@@ -17,7 +17,14 @@ vi.mock("mapbox-gl", () => ({ default: { Map: class {
 }, AttributionControl: class {} } }));
 vi.mock("./course-callout", () => ({ CourseCallout: "CourseCallout" }));
 vi.mock("@fitness-battle/pursuit/racer", () => ({
+  MapboxTileGate: class {
+    passing = false;
+    ask = vi.fn((url: string) => ({ url }));
+    refuse = vi.fn();
+    close = vi.fn();
+  },
   attachHybridFacades: vi.fn(() => vi.fn()),
+  attachMapboxHygiene: vi.fn(() => vi.fn()),
   createMapboxRacersLayer: vi.fn(() => ({
     layer: { id: "overtaek-hybrid-racers", type: "custom", renderingMode: "3d", onAdd: vi.fn(), render: vi.fn(), onRemove: vi.fn() },
     setRunners: vi.fn(),
@@ -150,4 +157,6 @@ it("mounts painted hybrid building layers and 3D racers only when stylizedHybrid
   expect(instance.getSource("houses")).toBeDefined();
   const addedLayerIds = instance.addLayer.mock.calls.map((c: any[]) => c[0]?.id);
   expect(addedLayerIds).toEqual(expect.arrayContaining(["hybrid-blocks", "hybrid-body", "hybrid-caps", "hybrid-ground", "hybrid-floors", "overtaek-hybrid-racers"]));
+  expect(typeof instance.options.transformRequest).toBe("function");
+  expect(instance.events.has("rotate")).toBe(false);
 });

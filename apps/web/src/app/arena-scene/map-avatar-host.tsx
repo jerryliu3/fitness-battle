@@ -5,13 +5,18 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import { useEffect, useRef, useState } from "react";
 import {
   EXPERIMENT_FLAGS,
+  Spring,
   buildHybridBuildingLayers,
+  clampDt,
   habitOf,
   hybridBasemapConfig,
   isExperimentEnabled,
+  unwrapAngleDeg,
 } from "@fitness-battle/shared";
 import {
+  MapboxTileGate,
   attachHybridFacades,
+  attachMapboxHygiene,
   createMapboxRacersLayer,
   type MapboxRacerRunner,
   type MapboxRacersController,
@@ -109,8 +114,10 @@ export function MapAvatarHost() {
 
     mapboxgl.accessToken = webEnv.mapboxAccessToken;
     const start = CITY_ROUTE[0]!;
+    const gate = new MapboxTileGate();
     const map = new mapboxgl.Map({
       container,
+      transformRequest: gate.ask as mapboxgl.RequestTransformFunction,
       style: "mapbox://styles/mapbox/standard",
       config: { basemap: hybridBasemapConfig(false) as Record<string, string | number | boolean> },
       center: start,
@@ -119,6 +126,7 @@ export function MapAvatarHost() {
       bearing: 28,
       antialias: true,
     });
+    const detachHygiene = attachMapboxHygiene(map as unknown as Parameters<typeof attachMapboxHygiene>[0]);
 
     const racers = createMapboxRacersLayer({
       origin: start,
@@ -163,10 +171,16 @@ export function MapAvatarHost() {
       });
       map.addLayer(racers.layer as unknown as mapboxgl.CustomLayerInterface);
 
-      const t0 = performance.now();
+      const lonSpring = new Spring(start[0], 0.14);
+      const latSpring = new Spring(start[1], 0.14);
+      const bearingSpring = new Spring(28, 0.16);
+      let lastNow = performance.now();
+      let elapsed = 0;
       const tick = (now: number) => {
         if (disposed) return;
-        const elapsed = (now - t0) / 1000;
+        const dt = clampDt(now - lastNow);
+        lastNow = now;
+        elapsed += dt;
         const speed = modeRef.current === "drive" ? 0.03 : modeRef.current === "ride" ? 0.02 : 0.012;
         const base = elapsed * speed;
 
@@ -182,6 +196,7 @@ export function MapAvatarHost() {
             bearing: lead.bearing,
             distanceM: elapsed * 4.2,
             mode: modeRef.current,
+            priority: true,
           },
           {
             id: "r2",
@@ -209,9 +224,12 @@ export function MapAvatarHost() {
 
         racers.setRunners(list);
         if (followRef.current) {
+          const nextLon = lonSpring.to(unwrapAngleDeg(lonSpring.x, lead.lngLat[0]), dt);
+          const nextLat = latSpring.to(lead.lngLat[1], dt);
+          const nextBearing = bearingSpring.to(unwrapAngleDeg(bearingSpring.x, lead.bearing), dt);
           map.jumpTo({
-            center: lead.lngLat,
-            bearing: lead.bearing,
+            center: [nextLon, nextLat],
+            bearing: nextBearing,
             pitch: 62,
           });
         }
@@ -224,6 +242,8 @@ export function MapAvatarHost() {
       disposed = true;
       cancelAnimationFrame(raf);
       detachFacades?.();
+      detachHygiene();
+      gate.close();
       racers.dispose();
       controllerRef.current = null;
       map.remove();
