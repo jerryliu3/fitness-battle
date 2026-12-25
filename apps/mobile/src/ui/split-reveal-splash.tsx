@@ -56,7 +56,7 @@ export function SplitRevealSplash({
   const elapsed = useSharedValue(reduced ? STRIKE_MS : 0);
   const exit = useSharedValue(0);
   const exiting = useRef(false);
-  const lastFrameAt = useSharedValue(0);
+  const frameCount = useSharedValue(0);
   const completed = useRef(false);
   const complete = useRef(onComplete);
   complete.current = onComplete;
@@ -75,11 +75,11 @@ export function SplitRevealSplash({
     useCallback(({ timeSincePreviousFrame }) => {
       "worklet";
       if (elapsed.value >= STRIKE_MS) return;
-      lastFrameAt.value = Date.now();
+      frameCount.value += 1;
       const delta = timeSincePreviousFrame ?? (elapsed.value === 0 ? 1000 / 60 : 0);
       elapsed.value = Math.min(STRIKE_MS, elapsed.value + Math.min(delta, 1000 / 30));
       if (elapsed.value >= STRIKE_MS) scheduleOnRN(setRevealed, true);
-    }, [elapsed, lastFrameAt]),
+    }, [elapsed, frameCount]),
     false,
   );
 
@@ -93,22 +93,25 @@ export function SplitRevealSplash({
       setRevealed(true);
       return;
     }
-    lastFrameAt.value = Date.now();
+    let seenFrames = frameCount.value;
     revealClock.setActive(true);
     // Only advance on the JS timer if the UI-thread frame callback has stalled.
     const fallback = setInterval(() => {
-      if (Date.now() - lastFrameAt.value < 100) return;
-      elapsed.value = Math.min(STRIKE_MS, elapsed.value + 1000 / 30);
+      if (frameCount.value !== seenFrames) {
+        seenFrames = frameCount.value;
+        return;
+      }
+      elapsed.value = Math.min(STRIKE_MS, elapsed.value + 100);
       if (elapsed.value >= STRIKE_MS) {
         setRevealed(true);
         clearInterval(fallback);
       }
-    }, 33);
+    }, 100);
     return () => {
       revealClock.setActive(false);
       clearInterval(fallback);
     };
-  }, [elapsed, lastFrameAt, reduced, revealClock, revealed]);
+  }, [elapsed, frameCount, reduced, revealClock, revealed]);
 
   useEffect(() => {
     if (!revealed || completed.current || (!fadeOut && !exiting.current)) return;

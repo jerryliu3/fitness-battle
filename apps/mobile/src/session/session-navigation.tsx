@@ -30,7 +30,7 @@ export function SessionNavigation() {
     presentation?: string;
     intent?: string;
   }>();
-  const { peekAuthIntent, consumeAuthIntent } = useAuthIntent();
+  const { intentVersion, peekAuthIntent, consumeAuthIntent } = useAuthIntent();
   const lastTarget = useRef<string | null>(null);
   const phaseMarked = useRef(false);
 
@@ -116,6 +116,8 @@ export function SessionNavigation() {
     params.presentation,
     params.intent,
     user?.email,
+    intentVersion,
+    peekAuthIntent,
     consumeAuthIntent,
   ]);
 

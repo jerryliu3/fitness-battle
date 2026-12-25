@@ -184,17 +184,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       const session = data.session;
-      if (session?.user) {
-        await bindPendingOAuthSignupEmail(session.user.email);
-        if (cancelled) {
-          sub.subscription.unsubscribe();
-          return;
+      if (!authEventReceived) {
+        if (session?.user) {
+          await bindPendingOAuthSignupEmail(session.user.email);
+          if (cancelled) {
+            sub.subscription.unsubscribe();
+            return;
+          }
+          // Re-check in case an auth event fired while binding the OAuth email.
+          if (!authEventReceived) {
+            setUser(userFromSession(session.user));
+            setAccessToken(session.access_token);
+          }
+        } else {
+          setUser(null);
+          setAccessToken(null);
         }
-        setUser(userFromSession(session.user));
-        setAccessToken(session.access_token);
-      } else if (!authEventReceived) {
-        setUser(null);
-        setAccessToken(null);
       }
       setLoading(false);
 

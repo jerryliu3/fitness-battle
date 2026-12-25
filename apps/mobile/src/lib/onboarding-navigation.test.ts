@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, expect, it, vi } from "vitest";
 import { GUEST_INTRO_DRAFT_KEY, GUEST_SIGNUP_PENDING_KEY } from "@fitness-battle/shared";
@@ -89,12 +89,15 @@ it("routes a fresh sign-in off the athlete onboarding funnel to home", async () 
   mock.onboardingCompleted = true;
   function SignInTrigger() {
     const { setPendingAuthIntent } = useAuthIntent();
-    setPendingAuthIntent("sign-in");
+    useEffect(() => {
+      setPendingAuthIntent("sign-in");
+    }, [setPendingAuthIntent]);
     return createElement(SessionNavigation);
   }
   let r!: ReactTestRenderer;
   await act(async () => {
     r = create(createElement(AuthIntentProvider, null, createElement(SignInTrigger)));
+    await Promise.resolve();
   });
   expect(mock.replace).toHaveBeenCalledWith("/today");
   await act(async () => r.unmount());
