@@ -673,6 +673,9 @@ it("commits the fueled portrait, route tip and camera without native replay inte
     liquidSurge: { power: 0.8, flowPhase: 0, overtakePulse: 0, arrived: false },
   });
   await act(async () => { renderer = create(draw(1, 0), { createNodeMock: element => element.type === "Camera" ? calls : null }); });
+  expect(renderer.root.findByType("Camera" as never).props.defaultSettings.heading).toBeCloseTo(
+    courseForwardHeading(course, raceEffortMetres(1, "km")!),
+  );
   await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
   await act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({ nativeEvent: {
     properties: { center: [.105, .1], zoom: 15, pitch: 75, heading: 90, isUserInteraction: false },

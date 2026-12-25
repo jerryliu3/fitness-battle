@@ -12,6 +12,10 @@ describe("guest sport overtake", () => {
       expect(moment.sport).toBe(sport);
       expect(moment.unit).toBe(sport === "walking" ? "steps" : sport === "strength" ? "hrs" : "km");
       expect(moment.lanes.find(l => l.you)?.name).toBe("Taylor");
+      expect(moment.lanes).toHaveLength(10);
+      expect(moment.plan.youAfter - moment.plan.youBefore).toBe(
+        sport === "walking" ? 5000 : sport === "strength" ? 1 : 5,
+      );
       expect(competitionMomentScene(moment, 0).rank).toBe(2);
       expect(competitionMomentScene(moment, 1).rank).toBe(1);
       expect(competitionMomentScene(moment, 1).count).toBe(1);

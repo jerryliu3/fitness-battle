@@ -1,11 +1,15 @@
 import { createRaceCourse, type RaceCourse } from "./race-course";
 import type { LngLat } from "./routeGeoUtils";
-import { bundledMarathonRaceCourse } from "./marathon-race-routes";
+import { bundledMarathonRaceCourse, MARATHON_RACE_ROUTE_CATALOG } from "./marathon-race-routes";
 
 export const ONBOARDING_OVERTAKE_SURFACE_ID = "onboarding-overtake";
+export const ONBOARDING_OVERTAKE_ROUTE_ID = "marathon-sf-marathon-2026";
 
-/** Bundled fallback; always available offline and on first paint. */
-export const bundledOnboardingCourse = (): RaceCourse => bundledMarathonRaceCourse();
+/** Bundled fallback pinned to San Francisco; always available offline and on first paint. */
+export const bundledOnboardingCourse = (): RaceCourse => {
+  const pinned = MARATHON_RACE_ROUTE_CATALOG.find((route) => route.id === ONBOARDING_OVERTAKE_ROUTE_ID);
+  return pinned ? createRaceCourse(pinned.name, pinned.coordinates) : bundledMarathonRaceCourse();
+};
 
 export function parseRouteSurfaceCourse(value: unknown): RaceCourse | null {
   if (!value || typeof value !== "object") return null;

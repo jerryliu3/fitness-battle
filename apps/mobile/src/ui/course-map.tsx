@@ -295,7 +295,9 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     RACE_START_LINEUP_HALF_WIDTH_METRES,
     startLinePixelSpanAtFullZoom,
   );
-  const initialHeading = isFuelingCourse ? 0 : queuedStart ? courseForwardHeading(course, 0) : raceCourseRacerPosition(course, scene.selected?.metres ?? 0).heading;
+  const initialHeading = queuedStart || isFuelingCourse
+    ? courseForwardHeading(course, isFuelingCourse ? scene.selected?.metres ?? 0 : 0)
+    : raceCourseRacerPosition(course, scene.selected?.metres ?? 0).heading;
   const cameraReady = useRef(false);
   const pose = useRef<CourseCameraPose>(restored.current ?? {
     center: fallbackCenter,
