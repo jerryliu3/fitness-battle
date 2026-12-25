@@ -9,6 +9,8 @@ import {
   AVATAR_SKIN_SWATCHES,
   AVATAR_TOPS,
   DEFAULT_AVATAR_RECIPE,
+  Spring,
+  clampDt,
   type AvatarRecipe,
   type AvatarRecipeColors,
 } from "@fitness-battle/shared";
@@ -161,27 +163,45 @@ export function RacerStudio({
         avatarRef.current = avatar;
         setReady(true);
 
-        let start = performance.now();
+        const initialFrame = avatar.frame();
+        const yawSpring = new Spring(yawRef.current, 0.1);
+        const radiusSpring = new Spring(
+          modeRef.current === "drive" || modeRef.current === "ride" ? 3.9 : 3.2,
+          0.14,
+        );
+        const targetYSpring = new Spring(initialFrame.top * 0.52, 0.14);
+        const liftSpring = new Spring(
+          modeRef.current === "drive" ? 1.15 : 0.35,
+          0.14,
+        );
+        let lastNow = performance.now();
+        let simTime = 0;
         const tick = (now: number) => {
           if (disposed) return;
-          const t = (now - start) / 1000;
+          const dt = clampDt(now - lastNow);
+          lastNow = now;
+          simTime += dt;
           const m = modeRef.current;
-          const dist = m === "run" ? t * 2.1 : m === "ride" ? t * 6.5 : 0;
+          const dist = m === "run" ? simTime * 2.1 : m === "ride" ? simTime * 6.5 : 0;
           avatar.pose({
-            time: t,
+            time: simTime,
             dist,
             phase: m === "run" ? ((dist / 1.4) % 1 + 1) % 1 : 0,
             look: 0,
             lean: 0,
-            crank: t * 9,
+            crank: simTime * 9,
           });
           const f = avatar.frame();
-          const targetY = f.top * 0.52;
-          const radius = m === "drive" || m === "ride" ? 3.9 : 3.2;
-          const az = yawRef.current;
+          const targetY = targetYSpring.to(f.top * 0.52, dt);
+          const radius = radiusSpring.to(
+            m === "drive" || m === "ride" ? 3.9 : 3.2,
+            dt,
+          );
+          const lift = liftSpring.to(m === "drive" ? 1.15 : 0.35, dt);
+          const az = yawSpring.to(yawRef.current, dt);
           camera.position.set(
             Math.sin(az) * radius,
-            targetY + (m === "drive" ? 1.15 : 0.35),
+            targetY + lift,
             Math.cos(az) * radius,
           );
           camera.lookAt(0, targetY, f.cz * 0.35);

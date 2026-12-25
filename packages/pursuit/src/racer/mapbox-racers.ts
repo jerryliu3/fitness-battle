@@ -10,7 +10,13 @@
  *     and hidden bodies (letting 2D/3D portrait pins take over at far zoom or 2D flat).
  */
 import * as THREE from "three";
-import { avatarRecipeForIndex, type AvatarRecipe } from "@fitness-battle/shared";
+import {
+  avatarRecipeForIndex,
+  clampDt,
+  expSmooth,
+  unwrapAngleRad,
+  type AvatarRecipe,
+} from "@fitness-battle/shared";
 import { Avatar, LEG } from "./shared/avatar.js";
 import { STRIDE } from "./shared/gait.js";
 import { LOOK } from "./shared/look.js";
@@ -30,6 +36,8 @@ export interface MapboxRacerRunner {
   ghost?: boolean;
   /** When false, avatar idles softly instead of sprinting in place. */
   moving?: boolean;
+  /** Build this runner on the first available frame (e.g. selected athlete / you). */
+  priority?: boolean;
 }
 
 export interface MapboxRacersLayerOptions {
@@ -180,6 +188,7 @@ export function createMapboxRacersLayer(
   let assetsReady = false;
   let disposed = false;
   let runners: MapboxRacerRunner[] = [];
+  let lastFrameMs = 0;
 
   type Entry = {
     avatar: Avatar;
@@ -188,8 +197,25 @@ export function createMapboxRacersLayer(
     recipeKey: string;
     mode: Mode;
     ghost: boolean;
+    hasPose: boolean;
+    x: number;
+    z: number;
+    groundY: number;
+    rotY: number;
+    dist: number;
+  };
+  type PendingBuild = {
+    runner: MapboxRacerRunner;
+    idx: number;
+    recipe: AvatarRecipe;
+    recipeKey: string;
+    mode: Mode;
+    ghost: boolean;
+    detail: "far" | "group";
   };
   const entries = new Map<string, Entry>();
+  const pendingBuilds = new Map<string, PendingBuild>();
+  let pendingOrder: string[] = [];
   const shadowGeo = new THREE.CircleGeometry(1, 20);
   const shadowMat = new THREE.MeshBasicMaterial({
     color: "#2a2333",
@@ -198,9 +224,60 @@ export function createMapboxRacersLayer(
     depthWrite: false,
   });
 
-  function syncEntries() {
+  function buildEntry(spec: PendingBuild) {
+    const { runner, idx, recipe, recipeKey, mode, ghost, detail } = spec;
+    const existing = entries.get(runner.id);
+    if (existing) {
+      people.remove(existing.holder);
+      existing.avatar.mat.dispose();
+    }
+    const avatar = new Avatar(recipeToLook(recipe));
+    avatar.detail = detail;
+    avatar.seed = (idx * 1.73) % 9;
+    avatar.set(recipeToLook(recipe), mode);
+    avatar.mount.traverse((o) => {
+      o.castShadow = o.receiveShadow = false;
+      o.frustumCulled = false;
+    });
+    if (ghost) {
+      avatar.mat.transparent = true;
+      avatar.mat.opacity = 0.34;
+      avatar.mat.depthWrite = false;
+    }
+    const holder = new THREE.Group();
+    holder.add(avatar.mount);
+    const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.05;
+    shadow.scale.set(
+      mode === "run" || mode === "stand" ? 0.38 : 0.55,
+      mode === "run" || mode === "stand" ? 0.38 : 1.05,
+      1,
+    );
+    holder.add(shadow);
+    holder.scale.setScalar(visualScale);
+    people.add(holder);
+    entries.set(runner.id, {
+      avatar,
+      holder,
+      shadow,
+      recipeKey,
+      mode,
+      ghost,
+      hasPose: existing?.hasPose ?? false,
+      x: existing?.x ?? 0,
+      z: existing?.z ?? 0,
+      groundY: existing?.groundY ?? 0,
+      rotY: existing?.rotY ?? 0,
+      dist: existing?.dist ?? runner.distanceM,
+    });
+  }
+
+  function queueBuilds() {
     const alive = new Set<string>();
-    const detail = runners.length > 8 ? "far" : "group";
+    const detail: "far" | "group" = runners.length > 8 ? "far" : "group";
+    const prioritized: string[] = [];
+    const regular: string[] = [];
 
     runners.forEach((runner, idx) => {
       alive.add(runner.id);
@@ -216,37 +293,19 @@ export function createMapboxRacersLayer(
         existing.mode !== mode ||
         existing.ghost !== ghost
       ) {
-        if (existing) {
-          people.remove(existing.holder);
-          existing.avatar.mat.dispose();
-        }
-        const avatar = new Avatar(recipeToLook(recipe));
-        avatar.detail = detail;
-        avatar.seed = (idx * 1.73) % 9;
-        avatar.set(recipeToLook(recipe), mode);
-        avatar.mount.traverse((o) => {
-          o.castShadow = o.receiveShadow = false;
-          o.frustumCulled = false;
+        pendingBuilds.set(runner.id, {
+          runner,
+          idx,
+          recipe,
+          recipeKey,
+          mode,
+          ghost,
+          detail,
         });
-        if (ghost) {
-          avatar.mat.transparent = true;
-          avatar.mat.opacity = 0.34;
-          avatar.mat.depthWrite = false;
-        }
-        const holder = new THREE.Group();
-        holder.add(avatar.mount);
-        const shadow = new THREE.Mesh(shadowGeo, shadowMat);
-        shadow.rotation.x = -Math.PI / 2;
-        shadow.position.y = 0.05;
-        shadow.scale.set(
-          mode === "run" || mode === "stand" ? 0.38 : 0.55,
-          mode === "run" || mode === "stand" ? 0.38 : 1.05,
-          1,
-        );
-        holder.add(shadow);
-        holder.scale.setScalar(visualScale);
-        people.add(holder);
-        entries.set(runner.id, { avatar, holder, shadow, recipeKey, mode, ghost });
+        if (runner.priority) prioritized.push(runner.id);
+        else regular.push(runner.id);
+      } else {
+        pendingBuilds.delete(runner.id);
       }
     });
 
@@ -257,6 +316,23 @@ export function createMapboxRacersLayer(
         entries.delete(id);
       }
     }
+    for (const id of [...pendingBuilds.keys()]) {
+      if (!alive.has(id)) pendingBuilds.delete(id);
+    }
+    pendingOrder = [...prioritized, ...regular];
+  }
+
+  /** Build at most one avatar per frame so mounting a full field never stalls WebGL. */
+  function buildNextPending(): boolean {
+    while (pendingOrder.length > 0) {
+      const id = pendingOrder.shift()!;
+      const spec = pendingBuilds.get(id);
+      if (!spec) continue;
+      pendingBuilds.delete(id);
+      buildEntry(spec);
+      return true;
+    }
+    return false;
   }
 
   function groundElevation(lon: number, lat: number): number {
@@ -281,7 +357,7 @@ export function createMapboxRacersLayer(
           envTexture = assets.createEnvironment();
           guest?.setEnvironment(envTexture);
           assetsReady = true;
-          syncEntries();
+          queueBuilds();
           map?.triggerRepaint();
         })
         .catch(() => {
@@ -296,23 +372,62 @@ export function createMapboxRacersLayer(
       people.visible = show3d;
       if (!show3d) return;
 
-      const time = performance.now() / 1000;
+      // Time-slice avatar instantiation (1 per frame) so mounting a full pack stays smooth.
+      if (pendingBuilds.size > 0) buildNextPending();
+
+      const nowMs = performance.now();
+      const dt = lastFrameMs > 0 ? clampDt(nowMs - lastFrameMs) : 0;
+      lastFrameMs = nowMs;
+      const time = nowMs / 1000;
       let anyMoving = false;
+      let settling = false;
 
       for (const runner of runners) {
         const entry = entries.get(runner.id);
         if (!entry) continue;
         const [lon, lat] = runner.lngLat;
-        const x = (lon - originLon) * kx;
-        const z = -(lat - originLat) * ky;
-        const y = groundElevation(lon, lat);
-        entry.holder.position.set(x, y, z);
+        const targetX = (lon - originLon) * kx;
+        const targetZ = -(lat - originLat) * ky;
+        const rawY = groundElevation(lon, lat);
         const rad = runner.bearing * DEG;
-        entry.holder.rotation.y = Math.atan2(Math.sin(rad), -Math.cos(rad));
+        const targetRotY = Math.atan2(Math.sin(rad), -Math.cos(rad));
+        const targetDist = runner.distanceM;
+
+        const jumpDist = Math.hypot(targetX - entry.x, targetZ - entry.z);
+        if (!entry.hasPose || dt === 0 || jumpDist > 25) {
+          entry.x = targetX;
+          entry.z = targetZ;
+          entry.groundY = rawY;
+          entry.rotY = targetRotY;
+          entry.dist = targetDist;
+          entry.hasPose = true;
+        } else {
+          // Smooth horizontal motion (0.05s half-life) and streaming DEM elevation (0.08s half-life).
+          entry.x = expSmooth(entry.x, targetX, dt, 0.05);
+          entry.z = expSmooth(entry.z, targetZ, dt, 0.05);
+          entry.groundY = expSmooth(entry.groundY, rawY, dt, 0.08);
+          entry.rotY = expSmooth(
+            entry.rotY,
+            unwrapAngleRad(entry.rotY, targetRotY),
+            dt,
+            0.06,
+          );
+          entry.dist = expSmooth(entry.dist, targetDist, dt, 0.05);
+          if (
+            Math.abs(targetX - entry.x) > 0.02 ||
+            Math.abs(targetZ - entry.z) > 0.02 ||
+            Math.abs(rawY - entry.groundY) > 0.02
+          ) {
+            settling = true;
+          }
+        }
+
+        entry.holder.position.set(entry.x, entry.groundY, entry.z);
+        entry.holder.rotation.y = entry.rotY;
 
         const moving = runner.moving !== false;
         if (moving) anyMoving = true;
-        const dist = runner.distanceM;
+        const dist = entry.dist;
         entry.avatar.pose({
           time,
           dist,
@@ -327,7 +442,7 @@ export function createMapboxRacersLayer(
 
       mvpMatrix.fromArray(matrix).multiply(flatMatrix);
       guest.draw(mvpMatrix);
-      if (anyMoving) map.triggerRepaint();
+      if (anyMoving || settling || pendingBuilds.size > 0) map.triggerRepaint();
     },
     onRemove() {
       dispose();
@@ -337,6 +452,8 @@ export function createMapboxRacersLayer(
   function dispose() {
     if (disposed) return;
     disposed = true;
+    pendingBuilds.clear();
+    pendingOrder = [];
     for (const entry of entries.values()) {
       people.remove(entry.holder);
       entry.avatar.mat.dispose();
@@ -355,7 +472,7 @@ export function createMapboxRacersLayer(
     layer,
     setRunners(next) {
       runners = next;
-      if (assetsReady) syncEntries();
+      if (assetsReady) queueBuilds();
       map?.triggerRepaint();
     },
     setVisualScale(scale) {

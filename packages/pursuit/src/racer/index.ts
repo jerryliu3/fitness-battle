@@ -6,6 +6,11 @@ export {
 } from "./racer-avatar";
 export { attachHybridFacades } from "./facade-painter";
 export {
+  MapboxTileGate,
+  attachMapboxHygiene,
+  type MapboxTileGateOptions,
+} from "./mapbox-gate";
+export {
   createMapboxRacersLayer,
   type MapboxRacerRunner,
   type MapboxRacersController,
