@@ -55,7 +55,7 @@ export interface CompetitionFeedRow {
   simulated: boolean;
   actorId: string;
   actorName: string;
-  avatarUrl?: string;
+  avatarUrl?: string | null;
   title: string;
   detail: string;
   movement: boolean;
