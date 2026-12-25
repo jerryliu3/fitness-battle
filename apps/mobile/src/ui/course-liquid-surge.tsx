@@ -19,6 +19,9 @@ export type CourseLiquidSurgeFrame = {
   arrived: boolean;
   sampleAt?: number;
   epoch?: number;
+  cueId?: number;
+  onPresented?: (cueId: number) => void;
+  onPresentationMode?: (native: boolean) => void;
 };
 
 type RoutePosition = ReturnType<typeof raceCourseRacerPosition>;

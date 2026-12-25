@@ -272,6 +272,26 @@ describe("FloatingCoreMoment", () => {
     await act(async () => renderer.unmount());
   });
 
+  it("waits for the native arrival cue before opening standings", async () => {
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(FloatingCoreMoment, { moment: makeMoment(), remaining: 1, course, onConfirm: vi.fn() }));
+    });
+    const map = () => renderer.root.findByType("GeographicCourse" as never).props.liquidSurge;
+    const sheets = () => renderer.root.findAllByType("CompeteSheet" as never);
+    await act(async () => map().onPresentationMode(true));
+    await act(async () => findButton(renderer, "Skip animation")!.props.onPress());
+    expect(map().arrived).toBe(true);
+    expect(sheets()).toHaveLength(0);
+    expect(env.announce).not.toHaveBeenCalled();
+    await act(async () => map().onPresented(map().cueId));
+    expect(sheets()).toHaveLength(1);
+    expect(env.announce).toHaveBeenCalledTimes(1);
+    await act(async () => map().onPresented(map().cueId));
+    expect(env.announce).toHaveBeenCalledTimes(1);
+    await act(async () => renderer.unmount());
+  });
+
   it("skips to expandable standings and advances to the next sport", async () => {
     const onConfirm = vi.fn();
     const props = { moment: makeMoment({ youAfter: 4 }), remaining: 2, nextSport: "Cycling", course, onConfirm };

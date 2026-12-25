@@ -4,11 +4,11 @@ Hold-to-fuel sends one timestamped frame to the Mapbox display loop. The same sa
 
 ## Ownership
 
-- React owns the replay plan, speed, hold controls, and UI. It sends the course once and a compact array per playback sample. The packet in `course-map.tsx` contains travelled metres, power, zoom boost, bearing, padding, flow phase, pulse, sample time, session epoch, then longitude/latitude by portrait slot.
-- CADisplayLink and Choreographer interpolate the same packet with a short buffer. Native samples the fueled athlete on the known course segment in Web Mercator. On Replay or Skip, the epoch discards buffered frames. The camera never feeds a geographic position back into the distance calculation.
+- React owns the replay plan, speed, hold controls, and UI. It sends the course once and a compact array per playback sample. The packet in `course-map.tsx` contains travelled metres, power, zoom boost, bearing, padding, flow phase, pulse, sample time, session epoch, then longitude/latitude by portrait slot and the last pending cue ID.
+- CADisplayLink and Choreographer interpolate the same packet with a short buffer. Native samples the fueled athlete on the known course segment in Web Mercator. Late delivery resumes from the last displayed sample. On Replay or Skip, the epoch discards buffered frames and the previous zoom beat. The camera never feeds a geographic position back into the distance calculation.
 - The route source stays static. Four native gradients approximate the original bloom, tapered molten body, crest, and animated core using paint updates. The wake is confined to the latest 160 m of travel, including across turns. The earned gold stays filled after a full traversal.
-- The camera leaves pitch and gesture zoom to the user. A pan releases follow, while a pinch only interrupts the current zoom beat. The same native sample positions pass effects on their athlete.
-- The native capability flag selects this path. Older binaries keep the restored segmented wake. The native nearest-point trim and its capability flags have been removed. Earlier bundles use their existing JavaScript fallback on the updated binary.
+- The camera leaves pitch and gesture zoom to the user. A pan releases follow, while a pinch only interrupts the current zoom beat. The same native sample positions pass effects on their athlete. The player releases pass and arrival cues after the native loop acknowledges their presented sample.
+- The native capability flag selects this path. Older binaries and native style failures use the restored segmented wake. Native style errors are logged and failed writes are not cached. The native nearest-point trim and its capability flags have been removed. Earlier bundles use their existing JavaScript fallback on the updated binary.
 
 ## Device acceptance
 

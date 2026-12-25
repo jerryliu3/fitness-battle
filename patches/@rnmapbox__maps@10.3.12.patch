@@ -250,10 +250,10 @@ index 9d68d2f..75edefd 100644
      }
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelPresentation.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelPresentation.kt
 new file mode 100644
-index 0000000..ba5b85b
+index 0000000..32c52c7
 --- /dev/null
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/FuelPresentation.kt
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,213 @@
 +package com.rnmapbox.rnmbx.components.mapview
 +
 +import com.facebook.react.bridge.ReadableArray
@@ -261,7 +261,7 @@ index 0000000..ba5b85b
 +import com.mapbox.geojson.Point
 +import kotlin.math.*
 +
-+/** Samples are [distance, power, zoom boost, bearing, padding, flow phase, pulse, source time, epoch, ...portrait coordinates].
++/** Samples are [distance, power, zoom boost, bearing, padding, flow phase, pulse, source time, epoch, ...portrait coordinates, cue].
 + * The route is [longitude, latitude, metres, line-progress] at each vertex.
 + */
 +internal class FuelPresentation {
@@ -271,6 +271,12 @@ index 0000000..ba5b85b
 +    private var applied: DoubleArray? = null
 +    private val delay = 0.064
 +    private var timeOrigin = 0.0
++    private var displayed: DoubleArray? = null
++    private var missingSince: Double? = null
++    var presentedCue = 0.0
++        private set
++    var paintFailed = false
++        private set
 +
 +    fun setRoute(value: ReadableArray?) {
 +        track = if (value == null) emptyList() else (0 until value.size()).mapNotNull { index ->
@@ -279,24 +285,27 @@ index 0000000..ba5b85b
 +            }
 +        }
 +        applied = null
++        missingSince = null
 +    }
 +
 +    fun enqueue(value: ReadableArray?) {
-+        if (value == null || value.size() < 9) { samples.clear(); applied = null; return }
++        if (value == null || value.size() < 10) { samples.clear(); displayed = null; applied = null; missingSince = null; return }
 +        val next = DoubleArray(value.size()) { value.getDouble(it) }
 +        val now = System.nanoTime() / 1e9
 +        val previous = samples.lastOrNull()
 +        val source = next[7] / 1000
 +        if (previous == null || next[8] != previous.values[8] || next[0] < previous.values[0] || next.size != previous.values.size) {
 +            samples.clear()
++            displayed = null
 +            applied = null
 +            timeOrigin = now - source
 +            samples.add(Sample(now - delay, next))
 +        } else if (!previous.values.contentEquals(next)) {
 +            if (abs(now - source - timeOrigin) > delay || now - previous.time > delay * 2) {
++                val seed = displayed ?: samples.first().values
 +                samples.clear()
 +                timeOrigin = now - source
-+                samples.add(Sample(now - delay, previous.values))
++                samples.add(Sample(now - delay, seed))
 +            }
 +            samples.add(Sample(max(samples.last().time + 0.0001, timeOrigin + source), next))
 +        }
@@ -308,20 +317,33 @@ index 0000000..ba5b85b
 +        val time = now - delay
 +        while (samples.size > 1 && samples[1].time <= time) samples.removeFirst()
 +        val first = samples.first()
-+        val next = samples.getOrNull(1) ?: return first.values
++        val next = samples.getOrNull(1) ?: return first.values.also { displayed = it }
 +        val t = ((time - first.time) / (next.time - first.time)).coerceIn(0.0, 1.0)
 +        return DoubleArray(first.values.size) { i ->
 +            val from = first.values[i]
 +            val to = next.values[i]
 +            when {
++                i == first.values.lastIndex -> from
 +                i == 3 && (from < -360 || to < -360) -> to
 +                i == 3 || (i >= 9 && i % 2 == 1) -> from + (((to - from + 540) % 360) - 180) * t
 +                else -> from + (to - from) * t
 +            }
-+        }
++        }.also { displayed = it }
 +    }
 +
 +    fun isMoving(): Boolean = samples.size > 1
++
++    fun acknowledge(frame: DoubleArray): Boolean {
++        val cue = frame.last()
++        if (cue <= presentedCue) return false
++        presentedCue = cue
++        return true
++    }
++
++    private fun fail(message: String) {
++        if (!paintFailed) android.util.Log.e("FuelPresentation", message)
++        paintFailed = true
++    }
 +
 +    private val length: Double get() = track.last()[2]
 +    private fun routeMetres(distance: Double): Double {
@@ -358,36 +380,51 @@ index 0000000..ba5b85b
 +        return Point.fromLngLat(longitude, latitude)
 +    }
 +
-+    fun paint(map: RNMBXMapView, frame: DoubleArray) {
-+        val style = map.savedStyle ?: return
++    fun paint(map: RNMBXMapView, frame: DoubleArray, at: Double): Boolean {
++        if (paintFailed) return true
++        val style = map.savedStyle
++        if (style == null || !style.styleLayerExists("fuel-frame-painted") ||
++            bands.any { !style.styleLayerExists("fuel-frame-" + it.id) }) {
++            val since = missingSince ?: at.also { missingSince = it }
++            if (at - since < 0.5) return false
++            fail("Liquid Surge style layers did not load")
++            return true
++        }
++        missingSince = null
 +        val paintSample = doubleArrayOf(frame[0], frame[1], frame[5], frame[6])
-+        if (!style.styleLayerExists("fuel-frame-painted") || applied?.contentEquals(paintSample) == true) return
++        if (applied?.contentEquals(paintSample) == true) return true
 +        val distance = frame[0]
 +        val power = frame[1].coerceIn(0.0, 1.0)
 +        val tip = if (distance >= length) 1.0 else this.tip(distance)
-+        style.setStyleLayerProperty("fuel-frame-painted", "line-trim-offset",
-+            Value.valueOf(listOf(Value.valueOf(tip), Value.valueOf(1.0))))
++        fun set(id: String, property: String, value: Value): Boolean {
++            val result = style.setStyleLayerProperty(id, property, value)
++            if (result.isError) fail("$id $property: ${result.error}")
++            return !result.isError
++        }
++        if (!set("fuel-frame-painted", "line-trim-offset", Value.valueOf(listOf(Value.valueOf(tip), Value.valueOf(1.0))))) return true
 +
 +        // Fade concentric strokes over the original 160 m of travelled road.
 +        // Windows are folded separately so a turnaround cannot expose another leg.
-+        val layers = listOf(
++        for (band in bands) {
++            val id = "fuel-frame-" + band.id
++            val gradient = Value.fromJson(band.gradient(distance, power, frame[5], frame[6])).value
++            if (gradient == null) { fail("$id could not encode its gradient"); return true }
++            if (!set(id, "line-gradient", gradient)) return true
++            val base = if (band.id == "core") 0.0 else 7.0
++            if (applied?.get(1) != power) {
++                if (!set(id, "line-width", Value.valueOf(base + (band.width - base) * power))) return true
++            }
++        }
++        applied = paintSample
++        return true
++    }
++
++    private val bands = listOf(
 +            WakeBand("bloom", 255, 184, 18, 0.0, 0.37, 27.0),
 +            WakeBand("body", 255, 178, 22, 0.0, 0.66, 10.0),
 +            WakeBand("crest", 255, 216, 76, 0.45, 0.85, 19.2),
 +            WakeBand("core", 255, 248, 204, 0.22, 0.96, 6.0)
 +        )
-+        for (band in layers) {
-+            val id = "fuel-frame-" + band.id
-+            if (!style.styleLayerExists(id)) return
-+            val gradient = Value.fromJson(band.gradient(distance, power, frame[5], frame[6])).value ?: continue
-+            style.setStyleLayerProperty(id, "line-gradient", gradient)
-+            val base = if (band.id == "core") 0.0 else 7.0
-+            if (applied?.get(1) != power) {
-+                style.setStyleLayerProperty(id, "line-width", Value.valueOf(base + (band.width - base) * power))
-+            }
-+        }
-+        applied = paintSample
-+    }
 +
 +    private inner class WakeBand(
 +        val id: String, val red: Int, val green: Int, val blue: Int,
@@ -431,7 +468,7 @@ index 0000000..ba5b85b
 +    }
 +}
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
-index 1b7d517..187d022 100644
+index 1b7d517..ccbd0c2 100644
 --- a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/RNMBXMapView.kt
 @@ -6,6 +6,7 @@ import android.graphics.Region
@@ -472,7 +509,7 @@ index 1b7d517..187d022 100644
  
  
  fun <T> MutableList<T>.removeIf21(predicate: (T) -> Boolean): Boolean {
-@@ -228,6 +239,233 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -228,6 +239,236 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
      /** Whether `gestureSettings.pinchPanEnabled` is set, so it must not be overridden temporarily. */
      var pinchPanEnabledSetByApp = false
  
@@ -582,6 +619,7 @@ index 1b7d517..187d022 100644
 +        replayGestureSettings = next
 +        if (fuelPresentation.active) replayFollowCamera.schedule()
 +        if (stoppedFollowing) {
++            replayFollowCamera.interruptFuelZoom()
 +            cancelReplayPanConfirmation()
 +            isReplayPan = false
 +            replayFollowCamera.overrideHeading()
@@ -689,8 +727,10 @@ index 1b7d517..187d022 100644
 +        isReplayPan = true
 +        replayFollowCamera.overrideHeading()
 +        stopReplayCenter()
-+        replayCameraGestureObservers.forEach { it.emitReplayPan() }
++        emitReplayState()
 +    }
++
++    internal fun emitReplayState() { replayCameraGestureObservers.forEach { it.emitReplayState() } }
 +
 +    private val replayCameraGestureObservers = mutableListOf<RNMBXCameraGestureObserver>()
 +
@@ -706,7 +746,7 @@ index 1b7d517..187d022 100644
      private var styleLoaded = false
  
      private var mHandledMapChangedEvents: HashSet<String>? = null
-@@ -384,6 +622,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -384,6 +625,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
  
      fun<T> mapGestureBegin(type:MapGestureType, gesture: T) {
          isGestureActive = true
@@ -714,7 +754,7 @@ index 1b7d517..187d022 100644
          mCameraChangeTracker.setReason(CameraChangeReason.USER_GESTURE)
          handleMapChangedEvent(EventTypes.REGION_WILL_CHANGE)
      }
-@@ -394,6 +633,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -394,6 +636,7 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
      }
      fun<T> mapGestureEnd(type: MapGestureType, gesture: T) {
          isGestureActive = false
@@ -722,7 +762,7 @@ index 1b7d517..187d022 100644
      }
  
      fun init() {
-@@ -1738,6 +1978,27 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
+@@ -1738,6 +1981,27 @@ open class RNMBXMapView(private val mContext: Context, var mManager: RNMBXMapVie
          return opaque
      }
  
@@ -794,10 +834,10 @@ index d62ffac..87de700 100644
      @ReactProp(name = "pitchEnabled")
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
 new file mode 100644
-index 0000000..10cb80e
+index 0000000..5df02d5
 --- /dev/null
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/ReplayFollowCamera.kt
-@@ -0,0 +1,335 @@
+@@ -0,0 +1,338 @@
 +package com.rnmapbox.rnmbx.components.mapview
 +
 +import android.view.Choreographer
@@ -942,7 +982,6 @@ index 0000000..10cb80e
 +    private var headingOverridden = false
 +    private var fuelZoomBase: Double? = null
 +    private var fuelZoomInterrupted = false
-+    private var lastFuelDistance: Double? = null
 +    private var lastFuelEpoch: Double? = null
 +
 +    private val frameCallback: Choreographer.FrameCallback = object : Choreographer.FrameCallback {
@@ -973,7 +1012,8 @@ index 0000000..10cb80e
 +    }
 +
 +    fun interruptFuelZoom() {
-+        if (fuelZoomBase != null) fuelZoomInterrupted = true
++        fuelZoomBase = null
++        fuelZoomInterrupted = true
 +    }
 +
 +    fun schedule() {
@@ -1029,23 +1069,22 @@ index 0000000..10cb80e
 +                val slot = marker.replayPriority()?.toInt() ?: continue
 +                val index = 9 + 2 * slot
 +                if (marker.isReplaySelected()) marker.presentFuelPosition(center)
-+                else if (index + 1 < frame.size) marker.presentFuelPosition(Point.fromLngLat(frame[index], frame[index + 1]))
++                else if (index + 1 < frame.lastIndex) marker.presentFuelPosition(Point.fromLngLat(frame[index], frame[index + 1]))
 +            }
-+            if (frame[8] != lastFuelEpoch || frame[0] < (lastFuelDistance ?: frame[0])) {
++            val boost = frame[2]
++            if (frame[8] != lastFuelEpoch) {
++                fuelZoomBase = null
 +                fuelZoomInterrupted = false
 +                lastFuelEpoch = frame[8]
 +            }
-+            lastFuelDistance = frame[0]
 +            map.renderingReplayFrame = true
 +            val following = map.replayGestureSettings.syncReplayFollow && !map.isReplayPan && !map.fuelGestureActive
 +            if (following) {
 +                val current = mapboxMap.cameraState
 +                if (frame[3] >= -360) headingTarget = frame[3] else overrideHeading()
 +                val bearing = advanceHeading(current.bearing, at)
-+                val boost = frame[2]
-+                if (boost > 0 && fuelZoomBase == null) fuelZoomBase = current.zoom
++                if (boost > 0 && !fuelZoomInterrupted && fuelZoomBase == null) fuelZoomBase = current.zoom
 +                val zoom = if (fuelZoomInterrupted) null else fuelZoomBase?.let { min(22.0, it + boost) }
-+                if (boost <= 0) { fuelZoomBase = null; fuelZoomInterrupted = false }
 +                mapboxMap.setCamera(CameraOptions.Builder().center(center)
 +                    .padding(EdgeInsets(frame[4], 0.0, 0.0, 0.0))
 +                    .apply {
@@ -1053,10 +1092,14 @@ index 0000000..10cb80e
 +                        if (zoom != null) zoom(zoom)
 +                    }.build())
 +            }
-+            fuel.paint(map, frame)
++            if (boost <= 0) { fuelZoomBase = null; fuelZoomInterrupted = false }
++            val failed = fuel.paintFailed
++            val painted = fuel.paint(map, frame, at)
 +            map.renderingReplayFrame = false
 +            presentMarkers(markers, map)
-+            if (!fuel.isMoving() && (headingTarget == null || !following)) stopChoreographer()
++            val cueChanged = painted && !fuel.paintFailed && fuel.acknowledge(frame)
++            if (cueChanged || failed != fuel.paintFailed) map.emitReplayState()
++            if (painted && !fuel.isMoving() && (headingTarget == null || !following)) stopChoreographer()
 +            return
 +        }
 +        val stepDuration = lastSample?.let { min(0.12, max(0.05, at - it)) } ?: 0.064
@@ -1135,10 +1178,10 @@ index 0000000..10cb80e
 +}
 \ No newline at end of file
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt b/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt
-index eccd85a..1f9a887 100644
+index eccd85a..98f87ee 100644
 --- a/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/events/CameraChangedEvent.kt
-@@ -27,7 +27,9 @@ class CameraChangedEvent(
+@@ -27,7 +27,11 @@ class CameraChangedEvent(
              view: View,
              mapboxMap: MapboxMap,
              isGestureActive: Boolean,
@@ -1146,20 +1189,24 @@ index eccd85a..1f9a887 100644
 +            isUserInteraction: Boolean,
 +            isReplayPan: Boolean = false,
 +            fuelPresentationClock: Boolean = false,
++            fuelPresentedCue: Double = 0.0,
++            fuelPaintFailed: Boolean = false,
          ): CameraChangedEvent {
              val camera = mapboxMap.cameraState
              val bounds = mapboxMap.coordinateBoundsForCamera(camera.toCameraOptions())
-@@ -46,6 +48,8 @@ class CameraChangedEvent(
+@@ -46,6 +50,10 @@ class CameraChangedEvent(
                  putMap("properties", properties)
                  putMap("gestures", Arguments.createMap().apply {
                      putBoolean("isGestureActive", isGestureActive)
 +                    putBoolean("isReplayPan", isReplayPan)
 +                    putBoolean("fuelPresentationClock", fuelPresentationClock)
++                    putDouble("fuelPresentedCue", fuelPresentedCue)
++                    putBoolean("fuelPaintFailed", fuelPaintFailed)
                  })
                  putDouble("timestamp", System.currentTimeMillis().toDouble())
              }
 diff --git a/android/src/main/java/com/rnmapbox/rnmbx/events/RNMBXCameraGestureObserver.kt b/android/src/main/java/com/rnmapbox/rnmbx/events/RNMBXCameraGestureObserver.kt
-index eba051d..18fbb46 100644
+index eba051d..b43e752 100644
 --- a/android/src/main/java/com/rnmapbox/rnmbx/events/RNMBXCameraGestureObserver.kt
 +++ b/android/src/main/java/com/rnmapbox/rnmbx/events/RNMBXCameraGestureObserver.kt
 @@ -248,6 +248,8 @@ class RNMBXCameraGestureObserver(
@@ -1179,11 +1226,11 @@ index eba051d..18fbb46 100644
          cameraChangedCancelable?.cancel()
          cameraChangedCancelable = null
          mapboxMap?.let { mapboxMap ->
-@@ -292,13 +295,21 @@ class RNMBXCameraGestureObserver(
+@@ -292,13 +295,23 @@ class RNMBXCameraGestureObserver(
          return super.removeFromMap(mapView, reason)
      }
  
-+    fun emitReplayPan() {
++    fun emitReplayState() {
 +        val mapboxMap = mapboxMap ?: return
 +        emitCameraChanged(mapboxMap)
 +    }
@@ -1199,15 +1246,17 @@ index eba051d..18fbb46 100644
 +                isUserInteraction = isGestureActive || activeAnimations > 0,
 +                isReplayPan = replayMap?.isReplayPan == true,
 +                fuelPresentationClock = true,
++                fuelPresentedCue = replayMap?.fuelPresentation?.presentedCue ?: 0.0,
++                fuelPaintFailed = replayMap?.fuelPresentation?.paintFailed == true,
              )
          )
      }
 diff --git a/ios/RNMBX/FuelPresentation.swift b/ios/RNMBX/FuelPresentation.swift
 new file mode 100644
-index 0000000..cfc4c5e
+index 0000000..3ef7359
 --- /dev/null
 +++ b/ios/RNMBX/FuelPresentation.swift
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,187 @@
 +import CoreLocation
 +import MapboxMaps
 +import QuartzCore
@@ -1222,13 +1271,18 @@ index 0000000..cfc4c5e
 +      return [point[0], log(tan(.pi / 4 + point[1] * .pi / 360)) * 180 / .pi, point[2], point[3]]
 +    }
 +    applied = nil
++    missingSince = nil
 +  }
 +  private var applied: [Double]?
 +  private let delay = 0.064
 +  private var timeOrigin = 0.0
++  private var displayed: [Double]?
++  private var missingSince: Double?
++  private(set) var presentedCue = 0.0
++  private(set) var paintFailed = false
 +
 +  func enqueue(_ next: [Double]?) {
-+    guard let next, next.count >= 9 else { samples.removeAll(); applied = nil; return }
++    guard let next, next.count >= 10 else { samples.removeAll(); displayed = nil; applied = nil; missingSince = nil; return }
 +    let now = CACurrentMediaTime()
 +    let source = next[7] / 1000
 +    if let previous = samples.last, next[8] == previous.values[8],
@@ -1236,12 +1290,13 @@ index 0000000..cfc4c5e
 +      if previous.values == next { return }
 +      if abs(now - source - timeOrigin) > delay || now - previous.time > delay * 2 {
 +        timeOrigin = now - source
-+        samples = [(now - delay, previous.values)]
++        samples = [(now - delay, displayed ?? samples[0].values)]
 +      }
 +      samples.append((max((samples.last?.time ?? now) + 0.0001, timeOrigin + source), next))
 +    } else {
 +      timeOrigin = now - source
 +      samples = [(now - delay, next)]
++      displayed = nil
 +      applied = nil
 +    }
 +  }
@@ -1253,11 +1308,12 @@ index 0000000..cfc4c5e
 +    let time = now - delay
 +    while samples.count > 1 && samples[1].time <= time { samples.removeFirst() }
 +    let first = samples[0]
-+    guard samples.count > 1 else { return first.values }
++    guard samples.count > 1 else { displayed = first.values; return first.values }
 +    let next = samples[1]
 +    let t = min(1, max(0, (time - first.time) / (next.time - first.time)))
-+    return first.values.indices.map { i in
++    let result = first.values.indices.map { i in
 +      let from = first.values[i], to = next.values[i]
++      if i == first.values.count - 1 { return from }
 +      if i == 3 && (from < -360 || to < -360) { return to }
 +      if i == 3 || (i >= 9 && i % 2 == 1) {
 +        let delta = (to - from + 540).truncatingRemainder(dividingBy: 360) - 180
@@ -1265,6 +1321,8 @@ index 0000000..cfc4c5e
 +      }
 +      return from + (to - from) * t
 +    }
++    displayed = result
++    return result
 +  }
 +
 +  private var length: Double { track.last?[2] ?? 0 }
@@ -1296,23 +1354,46 @@ index 0000000..cfc4c5e
 +    return CLLocationCoordinate2D(latitude: atan(sinh(y * .pi / 180)) * 180 / .pi, longitude: longitude)
 +  }
 +
-+  func paint(_ style: MapboxMap, frame: [Double]) {
++  func acknowledge(_ frame: [Double]) -> Bool {
++    guard let cue = frame.last, cue > presentedCue else { return false }
++    presentedCue = cue
++    return true
++  }
++
++  private func fail(_ message: String) {
++    if !paintFailed { NSLog("FuelPresentation: %@", message) }
++    paintFailed = true
++  }
++
++  func paint(_ style: MapboxMap, frame: [Double], at time: Double) -> Bool {
++    if paintFailed { return true }
++    guard style.layerExists(withId: "fuel-frame-painted"),
++          bands.allSatisfy({ style.layerExists(withId: "fuel-frame-" + $0.id) }) else {
++      let since = missingSince ?? time
++      missingSince = since
++      if time - since < 0.5 { return false }
++      fail("Liquid Surge style layers did not load")
++      return true
++    }
++    missingSince = nil
 +    let paintSample = [frame[0], frame[1], frame[5], frame[6]]
-+    guard style.layerExists(withId: "fuel-frame-painted"), applied != paintSample else { return }
++    guard applied != paintSample else { return true }
 +    let distance = frame[0]
 +    let power = min(1, max(0, frame[1]))
 +    let tip = distance >= length ? 1 : self.tip(distance)
-+    try? style.setLayerProperty(for: "fuel-frame-painted", property: "line-trim-offset", value: [tip, 1.0])
++    func set(_ id: String, _ property: String, _ value: Any) -> Bool {
++      do {
++        try style.setLayerProperty(for: id, property: property, value: value)
++        return true
++      } catch {
++        fail("\(id) \(property): \(error)")
++        return false
++      }
++    }
++    guard set("fuel-frame-painted", "line-trim-offset", [tip, 1.0]) else { return true }
 +
-+    let bands: [(id: String, rgb: [Int], start: Double, opacity: Double, width: Double)] = [
-+      ("bloom", [255, 184, 18], 0, 0.37, 27),
-+      ("body", [255, 178, 22], 0, 0.66, 10),
-+      ("crest", [255, 216, 76], 0.45, 0.85, 19.2),
-+      ("core", [255, 248, 204], 0.22, 0.96, 6),
-+    ]
 +    for band in bands {
 +      let id = "fuel-frame-" + band.id
-+      guard style.layerExists(withId: id) else { return }
 +      let transparent: [Any] = ["rgba", 0, 0, 0, 0]
 +      var gradient: [Any] = ["case"]
 +      if power > 0.001 {
@@ -1345,14 +1426,22 @@ index 0000000..cfc4c5e
 +        }
 +      }
 +      gradient.append(transparent)
-+      try? style.setLayerProperty(for: id, property: "line-gradient", value: gradient.count > 2 ? gradient : transparent)
++      guard set(id, "line-gradient", gradient.count > 2 ? gradient : transparent) else { return true }
 +      let base = band.id == "core" ? 0.0 : 7.0
 +      if applied?[1] != power {
-+        try? style.setLayerProperty(for: id, property: "line-width", value: base + (band.width - base) * power)
++        guard set(id, "line-width", base + (band.width - base) * power) else { return true }
 +      }
 +    }
 +    applied = paintSample
++    return true
 +  }
++
++  private let bands: [(id: String, rgb: [Int], start: Double, opacity: Double, width: Double)] = [
++      ("bloom", [255, 184, 18], 0, 0.37, 27),
++      ("body", [255, 178, 22], 0, 0.66, 10),
++      ("crest", [255, 216, 76], 0.45, 0.85, 19.2),
++      ("core", [255, 248, 204], 0.22, 0.96, 6),
++    ]
 +}
 +
 diff --git a/ios/RNMBX/RNMBXCamera.swift b/ios/RNMBX/RNMBXCamera.swift
@@ -1384,7 +1473,7 @@ index 2f06609..9b2c97e 100644
        // (e.g. an inactive navigator screen), so jump to the target instead of dropping it.
        if map.mapView.window == nil {
 diff --git a/ios/RNMBX/RNMBXCameraGestureObserver.swift b/ios/RNMBX/RNMBXCameraGestureObserver.swift
-index af9a894..ec4073b 100644
+index af9a894..efb9d89 100644
 --- a/ios/RNMBX/RNMBXCameraGestureObserver.swift
 +++ b/ios/RNMBX/RNMBXCameraGestureObserver.swift
 @@ -156,7 +156,7 @@ public class RNMBXCameraGestureObserver: RNMBXMapComponentBase, GestureManagerDe
@@ -1392,46 +1481,51 @@ index af9a894..ec4073b 100644
        _cancelables.insert(map.mapView.mapboxMap.onCameraChanged.observe { [weak self, weak map] _ in
          guard let self = self, let map = map else { return }
 -        self.emitCameraChanged(map.mapView)
-+        self.emitCameraChanged(map.mapView, isReplayPan: map.isReplayPan)
++        self.emitCameraChanged(map)
        })
      }
  
-@@ -204,7 +204,7 @@ public class RNMBXCameraGestureObserver: RNMBXMapComponentBase, GestureManagerDe
+@@ -204,7 +204,8 @@ public class RNMBXCameraGestureObserver: RNMBXMapComponentBase, GestureManagerDe
      return super.removeFromMap(map, reason: reason)
    }
  
 -  private func emitCameraChanged(_ mapView: MapView) {
-+  func emitCameraChanged(_ mapView: MapView, isReplayPan: Bool) {
++  func emitCameraChanged(_ map: RNMBXMapView) {
++    guard let mapView = map.mapView else { return }
      let cameraState = mapView.cameraState
      let bounds = mapView.mapboxMap.coordinateBounds(for: CameraOptions(cameraState: cameraState))
      onCameraChanged?([
-@@ -221,6 +221,8 @@ public class RNMBXCameraGestureObserver: RNMBXMapComponentBase, GestureManagerDe
+@@ -221,6 +222,10 @@ public class RNMBXCameraGestureObserver: RNMBXMapComponentBase, GestureManagerDe
        ],
        "gestures": [
          "isGestureActive": activeGestures > 0,
-+        "isReplayPan": isReplayPan,
++        "isReplayPan": map.isReplayPan,
++        "fuelPresentedCue": map.fuelPresentation.presentedCue,
++        "fuelPaintFailed": map.fuelPresentation.paintFailed,
 +        "fuelPresentationClock": true,
        ],
        "timestamp": nowMs(),
      ])
 diff --git a/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm b/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm
-index 44723fc..c071e32 100644
+index 44723fc..73a7d2a 100644
 --- a/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm
 +++ b/ios/RNMBX/RNMBXCameraGestureObserverComponentView.mm
-@@ -115,6 +115,8 @@ - (void)setHasOnCameraChanged:(BOOL)hasOnCameraChanged {
+@@ -115,6 +115,10 @@ - (void)setHasOnCameraChanged:(BOOL)hasOnCameraChanged {
        },
        .gestures = {
          .isGestureActive = [state[@"gestures"][@"isGestureActive"] boolValue],
 +        .isReplayPan = [state[@"gestures"][@"isReplayPan"] boolValue],
 +        .fuelPresentationClock = [state[@"gestures"][@"fuelPresentationClock"] boolValue],
++        .fuelPresentedCue = [state[@"gestures"][@"fuelPresentedCue"] doubleValue],
++        .fuelPaintFailed = [state[@"gestures"][@"fuelPaintFailed"] boolValue],
        },
        .timestamp = [state[@"timestamp"] doubleValue],
      };
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
-index 4abec7b..dce9e53 100644
+index 4abec7b..51c373c 100644
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
-@@ -1,6 +1,288 @@
+@@ -1,6 +1,291 @@
  @_spi(Restricted) @_spi(Experimental) import MapboxMaps
  import Turf
  import MapKit
@@ -1556,7 +1650,6 @@ index 4abec7b..dce9e53 100644
 +  private var headingOverridden = false
 +  private var fuelZoomBase: CGFloat?
 +  private var fuelZoomInterrupted = false
-+  private var lastFuelDistance: Double?
 +  private var lastFuelEpoch: Double?
 +
 +  func aim(heading: CLLocationDirection, reset: Bool) {
@@ -1593,7 +1686,8 @@ index 4abec7b..dce9e53 100644
 +  }
 +
 +  func interruptFuelZoom() {
-+    if fuelZoomBase != nil { fuelZoomInterrupted = true }
++    fuelZoomBase = nil
++    fuelZoomInterrupted = true
 +  }
 +
 +  func schedule() {
@@ -1633,33 +1727,36 @@ index 4abec7b..dce9e53 100644
 +        let index = 9 + 2 * priority.intValue
 +        if marker.isSelected {
 +          marker.presentFuelPosition(center)
-+        } else if frame.indices.contains(index + 1) {
++        } else if index + 1 < frame.count - 1 {
 +          marker.presentFuelPosition(CLLocationCoordinate2D(latitude: frame[index + 1], longitude: frame[index]))
 +        }
 +      }
-+      if frame[8] != lastFuelEpoch || frame[0] < (lastFuelDistance ?? frame[0]) {
++      let boost = CGFloat(frame[2])
++      if frame[8] != lastFuelEpoch {
++        fuelZoomBase = nil
 +        fuelZoomInterrupted = false
 +        lastFuelEpoch = frame[8]
 +      }
-+      lastFuelDistance = frame[0]
 +      map.renderingReplayFrame = true
 +      let following = map.gestureSettings.syncReplayFollow && !map.isReplayPan && !map.isGestureActive
 +      if following {
 +        if frame[3] >= -360 { headingTarget = frame[3] } else { overrideHeading() }
 +        let current = view.mapboxMap.cameraState
 +        let bearing = advanceHeading(from: current.bearing, at: at)
-+        let boost = CGFloat(frame[2])
-+        if boost > 0 && fuelZoomBase == nil { fuelZoomBase = CGFloat(current.zoom) }
++        if boost > 0 && !fuelZoomInterrupted && fuelZoomBase == nil { fuelZoomBase = CGFloat(current.zoom) }
 +        let zoom = fuelZoomInterrupted ? nil : fuelZoomBase.map { min(22, $0 + boost) }
-+        if boost <= 0 { fuelZoomBase = nil; fuelZoomInterrupted = false }
 +        view.mapboxMap.setCamera(to: CameraOptions(center: center,
 +          padding: UIEdgeInsets(top: CGFloat(frame[4]), left: 0, bottom: 0, right: 0),
 +          zoom: zoom, bearing: bearing))
 +      }
-+      fuel.paint(view.mapboxMap, frame: frame)
++      if boost <= 0 { fuelZoomBase = nil; fuelZoomInterrupted = false }
++      let failed = fuel.paintFailed
++      let painted = fuel.paint(view.mapboxMap, frame: frame, at: at)
 +      map.renderingReplayFrame = false
 +      presentMarkers(markers, map: map)
-+      if !fuel.moving && (headingTarget == nil || !following) { stopDisplayLink() }
++      let cueChanged = painted && !fuel.paintFailed && fuel.acknowledge(frame)
++      if cueChanged || failed != fuel.paintFailed { map.emitReplayState() }
++      if painted && !fuel.moving && (headingTarget == nil || !following) { stopDisplayLink() }
 +      return
 +    }
 +    let duration = lastSample.map { min(0.12, max(0.05, at - $0)) } ?? 0.064
@@ -1720,7 +1817,7 @@ index 4abec7b..dce9e53 100644
  
  public typealias RNMBXMapViewFactoryFunc = (String, RNMBXMapView) -> (MapView?)
  
-@@ -241,7 +523,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -241,7 +526,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    private var isPendingInitialLayout = true
    private var wasGestureActive = false
@@ -1729,7 +1826,7 @@ index 4abec7b..dce9e53 100644
  
    var layerWaiters : [String:[(String) -> Void]] = [:]
  
-@@ -445,6 +727,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -445,6 +730,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    @objc public override func layoutSubviews() {
      super.layoutSubviews()
@@ -1737,7 +1834,7 @@ index 4abec7b..dce9e53 100644
      if let camera = reactCamera {
        if (isPendingInitialLayout) {
          isPendingInitialLayout = false;
-@@ -693,6 +976,11 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -693,6 +979,11 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    struct GestureSettings {
@@ -1749,7 +1846,7 @@ index 4abec7b..dce9e53 100644
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +994,74 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -706,11 +997,74 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    var gestureSettings = GestureSettings()
@@ -1781,7 +1878,7 @@ index 4abec7b..dce9e53 100644
 +  private(set) var isReplayPan = false
 +  private var replayPanConfirmation: DispatchWorkItem?
 +
-+  fileprivate let fuelPresentation = FuelPresentation()
++  let fuelPresentation = FuelPresentation()
 +
 +  @objc public func setReactFuelRoute(_ route: NSArray?) {
 +    fuelPresentation.setRoute(route as? [[Double]] ?? [])
@@ -1824,7 +1921,7 @@ index 4abec7b..dce9e53 100644
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1105,77 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -754,13 +1108,78 @@ open class RNMBXMapView: UIView, RCTInvalidating {
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
@@ -1833,6 +1930,7 @@ index 4abec7b..dce9e53 100644
        gestureSettings = options
 +      if fuelPresentation.active { replayFollowCamera.schedule() }
 +      if stoppedFollowing {
++        replayFollowCamera.interruptFuelZoom()
 +        replayPanConfirmation?.cancel()
 +        replayPanConfirmation = nil
 +        isReplayPan = false
@@ -1902,7 +2000,7 @@ index 4abec7b..dce9e53 100644
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1432,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -1017,7 +1436,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -1911,7 +2009,7 @@ index 4abec7b..dce9e53 100644
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1661,7 +2076,36 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1661,7 +2080,40 @@ extension RNMBXMapView: GestureManagerDelegate {
      }
    }
  
@@ -1924,8 +2022,12 @@ index 4abec7b..dce9e53 100644
 +    isReplayPan = true
 +    replayFollowCamera.overrideHeading()
 +    stopReplayCenter()
++    emitReplayState()
++  }
++
++  fileprivate func emitReplayState() {
 +    for case let observer as RNMBXCameraGestureObserver in _gestureDelegates.allObjects {
-+      observer.emitCameraChanged(mapView, isReplayPan: true)
++      observer.emitCameraChanged(self)
 +    }
 +  }
 +
@@ -1948,7 +2050,7 @@ index 4abec7b..dce9e53 100644
      #if DEBUG
      print("[RNMBXMapView] gesture didBegin type=\(gestureType) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1672,6 +2116,10 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1672,6 +2124,10 @@ extension RNMBXMapView: GestureManagerDelegate {
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool) {
@@ -1959,7 +2061,7 @@ index 4abec7b..dce9e53 100644
      #if DEBUG
      print("[RNMBXMapView] gesture didEnd type=\(gestureType) willAnimate=\(willAnimate) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1680,6 +2128,7 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1680,6 +2136,7 @@ extension RNMBXMapView: GestureManagerDelegate {
      }
      if !willAnimate {
        isGestureActive = false
@@ -1967,7 +2069,7 @@ index 4abec7b..dce9e53 100644
      }
    }
  
-@@ -1691,6 +2140,7 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1691,6 +2148,7 @@ extension RNMBXMapView: GestureManagerDelegate {
        d.gestureManager(gestureManager, didEndAnimatingFor: gestureType)
      }
      isGestureActive = false
@@ -2186,15 +2288,17 @@ index e8f51e6..66a1a75 100644
       * Map press listener, called when a user presses the map.
       * Single taps are reported only after the map rules out a double tap, so `onPress` fires a few hundred milliseconds after the touch.
 diff --git a/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts b/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts
-index d66560e..5ec0721 100644
+index d66560e..795e4ec 100644
 --- a/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts
 +++ b/lib/typescript/src/specs/RNMBXCameraGestureObserverNativeComponent.d.ts
-@@ -21,6 +21,8 @@ export type OnCameraChangedEvent = {
+@@ -21,6 +21,10 @@ export type OnCameraChangedEvent = {
      };
      gestures: {
          isGestureActive: boolean;
 +        isReplayPan?: boolean;
 +        fuelPresentationClock?: boolean;
++        fuelPresentedCue?: Double;
++        fuelPaintFailed?: boolean;
      };
      timestamp: Double;
  };
@@ -2225,15 +2329,17 @@ index 1fc483b..76d6110 100644
    /**
     * Map press listener, called when a user presses the map.
 diff --git a/src/specs/RNMBXCameraGestureObserverNativeComponent.ts b/src/specs/RNMBXCameraGestureObserverNativeComponent.ts
-index 34d4bf8..00a9da0 100644
+index 34d4bf8..5f366fa 100644
 --- a/src/specs/RNMBXCameraGestureObserverNativeComponent.ts
 +++ b/src/specs/RNMBXCameraGestureObserverNativeComponent.ts
-@@ -29,6 +29,8 @@ export type OnCameraChangedEvent = {
+@@ -29,6 +29,10 @@ export type OnCameraChangedEvent = {
    };
    gestures: {
      isGestureActive: boolean;
 +    isReplayPan?: boolean;
 +        fuelPresentationClock?: boolean;
++        fuelPresentedCue?: Double;
++        fuelPaintFailed?: boolean;
    };
    // Unix epoch in milliseconds
    timestamp: Double;

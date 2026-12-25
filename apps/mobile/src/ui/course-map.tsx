@@ -227,7 +227,8 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   const directProjection = Boolean(projectAthleteRef);
   const smoothReplay = active && replayActive && unit === "steps" && !isFuelingCourse && !scrubbing && !reduced && !directProjection;
   const [nativeFuelAvailable, setNativeFuelAvailable] = useState(false);
-  const nativeFuel = isFuelingCourse && nativeFuelAvailable && !reduced && !directProjection;
+  const [nativeFuelFailed, setNativeFuelFailed] = useState(false);
+  const nativeFuel = isFuelingCourse && nativeFuelAvailable && !nativeFuelFailed && !reduced && !directProjection;
   const syncReplayMarkers = (!isFuelingCourse || nativeFuel) && positionLock && active && Boolean(replay) && !reduced && !directProjection;
   const syncReplayFollow = syncReplayMarkers && followAthlete;
   const displayLanes = useCourseReplayMotion(course, lanes, smoothReplay && !syncReplayMarkers);
@@ -864,11 +865,18 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
   const fuelPhase = liquidSurge?.flowPhase ?? 0;
   const fuelPulse = liquidSurge?.overtakePulse ?? 0;
   const fuelEpoch = liquidSurge?.epoch ?? 0;
+  const fuelCue = liquidSurge?.cueId ?? 0;
+  const onFuelPresentationMode = liquidSurge?.onPresentationMode;
+  const lastPresentedCue = useRef(0);
+  useLayoutEffect(() => {
+    onFuelPresentationMode?.(nativeFuel && active && ready);
+  }, [onFuelPresentationMode, nativeFuel, active, ready]);
+  useEffect(() => () => onFuelPresentationMode?.(false), [onFuelPresentationMode]);
   const fuelPlayback = useMemo(() => nativeFuel && active && ready && routePosition && fuelBearing !== undefined
     ? [routePosition.metres, fuelPower, passZoomAmount, fuelBearing, fuelPadding, fuelPhase, fuelPulse,
-        fuelSampleAt, fuelEpoch, ...fuelCallouts.flatMap(lane => lane.coordinate)]
+        fuelSampleAt, fuelEpoch, ...fuelCallouts.flatMap(lane => lane.coordinate), fuelCue]
     : undefined, [nativeFuel, active, ready, routePosition, fuelPower, passZoomAmount, fuelBearing, fuelPadding,
-      fuelPhase, fuelPulse, fuelSampleAt, fuelEpoch, fuelCallouts]);
+      fuelPhase, fuelPulse, fuelSampleAt, fuelEpoch, fuelCallouts, fuelCue]);
   // Replay gestures can start over a portrait on either native platform.
   const trackMarkerTouches = syncReplayMarkers;
   const stopMarkerTouch = trackMarkerTouches ? undefined : (event: { stopPropagation: () => void }) => event.stopPropagation();
@@ -994,6 +1002,12 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       <Camera minZoomLevel={0} maxZoomLevel={COURSE_MAX_ZOOM} ref={ref} defaultSettings={queuedStart ? queuedCameraDefaults.current : { centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, ...(cameraPadding ? { padding: cameraPadding } : {}) }} />
       <CameraGestureObserver onCameraChanged={({ nativeEvent }) => {
         if (isFuelingCourse && nativeEvent.gestures?.fuelPresentationClock && !nativeFuelAvailable) setNativeFuelAvailable(true);
+        if (nativeEvent.gestures?.fuelPaintFailed) setNativeFuelFailed(true);
+        const cue = nativeEvent.gestures?.fuelPresentedCue ?? 0;
+        if (nativeFuel && cue > lastPresentedCue.current) {
+          lastPresentedCue.current = cue;
+          liquidSurge?.onPresented?.(cue);
+        }
         if (syncReplayFollow && nativeEvent.gestures?.isReplayPan) releasePan.current();
         if (!cameraReady.current && !nativeEvent.properties?.isUserInteraction) return;
         const p = nativeEvent.properties;

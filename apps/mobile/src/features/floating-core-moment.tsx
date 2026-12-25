@@ -60,7 +60,8 @@ const EMPTY_SCORES: ReturnType<typeof weeklyBoard> = [];
 const ignoreMapChrome = () => {};
 const REST = {
   progress: 0, power: 0, flowPhase: 0, overtakePulse: 0, zoomBoost: 0,
-  passEffects: [] as CourseReplayFrame["passEffects"],
+  passEffects: [] as (CourseReplayFrame["passEffects"][number] & { cueId: number })[],
+  cueId: 0,
   sampleAt: 0,
 };
 const MILE_METRES = 1609.344;
@@ -135,6 +136,32 @@ export function OvertakeReplay({
   const animation = useRef<number | null>(null);
   const confirmed = useRef(false);
   const playbackEpoch = useRef(0);
+  const cueSequence = useRef(0);
+  const pendingCues = useRef(new Map<number, () => void>());
+  const passPresentedAt = useRef(new Map<number, number>());
+  const nativePresentation = useRef(false);
+  const [presentedCue, setPresentedCue] = useState(0);
+  const presentCue = useCallback((id: number) => {
+    for (const [key, fire] of pendingCues.current) {
+      if (key > id) break;
+      pendingCues.current.delete(key);
+      fire();
+    }
+    setPresentedCue(previous => Math.max(previous, id));
+  }, []);
+  const setPresentationMode = useCallback((enabled: boolean) => {
+    nativePresentation.current = enabled;
+    if (!enabled && pendingCues.current.size) presentCue(cueSequence.current);
+  }, [presentCue]);
+  const queueCue = (fire: (id: number) => void) => {
+    const id = ++cueSequence.current;
+    if (nativePresentation.current) pendingCues.current.set(id, () => fire(id));
+    else {
+      fire(id);
+      setPresentedCue(id);
+    }
+    return id;
+  };
   const wasActive = useRef(active);
 
   const scene = useMemo(() => floatingCoreScene(moment, frame.progress), [moment, frame.progress]);
@@ -155,15 +182,15 @@ export function OvertakeReplay({
       focus: 0,
       passLaterals: mapPassLaterals,
       zoomBoost: frame.zoomBoost,
-      passEffects: frame.passEffects ?? [],
+      passEffects: frame.passEffects.filter(pass => pass.cueId <= presentedCue),
       historical: false,
     }),
-    [mapPassLaterals, frame.zoomBoost, frame.passEffects],
+    [mapPassLaterals, frame.zoomBoost, frame.passEffects, presentedCue],
   );
   const totalCharge = floatingCoreChargeTotal({ sport: moment.sport, deltaValue: scene.delta, unit: moment.unit, earnedXp });
   const remainingCharge = floatingCoreRemainingCharge(totalCharge, frame.progress);
   const pill = floatingCoreDistancePill(moment, scene);
-  const done = scene.done;
+  const done = scene.done && frame.cueId <= presentedCue;
   useEffect(() => {
     if (active && scene.overtakeCount > 0) onOvertakeCountChange?.(scene.overtakeCount);
   }, [active, scene.overtakeCount, onOvertakeCountChange]);
@@ -206,15 +233,23 @@ export function OvertakeReplay({
 
   const complete = (finalFrame: Omit<typeof REST, "sampleAt"> = frameState.current) => {
     if (!active || frameState.current.progress >= 1) return;
-    if (finalFrame === frameState.current) playbackEpoch.current++;
+    const skipped = finalFrame === frameState.current;
+    if (skipped) {
+      playbackEpoch.current++;
+      pendingCues.current.clear();
+      passPresentedAt.current.clear();
+    }
     cancel();
     setPlaying(false);
-    update({ ...finalFrame, progress: 1, power: 0, overtakePulse: 0, zoomBoost: 0 });
-    void playCue(HAPTIC_CUES[HAPTIC_PRESETS.arrivalSuccess]);
-    const result = floatingCoreDistancePill(moment, floatingCoreScene(moment, 1));
-    AccessibilityInfo.announceForAccessibility?.(
-      `${result.text}${result.overtakeLabel ? `, ${result.overtakeLabel}` : ""}. +${Math.round(totalCharge)} Energy.`,
-    );
+    const cueId = queueCue(() => {
+      void playCue(HAPTIC_CUES[HAPTIC_PRESETS.arrivalSuccess]);
+      const result = floatingCoreDistancePill(moment, floatingCoreScene(moment, 1));
+      AccessibilityInfo.announceForAccessibility?.(
+        `${result.text}${result.overtakeLabel ? `, ${result.overtakeLabel}` : ""}. +${Math.round(totalCharge)} Energy.`,
+      );
+    });
+    update({ ...finalFrame, progress: 1, power: 0, overtakePulse: 0, zoomBoost: 0,
+      cueId, passEffects: skipped ? [] : finalFrame.passEffects });
   };
 
   const start = () => {
@@ -267,9 +302,14 @@ export function OvertakeReplay({
       const overtook = crossed.length > 0;
       const mile = Math.floor((raceEffortMetres(next.youValue, moment.unit) ?? 0) / MILE_METRES);
       const previousMile = Math.floor((raceEffortMetres(previous.youValue, moment.unit) ?? 0) / MILE_METRES);
+      const cueId = overtook
+        ? queueCue(id => {
+            passPresentedAt.current.set(id, performance.now());
+            void playCue(HAPTIC_CUES[HAPTIC_PRESETS.overtakeThump]);
+          })
+        : frameState.current.cueId;
       if (overtook || mile > previousMile || (power > 0.2 && elapsed - lastHaptic >= 140)) {
-        const cue = overtook ? HAPTIC_PRESETS.overtakeThump : HAPTIC_PRESETS.mileMilestoneTick;
-        void playCue(HAPTIC_CUES[cue]);
+        if (!overtook) void playCue(HAPTIC_CUES[HAPTIC_PRESETS.mileMilestoneTick]);
         lastHaptic = elapsed;
       }
       const overtakePulse = overtook ? 1 : Math.max(0, frameState.current.overtakePulse -
@@ -278,10 +318,13 @@ export function OvertakeReplay({
       const focus = focusAt(progress);
       const zoomBoost = focus > 0.001 ? playback.zoomBoost * focus : 0;
       const passEffects = [
-        ...frameState.current.passEffects.filter(pass => flowPhase * 1000 - (pass.seq ?? 0) < 950),
-        ...crossed.map(id => ({ id, strength: 1, seq: flowPhase * 1000, style: passEffectStyle })),
+        ...frameState.current.passEffects.filter(pass => {
+          const presentedAt = passPresentedAt.current.get(pass.cueId);
+          return presentedAt === undefined || now - presentedAt < 950;
+        }),
+        ...crossed.map(id => ({ id, strength: 1, seq: flowPhase * 1000, style: passEffectStyle, cueId })),
       ];
-      const nextFrame = { progress, power, overtakePulse, flowPhase, zoomBoost, passEffects };
+      const nextFrame = { progress, power, overtakePulse, flowPhase, zoomBoost, passEffects, cueId };
       if (clock >= 1 || progress >= 1) {
         complete(nextFrame);
         return;
@@ -341,7 +384,8 @@ export function OvertakeReplay({
         focusRequest={focusRequest}
         onSelect={focus}
         cameraPitch={OVERTAKE_PITCH_DEGREES}
-        liquidSurge={{ ...frame, epoch: playbackEpoch.current, power: reduced ? 0 : frame.power, arrived: done }}
+        liquidSurge={{ ...frame, epoch: playbackEpoch.current, power: reduced ? 0 : frame.power, arrived: scene.done,
+          onPresented: presentCue, onPresentationMode: setPresentationMode }}
         fitRequest={fitRequest}
       />
       <View pointerEvents="box-none" style={[styles.header, { top: insets.top + 8 }]}>
@@ -401,7 +445,7 @@ export function OvertakeReplay({
           <View style={styles.actionRow}>
             <Pressable accessibilityRole="button" accessibilityLabel="Replay"
               style={[styles.action, styles.equalAction, { backgroundColor: c.card, borderColor: c.line, borderWidth: 1 }]}
-              onPress={() => { playbackEpoch.current++; pause(true); update(REST); focus(); }}>
+              onPress={() => { playbackEpoch.current++; pendingCues.current.clear(); passPresentedAt.current.clear(); pause(true); update(REST); focus(); }}>
               <AppIcon name="replay" size={18} color={c.ink} />
               <Text style={[textStyle("label"), { color: c.ink }]}>Replay</Text>
             </Pressable>
