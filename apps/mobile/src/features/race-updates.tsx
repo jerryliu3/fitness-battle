@@ -9,11 +9,12 @@ import { UserAvatar } from "../ui/user-avatar";
 import { FadeMask } from "../ui/fade-mask";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
-import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, formatCompetitionFeedTimestampForState, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
+import { APP_TIMEZONE, competeNow, competitionActivityLog, competitionMomentFeedEntries, formatCompetitionFeedTimestampForState, mergeContextualMessagesIntoFeed, type CompeteState, type CompetitionMoment, type SportId } from "@fitness-battle/shared";
 import { AppText } from "../ui/section";
 import { useThemeColors } from "../theme";
 import { AppIcon } from "../ui/app-icon";
 import { useEventActivity } from "./use-event-activity";
+import { useFieldMessages } from "./use-field-messages";
 
 export function RaceUpdates({
   state,
@@ -40,13 +41,14 @@ export function RaceUpdates({
   const timeline = useCompetitionTimeline();
   const { blocks } = useAthleteBlocks();
   const fallback = useEventActivity(state, sport, active && !timeline);
+  const fieldMessages = useFieldMessages(state, sport, active && !moment);
   const hasTimeline = Boolean(timeline);
   const steps = sport === "walking";
   const dailyCutoffs = steps ? timeline?.index?.walkingEventEnds : undefined;
   const nextDaily = dailyCutoffs?.findIndex(end => end > (timeline?.timeMs ?? 0)) ?? -1;
   const completed = dailyCutoffs?.length ? (nextDaily < 0 ? dailyCutoffs.length : nextDaily) : Math.floor(timeline?.cursor ?? 0);
   const hiddenIds = useMemo(() => blocks.map((block) => block.id), [blocks]);
-  const rows = useMemo(() => {
+  const activityRows = useMemo(() => {
     if (timeline?.index) return competitionActivityLog(timeline.index, hiddenIds, completed);
     if (hasTimeline) return [];
     if (!moment) return fallback.rows;
@@ -70,6 +72,10 @@ export function RaceUpdates({
       ? fallback.rows.flatMap((row, index) => (index === youIndex ? entries : [row]))
       : [...entries, ...fallback.rows];
   }, [timeline?.index, hasTimeline, completed, hiddenIds, fallback.rows, fallback.scope, moment, revealCount, sport, state]);
+  const rows = useMemo(
+    () => mergeContextualMessagesIntoFeed(activityRows, fieldMessages),
+    [activityRows, fieldMessages],
+  );
   const stagger = steps && active && timeline?.playing === true && !timeline.scrubbing;
   const reduced = useReducedMotion();
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());

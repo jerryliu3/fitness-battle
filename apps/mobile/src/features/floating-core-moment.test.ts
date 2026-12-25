@@ -47,6 +47,7 @@ vi.mock("../theme", async (importOriginal) => {
     useAppTheme: () => ({ mode: "light" as const }),
   };
 });
+vi.mock("./overtake-message-picker", () => ({ OvertakeMessagePicker: "OvertakeMessagePicker" }));
 vi.mock("./replay-speed-control", () => ({ ReplaySpeedControl: () => null }));
 vi.mock("../ui/map-hud", () => ({ MapHudBackdrop: "MapHudBackdrop", useMapHud: () => ({ chrome: {}, ink: "#172D3D" }) }));
 vi.mock("../ui/material-back", () => ({ MaterialClose: "MaterialClose" }));

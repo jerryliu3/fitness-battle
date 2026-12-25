@@ -6,6 +6,7 @@ import {
   DEMO_RACE_COURSE,
   HAPTIC_PRESETS,
   LIQUID_SURGE_CONFIG,
+  canPromptOvertakeMessage,
   competitionTrack,
   competePeriodWindow,
   computeActivePower,
@@ -46,6 +47,7 @@ import { textStyle } from "../ui/section";
 import { useCourseFollow } from "../ui/use-course-follow";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 import { AthleteProfileSheet, type AthleteProfileSelection } from "./athlete-profile-sheet";
+import { OvertakeMessagePicker } from "./overtake-message-picker";
 import { OVERTAKE_PLAYBACK } from "./overtake-playback";
 import { ReplaySpeedControl } from "./replay-speed-control";
 import { GeographicCourse } from "./geographic-course";
@@ -407,6 +409,7 @@ export function OvertakeReplay({
             </Pressable>
           </View>
         }>
+          {canPromptOvertakeMessage(moment) ? <OvertakeMessagePicker moment={moment} /> : null}
           <Text style={[textStyle("label"), { color: hud.ink }]}>Standings · {ordinalPlace(scene.rank)}</Text>
           <StandingsList selectedId={moment.plan.youId} ranked={scene.ranked} hiddenIds={hiddenIds}
             unit={moment.unit} scores={scores} onOpenProfile={(lane, rank) => setProfileAthlete({
