@@ -16,6 +16,7 @@ vi.mock("../lib/use-experiments", () => ({
     flagKey: "mapbox_3d_avatars",
   }),
 }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "" } }));
 vi.mock("../lib/api", () => ({ requestApi: vi.fn() }));
 const blocksState = vi.hoisted(() => ({ rows: [] as { id: string }[] }));
@@ -276,11 +277,13 @@ it("shares historical positions between the retained map and standings and bound
   expect(railMax()).toBeGreaterThan(0);
   const rows = renderer.root.findAllByType("Pressable" as never).filter(node => /^.+, place \d+,/.test(node.props.accessibilityLabel ?? ""));
   expect(rows[0].props.accessibilityLabel).toContain("0.00");
-  const midRunMinutes = (Date.parse("2026-10-26T16:02:30Z") - period.startsAt.getTime()) / 60_000;
+  const midRunMinutes = scrubber().props.count / 2;
   await act(async () => scrubber().props.onSeek(midRunMinutes));
   const historicalValues = map.props.lanes.map((lane: { value: number }) => lane.value);
   const historicalStandings = rows[0].props.accessibilityLabel;
   expect(historicalValues.some((value: number) => value > 0)).toBe(true);
+  expect(map.props.lightPresetOverride).toBe("day");
+  expect(map.props.skipDeadspots).toBe(true);
   const rail = () => renderer.root.findByProps({ accessibilityLabel: "Course position" });
   expect(rail().props.accessibilityValue.max).toBe(railMax());
 

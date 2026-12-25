@@ -86,18 +86,20 @@ it("scrubs in the main field and retains time through expansion and view changes
   expect(map().props.lanes[0].value).toBe(5);
   await act(async () => timeline().props.onChange({ target: { value: "0" } }));
   expect(map().props.lanes[0].value).toBe(0);
-  await act(async () => timeline().props.onChange({ target: { value: ".5" } }));
-  expect(map().props.lanes[0].value).toBe(.5);
+  // With Skip quiet time enabled by default, two 5m runs (16:00 & 17:00) with 2.5m buffers -> 5m is midpoint of run 1 (0.5 km).
+  await act(async () => timeline().props.onChange({ target: { value: "5" } }));
+  expect(map().props.lanes[0].value).toBeCloseTo(.5);
+  expect(map().props.lightPresetOverride).toBe("day");
   await choose("2d");
   const expand = renderer.root.findAllByType("button").find(node => node.props["aria-label"] === "Expand 2D map to full screen")!;
   await act(async () => expand.props.onClick());
-  expect(timeline().props.value).toBe(.5);
-  expect(renderer.root.findByType("ArenaLanes" as never).props.lanes[0].value).toBe(.5);
+  expect(timeline().props.value).toBe(5);
+  expect(renderer.root.findByType("ArenaLanes" as never).props.lanes[0].value).toBeCloseTo(.5);
   await choose("4d");
-  expect(map().props.lanes[0].value).toBe(.5);
+  expect(map().props.lanes[0].value).toBeCloseTo(.5);
   const close = renderer.root.findAllByType("button").find(node => node.props["aria-label"] === "Close full screen field")!;
   await act(async () => close.props.onClick());
-  expect(timeline().props.value).toBe(.5);
+  expect(timeline().props.value).toBe(5);
   await act(async () => renderer.root.findAllByType("button").find(node => node.props.children === "Latest")!.props.onClick());
   expect(map().props.lanes[0].value).toBe(5);
 });

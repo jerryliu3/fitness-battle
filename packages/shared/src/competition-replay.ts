@@ -147,12 +147,14 @@ export function localCompetitionReplay(state: CompeteState, selection: Competiti
   return { ...selection, through, athletes: [{ id: "you", name: state.name, avatarUrl: state.avatarUrl, you: true }, ...seatedPeers], events, scope: "local" };
 }
 
-interface ActivityWindow { start: number; end: number; value: number; effort: number }
+export interface CompetitionReplayWindow { start: number; end: number }
+interface ActivityWindow extends CompetitionReplayWindow { value: number; effort: number }
 interface AthleteSeries { steps: number[]; values: number[]; efforts: number[]; windows: ActivityWindow[] }
 export interface CompetitionReplayIndex {
   replay: CompetitionReplay;
   unit: ArenaDistanceUnit;
   series: Map<string, AthleteSeries>;
+  eventWindows: readonly CompetitionReplayWindow[];
   walkingEventEnds: readonly number[];
   finishTimeMs: number;
 }
@@ -176,6 +178,7 @@ export function indexCompetitionReplay(input: CompetitionReplay, units: UnitSyst
   const events = orderedCompetitionReplayEvents(input).filter(event => event.distanceM > 0 || event.movingSec > 0 || event.effort > 0);
   const periodStart = Date.parse(input.periodStart), through = Date.parse(input.through);
   const series = new Map<string, AthleteSeries>(input.athletes.map(a => [a.id, { steps: [0], values: [0], efforts: [0], windows: [] }]));
+  const eventWindows: CompetitionReplayWindow[] = [];
   const walkingEventEnds: number[] = [];
   let finishTimeMs = periodStart;
   events.forEach((event, i) => {
@@ -188,17 +191,20 @@ export function indexCompetitionReplay(input: CompetitionReplay, units: UnitSyst
     if (input.sport === "walking") {
       const end = Math.min(endOfZonedDay(new Date(start)).getTime(), through);
       s.windows.push({ start, end, value: delta, effort: delta });
+      eventWindows.push({ start, end });
       walkingEventEnds.push(end);
       if (end > finishTimeMs) finishTimeMs = end;
     } else {
       const end = Math.max(start, Math.min(through, start + (event.movingSec > 0 ? event.movingSec * 1000 : 0)));
       s.windows.push({ start, end, value: delta, effort: event.effort });
+      eventWindows.push({ start, end });
       if (end > finishTimeMs) finishTimeMs = end;
     }
   });
   return {
     replay: { ...input, events },
     series,
+    eventWindows,
     walkingEventEnds,
     finishTimeMs,
     unit: competeArenaUnit(input.sport, units),
@@ -338,8 +344,9 @@ export function competitionCourseReplayFrame(
   cursor: number,
   athleteId: string,
   excludeIds: readonly string[] = [],
+  timeMs?: number,
 ): CourseReplayFrame {
-  const frame = competitionReplayFrame(index, cursor);
+  const frame = competitionReplayFrame(index, cursor, timeMs);
   const focus =
     frame.rows.find((row) => row.id === athleteId) ?? frame.rows.find((row) => row.you);
   const focusValue = focus?.value ?? 0;
@@ -351,14 +358,14 @@ export function competitionCourseReplayFrame(
     )[0];
   const gap = nearest ? Math.abs(nearest.value - focusValue) : 0;
   const span = Math.max(fieldDefaultSpan(index.unit) * 0.35, gap + 0.001);
-  const timeMs = competitionReplayTimeMs(index, cursor);
+  const resolvedTimeMs = timeMs ?? competitionReplayTimeMs(index, cursor);
   const markers = competitionReplayScrubberMarkers(index, athleteId);
   const passEvents = coursePassEventsFromScrubberMarkers(markers, athleteId);
   const alongMetres = raceEffortMetres(focusValue, index.unit) ?? undefined;
   const passLaterals = coursePassLaterals(
     frame.rows.map((row) => row.id),
     passEvents,
-    { timeMs, alongMetres },
+    { timeMs: resolvedTimeMs, alongMetres },
   );
   return {
     nearestId: nearest?.id,
@@ -590,15 +597,186 @@ export function athleteLatestReplayContribution(
   athleteId: string,
   cursor: number,
   units: UnitSystem,
+  timeMs?: number,
 ): { at: string; volume: number } | undefined {
-  const position = Math.max(0, Math.min(index.replay.events.length, Number.isFinite(cursor) ? cursor : 0));
   let last: CompetitionReplayEvent | undefined;
-  for (let i = 0; i < index.replay.events.length; i++) {
-    if (i >= position) break;
-    const event = index.replay.events[i]!;
-    if (event.athleteId === athleteId) last = event;
+  if (timeMs !== undefined) {
+    for (let i = 0; i < index.replay.events.length; i++) {
+      const event = index.replay.events[i]!;
+      const win = index.eventWindows[i];
+      if ((win?.start ?? Date.parse(event.at)) > timeMs) break;
+      if (event.athleteId === athleteId) last = event;
+    }
+  } else {
+    const position = Math.max(0, Math.min(index.replay.events.length, Number.isFinite(cursor) ? cursor : 0));
+    for (let i = 0; i < index.replay.events.length; i++) {
+      if (i >= position) break;
+      const event = index.replay.events[i]!;
+      if (event.athleteId === athleteId) last = event;
+    }
   }
   if (!last) return undefined;
   const volume = competeVolumeFromTotals(index.replay.sport, last, units);
   return volume > 0 ? { at: last.at, volume } : undefined;
+}
+
+export const REPLAY_SKIP_DEADSPOTS_STORAGE_KEY = "fb-replay-skip-deadspots-v1";
+export const REPLAY_SKIP_DEADSPOTS_DEFAULT = true;
+export const REPLAY_SKIP_GAP_MERGE_MS = 15 * 60_000;
+export const REPLAY_SKIP_SEAM_BUFFER_MS = 2.5 * 60_000;
+export const REPLAY_ZERO_DURATION_WINDOW_MS = 5 * 60_000;
+
+export function parseReplaySkipDeadspots(raw: string | null | undefined): boolean {
+  if (raw === "0" || raw === "false") return false;
+  if (raw === "1" || raw === "true") return true;
+  return REPLAY_SKIP_DEADSPOTS_DEFAULT;
+}
+
+export interface CompetitionReplayTimeSegment {
+  wallStart: number;
+  wallEnd: number;
+  scrubStart: number;
+  scrubEnd: number;
+}
+
+export interface CompetitionReplayTimeMap {
+  skipDeadspots: boolean;
+  periodStart: number;
+  through: number;
+  startWallMs: number;
+  endWallMs: number;
+  totalScrubMs: number;
+  finishScrubMs: number;
+  segments: readonly CompetitionReplayTimeSegment[];
+  seamFractions: readonly number[];
+}
+
+/** Build a piecewise-linear map between scrubber/playback duration and wall-clock time. */
+export function buildCompetitionReplayTimeMap(
+  index: CompetitionReplayIndex,
+  skipDeadspots: boolean,
+): CompetitionReplayTimeMap {
+  const periodStart = Date.parse(index.replay.periodStart);
+  const through = Date.parse(index.replay.through);
+  const fullSpan = Number.isFinite(periodStart) && Number.isFinite(through) ? Math.max(0, through - periodStart) : 0;
+  if (!skipDeadspots || !index.eventWindows.length || fullSpan <= 0) {
+    const finishScrubMs = Math.max(0, Math.min(fullSpan, index.finishTimeMs - periodStart));
+    return {
+      skipDeadspots: false,
+      periodStart,
+      through,
+      startWallMs: periodStart,
+      endWallMs: through,
+      totalScrubMs: fullSpan,
+      finishScrubMs,
+      segments: [{ wallStart: periodStart, wallEnd: through, scrubStart: 0, scrubEnd: fullSpan }],
+      seamFractions: [],
+    };
+  }
+
+  const raw = index.eventWindows
+    .map((w) => {
+      const start = Math.max(periodStart, Math.min(through, w.start));
+      let end = Math.max(start, Math.min(through, w.end));
+      if (end <= start) {
+        const expanded = Math.min(through, start + REPLAY_ZERO_DURATION_WINDOW_MS);
+        if (expanded > start) {
+          end = expanded;
+        } else {
+          return { start: Math.max(periodStart, through - REPLAY_ZERO_DURATION_WINDOW_MS), end: through };
+        }
+      }
+      return { start, end };
+    })
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+
+  const mergeRanges = (ranges: { start: number; end: number }[], gapMs: number) => {
+    const out: { start: number; end: number }[] = [];
+    for (const r of ranges) {
+      const prev = out[out.length - 1];
+      if (prev && r.start <= prev.end + gapMs) prev.end = Math.max(prev.end, r.end);
+      else out.push({ ...r });
+    }
+    return out;
+  };
+  const clusters = mergeRanges(raw, REPLAY_SKIP_GAP_MERGE_MS);
+  const padded = mergeRanges(
+    clusters.map((c) => ({
+      start: Math.max(periodStart, c.start - REPLAY_SKIP_SEAM_BUFFER_MS),
+      end: Math.min(through, c.end + REPLAY_SKIP_SEAM_BUFFER_MS),
+    })),
+    0,
+  );
+
+  const segments: CompetitionReplayTimeSegment[] = [];
+  let scrubCursor = 0;
+  for (const range of padded) {
+    const length = Math.max(0, range.end - range.start);
+    segments.push({
+      wallStart: range.start,
+      wallEnd: range.end,
+      scrubStart: scrubCursor,
+      scrubEnd: scrubCursor + length,
+    });
+    scrubCursor += length;
+  }
+
+  const totalScrubMs = scrubCursor;
+  const seamFractions = totalScrubMs > 0
+    ? segments.slice(0, -1).map((seg) => seg.scrubEnd / totalScrubMs)
+    : [];
+
+  return {
+    skipDeadspots: true,
+    periodStart,
+    through,
+    startWallMs: segments[0]?.wallStart ?? periodStart,
+    endWallMs: segments[segments.length - 1]?.wallEnd ?? through,
+    totalScrubMs,
+    finishScrubMs: totalScrubMs,
+    segments,
+    seamFractions,
+  };
+}
+
+export function wallTimeMsFromScrubMs(map: CompetitionReplayTimeMap, scrubMs: number): number {
+  const segments = map.segments;
+  if (!segments.length) return map.periodStart;
+  const clamped = Math.max(0, Math.min(map.totalScrubMs, Number.isFinite(scrubMs) ? scrubMs : 0));
+  let low = 0;
+  let high = segments.length - 1;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (segments[mid]!.scrubEnd < clamped) low = mid + 1;
+    else high = mid;
+  }
+  const seg = segments[low]!;
+  return seg.wallStart + (clamped - seg.scrubStart);
+}
+
+export function scrubMsFromWallTimeMs(map: CompetitionReplayTimeMap, wallTimeMs: number): number {
+  const segments = map.segments;
+  if (!segments.length || !Number.isFinite(wallTimeMs)) return 0;
+  if (wallTimeMs <= segments[0]!.wallStart) return 0;
+  const last = segments[segments.length - 1]!;
+  if (wallTimeMs >= last.wallEnd) return map.totalScrubMs;
+  let low = 0;
+  let high = segments.length - 1;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    const seg = segments[mid]!;
+    if (wallTimeMs < seg.wallStart) {
+      high = mid - 1;
+    } else if (wallTimeMs > seg.wallEnd) {
+      low = mid + 1;
+    } else {
+      return seg.scrubStart + (wallTimeMs - seg.wallStart);
+    }
+  }
+  return high >= 0 ? segments[high]!.scrubEnd : 0;
+}
+
+export function scrubFractionFromWallTimeMs(map: CompetitionReplayTimeMap, wallTimeMs: number): number {
+  if (map.totalScrubMs <= 0) return 0;
+  return Math.max(0, Math.min(1, scrubMsFromWallTimeMs(map, wallTimeMs) / map.totalScrubMs));
 }

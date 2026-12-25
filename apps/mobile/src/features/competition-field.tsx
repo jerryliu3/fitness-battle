@@ -28,6 +28,8 @@ import { FieldOverlayView } from "../ui/field-overlay-motion";
 import { GraphOptions } from "../ui/course-options";
 import {
   SPORTS,
+  accountTimeZone,
+  mapboxLightPresetForDate,
   buildImmersiveHeaderSummary,
   buildSleepTimeSeriesModel,
   buildSleepVenueRanked,
@@ -185,61 +187,6 @@ const f=useFocusStyles();
   const chooseViewRef = useRef(chooseView); chooseViewRef.current = chooseView;
   const [overlaysHidden, setOverlaysHidden] = useState(false);
   const mapChromeRef = useRef<Partial<Record<FieldMapChromeSlot, ReactNode>>>({});
-  const publishArenaOptions = useCallback(() => {
-    if (!onOptionsChange) return;
-    onOptionsChange(
-      <FieldArenaChromeStack
-        hidden={overlaysHidden}
-        slots={{
-          view: backgroundMode && strengthVenue ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={showingVenue ? "Show time series chart" : "Show 3D venue"}
-              onPress={() => {
-                void playCue("selection");
-                if (sceneDimension !== "graph") setSceneDimension("graph");
-                setMetricSurface((prev) => (prev === "venue" ? "graph" : "venue"));
-              }}
-              style={{
-                minHeight: 38,
-                paddingHorizontal: 12,
-                borderRadius: 19,
-                overflow: "hidden",
-                backgroundColor: "transparent",
-                justifyContent: "center",
-                ...hud.chrome,
-              }}
-            >
-              <MapHudBackdrop radius={19} />
-              <Text style={{ ...textStyle("caption"), color: hud.ink }}>
-                {showingVenue ? "Timeline" : "Stadium"}
-              </Text>
-            </Pressable>
-          ) : (
-            <FieldViewSwitcher value={sceneDimension} event={presentationEvent} includeHybrid4d={hybridAvailable} onChange={value => chooseViewRef.current(value)} />
-          ),
-          options: sceneDimension === "graph" && !showingVenue && onChartViewChange
-            ? <GraphOptions eventView={(chartView ?? "event") === "event"} onToggleEventView={() => onChartViewChange((chartView ?? "event") === "event" ? "trajectory" : "event")} />
-            : showingCourseMap ? mapChromeRef.current.options
-              : null,
-          ground: sceneDimension === "2d" ? <FieldGroundSwitcher appearance={appearance} onChangeAppearance={setAppearance} /> : null,
-          follow: showingCourseMap ? mapChromeRef.current.follow : null,
-        }}
-      />,
-    );
-  }, [onOptionsChange, overlaysHidden, sceneDimension, presentationEvent, chartView, onChartViewChange, appearance, setAppearance, backgroundMode, geographic, showingVenue, strengthVenue, hud.chrome, hud.ink]);
-  useEffect(() => {
-    if (!onOptionsChange) return;
-    publishArenaOptions();
-    return () => onOptionsChange(null);
-  }, [onOptionsChange, publishArenaOptions]);
-  const handleMapChromeChange = useCallback(
-    (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => {
-      mapChromeRef.current = slots ?? {};
-      publishArenaOptions();
-    },
-    [publishArenaOptions],
-  );
   const [courseFlat, setCourseFlat] = useState(false);
   const [expanded, setExpanded] = useState(persistent);
   const hold = useRef<ReturnType<typeof createFieldOverlayHold> | null>(null);
@@ -296,6 +243,78 @@ const f=useFocusStyles();
     sport, track, periodStart: period?.startsAt.toISOString() ?? "", periodEnd: period?.endsAt.toISOString() ?? "",
   }, !backgroundMode && !standingsOnly && !queued && isFocused && Boolean(period));
   const timeline = sharedTimeline ?? localTimeline;
+  const toggleSkipDeadspots = useCallback(
+    () => timeline.setSkipDeadspots(previous => !previous),
+    [timeline.setSkipDeadspots],
+  );
+  const replayLightPreset =
+    !standingsOnly && sceneDimension === "4d" && timeline.frame && Number.isFinite(timeline.timeMs)
+      ? mapboxLightPresetForDate(new Date(timeline.timeMs), state ? accountTimeZone(state) : undefined)
+      : undefined;
+  const publishArenaOptions = useCallback(() => {
+    if (!onOptionsChange) return;
+    onOptionsChange(
+      <FieldArenaChromeStack
+        hidden={overlaysHidden}
+        slots={{
+          view: backgroundMode && strengthVenue ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={showingVenue ? "Show time series chart" : "Show 3D venue"}
+              onPress={() => {
+                void playCue("selection");
+                if (sceneDimension !== "graph") setSceneDimension("graph");
+                setMetricSurface((prev) => (prev === "venue" ? "graph" : "venue"));
+              }}
+              style={{
+                minHeight: 38,
+                paddingHorizontal: 12,
+                borderRadius: 19,
+                overflow: "hidden",
+                backgroundColor: "transparent",
+                justifyContent: "center",
+                ...hud.chrome,
+              }}
+            >
+              <MapHudBackdrop radius={19} />
+              <Text style={{ ...textStyle("caption"), color: hud.ink }}>
+                {showingVenue ? "Timeline" : "Stadium"}
+              </Text>
+            </Pressable>
+          ) : (
+            <FieldViewSwitcher value={sceneDimension} event={presentationEvent} onChange={value => chooseViewRef.current(value)} />
+          ),
+          options: sceneDimension === "graph" && !showingVenue && onChartViewChange
+            ? <GraphOptions eventView={(chartView ?? "event") === "event"} onToggleEventView={() => onChartViewChange((chartView ?? "event") === "event" ? "trajectory" : "event")} />
+            : sceneDimension === "4d" ? mapChromeRef.current.options
+              : null,
+          ground: sceneDimension === "2d"
+            ? (
+              <FieldGroundSwitcher
+                appearance={appearance}
+                onChangeAppearance={setAppearance}
+                skipDeadspots={timeline.skipDeadspots}
+                onToggleSkipDeadspots={toggleSkipDeadspots}
+              />
+            )
+            : null,
+          follow: sceneDimension === "4d" ? mapChromeRef.current.follow : null,
+        }}
+      />,
+    );
+  }, [onOptionsChange, overlaysHidden, sceneDimension, presentationEvent, chartView, onChartViewChange, appearance, setAppearance, backgroundMode, geographic, showingVenue, strengthVenue, hud.chrome, hud.ink, timeline.skipDeadspots, toggleSkipDeadspots]);
+  useEffect(() => {
+    if (!onOptionsChange) return;
+    publishArenaOptions();
+    return () => onOptionsChange(null);
+  }, [onOptionsChange, publishArenaOptions]);
+  const handleMapChromeChange = useCallback(
+    (slots: Partial<Record<FieldMapChromeSlot, ReactNode>> | null) => {
+      mapChromeRef.current = slots ?? {};
+      publishArenaOptions();
+    },
+    [publishArenaOptions],
+  );
   const metricBase = useMemo(() => !geographic && !chartSleepMode && state
     ? prepareCompeteTimeSeriesBase(state, sport, track, now, { view: chartView }) : null,
     [state, sport, track, now, geographic, chartSleepMode, chartView]);
@@ -329,6 +348,7 @@ const f=useFocusStyles();
           lane.id,
           cursor,
           state.units,
+          timeline.frame ? timeline.timeMs : undefined,
         );
         return touch
           ? { ...lane, lastUpdated: touch.at, lastActivityVolume: touch.volume }
@@ -400,7 +420,7 @@ const f=useFocusStyles();
   const replayFocusAthleteId = selectedId ?? timeline.index?.replay.athletes.find((athlete) => athlete.you)?.id ?? "";
   const courseReplay = useMemo(() => {
     if (!timeline.index) return undefined;
-    const frame = competitionCourseReplayFrame(timeline.index, timeline.eventCursor, replayFocusAthleteId, hiddenIds);
+    const frame = competitionCourseReplayFrame(timeline.index, timeline.eventCursor, replayFocusAthleteId, hiddenIds, timeline.timeMs);
     if (!timeline.frame) {
       return {
         focus: 0,
@@ -410,7 +430,7 @@ const f=useFocusStyles();
       };
     }
     return { ...frame, passEffects: timeline.replayPassEffects ?? [], historical: true };
-  }, [timeline.frame, timeline.index, timeline.eventCursor, timeline.replayPassEffects, replayFocusAthleteId, hiddenIds]);
+  }, [timeline.frame, timeline.index, timeline.eventCursor, timeline.timeMs, timeline.replayPassEffects, replayFocusAthleteId, hiddenIds]);
 
   const view = {
     center: timeline.frame ? Math.min(earnedDistance, Math.max(0, center ?? total)) : clampCourseCenter(center ?? total, viewSpan, arenaFieldHigh(fieldLanes), arena?.unit ?? "km", appearance.ground),
@@ -606,7 +626,7 @@ const f=useFocusStyles();
       ) : null}
       {showingCourseMap ? <View style={{ height: sceneHeight }}>
         <View pointerEvents={expanded ? "auto" : "none"} style={{ flex: 1 }}>
-          <GeographicCourse stylizedHybrid={showingHybrid4d} setPlaybackBlocked={timeline.setPlaybackBlocked} presentationActive={isFocused} trackBootLoading={!backgroundMode || isFocused} cardSessionKey={expanded} initialFlat={courseFlat} onFlatChange={setCourseFlat} onFollowChange={setFollowing} mapFollowing={following} followAthleteName={focusedLane?.name ?? me?.name ?? "your athlete"} onFollowChipPress={expanded && !queued ? () => toggleFollow(() => setCourseTarget(null)) : undefined} hiddenIds={hiddenIds} lanes={fieldLanes} unit={arena.unit} selectedId={expanded ? (selectedId ?? "") : ""} focusRequest={expanded ? focusRequest : 0} onSelect={id => { if (!hold.current?.suppressSelection()) selectAthlete(id); }} course={course} error={courseError} onRetry={retryCourse} distanceTarget={courseTarget} finishRouteMetres={finishRouteMetres} goalLabel={personalGoalFormatted ? `Goal · ${personalGoalFormatted}` : null} goalReached={personalGoalReached} replay={courseReplay} replayPlaying={timeline.playing} scrubbing={timeline.scrubbing} onMapChromeChange={onOptionsChange ? handleMapChromeChange : undefined} optionsTop={expanded && !queued ? Math.max(insets.top, 0) + 6 : null} controlsBottom={expanded ? safeBottom + 136 + (backgroundMode ? 0 : 128) : 8} overlaysHidden={overlaysHidden} />
+          <GeographicCourse stylizedHybrid={showingHybrid4d} setPlaybackBlocked={timeline.setPlaybackBlocked} presentationActive={isFocused} trackBootLoading={!backgroundMode || isFocused} cardSessionKey={expanded} initialFlat={courseFlat} onFlatChange={setCourseFlat} onFollowChange={setFollowing} mapFollowing={following} followAthleteName={focusedLane?.name ?? me?.name ?? "your athlete"} onFollowChipPress={expanded && !queued ? () => toggleFollow(() => setCourseTarget(null)) : undefined} hiddenIds={hiddenIds} lanes={fieldLanes} unit={arena.unit} selectedId={expanded ? (selectedId ?? "") : ""} focusRequest={expanded ? focusRequest : 0} onSelect={id => { if (!hold.current?.suppressSelection()) selectAthlete(id); }} course={course} error={courseError} onRetry={retryCourse} distanceTarget={courseTarget} finishRouteMetres={finishRouteMetres} goalLabel={personalGoalFormatted ? `Goal · ${personalGoalFormatted}` : null} goalReached={personalGoalReached} replay={courseReplay} replayPlaying={timeline.playing} scrubbing={timeline.scrubbing} skipDeadspots={timeline.skipDeadspots} onToggleSkipDeadspots={toggleSkipDeadspots} lightPresetOverride={replayLightPreset} onMapChromeChange={onOptionsChange ? handleMapChromeChange : undefined} optionsTop={expanded && !queued ? Math.max(insets.top, 0) + 6 : null} controlsBottom={expanded ? safeBottom + 136 + (backgroundMode ? 0 : 128) : 8} overlaysHidden={overlaysHidden} />
         </View>
         {!expanded ? <Pressable accessibilityRole="button" accessibilityLabel="Open 3D course in full screen" onPress={expandField} style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "flex-end", paddingBottom: 10 }}>
           <View pointerEvents="none" style={{ overflow: "hidden", backgroundColor: "transparent", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Tap to open full screen</Text></View>
@@ -663,7 +683,7 @@ const f=useFocusStyles();
 
   const viewControls = <FieldArenaChromeStack slots={{
     view: <FieldViewSwitcher value={sceneDimension} event={presentationEvent} includeHybrid4d={hybridAvailable} onChange={chooseView} />,
-    ground: sceneDimension === "2d" ? <FieldGroundSwitcher appearance={appearance} onChangeAppearance={setAppearance} /> : null,
+    ground: sceneDimension === "2d" ? <FieldGroundSwitcher appearance={appearance} onChangeAppearance={setAppearance} skipDeadspots={timeline.skipDeadspots} onToggleSkipDeadspots={toggleSkipDeadspots} /> : null,
   }} />;
 
   return (
