@@ -117,7 +117,7 @@ export function FieldStage({
   const geographic = isGeographicCompete(presentationEvent);
   const chartSleepMode = presentationEvent === "sleep";
   const { user } = useAuth();
-  const { debugActive } = useCompete();
+  const { state, debugActive } = useCompete();
   const pathname = usePathname();
   const accountKey = user?.id ?? "guest";
   const [appearance] = useFieldAppearance(
