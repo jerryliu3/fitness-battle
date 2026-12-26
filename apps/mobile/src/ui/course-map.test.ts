@@ -74,7 +74,7 @@ vi.mock("react-native-gesture-handler", () => ({
 }));
 vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer", RasterDemSource: "RasterDemSource", Terrain: "Terrain", VectorSource: "VectorSource", FillExtrusionLayer: "FillExtrusionLayer", Images: "Images", Image: "MapImage", Models: "Models", ModelLayer: "ModelLayer" }));
 vi.mock("./hybrid-facade-images", () => ({ HYBRID_FACADE_IMAGES: { home0: 1 }, HYBRID_STATIC_SPRITE_COUNTS: { homes: 4, towers: 3 } }));
-vi.mock("./hybrid-racer-models", () => ({ HYBRID_RACER_PRESET_COUNT: 6, HYBRID_RACER_STRIDE_FRAMES: 8, DEFAULT_RACER_MODELS: { racer0_f0: 10 }, defaultRacerModelIdForIndex: (i: number, f = 0) => `racer${i}_f${f}` }));
+vi.mock("./hybrid-racer-models", () => ({ HYBRID_RACER_PRESET_COUNT: 4, HYBRID_RACER_STRIDE_FRAMES: 16, DEFAULT_RACER_MODELS: { racer0_f0: 10 }, defaultRacerModelIdForIndex: (i: number, f = 0) => `racer${i}_f${f}` }));
 vi.mock("../lib/racer-glb-cache", () => ({ getCustomRacerGlbUri: () => null, getCustomRacerGlbUris: () => null, subscribeCustomRacerModels: () => () => {} }));
 import CourseMap from "./course-map";
 let renderer: ReactTestRenderer;

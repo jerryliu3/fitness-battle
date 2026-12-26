@@ -240,6 +240,7 @@ export interface HybridBuildingLayerSpec {
   "source-layer": "building";
   slot: "middle";
   minzoom: number;
+  maxzoom?: number;
   filter: unknown[];
   paint: Record<string, unknown>;
 }
@@ -284,15 +285,15 @@ export function buildHybridBuildingLayers(
   ];
   const tall = ["coalesce", ["get", "est_height"], ["get", "height"], 6];
   const from = ["coalesce", ["get", "min_height"], 0];
-  const fine = [">=", ["zoom"], nearZoom];
   const glassy = ["all", [">", tall, 42], ["<", nth(10), 7]];
   const unit = ["case", glassy, HYBRID_STOREY, HYBRID_FLOOR];
+  // Never use ["zoom"] inside `filter` — Mapbox Maps SDK v11 (iOS Metal) rejects
+  // zoom expressions in layer filters. Use `minzoom` / `maxzoom` instead.
   const above = [
     "all",
     ["==", ["get", "extrude"], "true"],
     ["==", ["get", "underground"], "false"],
   ];
-  const fineAbove = ["all", above, fine];
   const shadow = { "fill-extrusion-ambient-occlusion-intensity": 0.2 };
   const level = { ...shadow, "fill-extrusion-base-alignment": "flat" };
 
@@ -352,7 +353,8 @@ export function buildHybridBuildingLayers(
       "source-layer": "building",
       slot: "middle",
       minzoom: 13,
-      filter: ["all", above, ["!", fine]],
+      maxzoom: nearZoom,
+      filter: above,
       paint: {
         ...shadow,
         "fill-extrusion-base": from,
@@ -375,7 +377,7 @@ export function buildHybridBuildingLayers(
       "source-layer": "building",
       slot: "middle",
       minzoom: nearZoom,
-      filter: fineAbove,
+      filter: above,
       paint: {
         "fill-extrusion-ambient-occlusion-intensity": 0,
         "fill-extrusion-base": low,
@@ -390,7 +392,7 @@ export function buildHybridBuildingLayers(
       "source-layer": "building",
       slot: "middle",
       minzoom: nearZoom,
-      filter: fineAbove,
+      filter: above,
       paint: {
         ...level,
         "fill-extrusion-base": ["+", top, ["-", over, 2]],
@@ -405,7 +407,7 @@ export function buildHybridBuildingLayers(
       "source-layer": "building",
       slot: "middle",
       minzoom: nearZoom,
-      filter: ["all", fineAbove, ["==", low, 0]],
+      filter: ["all", above, ["==", low, 0]],
       paint: {
         ...shadow,
         "fill-extrusion-base": 0.01,
@@ -423,7 +425,7 @@ export function buildHybridBuildingLayers(
       "source-layer": "building",
       slot: "middle",
       minzoom: nearZoom,
-      filter: ["all", fineAbove, [">", top, first]],
+      filter: ["all", above, [">", top, first]],
       paint: {
         ...level,
         "fill-extrusion-base": first,

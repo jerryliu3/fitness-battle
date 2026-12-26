@@ -18,7 +18,7 @@ import { LOOK, makeUniforms, paint } from "./shared/look.js";
 import { recipeToLook } from "./racer-avatar";
 import type { Mode } from "./wardrobe";
 
-export const HYBRID_STRIDE_FRAMES = 8;
+export const HYBRID_STRIDE_FRAMES = 16;
 
 export interface BakeGlbOptions {
   mode?: Mode;
@@ -175,8 +175,16 @@ function encodePosedAvatarToGlb(
       );
     }
 
-    for (let i = 0; i < idxAttr.count; i++) {
-      indices.push(baseVertex + idxAttr.getX(i));
+    const flipWinding = worldMat.determinant() < 0;
+    for (let i = 0; i < idxAttr.count; i += 3) {
+      const a = baseVertex + idxAttr.getX(i);
+      const b = baseVertex + idxAttr.getX(i + 1);
+      const c = baseVertex + idxAttr.getX(i + 2);
+      if (flipWinding) {
+        indices.push(a, c, b);
+      } else {
+        indices.push(a, b, c);
+      }
     }
   });
 
@@ -226,12 +234,13 @@ function encodePosedAvatarToGlb(
     materials: [
       {
         name: "racer-mat",
+        alphaMode: "OPAQUE",
         pbrMetallicRoughness: {
           baseColorFactor: [1, 1, 1, 1],
           metallicFactor: 0.05,
           roughnessFactor: 0.78,
         },
-        doubleSided: false,
+        doubleSided: true,
       },
     ],
     meshes: [

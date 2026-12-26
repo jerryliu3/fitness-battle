@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { avatarRecipeForIndex } from "../packages/shared/src/avatar-recipe";
@@ -12,14 +12,17 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PARTS_BIN = resolve(__dirname, "../apps/web/public/avatar/parts.bin");
 const OUT_DIR = resolve(__dirname, "../apps/mobile/assets/racers");
+const PRESET_COUNT = 4;
+
 mkdirSync(OUT_DIR, { recursive: true });
+for (const file of readdirSync(OUT_DIR)) {
+  if (file.endsWith(".glb")) rmSync(resolve(OUT_DIR, file), { force: true });
+}
 
 useParts(new PartsFile(new Uint8Array(readFileSync(PARTS_BIN))));
 
 let totalBytes = 0;
-for (let i = 0; i < 6; i++) {
-  // Remove legacy single-frame file if present
-  rmSync(resolve(OUT_DIR, `racer${i}.glb`), { force: true });
+for (let i = 0; i < PRESET_COUNT; i++) {
   const frames = bakeRacerStrideFrames(avatarRecipeForIndex(i), {
     mode: "run",
     detail: "far",
@@ -35,5 +38,5 @@ for (let i = 0; i < 6; i++) {
   );
 }
 console.log(
-  `Total: 6 presets × ${HYBRID_STRIDE_FRAMES} frames = ${(totalBytes / 1024 / 1024).toFixed(2)} MB`,
+  `Total: ${PRESET_COUNT} presets × ${HYBRID_STRIDE_FRAMES} frames = ${(totalBytes / 1024 / 1024).toFixed(2)} MB`,
 );

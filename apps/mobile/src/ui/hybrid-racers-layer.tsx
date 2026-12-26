@@ -12,12 +12,12 @@ import {
   subscribeCustomRacerModels,
 } from "../lib/racer-glb-cache";
 
-/** Running stride length in metres (matches `STRIDE * LEG` in shared gait.js). */
-const STRIDE_METRES = 1.4;
-/** 8 frames / 0.71s running stride cycle ≈ 88 ms close up (~11.3 Hz). */
-const STRIDE_TICK_CLOSE_MS = 88;
-/** Slower cadence (~7.5 Hz) near the minZoom threshold where figures are small. */
-const STRIDE_TICK_FAR_MS = 132;
+/** 16 frames / 0.71s running stride cycle ≈ 44 ms (~23 fps) for fluid motion. */
+const STRIDE_TICK_CLOSE_MS = 44;
+/** Slightly brisker sprint cadence (~28 fps) while an overtake replay is playing. */
+const STRIDE_TICK_REPLAY_MS = 36;
+/** Lighter cadence (~15 fps) near the minZoom threshold where figures are small. */
+const STRIDE_TICK_FAR_MS = 66;
 
 export interface HybridRacerCallout {
   id: string;
@@ -33,28 +33,20 @@ export interface HybridRacersLayerProps {
   active: boolean;
   /** True when the 3D models are actually on-screen (`!flat && cameraZoom >= 15.6`). */
   visible: boolean;
-  /** True when zoomed in close (`cameraZoom >= 16.3`) for full 11.3 Hz stride cadence. */
+  /** True when zoomed in close (`cameraZoom >= 16.3`) for full ~23 fps stride cadence. */
   closeUp?: boolean;
   reduced: boolean;
   replayActive: boolean;
 }
 
-export function strideFrameForDistance(
-  metres: number,
-  index: number,
-  frameCount = HYBRID_RACER_STRIDE_FRAMES,
-): number {
-  const phase = (((metres / STRIDE_METRES) % 1) + 1) % 1;
-  return (Math.floor(phase * frameCount) + index * 3) % frameCount;
-}
-
 /**
  * Isolated native Mapbox `<Models>` + `<ModelLayer>` racer layer.
- * - Owns the lightweight stride-frame ticker locally so `CourseMap` and its
- *   markers/gestures never re-render while legs and arms pump natively in Metal.
- * - Only registers the preset `.glb` packs actually used by the current field,
- *   cutting Metal VRAM by 50%+ on small battles.
- * - Adapts stride tick rate to zoom (`88 ms` close up, `132 ms` further out).
+ * - Owns the 16-frame stride ticker locally so `CourseMap` and its markers/gestures
+ *   never re-render while legs and arms pump smoothly in Metal.
+ * - Uses `modelType: "location-indicator"` + `modelOpacity: 1` so racers stay 100%
+ *   opaque (never hit by Mapbox Standard's translucent 3D building fade).
+ * - Adds 180° heading offset so glTF `+Z` forward aligns with Mapbox North (`0°`).
+ * - Only registers the preset `.glb` packs actually used by the active field.
  */
 export const HybridRacersLayer = memo(function HybridRacersLayer({
   course,
@@ -69,18 +61,21 @@ export const HybridRacersLayer = memo(function HybridRacersLayer({
   const [customTick, setCustomTick] = useState(0);
   useEffect(() => subscribeCustomRacerModels(() => setCustomTick((t) => t + 1)), []);
 
-  const tickMs = closeUp ? STRIDE_TICK_CLOSE_MS : STRIDE_TICK_FAR_MS;
+  const tickMs = replayActive
+    ? STRIDE_TICK_REPLAY_MS
+    : closeUp
+      ? STRIDE_TICK_CLOSE_MS
+      : STRIDE_TICK_FAR_MS;
   const [strideTick, setStrideTick] = useState(0);
   useEffect(() => {
-    if (!active || !visible || reduced || replayActive) return;
+    if (!active || !visible || reduced) return;
     const id = setInterval(() => {
       setStrideTick((f) => (f + 1) % HYBRID_RACER_STRIDE_FRAMES);
     }, tickMs);
     return () => clearInterval(id);
-  }, [active, visible, reduced, replayActive, tickMs]);
+  }, [active, visible, reduced, tickMs]);
 
   const customUris = getCustomRacerGlbUris(userId);
-  // Register only the preset packs referenced by the active field (saves Metal VRAM).
   const presetKey = useMemo(() => {
     const used = new Set<number>();
     callouts.forEach((lane, index) => {
@@ -118,10 +113,8 @@ export const HybridRacersLayer = memo(function HybridRacersLayer({
       type: "FeatureCollection" as const,
       features: callouts.map((lane, index) => {
         const frame = reduced
-          ? (index * 3 + 1) % HYBRID_RACER_STRIDE_FRAMES
-          : replayActive
-            ? strideFrameForDistance(lane.metres, index)
-            : (strideTick + index * 3) % HYBRID_RACER_STRIDE_FRAMES;
+          ? (index * 5 + 2) % HYBRID_RACER_STRIDE_FRAMES
+          : (strideTick + index * 5) % HYBRID_RACER_STRIDE_FRAMES;
         const modelId =
           lane.you && customUris?.length
             ? `custom-self-f${frame % customUris.length}`
@@ -132,7 +125,8 @@ export const HybridRacersLayer = memo(function HybridRacersLayer({
           properties: {
             id: lane.id,
             modelId,
-            bearing: courseForwardHeading(course, lane.metres),
+            // Baked glTF faces +Z (South in Mapbox); +180° aligns with forward route heading.
+            bearing: (courseForwardHeading(course, lane.metres) + 180) % 360,
           },
           geometry: {
             type: "Point" as const,
@@ -141,7 +135,7 @@ export const HybridRacersLayer = memo(function HybridRacersLayer({
         };
       }),
     }),
-    [callouts, course, customUris, reduced, replayActive, strideTick],
+    [callouts, course, customUris, reduced, strideTick],
   );
 
   return (
@@ -156,7 +150,8 @@ export const HybridRacersLayer = memo(function HybridRacersLayer({
             modelId: ["get", "modelId"] as never,
             modelRotation: [0, 0, ["get", "bearing"]] as never,
             modelScale: [7, 7, 7] as never,
-            modelType: "common-3d" as never,
+            modelOpacity: 1 as never,
+            modelType: "location-indicator" as never,
             modelCastShadows: true as never,
           }}
         />
