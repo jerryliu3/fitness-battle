@@ -6,6 +6,7 @@ import { FieldArenaChromeStack } from "./field-arena-chrome-stack";
 import { FieldOptionsMenu } from "./field-options-menu";
 import { StandingsList } from "./standings-list";
 import { CoursePositionRail } from "./course-position-rail";
+import { CourseMinimapHud } from "./course-minimap-hud";
 import { CompeteTimeSeriesChart } from "./compete-time-series-chart";
 import { StrengthStadium } from "@fitness-battle/pursuit";
 import { GeographicCourse } from "@/features/course/geographic-course";
@@ -215,6 +216,8 @@ export function FieldStage({
   }, [pathname, tabActive, persistent]);
   const [span, setSpan] = useState(fieldDefaultSpan(unit));
   const [center, setCenter] = useState<number | null>(null);
+  const [minimapCollapsed, setMinimapCollapsed] = useState(false);
+  const toggleMinimap = useCallback(() => setMinimapCollapsed(previous => !previous), []);
   useEffect(() => { if (externalCourseTarget) { setCourseTarget(externalCourseTarget); setCenter(externalCourseTarget.value); } }, [externalCourseTarget]);
   const [centerTween, setCenterTween] = useState<number | null>(null);
   const centerTweenRef = useRef<{
@@ -579,13 +582,20 @@ export function FieldStage({
             <FieldViewSwitcher value={viewDimension} event={presentationEvent} includeHybrid4d={hybridAvailable} onChange={value => chooseViewRef.current(value)} />
           ),
           options: (viewDimension === "4d" || viewDimension === "2d") && !queueOverlay
-            ? <FieldOptionsMenu skipDeadspots={timeline.skipDeadspots} onToggleSkipDeadspots={toggleSkipDeadspots} />
+            ? (
+              <FieldOptionsMenu
+                skipDeadspots={timeline.skipDeadspots}
+                onToggleSkipDeadspots={toggleSkipDeadspots}
+                minimapVisible={isCourseView && course ? !minimapCollapsed : undefined}
+                onToggleMinimap={isCourseView && course ? toggleMinimap : undefined}
+              />
+            )
             : null,
         }}
       />,
     );
     return () => onOptionsChange(null);
-  }, [onOptionsChange, viewDimension, presentationEvent, hybridAvailable, backgroundMode, strengthVenue, showingVenue, queueOverlay, timeline.skipDeadspots, toggleSkipDeadspots]);
+  }, [onOptionsChange, viewDimension, presentationEvent, hybridAvailable, backgroundMode, strengthVenue, showingVenue, queueOverlay, timeline.skipDeadspots, toggleSkipDeadspots, isCourseView, course, minimapCollapsed, toggleMinimap]);
 
   if (!you) return <p className="fb-copy">Join a field to see your lanes.</p>;
 
@@ -649,22 +659,38 @@ export function FieldStage({
       {!queueOverlay && (!isCourseView || course) ? (
         backgroundMode ? (
           viewDimension !== "graph" ? (
-            <div className="focus-broadcast-position-rail" aria-label="Course position rail">
-              <CoursePositionRail
-                markers={positionRailMarkers}
-                selectedId={activeSelectedId}
-                value={isCourseView ? courseTarget?.value ?? focusedLane?.value ?? total : view.center}
-                maximum={positionRailMaximum}
-                unit={unit}
-                onChange={value => {
-                  if (isCourseView) {
+            <div className="focus-broadcast-position-rail" aria-label={isCourseView && course ? "Course map" : "Course position rail"}>
+              {isCourseView && course ? (
+                <CourseMinimapHud
+                  course={course}
+                  lanes={fieldLanes}
+                  unit={unit}
+                  value={courseTarget?.value ?? focusedLane?.value ?? total}
+                  selectedId={activeSelectedId}
+                  finishRouteMetres={finishRouteMetres}
+                  collapsed={minimapCollapsed}
+                  onCollapsedChange={setMinimapCollapsed}
+                  onChange={value => {
                     setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 }));
-                  } else {
-                    cancelCenterTween();
-                    setCenter(clampViewCenter(value, view.span));
-                  }
-                }}
-              />
+                  }}
+                />
+              ) : (
+                <CoursePositionRail
+                  markers={positionRailMarkers}
+                  selectedId={activeSelectedId}
+                  value={isCourseView ? courseTarget?.value ?? focusedLane?.value ?? total : view.center}
+                  maximum={positionRailMaximum}
+                  unit={unit}
+                  onChange={value => {
+                    if (isCourseView) {
+                      setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 }));
+                    } else {
+                      cancelCenterTween();
+                      setCenter(clampViewCenter(value, view.span));
+                    }
+                  }}
+                />
+              )}
             </div>
           ) : null
         ) : (

@@ -46,14 +46,14 @@ vi.mock("@fitness-battle/shared", async importOriginal => {
 vi.mock("expo-router", () => ({ usePathname: () => mocks.path }));
 vi.mock("react-native", () => ({useColorScheme: () => "light",
   Platform: { OS: "ios" }, Modal: "Modal", PanResponder: { create: () => ({ panHandlers: {} }) },
-  Animated: { View: "View", Value: class { constructor(public value: number) {} interpolate(config: unknown) { return config; } }, timing: () => ({ start() {}, stop() {} }), createAnimatedComponent: () => "AnimatedGroup" },
+  Animated: { View: "View", Value: class { constructor(public value: number) {} setValue(next: number) { this.value = next; } interpolate(config: unknown) { return config; } }, timing: () => ({ start() {}, stop() {} }), createAnimatedComponent: () => "AnimatedGroup" },
   Easing: { out: (fn: unknown) => fn, cubic: (x: number) => x }, Pressable: "Pressable", ScrollView: "ScrollView", Switch: "Switch", Text: "Text", View: "View",
   StyleSheet: { create: (v: unknown) => v },
   useWindowDimensions: () => ({ width: 390, height: 844 }),
   AppState: { addEventListener: (_name: string, fn: (status: string) => void) => { mocks.appState = fn; return { remove() { mocks.appState = null; } }; } },
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) }));
-vi.mock("react-native-svg", () => ({ default: "Svg", G: "SvgG" }));
+vi.mock("react-native-svg", () => ({ default: "Svg", G: "SvgG", Circle: "Circle", Line: "Line", Path: "Path", Rect: "Rect" }));
 vi.mock("./queued-field", () => ({ QueuedField: "QueuedField" }));
 vi.mock("./geographic-course", () => ({ GeographicCourse: "GeographicCourse" }));
 vi.mock("./use-competition-course", () => ({ useCompetitionCourse: () => ({ course: DEMO_RACE_COURSE, error: "", retry() {} }) }));
