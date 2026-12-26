@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   buildDailyRhythmModel,
   computeDialVisibility,
+  rhythmRangeColor,
   formatRhythmTime,
   RHYTHM_LAYOUT,
   rhythmDialPoint,
+  solarPhaseColor,
   snapMinute,
   unwrapAngleDelta,
   type RhythmEvent,
@@ -77,11 +79,51 @@ describe("Daily Rhythm model and gesture math", () => {
     };
     const model = buildDailyRhythmModel({ state, now, crewActivities: [], editions: [] });
     expect(model.nowMinute).toBe(764);
-    expect(model.events.some(e => e.kind === "sleep")).toBe(true);
-    expect(model.events.some(e => e.kind === "run")).toBe(true);
+    expect(model.events.find(e => e.kind === "sleep")).toMatchObject({ start: 0, end: 465, anchor: 465 });
+    expect(model.events.find(e => e.kind === "run")).toMatchObject({ start: 485, end: 512, anchor: 512 });
     // No fabricated HR when routeReplay has no HR samples
     expect(model.hrAt(764)).toBeNull();
     expect(model.hrSeriesEndingAt(764).every(v => v === null)).toBe(true);
+  });
+
+  it("keeps a short workout’s real range and blends it from the surrounding dial", () => {
+    const state = {
+      ...freshState(now),
+      activities: [makeSession({ startedAt: "2026-12-14T13:06:30Z", movingSec: 120 })],
+    };
+    const model = buildDailyRhythmModel({ state, now, crewActivities: [], editions: [] });
+    const run = model.events.find(e => e.kind === "run")!;
+    expect(run).toMatchObject({ start: 486.5, end: 488.5, anchor: 488.5 });
+    expect(rhythmRangeColor(run.start, false, run)).toBe(solarPhaseColor(run.start, false));
+    expect(rhythmRangeColor(run.end, false, run)).toBe(solarPhaseColor(run.end, false));
+    expect(rhythmRangeColor(487.5, false, run)).not.toBe(solarPhaseColor(487.5, false));
+  });
+
+  it("averages device heart rate within five-minute windows and leaves gaps", () => {
+    const state = {
+      ...freshState(now),
+      dailyHealth: [{ provider: "apple_health" as const, day: "2026-12-13", restingHr: 60 }],
+    };
+    const model = buildDailyRhythmModel({
+      state, now, crewActivities: [], editions: [],
+      deviceHeartRate: [
+        { at: "2026-12-14T15:01:00Z", bpm: 70 },
+        { at: "2026-12-14T15:04:59Z", bpm: 90 },
+        { at: "2026-12-14T15:05:00Z", bpm: 115 },
+        { at: "2026-12-14T15:11:00Z", bpm: 500 },
+        { at: "2026-12-14T04:59:59Z", bpm: 100 },
+        { at: "2026-12-14T17:44:01Z", bpm: 100 },
+      ],
+    });
+    expect(model.deviceHrAt(0)).toBeNull();
+    expect(model.hrAt(600)).toBe(80);
+    expect(model.deviceHrAt(604.9)).toBe(80);
+    expect(model.deviceHrAt(605)).toBe(115);
+    expect(model.hrAt(610)).toBeNull();
+    expect(model.hrAt(764)).toBeNull();
+    expect(model.heartRateBaseline).toBe(60);
+    expect(rhythmRangeColor(600, false, undefined, 80, 60)).not.toBe(rhythmRangeColor(600, false, undefined, 115, 60));
+    expect(rhythmRangeColor(600, true, undefined, 140, 60)).toBe(rhythmRangeColor(600, true, undefined, 190, 60));
   });
 
   it("computes subtle adaptive dial contrast capped at 12% and never darkens light mode into dark-mode colors", () => {

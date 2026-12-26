@@ -37,8 +37,10 @@ export function studioTraining(state: CompeteState, now: Date) {
 export function studioEquipment(state: CompeteState, sessions: ReturnType<typeof studioTraining>, registeredSport?: SportId) {
   const optedIn = state.ratings.filter(rating => rating.optedIn);
   const featured = optedIn.find(rating => rating.sport === state.primary) ?? optedIn[0];
-  const primary = equipment(registeredSport ?? featured?.sport ?? (state.onboardingCompleted ? state.primary : sessions[0]?.sport));
-  const secondary = equipment(sessions[0]?.sport ?? (state.onboardingCompleted && state.primary === "running" ? "running" : undefined));
+  const profile = equipment(registeredSport ?? featured?.sport ?? (state.onboardingCompleted ? state.primary : undefined));
+  const latest = equipment(sessions[0]?.sport);
+  const primary = latest === "none" ? profile : latest;
+  const secondary = latest === "none" ? "none" : profile;
   return { featured, primary, secondary };
 }
 

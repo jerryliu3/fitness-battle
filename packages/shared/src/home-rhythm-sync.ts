@@ -29,7 +29,7 @@ export function minuteOfDayInTimeZone(atMs: number, timeZone: string): number {
     timeZone,
     hour: "numeric",
     minute: "numeric",
-    hour12: false,
+    hourCycle: "h23",
   }).formatToParts(new Date(atMs));
   const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
   const minute = Number(parts.find((p) => p.type === "minute")?.value ?? 0);

@@ -54,6 +54,7 @@ describe("store binary config", () => {
       "android.permission.health.READ_DISTANCE",
       "android.permission.health.READ_STEPS",
       "android.permission.health.READ_RESTING_HEART_RATE",
+      "android.permission.health.READ_HEART_RATE",
       "android.permission.health.READ_HEART_RATE_VARIABILITY",
       "android.permission.health.READ_SLEEP",
       "android.permission.health.READ_HEALTH_DATA_HISTORY",
@@ -64,7 +65,6 @@ describe("store binary config", () => {
       "android.permission.ACCESS_BACKGROUND_LOCATION",
       "android.permission.ACTIVITY_RECOGNITION",
       "android.permission.READ_MEDIA_IMAGES",
-      "android.permission.health.READ_HEART_RATE",
       "android.permission.health.WRITE_EXERCISE",
     ]) {
       expect(app.android.blockedPermissions).toContain(blocked);

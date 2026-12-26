@@ -29,7 +29,7 @@
         "react-native-health",
         {
           "isClinicalDataEnabled": false,
-          "healthSharePermission": "Overtaek reads workouts, routes, sleep, steps, resting heart rate and heart rate variability to show your training and daily health.",
+          "healthSharePermission": "Overtaek reads workouts, routes, sleep, steps, resting heart rate and heart rate variability to show your training and daily health. With permission, Daily Rhythm also reads heart rate to shade your dial on this device.",
           "healthUpdatePermission": "Overtaek does not write health data."
         }
       ],
@@ -76,7 +76,7 @@
       "infoPlist": {
         "UIBackgroundModes": ["fetch", "remote-notification"],
         "CFBundleDisplayName": "Overtaek",
-        "NSHealthShareUsageDescription": "Overtaek reads workouts, routes, sleep, steps, resting heart rate and heart rate variability to show your training and daily health.",
+        "NSHealthShareUsageDescription": "Overtaek reads workouts, routes, sleep, steps, resting heart rate and heart rate variability to show your training and daily health. With permission, Daily Rhythm also reads heart rate to shade your dial on this device.",
         "NSHealthUpdateUsageDescription": "Overtaek does not write health data.",
         "NSLocalNetworkUsageDescription": "Overtaek connects to local services on your network.",
         "NSLocationWhenInUseUsageDescription": "Overtaek displays your position on activity routes and maps.",
@@ -143,6 +143,7 @@
         "android.permission.health.READ_DISTANCE",
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_RESTING_HEART_RATE",
+        "android.permission.health.READ_HEART_RATE",
         "android.permission.health.READ_HEART_RATE_VARIABILITY",
         "android.permission.health.READ_SLEEP",
         "android.permission.health.READ_HEALTH_DATA_HISTORY",
@@ -160,7 +161,6 @@
         "android.permission.READ_MEDIA_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.health.READ_HEART_RATE",
         "android.permission.health.WRITE_EXERCISE",
         "android.permission.health.WRITE_DISTANCE",
         "android.permission.health.WRITE_HEART_RATE",

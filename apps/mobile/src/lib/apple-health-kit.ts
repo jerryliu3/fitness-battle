@@ -1,5 +1,9 @@
 export type AppleHealthKitNative = {
   initHealthKit: (permissions: unknown, cb: (error: string) => void) => void;
+  getHeartRateSamples?: (
+    options: { startDate: string; endDate: string },
+    callback: (error: unknown, samples?: { startDate: string; value: number }[]) => void,
+  ) => void;
   getAnchoredWorkouts: (
     options: { startDate: string; endDate?: string; type?: string },
     cb: (
@@ -61,6 +65,7 @@ export function resolveAppleHealthKit(
   const extra = Object.fromEntries(["getDailyStepCountSamples","getRestingHeartRateSamples","getHeartRateVariabilitySamples","getSleepSamples","getWorkoutRouteSamples"].flatMap(key=>{const fn=(native as unknown as Record<string,unknown>)[key];return typeof fn === "function"?[[key,fn.bind(native)]]:[];}));
   return {
     ...extra,
+    getHeartRateSamples: native.getHeartRateSamples?.bind(native),
     initHealthKit: native.initHealthKit.bind(native),
     getAnchoredWorkouts: native.getAnchoredWorkouts.bind(native),
     Constants: constants,
