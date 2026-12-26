@@ -690,23 +690,27 @@ export function buildCompetitionReplayTimeMap(
     })
     .sort((a, b) => a.start - b.start || a.end - b.end);
 
-  const mergeRanges = (ranges: { start: number; end: number }[], gapMs: number) => {
-    const out: { start: number; end: number }[] = [];
-    for (const r of ranges) {
-      const prev = out[out.length - 1];
-      if (prev && r.start <= prev.end + gapMs) prev.end = Math.max(prev.end, r.end);
-      else out.push({ ...r });
+  const clusters: { start: number; end: number }[] = [];
+  for (const interval of raw) {
+    const prev = clusters[clusters.length - 1];
+    if (prev && interval.start <= prev.end + REPLAY_SKIP_GAP_MERGE_MS) {
+      if (interval.end > prev.end) prev.end = interval.end;
+    } else {
+      clusters.push({ ...interval });
     }
-    return out;
-  };
-  const clusters = mergeRanges(raw, REPLAY_SKIP_GAP_MERGE_MS);
-  const padded = mergeRanges(
-    clusters.map((c) => ({
-      start: Math.max(periodStart, c.start - REPLAY_SKIP_SEAM_BUFFER_MS),
-      end: Math.min(through, c.end + REPLAY_SKIP_SEAM_BUFFER_MS),
-    })),
-    0,
-  );
+  }
+
+  const padded: { start: number; end: number }[] = [];
+  for (const cluster of clusters) {
+    const start = Math.max(periodStart, cluster.start - REPLAY_SKIP_SEAM_BUFFER_MS);
+    const end = Math.min(through, cluster.end + REPLAY_SKIP_SEAM_BUFFER_MS);
+    const prev = padded[padded.length - 1];
+    if (prev && start <= prev.end) {
+      if (end > prev.end) prev.end = end;
+    } else {
+      padded.push({ start, end });
+    }
+  }
 
   const segments: CompetitionReplayTimeSegment[] = [];
   let scrubCursor = 0;
