@@ -39,6 +39,10 @@ describe("bakeRacerGlb", () => {
     const jsonText = new TextDecoder().decode(glb.subarray(20, 20 + jsonLen));
     const parsed = JSON.parse(jsonText);
     expect(parsed.asset.version).toBe("2.0");
+    expect(parsed.materials[0]).toMatchObject({
+      alphaMode: "OPAQUE",
+      doubleSided: true,
+    });
     expect(parsed.meshes[0].primitives[0].attributes).toEqual({
       POSITION: 0,
       NORMAL: 1,

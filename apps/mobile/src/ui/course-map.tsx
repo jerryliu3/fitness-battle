@@ -982,6 +982,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       stylizedHybrid
         ? {
             ...(hybridBasemapConfig(hybridDark) as Record<string, string | number | boolean>),
+            lightPreset,
             show3dFacades: richBasemap,
             show3dTrees: richBasemap,
           }
@@ -1003,7 +1004,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     const origin = course.coordinates[0]!;
     return buildHybridBuildingLayers(origin[0], origin[1], {
       dark: hybridDark,
-      nearZoom: 16,
+      nearZoom: 14.5,
       staticSprites: HYBRID_STATIC_SPRITE_COUNTS,
     });
   }, [stylizedHybrid, course, hybridDark]);
@@ -1090,7 +1091,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
                 id={layer.id}
                 sourceLayerID={layer["source-layer"]}
                 minZoomLevel={layer.minzoom}
-                maxZoomLevel={24}
+                maxZoomLevel={layer.maxzoom ?? 24}
                 filter={layer.filter as never}
                 style={{
                   fillExtrusionBase: layer.paint["fill-extrusion-base"] as never,

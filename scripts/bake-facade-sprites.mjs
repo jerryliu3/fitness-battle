@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
- * Generates compact, tileable architectural facade PNG sprites for native
+ * Generates rich, tileable 256×256 architectural facade PNG sprites for native
  * `@rnmapbox/maps` `<Images>` + `<FillExtrusionLayer>` (`fill-extrusion-pattern`).
- * Zero external dependencies — uses built-in Node `zlib` to encode crisp RGBA PNGs.
+ * Mirrors avatar-race-app 2's warm toy architectural look: sunlit plaster/terracotta
+ * walls, recessed window sills, sky-reflecting gradient glass + warm lit windows,
+ * shutters, balconies, striped shop awnings, and reflective curtain-wall towers.
  *
  * Run: `node scripts/bake-facade-sprites.mjs`
  */
@@ -44,8 +46,8 @@ function encodePng(w, h, rgba) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
   ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk("IHDR", ihdr),
@@ -61,6 +63,16 @@ function hexRgb(hex) {
     parseInt(hex.slice(5, 7), 16),
   ];
 }
+function mix(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+function shade(rgb, delta) {
+  return rgb.map((v) => Math.max(0, Math.min(255, Math.round(v + delta))));
+}
 function fillRect(buf, w, h, x0, y0, rw, rh, rgb) {
   const sx = Math.max(0, Math.floor(x0)), sy = Math.max(0, Math.floor(y0));
   const ex = Math.min(w, Math.ceil(x0 + rw)), ey = Math.min(h, Math.ceil(y0 + rh));
@@ -71,55 +83,113 @@ function fillRect(buf, w, h, x0, y0, rw, rh, rgb) {
     }
   }
 }
+function fillGradY(buf, w, h, x0, y0, rw, rh, topRgb, botRgb) {
+  const sx = Math.max(0, Math.floor(x0)), sy = Math.max(0, Math.floor(y0));
+  const ex = Math.min(w, Math.ceil(x0 + rw)), ey = Math.min(h, Math.ceil(y0 + rh));
+  const span = Math.max(1, ey - sy - 1);
+  for (let y = sy; y < ey; y++) {
+    const rgb = mix(topRgb, botRgb, (y - sy) / span);
+    for (let x = sx; x < ex; x++) {
+      const i = (y * w + x) * 4;
+      buf[i] = rgb[0]; buf[i + 1] = rgb[1]; buf[i + 2] = rgb[2]; buf[i + 3] = 255;
+    }
+  }
+}
 
-const HOME_WALLS = ["#e9dcc6", "#d9c9b4", "#c98f78", "#f1e8d8"];
-const TOWER_WALLS = ["#8fb4d0", "#a8c6d8", "#7f9fc4"];
+const HOME_WALLS = ["#f0e1c8", "#dfc7ae", "#d4987e", "#e5e3d2"];
+const TOWER_WALLS = ["#7ea8cc", "#97bdd4", "#7092ba"];
 const TRIM = hexRgb("#fffaf0");
-const GLASS_A = hexRgb("#6d9fc6");
-const GLASS_B = hexRgb("#a3cde6");
-const LOBBY_WARM = hexRgb("#f2d9a8");
-const DOOR_TINTS = ["#a4504a", "#4a6d9c", "#5a8a74", "#8a5f45"].map(hexRgb);
-const SHUTTER = hexRgb("#5d7a63");
+const RECESS = hexRgb("#5a5159");
+const GLASS_SKY = hexRgb("#95c7e6");
+const GLASS_DEEP = hexRgb("#4f7da8");
+const WARM_TOP = hexRgb("#ffe6a8");
+const WARM_BOT = hexRgb("#e8b86b");
+const DOOR_TINTS = ["#b0514a", "#476c9c", "#4e826b", "#8a5d42"].map(hexRgb);
+const SHUTTER_TINTS = ["#557860", "#4d6785", "#945749", "#6a647a"].map(hexRgb);
+const IRON = hexRgb("#3b3f4a");
 
 function paintHome(variant, kind) {
-  const w = 128, h = 128;
+  const w = 256, h = 256;
   const buf = Buffer.alloc(w * h * 4);
   const wall = hexRgb(HOME_WALLS[variant % HOME_WALLS.length]);
-  fillRect(buf, w, h, 0, 0, w, h, wall);
+  fillGradY(buf, w, h, 0, 0, w, h, shade(wall, 6), shade(wall, -8));
 
   const cols = 4;
   const rows = kind === "home" ? 4 : 1;
   const cw = w / cols, ch = h / rows;
 
   for (let r = 0; r < rows; r++) {
-    // Subtle cornice / floor ledge line
-    fillRect(buf, w, h, 0, r * ch, w, 2, wall.map((v) => Math.max(0, v - 22)));
+    const ry = r * ch;
+    // Crisp floor cornice ledge + drop shadow
+    fillRect(buf, w, h, 0, ry, w, 4, TRIM);
+    fillRect(buf, w, h, 0, ry + 4, w, 3, shade(wall, -26));
+
+    // Ground-floor stone plinth for doors & huts
+    if (kind !== "home") {
+      fillRect(buf, w, h, 0, h - 22, w, 22, shade(wall, -22));
+      fillRect(buf, w, h, 0, h - 24, w, 2, shade(wall, -38));
+    }
+
     for (let c = 0; c < cols; c++) {
-      const x = c * cw, y = r * ch;
+      const x = c * cw, y = ry;
       const isDoor = kind !== "home" && (c + variant) % 4 === 0;
-      const isShop = kind === "door" && variant % 2 === 1;
+      const isShop = kind === "door" && variant % 2 === 1 && !isDoor;
+
       if (isShop) {
-        // Shopfront window + striped awning
-        fillRect(buf, w, h, x + 3, y + 36, cw - 6, ch - 46, LOBBY_WARM);
-        fillRect(buf, w, h, x + 2, y + 14, cw - 4, 16, DOOR_TINTS[variant % DOOR_TINTS.length]);
-        for (let s = 0; s < cw - 4; s += 8) fillRect(buf, w, h, x + 2 + s, y + 14, 4, 16, TRIM);
-      } else if (isDoor) {
-        fillRect(buf, w, h, x + 7, y + 28, cw - 14, ch - 28, TRIM);
-        fillRect(buf, w, h, x + 9, y + 30, cw - 18, ch - 30, DOOR_TINTS[variant % DOOR_TINTS.length]);
-        fillRect(buf, w, h, x + 11, y + 34, cw - 22, 16, GLASS_B);
-      } else {
-        const padX = 7, padY = kind === "home" ? 6 : 26;
-        const winH = kind === "home" ? ch - 12 : ch - 44;
-        if (variant === 2 && kind === "home") {
-          fillRect(buf, w, h, x + 2, y + padY, 4, winH, SHUTTER);
-          fillRect(buf, w, h, x + cw - 6, y + padY, 4, winH, SHUTTER);
+        // Warm illuminated shopfront + striped awning
+        fillRect(buf, w, h, x + 6, y + 66, cw - 12, ch - 92, RECESS);
+        fillGradY(buf, w, h, x + 10, y + 70, cw - 20, ch - 100, WARM_TOP, WARM_BOT);
+        fillRect(buf, w, h, x + cw / 2 - 2, y + 70, 4, ch - 100, TRIM);
+        // Striped awning
+        const awnColor = DOOR_TINTS[variant % DOOR_TINTS.length];
+        fillRect(buf, w, h, x + 4, y + 32, cw - 8, 30, awnColor);
+        for (let s = 0; s < cw - 8; s += 14) {
+          fillRect(buf, w, h, x + 4 + s, y + 32, 7, 30, TRIM);
         }
-        fillRect(buf, w, h, x + padX - 2, y + padY - 2, cw - padX * 2 + 4, winH + 4, TRIM);
-        const glass = (r + c + variant) % 3 === 0 ? GLASS_B : GLASS_A;
-        fillRect(buf, w, h, x + padX, y + padY, cw - padX * 2, winH, glass);
-        // Window mullion
-        fillRect(buf, w, h, x + cw / 2 - 1, y + padY, 2, winH, TRIM);
-        fillRect(buf, w, h, x + padX, y + padY + winH / 2 - 1, cw - padX * 2, 2, TRIM);
+        fillRect(buf, w, h, x + 4, y + 62, cw - 8, 5, shade(awnColor, -40));
+      } else if (isDoor) {
+        // Framed entryway with transom light
+        fillRect(buf, w, h, x + 12, y + 54, cw - 24, ch - 54, TRIM);
+        fillRect(buf, w, h, x + 16, y + 58, cw - 32, ch - 58, DOOR_TINTS[variant % DOOR_TINTS.length]);
+        fillGradY(buf, w, h, x + 20, y + 64, cw - 40, 30, GLASS_SKY, GLASS_DEEP);
+        fillRect(buf, w, h, x + 20, y + 104, cw - 40, 4, shade(DOOR_TINTS[variant % DOOR_TINTS.length], -30));
+      } else {
+        const padX = 14;
+        const padY = kind === "home" ? 12 : 52;
+        const winW = cw - padX * 2;
+        const winH = kind === "home" ? ch - 24 : ch - 96;
+
+        // Shutters on variants 1 and 2
+        if ((variant === 1 || variant === 2) && kind === "home") {
+          const sh = SHUTTER_TINTS[variant % SHUTTER_TINTS.length];
+          fillRect(buf, w, h, x + 4, y + padY, 8, winH, sh);
+          fillRect(buf, w, h, x + cw - 12, y + padY, 8, winH, sh);
+        }
+        // Outer trim + dark recess
+        fillRect(buf, w, h, x + padX - 3, y + padY - 3, winW + 6, winH + 6, TRIM);
+        fillRect(buf, w, h, x + padX - 1, y + padY - 1, winW + 2, winH + 2, RECESS);
+
+        // Warm lit interior on ~25% of panes, reflective sky glass on the rest
+        const warmLit = (r * 3 + c * 5 + variant) % 4 === 0;
+        if (warmLit) {
+          fillGradY(buf, w, h, x + padX, y + padY, winW, winH, WARM_TOP, WARM_BOT);
+        } else {
+          fillGradY(buf, w, h, x + padX, y + padY, winW, winH, GLASS_SKY, GLASS_DEEP);
+        }
+        // Crisp window mullions
+        fillRect(buf, w, h, x + cw / 2 - 1, y + padY, 3, winH, TRIM);
+        fillRect(buf, w, h, x + padX, y + padY + Math.round(winH * 0.48), winW, 3, TRIM);
+        // Window sill ledge + shadow
+        fillRect(buf, w, h, x + padX - 5, y + padY + winH + 2, winW + 10, 4, TRIM);
+        fillRect(buf, w, h, x + padX - 4, y + padY + winH + 6, winW + 8, 2, shade(wall, -30));
+
+        // Subtle Juliet balcony railing on variant 0 upper floors
+        if (variant === 0 && kind === "home") {
+          fillRect(buf, w, h, x + padX - 4, y + padY + winH - 10, winW + 8, 2, IRON);
+          for (let b = 0; b <= winW + 6; b += 6) {
+            fillRect(buf, w, h, x + padX - 4 + b, y + padY + winH - 10, 2, 12, IRON);
+          }
+        }
       }
     }
   }
@@ -127,38 +197,56 @@ function paintHome(variant, kind) {
 }
 
 function paintTower(variant, kind) {
-  const w = 128, h = 128;
+  const w = 256, h = 256;
   const buf = Buffer.alloc(w * h * 4);
-  const wall = hexRgb(TOWER_WALLS[variant % TOWER_WALLS.length]);
-  const frame = wall.map((v) => Math.max(0, v - 30));
+  const base = hexRgb(TOWER_WALLS[variant % TOWER_WALLS.length]);
+  const frame = shade(base, -42);
   fillRect(buf, w, h, 0, 0, w, h, frame);
 
   const cols = 4, rows = kind === "tower" ? 4 : 1;
   const cw = w / cols, ch = h / rows;
   for (let r = 0; r < rows; r++) {
+    // Structural spandrel band
+    fillRect(buf, w, h, 0, r * ch, w, 8, shade(base, -26));
     for (let c = 0; c < cols; c++) {
-      const shade = kind === "lobby"
-        ? LOBBY_WARM
-        : wall.map((v) => Math.min(255, v + (((r * 3 + c + variant) % 3) - 1) * 14));
-      fillRect(buf, w, h, c * cw + 2, r * ch + 4, cw - 4, ch - 8, shade);
+      const px = c * cw + 4;
+      const py = r * ch + 10;
+      const pw = cw - 8;
+      const ph = ch - 14;
+      if (kind === "lobby") {
+        fillGradY(buf, w, h, px, py + 12, pw, ph - 12, WARM_TOP, WARM_BOT);
+      } else {
+        const shift = (((r * 3 + c + variant) % 3) - 1) * 16;
+        const lit = (r * 5 + c * 3 + variant) % 7 === 0;
+        if (lit) {
+          fillGradY(buf, w, h, px, py, pw, ph, WARM_TOP, mix(base, WARM_BOT, 0.65));
+        } else {
+          fillGradY(buf, w, h, px, py, pw, ph, shade(base, shift + 24), shade(base, shift - 14));
+        }
+      }
     }
   }
   return encodePng(w, h, buf);
 }
 
 const files = [];
+let totalBytes = 0;
 for (let i = 0; i < 4; i++) {
   for (const kind of ["home", "door", "hut"]) {
     const name = `${kind}${i}.png`;
-    writeFileSync(resolve(OUT_DIR, name), paintHome(i, kind));
+    const png = paintHome(i, kind);
+    writeFileSync(resolve(OUT_DIR, name), png);
+    totalBytes += png.byteLength;
     files.push(name);
   }
 }
 for (let i = 0; i < 3; i++) {
   for (const kind of ["tower", "lobby"]) {
     const name = `${kind}${i}.png`;
-    writeFileSync(resolve(OUT_DIR, name), paintTower(i, kind));
+    const png = paintTower(i, kind);
+    writeFileSync(resolve(OUT_DIR, name), png);
+    totalBytes += png.byteLength;
     files.push(name);
   }
 }
-console.log(`Baked ${files.length} facade sprites into ${OUT_DIR}`);
+console.log(`Baked ${files.length} facade sprites (${(totalBytes / 1024).toFixed(1)} KB) into ${OUT_DIR}`);
