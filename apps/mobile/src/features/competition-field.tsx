@@ -1,8 +1,8 @@
+import { useExperiments } from "../lib/use-experiments";
 import { useCourseFollow } from "../ui/use-course-follow";
 import { MapHudBackdrop, useMapHud } from "../ui/map-hud";
 import { useCompetitionTimeline } from "./competition-timeline-context";
 import { CoursePositionRail } from "../ui/course-position-rail";
-import { CourseMinimapHud } from "../ui/course-minimap-hud";
 import { MaterialBack } from "../ui/material-back";
 import { UserAvatar } from "../ui/user-avatar";
 import { useFocusStyles } from "../ui/focus";
@@ -26,10 +26,10 @@ import { textStyle } from "../ui/section";
 import { useFieldFlight } from "../ui/use-field-flight";
 import { FieldOverlayView } from "../ui/field-overlay-motion";
 import { GraphOptions } from "../ui/course-options";
-import { useReplayLightPreset } from "../ui/use-replay-light-preset";
 import {
   SPORTS,
   accountTimeZone,
+  mapboxLightPresetForDate,
   buildImmersiveHeaderSummary,
   buildSleepTimeSeriesModel,
   buildSleepVenueRanked,
@@ -53,6 +53,7 @@ import {
   initialsFromName,
   isGeographicCompete,
   normalizeCompeteFieldView,
+  usesGeographicCourseMap,
   arenaValueDecimals,
   formatArenaVolume,
   shellTabFromPath,
@@ -156,22 +157,29 @@ const f=useFocusStyles();
   const [appearance, setAppearance] = useFieldAppearance(accountKey, sport);
   const isFocused = focusedOverride ?? ((presentationActive ?? true) && shellTabFromPath(pathname)?.id === "arena");
   const viewSessionKey = `${accountKey}:${presentationEvent}`;
-  const [sceneDimension, setSceneDimension] = useState<"2d" | "3d" | "4d" | "graph">(() =>
-    normalizeCompeteFieldView(presentationEvent, (persistent ? rememberedFieldViews.get(viewSessionKey) : undefined) ?? defaultCompeteFieldView(presentationEvent)));
+  const { mapbox3dAvatars: hybridAvailable } = useExperiments();
+  const [sceneDimension, setSceneDimension] = useState<FieldViewDimension>(() =>
+    normalizeCompeteFieldView(presentationEvent, (persistent ? rememberedFieldViews.get(viewSessionKey) : undefined) ?? defaultCompeteFieldView(presentationEvent), hybridAvailable));
+  const showingCourseMap = usesGeographicCourseMap(presentationEvent, sceneDimension);
+  const showingHybrid4d = sceneDimension === "5d" && hybridAvailable;
   const [metricSurface, setMetricSurface] = useState<"venue" | "graph">("venue");
   const [courseTarget, setCourseTarget] = useState<CourseDistanceTarget | null>(null);
 
   useEffect(() => {
-    setSceneDimension(normalizeCompeteFieldView(presentationEvent, (persistent ? rememberedFieldViews.get(viewSessionKey) : undefined) ?? defaultCompeteFieldView(presentationEvent)));
+    setSceneDimension(normalizeCompeteFieldView(presentationEvent, (persistent ? rememberedFieldViews.get(viewSessionKey) : undefined) ?? defaultCompeteFieldView(presentationEvent), hybridAvailable));
     setMetricSurface("venue");
   }, [presentationEvent, sport, track, accountKey, viewSessionKey]);
+
+  useEffect(() => {
+    setSceneDimension(prev => normalizeCompeteFieldView(presentationEvent, prev, hybridAvailable));
+  }, [presentationEvent, hybridAvailable]);
 
   const strengthVenue = presentationEvent === "strength";
   const showingVenue = backgroundMode && strengthVenue && sceneDimension === "graph" && metricSurface === "venue";
 
-  const chooseView = (value: "2d" | "3d" | "4d" | "graph") => {
+  const chooseView = (value: FieldViewDimension) => {
     flight.cancel();
-    const next = normalizeCompeteFieldView(presentationEvent, value);
+    const next = normalizeCompeteFieldView(presentationEvent, value, hybridAvailable);
     if (persistent) rememberedFieldViews.set(viewSessionKey, next);
     if (next === "graph" && backgroundMode && !geographic) setMetricSurface("graph");
     setSceneDimension(next);
@@ -180,8 +188,6 @@ const f=useFocusStyles();
   const [overlaysHidden, setOverlaysHidden] = useState(false);
   const mapChromeRef = useRef<Partial<Record<FieldMapChromeSlot, ReactNode>>>({});
   const [courseFlat, setCourseFlat] = useState(false);
-  const [minimapCollapsed, setMinimapCollapsed] = useState(false);
-  const toggleMinimap = useCallback(() => setMinimapCollapsed(previous => !previous), []);
   const [expanded, setExpanded] = useState(persistent);
   const hold = useRef<ReturnType<typeof createFieldOverlayHold> | null>(null);
   if (!hold.current) hold.current = createFieldOverlayHold(setOverlaysHidden);
@@ -230,7 +236,7 @@ const f=useFocusStyles();
   );
   const period = periodOverride ?? (state ? competePeriodWindow(state, competeNow(state), sport) : null);
   const coursePeriod = periodOverride ?? (state ? competitionCourseWindow(state, competeNow(state), sport) : null);
-  const { course, error: courseError, retry: retryCourse } = useCompetitionCourse(sport, coursePeriod?.startsAt.toISOString() ?? "", coursePeriod?.endsAt.toISOString() ?? "", debugActive, !standingsOnly && sceneDimension === "4d" && (persistent || isFocused));
+  const { course, error: courseError, retry: retryCourse } = useCompetitionCourse(sport, coursePeriod?.startsAt.toISOString() ?? "", coursePeriod?.endsAt.toISOString() ?? "", debugActive, !standingsOnly && showingCourseMap && (persistent || isFocused));
   useEffect(() => setCourseTarget(null), [accountKey, sport, period?.startsAt.getTime(), liveArena?.unit]);
   const sharedTimeline = useCompetitionTimeline();
   const localTimeline = useFieldTimeline(!backgroundMode && !standingsOnly ? state ?? undefined : undefined, {
@@ -444,7 +450,7 @@ const f=useFocusStyles();
     setCourseTarget(null);
     setSelectedId(id);
     focus();
-    if (lane && sceneDimension !== "4d" && sceneDimension !== "graph") flight.fly({ ...view, center: clampCourseCenter(lane.values[2], view.span, arenaFieldHigh(fieldLanes), arena.unit, appearance.ground) });
+    if (lane && !showingCourseMap && sceneDimension !== "graph") flight.fly({ ...view, center: clampCourseCenter(lane.values[2], view.span, arenaFieldHigh(fieldLanes), arena.unit, appearance.ground) });
   };
 
   const ranked = arena.lanes
@@ -618,9 +624,9 @@ const f=useFocusStyles();
           onTimelineChange={onTimelineChange}
         />
       ) : null}
-      {sceneDimension === "4d" ? <View style={{ height: sceneHeight }}>
+      {showingCourseMap ? <View style={{ height: sceneHeight }}>
         <View pointerEvents={expanded ? "auto" : "none"} style={{ flex: 1 }}>
-          <GeographicCourse setPlaybackBlocked={timeline.setPlaybackBlocked} presentationActive={isFocused} trackBootLoading={!backgroundMode || isFocused} cardSessionKey={expanded} initialFlat={courseFlat} onFlatChange={setCourseFlat} onFollowChange={setFollowing} mapFollowing={following} followAthleteName={focusedLane?.name ?? me?.name ?? "your athlete"} onFollowChipPress={expanded && !queued ? () => toggleFollow(() => setCourseTarget(null)) : undefined} hiddenIds={hiddenIds} lanes={fieldLanes} unit={arena.unit} selectedId={expanded ? (selectedId ?? "") : ""} focusRequest={expanded ? focusRequest : 0} onSelect={id => { if (!hold.current?.suppressSelection()) selectAthlete(id); }} course={course} error={courseError} onRetry={retryCourse} distanceTarget={courseTarget} finishRouteMetres={finishRouteMetres} goalLabel={personalGoalFormatted ? `Goal · ${personalGoalFormatted}` : null} goalReached={personalGoalReached} replay={courseReplay} replayPlaying={timeline.playing} scrubbing={timeline.scrubbing} skipDeadspots={timeline.skipDeadspots} onToggleSkipDeadspots={toggleSkipDeadspots} minimapVisible={!minimapCollapsed} onToggleMinimap={toggleMinimap} lightPresetOverride={replayLightPreset} onMapChromeChange={onOptionsChange ? handleMapChromeChange : undefined} optionsTop={expanded && !queued ? Math.max(insets.top, 0) + 6 : null} controlsBottom={expanded ? safeBottom + 136 + (backgroundMode ? 0 : 128) : 8} overlaysHidden={overlaysHidden} />
+          <GeographicCourse stylizedHybrid={showingHybrid4d} setPlaybackBlocked={timeline.setPlaybackBlocked} presentationActive={isFocused} trackBootLoading={!backgroundMode || isFocused} cardSessionKey={expanded} initialFlat={courseFlat} onFlatChange={setCourseFlat} onFollowChange={setFollowing} mapFollowing={following} followAthleteName={focusedLane?.name ?? me?.name ?? "your athlete"} onFollowChipPress={expanded && !queued ? () => toggleFollow(() => setCourseTarget(null)) : undefined} hiddenIds={hiddenIds} lanes={fieldLanes} unit={arena.unit} selectedId={expanded ? (selectedId ?? "") : ""} focusRequest={expanded ? focusRequest : 0} onSelect={id => { if (!hold.current?.suppressSelection()) selectAthlete(id); }} course={course} error={courseError} onRetry={retryCourse} distanceTarget={courseTarget} finishRouteMetres={finishRouteMetres} goalLabel={personalGoalFormatted ? `Goal · ${personalGoalFormatted}` : null} goalReached={personalGoalReached} replay={courseReplay} replayPlaying={timeline.playing} scrubbing={timeline.scrubbing} skipDeadspots={timeline.skipDeadspots} onToggleSkipDeadspots={toggleSkipDeadspots} lightPresetOverride={replayLightPreset} onMapChromeChange={onOptionsChange ? handleMapChromeChange : undefined} optionsTop={expanded && !queued ? Math.max(insets.top, 0) + 6 : null} controlsBottom={expanded ? safeBottom + 136 + (backgroundMode ? 0 : 128) : 8} overlaysHidden={overlaysHidden} />
         </View>
         {!expanded ? <Pressable accessibilityRole="button" accessibilityLabel="Open 3D course in full screen" onPress={expandField} style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "flex-end", paddingBottom: 10 }}>
           <View pointerEvents="none" style={{ overflow: "hidden", backgroundColor: "transparent", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, ...hud.chrome }}><MapHudBackdrop radius={999} /><Text style={{ ...textStyle("caption"), color: hud.ink }}>Tap to open full screen</Text></View>
@@ -676,7 +682,7 @@ const f=useFocusStyles();
   );
 
   const viewControls = <FieldArenaChromeStack slots={{
-    view: <FieldViewSwitcher value={sceneDimension} event={presentationEvent} onChange={chooseView} />,
+    view: <FieldViewSwitcher value={sceneDimension} event={presentationEvent} includeHybrid4d={hybridAvailable} onChange={chooseView} />,
     ground: sceneDimension === "2d" ? <FieldGroundSwitcher appearance={appearance} onChangeAppearance={setAppearance} skipDeadspots={timeline.skipDeadspots} onToggleSkipDeadspots={toggleSkipDeadspots} /> : null,
   }} />;
 
@@ -806,45 +812,28 @@ const f=useFocusStyles();
               )}
             </View>
 
-            {!queued && sceneDimension !== "graph" && (sceneDimension !== "4d" || course) ? (
+            {!queued && sceneDimension !== "graph" && (!showingCourseMap || course) ? (
               backgroundMode ? (
                 <FieldOverlayView
                   hidden={overlaysHidden}
                   style={{ position: "absolute", left: 12, top: railTop }}
                 >
-                  {sceneDimension === "4d" && course ? (
-                    <CourseMinimapHud
-                      course={course}
-                      lanes={visibleLanes}
-                      unit={arena.unit}
-                      value={courseTarget?.value ?? focusedLane?.values[2] ?? total}
-                      selectedId={activeSelectedId}
-                      finishRouteMetres={finishRouteMetres}
-                      collapsed={minimapCollapsed}
-                      onCollapsedChange={setMinimapCollapsed}
-                      onChange={value => {
-                        setFollowing(false);
-                        setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 }));
-                      }}
-                    />
-                  ) : (
-                    <CoursePositionRail
-                      markers={positionRailMarkers}
-                      selectedId={activeSelectedId}
-                      height={Math.max(72, Math.min(180, dimensions.height * 0.42 - railTop))}
-                      value={sceneDimension === "4d" ? courseTarget?.value ?? focusedLane?.values[2] ?? total : view.center}
-                      maximum={positionRailMaximum}
-                      unit={arena.unit}
-                      onChange={value => {
-                        if (sceneDimension !== "4d") {
-                          panTo(value);
-                          return;
-                        }
-                        setFollowing(false);
-                        setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 }));
-                      }}
-                    />
-                  )}
+                  <CoursePositionRail
+                    markers={positionRailMarkers}
+                    selectedId={activeSelectedId}
+                    height={Math.max(72, Math.min(180, dimensions.height * 0.42 - railTop))}
+                    value={showingCourseMap ? courseTarget?.value ?? focusedLane?.values[2] ?? total : view.center}
+                    maximum={positionRailMaximum}
+                    unit={arena.unit}
+                    onChange={value => {
+                      if (!showingCourseMap) {
+                        panTo(value);
+                        return;
+                      }
+                      setFollowing(false);
+                      setCourseTarget(previous => ({ value, request: (previous?.request ?? 0) + 1 }));
+                    }}
+                  />
                 </FieldOverlayView>
               ) : null
             ) : null}

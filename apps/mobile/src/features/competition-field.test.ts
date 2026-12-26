@@ -6,6 +6,16 @@ import { ReplayTimeline } from "./replay-timeline";
 import { FieldOverlayView } from "../ui/field-overlay-motion";
 import { CompetitionTimelineProvider, CompetitionTimelineControls } from "./competition-timeline-context";
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: null, offlineMode: true }) }));
+const experimentsState = vi.hoisted(() => ({ enrolled: false }));
+vi.mock("../lib/use-experiments", () => ({
+  useExperiments: () => ({
+    enrolled: experimentsState.enrolled,
+    saving: false,
+    setExperimentsEnrolled: vi.fn(),
+    mapbox3dAvatars: experimentsState.enrolled,
+    flagKey: "mapbox_3d_avatars",
+  }),
+}));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
 vi.mock("../lib/env", () => ({ mobileEnv: { apiUrl: "" } }));
 vi.mock("../lib/api", () => ({ requestApi: vi.fn() }));
@@ -36,14 +46,14 @@ vi.mock("@fitness-battle/shared", async importOriginal => {
 vi.mock("expo-router", () => ({ usePathname: () => mocks.path }));
 vi.mock("react-native", () => ({useColorScheme: () => "light",
   Platform: { OS: "ios" }, Modal: "Modal", PanResponder: { create: () => ({ panHandlers: {} }) },
-  Animated: { View: "View", Value: class { constructor(public value: number) {} setValue(next: number) { this.value = next; } interpolate(config: unknown) { return config; } }, timing: () => ({ start() {}, stop() {} }), createAnimatedComponent: () => "AnimatedGroup" },
+  Animated: { View: "View", Value: class { constructor(public value: number) {} interpolate(config: unknown) { return config; } }, timing: () => ({ start() {}, stop() {} }), createAnimatedComponent: () => "AnimatedGroup" },
   Easing: { out: (fn: unknown) => fn, cubic: (x: number) => x }, Pressable: "Pressable", ScrollView: "ScrollView", Switch: "Switch", Text: "Text", View: "View",
   StyleSheet: { create: (v: unknown) => v },
   useWindowDimensions: () => ({ width: 390, height: 844 }),
   AppState: { addEventListener: (_name: string, fn: (status: string) => void) => { mocks.appState = fn; return { remove() { mocks.appState = null; } }; } },
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) }));
-vi.mock("react-native-svg", () => ({ default: "Svg", G: "SvgG", Circle: "Circle", Line: "Line", Path: "Path", Rect: "Rect" }));
+vi.mock("react-native-svg", () => ({ default: "Svg", G: "SvgG" }));
 vi.mock("./queued-field", () => ({ QueuedField: "QueuedField" }));
 vi.mock("./geographic-course", () => ({ GeographicCourse: "GeographicCourse" }));
 vi.mock("./use-competition-course", () => ({ useCompetitionCourse: () => ({ course: DEMO_RACE_COURSE, error: "", retry() {} }) }));
@@ -79,6 +89,7 @@ beforeEach(async () => {
   forgetFieldViews();
   blocksState.rows = [];
   roster.withPeers = false;
+  experimentsState.enrolled = false;
   mocks.path = "/arena";
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-26T18:00:00Z")); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); mocks.fly.mockClear();
   await act(async () => { renderer = create(createElement(CompetitionField, { sport: "running", track: "verified" })); });
@@ -361,4 +372,19 @@ it("shades only the selected standings athlete", async () => {
 
   await act(async () => renderer.update(draw("noah")));
   expect(rows().filter(node => node.props.accessibilityState?.selected).map(node => node.props.accessibilityLabel)).toEqual([expect.stringMatching(/^Noah,/)]);
+});
+
+it("enables 5d (UI 4D) hybrid GeographicCourse when enrolled while keeping 4d and 2d untouched", async () => {
+  experimentsState.enrolled = true;
+  await act(async () => { renderer.unmount(); renderer = create(createElement(CompetitionField, { sport: "running", track: "verified" })); });
+  const switcher = () => renderer.root.findAllByType("FieldViewSwitcher" as never)[0];
+  expect(switcher().props.value).toBe("4d");
+  expect(renderer.root.findByType("GeographicCourse" as never).props.stylizedHybrid).toBe(false);
+
+  await act(async () => switcher().props.onChange("5d"));
+  expect(switcher().props.value).toBe("5d");
+  expect(renderer.root.findByType("GeographicCourse" as never).props.stylizedHybrid).toBe(true);
+
+  await act(async () => switcher().props.onChange("2d"));
+  expect(renderer.root.findAllByType("LaneTrack" as never)).toHaveLength(1);
 });

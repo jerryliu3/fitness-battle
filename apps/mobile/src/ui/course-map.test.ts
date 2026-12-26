@@ -162,7 +162,7 @@ it("delegates native camera frames, pauses following on gestures, and flies from
 
 });
 
-it.each(["km", "mi"])("seeks %s overview targets in bird's-eye view without changing athlete selection", async unit => {
+it.each(["km", "mi"])("seeks %s overview targets without changing map pose or athlete selection", async unit => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const course = createRaceCourse("Corner", [[0, 0], [.01, 0], [.01, .01]]);
   const value = course.length * 1.25 / (unit === "mi" ? 1609.344 : 1000);
@@ -171,7 +171,7 @@ it.each(["km", "mi"])("seeks %s overview targets in bird's-eye view without chan
   await act(async () => renderer.root.findByType("Observer" as never).props.onCameraChanged({ nativeEvent: { properties: { center: [.005, 0], zoom: 15, pitch: 30, heading: 20, isUserInteraction: true } } }));
   await act(async () => renderer.root.findByType("Map" as never).props.onDidFinishLoadingMap());
   const target = raceCoursePosition(course, raceEffortMetres(value, unit)!).coordinate;
-  expect(calls.setCamera.mock.lastCall![0]).toMatchObject({ centerCoordinate: target, zoomLevel: 15, pitch: 0, heading: 0, animationDuration: 0 });
+  expect(calls.setCamera.mock.lastCall![0]).toMatchObject({ centerCoordinate: target, zoomLevel: 15, pitch: 85, animationDuration: 0 });
   calls.setCamera.mockClear();
   const repeated = { ...props, distanceTarget: { value, request: 2 } };
   await act(async () => renderer.update(createElement(CourseMap, repeated)));

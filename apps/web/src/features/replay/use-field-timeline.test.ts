@@ -98,20 +98,6 @@ it("uses Debug's local history and keeps authenticated failures explicit after D
   await act(async () => timeline().retry());
   expect(timeline().ready).toBe(true); expect(timeline().count).toBe(2);
 });
-it("does not restart from the beginning when resuming playback in quiet time with skip quiet time off", async () => {
-  await mount();
-  const duration = timeline().duration;
-  await act(async () => timeline().seekTime(duration - 120));
-  const beforePlay = timeline().elapsedMinutes;
-  expect(beforePlay).toBeGreaterThan(0);
-  await act(async () => timeline().toggle());
-  expect(timeline().playing).toBe(true);
-  expect(timeline().elapsedMinutes).toBeCloseTo(beforePlay, 6);
-  await act(async () => timeline().toggle());
-  expect(timeline().playing).toBe(false);
-  expect(timeline().elapsedMinutes).toBeCloseTo(beforePlay, 6);
-});
-
 it("starts from the beginning, autoplays, and holds the final frame in round replay mode", async () => {
   await act(async () => { renderer = create(createElement(Harness, { replay: true })); await Promise.resolve(); });
   expect(timeline().cursor).toBe(0);

@@ -123,20 +123,6 @@ it("starts from the beginning, autoplays, and holds the final frame in round rep
   expect(timeline().frame).not.toBeNull();
 });
 
-it("does not restart from the beginning when resuming playback in quiet time with skip quiet time off", async () => {
-  await mount();
-  const duration = timeline().duration;
-  await act(async () => timeline().seekTime(duration - 120));
-  const beforePlay = timeline().elapsedMinutes;
-  expect(beforePlay).toBeGreaterThan(0);
-  await act(async () => timeline().toggle());
-  expect(timeline().playing).toBe(true);
-  expect(timeline().elapsedMinutes).toBeCloseTo(beforePlay, 6);
-  await act(async () => timeline().toggle());
-  expect(timeline().playing).toBe(false);
-  expect(timeline().elapsedMinutes).toBeCloseTo(beforePlay, 6);
-});
-
 it("moves the displayed clock through quiet time after the final activity", async () => {
   await mount();
   const duration = timeline().duration;

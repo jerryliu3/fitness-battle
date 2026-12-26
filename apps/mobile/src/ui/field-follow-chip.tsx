@@ -17,20 +17,16 @@ const mapChipStyle = {
 export function FieldFollowChip({
   following,
   athleteName,
-  bearing = 0,
   tinted = false,
   onPress,
 }: {
   following: boolean;
   athleteName: string;
-  /** Camera bearing in degrees clockwise from north; rotates the arrow to point north. */
-  bearing?: number;
   tinted?: boolean;
   onPress(): void;
 }) {
   const hud = useMapHud();
   const label = following ? "Following selected athlete" : `Follow ${athleteName}`;
-  const rotation = `${45 - bearing}deg`;
   return (
     <Pressable
       accessibilityRole="button"
@@ -44,7 +40,7 @@ export function FieldFollowChip({
       style={({ pressed }) => [mapChipStyle, hud.chrome, pressed && { opacity: 0.75 }]}
     >
       <MapHudBackdrop radius={22} tinted={tinted} />
-      <Svg width={22} height={22} viewBox="0 0 256 256" accessible={false} style={{ transform: [{ rotate: rotation }] }}>
+      <Svg width={22} height={22} viewBox="0 0 256 256" accessible={false}>
         <Path
           d={following ? APP_ICON_PATHS.navigationArrowFill : APP_ICON_PATHS.navigationArrow}
           fill={following ? hud.ink : "none"}

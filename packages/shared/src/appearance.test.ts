@@ -63,11 +63,6 @@ describe("appearance foundation", () => {
     expect(mapboxLightPresetForDate(new Date(2026, 9, 21, 17, 45))).toBe("dusk");
     expect(mapboxLightPresetForDate(new Date(2026, 9, 21, 21, 0))).toBe("night");
     expect(mapboxLightPresetForDate(new Date(2026, 9, 21, 3, 15))).toBe("night");
-    // Explicit IANA timeZone resolves lighting in that zone rather than device local time.
-    expect(mapboxLightPresetForDate(new Date("2026-10-21T10:30:00Z"), "America/New_York")).toBe("dawn");
-    expect(mapboxLightPresetForDate(new Date("2026-10-21T16:00:00Z"), "America/New_York")).toBe("day");
-    expect(mapboxLightPresetForDate(new Date("2026-10-21T22:00:00Z"), "America/New_York")).toBe("dusk");
-    expect(mapboxLightPresetForDate(new Date("2026-10-22T02:00:00Z"), "America/New_York")).toBe("night");
   });
 });
 

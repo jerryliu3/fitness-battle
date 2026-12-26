@@ -131,32 +131,26 @@ export function GraphOptions({
   );
 }
 
-export function CourseOptions({ flat, sharedLane, skipDeadspots, minimapVisible, onToggleDimension, onToggleSpacing, onToggleSkipDeadspots, onToggleMinimap, onOverview }: {
+export function CourseOptions({ flat, sharedLane, skipDeadspots, onToggleDimension, onToggleSpacing, onToggleSkipDeadspots, onOverview }: {
   flat: boolean;
   sharedLane: boolean;
   skipDeadspots?: boolean;
-  minimapVisible?: boolean;
   onToggleDimension(): void;
   onToggleSpacing(): void;
   onToggleSkipDeadspots?: () => void;
-  onToggleMinimap?: () => void;
   onOverview(): void;
 }) {
   const c = useThemeColors();
-  const extraRows = (onToggleSkipDeadspots ? 44 : 0) + (onToggleMinimap ? 44 : 0);
   return (
     <LayersMenu
       label="Course options"
       closeLabel="Close course options"
-      estimatedHeight={164 + extraRows}
+      estimatedHeight={onToggleSkipDeadspots ? 208 : 164}
     >
       {({ close }) => {
         const options = [
           { label: "Perspective view", value: !flat, action: onToggleDimension },
           { label: "Shared lane", value: sharedLane, action: onToggleSpacing },
-          ...(onToggleMinimap
-            ? [{ label: "Course map", value: Boolean(minimapVisible), action: onToggleMinimap }]
-            : []),
           ...(onToggleSkipDeadspots
             ? [{ label: "Skip quiet time", value: Boolean(skipDeadspots), action: onToggleSkipDeadspots }]
             : []),
