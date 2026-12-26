@@ -117,6 +117,7 @@ vi.mock("../theme", () => ({
     soft: "#f2f4f3",
     paper: "#ffffff",
     podiumGold: "#edc420",
+    white: "#ffffff",
     actionSoft: "#fff5d1",
     accentSecondarySoft: "#e9eff2",
   }),
@@ -158,6 +159,7 @@ describe("SportingWorld (mobile)", () => {
 
   afterEach(async () => {
     if (renderer) await act(async () => renderer.unmount());
+    vi.useRealTimers();
     vi.clearAllMocks();
     vi.unstubAllGlobals();
   });
@@ -231,6 +233,51 @@ describe("SportingWorld (mobile)", () => {
     });
     expect(pulse().circleOpacity).toBeGreaterThan(0);
     expect(pulse().circleRadius).toBeGreaterThan(6.5);
+  });
+
+  it("uses gold horizon rings and waits for the city to reach one-third of the viewport", async () => {
+    vi.useFakeTimers();
+    const model = buildSportingWorldModel(buildState(), new Date("2026-10-21T12:00:00Z"), MOCK_COURSES);
+    const pins: SportingWorldPin[] = [
+      { ...model.pins[0]!, id: "current", coordinate: [0, 26] },
+      { ...model.pins[1]!, id: "next", coordinate: [35, 26] },
+    ];
+    const getPointInView = vi.fn().mockResolvedValue([261, 200]);
+    const onAutoSelectPin = vi.fn();
+    await act(async () => {
+      renderer = create(createElement(SportingWorldGlobeNative, {
+        pins,
+        selectedId: "current",
+        horizon: true,
+        autoSpin: true,
+        zoom: 1.3,
+        earthZoom: 1.3,
+        onSelectPin: vi.fn(),
+        onAutoSelectPin,
+      }), {
+        createNodeMock: (element) => element.type === "MapView"
+          ? { getPointInView }
+          : element.type === "Camera" ? { setCamera: mock.setCamera } : null,
+      });
+    });
+    const dots = renderer.root.findAllByType("CircleLayer" as never)
+      .find((node) => node.props.id === "sporting-world-dots")!;
+    expect(dots.props.style.circleStrokeColor).toBe("#edc420");
+    expect(dots.props.style.circleColor).toEqual([
+      "case", ["==", ["get", "selected"], 1], "#edc420", "#ffffff",
+    ]);
+    await act(async () => {
+      renderer.root.findByType("ReanimatedView" as never).props.onLayout({
+        nativeEvent: { layout: { width: 390, height: 844 } },
+      });
+      await vi.advanceTimersByTimeAsync(1680);
+    });
+    expect(getPointInView).toHaveBeenCalledWith([35, 26]);
+    expect(onAutoSelectPin).not.toHaveBeenCalled();
+
+    getPointInView.mockResolvedValue([260, 200]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(onAutoSelectPin).toHaveBeenCalledExactlyOnceWith("next");
   });
 
   it("formats special pin labels with ★ and preserves pin highlight state on SportingWorldGlobeNative", async () => {

@@ -336,6 +336,7 @@ export function OnboardingGlobeStage({
           paddingTop={stage === 1 ? screen1HeaderH : horizonFraming.paddingTop}
           paddingBottom={stage === 1 ? screen1FooterH : 0}
           interactive={stage === 1}
+          horizon={stage === 0}
           autoSpin={stage === 0 && !reduced}
           onMapGestureBegin={handleFirstDrag}
           onSelectPin={(pin, source) => {

@@ -45,7 +45,7 @@ export default function SportingWorldGlobeNative({
   lightPreset: lightPresetOverride,
   interactive = true,
   autoSpin = false,
-  showAllPinLabels = false,
+  horizon = false,
   spinLatitude = 26,
   scrollY,
   pullOffset,
@@ -69,8 +69,8 @@ export default function SportingWorldGlobeNative({
   lightPreset?: "day" | "night";
   interactive?: boolean;
   autoSpin?: boolean;
-  /** Screen 0 horizon: label every pin; active ticker city uses solid gold text. */
-  showAllPinLabels?: boolean;
+  /** Screen 0 labels every city and uses gold-outlined pins. */
+  horizon?: boolean;
   spinLatitude?: number;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
@@ -88,6 +88,8 @@ export default function SportingWorldGlobeNative({
   const localLightPreset = useLocalLightPreset();
   const lightPreset = lightPresetOverride ?? localLightPreset;
   const reduced = useReducedMotion();
+  const mapRef = useRef<ComponentRef<typeof MapView>>(null);
+  const viewportRef = useRef({ width: 0, height: 0 });
   const cameraRef = useRef<ComponentRef<typeof Camera>>(null);
   const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
   const [previewPinId, setPreviewPinId] = useState<string | null>(null);
@@ -159,7 +161,10 @@ export default function SportingWorldGlobeNative({
     let lastTs = Date.now();
     let lastSwitchAt = lastTs;
 
-    const step = () => {
+    let stopped = false;
+    let projecting = false;
+
+    const step = async () => {
       const now = Date.now();
       if (now < programmaticCameraUntilRef.current) {
         lastTs = now;
@@ -184,26 +189,46 @@ export default function SportingWorldGlobeNative({
         animationDuration: SEGMENT_MS,
       });
 
-      if (onAutoSelectPinRef.current) {
-        const nearestId = selectHorizonSpinPin(
-          pinsRef.current,
-          [spinLngRef.current, spinLatitudeRef.current],
-          currentPinIdRef.current,
-          targetZoom,
-          now - lastSwitchAt,
-          speed,
-        );
-        if (nearestId !== currentPinIdRef.current) {
-          currentPinIdRef.current = nearestId;
-          lastSwitchAt = now;
-          onAutoSelectPinRef.current(nearestId);
-        }
+      const map = mapRef.current;
+      if (projecting || !map || viewportRef.current.width <= 0 || !onAutoSelectPinRef.current) return;
+      const currentId = currentPinIdRef.current;
+      const nextId = selectHorizonSpinPin(
+        pinsRef.current,
+        [spinLngRef.current, spinLatitudeRef.current],
+        currentId,
+        targetZoom,
+        now - lastSwitchAt,
+        speed,
+      );
+      if (nextId === currentId) return;
+
+      const nextPin = pinsRef.current.find((pin) => pin.id === nextId);
+      if (!nextPin) return;
+      projecting = true;
+      try {
+        const [x, y] = await map.getPointInView(nextPin.coordinate);
+        if (stopped || !autoSpinRef.current || currentPinIdRef.current !== currentId ||
+            !pinsRef.current.includes(nextPin)) return;
+
+        // The live camera projection accounts for globe curvature, zoom, and padding.
+        const { width, height } = viewportRef.current;
+        if (!(x >= 0 && x <= width * (2 / 3) && y >= 0 && y < height)) return;
+        currentPinIdRef.current = nextId;
+        lastSwitchAt = Date.now();
+        onAutoSelectPinRef.current?.(nextId);
+      } catch {
+        // Projection can be unavailable while the native map loads. Retry on the next tick.
+      } finally {
+        projecting = false;
       }
     };
 
-    step();
+    void step();
     const timer = setInterval(step, STEP_MS);
-    return () => clearInterval(timer);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
   }, [autoSpin, reduced]);
 
   const applyScrollCamera = (y: number) => {
@@ -304,8 +329,13 @@ export default function SportingWorldGlobeNative({
   }, [pins, activeHighlightId]);
 
   return (
-    <Reanimated.View pointerEvents="box-none" style={[{ flex: 1, backgroundColor: "transparent" }, pullStyle]}>
+    <Reanimated.View
+      pointerEvents="box-none"
+      onLayout={({ nativeEvent: { layout } }) => { viewportRef.current = layout; }}
+      style={[{ flex: 1, backgroundColor: "transparent" }, pullStyle]}
+    >
       <MapView
+        ref={mapRef}
         transparent
         style={{ flex: 1, backgroundColor: "transparent" }}
         styleURL="mapbox://styles/mapbox/standard"
@@ -414,18 +444,23 @@ export default function SportingWorldGlobeNative({
             style={{
               circleSortKey: ["case", ["==", ["get", "selected"], 1], 3, ["==", ["get", "registered"], 1], 2, 1],
               circleRadius: ["case", ["==", ["get", "selected"], 1], 6.5, 4.75],
-              circleColor: lightPins
-                ? ["case", ["==", ["get", "registered"], 1], c.podiumGold, c.white]
-                : ["case", ["==", ["get", "registered"], 1], c.podiumGold, unregisteredFill],
+              circleColor: [
+                "case",
+                ["==", ["get", horizon ? "selected" : "registered"], 1],
+                c.podiumGold,
+                horizon || lightPins ? c.white : unregisteredFill,
+              ],
               circleEmissiveStrength: 1,
-              circleStrokeColor: lightPins
-                ? ["case", ["==", ["get", "selected"], 1], c.podiumGold, c.white]
-                : [
-                    "case",
-                    ["all", ["==", ["get", "selected"], 1], ["==", ["get", "registered"], 0]],
-                    c.podiumGold,
-                    c.white,
-                  ],
+              circleStrokeColor: horizon
+                ? c.podiumGold
+                : lightPins
+                  ? ["case", ["==", ["get", "selected"], 1], c.podiumGold, c.white]
+                  : [
+                      "case",
+                      ["all", ["==", ["get", "selected"], 1], ["==", ["get", "registered"], 0]],
+                      c.podiumGold,
+                      c.white,
+                    ],
               circleStrokeWidth: lightPins
                 ? ["case", ["==", ["get", "selected"], 1], 2.5, 2]
                 : 2,
@@ -434,19 +469,19 @@ export default function SportingWorldGlobeNative({
           <SymbolLayer
             id="sporting-world-label"
             slot="top"
-            filter={showAllPinLabels ? undefined : ["==", ["get", "selected"], 1]}
+            filter={horizon ? undefined : ["==", ["get", "selected"], 1]}
             style={{
               textField: ["get", "shortLabel"],
-              textSize: showAllPinLabels ? 11 : 12.5,
+              textSize: horizon ? 11 : 12.5,
               textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
               textColor: lightPins ? GLOBE_PIN_LABEL_INK : c.white,
               textHaloColor: lightPins ? GLOBE_PIN_LABEL_HALO : "#142b3b",
               textHaloWidth: 2.5,
               textAnchor: "bottom",
               textOffset: [0, -1.35],
-              textAllowOverlap: showAllPinLabels,
+              textAllowOverlap: horizon,
               textIgnorePlacement: true,
-              textOptional: !showAllPinLabels,
+              textOptional: !horizon,
             }}
           />
         </ShapeSource>
