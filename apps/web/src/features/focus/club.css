@@ -1915,6 +1915,64 @@
   background: var(--map-hud-ink, var(--app-white));
   opacity: 0.75;
 }
+.focus-minimap-hud {
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--map-hud-fill, rgba(20, 20, 19, 0.76));
+  border: 1px solid var(--map-hud-edge, rgba(255, 255, 255, 0.16));
+  color: var(--map-hud-ink, var(--app-white));
+  backdrop-filter: var(--map-hud-blur, blur(14px));
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+}
+.focus-minimap-route {
+  stroke: var(--map-hud-muted, rgba(255, 255, 255, 0.35));
+}
+.focus-minimap-start {
+  fill: var(--app-ink, #111418);
+  stroke: var(--map-hud-ink, var(--app-white));
+}
+.focus-minimap-finish {
+  stroke: var(--app-white, #ffffff);
+}
+.focus-minimap-flagpole {
+  stroke: var(--map-hud-ink, var(--app-white));
+}
+.focus-minimap-flagborder {
+  stroke: var(--map-hud-ink, var(--app-white));
+}
+.focus-minimap-athlete {
+  stroke: rgba(17, 20, 24, 0.85);
+}
+.focus-minimap-selected {
+  stroke: var(--app-white, #ffffff);
+}
+.focus-minimap-cursor {
+  stroke: var(--map-hud-ink, var(--app-white));
+  opacity: 0.78;
+}
+.focus-minimap-grip {
+  margin-left: -14px;
+  width: 20px;
+  height: 52px;
+  border-radius: 0 10px 10px 0;
+  border: 1px solid var(--map-hud-edge, rgba(255, 255, 255, 0.16));
+  border-left: 0;
+  background: var(--map-hud-fill, rgba(20, 20, 19, 0.76));
+  backdrop-filter: var(--map-hud-blur, blur(14px));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+.focus-minimap-grip span {
+  width: 3px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--map-hud-muted, rgba(255, 255, 255, 0.72));
+}
 .phone-shell .focus-broadcast-top .fb-btn-line {
   border-radius: 999px;
   border: 1px solid var(--map-hud-edge, rgba(255, 255, 255, 0.18));

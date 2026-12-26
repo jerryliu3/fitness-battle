@@ -31,9 +31,10 @@ export const REPLAY_LIGHT_PRESET_DWELL_MS = 380;
 
 const hourFormatters = new Map<string, Intl.DateTimeFormat>();
 
-function getHourFormatter(timeZone: string): Intl.DateTimeFormat {
+function hourFormatterForZone(timeZone: string): Intl.DateTimeFormat | null {
   let formatter = hourFormatters.get(timeZone);
-  if (!formatter) {
+  if (formatter) return formatter;
+  try {
     formatter = new Intl.DateTimeFormat("en-US", {
       timeZone,
       hour: "numeric",
@@ -41,20 +42,20 @@ function getHourFormatter(timeZone: string): Intl.DateTimeFormat {
     });
     if (hourFormatters.size >= 32) hourFormatters.clear();
     hourFormatters.set(timeZone, formatter);
+    return formatter;
+  } catch {
+    return null;
   }
-  return formatter;
 }
 
 /** Local or zoned clock light preset for Mapbox Standard (independent of UI theme). */
 export function mapboxLightPresetForDate(now: Date = new Date(), timeZone?: string): MapboxLightPreset {
   let hour = now.getHours();
   if (timeZone) {
-    try {
-      const parts = getHourFormatter(timeZone).formatToParts(now);
-      const parsed = Number(parts.find((part) => part.type === "hour")?.value);
+    const formatter = hourFormatterForZone(timeZone);
+    if (formatter) {
+      const parsed = Number(formatter.formatToParts(now).find((part) => part.type === "hour")?.value);
       if (Number.isFinite(parsed)) hour = parsed % 24;
-    } catch {
-      // Fall back to device-local hour if timezone is invalid.
     }
   }
   if (hour >= 5 && hour < 7) return "dawn";
