@@ -79,6 +79,7 @@ export * from "./competition-replay";
 
 export { normalizeRouteReplay, routeReplayAt, type RouteReplaySample } from "./route-replay";
 export * from "./race-course";
+export * from "./course-minimap";
 export * from "./race-route-catalog";
 export * from "./course-scene";
 export * from "./course-pass-lateral";
@@ -94,6 +95,8 @@ export * from "./competition-place";
 
 export * from "./chart-geometry";
 export * from "./experience-concepts";
+export * from "./overtake-playback";
+export * from "./overtake-timeline";
 export * from "./onboarding-overtake";
 export * from "./onboarding-course";
 export * from "./marathon-race-routes";

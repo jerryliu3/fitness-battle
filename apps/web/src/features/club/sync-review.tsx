@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MEDAL_GOLD, PARTICIPANT_UNSELECTED_SILVER, accountTimeZone, competeNow, syncReviewMetrics, clubDuration, formatAccountDateTime, formatVolume, sportById, weeklyGoalSyncContributions, SYNC_REVIEW_SAVE_DELAY_MS, type CompeteState, type CompetitionMoment, type SyncReviewReceipt } from "@fitness-battle/shared";
 import { Sheet } from "@/ui/sheet";
 import { ActivityRoute } from "@/components/routes/activity-route";
-import { CompetitionMoment as Moment } from "./competition-moment";
+import { FloatingCoreMoment } from "./floating-core-moment";
 
 export function SyncReview({ receipt, state, moment, debug = false, remaining = 0, onComplete, onAcknowledge = () => {} }: {
   receipt: SyncReviewReceipt | null; state: CompeteState; debug?: boolean; moment?: CompetitionMoment | null; remaining?: number;
@@ -13,7 +13,7 @@ export function SyncReview({ receipt, state, moment, debug = false, remaining = 
 }) {
   const title = receipt ? (receipt.confirmBeforeSave ? "Review activities" : "Sync completed") : moment?.plan.hasOvertake ? "Your overtakes" : moment && moment.plan.youAfter > moment.plan.youBefore ? "Your progress" : "Your field changed";
   return <Sheet open hideTitle={Boolean(receipt)} title={title} body="" fullScreen minimal={!receipt} scrollResetKey={receipt ? "review" : moment?.id} onClose={() => { if (receipt && (typeof window === "undefined" || window.confirm("Closing will cancel this sync and nothing will be saved.\n\nTo hide an activity instead, deselect it and swipe to save."))) onComplete([], true); }}>
-    {receipt ? <Review key={`${receipt.account}:${receipt.day}`} receipt={receipt} state={state} onComplete={onComplete}/> : moment ? <Moment key={moment.id} moment={moment} debug={debug} remaining={remaining} onConfirm={onAcknowledge}/> : null}
+    {receipt ? <Review key={`${receipt.account}:${receipt.day}`} receipt={receipt} state={state} onComplete={onComplete}/> : moment ? <FloatingCoreMoment key={moment.id} active moment={moment} debug={debug} remaining={remaining} onConfirm={onAcknowledge}/> : null}
   </Sheet>;
 }
 function Review({ receipt, state, onComplete }: { receipt: SyncReviewReceipt; state: CompeteState; onComplete: (selected?: readonly string[], quiet?: boolean) => unknown }) {

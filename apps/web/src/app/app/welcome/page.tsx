@@ -450,7 +450,6 @@ function Welcome({ preview }: { preview: boolean }) {
           sport={selectedSport}
           name={draft.name.trim() || "You"}
           photo={draft.photo ?? existingPhoto ?? onboardingPortrait(draft)}
-          interactiveHold
           initialCompleted={overtookAlex}
           onOvertakeCountChange={handleOvertakeCountChange}
           onComplete={() => void next()}

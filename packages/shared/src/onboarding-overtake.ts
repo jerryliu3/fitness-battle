@@ -1,11 +1,7 @@
 import { createRaceCourse } from "./race-course";
-import type { CompetitionMoment, CompetitionReplayTuning } from "./competition-moments";
+import type { CompetitionMoment } from "./competition-moments";
 import { ONBOARDING_PORTRAITS } from "./onboarding-journey";
 import type { SportId } from "./compete/sports";
-
-export const ONBOARDING_REPLAY_TUNING = {
-  durationMs: 8000, slowdownWeight: 6, zoomBoost: .6,
-} as const satisfies CompetitionReplayTuning;
 
 export function onboardingSampleWorkoutCopy(sport: SportId = "running") {
   switch (sport) {

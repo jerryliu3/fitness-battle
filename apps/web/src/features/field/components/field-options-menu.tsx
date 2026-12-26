@@ -8,9 +8,13 @@ import { typographyStyle } from "@/ui/section";
 export function FieldOptionsMenu({
   skipDeadspots,
   onToggleSkipDeadspots,
+  minimapVisible,
+  onToggleMinimap,
 }: {
   skipDeadspots: boolean;
   onToggleSkipDeadspots: () => void;
+  minimapVisible?: boolean;
+  onToggleMinimap?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -62,6 +66,33 @@ export function FieldOptionsMenu({
             zIndex: 30,
           }}
         >
+          {onToggleMinimap && (
+            <label
+              style={{
+                ...typographyStyle("label"),
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                minHeight: 36,
+                color: c.ink,
+                cursor: "pointer",
+              }}
+            >
+              <span>Course map</span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Course map"
+                checked={Boolean(minimapVisible)}
+                onChange={() => {
+                  void playCue("selection");
+                  onToggleMinimap();
+                }}
+                style={{ width: 18, height: 18, accentColor: c.podiumGold, cursor: "pointer" }}
+              />
+            </label>
+          )}
           <label
             style={{
               ...typographyStyle("label"),

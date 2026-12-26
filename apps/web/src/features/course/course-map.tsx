@@ -142,11 +142,12 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
     const initialPitch = initialFlat ? 0 : COURSE_CHASE_PITCH;
     const isCoarsePointer = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const gate = new MapboxTileGate();
+    const historicalReplay = Boolean(replay && replay.historical !== false);
     let instance: mapboxgl.Map;
     try { instance = new mapboxgl.Map({ container: container.current, accessToken: webEnv.mapboxAccessToken,
       transformRequest: gate.ask as mapboxgl.RequestTransformFunction,
       ...(isCoarsePointer ? { maxTileCacheSize: 6 } : {}),
-      preserveDrawingBuffer: Boolean(onSnapshot), interactive: !replay && !onSnapshot, style: "mapbox://styles/mapbox/standard", center: latest.current.scene.selected?.coordinate ?? course.coordinates[0], zoom: courseInitialZoom((latest.current.scene.selected?.coordinate ?? course.coordinates[0])[1], container.current.clientHeight, initialPitch) - (onSnapshot ? 0.8 : 0), pitch: initialPitch, minZoom: 0, maxZoom: COURSE_MAX_ZOOM,
+      preserveDrawingBuffer: Boolean(onSnapshot), interactive: !historicalReplay && !onSnapshot, style: "mapbox://styles/mapbox/standard", center: latest.current.scene.selected?.coordinate ?? course.coordinates[0], zoom: courseInitialZoom((latest.current.scene.selected?.coordinate ?? course.coordinates[0])[1], container.current.clientHeight, initialPitch) - (onSnapshot ? 0.8 : 0), pitch: initialPitch, minZoom: 0, maxZoom: COURSE_MAX_ZOOM,
       ...mapboxAttributionOptions, antialias: !isCoarsePointer }); }
     catch { gate.close(); setError("This browser could not start the 3D map."); return; }
     setReady(false);
@@ -351,21 +352,23 @@ export default function CourseMap({ cardSessionKey, initialFlat = false, onFlatC
   }, [ready, startCheckerShape, startLabelShape, benchmarkLabelTextSize]);
   useEffect(() => { if (!followAthlete && camera.current?.following) { camera.current.interrupt(false); setFollowing(false); } }, [followAthlete]);
   const lastFocus = useRef<{ course: RaceCourse; id: string; request: number; following: boolean; session?: string | number | boolean } | null>(null);
+  const historicalReplay = replay != null && replay.historical !== false;
   useEffect(() => {
-    if (!ready || !scene.selected || replay) return;
+    if (!ready || !scene.selected || historicalReplay) return;
     const previous = lastFocus.current;
     const explicit = !previous || previous.course !== course || previous.id !== selectedId || previous.request !== focusRequest || !previous.following || previous.session !== cardSessionKey;
     lastFocus.current = { course, id: selectedId, request: focusRequest, following: followAthlete, session: cardSessionKey };
     if (!followAthlete) return;
     camera.current?.focus(course, scene.selected.metres, !explicit, scene.selected.lateralMetres);
     if (explicit) setFollowing(true);
-  }, [ready, course, selectedId, focusRequest, cardSessionKey, followAthlete, scene.selected?.metres, scene.selected?.lateralMetres, replay]);
+  }, [ready, course, selectedId, focusRequest, cardSessionKey, followAthlete, scene.selected?.metres, scene.selected?.lateralMetres, historicalReplay]);
   const replayTarget = useRef<CourseCameraPose | null>(null);
-  replayTarget.current = replay && replay.historical !== false && scene.selected
-    ? courseReplayPose(course, scene.selected, scene.callouts.find(lane => lane.id === replay.nearestId), reduced.current ? 0 : replay.focus, replay.zoomBoost,
+  const liveZoomBoost = replay?.historical === false && (replay.zoomBoost ?? 0) > 0;
+  replayTarget.current = replay && scene.selected && (historicalReplay || liveZoomBoost)
+    ? courseReplayPose(course, scene.selected, scene.callouts.find(lane => lane.id === replay.nearestId), reduced.current ? 0 : replay.focus, reduced.current ? 0 : replay.zoomBoost,
       courseInitialZoom(scene.selected.coordinate[1], container.current?.clientHeight ?? 0, COURSE_CHASE_PITCH))
   : null;
-  const replayActive = replay != null && replay.historical !== false;
+  const replayActive = Boolean(replayTarget.current);
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance?.getLayer("course-baseline-line")) return;

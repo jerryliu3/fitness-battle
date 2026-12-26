@@ -11,10 +11,10 @@ caption has content-driven height and ten-point padding. Supported native builds
 use ultra-thin system material; older builds show a translucent tint instead of
 an opaque card. The native material refinement requires a new binary.
 
-Onboarding replay defaults are in `ONBOARDING_REPLAY_TUNING`: eight seconds,
-slowdown weight 6 instead of 18, and an extra 0.6 zoom levels near the pass.
-The slowdown still centers on the crossing, with the same final positions and
-pass count. Ordinary competition replays retain their existing presentation.
+Onboarding and production overtakes share `OVERTAKE_PLAYBACK` and the
+`overtakeTimeline` curve in `@fitness-battle/shared` (slowdown weight 6 and
+camera zoom near passes). Web welcome and sync review use the same Floating
+Core hold-to-advance player as native.
 
 ## Adjustable code preview
 

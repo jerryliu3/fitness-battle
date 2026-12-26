@@ -109,14 +109,17 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     const steps = index.replay.sport === "walking";
     const pace = steps ? STEPS_REPLAY_MINUTES_PER_REAL_SECOND_1X : REPLAY_MINUTES_PER_REAL_SECOND_1X;
     let next = elapsedRef.current;
+    const playThroughQuietTime = !timeMap.skipDeadspots && next * 60_000 > timeMap.finishScrubMs + 1;
+    const playbackEndMinutes = playThroughQuietTime ? duration : finishMinutes;
     let previous = performance.now();
     let published = previous;
     const tick = (now: number) => {
       const delta = Math.max(0, now - previous);
       previous = now;
       next += (steps ? delta : Math.min(delta, 50)) / 1000 * pace * speed;
-      if (next >= finishMinutes) {
-        const endWallPos = replay || steps ? wallTimeMsFromScrubMs(timeMap, timeMap.finishScrubMs) : null;
+      if (next >= playbackEndMinutes) {
+        const endScrubMs = playThroughQuietTime ? timeMap.totalScrubMs : timeMap.finishScrubMs;
+        const endWallPos = replay || steps ? wallTimeMsFromScrubMs(timeMap, endScrubMs) : null;
         playbackSample.current = { index, wallPos: endWallPos };
         setWallPos(endWallPos);
         setPlaying(false);
@@ -132,7 +135,7 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, active, count, key, cursorKey, speed, index, timeMap, replay, finishMinutes, playbackBlocked]);
+  }, [playing, active, count, key, cursorKey, speed, index, timeMap, replay, finishMinutes, duration, playbackBlocked]);
   useEffect(() => { if (!active) setPlaying(false); }, [active]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", next => { if (next !== "active") setPlaying(false); });
@@ -173,11 +176,19 @@ export function useFieldTimeline(state: CompeteState | undefined, selection: Com
     seekTime(duration);
     if (!replay) setWallPos(null);
   };
+  const replayRestartFromBeginning = () => {
+    if (position === null) return true;
+    if (!timeMap || position === "start") return false;
+    const ms = scrubMsFromWallTimeMs(timeMap, position);
+    if (ms >= timeMap.totalScrubMs - 1) return true;
+    if (timeMap.skipDeadspots) return ms >= timeMap.finishScrubMs - 1;
+    return Math.abs(ms - timeMap.finishScrubMs) <= 1;
+  };
   const toggle = () => {
     if (!count || error || !index || (playbackBlocked && !playing)) return;
     if (!playing) heldIndex.current = { key, index };
     setCursorKey(key);
-    if (!playing && (position === null || elapsedMinutes >= finishMinutes)) {
+    if (!playing && replayRestartFromBeginning()) {
       playbackSample.current = null;
       if (activePassEffects.current.size) {
         activePassEffects.current.clear();
