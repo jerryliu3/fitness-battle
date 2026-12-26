@@ -7,7 +7,7 @@ import {
   shouldShowHomeRhythmSyncGap,
   type CompeteState,
 } from "@fitness-battle/shared";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { AppState } from "react-native";
 import { useAuth } from "../../lib/auth";
 import { useCompeteStore } from "../../lib/compete-store";
@@ -20,7 +20,6 @@ export interface LivingDialSync {
   showAuroraSweep: boolean;
   showSyncFailedGap: boolean;
   showSpinner: boolean;
-  catchupActive: boolean;
   syncFailed: boolean;
 }
 
@@ -33,46 +32,7 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
   const syncing = homeBackgroundSyncing && !offlineMode;
   const [showChrome, setShowChrome] = useState(false);
   const [catchup, setCatchup] = useState(0);
-  const [catchupActive, setCatchupActive] = useState(false);
-  const catchupFrame = useRef(0);
-  const catchupStarted = useRef(false);
-
-  const runCatchup = useCallback(() => {
-    if (catchupStarted.current || anchorMinute == null) return;
-    catchupStarted.current = true;
-    if (reduced) {
-      setCatchup(1);
-      setCatchupActive(false);
-      commitDialAnchor();
-      return;
-    }
-    setCatchupActive(true);
-    setCatchup(0);
-    const start = Date.now();
-    const tick = () => {
-      const t = Math.min(1, (Date.now() - start) / HOME_RHYTHM_CATCHUP_MS);
-      setCatchup(homeRhythmCatchupEase(t));
-      if (t < 1) catchupFrame.current = requestAnimationFrame(tick);
-      else {
-        setCatchupActive(false);
-        commitDialAnchor();
-      }
-    };
-    catchupFrame.current = requestAnimationFrame(tick);
-  }, [anchorMinute, reduced, commitDialAnchor]);
-
-  useEffect(
-    () => () => {
-      if (catchupFrame.current) cancelAnimationFrame(catchupFrame.current);
-    },
-    [],
-  );
-
-  useEffect(() => {
-    catchupStarted.current = false;
-    setCatchup(0);
-    setCatchupActive(false);
-  }, [dialAnchorAt]);
+  const gapEligible = anchorMinute != null && shouldShowHomeRhythmSyncGap(anchorMinute, nowMinute);
 
   useEffect(() => {
     if (!syncing) {
@@ -84,24 +44,30 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
   }, [syncing]);
 
   useEffect(() => {
-    if (anchorMinute == null) return;
-    const gapEligible = shouldShowHomeRhythmSyncGap(anchorMinute, nowMinute);
-    if (!gapEligible) {
-      if (!syncing) commitDialAnchor();
-      return;
-    }
-    if (syncing) {
-      catchupStarted.current = false;
-      setCatchupActive(false);
-      setCatchup(0);
+    if (!syncing && anchorMinute != null && !shouldShowHomeRhythmSyncGap(anchorMinute, nowMinute)) {
+      commitDialAnchor();
     }
   }, [syncing, anchorMinute, nowMinute, commitDialAnchor]);
 
   useLayoutEffect(() => {
-    if (anchorMinute == null || syncing) return;
-    if (!shouldShowHomeRhythmSyncGap(anchorMinute, nowMinute)) return;
-    runCatchup();
-  }, [syncing, anchorMinute, nowMinute, runCatchup]);
+    setCatchup(0);
+    if (syncing || !gapEligible) return;
+    if (reduced) {
+      commitDialAnchor();
+      return;
+    }
+
+    const start = performance.now();
+    let frame = 0;
+    const tick = () => {
+      const progress = Math.min(1, (performance.now() - start) / HOME_RHYTHM_CATCHUP_MS);
+      setCatchup(homeRhythmCatchupEase(progress));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+      else commitDialAnchor();
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [syncing, gapEligible, anchorMinute, reduced, commitDialAnchor]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", next => {
@@ -113,19 +79,12 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
   if (anchorMinute == null) return null;
 
   const targetMinute = nowMinute;
-  const gapEligible = shouldShowHomeRhythmSyncGap(anchorMinute, targetMinute);
   const gapVisible = showChrome && syncing && gapEligible;
   const syncFailed = loadStatus === "failed" && !syncing && gapEligible;
-  const inCatchup = catchupActive || (catchup > 0 && catchup < 1);
-  const pendingCatchup =
-    gapEligible && !syncing && !inCatchup && !catchupStarted.current;
-
   const displayMinute =
-    inCatchup
-      ? anchorMinute + (targetMinute - anchorMinute) * catchup
-      : syncing || pendingCatchup
-        ? Math.min(targetMinute, anchorMinute)
-        : targetMinute;
+    gapEligible && (syncing || !reduced)
+      ? anchorMinute + (targetMinute - anchorMinute) * (syncing ? 0 : catchup)
+      : targetMinute;
 
   return {
     anchorMinute,
@@ -134,7 +93,6 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
     showAuroraSweep: gapVisible,
     showSyncFailedGap: syncFailed,
     showSpinner: syncing,
-    catchupActive: inCatchup,
     syncFailed,
   };
 }

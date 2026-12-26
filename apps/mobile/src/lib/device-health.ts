@@ -77,6 +77,8 @@ export type SyncAppleHealthDeps = {
   skipIfEmpty?: boolean;
 };
 
+const APPLE_HEALTH_READS = ["Workout", "StepCount", "RestingHeartRate", "HeartRateVariability", "SleepAnalysis", "WorkoutRoute"];
+
 function readReactNativeHealthPackage(): AppleHealthKitPackageExport | null {
   try {
     return require("react-native-health") as AppleHealthKitPackageExport;
@@ -471,7 +473,13 @@ export async function syncAppleHealth(
   const initAppleHealth = () =>
     new Promise<void>((resolve, reject) => {
       kit.initHealthKit(
-        { permissions: { read: ["Workout","StepCount","RestingHeartRate","HeartRateVariability","SleepAnalysis","WorkoutRoute"].map(key=>kit.Constants.Permissions[key]).filter(Boolean), write: [] } },
+        {
+          permissions: {
+            read: [...APPLE_HEALTH_READS, ...(deps.skipIfEmpty ? [] : ["HeartRate"])]
+              .map(key => kit.Constants.Permissions[key]).filter(Boolean),
+            write: [],
+          },
+        },
         (error) => (error ? reject(new Error(healthKitErrorMessage(error))) : resolve()),
       );
     });
@@ -721,6 +729,7 @@ export async function syncHealthConnect(
       { accessType: "read", recordType: "Distance" },
       { accessType: "read", recordType: "Steps" },
       { accessType: "read", recordType: "RestingHeartRate" },
+      ...(deps.skipIfEmpty ? [] : [{ accessType: "read", recordType: "HeartRate" }]),
       { accessType: "read", recordType: "HeartRateVariabilityRmssd" },
       { accessType: "read", recordType: "SleepSession" },
       ...(needsHistoryAccess ? [{ accessType: "read", recordType: "ReadHealthDataHistory" }] : []),
@@ -877,7 +886,7 @@ export async function requestDeviceHealthAuthorization(
         kit.initHealthKit(
           {
             permissions: {
-              read: ["Workout", "StepCount", "RestingHeartRate", "HeartRateVariability", "SleepAnalysis", "WorkoutRoute"]
+              read: [...APPLE_HEALTH_READS, "HeartRate"]
                 .map((key) => kit.Constants.Permissions[key])
                 .filter(Boolean),
               write: [],
@@ -909,6 +918,7 @@ export async function requestDeviceHealthAuthorization(
       { accessType: "read", recordType: "Distance" },
       { accessType: "read", recordType: "Steps" },
       { accessType: "read", recordType: "RestingHeartRate" },
+      { accessType: "read", recordType: "HeartRate" },
       { accessType: "read", recordType: "HeartRateVariabilityRmssd" },
       { accessType: "read", recordType: "SleepSession" },
       { accessType: "read", recordType: "ReadHealthDataHistory" },

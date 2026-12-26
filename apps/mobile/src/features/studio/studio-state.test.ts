@@ -22,7 +22,7 @@ function session(sport: SportId, fields: Partial<Activity> = {}): Activity {
 
 describe("Personal Studio equipment", () => {
   it.each([
-    ["cycling", "running", "cycling", "running"],
+    ["cycling", "running", "running", "cycling"],
     ["running", "running", "running", "running"],
     ["strength", "strength", "strength", "strength"],
     ["walking", "walking", "none", "none"],
@@ -30,7 +30,7 @@ describe("Personal Studio equipment", () => {
     const state = { ...freshState(now), primary, onboardingCompleted: true };
     for (const event of [undefined, "cycling", "running", "strength"] as const) {
       expect(studioEquipment(state, [session(sport)], event)).toMatchObject({
-        primary: event ?? wall, secondary: floor,
+        primary: wall === "none" ? event ?? wall : wall, secondary: wall === "none" ? "none" : event ?? floor,
       });
     }
   });

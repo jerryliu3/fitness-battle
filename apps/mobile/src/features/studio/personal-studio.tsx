@@ -204,6 +204,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
         crewActivities={crew.activities}
         editions={specialEvents.editions}
         userId={user?.id}
+        readDeviceHeartRate={focused && foreground && index === 0}
         onInspectMinute={setInspectedMinute}
         onOpenActivity={onOpen}
         onOpenCrew={() => router.navigate("/(tabs)/field")}

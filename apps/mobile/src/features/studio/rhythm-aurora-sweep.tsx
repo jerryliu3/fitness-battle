@@ -67,7 +67,7 @@ function RhythmAuroraSweepInner({
         strokeLinecap="butt"
         opacity={sweep.opacity * 0.58}
       />
-      <Circle cx={sweep.tipX} cy={sweep.tipY} r={SW / 2} fill={sweep.tipColor} />
+      <Circle cx={sweep.tipX} cy={sweep.tipY} r={SW / 2} fill={sweep.tipColor} opacity={sweep.opacity} />
     </G>
   );
 }

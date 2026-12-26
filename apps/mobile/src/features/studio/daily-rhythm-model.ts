@@ -8,12 +8,14 @@ import {
   homeHealthMetrics,
   homeRecentActivities,
   sportById,
+  startOfZonedDay,
   type Activity,
   type CompeteState,
   type CrewActivity,
   type SleepNight,
   type SpecialEventEdition,
 } from "@fitness-battle/shared";
+import type { DeviceHeartRateSample } from "../../lib/device-heart-rate";
 import { studioTraining } from "./studio-state";
 
 /** Central tunable layout constants for Daily Rhythm. */
@@ -29,9 +31,6 @@ export const RHYTHM_LAYOUT = {
   cardinalFontSize: 11.5,
   hitRadiusMin: 66,
   hitRadiusMax: 134,
-  chartHeight: 66,
-  summaryHeight: 44,
-  contextGap: 4,
   defaultSurface: "bare" as "bare" | "open",
 } as const;
 
@@ -77,6 +76,8 @@ export interface RhythmEvent {
 export interface DailyRhythmModel {
   nowMinute: number;
   events: RhythmEvent[];
+  deviceHrAt: (minute: number) => number | null;
+  heartRateBaseline: number | null;
   hrAt: (minute: number) => number | null;
   hrSeriesEndingAt: (minute: number) => (number | null)[];
 }
@@ -135,24 +136,26 @@ export function buildDailyRhythmModel({
   crewActivities,
   editions,
   userId,
+  deviceHeartRate = [],
 }: {
   state: CompeteState;
   now: Date;
   crewActivities: readonly CrewActivity[];
   editions: readonly SpecialEventEdition[];
   userId?: string;
+  deviceHeartRate?: readonly DeviceHeartRateSample[];
 }): DailyRhythmModel {
   const zone = accountTimeZone(state);
   const today = dayKey(now, zone);
-  const nowMinute = minuteInZone(now, zone);
+  const nowMinute = minuteInZone(now, zone) + now.getSeconds() / 60;
+  const midnight = startOfZonedDay(now, zone).getTime();
   const events: RhythmEvent[] = [];
 
   // 1. Sleep for today
   const nights = collapseNights(state.sleepNights.filter(n => n.day === today));
   const sleep = nights[0];
   if (sleep && sleep.durationMin > 0) {
-    const end = Math.min(nowMinute, Math.max(30, Math.min(480, sleep.durationMin)));
-    const anchor = Math.round(end / 2);
+    const end = Math.min(nowMinute, sleep.durationMin);
     events.push({
       id: `sleep:${sleep.id}`,
       kind: "sleep",
@@ -161,21 +164,22 @@ export function buildDailyRhythmModel({
       color: RHYTHM_COLORS.sleep,
       start: 0,
       end,
-      anchor,
+      anchor: end,
       sleep,
     });
   }
 
   // 2. Recorded training sessions today
-  const sessions = studioTraining(state, now).filter(
-    a => dayKey(new Date(a.startedAt), zone) === today,
-  );
+  const sessions = studioTraining(state, now);
   const hrSamples: { minute: number; bpm: number }[] = [];
   for (const activity of sessions) {
-    const startDate = new Date(activity.startedAt);
-    const start = minuteInZone(startDate, zone);
-    const durationMin = Math.max(5, Math.round(activity.movingSec / 60));
-    const end = Math.min(nowMinute, start + durationMin);
+    const startMs = Date.parse(activity.startedAt);
+    const endMs = startMs + activity.movingSec * 1000;
+    if (endMs <= midnight) continue;
+    const startDate = new Date(Math.max(midnight, startMs));
+    const endDate = new Date(endMs);
+    const start = minuteInZone(startDate, zone) + startDate.getSeconds() / 60;
+    const end = Math.min(nowMinute, Math.max(start, minuteInZone(endDate, zone) + endDate.getSeconds() / 60));
     if (start <= nowMinute) {
       const sportName = sportById(activity.sport).name;
       const volume = activity.distanceM > 0
@@ -189,12 +193,11 @@ export function buildDailyRhythmModel({
         color: RHYTHM_COLORS.training,
         start,
         end,
-        anchor: Math.round((start + end) / 2),
+        anchor: end,
         activity,
       });
     }
     if (activity.routeReplay?.length) {
-      const startMs = Date.parse(activity.startedAt);
       for (const sample of activity.routeReplay) {
         if (sample.heartRate == null || !Number.isFinite(sample.heartRate) || sample.heartRate < 20 || sample.heartRate > 260) continue;
         const at = new Date(startMs + sample.elapsedSec * 1000);
@@ -210,7 +213,10 @@ export function buildDailyRhythmModel({
     row => !row.ownActivity && dayKey(new Date(row.startedAt), zone) === today,
   );
   for (const row of crewRows.slice(0, 2)) {
-    const start = minuteInZone(new Date(row.startedAt), zone);
+    const startDate = new Date(row.startedAt);
+    const start = minuteInZone(startDate, zone) + startDate.getSeconds() / 60;
+    const endDate = new Date(Math.min(now.getTime(), startDate.getTime() + Math.max(0, row.movingSec) * 1000));
+    const end = Math.max(start, minuteInZone(endDate, zone) + endDate.getSeconds() / 60);
     if (start <= nowMinute) {
       events.push({
         id: `crew:${row.userId}:${row.id}`,
@@ -219,8 +225,8 @@ export function buildDailyRhythmModel({
         subtitle: `${clubDuration(row.movingSec)} · Crew activity`,
         color: RHYTHM_COLORS.crew,
         start,
-        end: start,
-        anchor: start,
+        end,
+        anchor: end,
         crewActivity: row,
       });
     }
@@ -246,7 +252,8 @@ export function buildDailyRhythmModel({
   }
 
   // 5. Recovery / HRV check-in
-  const hrv = homeHealthMetrics(state, now).find(m => m.id === "hrv");
+  const healthMetrics = homeHealthMetrics(state, now);
+  const hrv = healthMetrics.find(m => m.id === "hrv");
   if (hrv && hrv.history.some(v => v !== null) && nowMinute >= 30) {
     const recAnchor = Math.min(nowMinute, Math.max(30, Math.round(nowMinute * 0.92)));
     events.push({
@@ -263,8 +270,33 @@ export function buildDailyRhythmModel({
     });
   }
 
+  const deviceBuckets = new Map<number, { total: number; count: number }>();
+  if (deviceHeartRate.length) {
+    const clock = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    for (const { at, bpm } of deviceHeartRate) {
+      const time = Date.parse(at);
+      if (!Number.isFinite(time) || time < midnight || time > now.getTime() || !Number.isFinite(bpm) || bpm < 20 || bpm > 260) continue;
+      const [hour, minute] = clock.format(time).split(":").map(Number);
+      const bucket = Math.floor((hour! * 60 + minute!) / 5);
+      const previous = deviceBuckets.get(bucket);
+      deviceBuckets.set(bucket, { total: (previous?.total ?? 0) + bpm, count: (previous?.count ?? 0) + 1 });
+    }
+  }
+  const deviceHrAt = (minute: number) => {
+    const bucket = deviceBuckets.get(Math.floor(minute / 5));
+    return bucket ? Math.round(bucket.total / bucket.count) : null;
+  };
+  const resting = healthMetrics.find(metric => metric.id === "resting-hr");
+  const baselineReadings = [...(resting?.baselineHistory ?? []), ...(resting?.history ?? [])]
+    .filter((bpm): bpm is number => bpm != null);
+  const baseline = (baselineReadings.length ? baselineReadings : Array.from(deviceBuckets.values(), b => b.total / b.count))
+    .sort((a, b) => a - b);
+  const middle = Math.floor(baseline.length / 2);
+  const heartRateBaseline = baseline.length ? (baseline[middle]! + baseline[Math.floor((baseline.length - 1) / 2)]!) / 2 : null;
+
   const hrAt = (minute: number): number | null => {
-    if (!hrSamples.length) return null;
+    const deviceHr = deviceHrAt(minute);
+    if (deviceHr != null) return deviceHr;
     let best: { d: number; bpm: number } | undefined;
     for (const sample of hrSamples) {
       const d = Math.abs(sample.minute - minute);
@@ -276,7 +308,7 @@ export function buildDailyRhythmModel({
   const hrSeriesEndingAt = (minute: number): (number | null)[] =>
     Array.from({ length: 12 }, (_, i) => hrAt(Math.max(0, minute - (11 - i) * 5)));
 
-  return { nowMinute, events, hrAt, hrSeriesEndingAt };
+  return { nowMinute, events, deviceHrAt, heartRateBaseline, hrAt, hrSeriesEndingAt };
 }
 
 export type RgbTuple = [number, number, number];
@@ -467,7 +499,36 @@ const P3_EVENT_COLORS: Record<RhythmEventKind | "hr", Vec3> = {
   hr: [0.31, 0.65, 0.59],
 };
 
-export function cobaltEventColor(kind: RhythmEventKind | "hr", dark: boolean): string {
+function eventLab(kind: RhythmEventKind | "hr", dark: boolean): Vec3 {
   const l = p3ToLab(P3_EVENT_COLORS[kind]);
-  return paintLab(dark ? [Math.min(0.88, l[0] + 0.035), l[1], l[2]] : l);
+  return dark ? [Math.min(0.88, l[0] + 0.035), l[1], l[2]] : l;
+}
+
+export function cobaltEventColor(kind: RhythmEventKind | "hr", dark: boolean): string {
+  return paintLab(eventLab(kind, dark));
+}
+
+/** Blend recorded ranges into the time-of-day palette, easing in and out near their edges. */
+export function rhythmRangeColor(
+  minute: number,
+  dark: boolean,
+  event?: Pick<RhythmEvent, "kind" | "start" | "end">,
+  bpm?: number | null,
+  baseline?: number | null,
+  workoutHeartRate = false,
+): string {
+  let color = solarPhaseLab(minute, dark);
+  if (event) {
+    const edge = Math.min(minute - event.start, event.end - minute);
+    const feather = Math.min(10, (event.end - event.start) / 2);
+    const blend = (event.kind === "crew" ? 0.45 : 0.74) * smooth01(edge / feather);
+    color = mixVec3(color, eventLab(event.kind, dark), blend);
+  } else if (bpm == null && workoutHeartRate) {
+    color = mixVec3(color, eventLab("hr", dark), 0.55);
+  }
+  if (bpm == null || baseline == null) return paintLab(color);
+  const [lightness, a, b] = color;
+  const intensity = clamp01((bpm - baseline) / 80);
+  const shift = 0.022 + intensity * 0.068;
+  return paintLab([clamp01(lightness + (dark ? shift : -shift)), a, b]);
 }
