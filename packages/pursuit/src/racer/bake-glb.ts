@@ -19,6 +19,8 @@ import { recipeToLook } from "./racer-avatar";
 import type { Mode } from "./wardrobe";
 
 export const HYBRID_STRIDE_FRAMES = 16;
+export const HYBRID_RMESH_RUN_FRAMES = 8;
+export const RMESH_MAGIC = 0x48534d52; // "RMSH" little-endian
 
 export interface BakeGlbOptions {
   mode?: Mode;
@@ -39,13 +41,22 @@ function pad4(n: number): number {
   return (n + 3) & ~3;
 }
 
-function encodePosedAvatarToGlb(
+interface SampledAvatarMesh {
+  positions: Float32Array;
+  normals: Float32Array;
+  colors: Uint8Array;
+  indices: Uint16Array | Uint32Array;
+  vertCount: number;
+}
+
+function samplePosedAvatar(
   avatar: Avatar,
   palette: THREE.Color[],
   phase: number,
-): Uint8Array {
+  time = 0.4,
+): SampledAvatarMesh {
   avatar.pose({
-    time: 0.4,
+    time,
     dist: phase * 1.4,
     phase,
     look: 0,
@@ -194,6 +205,17 @@ function encodePosedAvatarToGlb(
   const colArr = new Uint8Array(colors);
   const useUint32 = vertCount > 65535;
   const idxArr = useUint32 ? new Uint32Array(indices) : new Uint16Array(indices);
+  return { positions: posArr, normals: norArr, colors: colArr, indices: idxArr, vertCount };
+}
+
+function encodePosedAvatarToGlb(
+  avatar: Avatar,
+  palette: THREE.Color[],
+  phase: number,
+): Uint8Array {
+  const { positions: posArr, normals: norArr, colors: colArr, indices: idxArr, vertCount } =
+    samplePosedAvatar(avatar, palette, phase);
+  const useUint32 = idxArr instanceof Uint32Array;
 
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
@@ -356,6 +378,99 @@ export function bakeRacerStrideFrames(
       frames.push(encodePosedAvatarToGlb(avatar, palette, f / frameCount));
     }
     return frames;
+  } finally {
+    avatar.mat.dispose();
+  }
+}
+
+/**
+ * Bakes a compact binary morph-target pack (`.rmesh`) for native Metal `CustomLayerHost`:
+ * - 16-byte header: `[RMESH_MAGIC, vertexCount, indexCount, runFrameCount]` (u32 LE)
+ * - Static `Uint16` triangle indices (4-byte aligned)
+ * - Static `Uint8` RGBA linear vertex colors (`vertexCount * 4`)
+ * - `(1 + runFrameCount)` vertex frames: frame 0 is calm `stand`, frames `1..F` are
+ *   evenly spaced `run` stride keyframes (`[px, py, pz, nx, ny, nz]` float32 per vertex).
+ */
+export function bakeRacerRmesh(
+  recipe: AvatarRecipe,
+  options: { runFrameCount?: number; detail?: "near" | "group" | "far" } = {},
+): Uint8Array {
+  const runFrameCount = Math.max(1, Math.floor(options.runFrameCount ?? HYBRID_RMESH_RUN_FRAMES));
+  const detail = options.detail ?? "far";
+
+  const look = recipeToLook(recipe);
+  const uniforms = makeUniforms();
+  paint(uniforms, look);
+  const palette: THREE.Color[] = uniforms.uPal.value;
+
+  const avatar = new Avatar(look);
+  avatar.detail = detail;
+  avatar.seed = 0;
+
+  try {
+    // Keep the running outfit/geometry consistent across stand & run so vertices morph 1:1.
+    avatar.set(look, "run");
+    avatar.mode = "stand";
+    const stand = samplePosedAvatar(avatar, palette, 0, 0);
+    if (stand.vertCount > 65535) {
+      throw new Error(`bakeRacerRmesh: vertexCount ${stand.vertCount} exceeds Uint16 limit`);
+    }
+
+    avatar.mode = "run";
+    const runFrames: SampledAvatarMesh[] = [];
+    for (let f = 0; f < runFrameCount; f++) {
+      const frame = samplePosedAvatar(avatar, palette, f / runFrameCount, 0.4);
+      if (frame.vertCount !== stand.vertCount || frame.indices.length !== stand.indices.length) {
+        throw new Error(
+          `bakeRacerRmesh: topology mismatch between stand (${stand.vertCount}v) and run[${f}] (${frame.vertCount}v)`,
+        );
+      }
+      runFrames.push(frame);
+    }
+
+    const vertCount = stand.vertCount;
+    const idxCount = stand.indices.length;
+    const totalFrames = 1 + runFrameCount;
+
+    const headerBytes = 16;
+    const idxBytes = pad4(idxCount * 2);
+    const colBytes = pad4(vertCount * 4);
+    const frameFloats = vertCount * 6;
+    const frameBytes = frameFloats * 4;
+    const totalBytes = headerBytes + idxBytes + colBytes + totalFrames * frameBytes;
+
+    const out = new Uint8Array(totalBytes);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, RMESH_MAGIC, true);
+    view.setUint32(4, vertCount, true);
+    view.setUint32(8, idxCount, true);
+    view.setUint32(12, runFrameCount, true);
+
+    const idxU16 = new Uint16Array(out.buffer, headerBytes, idxCount);
+    idxU16.set(stand.indices);
+
+    out.set(stand.colors, headerBytes + idxBytes);
+
+    const allFrames = [stand, ...runFrames];
+    let offset = headerBytes + idxBytes + colBytes;
+    for (const frame of allFrames) {
+      const dst = new Float32Array(out.buffer, offset, frameFloats);
+      const pos = frame.positions;
+      const nor = frame.normals;
+      for (let i = 0; i < vertCount; i++) {
+        const s = i * 3;
+        const d = i * 6;
+        dst[d] = pos[s]!;
+        dst[d + 1] = pos[s + 1]!;
+        dst[d + 2] = pos[s + 2]!;
+        dst[d + 3] = nor[s]!;
+        dst[d + 4] = nor[s + 1]!;
+        dst[d + 5] = nor[s + 2]!;
+      }
+      offset += frameBytes;
+    }
+
+    return out;
   } finally {
     avatar.mat.dispose();
   }

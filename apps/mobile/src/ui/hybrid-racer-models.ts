@@ -1,26 +1,35 @@
+import { Image } from "react-native";
+
 /**
- * Pre-baked standing & mid-stride `.glb` presets for native Mapbox `<Models>` + `<ModelLayer>`.
+ * Pre-baked `.rmesh` morph-target packs (1 calm stand pose + 8 periodic run stride
+ * keyframes per preset) for the native Metal `HybridRacersMetalLayer`.
  * Regenerate via `npx -y tsx scripts/bake-default-racers.ts`.
- *
- * Uses static per-pose models (zero high-frequency GeoJSON re-tiling jitter) —
- * standing pose when stationary, dynamic mid-stride pose while moving.
  */
 export const HYBRID_RACER_PRESET_COUNT = 4;
 
-export const DEFAULT_RACER_MODELS: Record<string, number> = {
-  racer0_stand: require("../../assets/racers/racer0_stand.glb"),
-  racer0_run: require("../../assets/racers/racer0_run.glb"),
-  racer1_stand: require("../../assets/racers/racer1_stand.glb"),
-  racer1_run: require("../../assets/racers/racer1_run.glb"),
-  racer2_stand: require("../../assets/racers/racer2_stand.glb"),
-  racer2_run: require("../../assets/racers/racer2_run.glb"),
-  racer3_stand: require("../../assets/racers/racer3_stand.glb"),
-  racer3_run: require("../../assets/racers/racer3_run.glb"),
+export const DEFAULT_RACER_MESHES: Record<string, number> = {
+  racer0: require("../../assets/racers/racer0.rmesh"),
+  racer1: require("../../assets/racers/racer1.rmesh"),
+  racer2: require("../../assets/racers/racer2.rmesh"),
+  racer3: require("../../assets/racers/racer3.rmesh"),
 };
 
-export function defaultRacerModelIdForIndex(index: number, moving = false): string {
+export function defaultRacerMeshKeyForIndex(index: number): string {
   const preset =
     ((Math.floor(index) % HYBRID_RACER_PRESET_COUNT) + HYBRID_RACER_PRESET_COUNT) %
     HYBRID_RACER_PRESET_COUNT;
-  return `racer${preset}_${moving ? "run" : "stand"}`;
+  return `racer${preset}`;
+}
+
+export function resolveRacerMeshUris(keys: Iterable<string>): Record<string, string> {
+  const uris: Record<string, string> = {};
+  for (const key of keys) {
+    const asset = DEFAULT_RACER_MESHES[key];
+    if (asset === undefined) continue;
+    const resolved = Image.resolveAssetSource(asset);
+    if (resolved?.uri) {
+      uris[key] = resolved.uri;
+    }
+  }
+  return uris;
 }

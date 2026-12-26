@@ -11,7 +11,7 @@ import { Animated, Easing, View, Text, Pressable, Platform, useWindowDimensions 
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Mapbox, { MapView, Camera, StyleImport, ShapeSource, LineLayer, FillLayer, SymbolLayer, MarkerView, CameraGestureObserver, RasterDemSource, Terrain, VectorSource, FillExtrusionLayer, Images, Image as MapImage } from "@rnmapbox/maps";
 import { HYBRID_FACADE_IMAGES, HYBRID_STATIC_SPRITE_COUNTS } from "./hybrid-facade-images";
-import { HybridRacersLayer } from "./hybrid-racers-layer";
+import { buildHybridRacersPayload } from "./hybrid-racers-layer";
 import {
   COURSE_CHASE_PITCH,
   LEAD_THE_TURN_CAMERA,
@@ -999,6 +999,19 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
           },
     [stylizedHybrid, hybridDark, lightPreset, richBasemap],
   );
+  const hybridRacers = useMemo(
+    () =>
+      stylizedHybrid
+        ? buildHybridRacersPayload({
+            course,
+            callouts: scene.callouts,
+            selectedId,
+            lightPreset,
+            visible: !flat && active,
+          })
+        : undefined,
+    [stylizedHybrid, course, scene.callouts, selectedId, lightPreset, flat, active],
+  );
   const hybridLayers = useMemo(() => {
     if (!stylizedHybrid) return [];
     const origin = course.coordinates[0]!;
@@ -1031,7 +1044,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     setCameraZoom(pose.current.zoom);
     if (ready) ref.current?.setCamera({ centerCoordinate: pose.current.center, zoomLevel: pose.current.zoom, pitch: pose.current.pitch, heading: pose.current.bearing, animationDuration: 0 });
   }}>
-    <GestureDetector gesture={mapPanGesture}><View collapsable={false} style={{ flex: 1 }}><MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock || !replay} gestureSettings={gestureSettings} fuelPlan={fuelPlan} fuelControl={fuelControl} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
+    <GestureDetector gesture={mapPanGesture}><View collapsable={false} style={{ flex: 1 }}><MapView ref={mapRef} accessibilityLabel="Geographic race course. Drag to explore; pinch to zoom." zoomEnabled maxPitch={85} scrollEnabled={positionLock || !replay} gestureSettings={gestureSettings} fuelPlan={fuelPlan} fuelControl={fuelControl} hybridRacers={hybridRacers} rotateEnabled={positionLock ? !flat : !replay} pitchEnabled={positionLock ? !flat : !replay} style={{ flex: 1 }} styleURL="mapbox://styles/mapbox/standard" logoEnabled={!onSnapshot} attributionEnabled={false}
       onTouchStart={beginMapUserGesture}
       onTouchMove={updateMapUserGesture}
       onTouchEnd={endMapUserGesture}
@@ -1118,18 +1131,6 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
               />
             ))}
           </VectorSource>
-          {!flat ? (
-            <HybridRacersLayer
-              course={course}
-              callouts={scene.callouts}
-              userId={user?.id}
-              active={active}
-              visible={cameraZoom >= 15.6}
-              closeUp={cameraZoom >= 16.3}
-              reduced={Boolean(reduced)}
-              replayActive={Boolean(replayActive)}
-            />
-          ) : null}
         </>
       ) : null}
       {isFuelingCourse ? (
