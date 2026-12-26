@@ -4,20 +4,12 @@ import { courseForwardHeading, type RaceCourse } from "@fitness-battle/shared";
 import {
   DEFAULT_RACER_MODELS,
   HYBRID_RACER_PRESET_COUNT,
-  HYBRID_RACER_STRIDE_FRAMES,
   defaultRacerModelIdForIndex,
 } from "./hybrid-racer-models";
 import {
-  getCustomRacerGlbUris,
+  getCustomRacerGlbUri,
   subscribeCustomRacerModels,
 } from "../lib/racer-glb-cache";
-
-/** 16 frames / 0.71s running stride cycle ≈ 44 ms (~23 fps) for fluid motion. */
-const STRIDE_TICK_CLOSE_MS = 44;
-/** Slightly brisker sprint cadence (~28 fps) while an overtake replay is playing. */
-const STRIDE_TICK_REPLAY_MS = 36;
-/** Lighter cadence (~15 fps) near the minZoom threshold where figures are small. */
-const STRIDE_TICK_FAR_MS = 66;
 
 export interface HybridRacerCallout {
   id: string;
@@ -33,7 +25,6 @@ export interface HybridRacersLayerProps {
   active: boolean;
   /** True when the 3D models are actually on-screen (`!flat && cameraZoom >= 15.6`). */
   visible: boolean;
-  /** True when zoomed in close (`cameraZoom >= 16.3`) for full ~23 fps stride cadence. */
   closeUp?: boolean;
   reduced: boolean;
   replayActive: boolean;
@@ -41,101 +32,74 @@ export interface HybridRacersLayerProps {
 
 /**
  * Isolated native Mapbox `<Models>` + `<ModelLayer>` racer layer.
- * - Owns the 16-frame stride ticker locally so `CourseMap` and its markers/gestures
- *   never re-render while legs and arms pump smoothly in Metal.
- * - Uses `modelType: "location-indicator"` + `modelOpacity: 1` so racers stay 100%
- *   opaque (never hit by Mapbox Standard's translucent 3D building fade).
+ * - Zero high-frequency GeoJSON re-tiling: renders a calm standing pose when
+ *   stationary and a dynamic mid-stride pose only when moving (`replayActive`).
+ * - Proportional street scale (`2.4`) with `modelType: "location-indicator"` and
+ *   `modelOpacity: 1` so racers stay 100% opaque.
  * - Adds 180° heading offset so glTF `+Z` forward aligns with Mapbox North (`0°`).
- * - Only registers the preset `.glb` packs actually used by the active field.
+ * - Only registers the preset `.glb` models used by the active field.
  */
 export const HybridRacersLayer = memo(function HybridRacersLayer({
   course,
   callouts,
   userId,
-  active,
-  visible,
-  closeUp = true,
-  reduced,
   replayActive,
 }: HybridRacersLayerProps) {
   const [customTick, setCustomTick] = useState(0);
   useEffect(() => subscribeCustomRacerModels(() => setCustomTick((t) => t + 1)), []);
 
-  const tickMs = replayActive
-    ? STRIDE_TICK_REPLAY_MS
-    : closeUp
-      ? STRIDE_TICK_CLOSE_MS
-      : STRIDE_TICK_FAR_MS;
-  const [strideTick, setStrideTick] = useState(0);
-  useEffect(() => {
-    if (!active || !visible || reduced) return;
-    const id = setInterval(() => {
-      setStrideTick((f) => (f + 1) % HYBRID_RACER_STRIDE_FRAMES);
-    }, tickMs);
-    return () => clearInterval(id);
-  }, [active, visible, reduced, tickMs]);
-
-  const customUris = getCustomRacerGlbUris(userId);
+  const customUri = getCustomRacerGlbUri(userId);
   const presetKey = useMemo(() => {
     const used = new Set<number>();
     callouts.forEach((lane, index) => {
-      if (lane.you && customUris?.length) return;
+      if (lane.you && customUri) return;
       used.add(
         ((index % HYBRID_RACER_PRESET_COUNT) + HYBRID_RACER_PRESET_COUNT) %
           HYBRID_RACER_PRESET_COUNT,
       );
     });
     return [...used].sort((a, b) => a - b).join(",");
-  }, [callouts, customUris]);
+  }, [callouts, customUri]);
 
   const models = useMemo<Record<string, string | number>>(() => {
     const next: Record<string, string | number> = {};
     if (presetKey) {
       for (const part of presetKey.split(",")) {
         const preset = Number(part);
-        for (let f = 0; f < HYBRID_RACER_STRIDE_FRAMES; f++) {
-          const id = `racer${preset}_f${f}`;
-          const asset = DEFAULT_RACER_MODELS[id];
-          if (asset !== undefined) next[id] = asset;
-        }
+        const standId = `racer${preset}_stand`;
+        const runId = `racer${preset}_run`;
+        if (DEFAULT_RACER_MODELS[standId] !== undefined) next[standId] = DEFAULT_RACER_MODELS[standId]!;
+        if (DEFAULT_RACER_MODELS[runId] !== undefined) next[runId] = DEFAULT_RACER_MODELS[runId]!;
       }
     }
-    if (customUris?.length) {
-      customUris.forEach((uri, idx) => {
-        next[`custom-self-f${idx}`] = uri;
-      });
+    if (customUri) {
+      next["custom-self"] = customUri;
     }
     return next;
-  }, [presetKey, customUris, customTick]);
+  }, [presetKey, customUri, customTick]);
 
   const geoJson = useMemo(
     () => ({
       type: "FeatureCollection" as const,
-      features: callouts.map((lane, index) => {
-        const frame = reduced
-          ? (index * 5 + 2) % HYBRID_RACER_STRIDE_FRAMES
-          : (strideTick + index * 5) % HYBRID_RACER_STRIDE_FRAMES;
-        const modelId =
-          lane.you && customUris?.length
-            ? `custom-self-f${frame % customUris.length}`
-            : defaultRacerModelIdForIndex(index, frame);
-        return {
-          type: "Feature" as const,
+      features: callouts.map((lane, index) => ({
+        type: "Feature" as const,
+        id: lane.id,
+        properties: {
           id: lane.id,
-          properties: {
-            id: lane.id,
-            modelId,
-            // Baked glTF faces +Z (South in Mapbox); +180° aligns with forward route heading.
-            bearing: (courseForwardHeading(course, lane.metres) + 180) % 360,
-          },
-          geometry: {
-            type: "Point" as const,
-            coordinates: lane.coordinate,
-          },
-        };
-      }),
+          modelId:
+            lane.you && customUri
+              ? "custom-self"
+              : defaultRacerModelIdForIndex(index, replayActive),
+          // Baked glTF faces +Z (South in Mapbox); +180° aligns with forward route heading.
+          bearing: (courseForwardHeading(course, lane.metres) + 180) % 360,
+        },
+        geometry: {
+          type: "Point" as const,
+          coordinates: lane.coordinate,
+        },
+      })),
     }),
-    [callouts, course, customUris, reduced, strideTick],
+    [callouts, course, customUri, replayActive],
   );
 
   return (
@@ -149,7 +113,7 @@ export const HybridRacersLayer = memo(function HybridRacersLayer({
           style={{
             modelId: ["get", "modelId"] as never,
             modelRotation: [0, 0, ["get", "bearing"]] as never,
-            modelScale: [7, 7, 7] as never,
+            modelScale: [2.4, 2.4, 2.4] as never,
             modelOpacity: 1 as never,
             modelType: "location-indicator" as never,
             modelCastShadows: true as never,
