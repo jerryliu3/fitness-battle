@@ -248,7 +248,7 @@ const f=useFocusStyles();
     [timeline.setSkipDeadspots],
   );
   const replayLightPreset =
-    !standingsOnly && sceneDimension === "4d" && timeline.frame && Number.isFinite(timeline.timeMs)
+    !standingsOnly && showingCourseMap && timeline.frame && Number.isFinite(timeline.timeMs)
       ? mapboxLightPresetForDate(new Date(timeline.timeMs), state ? accountTimeZone(state) : undefined)
       : undefined;
   const publishArenaOptions = useCallback(() => {
