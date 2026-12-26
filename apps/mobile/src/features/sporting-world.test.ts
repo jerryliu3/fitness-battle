@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRaceCourse, freshState, reduceCompete, type CompeteState } from "@fitness-battle/shared";
+import { createRaceCourse, freshState, MEDAL_GOLD, reduceCompete, type CompeteState } from "@fitness-battle/shared";
 
 const mock = vi.hoisted(() => ({
   scrollTo: vi.fn(),
@@ -43,7 +43,7 @@ vi.mock("react-native", () => {
     },
     Easing: {
       inOut: () => () => 0,
-      out: () => () => 0,
+      out: () => (progress: number) => progress,
       ease: () => 0,
       cubic: () => 0,
     },
@@ -149,6 +149,8 @@ describe("SportingWorld (mobile)", () => {
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
     mock.scrollTo.mockClear();
     mock.playCue.mockClear();
     mock.setCamera.mockClear();
@@ -199,6 +201,36 @@ describe("SportingWorld (mobile)", () => {
       .findAllByType("ShapeSource" as never)
       .find((node) => node.props.id === "sporting-world-cities");
     expect(citySource?.props.shape.features).toEqual([]);
+  });
+
+  it("keeps the complete gold paint on the first visible pulse frame", async () => {
+    const model = buildSportingWorldModel(buildState(), new Date("2026-10-21T12:00:00Z"), MOCK_COURSES);
+    await act(async () => {
+      renderer = create(createElement(SportingWorldGlobeNative, {
+        pins: model.pins,
+        selectedId: model.defaultSelectedId,
+        lightPins: true,
+        zoom: 0.65,
+        earthZoom: 0.65,
+        onSelectPin: vi.fn(),
+      }));
+    });
+    const pulse = () => renderer.root.findAllByType("CircleLayer" as never)
+      .find((node) => node.props.id === "sporting-world-pulse-ring")!.props.style;
+    expect(pulse().circleOpacity).toBe(0);
+
+    const frames = vi.mocked(requestAnimationFrame).mock.calls;
+    await act(async () => {
+      frames[0]![0](0);
+      frames[1]![0](100);
+    });
+    expect(pulse()).toMatchObject({
+      circleColor: MEDAL_GOLD.srgb,
+      circlePitchAlignment: "map",
+      circleStrokeWidth: 0,
+    });
+    expect(pulse().circleOpacity).toBeGreaterThan(0);
+    expect(pulse().circleRadius).toBeGreaterThan(6.5);
   });
 
   it("formats special pin labels with ★ and preserves pin highlight state on SportingWorldGlobeNative", async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from "react";
-import { Animated, Easing } from "react-native";
+import { Easing } from "react-native";
 import Reanimated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Mapbox, {
@@ -25,7 +25,8 @@ import { useLocalLightPreset } from "../ui/use-local-light-preset";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-const AnimatedCircleLayer = Animated.createAnimatedComponent(CircleLayer);
+const PULSE_DURATION_MS = 1800;
+const easePulse = Easing.out(Easing.quad);
 const SCROLL_SHRINK_DISTANCE = 220;
 /** Mapbox Standard labels on the welcome globe: ink fill + white halo (matches pre-carousel city pills). */
 const GLOBE_PIN_LABEL_INK = "#142b3b";
@@ -267,50 +268,6 @@ export default function SportingWorldGlobeNative({
     [],
   );
 
-  const pulse = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (reduced) {
-      pulse.setValue(0);
-      return;
-    }
-    pulse.setValue(0);
-    const anim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 1800,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: false,
-        }),
-        Animated.timing(pulse, { toValue: 0, duration: 0, useNativeDriver: false }),
-      ]),
-    );
-    anim.start();
-    return () => anim.stop();
-  }, [pulse, reduced]);
-
-  // Expand outward while fading to fully transparent; restart from origin while invisible (no shrink).
-  const pulseRadius = useMemo(
-    () =>
-      pulse.interpolate({
-        inputRange: [0, 1],
-        outputRange: [6.5, 28],
-        extrapolate: "clamp",
-      }),
-    [pulse],
-  );
-  const pulseOpacity = useMemo(
-    () =>
-      reduced
-        ? 0
-        : pulse.interpolate({
-            inputRange: [0, 0.06, 0.4, 1],
-            outputRange: [0, 0.82, 0.28, 0],
-            extrapolate: "clamp",
-          }),
-    [pulse, reduced],
-  );
-
   const pinShape = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
     () => ({
       type: "FeatureCollection",
@@ -330,8 +287,6 @@ export default function SportingWorldGlobeNative({
     [pins, activeHighlightId],
   );
 
-  // Isolate pulse from city pin updates — sharing sporting-world-cities resets Mapbox
-  // paint on AnimatedCircleLayer (gold → black) each time the horizon ticker moves.
   const pulseShape = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => {
     const pin = pins.find((p) => p.id === activeHighlightId);
     if (!pin) return { type: "FeatureCollection", features: [] };
@@ -496,21 +451,56 @@ export default function SportingWorldGlobeNative({
           />
         </ShapeSource>
         <ShapeSource id="sporting-world-pulse" shape={pulseShape}>
-          <AnimatedCircleLayer
-            id="sporting-world-pulse-ring"
-            slot="top"
-            style={{
-              circleColor: MEDAL_GOLD.srgb,
-              // Standard night (Compete) needs emissive gold; welcome day lightPins omit it.
-              circleEmissiveStrength: lightPins ? 0 : 1,
-              circleRadius: pulseRadius as unknown as number,
-              circleOpacity: pulseOpacity as unknown as number,
-              circleStrokeWidth: 0,
-              circlePitchAlignment: "map",
-            }}
-          />
+          <CityPulseLayer lightPins={lightPins} reduced={reduced} />
         </ShapeSource>
       </MapView>
     </Reanimated.View>
+  );
+}
+
+function CityPulseLayer({ sourceID, lightPins, reduced }: {
+  sourceID?: string;
+  lightPins: boolean;
+  reduced: boolean;
+}) {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    setProgress(0);
+    if (reduced) return;
+
+    let start: number | undefined;
+    let frame: number;
+    const tick = (now: number) => {
+      start ??= now;
+      setProgress(easePulse(((now - start) % PULSE_DURATION_MS) / PULSE_DURATION_MS));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [reduced]);
+
+  // Fade in at the origin, then fade out as the pulse expands.
+  const opacity = progress <= 0.06
+    ? (progress / 0.06) * 0.82
+    : progress <= 0.4
+      ? 0.82 - ((progress - 0.06) / 0.34) * 0.54
+      : ((1 - progress) / 0.6) * 0.28;
+
+  // Animated's imperative style updates can omit static paint, exposing Mapbox defaults.
+  return (
+    <CircleLayer
+      id="sporting-world-pulse-ring"
+      sourceID={sourceID}
+      slot="top"
+      style={{
+        circleColor: MEDAL_GOLD.srgb,
+        circleEmissiveStrength: lightPins ? 0 : 1,
+        circleRadius: 6.5 + progress * (28 - 6.5),
+        circleOpacity: reduced ? 0 : opacity,
+        circleStrokeWidth: 0,
+        circlePitchAlignment: "map",
+      }}
+    />
   );
 }
