@@ -371,6 +371,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     heading: pose.current.bearing,
   });
   const [cameraZoom, setCameraZoom] = useState(() => pose.current.zoom);
+  const [cameraBearing, setCameraBearing] = useState(() => pose.current.bearing);
   const startMarkers = startLine.map(lane => {
     const selected = !lane.mystery && lane.id === selectedId;
     const nodeRadius = coursePortraitRadius(cameraZoom, selected);
@@ -838,6 +839,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
       controller.dimension("2d", false);
       if (positionLock) {
         pose.current = { ...pose.current, pitch: 0, bearing: 0 };
+        setCameraBearing(0);
         ref.current?.setCamera({ pitch: 0, heading: 0, animationMode: "none", animationDuration: 0 });
       }
     }
@@ -906,6 +908,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
             <FieldFollowChip
               following={mapFollowing ?? false}
               athleteName={followAthleteName ?? "athlete"}
+              bearing={cameraBearing}
               onPress={() => followChipPress.current?.()}
             />
           ),
@@ -917,7 +920,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
     if (!onMapChromeChange) return;
     onMapChromeChange(mapChromeSlots);
     return () => onMapChromeChange(null);
-  }, [onMapChromeChange, flat, sharedLane, skipDeadspots, minimapVisible, Boolean(onToggleSkipDeadspots), Boolean(onToggleMinimap), mapFollowing, followAthleteName, onFollowChipPress != null]);
+  }, [onMapChromeChange, flat, sharedLane, skipDeadspots, minimapVisible, Boolean(onToggleSkipDeadspots), Boolean(onToggleMinimap), mapFollowing, followAthleteName, onFollowChipPress != null, cameraBearing]);
   const replayMarkerPriority = new Map(syncReplayMarkers
     ? [...scene.callouts].sort((a, b) => a.metres - b.metres || a.id.localeCompare(b.id))
       .map((lane, index) => [lane.id, lane.id === selectedId ? scene.callouts.length : index] as const)
@@ -1184,6 +1187,7 @@ export default function CourseMap({ presentationActive = true, cardSessionKey, i
         if (p.isUserInteraction || (!nativeFuel && (!isFuelingCourse || !passZoom.current))) {
           setCameraZoom(prev => (queuedStart || Math.abs(prev - p.zoom) >= 0.05 ? p.zoom : prev));
         }
+        setCameraBearing(prev => (Math.abs(shortestHeadingDelta(prev, p.heading)) >= 1 ? p.heading : prev));
         if (!replay && !onSnapshot) { rememberedCameras.set(cameraKey, pose.current); if (controller.courseMetres !== null) rememberedProgress.set(cameraKey, controller.courseMetres); else rememberedProgress.delete(cameraKey); }
         if (replay && p.isUserInteraction && mapUserGesture.current) replayZoom.current = p.zoom;
         if (!positionLock && !replay && controller.following && p.isUserInteraction && mapUserGesture.current) {
