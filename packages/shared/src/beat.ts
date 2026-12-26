@@ -26,8 +26,11 @@ export class Beat {
   private behind = 0;
   private last = 0;
   private drawn = 0;
+  private readonly cap: boolean;
 
-  constructor(private readonly cap = false) {}
+  constructor(cap = false) {
+    this.cap = cap;
+  }
 
   /** Reset after a pause/background switch so the next frame does not count the gap. */
   rest(): void {
