@@ -2067,10 +2067,10 @@ index 0000000000000000000000000000000000000000..8c7b7dd3319f454b324fde76322dea13
 +}
 diff --git a/ios/RNMBX/HybridRacersMetalLayer.swift b/ios/RNMBX/HybridRacersMetalLayer.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..233707a6facc06ee7e1d97bc705773bad786fb68
+index 0000000000000000000000000000000000000000..4375dc7929804b57d8030c65a211b60b2b456240
 --- /dev/null
 +++ b/ios/RNMBX/HybridRacersMetalLayer.swift
-@@ -0,0 +1,808 @@
+@@ -0,0 +1,813 @@
 +import Foundation
 +import CoreLocation
 +import Metal
@@ -2511,7 +2511,12 @@ index 0000000000000000000000000000000000000000..233707a6facc06ee7e1d97bc705773ba
 +      let isMovingNow = abs(deltaMetres) > 0.003
 +
 +      if isMovingNow {
-+        var nextPhase = (racer.stridePhase + deltaMetres / STRIDE_METRES).truncatingRemainder(dividingBy: 1.0)
++        // Distance-driven stride phase, capped to a natural sprint cadence (~3.2 cycles/s)
++        // so fast timeline playback or scrubbing never aliases/strobes.
++        let rawStep = deltaMetres / STRIDE_METRES
++        let maxStep = dt * 3.2
++        let clampedStep = max(-maxStep, min(maxStep, rawStep))
++        var nextPhase = (racer.stridePhase + clampedStep).truncatingRemainder(dividingBy: 1.0)
 +        if nextPhase < 0 { nextPhase += 1.0 }
 +        racer.stridePhase = nextPhase
 +        racer.moveBlend = min(1.0, racer.moveBlend + Float(dt / 0.07))
