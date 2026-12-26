@@ -957,33 +957,6 @@
   cursor: pointer;
 }
 
-.onboarding-overtake-pill {
-  justify-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: var(--card, var(--app-surface-card));
-  border: 1px solid var(--action-primary, var(--app-action-primary));
-  font: var(--type-label);
-}
-
-.onboarding-overtake-pill[data-done="true"] {
-  border-color: var(--app-status-success);
-}
-
-.onboarding-overtake-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--action-primary, var(--app-action-primary));
-}
-
-.onboarding-overtake-pill[data-done="true"] .onboarding-overtake-dot {
-  background: var(--app-status-success);
-}
-
 .onboarding-provider-list {
   display: grid;
   border-radius: 18px;

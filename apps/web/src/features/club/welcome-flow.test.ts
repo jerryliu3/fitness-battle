@@ -92,7 +92,7 @@ it("walks Screens 1–5 in preview mode without writing storage or calling signU
 
   // Screen 4: Interactive Overtake
   const overtake = r.root.findByType("OnboardingOvertake" as never);
-  expect(overtake.props.interactiveHold).toBe(true);
+  expect(overtake.props.initialCompleted).toBe(false);
   await act(async () => overtake.props.onOvertakeCountChange(1));
   await new Promise((res) => setTimeout(res, 130));
   expect(r.root.findByType("OnboardingAthlete" as never).props.model.score).toBe(2545);

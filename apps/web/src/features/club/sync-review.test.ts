@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { applyDebugEvent, freshState, type SyncReviewReceipt } from "@fitness-battle/shared";
 vi.mock("@/ui/sheet", () => ({ Sheet: "Sheet" }));
 vi.mock("@/components/routes/activity-route", () => ({ ActivityRoute: "ActivityRoute" }));
-vi.mock("./competition-moment", () => ({ CompetitionMoment: "Moment" }));
+vi.mock("./floating-core-moment", () => ({ FloatingCoreMoment: "FloatingCoreMoment" }));
 import { SyncReview } from "./sync-review";
 const state = freshState(new Date("2026-10-24T18:00:00Z"));
 const activities = applyDebugEvent(state, "sync-activity", "a").state.activities;

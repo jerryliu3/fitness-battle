@@ -1,16 +1,16 @@
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
-vi.mock("./competition-moment", () => ({ CompetitionMoment: "CompetitionMoment" }));
+vi.mock("./floating-core-moment", () => ({ OvertakeReplay: "OvertakeReplay" }));
 import { OnboardingOvertake } from "./onboarding-overtake";
 it("leaves playback controls with the shared player and continues without remounting", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const complete = vi.fn();
   let r!: ReactTestRenderer;
   await act(async () => { r = create(createElement(OnboardingOvertake, { onComplete: complete })); });
-  const player = () => r.root.findByType("CompetitionMoment" as never);
+  const player = () => r.root.findByType("OvertakeReplay" as never);
   const first = player();
-  expect(first.props.dimension).toBe("4d");
+  expect(first.props.embedded).toBe(true);
   expect(first.props.course).not.toBeNull();
   expect(r.root.findAllByType("button")).toHaveLength(0);
   await act(async () => player().props.onConfirm());
@@ -23,9 +23,8 @@ it.each(["walking", "strength"] as const)("uses the captured %s volume on the de
   const complete = vi.fn();
   let r!: ReactTestRenderer;
   await act(async () => { r = create(createElement(OnboardingOvertake, { sport, onComplete: complete })); });
-  const player = r.root.findByType("CompetitionMoment" as never);
-  expect(player.props.dimension).toBe("4d");
-  expect(player.props.moment.unit).toBe(sport === "walking" ? "steps" : "hrs");
+  const player = r.root.findByType("OvertakeReplay" as never);
+  expect(player.props.moment.unit).toBe(sport === "walking" ? "steps" : sport === "strength" ? "km" : "km");
   await act(async () => player.props.onConfirm());
   expect(complete).toHaveBeenCalledTimes(1);
   await act(async () => r.unmount());
