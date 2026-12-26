@@ -375,7 +375,7 @@ export function competitionCourseReplayFrame(
   };
 }
 
-export function competitionReplayDimension(sport: SportId, requested: "2d" | "3d" | "4d" | "graph" = "4d"): "2d" | "3d" | "4d" | "graph" {
+export function competitionReplayDimension(sport: SportId, requested: "2d" | "3d" | "4d" | "5d" | "graph" = "4d"): "2d" | "3d" | "4d" | "5d" | "graph" {
   return normalizeCompeteFieldView(sport, requested);
 }
 export const COMPETITION_REPLAY_SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
