@@ -16,7 +16,7 @@ vi.mock("motion/react", () => ({
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
-import { createOnboardingOvertakeMoment } from "@fitness-battle/shared";
+import { DEMO_RACE_COURSE, createOnboardingOvertakeMoment } from "@fitness-battle/shared";
 import { OvertakeReplay } from "./floating-core-moment";
 
 it("confirms from the embedded footer after completion", async () => {
@@ -27,7 +27,7 @@ it("confirms from the embedded footer after completion", async () => {
     renderer = create(
       createElement(OvertakeReplay, {
         moment: createOnboardingOvertakeMoment("You", "running"),
-        course: { name: "Test", length: 1, coordinates: [[0, 0], [0.01, 0.01]] },
+        course: DEMO_RACE_COURSE,
         remaining: 1,
         active: true,
         embedded: true,
