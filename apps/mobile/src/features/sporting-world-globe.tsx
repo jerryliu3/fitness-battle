@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from "react";
-import { Animated, Easing } from "react-native";
+import { Easing } from "react-native";
 import Reanimated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Mapbox, {
@@ -25,7 +25,8 @@ import { useLocalLightPreset } from "../ui/use-local-light-preset";
 import { useReducedMotion } from "../ui/use-reduced-motion";
 
 Mapbox.setAccessToken(mobileEnv.mapboxAccessToken);
-const AnimatedCircleLayer = Animated.createAnimatedComponent(CircleLayer);
+const PULSE_DURATION_MS = 1800;
+const easePulse = Easing.out(Easing.quad);
 const SCROLL_SHRINK_DISTANCE = 220;
 /** Mapbox Standard labels on the welcome globe: ink fill + white halo (matches pre-carousel city pills). */
 const GLOBE_PIN_LABEL_INK = "#142b3b";
@@ -44,7 +45,7 @@ export default function SportingWorldGlobeNative({
   lightPreset: lightPresetOverride,
   interactive = true,
   autoSpin = false,
-  showAllPinLabels = false,
+  horizon = false,
   spinLatitude = 26,
   scrollY,
   pullOffset,
@@ -68,8 +69,8 @@ export default function SportingWorldGlobeNative({
   lightPreset?: "day" | "night";
   interactive?: boolean;
   autoSpin?: boolean;
-  /** Screen 0 horizon: label every pin; active ticker city uses solid gold text. */
-  showAllPinLabels?: boolean;
+  /** Screen 0 labels every city and uses gold-outlined pins. */
+  horizon?: boolean;
   spinLatitude?: number;
   scrollY?: SharedValue<number>;
   pullOffset?: SharedValue<number>;
@@ -87,6 +88,8 @@ export default function SportingWorldGlobeNative({
   const localLightPreset = useLocalLightPreset();
   const lightPreset = lightPresetOverride ?? localLightPreset;
   const reduced = useReducedMotion();
+  const mapRef = useRef<ComponentRef<typeof MapView>>(null);
+  const viewportRef = useRef({ width: 0, height: 0 });
   const cameraRef = useRef<ComponentRef<typeof Camera>>(null);
   const selected = pins.find((p) => p.id === selectedId) ?? pins[0];
   const [previewPinId, setPreviewPinId] = useState<string | null>(null);
@@ -158,7 +161,10 @@ export default function SportingWorldGlobeNative({
     let lastTs = Date.now();
     let lastSwitchAt = lastTs;
 
-    const step = () => {
+    let stopped = false;
+    let projecting = false;
+
+    const step = async () => {
       const now = Date.now();
       if (now < programmaticCameraUntilRef.current) {
         lastTs = now;
@@ -183,26 +189,46 @@ export default function SportingWorldGlobeNative({
         animationDuration: SEGMENT_MS,
       });
 
-      if (onAutoSelectPinRef.current) {
-        const nearestId = selectHorizonSpinPin(
-          pinsRef.current,
-          [spinLngRef.current, spinLatitudeRef.current],
-          currentPinIdRef.current,
-          targetZoom,
-          now - lastSwitchAt,
-          speed,
-        );
-        if (nearestId !== currentPinIdRef.current) {
-          currentPinIdRef.current = nearestId;
-          lastSwitchAt = now;
-          onAutoSelectPinRef.current(nearestId);
-        }
+      const map = mapRef.current;
+      if (projecting || !map || viewportRef.current.width <= 0 || !onAutoSelectPinRef.current) return;
+      const currentId = currentPinIdRef.current;
+      const nextId = selectHorizonSpinPin(
+        pinsRef.current,
+        [spinLngRef.current, spinLatitudeRef.current],
+        currentId,
+        targetZoom,
+        now - lastSwitchAt,
+        speed,
+      );
+      if (nextId === currentId) return;
+
+      const nextPin = pinsRef.current.find((pin) => pin.id === nextId);
+      if (!nextPin) return;
+      projecting = true;
+      try {
+        const [x, y] = await map.getPointInView(nextPin.coordinate);
+        if (stopped || !autoSpinRef.current || currentPinIdRef.current !== currentId ||
+            !pinsRef.current.includes(nextPin)) return;
+
+        // The live camera projection accounts for globe curvature, zoom, and padding.
+        const { width, height } = viewportRef.current;
+        if (!(x >= 0 && x <= width * (2 / 3) && y >= 0 && y < height)) return;
+        currentPinIdRef.current = nextId;
+        lastSwitchAt = Date.now();
+        onAutoSelectPinRef.current?.(nextId);
+      } catch {
+        // Projection can be unavailable while the native map loads. Retry on the next tick.
+      } finally {
+        projecting = false;
       }
     };
 
-    step();
+    void step();
     const timer = setInterval(step, STEP_MS);
-    return () => clearInterval(timer);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
   }, [autoSpin, reduced]);
 
   const applyScrollCamera = (y: number) => {
@@ -267,50 +293,6 @@ export default function SportingWorldGlobeNative({
     [],
   );
 
-  const pulse = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (reduced) {
-      pulse.setValue(0);
-      return;
-    }
-    pulse.setValue(0);
-    const anim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 1800,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: false,
-        }),
-        Animated.timing(pulse, { toValue: 0, duration: 0, useNativeDriver: false }),
-      ]),
-    );
-    anim.start();
-    return () => anim.stop();
-  }, [pulse, reduced]);
-
-  // Expand outward while fading to fully transparent; restart from origin while invisible (no shrink).
-  const pulseRadius = useMemo(
-    () =>
-      pulse.interpolate({
-        inputRange: [0, 1],
-        outputRange: [6.5, 28],
-        extrapolate: "clamp",
-      }),
-    [pulse],
-  );
-  const pulseOpacity = useMemo(
-    () =>
-      reduced
-        ? 0
-        : pulse.interpolate({
-            inputRange: [0, 0.06, 0.4, 1],
-            outputRange: [0, 0.82, 0.28, 0],
-            extrapolate: "clamp",
-          }),
-    [pulse, reduced],
-  );
-
   const pinShape = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
     () => ({
       type: "FeatureCollection",
@@ -330,8 +312,6 @@ export default function SportingWorldGlobeNative({
     [pins, activeHighlightId],
   );
 
-  // Isolate pulse from city pin updates — sharing sporting-world-cities resets Mapbox
-  // paint on AnimatedCircleLayer (gold → black) each time the horizon ticker moves.
   const pulseShape = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => {
     const pin = pins.find((p) => p.id === activeHighlightId);
     if (!pin) return { type: "FeatureCollection", features: [] };
@@ -349,8 +329,13 @@ export default function SportingWorldGlobeNative({
   }, [pins, activeHighlightId]);
 
   return (
-    <Reanimated.View pointerEvents="box-none" style={[{ flex: 1, backgroundColor: "transparent" }, pullStyle]}>
+    <Reanimated.View
+      pointerEvents="box-none"
+      onLayout={({ nativeEvent: { layout } }) => { viewportRef.current = layout; }}
+      style={[{ flex: 1, backgroundColor: "transparent" }, pullStyle]}
+    >
       <MapView
+        ref={mapRef}
         transparent
         style={{ flex: 1, backgroundColor: "transparent" }}
         styleURL="mapbox://styles/mapbox/standard"
@@ -459,18 +444,23 @@ export default function SportingWorldGlobeNative({
             style={{
               circleSortKey: ["case", ["==", ["get", "selected"], 1], 3, ["==", ["get", "registered"], 1], 2, 1],
               circleRadius: ["case", ["==", ["get", "selected"], 1], 6.5, 4.75],
-              circleColor: lightPins
-                ? ["case", ["==", ["get", "registered"], 1], c.podiumGold, c.white]
-                : ["case", ["==", ["get", "registered"], 1], c.podiumGold, unregisteredFill],
+              circleColor: [
+                "case",
+                ["==", ["get", horizon ? "selected" : "registered"], 1],
+                c.podiumGold,
+                horizon || lightPins ? c.white : unregisteredFill,
+              ],
               circleEmissiveStrength: 1,
-              circleStrokeColor: lightPins
-                ? ["case", ["==", ["get", "selected"], 1], c.podiumGold, c.white]
-                : [
-                    "case",
-                    ["all", ["==", ["get", "selected"], 1], ["==", ["get", "registered"], 0]],
-                    c.podiumGold,
-                    c.white,
-                  ],
+              circleStrokeColor: horizon
+                ? c.podiumGold
+                : lightPins
+                  ? ["case", ["==", ["get", "selected"], 1], c.podiumGold, c.white]
+                  : [
+                      "case",
+                      ["all", ["==", ["get", "selected"], 1], ["==", ["get", "registered"], 0]],
+                      c.podiumGold,
+                      c.white,
+                    ],
               circleStrokeWidth: lightPins
                 ? ["case", ["==", ["get", "selected"], 1], 2.5, 2]
                 : 2,
@@ -479,38 +469,73 @@ export default function SportingWorldGlobeNative({
           <SymbolLayer
             id="sporting-world-label"
             slot="top"
-            filter={showAllPinLabels ? undefined : ["==", ["get", "selected"], 1]}
+            filter={horizon ? undefined : ["==", ["get", "selected"], 1]}
             style={{
               textField: ["get", "shortLabel"],
-              textSize: showAllPinLabels ? 11 : 12.5,
+              textSize: horizon ? 11 : 12.5,
               textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
               textColor: lightPins ? GLOBE_PIN_LABEL_INK : c.white,
               textHaloColor: lightPins ? GLOBE_PIN_LABEL_HALO : "#142b3b",
               textHaloWidth: 2.5,
               textAnchor: "bottom",
               textOffset: [0, -1.35],
-              textAllowOverlap: showAllPinLabels,
+              textAllowOverlap: horizon,
               textIgnorePlacement: true,
-              textOptional: !showAllPinLabels,
+              textOptional: !horizon,
             }}
           />
         </ShapeSource>
         <ShapeSource id="sporting-world-pulse" shape={pulseShape}>
-          <AnimatedCircleLayer
-            id="sporting-world-pulse-ring"
-            slot="top"
-            style={{
-              circleColor: MEDAL_GOLD.srgb,
-              // Standard night (Compete) needs emissive gold; welcome day lightPins omit it.
-              circleEmissiveStrength: lightPins ? 0 : 1,
-              circleRadius: pulseRadius as unknown as number,
-              circleOpacity: pulseOpacity as unknown as number,
-              circleStrokeWidth: 0,
-              circlePitchAlignment: "map",
-            }}
-          />
+          <CityPulseLayer lightPins={lightPins} reduced={reduced} />
         </ShapeSource>
       </MapView>
     </Reanimated.View>
+  );
+}
+
+function CityPulseLayer({ sourceID, lightPins, reduced }: {
+  sourceID?: string;
+  lightPins: boolean;
+  reduced: boolean;
+}) {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    setProgress(0);
+    if (reduced) return;
+
+    let start: number | undefined;
+    let frame: number;
+    const tick = (now: number) => {
+      start ??= now;
+      setProgress(easePulse(((now - start) % PULSE_DURATION_MS) / PULSE_DURATION_MS));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [reduced]);
+
+  // Fade in at the origin, then fade out as the pulse expands.
+  const opacity = progress <= 0.06
+    ? (progress / 0.06) * 0.82
+    : progress <= 0.4
+      ? 0.82 - ((progress - 0.06) / 0.34) * 0.54
+      : ((1 - progress) / 0.6) * 0.28;
+
+  // Animated's imperative style updates can omit static paint, exposing Mapbox defaults.
+  return (
+    <CircleLayer
+      id="sporting-world-pulse-ring"
+      sourceID={sourceID}
+      slot="top"
+      style={{
+        circleColor: MEDAL_GOLD.srgb,
+        circleEmissiveStrength: lightPins ? 0 : 1,
+        circleRadius: 6.5 + progress * (28 - 6.5),
+        circleOpacity: reduced ? 0 : opacity,
+        circleStrokeWidth: 0,
+        circlePitchAlignment: "map",
+      }}
+    />
   );
 }

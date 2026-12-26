@@ -38,6 +38,7 @@ export function SportingWorld({
   paddingTop = 0,
   paddingBottom = 0,
   interactive = true,
+  horizon = false,
   autoSpin = false,
   spinLatitude = 26,
   scrollY,
@@ -60,6 +61,7 @@ export function SportingWorld({
   paddingTop?: number;
   paddingBottom?: number;
   interactive?: boolean;
+  horizon?: boolean;
   autoSpin?: boolean;
   spinLatitude?: number;
   scrollY?: SharedValue<number>;
@@ -140,7 +142,7 @@ export function SportingWorld({
           paddingBottom={paddingBottom}
           interactive={interactive}
           autoSpin={autoSpin}
-          showAllPinLabels={autoSpin}
+          horizon={horizon}
           spinLatitude={spinLatitude}
           scrollY={scrollY}
           pullOffset={pullOffset}
