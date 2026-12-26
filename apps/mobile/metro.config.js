@@ -7,7 +7,7 @@ const workspaceRoot = path.resolve(projectRoot, "../..");
 
 const config = getSentryExpoConfig(projectRoot);
 // Vitals Lab WebView host: .iife is browser JS — never parse as RN modules (.js runs `document` at load).
-config.resolver.assetExts.push("html", "glb", "css", "iife");
+config.resolver.assetExts.push("html", "glb", "rmesh", "css", "iife");
 
 config.watchFolders = [workspaceRoot];
 config.resolver.nodeModulesPaths = [

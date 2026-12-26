@@ -2065,6 +2065,820 @@ index 0000000000000000000000000000000000000000..8c7b7dd3319f454b324fde76322dea13
 +    resetSurge()
 +  }
 +}
+diff --git a/ios/RNMBX/HybridRacersMetalLayer.swift b/ios/RNMBX/HybridRacersMetalLayer.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..233707a6facc06ee7e1d97bc705773bad786fb68
+--- /dev/null
++++ b/ios/RNMBX/HybridRacersMetalLayer.swift
+@@ -0,0 +1,808 @@
++import Foundation
++import CoreLocation
++import Metal
++import simd
++@_spi(Experimental) import MapboxMaps
++
++private let RMESH_MAGIC: UInt32 = 0x48534D52 // "RMSH" little-endian
++private let HYBRID_RACERS_LAYER_ID = "hybrid-racers-metal"
++private let EARTH_CIRCUMFERENCE_METRES: Double = 40_075_016.68557849
++private let STRIDE_METRES: Double = 2.2
++
++private struct MetalRacerUniforms {
++  var mvp: simd_float4x4
++  var normalCol0: simd_float4
++  var normalCol1: simd_float4
++  var normalCol2: simd_float4
++  var morphParams: simd_float4 // (moveBlend, frameFrac, 0, 0)
++  var sunDir: simd_float4
++  var sunColor: simd_float4
++  var skyColor: simd_float4
++  var groundColor: simd_float4
++}
++
++private let RACER_METAL_SHADER_SOURCE = """
++#include <metal_stdlib>
++using namespace metal;
++
++struct MorphVertex {
++  packed_float3 pos;
++  packed_float3 nor;
++};
++
++struct RacerUniforms {
++  float4x4 mvp;
++  float4 normalCol0;
++  float4 normalCol1;
++  float4 normalCol2;
++  float4 morphParams; // x = moveBlend, y = frameFrac
++  float4 sunDir;
++  float4 sunColor;
++  float4 skyColor;
++  float4 groundColor;
++};
++
++struct VertexOut {
++  float4 position [[position]];
++  float3 worldNormal;
++  float3 linearColor;
++};
++
++vertex VertexOut vertex_racer(
++  uint vid [[vertex_id]],
++  const device MorphVertex* standVerts [[buffer(0)]],
++  const device MorphVertex* runAVerts [[buffer(1)]],
++  const device MorphVertex* runBVerts [[buffer(2)]],
++  const device uchar4* colors [[buffer(3)]],
++  constant RacerUniforms& u [[buffer(4)]]
++) {
++  float moveBlend = u.morphParams.x;
++  float frameFrac = u.morphParams.y;
++
++  float3 runPos = mix(float3(runAVerts[vid].pos), float3(runBVerts[vid].pos), frameFrac);
++  float3 runNor = mix(float3(runAVerts[vid].nor), float3(runBVerts[vid].nor), frameFrac);
++
++  float3 localPos = mix(float3(standVerts[vid].pos), runPos, moveBlend);
++  float3 localNor = normalize(mix(float3(standVerts[vid].nor), runNor, moveBlend));
++
++  float3x3 nMat = float3x3(u.normalCol0.xyz, u.normalCol1.xyz, u.normalCol2.xyz);
++  VertexOut out;
++  out.position = u.mvp * float4(localPos, 1.0);
++  out.worldNormal = normalize(nMat * localNor);
++  out.linearColor = float3(colors[vid].rgb) / 255.0;
++  return out;
++}
++
++fragment float4 fragment_racer(
++  VertexOut in [[stage_in]],
++  constant RacerUniforms& u [[buffer(4)]]
++) {
++  float3 N = normalize(in.worldNormal);
++  float3 L = normalize(u.sunDir.xyz);
++  float ndotl = max(dot(N, L), 0.0);
++  float wrap = max((dot(N, L) + 0.35) / 1.35, 0.0);
++  float hemi = clamp(0.5 + 0.5 * N.z, 0.0, 1.0);
++  float3 ambient = mix(u.groundColor.rgb, u.skyColor.rgb, hemi);
++  float3 lit = in.linearColor * (ambient + u.sunColor.rgb * (0.65 * ndotl + 0.35 * wrap));
++  float3 srgb = pow(clamp(lit, 0.0, 1.0), float3(1.0 / 2.2));
++  return float4(srgb, 1.0);
++}
++"""
++
++private struct ParsedRmesh {
++  let vertexCount: Int
++  let indexCount: Int
++  let runFrameCount: Int
++  let indices: Data
++  let colors: Data
++  let frames: [Data] // frame 0 = stand, frames 1...runFrameCount = run keyframes
++}
++
++private final class GpuRmesh {
++  let indexCount: Int
++  let runFrameCount: Int
++  let indexBuffer: MTLBuffer
++  let colorBuffer: MTLBuffer
++  let frameBuffers: [MTLBuffer]
++
++  init?(device: MTLDevice, parsed: ParsedRmesh) {
++    guard let idxBuf = parsed.indices.withUnsafeBytes({ ptr -> MTLBuffer? in
++      guard let base = ptr.baseAddress else { return nil }
++      return device.makeBuffer(bytes: base, length: parsed.indices.count, options: .storageModeShared)
++    }),
++    let colBuf = parsed.colors.withUnsafeBytes({ ptr -> MTLBuffer? in
++      guard let base = ptr.baseAddress else { return nil }
++      return device.makeBuffer(bytes: base, length: parsed.colors.count, options: .storageModeShared)
++    }) else {
++      return nil
++    }
++
++    var frames: [MTLBuffer] = []
++    frames.reserveCapacity(parsed.frames.count)
++    for frameData in parsed.frames {
++      guard let buf = frameData.withUnsafeBytes({ ptr -> MTLBuffer? in
++        guard let base = ptr.baseAddress else { return nil }
++        return device.makeBuffer(bytes: base, length: frameData.count, options: .storageModeShared)
++      }) else {
++        return nil
++      }
++      frames.append(buf)
++    }
++
++    self.indexCount = parsed.indexCount
++    self.runFrameCount = parsed.runFrameCount
++    self.indexBuffer = idxBuf
++    self.colorBuffer = colBuf
++    self.frameBuffers = frames
++  }
++}
++
++private func parseRmesh(_ data: Data) -> ParsedRmesh? {
++  guard data.count >= 16 else { return nil }
++  let header: (UInt32, UInt32, UInt32, UInt32) = data.withUnsafeBytes { raw in
++    let ptr = raw.bindMemory(to: UInt32.self)
++    return (
++      UInt32(littleEndian: ptr[0]),
++      UInt32(littleEndian: ptr[1]),
++      UInt32(littleEndian: ptr[2]),
++      UInt32(littleEndian: ptr[3])
++    )
++  }
++  guard header.0 == RMESH_MAGIC else { return nil }
++  let vertCount = Int(header.1)
++  let idxCount = Int(header.2)
++  let runFrameCount = Int(header.3)
++  guard vertCount > 0, idxCount > 0, runFrameCount > 0 else { return nil }
++
++  func pad4(_ n: Int) -> Int { (n + 3) & ~3 }
++  let headerBytes = 16
++  let idxRawBytes = idxCount * 2
++  let idxAlignedBytes = pad4(idxRawBytes)
++  let colRawBytes = vertCount * 4
++  let colAlignedBytes = pad4(colRawBytes)
++  let frameBytes = vertCount * 6 * 4
++  let totalFrames = 1 + runFrameCount
++  let expectedBytes = headerBytes + idxAlignedBytes + colAlignedBytes + totalFrames * frameBytes
++  guard data.count >= expectedBytes else { return nil }
++
++  let indices = data.subdata(in: headerBytes..<(headerBytes + idxRawBytes))
++  let colStart = headerBytes + idxAlignedBytes
++  let colors = data.subdata(in: colStart..<(colStart + colRawBytes))
++
++  var frames: [Data] = []
++  frames.reserveCapacity(totalFrames)
++  var offset = colStart + colAlignedBytes
++  for _ in 0..<totalFrames {
++    frames.append(data.subdata(in: offset..<(offset + frameBytes)))
++    offset += frameBytes
++  }
++  return ParsedRmesh(
++    vertexCount: vertCount,
++    indexCount: idxCount,
++    runFrameCount: runFrameCount,
++    indices: indices,
++    colors: colors,
++    frames: frames
++  )
++}
++
++private final class RacerMotionState {
++  let id: String
++  var meshKey: String
++  var selected: Bool
++  var coordMotion = ReplayCoordinateMotion()
++  var metresMotion = ReplayScalarMotion()
++  var displayCoord: CLLocationCoordinate2D
++  var displayMetres: Double
++  var displayBearing: Double
++  var targetBearing: Double
++  var stridePhase: Double = 0
++  var moveBlend: Float = 0
++
++  init(
++    id: String,
++    meshKey: String,
++    coord: CLLocationCoordinate2D,
++    metres: Double,
++    bearing: Double,
++    selected: Bool
++  ) {
++    self.id = id
++    self.meshKey = meshKey
++    self.displayCoord = coord
++    self.displayMetres = metres
++    self.displayBearing = bearing
++    self.targetBearing = bearing
++    self.selected = selected
++    _ = self.coordMotion.enqueue(coord)
++    _ = self.metresMotion.enqueue(metres)
++  }
++}
++
++private struct RenderRacerSnapshot {
++  let meshKey: String
++  let coord: CLLocationCoordinate2D
++  let bearing: Double
++  let stridePhase: Double
++  let moveBlend: Float
++}
++
++private struct RenderFrameSnapshot {
++  var visible: Bool = false
++  var minZoom: Double = 15.6
++  var scale: Double = 2.4
++  var lightPreset: String = "day"
++  var racers: [RenderRacerSnapshot] = []
++}
++
++final class HybridRacersMetalLayer: NSObject, CustomLayerHost {
++  private let lock = NSLock()
++  private weak var mapView: RNMBXMapView?
++
++  // Main-thread motion state
++  private var racersById: [String: RacerMotionState] = [:]
++  private var racerOrder: [String] = []
++  private var visible: Bool = false
++  private var minZoom: Double = 15.6
++  private var scale: Double = 2.4
++  private var lightPreset: String = "day"
++  private var lastAdvanceTime: CFTimeInterval?
++  private var layerInstalled: Bool = false
++
++  // Shared lock-protected render snapshot & mesh data
++  private var snapshot = RenderFrameSnapshot()
++  private var meshUris: [String: String] = [:]
++  private var parsedMeshes: [String: ParsedRmesh] = [:]
++  private var loadingUris: Set<String> = []
++
++  // Render-thread Metal resources
++  private var device: MTLDevice?
++  private var pipelineState: MTLRenderPipelineState?
++  private var depthStencilState: MTLDepthStencilState?
++  private var gpuMeshes: [String: GpuRmesh] = [:]
++
++  init(mapView: RNMBXMapView) {
++    self.mapView = mapView
++    super.init()
++  }
++
++  var hasPendingTarget: Bool {
++    guard visible else { return false }
++    return racerOrder.contains { id in
++      guard let r = racersById[id] else { return false }
++      return r.coordMotion.hasPendingTarget || r.metresMotion.hasPendingTarget
++    }
++  }
++
++  func ensureInstalled(on mapboxMap: MapboxMap) {
++    guard visible else { return }
++    if mapboxMap.layerExists(withId: HYBRID_RACERS_LAYER_ID) {
++      layerInstalled = true
++      return
++    }
++    do {
++      try mapboxMap.addPersistentCustomLayer(
++        withId: HYBRID_RACERS_LAYER_ID,
++        layerHost: self,
++        layerPosition: .default
++      )
++      layerInstalled = true
++    } catch {
++      layerInstalled = false
++    }
++  }
++
++  func removeIfInstalled(from mapboxMap: MapboxMap) {
++    guard layerInstalled || mapboxMap.layerExists(withId: HYBRID_RACERS_LAYER_ID) else { return }
++    try? mapboxMap.removeLayer(withId: HYBRID_RACERS_LAYER_ID)
++    layerInstalled = false
++  }
++
++  func applyProps(_ dict: NSDictionary?) -> Bool {
++    guard let dict else {
++      visible = false
++      racersById.removeAll()
++      racerOrder.removeAll()
++      publishSnapshot()
++      if let map = mapView?.mapView?.mapboxMap {
++        removeIfInstalled(from: map)
++      }
++      return false
++    }
++
++    let nextVisible = (dict["visible"] as? NSNumber)?.boolValue ?? false
++    let nextMinZoom = (dict["minZoom"] as? NSNumber)?.doubleValue ?? 15.6
++    let nextScale = (dict["scale"] as? NSNumber)?.doubleValue ?? 2.4
++    let nextLightPreset = (dict["lightPreset"] as? String) ?? "day"
++
++    visible = nextVisible
++    minZoom = nextMinZoom
++    scale = nextScale
++    lightPreset = nextLightPreset
++
++    if let meshesDict = dict["meshes"] as? NSDictionary {
++      for (k, v) in meshesDict {
++        guard let key = k as? String, let uri = v as? String, !uri.isEmpty else { continue }
++        loadMeshIfNeeded(key: key, uri: uri)
++      }
++    }
++
++    var nextOrder: [String] = []
++    var seenIds = Set<String>()
++    var needsTick = false
++
++    if let rawRacers = dict["racers"] as? [NSDictionary] {
++      for item in rawRacers {
++        guard let id = item["id"] as? String,
++              let meshKey = item["meshKey"] as? String,
++              let lon = (item["lon"] as? NSNumber)?.doubleValue,
++              let lat = (item["lat"] as? NSNumber)?.doubleValue,
++              lon.isFinite, lat.isFinite else {
++          continue
++        }
++        let metres = (item["metres"] as? NSNumber)?.doubleValue ?? 0
++        let bearing = (item["bearing"] as? NSNumber)?.doubleValue ?? 0
++        let selected = (item["selected"] as? NSNumber)?.boolValue ?? false
++        let coord = CLLocationCoordinate2D(latitude: lat, longitude: lon)
++
++        seenIds.insert(id)
++        nextOrder.append(id)
++
++        if let existing = racersById[id] {
++          existing.meshKey = meshKey
++          existing.selected = selected
++          existing.targetBearing = bearing
++          if existing.coordMotion.enqueue(coord) { needsTick = true }
++          if existing.metresMotion.enqueue(metres) { needsTick = true }
++          let bearingDelta = shortestAngleDelta(from: existing.displayBearing, to: bearing)
++          if abs(bearingDelta) > 0.25 { needsTick = true }
++        } else {
++          racersById[id] = RacerMotionState(
++            id: id,
++            meshKey: meshKey,
++            coord: coord,
++            metres: metres,
++            bearing: bearing,
++            selected: selected
++          )
++        }
++      }
++    }
++
++    for existingId in Array(racersById.keys) where !seenIds.contains(existingId) {
++      racersById.removeValue(forKey: existingId)
++    }
++    racerOrder = nextOrder
++
++    if let map = mapView?.mapView?.mapboxMap {
++      if visible {
++        mapView?.onMapStyleLoaded { [weak self] loadedMap in
++          self?.ensureInstalled(on: loadedMap)
++          loadedMap.triggerRepaint()
++        }
++      }
++      publishSnapshot()
++      map.triggerRepaint()
++    } else {
++      publishSnapshot()
++    }
++
++    return visible && (needsTick || hasActiveBlend())
++  }
++
++  private func hasActiveBlend() -> Bool {
++    racerOrder.contains { id in
++      guard let r = racersById[id] else { return false }
++      return r.moveBlend > 0.001
++    }
++  }
++
++  func advance(
++    at time: CFTimeInterval,
++    duration: CFTimeInterval,
++    buffered: Bool,
++    followedCoordinate: CLLocationCoordinate2D?
++  ) -> Bool {
++    guard visible, !racerOrder.isEmpty else {
++      lastAdvanceTime = nil
++      return false
++    }
++
++    let dt = min(0.064, max(0.001, time - (lastAdvanceTime ?? time - 1.0 / 60.0)))
++    lastAdvanceTime = time
++
++    var anyMoving = false
++    for id in racerOrder {
++      guard let racer = racersById[id] else { continue }
++
++      let prevMetres = racer.displayMetres
++      let nextCoord = racer.coordMotion.advance(
++        at: time,
++        duration: duration,
++        buffered: buffered,
++        initial: racer.displayCoord
++      )
++      if racer.selected, let followedCoordinate {
++        racer.displayCoord = followedCoordinate
++      } else if let nextCoord {
++        racer.displayCoord = nextCoord
++      }
++
++      if let nextMetres = racer.metresMotion.advance(at: time, duration: duration, buffered: buffered) {
++        racer.displayMetres = nextMetres
++      }
++
++      let deltaMetres = racer.displayMetres - prevMetres
++      let coordMoving = racer.coordMotion.isMoving(at: time)
++      let metresMoving = racer.metresMotion.isMoving(at: time)
++      let isMovingNow = abs(deltaMetres) > 0.003
++
++      if isMovingNow {
++        var nextPhase = (racer.stridePhase + deltaMetres / STRIDE_METRES).truncatingRemainder(dividingBy: 1.0)
++        if nextPhase < 0 { nextPhase += 1.0 }
++        racer.stridePhase = nextPhase
++        racer.moveBlend = min(1.0, racer.moveBlend + Float(dt / 0.07))
++      } else {
++        racer.moveBlend = max(0.0, racer.moveBlend - Float(dt / 0.16))
++      }
++
++      let bearingDelta = shortestAngleDelta(from: racer.displayBearing, to: racer.targetBearing)
++      var bearingSettling = false
++      if abs(bearingDelta) > 0.25 {
++        racer.displayBearing = (racer.displayBearing + bearingDelta * (1.0 - exp(-dt / 0.12)))
++          .truncatingRemainder(dividingBy: 360.0)
++        if racer.displayBearing < 0 { racer.displayBearing += 360.0 }
++        bearingSettling = true
++      } else {
++        racer.displayBearing = racer.targetBearing
++      }
++
++      if coordMoving || metresMoving || isMovingNow || racer.moveBlend > 0.001 || bearingSettling {
++        anyMoving = true
++      }
++    }
++
++    publishSnapshot()
++    if anyMoving {
++      mapView?.mapView?.mapboxMap.triggerRepaint()
++    } else {
++      lastAdvanceTime = nil
++    }
++    return anyMoving
++  }
++
++  private func publishSnapshot() {
++    var list: [RenderRacerSnapshot] = []
++    list.reserveCapacity(racerOrder.count)
++    for id in racerOrder {
++      guard let r = racersById[id] else { continue }
++      list.append(RenderRacerSnapshot(
++        meshKey: r.meshKey,
++        coord: r.displayCoord,
++        bearing: r.displayBearing,
++        stridePhase: r.stridePhase,
++        moveBlend: r.moveBlend
++      ))
++    }
++
++    lock.lock()
++    snapshot = RenderFrameSnapshot(
++      visible: visible,
++      minZoom: minZoom,
++      scale: scale,
++      lightPreset: lightPreset,
++      racers: list
++    )
++    lock.unlock()
++  }
++
++  private func loadMeshIfNeeded(key: String, uri: String) {
++    lock.lock()
++    let prevUri = meshUris[key]
++    if prevUri == uri && (parsedMeshes[key] != nil || loadingUris.contains(uri)) {
++      lock.unlock()
++      return
++    }
++    meshUris[key] = uri
++    loadingUris.insert(uri)
++    lock.unlock()
++
++    guard let url = URL(string: uri) else { return }
++    if url.isFileURL {
++      if let data = try? Data(contentsOf: url), let parsed = parseRmesh(data) {
++        lock.lock()
++        parsedMeshes[key] = parsed
++        gpuMeshes.removeValue(forKey: key)
++        loadingUris.remove(uri)
++        lock.unlock()
++        mapView?.mapView?.mapboxMap.triggerRepaint()
++      } else {
++        lock.lock()
++        loadingUris.remove(uri)
++        lock.unlock()
++      }
++      return
++    }
++
++    URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
++      guard let self else { return }
++      let parsed = data.flatMap(parseRmesh)
++      self.lock.lock()
++      if let parsed, self.meshUris[key] == uri {
++        self.parsedMeshes[key] = parsed
++        self.gpuMeshes.removeValue(forKey: key)
++      }
++      self.loadingUris.remove(uri)
++      self.lock.unlock()
++      if parsed != nil {
++        DispatchQueue.main.async { [weak self] in
++          self?.mapView?.mapView?.mapboxMap.triggerRepaint()
++        }
++      }
++    }.resume()
++  }
++
++  // MARK: - CustomLayerHost
++
++  func renderingWillStart(
++    _ metalDevice: MTLDevice,
++    colorPixelFormat: UInt,
++    depthStencilPixelFormat: UInt
++  ) {
++    self.device = metalDevice
++    self.gpuMeshes.removeAll()
++
++    guard let colorFmt = MTLPixelFormat(rawValue: colorPixelFormat) else { return }
++    let depthFmt = MTLPixelFormat(rawValue: depthStencilPixelFormat) ?? .invalid
++
++    do {
++      let library = try metalDevice.makeLibrary(source: RACER_METAL_SHADER_SOURCE, options: nil)
++      guard let vfn = library.makeFunction(name: "vertex_racer"),
++            let ffn = library.makeFunction(name: "fragment_racer") else {
++        return
++      }
++      let desc = MTLRenderPipelineDescriptor()
++      desc.vertexFunction = vfn
++      desc.fragmentFunction = ffn
++      desc.colorAttachments[0].pixelFormat = colorFmt
++      desc.colorAttachments[0].isBlendingEnabled = false
++      if depthFmt != .invalid {
++        desc.depthAttachmentPixelFormat = depthFmt
++        if depthFmt == .depth32Float_stencil8 {
++          desc.stencilAttachmentPixelFormat = depthFmt
++        }
++      }
++      self.pipelineState = try metalDevice.makeRenderPipelineState(descriptor: desc)
++
++      let dsDesc = MTLDepthStencilDescriptor()
++      dsDesc.depthCompareFunction = .lessEqual
++      dsDesc.isDepthWriteEnabled = true
++      self.depthStencilState = metalDevice.makeDepthStencilState(descriptor: dsDesc)
++    } catch {
++      self.pipelineState = nil
++      self.depthStencilState = nil
++    }
++  }
++
++  func render(
++    _ parameters: CustomLayerRenderParameters,
++    mtlCommandBuffer: MTLCommandBuffer,
++    mtlRenderPassDescriptor: MTLRenderPassDescriptor
++  ) {
++    guard let device, let pipelineState else { return }
++
++    lock.lock()
++    let frame = snapshot
++    // Materialize any newly parsed meshes into Metal buffers.
++    for (key, parsed) in parsedMeshes where gpuMeshes[key] == nil {
++      if let gpu = GpuRmesh(device: device, parsed: parsed) {
++        gpuMeshes[key] = gpu
++      }
++    }
++    let meshes = gpuMeshes
++    lock.unlock()
++
++    guard frame.visible,
++          parameters.zoom >= frame.minZoom,
++          !frame.racers.isEmpty else {
++      return
++    }
++
++    guard let proj = simdMatrix(from: parameters.projectionMatrix),
++          let encoder = mtlCommandBuffer.makeRenderCommandEncoder(descriptor: mtlRenderPassDescriptor) else {
++      return
++    }
++
++    if let tex = mtlRenderPassDescriptor.colorAttachments[0].texture {
++      encoder.setViewport(MTLViewport(
++        originX: 0,
++        originY: 0,
++        width: Double(tex.width),
++        height: Double(tex.height),
++        znear: Double(parameters.depthRange.min),
++        zfar: Double(parameters.depthRange.max)
++      ))
++    }
++
++    encoder.setRenderPipelineState(pipelineState)
++    if let depthStencilState, mtlRenderPassDescriptor.depthAttachment.texture != nil {
++      encoder.setDepthStencilState(depthStencilState)
++    }
++    encoder.setCullMode(.none)
++
++    let worldSize = 512.0 * pow(2.0, parameters.zoom)
++    let lighting = lightPresetColors(frame.lightPreset)
++
++    for racer in frame.racers {
++      guard let mesh = meshes[racer.meshKey], mesh.frameBuffers.count >= 2 else { continue }
++
++      let elevation = parameters.elevationData?.getElevationFor(racer.coord)?.doubleValue ?? 0.0
++      let mercatorModel = buildMercatorModelMatrix(
++        coord: racer.coord,
++        elevation: elevation,
++        bearingDeg: racer.bearing,
++        scale: frame.scale,
++        worldSize: worldSize
++      )
++
++      guard let convertedNums = parameters.projection.convertMercatorModelMatrix(
++        forMatrix: nsNumberArray(from: mercatorModel),
++        ignoreDistortion: true
++      ),
++      let worldModel = simdMatrix(from: convertedNums) else {
++        continue
++      }
++
++      let mvp = proj * worldModel
++
++      let bRad = Float(racer.bearing * .pi / 180.0)
++      let cosB = cos(bRad)
++      let sinB = sin(bRad)
++      // Maps local Three.js normal (Right, Up, Forward) -> World (East, South, Up)
++      let normalCol0 = simd_float4(cosB, sinB, 0, 0)
++      let normalCol1 = simd_float4(0, 0, 1, 0)
++      let normalCol2 = simd_float4(sinB, -cosB, 0, 0)
++
++      let runCount = mesh.runFrameCount
++      let scaledPhase = racer.stridePhase * Double(runCount)
++      let idxA = ((Int(floor(scaledPhase)) % runCount) + runCount) % runCount
++      let idxB = (idxA + 1) % runCount
++      let frac = Float(scaledPhase - floor(scaledPhase))
++
++      var uniforms = MetalRacerUniforms(
++        mvp: mvp,
++        normalCol0: normalCol0,
++        normalCol1: normalCol1,
++        normalCol2: normalCol2,
++        morphParams: simd_float4(racer.moveBlend, frac, 0, 0),
++        sunDir: lighting.sunDir,
++        sunColor: lighting.sunColor,
++        skyColor: lighting.skyColor,
++        groundColor: lighting.groundColor
++      )
++
++      encoder.setVertexBuffer(mesh.frameBuffers[0], offset: 0, index: 0)
++      encoder.setVertexBuffer(mesh.frameBuffers[1 + idxA], offset: 0, index: 1)
++      encoder.setVertexBuffer(mesh.frameBuffers[1 + idxB], offset: 0, index: 2)
++      encoder.setVertexBuffer(mesh.colorBuffer, offset: 0, index: 3)
++      encoder.setVertexBytes(&uniforms, length: MemoryLayout<MetalRacerUniforms>.stride, index: 4)
++      encoder.setFragmentBytes(&uniforms, length: MemoryLayout<MetalRacerUniforms>.stride, index: 4)
++
++      encoder.drawIndexedPrimitives(
++        type: .triangle,
++        indexCount: mesh.indexCount,
++        indexType: .uint16,
++        indexBuffer: mesh.indexBuffer,
++        indexBufferOffset: 0
++      )
++    }
++
++    encoder.endEncoding()
++  }
++
++  func renderingWillEnd() {
++    lock.lock()
++    gpuMeshes.removeAll()
++    lock.unlock()
++    pipelineState = nil
++    depthStencilState = nil
++    device = nil
++  }
++}
++
++private func shortestAngleDelta(from: Double, to: Double) -> Double {
++  let diff = (to - from).truncatingRemainder(dividingBy: 360.0)
++  return ((diff + 540.0).truncatingRemainder(dividingBy: 360.0)) - 180.0
++}
++
++private func buildMercatorModelMatrix(
++  coord: CLLocationCoordinate2D,
++  elevation: Double,
++  bearingDeg: Double,
++  scale: Double,
++  worldSize: Double
++) -> [Double] {
++  let lon = coord.longitude
++  let lat = max(-85.051129, min(85.051129, coord.latitude))
++  let latRad = lat * .pi / 180.0
++  let sinLat = sin(latRad)
++
++  let mx = ((lon + 180.0) / 360.0) * worldSize
++  let my = (0.5 - log((1.0 + sinLat) / (1.0 - sinLat)) / (4.0 * .pi)) * worldSize
++
++  let metersPerPixel = max(1e-9, EARTH_CIRCUMFERENCE_METRES * cos(latRad) / worldSize)
++  let pxPerMeter = 1.0 / metersPerPixel
++
++  let b = bearingDeg * .pi / 180.0
++  let cosB = cos(b)
++  let sinB = sin(b)
++  let sxy = scale * pxPerMeter
++  let sz = scale
++
++  // Column-major 4x4:
++  // col0 (local +X right)   -> (cosB * sxy,  sinB * sxy, 0, 0)
++  // col1 (local +Y up)      -> (0,           0,          sz, 0)
++  // col2 (local +Z forward) -> (sinB * sxy, -cosB * sxy, 0, 0)
++  // col3 (translation)      -> (mx,          my,         elevation, 1)
++  return [
++    cosB * sxy,  sinB * sxy, 0,         0,
++    0,           0,          sz,        0,
++    sinB * sxy, -cosB * sxy, 0,         0,
++    mx,          my,         elevation, 1,
++  ]
++}
++
++private func nsNumberArray(from values: [Double]) -> [NSNumber] {
++  values.map { NSNumber(value: $0) }
++}
++
++private func simdMatrix(from numbers: [NSNumber]) -> simd_float4x4? {
++  guard numbers.count == 16 else { return nil }
++  let f = numbers.map { $0.floatValue }
++  return simd_float4x4(columns: (
++    simd_float4(f[0], f[1], f[2], f[3]),
++    simd_float4(f[4], f[5], f[6], f[7]),
++    simd_float4(f[8], f[9], f[10], f[11]),
++    simd_float4(f[12], f[13], f[14], f[15])
++  ))
++}
++
++private struct LightPresetPalette {
++  let sunDir: simd_float4
++  let sunColor: simd_float4
++  let skyColor: simd_float4
++  let groundColor: simd_float4
++}
++
++private func lightPresetColors(_ preset: String) -> LightPresetPalette {
++  switch preset {
++  case "dawn":
++    return LightPresetPalette(
++      sunDir: simd_float4(normalize(simd_float3(0.75, 0.25, 0.45)), 0),
++      sunColor: simd_float4(0.95, 0.72, 0.52, 1),
++      skyColor: simd_float4(0.36, 0.42, 0.58, 1),
++      groundColor: simd_float4(0.24, 0.20, 0.22, 1)
++    )
++  case "dusk":
++    return LightPresetPalette(
++      sunDir: simd_float4(normalize(simd_float3(-0.78, 0.28, 0.42)), 0),
++      sunColor: simd_float4(1.00, 0.62, 0.36, 1),
++      skyColor: simd_float4(0.32, 0.36, 0.56, 1),
++      groundColor: simd_float4(0.22, 0.18, 0.24, 1)
++    )
++  case "night":
++    return LightPresetPalette(
++      sunDir: simd_float4(normalize(simd_float3(-0.35, -0.30, 0.88)), 0),
++      sunColor: simd_float4(0.45, 0.55, 0.78, 1),
++      skyColor: simd_float4(0.22, 0.28, 0.44, 1),
++      groundColor: simd_float4(0.14, 0.16, 0.24, 1)
++    )
++  default: // "day"
++    return LightPresetPalette(
++      sunDir: simd_float4(normalize(simd_float3(0.42, -0.32, 0.85)), 0),
++      sunColor: simd_float4(1.00, 0.97, 0.92, 1),
++      skyColor: simd_float4(0.50, 0.58, 0.70, 1),
++      groundColor: simd_float4(0.32, 0.30, 0.28, 1)
++    )
++  }
++}
 diff --git a/ios/RNMBX/RNMBXCamera.swift b/ios/RNMBX/RNMBXCamera.swift
 index 2f06609b5f493de27f7e997a7d5ac42fb447d880..9b2c97eef861c67ad0ed091a381284703b6a0f6b 100644
 --- a/ios/RNMBX/RNMBXCamera.swift
@@ -2145,10 +2959,10 @@ index 44723fc47cff9b88f4565b19ee0ae435e0135622..c31e36a5704916533531902294842fa6
        .timestamp = [state[@"timestamp"] doubleValue],
      };
 diff --git a/ios/RNMBX/RNMBXMapView.swift b/ios/RNMBX/RNMBXMapView.swift
-index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52e9bdb9c1 100644
+index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..6e07876b5d9e452b2a760a4f04eee8bbe54263ca 100644
 --- a/ios/RNMBX/RNMBXMapView.swift
 +++ b/ios/RNMBX/RNMBXMapView.swift
-@@ -1,6 +1,377 @@
+@@ -1,6 +1,383 @@
  @_spi(Restricted) @_spi(Experimental) import MapboxMaps
  import Turf
  import MapKit
@@ -2457,7 +3271,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
 +      return
 +    }
 +    let duration = lastSample.map { min(0.12, max(0.05, at - $0)) } ?? 0.064
-+    if center.hasPendingTarget || trailTrim.hasPendingTarget || markers.contains(where: { $0.hasPendingReplayTarget }) { lastSample = at }
++    if center.hasPendingTarget || trailTrim.hasPendingTarget || markers.contains(where: { $0.hasPendingReplayTarget }) || map.hybridRacersLayer.hasPendingTarget { lastSample = at }
 +    // Sample playback at display cadence with a fixed delay to absorb
 +    // uneven React delivery. A finger scrub retains its faster retargeting.
 +    let buffered = !map.gestureSettings.scrubbingReplay
@@ -2476,6 +3290,12 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
 +      let followed = markers.first { $0.isSelected && $0.replayAnnotation != nil }
 +      nextCenter = followed?.replayPosition ?? nextCenter ?? center.position(at: at)
 +    }
++    let hybridMoving = map.hybridRacersLayer.advance(
++      at: at,
++      duration: duration,
++      buffered: buffered,
++      followedCoordinate: map.presentsReplayCenter ? nextCenter : nil
++    )
 +    let current = view.mapboxMap.cameraState
 +    let centerChanged = nextCenter.map {
 +      abs($0.longitude - current.center.longitude) > 1e-10 || abs($0.latitude - current.center.latitude) > 1e-10
@@ -2501,7 +3321,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
 +        trimWaiting = true
 +      }
 +    }
-+    if !center.isMoving(at: at) && !trailTrim.isMoving(at: at) && !trimWaiting && !markersMoving && headingTarget == nil { stopDisplayLink() }
++    if !center.isMoving(at: at) && !trailTrim.isMoving(at: at) && !trimWaiting && !markersMoving && !hybridMoving && headingTarget == nil { stopDisplayLink() }
 +  }
 +
 +  private func presentMarkers(_ markers: [RNMBXMarkerView], map: RNMBXMapView) {
@@ -2526,7 +3346,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
  
  public typealias RNMBXMapViewFactoryFunc = (String, RNMBXMapView) -> (MapView?)
  
-@@ -241,7 +612,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -241,7 +618,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    private var isPendingInitialLayout = true
    private var wasGestureActive = false
@@ -2535,7 +3355,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
  
    var layerWaiters : [String:[(String) -> Void]] = [:]
  
-@@ -445,6 +816,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -445,6 +822,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    @objc public override func layoutSubviews() {
      super.layoutSubviews()
@@ -2543,7 +3363,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
      if let camera = reactCamera {
        if (isPendingInitialLayout) {
          isPendingInitialLayout = false;
-@@ -692,7 +1064,13 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -692,7 +1070,13 @@ open class RNMBXMapView: UIView, RCTInvalidating {
      }
    }
  
@@ -2558,7 +3378,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
      var doubleTapToZoomInEnabled: Bool? = nil;
      var doubleTouchToZoomOutEnabled: Bool? = nil;
      var pinchPanEnabled: Bool? = nil;
-@@ -706,11 +1084,78 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -706,11 +1090,85 @@ open class RNMBXMapView: UIView, RCTInvalidating {
    }
  
    var gestureSettings = GestureSettings()
@@ -2591,6 +3411,13 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
 +  private var replayPanConfirmation: DispatchWorkItem?
 +
 +  let fuelReplay = FuelReplay()
++  lazy var hybridRacersLayer = HybridRacersMetalLayer(mapView: self)
++
++  @objc public func setReactHybridRacers(_ value: NSDictionary?) {
++    if hybridRacersLayer.applyProps(value) {
++      replayFollowCamera.schedule()
++    }
++  }
 +
 +  @objc public func setReactFuelPlan(_ route: NSArray?) {
 +    fuelReplay.plan(route as? [[[Double]]])
@@ -2637,7 +3464,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
        if let doubleTapToZoomInEnabled = value["doubleTapToZoomInEnabled"] as? NSNumber {
          options.doubleTapToZoomInEnabled = doubleTapToZoomInEnabled.boolValue
        }
-@@ -754,13 +1199,82 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -754,13 +1212,82 @@ open class RNMBXMapView: UIView, RCTInvalidating {
         if let zoomAnimationAmount = value["zoomAnimationAmount"] as? NSNumber {
         options.zoomAnimationAmount = zoomAnimationAmount.CGFloat
         }*/
@@ -2664,8 +3491,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
 +          replayGestureAnchor = nil
 +        }
 +      }
- 
--      changed(.gestureSettings)
++
 +      if gestureOptionsChanged { changed(.gestureSettings) }
 +    }
 +  }
@@ -2673,7 +3499,8 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
 +  private var centersGestures = false
 +  private let replayTouchSequence = ReplayTouchSequence()
 +  private var panSuppressedForMultiTouch = false
-+
+ 
+-      changed(.gestureSettings)
 +  private func suppressMultiTouchPan() {
 +    replayPanConfirmation?.cancel()
 +    guard let pan = mapView?.gestures?.panGestureRecognizer, pan.isEnabled else { return }
@@ -2721,7 +3548,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
      if let gestures = self.mapView?.gestures {
        var options = gestures.options
        let settings = gestureSettings
-@@ -1017,7 +1531,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
+@@ -1017,7 +1544,7 @@ open class RNMBXMapView: UIView, RCTInvalidating {
  
    func applyScrollEnabled() {
      if let value = scrollEnabled {
@@ -2730,7 +3557,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
        self.mapView.gestures.options.pinchPanEnabled = value
      }
    }
-@@ -1661,7 +2175,40 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1661,7 +2188,40 @@ extension RNMBXMapView: GestureManagerDelegate {
      }
    }
  
@@ -2771,7 +3598,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
      #if DEBUG
      print("[RNMBXMapView] gesture didBegin type=\(gestureType) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1672,6 +2219,10 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1672,6 +2232,10 @@ extension RNMBXMapView: GestureManagerDelegate {
    }
  
    public func gestureManager(_ gestureManager: GestureManager, didEnd gestureType: GestureType, willAnimate: Bool) {
@@ -2782,7 +3609,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
      #if DEBUG
      print("[RNMBXMapView] gesture didEnd type=\(gestureType) willAnimate=\(willAnimate) delegates=\(_gestureDelegates.allObjects.count)")
      #endif
-@@ -1680,6 +2231,7 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1680,6 +2244,7 @@ extension RNMBXMapView: GestureManagerDelegate {
      }
      if !willAnimate {
        isGestureActive = false
@@ -2790,7 +3617,7 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
      }
    }
  
-@@ -1691,6 +2243,7 @@ extension RNMBXMapView: GestureManagerDelegate {
+@@ -1691,6 +2256,7 @@ extension RNMBXMapView: GestureManagerDelegate {
        d.gestureManager(gestureManager, didEndAnimatingFor: gestureType)
      }
      isGestureActive = false
@@ -2799,10 +3626,10 @@ index 4abec7b92a7b65c7ecdbb8d6b98f789b7774fd73..4a617b7ce14acfc04759f9862ac5bd52
  }
  
 diff --git a/ios/RNMBX/RNMBXMapViewComponentView.mm b/ios/RNMBX/RNMBXMapViewComponentView.mm
-index a85a8111f7613b94cea9f2e5fbfdde02705a78dc..b2b5cc34972c18d9ef5f6ac2715a5831611520ed 100644
+index a85a8111f7613b94cea9f2e5fbfdde02705a78dc..75e15c1295e8eaf3b9c9a2aa756eddd534d3ac3f 100644
 --- a/ios/RNMBX/RNMBXMapViewComponentView.mm
 +++ b/ios/RNMBX/RNMBXMapViewComponentView.mm
-@@ -204,6 +204,14 @@ - (void)updateProps:(const Props::Shared &)props oldProps:(const Props::Shared &
+@@ -204,6 +204,18 @@ - (void)updateProps:(const Props::Shared &)props oldProps:(const Props::Shared &
      }
    
      RNMBX_REMAP_OPTIONAL_PROP_NSDictionary(gestureSettings, reactGestureSettings)
@@ -2813,6 +3640,10 @@ index a85a8111f7613b94cea9f2e5fbfdde02705a78dc..b2b5cc34972c18d9ef5f6ac2715a5831
 +    if (!oldProps.get() || oldViewProps.fuelControl != newViewProps.fuelControl) {
 +        id frame = RNMBXConvertFollyDynamicToId(newViewProps.fuelControl);
 +        [_view setReactFuelControl:[frame isKindOfClass:NSArray.class] ? frame : nil];
++    }
++    if (!oldProps.get() || oldViewProps.hybridRacers != newViewProps.hybridRacers) {
++        id racers = RNMBXConvertFollyDynamicToId(newViewProps.hybridRacers);
++        [_view setReactHybridRacers:[racers isKindOfClass:NSDictionary.class] ? racers : nil];
 +    }
  
      RNMBX_REMAP_OPTIONAL_PROP_BOOL(transparent, reactTransparent)
@@ -3010,28 +3841,30 @@ index 34d4bf8bd54289a70c525121e4854778e2e3d3fe..aa0a872381e42fec6b5b1c33d469f0df
    // Unix epoch in milliseconds
    timestamp: Double;
 diff --git a/lib/module/specs/RNMBXMapViewNativeComponent.ts b/lib/module/specs/RNMBXMapViewNativeComponent.ts
-index 79fb58d749a8be34d61898d1be9513a48a865735..3585c06fd4c8010dc9d54782181123c93ec730de 100644
+index 79fb58d749a8be34d61898d1be9513a48a865735..85ef7e218c53adce96992ea29ef42a6823610815 100644
 --- a/lib/module/specs/RNMBXMapViewNativeComponent.ts
 +++ b/lib/module/specs/RNMBXMapViewNativeComponent.ts
-@@ -69,6 +69,8 @@ export interface NativeProps extends ViewProps {
+@@ -69,6 +69,9 @@ export interface NativeProps extends ViewProps {
    styleGlyphURL?: OptionalProp<string>;
  
    gestureSettings?: UnsafeMixed<GestureSettings>;
 +  fuelPlan?: UnsafeMixed<number[][][]>;
 +  fuelControl?: UnsafeMixed<number[]>;
++  hybridRacers?: UnsafeMixed<any>;
  
    transparent?: OptionalProp<boolean>;
  
 diff --git a/lib/typescript/src/components/MapView.d.ts b/lib/typescript/src/components/MapView.d.ts
-index e8f51e67a87762a1124da3328921a2c6deb6f617..16d549f9953b979566d95eb7d1e0a6873fc0fa71 100644
+index e8f51e67a87762a1124da3328921a2c6deb6f617..aab260e65317697b102f8e3d2250c81f3f021520 100644
 --- a/lib/typescript/src/components/MapView.d.ts
 +++ b/lib/typescript/src/components/MapView.d.ts
-@@ -284,6 +284,8 @@ type Props = ViewProps & {
+@@ -284,6 +284,9 @@ type Props = ViewProps & {
       * Gesture configuration allows to control the user touch interaction.
       */
      gestureSettings?: GestureSettings;
 +    fuelPlan?: number[][][];
 +    fuelControl?: number[];
++    hybridRacers?: Record<string, unknown>;
      /**
       * Map press listener, called when a user presses the map.
       * Single taps are reported only after the map rules out a double tap, so `onPress` fires a few hundred milliseconds after the touch.
@@ -3052,28 +3885,30 @@ index d66560e54420566c3897482501b95103ca519b5b..da6c642b47a60b046a278d3b6b291dcd
      timestamp: Double;
  };
 diff --git a/lib/typescript/src/specs/RNMBXMapViewNativeComponent.d.ts b/lib/typescript/src/specs/RNMBXMapViewNativeComponent.d.ts
-index 3a0a386116119220056d5d8f4373af8d28bf0e53..8154bdee30a37bc8fafcc7cc8774efaa487a1371 100644
+index 3a0a386116119220056d5d8f4373af8d28bf0e53..55cae94b1efada3ecb01eec0604ad33b61544708 100644
 --- a/lib/typescript/src/specs/RNMBXMapViewNativeComponent.d.ts
 +++ b/lib/typescript/src/specs/RNMBXMapViewNativeComponent.d.ts
-@@ -50,6 +50,8 @@ export interface NativeProps extends ViewProps {
+@@ -50,6 +50,9 @@ export interface NativeProps extends ViewProps {
      symbolScaleBehavior?: UnsafeMixed<any>;
      styleGlyphURL?: OptionalProp<string>;
      gestureSettings?: UnsafeMixed<GestureSettings>;
 +    fuelPlan?: UnsafeMixed<number[][][]>;
 +    fuelControl?: UnsafeMixed<number[]>;
++    hybridRacers?: UnsafeMixed<any>;
      transparent?: OptionalProp<boolean>;
      surfaceView?: OptionalProp<boolean>;
      scaleBarViewMargins?: UnsafeMixed<any>;
 diff --git a/src/components/MapView.tsx b/src/components/MapView.tsx
-index 1fc483b6b86e8428ebcec851391c062bc9cf2c7d..cbeaff4b13ed14382bceb308798c46716edb974d 100644
+index 1fc483b6b86e8428ebcec851391c062bc9cf2c7d..9eefb5182ce1c1db665e7b9e37accf0d342c6a10 100644
 --- a/src/components/MapView.tsx
 +++ b/src/components/MapView.tsx
-@@ -360,6 +360,8 @@ type Props = ViewProps & {
+@@ -360,6 +360,9 @@ type Props = ViewProps & {
     * Gesture configuration allows to control the user touch interaction.
     */
    gestureSettings?: GestureSettings;
 +    fuelPlan?: number[][][];
 +    fuelControl?: number[];
++    hybridRacers?: Record<string, unknown>;
  
    /**
     * Map press listener, called when a user presses the map.
@@ -3094,15 +3929,16 @@ index 34d4bf8bd54289a70c525121e4854778e2e3d3fe..ed5c2d92d19af10dae4b1882b8aeb429
    // Unix epoch in milliseconds
    timestamp: Double;
 diff --git a/src/specs/RNMBXMapViewNativeComponent.ts b/src/specs/RNMBXMapViewNativeComponent.ts
-index 79fb58d749a8be34d61898d1be9513a48a865735..dbf899cf8bfaa8c8b081163899d4c3d3bbf64495 100644
+index 79fb58d749a8be34d61898d1be9513a48a865735..3aa291fadaace45b0b0185f33bf88f997aa9a0ad 100644
 --- a/src/specs/RNMBXMapViewNativeComponent.ts
 +++ b/src/specs/RNMBXMapViewNativeComponent.ts
-@@ -69,6 +69,8 @@ export interface NativeProps extends ViewProps {
+@@ -69,6 +69,9 @@ export interface NativeProps extends ViewProps {
    styleGlyphURL?: OptionalProp<string>;
  
    gestureSettings?: UnsafeMixed<GestureSettings>;
 +    fuelPlan?: UnsafeMixed<number[][][]>;
 +    fuelControl?: UnsafeMixed<number[]>;
++    hybridRacers?: UnsafeMixed<any>;
  
    transparent?: OptionalProp<boolean>;
  

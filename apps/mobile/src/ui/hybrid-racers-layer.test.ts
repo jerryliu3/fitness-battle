@@ -1,101 +1,47 @@
-import { createElement } from "react";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { courseForwardHeading, createRaceCourse } from "@fitness-battle/shared";
 
-vi.mock("@rnmapbox/maps", () => ({
-  Models: "Models",
-  ShapeSource: "ShapeSource",
-  ModelLayer: "ModelLayer",
-}));
 vi.mock("./hybrid-racer-models", () => ({
   HYBRID_RACER_PRESET_COUNT: 4,
-  DEFAULT_RACER_MODELS: {
-    racer0_stand: 1,
-    racer0_run: 2,
-    racer1_stand: 3,
-    racer1_run: 4,
-    racer2_stand: 5,
-    racer2_run: 6,
-  },
-  defaultRacerModelIdForIndex: (index: number, moving = false) =>
-    `racer${index % 4}_${moving ? "run" : "stand"}`,
-}));
-vi.mock("../lib/racer-glb-cache", () => ({
-  getCustomRacerGlbUri: () => null,
-  subscribeCustomRacerModels: () => () => {},
+  defaultRacerMeshKeyForIndex: (index: number) => `racer${index % 4}`,
+  resolveRacerMeshUris: (keys: Iterable<string>) =>
+    Object.fromEntries([...keys].map((k) => [k, `file:///bundle/${k}.rmesh`])),
 }));
 
-import { HybridRacersLayer } from "./hybrid-racers-layer";
+import { buildHybridRacersPayload } from "./hybrid-racers-layer";
 
-describe("HybridRacersLayer", () => {
-  beforeEach(() => {
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it("uses standing pose when stationary, run pose during replay, proportional 2.4 scale, and opaque location-indicator", async () => {
+describe("buildHybridRacersPayload", () => {
+  it("builds native Metal hybridRacers payload with mesh URIs, forward bearing, selected flag, and lightPreset", () => {
     const course = createRaceCourse("Loop", [[-73.9735, 40.7681], [-73.9645, 40.7812]]);
-    const callouts = [
-      { id: "you", coordinate: [-73.9735, 40.7681] as [number, number], metres: 10, you: true },
-      { id: "rival", coordinate: [-73.972, 40.77] as [number, number], metres: 20 },
-    ];
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = create(
-        createElement(HybridRacersLayer, {
-          course,
-          callouts,
-          userId: "u1",
-          active: true,
-          visible: true,
-          reduced: false,
-          replayActive: false,
-        }),
-      );
+    const payload = buildHybridRacersPayload({
+      course,
+      callouts: [
+        { id: "you", coordinate: [-73.9735, 40.7681], metres: 10, you: true },
+        { id: "rival", coordinate: [-73.972, 40.77], metres: 20 },
+      ],
+      selectedId: "you",
+      lightPreset: "dusk",
+      visible: true,
     });
 
-    const modelKeys = Object.keys(renderer.root.findByType("Models" as never).props.models);
-    expect(modelKeys).toEqual(["racer0_stand", "racer0_run", "racer1_stand", "racer1_run"]);
-    expect(modelKeys).not.toContain("racer2_stand");
-
-    const modelLayer = renderer.root.findByType("ModelLayer" as never);
-    expect(modelLayer.props.style.modelScale).toEqual([2.4, 2.4, 2.4]);
-    expect(modelLayer.props.style.modelType).toBe("location-indicator");
-    expect(modelLayer.props.style.modelOpacity).toBe(1);
-
-    const features = () =>
-      renderer.root.findByType("ShapeSource" as never).props.shape.features;
-    expect(features()[0].properties.bearing).toBeCloseTo(
-      (courseForwardHeading(course, 10) + 180) % 360,
-      4,
-    );
-    expect(features().map((f: { properties: { modelId: string } }) => f.properties.modelId)).toEqual([
-      "racer0_stand",
-      "racer1_stand",
-    ]);
-
-    await act(async () => {
-      renderer.update(
-        createElement(HybridRacersLayer, {
-          course,
-          callouts,
-          userId: "u1",
-          active: true,
-          visible: true,
-          reduced: false,
-          replayActive: true,
-        }),
-      );
+    expect(payload.visible).toBe(true);
+    expect(payload.scale).toBe(2.4);
+    expect(payload.minZoom).toBe(15.6);
+    expect(payload.lightPreset).toBe("dusk");
+    expect(payload.meshes).toEqual({
+      racer0: "file:///bundle/racer0.rmesh",
+      racer1: "file:///bundle/racer1.rmesh",
     });
-    expect(features().map((f: { properties: { modelId: string } }) => f.properties.modelId)).toEqual([
-      "racer0_run",
-      "racer1_run",
-    ]);
-
-    await act(async () => renderer.unmount());
+    expect(payload.racers).toHaveLength(2);
+    expect(payload.racers[0]).toMatchObject({
+      id: "you",
+      meshKey: "racer0",
+      lon: -73.9735,
+      lat: 40.7681,
+      metres: 10,
+      selected: true,
+    });
+    expect(payload.racers[0]!.bearing).toBeCloseTo(courseForwardHeading(course, 10), 4);
+    expect(payload.racers[1]!.selected).toBe(false);
   });
 });

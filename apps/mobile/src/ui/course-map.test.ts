@@ -74,7 +74,12 @@ vi.mock("react-native-gesture-handler", () => ({
 }));
 vi.mock("@rnmapbox/maps", () => ({ default: { setAccessToken: vi.fn() }, MapView: "Map", Camera: "Camera", StyleImport: "StyleImport", ShapeSource: "ShapeSource", LineLayer: "Line", FillLayer: "Fill", SymbolLayer: "Symbol", CircleLayer: "Circle", MarkerView: "MarkerView", CameraGestureObserver: "Observer", RasterDemSource: "RasterDemSource", Terrain: "Terrain", VectorSource: "VectorSource", FillExtrusionLayer: "FillExtrusionLayer", Images: "Images", Image: "MapImage", Models: "Models", ModelLayer: "ModelLayer" }));
 vi.mock("./hybrid-facade-images", () => ({ HYBRID_FACADE_IMAGES: { home0: 1 }, HYBRID_STATIC_SPRITE_COUNTS: { homes: 4, towers: 3 } }));
-vi.mock("./hybrid-racer-models", () => ({ HYBRID_RACER_PRESET_COUNT: 4, DEFAULT_RACER_MODELS: { racer0_stand: 10, racer0_run: 11 }, defaultRacerModelIdForIndex: (i: number, moving = false) => `racer${i}_${moving ? "run" : "stand"}` }));
+vi.mock("./hybrid-racer-models", () => ({
+  HYBRID_RACER_PRESET_COUNT: 4,
+  defaultRacerMeshKeyForIndex: (i: number) => `racer${i % 4}`,
+  resolveRacerMeshUris: (keys: Iterable<string>) =>
+    Object.fromEntries([...keys].map((k) => [k, `file:///bundle/${k}.rmesh`])),
+}));
 vi.mock("../lib/racer-glb-cache", () => ({ getCustomRacerGlbUri: () => null, getCustomRacerGlbUris: () => null, subscribeCustomRacerModels: () => () => {} }));
 import CourseMap from "./course-map";
 let renderer: ReactTestRenderer;
@@ -1011,6 +1016,12 @@ it("mounts Toy basemap config and 5 painted FillExtrusionLayers only when styliz
   expect(renderer.root.findByType("StyleImport" as never).props.config.colorLand).toBe("#f0e5d5");
   const layerIds = renderer.root.findAllByType("FillExtrusionLayer" as never).map((n) => n.props.id);
   expect(layerIds).toEqual(["hybrid-blocks", "hybrid-body", "hybrid-caps", "hybrid-ground", "hybrid-floors"]);
-  expect(renderer.root.findAllByType("Models" as never)).toHaveLength(1);
-  expect(renderer.root.findAllByType("ModelLayer" as never).map((n) => n.props.id)).toEqual(["hybrid-racer-models"]);
+  const mapNode = renderer.root.findByType("Map" as never);
+  expect(mapNode.props.hybridRacers).toMatchObject({
+    visible: true,
+    scale: 2.4,
+    lightPreset: "day",
+    meshes: { racer0: "file:///bundle/racer0.rmesh" },
+  });
+  expect(mapNode.props.hybridRacers.racers).toHaveLength(1);
 });
