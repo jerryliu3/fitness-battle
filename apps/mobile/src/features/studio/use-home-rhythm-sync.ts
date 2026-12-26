@@ -26,12 +26,13 @@ export interface LivingDialSync {
 export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: number): LivingDialSync | null {
   const reduced = useReducedMotion();
   const { offlineMode } = useAuth();
-  const { dialAnchorAt, commitDialAnchor, homeBackgroundSyncing, loadStatus } = useCompeteStore();
+  const { dialAnchorAt, commitDialAnchor, homeBackgroundSyncing, loadStatus, standingsStale } = useCompeteStore();
   const tz = accountTimeZone(state);
   const anchorMinute = homeRhythmSyncAnchorMinute(dialAnchorAt, now.getTime(), tz);
   const syncing = homeBackgroundSyncing && !offlineMode;
   const [showChrome, setShowChrome] = useState(false);
   const [catchup, setCatchup] = useState(0);
+  const failed = !offlineMode && !syncing && (loadStatus === "failed" || standingsStale);
   const gapEligible = anchorMinute != null && shouldShowHomeRhythmSyncGap(anchorMinute, nowMinute);
 
   useEffect(() => {
@@ -44,14 +45,14 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
   }, [syncing]);
 
   useEffect(() => {
-    if (!syncing && anchorMinute != null && !shouldShowHomeRhythmSyncGap(anchorMinute, nowMinute)) {
+    if (!syncing && !failed && anchorMinute != null && !gapEligible) {
       commitDialAnchor();
     }
-  }, [syncing, anchorMinute, nowMinute, commitDialAnchor]);
+  }, [syncing, failed, gapEligible, anchorMinute, nowMinute, commitDialAnchor]);
 
   useLayoutEffect(() => {
     setCatchup(0);
-    if (syncing || !gapEligible) return;
+    if (syncing || failed || !gapEligible) return;
     if (reduced) {
       commitDialAnchor();
       return;
@@ -67,23 +68,23 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [syncing, gapEligible, anchorMinute, reduced, commitDialAnchor]);
+  }, [syncing, failed, gapEligible, anchorMinute, reduced, commitDialAnchor]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", next => {
-      if (next === "background") commitDialAnchor();
+      if (next === "background" && !syncing && !failed && !gapEligible) commitDialAnchor();
     });
     return () => subscription.remove();
-  }, [commitDialAnchor]);
+  }, [syncing, failed, gapEligible, commitDialAnchor]);
 
   if (anchorMinute == null) return null;
 
   const targetMinute = nowMinute;
   const gapVisible = showChrome && syncing && gapEligible;
-  const syncFailed = loadStatus === "failed" && !syncing && gapEligible;
+  const syncFailed = failed && gapEligible;
   const displayMinute =
-    gapEligible && (syncing || !reduced)
-      ? anchorMinute + (targetMinute - anchorMinute) * (syncing ? 0 : catchup)
+    gapEligible && (syncing || failed || !reduced)
+      ? anchorMinute + (targetMinute - anchorMinute) * (syncing || failed ? 0 : catchup)
       : targetMinute;
 
   return {
@@ -92,7 +93,7 @@ export function useHomeRhythmSync(state: CompeteState, now: Date, nowMinute: num
     displayMinute,
     showAuroraSweep: gapVisible,
     showSyncFailedGap: syncFailed,
-    showSpinner: syncing,
+    showSpinner: showChrome && syncing,
     syncFailed,
   };
 }

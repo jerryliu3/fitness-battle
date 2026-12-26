@@ -79,7 +79,7 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
   const specialEvents = useSpecialEvents(focused);
   const crew = useCrewActivities();
   const { user } = useAuth();
-  const { homeBackgroundSyncing } = useCompeteStore();
+  const { homeBackgroundSyncing, debugActive } = useCompeteStore();
   const [inspectedMinute, setInspectedMinute] = useState<number | null>(null);
   const [titleAlpha, setTitleAlpha] = useState(1);
   const [visible, setVisible] = useState(true);
@@ -204,7 +204,11 @@ export function PersonalStudio({ state, scrollOffset, viewportHeight, deckGestur
         crewActivities={crew.activities}
         editions={specialEvents.editions}
         userId={user?.id}
-        readDeviceHeartRate={focused && foreground && index === 0}
+        readDeviceHeartRate={
+          focused && foreground && index === 0 && !debugActive && Boolean(user) &&
+          state.links.some(link => link.status === "connected" &&
+            link.provider === (Platform.OS === "ios" ? "apple_health" : "google_health"))
+        }
         onInspectMinute={setInspectedMinute}
         onOpenActivity={onOpen}
         onOpenCrew={() => router.navigate("/(tabs)/field")}

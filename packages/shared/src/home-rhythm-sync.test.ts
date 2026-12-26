@@ -24,6 +24,11 @@ describe("home rhythm sync helpers", () => {
     expect(homeRhythmSyncAnchorMinute(yesterday, today, tz)).toBe(0);
   });
 
+  it("treats a same-day midnight anchor as the start of the dial", () => {
+    const midnight = Date.parse("2026-12-20T00:03:00-05:00");
+    expect(homeRhythmSyncAnchorMinute(midnight, midnight + 3_600_000, "America/New_York")).toBe(3);
+  });
+
   it("skips gap chrome for tiny windows", () => {
     expect(shouldShowHomeRhythmSyncGap(600, 604)).toBe(false);
     expect(shouldShowHomeRhythmSyncGap(600, 610)).toBe(true);

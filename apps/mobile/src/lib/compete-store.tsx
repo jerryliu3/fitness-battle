@@ -296,6 +296,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
   const [draftBackupFailed, setDraftBackupFailed] = useState(false);
   const [noticeAttempt, setNoticeAttempt] = useState(0);
   const refreshFlight = useRef<Promise<boolean> | null>(null);
+  const [refreshingOwner, setRefreshingOwner] = useState<string | null>(null);
   const lastRefresh = useRef(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [debugActive, setDebugActive] = useState(false);
@@ -350,6 +351,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = null;
     refreshFlight.current = null;
+    setRefreshingOwner(null);
     lastRefresh.current = 0;
     unsavedRef.current = false;
     unitsUnsavedRef.current = false;
@@ -746,6 +748,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
     if (refreshFlight.current) return refreshFlight.current;
     const generation = dirtyRef.current;
     const epoch = lifecycle.current;
+    setRefreshingOwner(account.userId);
     const task = (async () => {
       try {
         if (stateRef.current) {
@@ -762,6 +765,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
           () => account.userId === accountRef.current,
           etagRef.current,
         );
+        if (account.userId !== accountRef.current || epoch !== lifecycle.current) return false;
         reportNetworkSuccess();
         if (response.status === 304) {
           const nextEtag = response.headers?.get("etag");
@@ -861,11 +865,14 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         return true;
       } catch (error) {
         reportNetworkFailure(error);
-        if (account.userId !== accountRef.current) return false;
+        if (account.userId !== accountRef.current || epoch !== lifecycle.current) return false;
         setStandingsStale(true);
         return false;
       } finally {
-        if (account.userId === accountRef.current) refreshFlight.current = null;
+        if (account.userId === accountRef.current && epoch === lifecycle.current) {
+          refreshFlight.current = null;
+          setRefreshingOwner(null);
+        }
       }
     })();
     refreshFlight.current = task;
@@ -1523,8 +1530,7 @@ export function CompeteProvider({ children, navigationReady = true, externalOver
         homeBackgroundSyncing: Boolean(
           owner &&
           !auth.offlineMode &&
-          standingsStale &&
-          (loadStatus === "local" || loadStatus === "ready"),
+          (loadStatus === "local" || refreshingOwner === owner),
         ),
         refresh,
         saveError,

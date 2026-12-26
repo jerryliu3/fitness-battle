@@ -202,4 +202,4 @@ Sleep nights union overlapping intervals so duplicate device recordings (e.g. wa
 sleep duration. HealthKit HRV is normalized to milliseconds (SDNN). Ungranted permissions are respected without
 querying or fabricating metrics. Missing provider readings remain honest gaps on Home.
 
-Daily Rhythm can read today’s heart-rate samples from Apple Health or Health Connect while the Home dial is open. The existing device-health connection requests heart-rate access. The dial groups granted readings in five-minute windows on the device. Readings are held in memory for the active view and are never sent to ingest, account storage, or scoring.
+Daily Rhythm can read today’s heart-rate samples while the Home dial is open for an account connected to Apple Health or Health Connect on that device. The existing device-health connection requests heart-rate access. The dial groups granted readings in five-minute windows on the device. Readings are held in memory for the active view and are never sent to ingest, account storage, or scoring.

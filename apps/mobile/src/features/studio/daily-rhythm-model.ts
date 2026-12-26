@@ -87,16 +87,14 @@ export function formatRhythmTime(minute: number): string {
   return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
 }
 
-export function minuteInZone(date: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
-  const hour = Number(parts.find(p => p.type === "hour")?.value ?? 0) % 24;
-  const minute = Number(parts.find(p => p.type === "minute")?.value ?? 0);
-  return hour * 60 + minute;
+function dialClock(timeZone: string) {
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  });
+  return (date: Date | number) => {
+    const [hour, minute, second] = formatter.format(date).split(":").map(Number);
+    return hour! * 60 + minute! + second! / 60;
+  };
 }
 
 export function unwrapAngleDelta(prevAngle: number, nextAngle: number): number {
@@ -147,7 +145,9 @@ export function buildDailyRhythmModel({
 }): DailyRhythmModel {
   const zone = accountTimeZone(state);
   const today = dayKey(now, zone);
-  const nowMinute = minuteInZone(now, zone) + now.getSeconds() / 60;
+  const minuteAt = dialClock(zone);
+  const nowMs = now.getTime();
+  const nowMinute = minuteAt(nowMs);
   const midnight = startOfZonedDay(now, zone).getTime();
   const events: RhythmEvent[] = [];
 
@@ -176,10 +176,8 @@ export function buildDailyRhythmModel({
     const startMs = Date.parse(activity.startedAt);
     const endMs = startMs + activity.movingSec * 1000;
     if (endMs <= midnight) continue;
-    const startDate = new Date(Math.max(midnight, startMs));
-    const endDate = new Date(endMs);
-    const start = minuteInZone(startDate, zone) + startDate.getSeconds() / 60;
-    const end = Math.min(nowMinute, Math.max(start, minuteInZone(endDate, zone) + endDate.getSeconds() / 60));
+    const start = minuteAt(Math.max(midnight, startMs));
+    const end = Math.min(nowMinute, Math.max(start, minuteAt(endMs)));
     if (start <= nowMinute) {
       const sportName = sportById(activity.sport).name;
       const volume = activity.distanceM > 0
@@ -200,23 +198,22 @@ export function buildDailyRhythmModel({
     if (activity.routeReplay?.length) {
       for (const sample of activity.routeReplay) {
         if (sample.heartRate == null || !Number.isFinite(sample.heartRate) || sample.heartRate < 20 || sample.heartRate > 260) continue;
-        const at = new Date(startMs + sample.elapsedSec * 1000);
-        if (dayKey(at, zone) !== today || at > now) continue;
-        hrSamples.push({ minute: minuteInZone(at, zone) + at.getSeconds() / 60, bpm: Math.round(sample.heartRate) });
+        const at = startMs + sample.elapsedSec * 1000;
+        if (!Number.isFinite(at) || at < midnight || at > nowMs) continue;
+        hrSamples.push({ minute: minuteAt(at), bpm: Math.round(sample.heartRate) });
       }
     }
   }
   hrSamples.sort((a, b) => a.minute - b.minute);
 
   // 3. Today's crewmate activities
-  const crewRows = homeRecentActivities(state, userId, crewActivities).filter(
+  const crewRows = homeRecentActivities(state, userId, crewActivities, now).filter(
     row => !row.ownActivity && dayKey(new Date(row.startedAt), zone) === today,
   );
   for (const row of crewRows.slice(0, 2)) {
-    const startDate = new Date(row.startedAt);
-    const start = minuteInZone(startDate, zone) + startDate.getSeconds() / 60;
-    const endDate = new Date(Math.min(now.getTime(), startDate.getTime() + Math.max(0, row.movingSec) * 1000));
-    const end = Math.max(start, minuteInZone(endDate, zone) + endDate.getSeconds() / 60);
+    const startMs = Date.parse(row.startedAt);
+    const start = minuteAt(startMs);
+    const end = Math.max(start, minuteAt(Math.min(nowMs, startMs + Math.max(0, row.movingSec) * 1000)));
     if (start <= nowMinute) {
       events.push({
         id: `crew:${row.userId}:${row.id}`,
@@ -271,16 +268,12 @@ export function buildDailyRhythmModel({
   }
 
   const deviceBuckets = new Map<number, { total: number; count: number }>();
-  if (deviceHeartRate.length) {
-    const clock = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-    for (const { at, bpm } of deviceHeartRate) {
-      const time = Date.parse(at);
-      if (!Number.isFinite(time) || time < midnight || time > now.getTime() || !Number.isFinite(bpm) || bpm < 20 || bpm > 260) continue;
-      const [hour, minute] = clock.format(time).split(":").map(Number);
-      const bucket = Math.floor((hour! * 60 + minute!) / 5);
-      const previous = deviceBuckets.get(bucket);
-      deviceBuckets.set(bucket, { total: (previous?.total ?? 0) + bpm, count: (previous?.count ?? 0) + 1 });
-    }
+  for (const { at, bpm } of deviceHeartRate) {
+    const time = Date.parse(at);
+    if (!Number.isFinite(time) || time < midnight || time > nowMs || !Number.isFinite(bpm) || bpm < 20 || bpm > 260) continue;
+    const bucket = Math.floor(minuteAt(time) / 5);
+    const previous = deviceBuckets.get(bucket);
+    deviceBuckets.set(bucket, { total: (previous?.total ?? 0) + bpm, count: (previous?.count ?? 0) + 1 });
   }
   const deviceHrAt = (minute: number) => {
     const bucket = deviceBuckets.get(Math.floor(minute / 5));
@@ -306,7 +299,10 @@ export function buildDailyRhythmModel({
   };
 
   const hrSeriesEndingAt = (minute: number): (number | null)[] =>
-    Array.from({ length: 12 }, (_, i) => hrAt(Math.max(0, minute - (11 - i) * 5)));
+    Array.from({ length: 12 }, (_, i) => {
+      const at = minute - (11 - i) * 5;
+      return at < 0 ? null : hrAt(at);
+    });
 
   return { nowMinute, events, deviceHrAt, heartRateBaseline, hrAt, hrSeriesEndingAt };
 }
@@ -459,6 +455,7 @@ function paintLab(l: Vec3): string {
     rgb = labToSrgb([l[0], l[1] * lo, l[2] * lo]);
   }
   const css = `rgb(${rgb.map(x => Math.round(clamp01(encodeLinear(clamp01(x))) * 255)).join(",")})`;
+  if (labPaintCache.size >= 4096) labPaintCache.clear();
   labPaintCache.set(key, css);
   return css;
 }

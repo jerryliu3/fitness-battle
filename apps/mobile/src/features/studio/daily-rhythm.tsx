@@ -110,6 +110,11 @@ export function DailyRhythm({
     [state, now, crewActivities, editions, userId, deviceHeartRate],
   );
   const livingSync = useHomeRhythmSync(state, now, model.nowMinute);
+  const historyEnd = livingSync?.displayMinute ?? model.nowMinute;
+  const visibleEvents = useMemo(
+    () => historyEnd < model.nowMinute ? model.events.filter(event => event.anchor <= historyEnd) : model.events,
+    [historyEnd, model],
+  );
   const gapWave = useSharedValue(0);
   useEffect(() => {
     if (livingSync?.showSyncFailedGap) {
@@ -140,8 +145,8 @@ export function DailyRhythm({
     gestureChosenMinute.value = chosenMinute;
   }, [chosenMinute, gestureChosenMinute]);
   useEffect(() => {
-    gesturePinAngles.value = model.events.map(e => (e.anchor / 1440) * 360);
-  }, [model.events, gesturePinAngles]);
+    gesturePinAngles.value = visibleEvents.map(e => (e.anchor / 1440) * 360);
+  }, [visibleEvents, gesturePinAngles]);
   const activeEvent = inspected?.eventId
     ? model.events.find(e => e.id === inspected.eventId) ?? null
     : null;
@@ -229,7 +234,7 @@ export function DailyRhythm({
     return ticks;
   }, []);
 
-  const historyEnd = livingSync?.displayMinute ?? model.nowMinute;
+
   const historyRuns = runs.filter(run => run.recorded && run.a < historyEnd);
   const activeRuns = runs.filter(run => run.a < chosenMinute);
 
@@ -273,7 +278,7 @@ export function DailyRhythm({
     const [ex, ey] = rhythmDialPoint((chosenMinute / 1440) * 360);
     let hitPin: RhythmEvent | undefined;
     let pinDistance = 20;
-    for (const event of model.events) {
+    for (const event of visibleEvents) {
       const [px, py] = rhythmDialPoint((event.anchor / 1440) * 360);
       const distance = Math.hypot(vx - px, vy - py);
       if (distance <= pinDistance) {
@@ -307,7 +312,7 @@ export function DailyRhythm({
     const delta = unwrapAngleDelta(d.angle, angle);
     d.angle = angle;
     d.rawMinute = Math.max(0, Math.min(model.nowMinute, d.rawMinute + (delta / 360) * 1440));
-    const snapped = snapMinute(d.rawMinute, model.events, model.nowMinute, d.lockId, "move");
+    const snapped = snapMinute(d.rawMinute, visibleEvents, model.nowMinute, d.lockId, "move");
     d.lockId = snapped.eventId;
     d.lastMinute = snapped.minute;
     commitSelection(snapped.minute, snapped.eventId);
@@ -319,7 +324,7 @@ export function DailyRhythm({
     setDragging(false);
     if (!d || cancelled) return;
     if (d.pipId && !d.moved) return;
-    const snapped = snapMinute(d.lastMinute, model.events, model.nowMinute, d.lockId, "release");
+    const snapped = snapMinute(d.lastMinute, visibleEvents, model.nowMinute, d.lockId, "release");
     commitSelection(snapped.minute, snapped.eventId);
   }
 
@@ -523,7 +528,7 @@ export function DailyRhythm({
               {historyRuns.map((run, i) => (
                 <Path
                   key={`h-${i}`}
-                  d={arcPath((run.a / 1440) * 360, (Math.min(run.b, historyEnd) / 1440) * 360 + 0.035)}
+                  d={arcPath((run.a / 1440) * 360, (Math.min(run.b, historyEnd) / 1440) * 360)}
                   fill="none"
                   stroke={run.color}
                   strokeWidth={SW}
@@ -559,7 +564,7 @@ export function DailyRhythm({
                   {activeRuns.map((run, i) => (
                     <Path
                       key={`f-${i}`}
-                      d={arcPath((run.a / 1440) * 360, (Math.min(run.b, chosenMinute) / 1440) * 360 + 0.25)}
+                      d={arcPath((run.a / 1440) * 360, (Math.min(run.b, chosenMinute) / 1440) * 360)}
                       fill="none"
                       stroke={run.color}
                       strokeWidth={SW}
@@ -627,7 +632,7 @@ export function DailyRhythm({
               )}
 
               {/* Event markers (drawn above bulge) */}
-              {model.events.map(ev => {
+              {visibleEvents.map(ev => {
                 const sel = ev.id === activeEvent?.id;
                 const [px, py] = rhythmDialPoint((ev.anchor / 1440) * 360, R - 0.75);
                 const rad = sel ? 10 : 4.8;
